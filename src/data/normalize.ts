@@ -1,7 +1,15 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
-import type { Alert, LogLine, SlurmJob } from './model';
-import { isStale } from './rules';
+import type {
+  Alert,
+  InventoryHost,
+  LogLine,
+  PowerState,
+  SlurmJob,
+  SlurmState,
+  Snapshot,
+} from './model';
+import { fedState, hasHiddenError, isStale } from './rules';
 import type {
   AmAlertV2,
   LokiQueryResponse,
@@ -9,6 +17,7 @@ import type {
   PromAlertsResponse,
   SlurmrestdJobs,
   SummaryV1,
+  WireBundle,
 } from './wire';
 
 /**
@@ -158,4 +167,108 @@ export function fromSlurmrestd(j: SlurmrestdJobs): { running: SlurmJob[]; pendin
     });
   }
   return { running, pending };
+}
+
+// Operation gives the power state as the text of a host: "on", "off", "BMC error: <why>", or
+// "power state not read yet" (bluebanquise_operation, lib/common.py host_power).
+function powerOf(text: string | undefined): PowerState {
+  if (text === 'on' || text === 'off') return text;
+  if (text?.startsWith('BMC error') === true) return 'bmc';
+  return 'unknown';
+}
+
+// Slurm gives the state of a node first in its text, its flags right after it: "mixed",
+// "drained: [jdoe] DIMM swap", "down* (not responding): …" (bluebanquise_slurm, lib/common.py
+// node_state, whose error and maintenance states are these).
+const SLURM_ERROR = ['down', 'fail', 'failing', 'inval', 'invalid', 'error'];
+const SLURM_MAINTENANCE = ['drain', 'drained', 'draining'];
+
+function slurmOf(text: string): SlurmState {
+  const state = text.split(/[:\s]/, 1)[0];
+  const base = state.replace(/[*~#%$@^!-]+$/, '').split('+')[0];
+  if (state.endsWith('*') || SLURM_ERROR.includes(base)) return 'down';
+  if (SLURM_MAINTENANCE.includes(base)) return 'drain';
+  if (base === 'mixed') return 'mix';
+  if (base === 'allocated' || base === 'completing') return 'alloc';
+  // idle, and the states that take no CPU (reserved, planned, unknown…): the Slurm pack state
+  // of the host still says what Slurm said.
+  return 'idle';
+}
+
+type Tile = Snapshot['sources'][keyof Snapshot['sources']];
+
+function packTile(summary: SummaryV1 | undefined): Tile {
+  // A pack that did not answer: grey, and old at once.
+  if (summary === undefined) {
+    return { state: 'unknown', text: 'no answer', version: null, asOf: 0, refresh: 0 };
+  }
+  return {
+    state: summary.cluster.state,
+    text: summary.cluster.text,
+    version: summary.version,
+    asOf: summary.as_of * 1000,
+    refresh: summary.refresh,
+  };
+}
+
+/**
+ * Everything the screens read but the events and the action jobs, from one read of every source.
+ * `inventory` gives the hosts, their group and rack; `poll` is the seconds between two reads of
+ * Alertmanager, Prometheus and Loki, which give no refresh period of their own.
+ */
+export function fromWire(
+  wire: WireBundle,
+  inventory: readonly InventoryHost[],
+  now: number,
+  poll: number
+): Omit<Snapshot, 'events' | 'actions'> {
+  const states = fromSummaries(wire.summaries, now);
+  const summary = (pack: string) => wire.summaries.find((s) => s.pack === pack);
+  const operation = summary('operation');
+  const slurm = summary('slurm');
+  const latched = new Set(wire.supervisionHosts.hosts.filter((h) => h.latched).map((h) => h.host));
+
+  const hosts = inventory.map((h) => {
+    const packs = states.get(h.name) ?? {};
+    const values = Object.values(packs);
+    const fed = fedState(values);
+    const slurmText = slurm?.hosts[h.name]?.text;
+    return {
+      name: h.name,
+      group: h.group,
+      rack: h.rack,
+      packs,
+      fed,
+      hiddenError: hasHiddenError(fed, values, latched.has(h.name)),
+      latched: latched.has(h.name),
+      power: powerOf(operation?.hosts[h.name]?.text),
+      slurm: slurmText === undefined ? null : slurmOf(slurmText),
+    };
+  });
+
+  const am = fromAmAlerts(wire.alerts);
+  const pending = fromPromAlerts(wire.pending);
+  const logs = fromLoki(wire.logs);
+  const tool = (text: string): Tile => ({
+    state: 'ok',
+    text,
+    version: null,
+    asOf: now,
+    refresh: poll,
+  });
+  return {
+    now,
+    hosts,
+    sources: {
+      supervision: packTile(summary('supervision')),
+      operation: packTile(operation),
+      slurm: packTile(slurm),
+      alertmanager: tool(`${am.filter((a) => a.state === 'firing').length} firing`),
+      prometheus: tool(`${pending.length} pending`),
+      loki: tool(`${logs.length} lines`),
+    },
+    alerts: [...am, ...pending],
+    logs,
+    jobs: fromSlurmrestd(wire.jobs),
+  };
 }

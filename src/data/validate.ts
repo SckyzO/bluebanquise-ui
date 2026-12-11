@@ -1,0 +1,59 @@
+// What a user types before an action: a reason, a node set. Pure checks, the same as the packs
+// make, so a form can refuse the input before it sends anything.
+import { expand, NodesetError } from '../sim/nodeset';
+
+// Line breaks: new line and carriage return, the Unicode line and paragraph separators (Zl, Zp),
+// and the other characters a text area may hold as one.
+const LINE_BREAK = /[\n\r\v\f\u0085\p{Zl}\p{Zp}]/u;
+// Control characters (Cc): tab, escape…
+const CONTROL = /\p{Cc}/u;
+
+/**
+ * The error message for a reason, or null when it is valid. A reason is required: empty or blank
+ * text is refused. The text is checked without the spaces around it, as the packs strip it: send
+ * `text.trim()`. It must be one line of at most `max` characters, with no control character; a
+ * Slurm reason (`noLeadingDash`) must not start with "-", which scontrol would read as an option.
+ */
+export function validateReason(
+  text: string,
+  max: 200 | 1000,
+  opts: { noLeadingDash?: boolean } = {}
+): string | null {
+  const value = text.trim();
+  if (value === '') return 'A reason is required.';
+  if (LINE_BREAK.test(value)) return 'One line only: the reason holds a line break.';
+  if (CONTROL.test(value)) return 'No control character (tab, escape…) in a reason.';
+  if (opts.noLeadingDash === true && value.startsWith('-')) {
+    return 'A reason cannot start with "-".';
+  }
+  // The packs count characters (Python), not UTF-16 units.
+  const length = [...value].length;
+  if (length > max) return `At most ${max} characters: this reason has ${length}.`;
+  return null;
+}
+
+/**
+ * The hosts of a node set, each one given once, or an error. `accept` gives the error message for
+ * a host the action cannot take, or null. One refused host refuses the whole set: an action never
+ * runs on part of what the user typed.
+ */
+export function parseNodeset(
+  input: string,
+  accept: (name: string) => string | null
+): { hosts: string[] } | { error: string } {
+  if (input.trim() === '') return { error: 'Enter a node set' };
+  let names: string[];
+  try {
+    names = expand(input);
+  } catch (e) {
+    if (e instanceof NodesetError) return { error: e.message };
+    throw e;
+  }
+  const hosts = [...new Set(names)];
+  const refused = hosts.map(accept).filter((message) => message !== null);
+  if (refused.length > 0) {
+    const more = refused.length > 1 ? ` (and ${refused.length - 1} more)` : '';
+    return { error: refused[0] + more };
+  }
+  return { hosts };
+}

@@ -5,13 +5,22 @@ import promAlerts from './fixtures/prom-alerts.json';
 import slurmrestdJobs from './fixtures/slurmrestd-jobs.json';
 import slurmSummary from './fixtures/summary-slurm.json';
 import supervisionSummary from './fixtures/summary-supervision.json';
-import { fromAmAlerts, fromLoki, fromPromAlerts, fromSlurmrestd, fromSummaries } from './normalize';
+import type { InventoryHost } from './model';
+import {
+  fromAmAlerts,
+  fromLoki,
+  fromPromAlerts,
+  fromSlurmrestd,
+  fromSummaries,
+  fromWire,
+} from './normalize';
 import type {
   AmAlertV2,
   LokiQueryResponse,
   PromAlertsResponse,
   SlurmrestdJobs,
   SummaryV1,
+  WireBundle,
 } from './wire';
 
 // JSON imports are typed with plain strings: the fixtures are the wire, cast as the adapters do.
@@ -228,5 +237,126 @@ describe('fromSlurmrestd', () => {
     expect(requeued.start).toBeNull();
     expect(requeued.reason).toBe('Requeued');
     expect(requeued.submit).toBe(1_794_746_600_000);
+  });
+});
+
+describe('fromWire', () => {
+  const T = 1_794_746_790;
+  const inventoryHost = (name: string): InventoryHost => ({
+    name,
+    group: 'fn_compute',
+    hw: 'hw_x',
+    os: 'os_y',
+    rack: 'r01',
+    ip: '10.10.0.1',
+    ibIp: null,
+    bmcIp: '10.30.0.1',
+    probes: [],
+  });
+  const contractHost = (state: SummaryV1['cluster']['state'], text: string) => ({
+    state,
+    text,
+    url: 'hosts/x',
+    as_of: T,
+  });
+  const pack = (name: string, hosts: SummaryV1['hosts']): SummaryV1 => ({
+    contract: 1,
+    pack: name,
+    version: '1.0.0',
+    as_of: T,
+    refresh: 30,
+    cluster: { state: 'ok', text: `${name} text` },
+    hosts,
+  });
+  const wire: WireBundle = {
+    summaries: [
+      pack('supervision', {
+        a: contractHost('ok', 'ok'),
+        b: contractHost('ok', 'ok'),
+        c: contractHost('maintenance', 'maintenance'),
+      }),
+      pack('operation', {
+        a: contractHost('ok', 'on'),
+        b: contractHost('ok', 'off'),
+        c: contractHost('error', 'BMC error: Redfish timeout after 10 s'),
+      }),
+      pack('slurm', {
+        a: contractHost('ok', 'mixed'),
+        b: contractHost('error', 'down* (not responding): Not responding'),
+        c: contractHost('maintenance', 'draining: [jdoe] DIMM swap'),
+      }),
+    ],
+    supervisionHosts: {
+      hosts: [
+        {
+          host: 'c',
+          group: 'fn_compute',
+          state: 'maintenance',
+          latched: true,
+          maintenance: true,
+          last_probe: null,
+          failed: [],
+        },
+      ],
+      counts: { ok: 2, error: 0, maintenance: 1, unknown: 0 },
+    },
+    alerts: [],
+    silences: [],
+    pending: { status: 'success', data: { alerts: [] } },
+    logs: { status: 'success', data: { resultType: 'streams', result: [] } },
+    jobs: { jobs: [] },
+  };
+  const inventory = ['a', 'b', 'c', 'd'].map(inventoryHost);
+  const snapshot = fromWire(wire, inventory, T * 1000, 1);
+  const at = (name: string) => snapshot.hosts.find((h) => h.name === name)!;
+
+  it('reads the power state from the Operation text', () => {
+    expect(at('a').power).toBe('on');
+    expect(at('b').power).toBe('off');
+    expect(at('c').power).toBe('bmc');
+  });
+
+  it('reads the Slurm state from the Slurm text', () => {
+    expect(at('a').slurm).toBe('mix');
+    expect(at('b').slurm).toBe('down');
+    expect(at('c').slurm).toBe('drain');
+  });
+
+  it('flags a latched error under maintenance', () => {
+    expect(at('c')).toMatchObject({ latched: true, fed: 'maintenance', hiddenError: true });
+  });
+
+  it('keeps a host no pack lists, as unknown and not a Slurm node', () => {
+    expect(at('d')).toMatchObject({
+      packs: {},
+      fed: 'unknown',
+      power: 'unknown',
+      slurm: null,
+      latched: false,
+      group: 'fn_compute',
+      rack: 'r01',
+    });
+  });
+
+  it('gives one tile per source', () => {
+    expect(snapshot.sources.slurm).toEqual({
+      state: 'ok',
+      text: 'slurm text',
+      version: '1.0.0',
+      asOf: T * 1000,
+      refresh: 30,
+    });
+    expect(snapshot.sources.alertmanager).toEqual({
+      state: 'ok',
+      text: '0 firing',
+      version: null,
+      asOf: T * 1000,
+      refresh: 1,
+    });
+  });
+
+  it('gives unknown tiles for a pack that did not answer', () => {
+    const empty = fromWire({ ...wire, summaries: [] }, inventory, T * 1000, 1);
+    expect(empty.sources.operation).toMatchObject({ state: 'unknown', version: null });
   });
 });

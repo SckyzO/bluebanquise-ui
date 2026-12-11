@@ -1,0 +1,117 @@
+// Node sets as ClusterShell writes them: c[001-004,010],login1 ↔ a list of host names.
+
+/** A node set that cannot be read; the message says why, for the user. */
+export class NodesetError extends Error {
+  override name = 'NodesetError';
+}
+
+// ClusterShell keeps every name of a range in memory: c[1-100000000] would take gigabytes. The
+// packs count a node set before they expand it; this cluster has 488 hosts.
+const MAX_HOSTS = 10_000;
+
+// Elements are separated by the commas outside brackets: c[1-2,5],login1 → c[1-2,5] and login1.
+function elements(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (const ch of text) {
+    if (ch === '[') depth++;
+    if (ch === ']') depth--;
+    if (depth < 0) throw new NodesetError(`"]" without "[" in "${text}"`);
+    if (depth > 1) throw new NodesetError(`Brackets inside brackets in "${text}"`);
+    if (ch === ',' && depth === 0) {
+      out.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  if (depth > 0) throw new NodesetError(`"[" not closed in "${text}"`);
+  out.push(current);
+  return out;
+}
+
+// The numbers of one bracket: 001-004,010 → 001, 002, 003, 004, 010.
+function numbers(inner: string, element: string): string[] {
+  if (inner === '') throw new NodesetError(`Empty brackets in "${element}"`);
+  const out: string[] = [];
+  for (const part of inner.split(',')) {
+    const single = /^\d+$/.exec(part);
+    if (single) {
+      out.push(part);
+      continue;
+    }
+    const range = /^(\d+)-(\d+)$/.exec(part);
+    if (!range) throw new NodesetError(`"${part}" is not a number or a range in "${element}"`);
+    const [, first, last] = range;
+    const start = Number(first);
+    const end = Number(last);
+    if (end < start) throw new NodesetError(`The range ${part} goes backwards in "${element}"`);
+    if (end - start + 1 > MAX_HOSTS) {
+      throw new NodesetError(`The range ${part} has more than ${MAX_HOSTS} hosts`);
+    }
+    for (let i = start; i <= end; i++) out.push(String(i).padStart(first.length, '0'));
+  }
+  return out;
+}
+
+/** Every host name of a node set, in order. Throws NodesetError on a malformed set. */
+export function expand(ns: string): string[] {
+  const text = ns.replace(/\s+/g, '');
+  if (text === '') throw new NodesetError('The node set is empty');
+  const out: string[] = [];
+  for (const element of elements(text)) {
+    if (element === '') throw new NodesetError(`Empty element in "${text}"`);
+    // Each bracket multiplies the names: r[1-2]n[1-2] gives 4 hosts.
+    let names = [''];
+    for (const [, literal, inner] of element.matchAll(/([^[]*)(?:\[([^\]]*)\])?/g)) {
+      if (literal === '' && inner === undefined) continue;
+      const values = inner === undefined ? [''] : numbers(inner, element);
+      if (names.length * values.length + out.length > MAX_HOSTS) {
+        throw new NodesetError(`The node set has more than ${MAX_HOSTS} hosts`);
+      }
+      names = names.flatMap((name) => values.map((value) => name + literal + value));
+    }
+    out.push(...names);
+  }
+  return out;
+}
+
+/** The shortest node set of these names, in the order their prefixes first appear. */
+export function fold(names: string[]): string {
+  // Names are grouped by the text before their last number and the width of that number, so
+  // c001 and c1 stay apart.
+  const groups = new Map<string, { prefix: string; width: number; numbers: number[] } | null>();
+  for (const name of names) {
+    const match = /^(.*?)(\d+)$/.exec(name);
+    if (!match) {
+      groups.set(`=${name}`, null);
+      continue;
+    }
+    const [, prefix, digits] = match;
+    const key = `${digits.length}:${prefix}`;
+    const group = groups.get(key) ?? { prefix, width: digits.length, numbers: [] };
+    group.numbers.push(Number(digits));
+    groups.set(key, group);
+  }
+  return [...groups]
+    .map(([key, group]) => {
+      if (group === null) return key.slice(1);
+      const pad = (n: number) => String(n).padStart(group.width, '0');
+      const sorted = [...new Set(group.numbers)].sort((a, b) => a - b);
+      if (sorted.length === 1) return group.prefix + pad(sorted[0]);
+      const ranges: string[] = [];
+      let start = sorted[0];
+      let prev = sorted[0];
+      for (const n of [...sorted.slice(1), Infinity]) {
+        if (n === prev + 1) {
+          prev = n;
+          continue;
+        }
+        ranges.push(start === prev ? pad(start) : `${pad(start)}-${pad(prev)}`);
+        start = prev = n;
+      }
+      return `${group.prefix}[${ranges.join(',')}]`;
+    })
+    .join(',');
+}

@@ -1,0 +1,87 @@
+// The POC's DataSource: the simulated world, driven by the real clock, read through the real
+// wire formats and normalizers.
+import type { Snapshot } from '../data/model';
+import { fromWire } from '../data/normalize';
+import type { DataSource } from '../data/source';
+import { INVENTORY } from './inventory';
+import { serialize } from './serialize';
+import { advance, createWorld, nextDue, tick, type World } from './world';
+
+const TICK_MS = 1000;
+const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
+
+// Events and action jobs have no wire format in the POC: they are copied, so that the world can
+// change them without changing a snapshot already given.
+function snapshotOf(w: World): Snapshot {
+  return {
+    ...fromWire(serialize(w, w.now), INVENTORY, w.now, TICK_MS / 1000),
+    events: [...w.events],
+    actions: w.actions.map((a) => ({ ...a, hosts: [...a.hosts], results: { ...a.results } })),
+  };
+}
+
+/**
+ * The simulator as a DataSource. It ticks once a second while someone listens, and stops, timers
+ * included, when the last listener leaves. `world` is for tests that need to prepare one.
+ */
+export function createSimulatorSource(world: World = createWorld(Date.now())): DataSource {
+  const listeners = new Set<() => void>();
+  let snapshot = snapshotOf(world);
+  let interval: ReturnType<typeof setInterval> | undefined;
+  let pump: ReturnType<typeof setTimeout> | undefined;
+
+  function publish() {
+    snapshot = snapshotOf(world);
+    for (const listener of listeners) listener();
+    arm();
+  }
+
+  // Work scheduled between two ticks (a drain step every 160 ms…) runs when it is due.
+  function arm() {
+    clearTimeout(pump);
+    pump = undefined;
+    const due = nextDue(world);
+    if (interval === undefined || due === null) return;
+    pump = setTimeout(
+      () => {
+        pump = undefined;
+        advance(world, Date.now());
+        publish();
+      },
+      Math.max(0, due - Date.now())
+    );
+  }
+
+  function start() {
+    interval = setInterval(() => {
+      tick(world, Date.now());
+      publish();
+    }, TICK_MS);
+    arm();
+  }
+
+  function stop() {
+    clearInterval(interval);
+    clearTimeout(pump);
+    interval = undefined;
+    pump = undefined;
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      if (interval === undefined) start();
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) stop();
+      };
+    },
+    getSnapshot: () => snapshot,
+    hostDetail(name) {
+      const inventory = BY_NAME.get(name);
+      const host = snapshot.hosts.find((h) => h.name === name);
+      return inventory === undefined || host === undefined ? null : { host, inventory };
+    },
+    act: {},
+  };
+}

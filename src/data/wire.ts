@@ -66,6 +66,12 @@ export interface SupervisionHostDetail {
   } | null;
 }
 
+/** `GET /webui/supervision/api/hosts`: the summary of every host, and the count per state. */
+export interface SupervisionHosts {
+  hosts: SupervisionHostDetail['summary'][];
+  counts: Record<PackState, number>;
+}
+
 /** `GET /webui/supervision/api/hosts/<host>/events`, oldest first. */
 export interface SupervisionEvents {
   events: {
@@ -184,4 +190,22 @@ export interface SlurmrestdJobs {
     submit_time: SlurmNoVal;
     state_reason: string;
   }[];
+}
+
+// ─── One read of every source ────────────────────────────────────────────────────
+
+/** What one refresh reads from every source: the input of normalize.fromWire. */
+export interface WireBundle {
+  /** `GET /webui/<pack>/api/summary` of every pack that answered. */
+  summaries: SummaryV1[];
+  supervisionHosts: SupervisionHosts;
+  /** Alertmanager `GET /api/v2/alerts` and `GET /api/v2/silences`. */
+  alerts: AmAlertV2[];
+  silences: AmSilenceV2[];
+  /** Prometheus `GET /api/v1/alerts`, for the pending alerts. */
+  pending: PromAlertsResponse;
+  /** Loki `GET /loki/api/v1/query_range`. */
+  logs: LokiQueryResponse;
+  /** slurmrestd `GET /slurm/v0.0.46/jobs`. */
+  jobs: SlurmrestdJobs;
 }

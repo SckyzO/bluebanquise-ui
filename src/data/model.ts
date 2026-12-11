@@ -29,6 +29,28 @@ export interface Host {
   slurm: SlurmState | null;
 }
 
+/** A host as the BlueBanquise inventory describes it. */
+export interface InventoryHost {
+  name: string;
+  /** Function, hardware and OS groups (`fn_compute`, `hw_…`, `os_…`). */
+  group: string;
+  hw: string;
+  os: string;
+  rack: string;
+  ip: string;
+  /** null for a host without InfiniBand. */
+  ibIp: string | null;
+  bmcIp: string;
+  /** Supervision probes of its group, [name, args], the SSH gate first. */
+  probes: [string, string][];
+}
+
+/** What the host page reads beyond the snapshot. */
+export interface HostDetail {
+  host: Host;
+  inventory: InventoryHost;
+}
+
 export interface Alert {
   /** Alertmanager fingerprint. */
   fp: string;
@@ -110,11 +132,11 @@ export interface Snapshot {
   hosts: Host[];
   /**
    * One tile per source: its state, the time of its data, and its refresh period in seconds, as
-   * rules.isStale takes it.
+   * rules.isStale takes it. `version` is null when the source does not give it.
    */
   sources: Record<
     SourceId,
-    { state: PackState; text: string; version: string; asOf: number; refresh: number }
+    { state: PackState; text: string; version: string | null; asOf: number; refresh: number }
   >;
   alerts: Alert[];
   logs: LogLine[];

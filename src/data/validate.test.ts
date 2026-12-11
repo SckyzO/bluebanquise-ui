@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { parseNodeset, validateReason } from './validate';
+
+const SLURM_NODES = new Set(['c001', 'c002', 'c003', 'c004', 'g042']);
+const KNOWN = new Set([...SLURM_NODES, 'io01', 'io02']);
+
+const slurmOnly = (name: string) =>
+  !KNOWN.has(name)
+    ? `${name} is not in the inventory`
+    : SLURM_NODES.has(name)
+      ? null
+      : `${name} is not a Slurm node`;
+
+describe('parseNodeset', () => {
+  it('gives the hosts of a valid node set', () => {
+    expect(parseNodeset(' c[001-003],g042 ', slurmOnly)).toEqual({
+      hosts: ['c001', 'c002', 'c003', 'g042'],
+    });
+  });
+
+  it('gives an error for a malformed node set', () => {
+    expect(parseNodeset('c[001-', slurmOnly)).toEqual({ error: expect.any(String) });
+    expect(parseNodeset('c[010-001]', slurmOnly)).toEqual({ error: expect.any(String) });
+  });
+
+  it('gives an error naming a host it refuses, and no host', () => {
+    const result = parseNodeset('io01', slurmOnly);
+    expect(result).toEqual({ error: expect.stringContaining('io01') });
+    expect(result).not.toHaveProperty('hosts');
+  });
+
+  it('refuses the whole set when one host of it is refused', () => {
+    expect(parseNodeset('c[001-002],zz9,io[01-02]', slurmOnly)).toEqual({
+      error: 'zz9 is not in the inventory (and 2 more)',
+    });
+  });
+
+  it('asks for a node set when there is none', () => {
+    expect(parseNodeset('   ', slurmOnly)).toEqual({ error: 'Enter a node set' });
+  });
+
+  it('lists a host given twice once', () => {
+    expect(parseNodeset('c001,c[001-002]', slurmOnly)).toEqual({ hosts: ['c001', 'c002'] });
+  });
+});
+
+describe('validateReason', () => {
+  it('accepts one line of text', () => {
+    expect(validateReason('disk swap', 200)).toBeNull();
+  });
+
+  it('refuses a multi-line reason', () => {
+    expect(validateReason('a\nb', 200)).toMatch(/one line/i);
+    expect(validateReason('a\r\nb', 1000)).toMatch(/one line/i);
+    expect(validateReason('a b', 1000)).toMatch(/one line/i);
+  });
+
+  it('refuses a reason over the limit, never cuts it', () => {
+    expect(validateReason('x'.repeat(201), 200)).toMatch(/200/);
+    expect(validateReason('x'.repeat(200), 200)).toBeNull();
+    expect(validateReason('x'.repeat(1001), 1000)).toMatch(/1000/);
+  });
+
+  it('counts characters, not UTF-16 units', () => {
+    expect(validateReason('é'.normalize('NFD').repeat(100), 200)).toBeNull();
+    expect(validateReason('😀'.repeat(200), 200)).toBeNull();
+  });
+
+  it('refuses a leading dash when asked to', () => {
+    expect(validateReason('-x', 200, { noLeadingDash: true })).toMatch(/-/);
+    expect(validateReason('-x', 1000)).toBeNull();
+  });
+
+  it('refuses a control character', () => {
+    expect(validateReason('a\tb', 1000)).toMatch(/control/i);
+    expect(validateReason('a\u001bb', 200)).toMatch(/control/i);
+  });
+
+  it('requires a reason: empty or blank text is refused', () => {
+    expect(validateReason('', 200)).toMatch(/required/i);
+    expect(validateReason('   ', 1000)).toMatch(/required/i);
+  });
+
+  it('checks the text without the spaces around it, as the packs do', () => {
+    expect(validateReason('  disk swap\n', 200)).toBeNull();
+    expect(validateReason(' -x', 200, { noLeadingDash: true })).toMatch(/-/);
+  });
+});
