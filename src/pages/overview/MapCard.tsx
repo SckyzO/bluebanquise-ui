@@ -1,0 +1,43 @@
+import { Card, SegmentedControl } from '@sckyzo/cosmos-react';
+import { useState } from 'react';
+import { ClusterMap } from '../../components/ClusterMap';
+import { LAYER_LABELS, type Layer } from '../../components/mapLayers';
+
+const OPTIONS = (Object.keys(LAYER_LABELS) as Layer[]).map((value) => ({
+  value,
+  label: LAYER_LABELS[value],
+}));
+
+const SUBTITLES: Record<Layer, string> = {
+  fed: 'One square per host, the most important state given by the packs',
+  sup: 'Supervision probes, drift check and latched errors',
+  power: 'Power state read through the BMCs by the Operation pack',
+  slurm: 'Slurm node states, read every 30 s by the Slurm pack',
+  alerts: 'Firing alerts from Alertmanager, by host',
+};
+
+export function MapCard() {
+  const [layer, setLayer] = useState<Layer>('fed');
+  return (
+    <Card padding="none">
+      <Card.Header>
+        <div className="flex w-full flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold">Cluster map</h2>
+            <p className="text-sm text-(--color-text-secondary)">{SUBTITLES[layer]}</p>
+          </div>
+          <SegmentedControl
+            aria-label="Map layer"
+            size="sm"
+            options={OPTIONS}
+            value={layer}
+            onChange={setLayer}
+          />
+        </div>
+      </Card.Header>
+      <Card.Body>
+        <ClusterMap layer={layer} />
+      </Card.Body>
+    </Card>
+  );
+}

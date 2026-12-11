@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import type { Host } from '../data/model';
+import type { PackState } from '../data/wire';
+import { watchList } from './watchList';
+
+const host = (name: string, fed: PackState): Host => ({
+  name,
+  group: 'fn_compute',
+  rack: 'r1',
+  packs: {},
+  fed,
+  hiddenError: false,
+  latched: false,
+  power: 'on',
+  slurm: null,
+});
+
+describe('watchList', () => {
+  it('lists the hosts that are not OK, error first, then unknown, then maintenance, then by name', () => {
+    const hosts = [
+      host('c004', 'maintenance'),
+      host('c003', 'ok'),
+      host('c002', 'unknown'),
+      host('c009', 'error'),
+      host('c001', 'error'),
+    ];
+    expect(watchList(hosts).map((h) => h.name)).toEqual(['c001', 'c009', 'c002', 'c004']);
+  });
+
+  it('keeps 6 hosts at most, the worst ones', () => {
+    const hosts = [
+      ...Array.from({ length: 5 }, (_, i) => host(`m${i}`, 'maintenance')),
+      ...Array.from({ length: 4 }, (_, i) => host(`e${i}`, 'error')),
+    ];
+    expect(watchList(hosts).map((h) => h.name)).toEqual(['e0', 'e1', 'e2', 'e3', 'm0', 'm1']);
+  });
+
+  it('does not reorder the snapshot', () => {
+    const hosts = [host('b', 'maintenance'), host('a', 'error')];
+    watchList(hosts);
+    expect(hosts.map((h) => h.name)).toEqual(['b', 'a']);
+  });
+});

@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import type { ClusterEvent } from '../data/model';
+import { groupEvents } from './groupEvents';
+
+const event = (
+  id: number,
+  ts: number,
+  host: string | null,
+  kind: ClusterEvent['kind'],
+  src: ClusterEvent['src'] = 'supervision'
+): ClusterEvent => ({
+  id: `e${id}`,
+  ts,
+  host,
+  src,
+  kind,
+  text: `${kind} on ${host}`,
+  user: 'supervision',
+});
+
+describe('groupEvents', () => {
+  it('interleaved Error/Action events of 31 hosts give 2 rows', () => {
+    // Newest first, an Error then an Action for each host, 100 ms apart.
+    const events = Array.from({ length: 31 }, (_, i) => [
+      event(2 * i, 100_000 - 200 * i, `c${100 + i}`, 'Error'),
+      event(2 * i + 1, 100_000 - 200 * i - 100, `c${100 + i}`, 'Action', 'operation'),
+    ]).flat();
+    const rows = groupEvents(events);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => [r.kind, r.hosts.length])).toEqual([
+      ['Error', 31],
+      ['Action', 31],
+    ]);
+    expect(rows[0]?.hosts[0]).toBe('c100');
+    expect(rows[0]?.id).toBe('e0');
+  });
+
+  it('events 11 s apart stay separate', () => {
+    const rows = groupEvents([
+      event(1, 30_000, 'c001', 'Error'),
+      event(2, 19_000, 'c002', 'Error'),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.hosts)).toEqual([['c001'], ['c002']]);
+  });
+
+  it('keeps an event without a host as its own row', () => {
+    const rows = groupEvents([event(1, 1000, null, 'Note'), event(2, 900, null, 'Note')]);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.hosts.length === 0)).toBe(true);
+  });
+
+  it('does not merge the same kind from two sources', () => {
+    const rows = groupEvents([
+      event(1, 1000, 'c001', 'Action', 'operation'),
+      event(2, 900, 'c002', 'Action', 'slurm'),
+    ]);
+    expect(rows).toHaveLength(2);
+  });
+
+  it('takes the window as a parameter', () => {
+    const events = [event(1, 30_000, 'c001', 'Error'), event(2, 19_000, 'c002', 'Error')];
+    expect(groupEvents(events, 12_000)).toHaveLength(1);
+  });
+});

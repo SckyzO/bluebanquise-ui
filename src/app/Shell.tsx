@@ -34,6 +34,7 @@ import { useConfig, type Config } from '../config';
 import { DEFAULT_APPEARANCE, loadAppearance, saveAppearance } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
 import { useRole, type Role } from './role';
+import { WatchList } from './WatchList';
 import type { RouteHandle } from './routes';
 
 const MONITORING: { label: string; to: string; icon: LucideIcon }[] = [
@@ -152,6 +153,7 @@ export function Shell() {
                 />
               ))}
             </Sidebar.Section>
+            <WatchList />
             <Sidebar.Section label="Tools">
               {TOOLS.map(({ label, link, icon }) => (
                 <Sidebar.Item

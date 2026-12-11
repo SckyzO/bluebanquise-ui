@@ -1,0 +1,119 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RoleContext, type Role } from '../app/role';
+import type { Snapshot } from '../data/model';
+import { DataSourceProvider, type DataSource } from '../data/source';
+import { createSimulatorSource } from '../sim';
+import { Overview } from './Overview';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { warning: vi.fn() }),
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+function renderOverview(role: Role = 'operator', source: DataSource = createSimulatorSource()) {
+  return render(
+    <DataSourceProvider source={source}>
+      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <MemoryRouter>
+          <Routes>
+            <Route path="/" element={<Overview />} />
+            <Route path="/hosts/:name" element={<p>Host page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </RoleContext>
+    </DataSourceProvider>
+  );
+}
+
+// The simulator, with the Operation data older than three refresh periods.
+function withStaleOperation(): DataSource {
+  const source = createSimulatorSource();
+  let last: { from: Snapshot; to: Snapshot } | null = null;
+  return {
+    ...source,
+    getSnapshot() {
+      const from = source.getSnapshot();
+      if (last?.from !== from) {
+        const operation = { ...from.sources.operation, asOf: from.now - 10 * 60_000 };
+        last = { from, to: { ...from, sources: { ...from.sources, operation } } };
+      }
+      return last.to;
+    },
+  };
+}
+
+describe('Overview', () => {
+  it('shows the four KPIs', () => {
+    renderOverview();
+    for (const label of ['Hosts OK', 'Firing alerts', 'CPU allocated', 'Power state']) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    expect(screen.getByRole('progressbar', { name: 'Hosts by state' })).toBeInTheDocument();
+    expect(screen.getAllByText(/\d+ \/ 488/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\d+ running · \d+ pending jobs/).length).toBeGreaterThan(0);
+  });
+
+  it('draws the six source tiles', () => {
+    renderOverview();
+    const tiles = within(screen.getByRole('list', { name: 'Data sources' })).getAllByRole(
+      'listitem'
+    );
+    expect(tiles).toHaveLength(6);
+    expect(screen.queryByText('Stale')).not.toBeInTheDocument();
+  });
+
+  it('marks a source whose data stopped coming in', () => {
+    renderOverview('operator', withStaleOperation());
+    const operation = within(screen.getByRole('list', { name: 'Data sources' }))
+      .getByText('Operation')
+      .closest('li');
+    expect(within(operation as HTMLElement).getByText('Stale')).toBeInTheDocument();
+  });
+
+  it('draws the map with a layer switch', () => {
+    renderOverview();
+    expect(screen.getByRole('group', { name: /Cluster map, Federated layer/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Slurm' }));
+    expect(screen.getByRole('group', { name: /Cluster map, Slurm layer/ })).toBeInTheDocument();
+  });
+
+  it('lists at most six firing alerts, each with its severity in words', () => {
+    renderOverview();
+    const list = screen.getByRole('list', { name: 'Firing alerts' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThanOrEqual(6);
+    expect(within(rows[0] as HTMLElement).getByText(/critical|warning|info/)).toBeInTheDocument();
+  });
+
+  it('lists the activity, grouped, at most 30 rows', () => {
+    renderOverview();
+    const rows = within(screen.getByRole('list', { name: 'Activity' })).getAllByRole('listitem');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThanOrEqual(30);
+  });
+
+  it('draws the cluster power chart and the recent actions', () => {
+    renderOverview();
+    expect(screen.getByRole('heading', { name: 'Cluster power' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent actions' })).toBeInTheDocument();
+  });
+
+  it('opens a host page when an operator clicks the map', () => {
+    renderOverview('operator');
+    fireEvent.click(screen.getByRole('button', { name: /^c017,/ }));
+    expect(screen.getByText('Host page')).toBeInTheDocument();
+  });
+
+  it('only warns a viewer who clicks the map', () => {
+    renderOverview('viewer');
+    fireEvent.click(screen.getByRole('button', { name: /^c017,/ }));
+    expect(toast.warning).toHaveBeenCalledWith('Operator level needed', expect.anything());
+    expect(screen.queryByText('Host page')).not.toBeInTheDocument();
+  });
+});

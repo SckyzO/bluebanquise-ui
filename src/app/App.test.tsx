@@ -2,15 +2,19 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../config';
+import { DataSourceProvider } from '../data/source';
+import { createSimulatorSource } from '../sim';
 import { App } from './App';
 import { routes } from './routes';
 
 const renderAt = (path: string) =>
   render(
-    <App
-      router={createMemoryRouter(routes, { initialEntries: [path] })}
-      loaded={{ config: DEFAULT_CONFIG, warning: null }}
-    />
+    <DataSourceProvider source={createSimulatorSource()}>
+      <App
+        router={createMemoryRouter(routes, { initialEntries: [path] })}
+        loaded={{ config: DEFAULT_CONFIG, warning: null }}
+      />
+    </DataSourceProvider>
   );
 
 describe('App', () => {

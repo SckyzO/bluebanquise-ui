@@ -1,0 +1,85 @@
+import { ActivityFeed, Badge, RelativeTime, type Intent } from '@sckyzo/cosmos-react';
+import {
+  Bell,
+  CircleCheck,
+  CircleX,
+  MessageSquare,
+  ShieldCheck,
+  Wrench,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
+import { useMemo } from 'react';
+import type { ClusterEvent, SourceId } from '../data/model';
+import { fold } from '../data/nodeset';
+import { groupEvents, type GroupedEvent } from './groupEvents';
+
+type Look = {
+  icon: LucideIcon;
+  intent: Extract<Intent, 'neutral' | 'info' | 'success' | 'warning' | 'danger'>;
+};
+
+const LOOKS: Record<ClusterEvent['kind'], Look> = {
+  Error: { icon: CircleX, intent: 'danger' },
+  Action: { icon: Zap, intent: 'warning' },
+  Acknowledge: { icon: CircleCheck, intent: 'success' },
+  MaintenanceStart: { icon: Wrench, intent: 'info' },
+  MaintenanceEnd: { icon: Wrench, intent: 'success' },
+  Note: { icon: MessageSquare, intent: 'info' },
+  Firing: { icon: Bell, intent: 'danger' },
+  Resolved: { icon: CircleCheck, intent: 'success' },
+  AUDIT: { icon: ShieldCheck, intent: 'neutral' },
+};
+
+const SOURCES: Record<SourceId, string> = {
+  supervision: 'Supervision',
+  operation: 'Operation',
+  slurm: 'Slurm',
+  alertmanager: 'Alertmanager',
+  prometheus: 'Prometheus',
+  loki: 'Loki',
+};
+
+// The packs and Alertmanager are named by their source; a person is named after it.
+const AUTOMATIC = new Set(['alertmanager', 'supervision']);
+
+// The raw events are grouped first, then cut: a mass event is one row, not thirty.
+const RAW_EVENTS = 120;
+const ROWS = 30;
+
+function Row({ ev, now }: { ev: GroupedEvent; now: number }) {
+  const { icon, intent } = LOOKS[ev.kind];
+  const many = ev.hosts.length > 1;
+  const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` · ${ev.user}`}`;
+  const kind = ev.kind.replace(/([a-z])([A-Z])/g, '$1 $2');
+  // The text names the first host: for a group, say "<host>" rather than one of them.
+  const text = many && ev.host !== null ? ev.text.replaceAll(ev.host, '<host>') : ev.text;
+  return (
+    <ActivityFeed.Item
+      icon={icon}
+      intent={intent}
+      timestamp={<RelativeTime value={ev.ts} now={now} />}
+    >
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className="font-medium">{ev.kind === 'AUDIT' ? 'Audit line' : kind}</span>
+        {ev.hosts.length > 0 && <span className="font-mono text-sm">{fold(ev.hosts)}</span>}
+        {many && <Badge size="sm">{ev.hosts.length} hosts</Badge>}
+      </span>
+      <span className="line-clamp-2 text-xs break-words text-(--color-text-secondary)" title={text}>
+        {who} — {text}
+      </span>
+    </ActivityFeed.Item>
+  );
+}
+
+/** The activity of the cluster, newest first: the events of the packs and the audit trail. */
+export function Feed({ events, now }: { events: ClusterEvent[]; now: number }) {
+  const rows = useMemo(() => groupEvents(events.slice(0, RAW_EVENTS)).slice(0, ROWS), [events]);
+  return (
+    <ActivityFeed aria-label="Activity">
+      {rows.map((ev) => (
+        <Row key={ev.id} ev={ev} now={now} />
+      ))}
+    </ActivityFeed>
+  );
+}
