@@ -1,0 +1,140 @@
+# bluebanquise-ui
+
+One pane over a BlueBanquise cluster. It puts what the packs know (Supervision, Operation, Slurm) next to the alerts of Alertmanager, a few metrics from Prometheus and the logs from Loki, with the actions that go with them: probe, acknowledge, maintenance, drain, power.
+
+It does not replace Grafana, Alertmanager or Loki. It shows what matters now and links to those tools, host prefilled, for the deep dive.
+
+This is a proof of concept. It runs on a **simulated 488-host cluster**, in the browser, with no backend. Reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator later (see [Phase 2](#phase-2)).
+
+Screens: Overview (cluster map, KPIs, alerts, event feed), Host page, Slurm, Alerts, Logs.
+
+## Quick start
+
+```bash
+docker run -p 8080:8080 ghcr.io/<owner>/bluebanquise-ui
+```
+
+Then open http://localhost:8080. `<owner>` is the GitHub owner that published the image (lowercase).
+
+The image runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
+
+```bash
+docker run --read-only --tmpfs /tmp -p 8080:8080 ghcr.io/<owner>/bluebanquise-ui
+```
+
+To build and run it locally:
+
+```bash
+make image   # builds bluebanquise-ui:latest
+make run     # builds if needed, runs it read-only on http://localhost:8080
+```
+
+`make run` binds to 127.0.0.1 and passes through the `BBUI_*` variables set in your shell.
+
+## Configuration
+
+One image for every environment. At start, `/config.json` is rendered from these variables:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `BBUI_CLUSTER_NAME` | Cluster name shown in the topbar | `atlas` |
+| `BBUI_GRAFANA_URL` | Deep link to a Grafana dashboard | `http://mg1:3000/d/bb-node/node` |
+| `BBUI_EXPLORE_URL` | Deep link to Grafana Explore (logs) | `http://mg1:3000/explore` |
+| `BBUI_ALERTMANAGER_URL` | Deep link to Alertmanager | `http://mg1:9093` |
+| `BBUI_PROMETHEUS_URL` | Deep link to Prometheus | `http://mg1:9090` |
+
+```bash
+docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/<owner>/bluebanquise-ui
+```
+
+Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back.
+
+## Presenter keys and the Director
+
+| Key | Action |
+|---|---|
+| Ctrl+K / Cmd+K | Command palette: jump to a page or a host, run an action on a node set |
+| Shift+D | Show or hide the Director |
+| `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does) |
+| Esc | Close the Director when it has focus |
+
+The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
+
+Two scenarios, each run step by step or on autoplay:
+
+1. **GPU failure on g042**: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, then the presenter acknowledges, starts maintenance, swaps the GPU, power resets it, probes, ends maintenance and resumes it in Slurm.
+2. **Rack r05 power loss**: 32 compute nodes (`c[129-160]`) go dark at once, BMC errors and Slurm nodes down, Alertmanager groups the alerts, then power returns, the rack is probed, acknowledged and resumed.
+
+The Director also has Follow (the UI follows each step to its page), Freeze Operation data, and Reset cluster, which returns to the baseline.
+
+## The BlueBanquise rules the UI keeps
+
+People who know BlueBanquise will check these first, so the simulator follows them (rules from the pack READMEs, covered by unit tests):
+
+- An error is latched until acknowledged, even if the probe passes again.
+- A host in maintenance is not probed by the loop, gets no event and no action.
+- A host powered off is not an error for Operation. A BMC that does not answer is.
+- Data older than 3 x the pack's refresh period is unknown (grey), never green.
+- The federated state has the priority maintenance > error > unknown > ok. A pack with nothing to say about a host does not count.
+- In Slurm, drained and draining nodes are maintenance, down nodes are error.
+- A drain reason is stored as `[<user>] <reason>`.
+- A viewer gets the summaries only.
+
+Roles (switcher in the user menu):
+
+| Role | Can |
+|---|---|
+| viewer | Overview (summaries, map, firing alerts) and Alerts, read only. Host pages, Slurm details, Logs and actions are locked |
+| operator | Everything per host and per node, every action |
+| admin | Same as operator, plus an "Edit inventory" button that is disabled ("Coming next") |
+
+## Development
+
+Container-first: the host needs `docker`, `make` and `git`. Nothing else is installed on it. Every target runs in a container as your UID/GID.
+
+```bash
+make help        # list the targets
+make build-image # build the dev image (once)
+make install     # pnpm install
+make dev         # Vite dev server on http://localhost:5173
+```
+
+| Target | What it does |
+|---|---|
+| `make lint` | ESLint |
+| `make format` | Prettier, writes |
+| `make typecheck` | `tsc --noEmit` |
+| `make test` | Vitest |
+| `make build` | Production build into `dist/` |
+| `make check` | lint, typecheck, test and build |
+| `make test-e2e` | Playwright against the dev server (compose network, no host port needed) |
+| `make image` | Runtime image `bluebanquise-ui:latest` |
+| `make run` | Run that image read-only on http://localhost:8080 |
+| `make test-e2e-image` | Playwright against the runtime image, on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner |
+
+## CI and release
+
+- `.github/workflows/ci.yml`, on pull requests to `main` and pushes to `main`, three jobs: `make build-image install check`, `make image`, and `make build-image install test-e2e-image`.
+- `.github/workflows/release.yml`, on `v*` tags: builds the image and pushes `ghcr.io/<owner>/bluebanquise-ui` to GHCR, tagged with the Git tag and `latest`. The owner is lowercased.
+
+<a id="phase-2"></a>
+## Phase 2
+
+The POC has no `HttpSource` and no proxy: shipping them unused would be dead code. The plan, in [the design spec](docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md) (section 6.7), is to put the real sources behind the same normalizers:
+
+- the packs' APIs (summary contract v1), Alertmanager v2, the Prometheus HTTP API and Loki;
+- the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
+- an nginx reverse proxy enabled by environment variables;
+- authentication with the user's own login, never a service secret in the browser.
+
+The simulator already speaks the wire formats of these sources, so phase 2 is a change of transport, not a rewrite of the screens.
+
+## Known limitations
+
+- Simulated data only, no authentication, no persistence (appearance choices are kept in `localStorage`).
+- The cluster map is a local component. Cosmos `NodeGrid` (0.9.0) accepts five fixed statuses only, and I need custom ones, a second encoding besides color and a corner marker. The proposal I plan to send upstream is in [docs/issues/cosmos-nodegrid-custom-status.md](docs/issues/cosmos-nodegrid-custom-status.md).
+- Two other gaps in Cosmos 0.9.0: `StaleBadgeLabels` is exported without `StaleBadge`, and `LineAreaChart` has no prop for the y-axis domain.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
