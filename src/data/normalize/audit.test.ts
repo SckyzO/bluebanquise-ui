@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import type { LokiQueryResponse } from '../wire';
+import { fromAudit } from './audit';
+
+describe('fromAudit', () => {
+  // The line format of lib/webui_auth.py audit(): every value quoted as JSON.
+  const line = (
+    user: string,
+    pack: string,
+    action: string,
+    hosts: string,
+    result: string,
+    message: string
+  ) =>
+    `AUDIT user="${user}" pack="${pack}" action="${action}" hosts="${hosts}" result="${result}" job="" message=${JSON.stringify(message)}`;
+  const audit = (lines: [string, string][]): LokiQueryResponse => ({
+    status: 'success',
+    data: {
+      resultType: 'streams',
+      result: [{ stream: { unit: 'bluebanquise-supervision-api' }, values: lines }],
+    },
+  });
+
+  it('parses the README example into an AUDIT event', () => {
+    const ns = '1794746697000000000';
+    const [event] = fromAudit(
+      audit([
+        [
+          ns,
+          line(
+            'jdoe',
+            'supervision',
+            'maintenance.start',
+            'c001',
+            'ok',
+            'c001 is now in maintenance (DIMM swap)'
+          ),
+        ],
+      ])
+    );
+    expect(event).toMatchObject({
+      ts: 1_794_746_697_000,
+      host: 'c001',
+      src: 'supervision',
+      kind: 'AUDIT',
+      user: 'jdoe',
+      text: 'maintenance.start: c001 is now in maintenance (DIMM swap)',
+    });
+  });
+
+  it('has no host for a node set, and says a failed result', () => {
+    const [event] = fromAudit(
+      audit([['1', line('jdoe', 'operation', 'power.off', 'c[001-002]', 'failed', 'no BMC')]])
+    );
+    expect(event).toMatchObject({ host: null, src: 'operation', text: 'power.off failed: no BMC' });
+  });
+
+  it('reads the JSON escapes of Python (quotes, non-ASCII) in the message', () => {
+    const raw = String.raw`AUDIT user="jdoe" pack="supervision" action="note" hosts="c001" result="ok" job="" message="say \"hi\" caf\u00e9"`;
+    const [event] = fromAudit(audit([['1', raw]]));
+    expect(event.text).toBe('note: say "hi" café');
+  });
+
+  it('skips a malformed line without throwing, and keeps the others', () => {
+    const good = line('jdoe', 'supervision', 'note', 'c001', 'ok', 'fine');
+    const events = fromAudit(
+      audit([
+        ['1', 'not an audit line'],
+        ['2', good.slice(0, 40) + '... (cut)'],
+        // \q is not a JSON escape.
+        [
+          '3',
+          String.raw`AUDIT user="jdoe" pack="supervision" action="x\q" hosts="c001" result="ok" job="" message="m"`,
+        ],
+        ['4', line('jdoe', 'unknown-pack', 'note', 'c001', 'ok', 'm')],
+        ['5', good],
+      ])
+    );
+    expect(events.map((e) => e.text)).toEqual(['note: fine']);
+  });
+
+  it('gives every line a unique id, and newest first', () => {
+    const a = line('jdoe', 'supervision', 'note', 'c001', 'ok', 'same');
+    const events = fromAudit(
+      audit([
+        ['1000000', a],
+        ['2000000', a],
+      ])
+    );
+    expect(events.map((e) => e.ts)).toEqual([2, 1]);
+    expect(new Set(events.map((e) => e.id)).size).toBe(2);
+  });
+});
