@@ -1,7 +1,9 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
 import type {
+  ActionJob,
   Alert,
+  ClusterEvent,
   InventoryHost,
   LogLine,
   PowerState,
@@ -9,14 +11,17 @@ import type {
   SlurmState,
   Snapshot,
 } from './model';
+import { expand, NodesetError } from './nodeset';
 import { fedState, hasHiddenError, isStale } from './rules';
 import type {
   AmAlertV2,
   LokiQueryResponse,
+  PackJobs,
   PackState,
   PromAlertsResponse,
   SlurmrestdJobs,
   SummaryV1,
+  SupervisionEvents,
   WireBundle,
 } from './wire';
 
@@ -96,6 +101,12 @@ export function fromPromAlerts(r: PromAlertsResponse): Alert[] {
     }));
 }
 
+const streamKey = (stream: Record<string, string>) =>
+  Object.keys(stream)
+    .sort()
+    .map((label) => `${label}=${stream[label]}`)
+    .join(',');
+
 /**
  * Every line of every stream, oldest first. The id is the stream, the time and the text: Loki
  * keeps one entry per time and text in a stream, so it is unique, and it does not depend on the
@@ -104,10 +115,7 @@ export function fromPromAlerts(r: PromAlertsResponse): Alert[] {
 export function fromLoki(r: LokiQueryResponse): LogLine[] {
   const entries: { ns: bigint; line: LogLine }[] = [];
   for (const { stream, values } of r.data.result) {
-    const key = Object.keys(stream)
-      .sort()
-      .map((label) => `${label}=${stream[label]}`)
-      .join(',');
+    const key = streamKey(stream);
     for (const [ns, text] of values) {
       const nanoseconds = BigInt(ns);
       entries.push({
@@ -211,8 +219,114 @@ function packTile(summary: SummaryV1 | undefined): Tile {
   };
 }
 
+// ─── Events and action jobs ──────────────────────────────────────────────────────
+
+const byNewest = (a: { ts: number }, b: { ts: number }) => b.ts - a.ts;
+
 /**
- * Everything the screens read but the events and the action jobs, from one read of every source.
+ * The events of every host, newest first. The id is the host and the number of the event, unique
+ * in Supervision. A user event has `by`; the probe daemon's Error and Action events have none.
+ */
+export function fromSupervisionEvents(byHost: Record<string, SupervisionEvents>): ClusterEvent[] {
+  const list: ClusterEvent[] = [];
+  for (const [host, { events }] of Object.entries(byHost)) {
+    for (const e of events) {
+      list.push({
+        id: `supervision/${host}/${e.number}`,
+        ts: Date.parse(e.time),
+        host,
+        src: 'supervision',
+        kind: e.kind,
+        text: e.message,
+        user: e.by ?? 'supervision',
+      });
+    }
+  }
+  return list.sort(byNewest);
+}
+
+/** The jobs of every pack, newest first. */
+export function fromPackJobs(jobs: PackJobs): ActionJob[] {
+  const list: ActionJob[] = [];
+  for (const pack of ['supervision', 'operation', 'slurm'] as const) {
+    for (const j of jobs[pack]) {
+      const results = { ...j.results };
+      list.push({
+        id: j.job,
+        pack,
+        action: j.action,
+        hosts: expand(j.hosts ?? j.host ?? ''),
+        by: j.by,
+        reason: j.reason ?? '',
+        state: j.state,
+        started: j.started * 1000,
+        ended: j.ended === null ? null : j.ended * 1000,
+        done: Object.keys(results).length,
+        results,
+      });
+    }
+  }
+  return list.sort((a, b) => b.started - a.started);
+}
+
+// A value quoted as JSON (webui_auth.audit): quotes and backslashes are escaped inside.
+const QUOTED = String.raw`("(?:[^"\\]|\\.)*")`;
+const AUDIT_LINE = new RegExp(
+  `^AUDIT user=${QUOTED} pack=${QUOTED} action=${QUOTED} hosts=${QUOTED} result=${QUOTED} job=${QUOTED} message=${QUOTED}$`
+);
+const AUDIT_PACKS: readonly string[] = ['supervision', 'operation', 'slurm'];
+
+// The fields of an AUDIT line, or null for a line that is not one (cut at 8000 characters, another
+// format, a value that is not valid JSON).
+function parseAudit(line: string) {
+  const match = AUDIT_LINE.exec(line);
+  if (match === null) return null;
+  let fields: string[];
+  try {
+    fields = match.slice(1).map((quoted) => JSON.parse(quoted) as string);
+  } catch (e) {
+    if (e instanceof SyntaxError) return null;
+    throw e;
+  }
+  const [user, pack, action, hosts, result, , message] = fields;
+  return AUDIT_PACKS.includes(pack) ? { user, pack, action, hosts, result, message } : null;
+}
+
+/**
+ * The AUDIT lines of the pack APIs, as events, newest first. A line that is not a valid AUDIT line
+ * is skipped. The event is on a host when the action was on one host. The id is the stream, the
+ * time and the line, as for `fromLoki`.
+ */
+export function fromAudit(r: LokiQueryResponse): ClusterEvent[] {
+  const list: ClusterEvent[] = [];
+  for (const { stream, values } of r.data.result) {
+    const key = streamKey(stream);
+    for (const [ns, text] of values) {
+      const audit = /^\d+$/.test(ns) ? parseAudit(text) : null;
+      if (audit === null) continue;
+      let hosts: string[] = [];
+      try {
+        hosts = expand(audit.hosts);
+      } catch (e) {
+        // `hosts` of a refused request is not always a node set: the event has no host then.
+        if (!(e instanceof NodesetError)) throw e;
+      }
+      list.push({
+        id: `audit/${key}|${ns}|${text}`,
+        ts: Number(BigInt(ns) / 1_000_000n),
+        host: hosts.length === 1 ? hosts[0] : null,
+        src: audit.pack as ClusterEvent['src'],
+        kind: 'AUDIT',
+        text: `${audit.action}${audit.result === 'ok' ? '' : ` ${audit.result}`}: ${audit.message}`,
+        user: audit.user,
+      });
+    }
+  }
+  return list.sort(byNewest);
+}
+
+/**
+ * Everything the screens read, from one read of every source.
  * `inventory` gives the hosts, their group and rack; `poll` is the seconds between two reads of
  * Alertmanager, Prometheus and Loki, which give no refresh period of their own.
  */
@@ -221,7 +335,7 @@ export function fromWire(
   inventory: readonly InventoryHost[],
   now: number,
   poll: number
-): Omit<Snapshot, 'events' | 'actions'> {
+): Snapshot {
   const states = fromSummaries(wire.summaries, now);
   const summary = (pack: string) => wire.summaries.find((s) => s.pack === pack);
   const operation = summary('operation');
@@ -270,5 +384,9 @@ export function fromWire(
     alerts: [...am, ...pending],
     logs,
     jobs: fromSlurmrestd(wire.jobs),
+    events: [...fromSupervisionEvents(wire.supervisionEvents), ...fromAudit(wire.audit)].sort(
+      byNewest
+    ),
+    actions: fromPackJobs(wire.packJobs),
   };
 }

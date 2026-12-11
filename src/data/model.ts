@@ -90,7 +90,8 @@ export interface SlurmJob {
 }
 
 export interface ClusterEvent {
-  id: number;
+  /** Unique, and the same for the same event from one read to the next. */
+  id: string;
   ts: number;
   /** null for an event on many hosts or on the cluster. */
   host: string | null;

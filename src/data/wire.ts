@@ -85,6 +85,33 @@ export interface SupervisionEvents {
 }
 
 /**
+ * A job of a pack API: `GET /webui/supervision/api/jobs/<job>` (an on-demand probe of one host,
+ * `host`; bluebanquise_supervision/README.md "Probe jobs") or `GET /webui/operation/api/jobs/<job>`
+ * (an action on a node set, `hosts`, with a result per host; bluebanquise_operation/files/lib/
+ * common.py request_job). Times are seconds since 1970, `ended` is null while the job runs.
+ * `reason` is not in the packs' jobs: the simulator gives the reason of an action here, where
+ * Automation would hold it; the Slurm pack answers its actions at once, the simulator gives them
+ * the same job shape.
+ */
+export interface PackJob {
+  job: string;
+  action: string;
+  host?: string;
+  /** A node set, e.g. `c[001-004]`. */
+  hosts?: string;
+  by: string;
+  state: 'running' | 'success' | 'failed';
+  message: string;
+  started: number;
+  ended: number | null;
+  reason?: string;
+  results?: Record<string, { ok: boolean; detail: string }>;
+}
+
+/** The jobs of every pack, newest first. */
+export type PackJobs = Record<'supervision' | 'operation' | 'slurm', PackJob[]>;
+
+/**
  * `GET /webui/operation/api/hosts/<host>/console`: the next part of the conman log. `offset` and
  * `inode` go back in the next call; `reset` is true when `text` starts the log again.
  */
@@ -206,6 +233,14 @@ export interface WireBundle {
   pending: PromAlertsResponse;
   /** Loki `GET /loki/api/v1/query_range`. */
   logs: LokiQueryResponse;
+  /**
+   * Loki, the AUDIT lines of the pack APIs (`{unit=~"bluebanquise-.*-api"} |= "AUDIT"`): one line
+   * per write action, as the journal has it.
+   */
+  audit: LokiQueryResponse;
+  /** `GET /webui/supervision/api/hosts/<host>/events` of every host that has events. */
+  supervisionEvents: Record<string, SupervisionEvents>;
+  packJobs: PackJobs;
   /** slurmrestd `GET /slurm/v0.0.46/jobs`. */
   jobs: SlurmrestdJobs;
 }

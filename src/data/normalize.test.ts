@@ -8,18 +8,23 @@ import supervisionSummary from './fixtures/summary-supervision.json';
 import type { InventoryHost } from './model';
 import {
   fromAmAlerts,
+  fromAudit,
   fromLoki,
+  fromPackJobs,
   fromPromAlerts,
   fromSlurmrestd,
   fromSummaries,
+  fromSupervisionEvents,
   fromWire,
 } from './normalize';
 import type {
   AmAlertV2,
   LokiQueryResponse,
+  PackJobs,
   PromAlertsResponse,
   SlurmrestdJobs,
   SummaryV1,
+  SupervisionEvents,
   WireBundle,
 } from './wire';
 
@@ -305,6 +310,9 @@ describe('fromWire', () => {
     pending: { status: 'success', data: { alerts: [] } },
     logs: { status: 'success', data: { resultType: 'streams', result: [] } },
     jobs: { jobs: [] },
+    audit: { status: 'success', data: { resultType: 'streams', result: [] } },
+    supervisionEvents: {},
+    packJobs: { supervision: [], operation: [], slurm: [] },
   };
   const inventory = ['a', 'b', 'c', 'd'].map(inventoryHost);
   const snapshot = fromWire(wire, inventory, T * 1000, 1);
@@ -358,5 +366,233 @@ describe('fromWire', () => {
   it('gives unknown tiles for a pack that did not answer', () => {
     const empty = fromWire({ ...wire, summaries: [] }, inventory, T * 1000, 1);
     expect(empty.sources.operation).toMatchObject({ state: 'unknown', version: null });
+  });
+});
+
+// Shapes from bluebanquise_supervision (lib/common.py read_events, README "Probe jobs") and
+// bluebanquise_operation (lib/common.py request_job).
+describe('fromSupervisionEvents', () => {
+  const events: Record<string, SupervisionEvents> = {
+    c001: {
+      events: [
+        { number: 1, kind: 'Error', time: '2026-11-05T10:15:00+01:00', message: 'Failed: ssh' },
+        {
+          number: 2,
+          kind: 'Action',
+          time: '2026-11-05T10:15:02+01:00',
+          message: 'on_fail exited with code 0',
+        },
+        {
+          number: 3,
+          kind: 'Acknowledge',
+          time: '2026-11-05T11:00:00+01:00',
+          by: 'jdoe',
+          message: 'disk replaced',
+        },
+      ],
+    },
+    c002: {
+      events: [
+        {
+          number: 1,
+          kind: 'Note',
+          time: '2026-11-05T10:30:00+01:00',
+          by: 'jdoe',
+          message: 'seen',
+        },
+      ],
+    },
+  };
+
+  it('gives the events of every host, newest first, times in ms', () => {
+    const list = fromSupervisionEvents(events);
+    expect(list.map((e) => `${e.host}#${e.kind}`)).toEqual([
+      'c001#Acknowledge',
+      'c002#Note',
+      'c001#Action',
+      'c001#Error',
+    ]);
+    expect(list[3]).toEqual({
+      id: 'supervision/c001/1',
+      ts: Date.UTC(2026, 10, 5, 9, 15, 0),
+      host: 'c001',
+      src: 'supervision',
+      kind: 'Error',
+      text: 'Failed: ssh',
+      user: 'supervision',
+    });
+  });
+
+  it('an event of the probe daemon has no author, a user event has one', () => {
+    const list = fromSupervisionEvents(events);
+    expect(list.map((e) => e.user)).toEqual(['jdoe', 'jdoe', 'supervision', 'supervision']);
+  });
+
+  it('gives every event a unique id', () => {
+    const list = fromSupervisionEvents(events);
+    expect(new Set(list.map((e) => e.id)).size).toBe(list.length);
+  });
+});
+
+describe('fromPackJobs', () => {
+  const packJobs: PackJobs = {
+    supervision: [
+      {
+        job: 'a1',
+        action: 'probe',
+        host: 'c001',
+        by: 'jdoe',
+        state: 'failed',
+        message: 'c001: failed: check_bmc',
+        started: 1_794_746_697,
+        ended: 1_794_746_763,
+        results: { c001: { ok: false, detail: 'failed: check_bmc' } },
+      },
+    ],
+    operation: [
+      {
+        job: 'b2',
+        action: 'power off',
+        hosts: 'c[001-002]',
+        by: 'jdoe',
+        state: 'running',
+        message: 'Waiting for the worker',
+        started: 1_794_746_800,
+        ended: null,
+        results: { c001: { ok: true, detail: 'off' } },
+      },
+    ],
+    slurm: [
+      {
+        job: 'c3',
+        action: 'drain',
+        hosts: 'c003',
+        by: 'jdoe',
+        state: 'success',
+        message: 'ok',
+        started: 1_794_746_000,
+        ended: 1_794_746_001,
+        reason: 'DIMM swap',
+        results: { c003: { ok: true, detail: 'drained' } },
+      },
+    ],
+  };
+
+  it('gives the jobs of every pack, newest first, times in ms', () => {
+    const jobs = fromPackJobs(packJobs);
+    expect(jobs.map((j) => j.id)).toEqual(['b2', 'a1', 'c3']);
+    expect(jobs[1]).toEqual({
+      id: 'a1',
+      pack: 'supervision',
+      action: 'probe',
+      hosts: ['c001'],
+      by: 'jdoe',
+      reason: '',
+      state: 'failed',
+      started: 1_794_746_697_000,
+      ended: 1_794_746_763_000,
+      done: 1,
+      results: { c001: { ok: false, detail: 'failed: check_bmc' } },
+    });
+  });
+
+  it('expands a node set, counts the hosts done, and keeps a running job open', () => {
+    const running = fromPackJobs(packJobs)[0];
+    expect(running).toMatchObject({ hosts: ['c001', 'c002'], done: 1, ended: null });
+    expect(running.state).toBe('running');
+  });
+
+  it('reads the reason of an action', () => {
+    expect(fromPackJobs(packJobs)[2].reason).toBe('DIMM swap');
+  });
+});
+
+describe('fromAudit', () => {
+  // The line format of lib/webui_auth.py audit(): every value quoted as JSON.
+  const line = (
+    user: string,
+    pack: string,
+    action: string,
+    hosts: string,
+    result: string,
+    message: string
+  ) =>
+    `AUDIT user="${user}" pack="${pack}" action="${action}" hosts="${hosts}" result="${result}" job="" message=${JSON.stringify(message)}`;
+  const audit = (lines: [string, string][]): LokiQueryResponse => ({
+    status: 'success',
+    data: {
+      resultType: 'streams',
+      result: [{ stream: { unit: 'bluebanquise-supervision-api' }, values: lines }],
+    },
+  });
+
+  it('parses the README example into an AUDIT event', () => {
+    const ns = '1794746697000000000';
+    const [event] = fromAudit(
+      audit([
+        [
+          ns,
+          line(
+            'jdoe',
+            'supervision',
+            'maintenance.start',
+            'c001',
+            'ok',
+            'c001 is now in maintenance (DIMM swap)'
+          ),
+        ],
+      ])
+    );
+    expect(event).toMatchObject({
+      ts: 1_794_746_697_000,
+      host: 'c001',
+      src: 'supervision',
+      kind: 'AUDIT',
+      user: 'jdoe',
+      text: 'maintenance.start: c001 is now in maintenance (DIMM swap)',
+    });
+  });
+
+  it('has no host for a node set, and says a failed result', () => {
+    const [event] = fromAudit(
+      audit([['1', line('jdoe', 'operation', 'power.off', 'c[001-002]', 'failed', 'no BMC')]])
+    );
+    expect(event).toMatchObject({ host: null, src: 'operation', text: 'power.off failed: no BMC' });
+  });
+
+  it('reads the JSON escapes of Python (quotes, non-ASCII) in the message', () => {
+    const raw = String.raw`AUDIT user="jdoe" pack="supervision" action="note" hosts="c001" result="ok" job="" message="say \"hi\" caf\u00e9"`;
+    const [event] = fromAudit(audit([['1', raw]]));
+    expect(event.text).toBe('note: say "hi" café');
+  });
+
+  it('skips a malformed line without throwing, and keeps the others', () => {
+    const good = line('jdoe', 'supervision', 'note', 'c001', 'ok', 'fine');
+    const events = fromAudit(
+      audit([
+        ['1', 'not an audit line'],
+        ['2', good.slice(0, 40) + '... (cut)'],
+        // \q is not a JSON escape.
+        [
+          '3',
+          String.raw`AUDIT user="jdoe" pack="supervision" action="x\q" hosts="c001" result="ok" job="" message="m"`,
+        ],
+        ['4', line('jdoe', 'unknown-pack', 'note', 'c001', 'ok', 'm')],
+        ['5', good],
+      ])
+    );
+    expect(events.map((e) => e.text)).toEqual(['note: fine']);
+  });
+
+  it('gives every line a unique id, and newest first', () => {
+    const a = line('jdoe', 'supervision', 'note', 'c001', 'ok', 'same');
+    const events = fromAudit(
+      audit([
+        ['1000000', a],
+        ['2000000', a],
+      ])
+    );
+    expect(events.map((e) => e.ts)).toEqual([2, 1]);
+    expect(new Set(events.map((e) => e.id)).size).toBe(2);
   });
 });

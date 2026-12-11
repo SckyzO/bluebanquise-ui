@@ -7,6 +7,11 @@ import { DataSourceProvider, useSnapshot, type DataSource } from './source';
 const snap = (now: number, hosts: number) =>
   ({ now, hosts: Array.from({ length: hosts }, () => ({})) }) as unknown as Snapshot;
 
+// These tests run no action.
+const unused = (): string => {
+  throw new Error('No action in this test');
+};
+
 // A DataSource whose snapshot the test changes by hand.
 function fakeSource(first: Snapshot) {
   const listeners = new Set<() => void>();
@@ -18,7 +23,13 @@ function fakeSource(first: Snapshot) {
     },
     getSnapshot: () => snapshot,
     hostDetail: () => null,
-    act: {},
+    act: {
+      ack: unused,
+      maintStart: unused,
+      maintStop: unused,
+      note: unused,
+      probe: unused,
+    },
   };
   const publish = (next: Snapshot) => {
     snapshot = next;

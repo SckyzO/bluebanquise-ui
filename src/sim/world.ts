@@ -28,6 +28,8 @@ export interface SlurmNode {
 export interface SimHost {
   inv: InventoryHost;
   group: Group;
+  /** Probes that fail on this host until it is repaired, with their output. */
+  faults: Record<string, string>;
   sup: {
     /** False until the first probe pass. */
     probed: boolean;
@@ -71,6 +73,9 @@ interface PendingJob {
   reason: string;
 }
 
+/** An event of the world; the wire gives each host's events their own numbering. */
+type SimEvent = Omit<ClusterEvent, 'id'> & { id: number };
+
 interface Timer {
   at: number;
   seq: number;
@@ -98,10 +103,12 @@ export interface World {
   running: Map<number, SimJob>;
   /** Head of the queue first. */
   pending: PendingJob[];
-  /** Newest first. */
-  events: ClusterEvent[];
+  /** Supervision events, newest first. */
+  events: SimEvent[];
   /** Newest first. */
   actions: ActionJob[];
+  /** The AUDIT lines the pack APIs print to the journal, newest first. */
+  journal: { ts: number; pack: ActionJob['pack']; line: string }[];
   nextEvent: number;
   /** Due last first: the next timer is at the end. */
   timers: Timer[];
@@ -142,14 +149,17 @@ export function advance(w: World, now: number): void {
   w.now = Math.max(w.now, now);
 }
 
-// The steps of a tick, run in this order after the scheduler. The order is part of the seed: a
-// step draws its random numbers after the steps before it.
-const STEPS: readonly ((w: World, now: number) => void)[] = [];
+/** One step of a tick. */
+export type Step = (w: World, now: number) => void;
 
-/** One tick of the simulation, once a second: due timers first, then every step. */
-export function tick(w: World, now: number): void {
+/**
+ * One tick of the simulation, once a second: due timers first, then every step in order. The order
+ * is part of the seed: a step draws its random numbers after the steps before it. The steps are
+ * listed in steps.ts, which this module does not import.
+ */
+export function tick(w: World, now: number, steps: readonly Step[]): void {
   advance(w, now);
-  for (const step of STEPS) step(w, w.now);
+  for (const step of steps) step(w, w.now);
 }
 
 // ─── Access ──────────────────────────────────────────────────────────────────────
@@ -165,6 +175,12 @@ export function host(w: World, name: string): SimHost {
 export function pushEvent(w: World, event: Omit<ClusterEvent, 'id'>): void {
   w.events.unshift({ id: w.nextEvent++, ...event });
   if (w.events.length > w.caps.events) w.events.length = w.caps.events;
+}
+
+/** Adds a line to the journal, newest first, within the events cap. */
+export function pushJournal(w: World, pack: ActionJob['pack'], line: string): void {
+  w.journal.unshift({ ts: w.now, pack, line });
+  if (w.journal.length > w.caps.events) w.journal.length = w.caps.events;
 }
 
 // ─── Creation ────────────────────────────────────────────────────────────────────
@@ -187,6 +203,7 @@ export function createWorld(now: number, seed = 20261211): World {
     return {
       inv,
       group,
+      faults: {},
       sup: {
         probed: true,
         last: now - int(rand, 20, 1700) * 1000,
@@ -225,6 +242,7 @@ export function createWorld(now: number, seed = 20261211): World {
     pending: [],
     events: [],
     actions: [],
+    journal: [],
     nextEvent: 1,
     timers: [],
     nextTimer: 0,

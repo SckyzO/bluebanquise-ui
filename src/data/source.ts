@@ -10,8 +10,26 @@ import {
 } from 'react';
 import type { HostDetail, Snapshot } from './model';
 
-/** The actions the screens can run; each pack brings its own with its simulation. */
-export type Actions = Record<string, never>;
+/**
+ * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
+ * host names. A text is a reason or a note: one line of at most 1000 characters. An action throws,
+ * and changes nothing, for an unknown host, an empty set, or a text the packs would refuse; one the
+ * pack refuses on a host (not latched, already in maintenance…) fails that host in its job. Each
+ * gives the id of the job it started, one of `Snapshot.actions`; each pack brings its actions with
+ * its simulation.
+ */
+export interface Actions {
+  /** Supervision: acknowledge the latched errors of the hosts. */
+  ack(hosts: string[], reason: string, user: string): string;
+  /** Supervision: put the hosts in maintenance. */
+  maintStart(hosts: string[], reason: string, user: string): string;
+  /** Supervision: take the hosts out of maintenance. */
+  maintStop(hosts: string[], reason: string, user: string): string;
+  /** Supervision: add a note to the events of a host. */
+  note(host: string, text: string, user: string): string;
+  /** Supervision: probe the hosts now; the job ends when the last host is probed. */
+  probe(hosts: string[], user: string): string;
+}
 
 export interface DataSource {
   /** Calls `listener` after each change of the snapshot; gives back the unsubscribe function. */

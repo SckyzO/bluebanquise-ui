@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromWire } from '../data/normalize';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
+import { STEPS } from './steps';
 import { after, advance, createWorld, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -11,7 +12,7 @@ function run(w: World, ticks: number): number {
   let now = w.now;
   for (let i = 0; i < ticks; i++) {
     now += 1000;
-    tick(w, now);
+    tick(w, now, STEPS);
   }
   return now;
 }
@@ -151,7 +152,7 @@ describe('scheduler', () => {
     advance(w, NOW + 1000);
     expect(seen).toEqual(['a@160']);
     expect(w.now).toBe(NOW + 1000);
-    tick(w, NOW + 2000);
+    tick(w, NOW + 2000, STEPS);
     expect(seen).toEqual(['a@160', 'b@1600', 'c@1600']);
     expect(w.now).toBe(NOW + 2000);
   });

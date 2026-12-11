@@ -1,0 +1,265 @@
+// Supervision: the probe loop, the Error events it latches, on_fail, maintenance, and the actions of
+// its API (acknowledge, maintenance, note, probe). Behaviour of bluebanquise-supervision-probe and
+// lib/common.py of the pack.
+import { fold } from '../data/nodeset';
+import { validateReason } from '../data/validate';
+import { audit, startJob } from './jobs';
+import { after, host, pushEvent, type SimHost, type World } from './world';
+
+// The pack API limit for a reason or a note.
+const MAX_TEXT = 1000;
+// The time between the first Error and the on_fail command (the simulation of the worker).
+const ON_FAIL_DELAY = 1600;
+
+// ─── The probe pass ──────────────────────────────────────────────────────────────
+
+// What fails in a pass: the SSH gate when the host is off, then every ssh_ probe and the drift
+// check behind it, check_bmc when the BMC does not answer, and the faults of the host.
+function failures(h: SimHost): Record<string, string> {
+  const name = h.inv.name;
+  const sshDown = h.power.state === 'off';
+  const failed: Record<string, string> = {};
+  for (const [probe] of h.inv.probes) {
+    const behindSsh = probe.startsWith('ssh_') || probe === 'drift';
+    if (probe === 'ssh' && sshDown) {
+      failed[probe] = `ssh: connect to host ${name} port 22: No route to host (powered off)`;
+    } else if (behindSsh && sshDown) {
+      failed[probe] = 'Skipped: SSH connection to the host failed';
+    } else if (probe === 'check_bmc' && h.power.state === 'bmc') {
+      failed[probe] = `Redfish: no answer from ${name}-bmc (${h.inv.bmcIp}) after 10 s`;
+    } else if (h.faults[probe] !== undefined) {
+      failed[probe] = h.faults[probe];
+    }
+  }
+  return failed;
+}
+
+// on_fail of a Slurm node: drain it, as the pack's command does. A node a user drained keeps its
+// reason, a node in maintenance is left alone.
+function runOnFail(w: World, h: SimHost, probes: string[]): void {
+  if (h.slurm === null || h.slurm.drain || h.sup.maintenance !== null) return;
+  h.slurm.drain = true;
+  h.slurm.reason = `supervision: ${probes.join(',')}`;
+  pushEvent(w, {
+    ts: w.now,
+    host: h.inv.name,
+    src: 'supervision',
+    kind: 'Action',
+    text: 'on_fail exited with code 0',
+    user: 'supervision',
+  });
+}
+
+/**
+ * Probes a host at `now`; true when every probe passed. A failure on a host in maintenance changes
+ * nothing but the probe results. Otherwise a failure writes an Error event, only when the error is
+ * not latched yet: it stays latched, whatever the next passes say, until someone acknowledges it.
+ */
+export function probePass(w: World, h: SimHost, now: number): boolean {
+  const failed = failures(h);
+  const probes = Object.keys(failed);
+  h.sup.failed = failed;
+  h.sup.last = now;
+  h.sup.probed = true;
+  if (probes.length > 0 && !h.sup.latched && h.sup.maintenance === null) {
+    h.sup.latched = true;
+    pushEvent(w, {
+      ts: now,
+      host: h.inv.name,
+      src: 'supervision',
+      kind: 'Error',
+      text: `Failed: ${probes.join(', ')}`,
+      user: 'supervision',
+    });
+    if (h.slurm !== null) after(w, ON_FAIL_DELAY, (world) => runOnFail(world, h, probes));
+  }
+  return probes.length === 0;
+}
+
+/**
+ * The probe loop, a step of the tick: every host that was probed once and is not in maintenance
+ * is probed again `refresh` seconds after its last pass.
+ */
+export function probeLoop(w: World, now: number): void {
+  const period = w.packs.supervision.refresh * 1000;
+  for (const h of w.hosts) {
+    if (h.sup.maintenance === null && h.sup.probed && h.sup.last + period <= now) {
+      probePass(w, h, now);
+    }
+  }
+}
+
+// ─── Actions ─────────────────────────────────────────────────────────────────────
+
+// The hosts and the user of an action, checked before anything changes; the text (a reason or a
+// note) when the action has one, as the pack checks it: trimmed, one line, 1000 characters.
+function checked(w: World, hosts: string[], user: string, text?: string): string[] {
+  if (user.trim() === '') throw new Error('An action needs a user.');
+  if (hosts.length === 0) throw new Error('An action needs a host.');
+  for (const name of hosts) host(w, name);
+  if (text !== undefined) {
+    const error = validateReason(text, MAX_TEXT);
+    if (error !== null) throw new Error(error);
+  }
+  return [...new Set(hosts)];
+}
+
+interface Write {
+  /** Name of the job, and of the AUDIT action with a dot for the space. */
+  action: string;
+  text: string;
+  /** What the pack answers when the action is done on every host. */
+  done: string;
+  /** Does it on one host: the result, and the event it writes when it is done. */
+  apply: (h: SimHost) => { ok: boolean; detail: string };
+}
+
+// A write action of the Supervision API: done at once on every host, as a finished job, with its
+// AUDIT line. The host the pack refuses fails its result, and the job.
+function write(w: World, hosts: string[], user: string, a: Write) {
+  const job = startJob(w, {
+    pack: 'supervision',
+    action: a.action,
+    hosts,
+    by: user,
+    reason: a.text,
+    stepMs: 0,
+    parallel: hosts.length,
+    perHost: a.apply,
+  });
+  const refused = [
+    ...new Set(
+      Object.values(job.results)
+        .filter((r) => !r.ok)
+        .map((r) => r.detail)
+    ),
+  ];
+  audit(w, {
+    user,
+    pack: 'supervision',
+    action: a.action.replace(' ', '.'),
+    hosts,
+    result: job.state === 'success' ? 'ok' : 'failed',
+    job: job.id,
+    message: `${refused.length === 0 ? a.done : refused.join('; ')} (${a.text})`,
+  });
+  return job;
+}
+
+const event = (
+  w: World,
+  h: SimHost,
+  kind: 'Acknowledge' | 'MaintenanceStart' | 'MaintenanceEnd' | 'Note',
+  text: string,
+  user: string
+) => pushEvent(w, { ts: w.now, host: h.inv.name, src: 'supervision', kind, text, user });
+
+/** Acknowledges the latched errors of `hosts`; a host with none is refused. */
+export function ack(w: World, hosts: string[], reason: string, user: string) {
+  const list = checked(w, hosts, user, reason);
+  const text = reason.trim();
+  return write(w, list, user, {
+    action: 'acknowledge',
+    text,
+    done: `${fold(list)} acknowledged`,
+    apply: (h) => {
+      if (!h.sup.latched) {
+        return { ok: false, detail: `${h.inv.name} is not in error, nothing to acknowledge` };
+      }
+      h.sup.latched = false;
+      event(w, h, 'Acknowledge', text, user);
+      return { ok: true, detail: 'acknowledged' };
+    },
+  });
+}
+
+/** Puts `hosts` in maintenance; a host already in maintenance is refused. */
+export function maintStart(w: World, hosts: string[], reason: string, user: string) {
+  const list = checked(w, hosts, user, reason);
+  const text = reason.trim();
+  return write(w, list, user, {
+    action: 'maintenance start',
+    text,
+    done: `${fold(list)} in maintenance`,
+    apply: (h) => {
+      const current = h.sup.maintenance;
+      if (current !== null) {
+        const since = new Date(current.since).toISOString();
+        return {
+          ok: false,
+          detail: `${h.inv.name} is already in maintenance (since ${since}, by ${current.by})`,
+        };
+      }
+      h.sup.maintenance = { since: w.now, by: user, reason: text };
+      event(w, h, 'MaintenanceStart', text, user);
+      return { ok: true, detail: 'in maintenance' };
+    },
+  });
+}
+
+/** Takes `hosts` out of maintenance; a host not in maintenance is refused. */
+export function maintStop(w: World, hosts: string[], reason: string, user: string) {
+  const list = checked(w, hosts, user, reason);
+  const text = reason.trim();
+  return write(w, list, user, {
+    action: 'maintenance stop',
+    text,
+    done: `${fold(list)} no longer in maintenance`,
+    apply: (h) => {
+      if (h.sup.maintenance === null) {
+        return { ok: false, detail: `${h.inv.name} is not in maintenance` };
+      }
+      h.sup.maintenance = null;
+      event(w, h, 'MaintenanceEnd', text, user);
+      return { ok: true, detail: 'out of maintenance' };
+    },
+  });
+}
+
+/** Adds a note to the events of a host. */
+export function note(w: World, name: string, text: string, user: string) {
+  const list = checked(w, [name], user, text);
+  const trimmed = text.trim();
+  return write(w, list, user, {
+    action: 'note',
+    text: trimmed,
+    done: `Note added to ${name}`,
+    apply: (h) => {
+      event(w, h, 'Note', trimmed, user);
+      return { ok: true, detail: 'noted' };
+    },
+  });
+}
+
+/**
+ * Probes `hosts` now, as a job: one host takes 2.6 s, a set is probed 4 hosts at a time, a batch
+ * every 90 ms. It runs on a host in maintenance too, but never writes an event nor runs on_fail.
+ */
+export function probe(w: World, hosts: string[], user: string) {
+  const list = checked(w, hosts, user);
+  const job = startJob(w, {
+    pack: 'supervision',
+    action: 'probe',
+    hosts: list,
+    by: user,
+    stepMs: list.length > 1 ? 90 : 2600,
+    parallel: list.length > 1 ? 4 : 1,
+    perHost: (h) => {
+      const ok = probePass(w, h, w.now);
+      return {
+        ok,
+        detail: ok ? 'every probe passed' : `failed: ${Object.keys(h.sup.failed).join(', ')}`,
+      };
+    },
+  });
+  audit(w, {
+    user,
+    pack: 'supervision',
+    action: 'probe',
+    hosts: list,
+    result: 'ok',
+    job: job.id,
+    message: `Probe requested, job ${job.id}`,
+  });
+  return job;
+}

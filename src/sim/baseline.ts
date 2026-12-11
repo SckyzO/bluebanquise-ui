@@ -18,6 +18,7 @@ const supervisionEvent = (
 // The probe passes fail on these probes since `since`: the error is latched.
 function latch(w: World, name: string, failed: Record<string, string>, since: number): void {
   const h = host(w, name);
+  h.faults = Object.fromEntries(Object.entries(failed).filter(([n]) => n !== 'check_bmc'));
   h.sup.failed = failed;
   h.sup.latched = true;
   const text = `failed: ${Object.keys(failed).join(', ')}`;

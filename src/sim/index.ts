@@ -5,6 +5,8 @@ import { fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
+import { STEPS } from './steps';
+import { ack, maintStart, maintStop, note, probe } from './supervision';
 import { advance, createWorld, nextDue, tick, type World } from './world';
 
 const TICK_MS = 1000;
@@ -13,14 +15,8 @@ const TICK_MS = 1000;
 const MAX_CATCH_UP = 60;
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
 
-// Events and action jobs have no wire format in the POC: they are copied, so that the world can
-// change them without changing a snapshot already given.
 function snapshotOf(w: World): Snapshot {
-  return {
-    ...fromWire(serialize(w, w.now), INVENTORY, w.now, TICK_MS / 1000),
-    events: [...w.events],
-    actions: w.actions.map((a) => ({ ...a, hosts: [...a.hosts], results: { ...a.results } })),
-  };
+  return fromWire(serialize(w, w.now), INVENTORY, w.now, TICK_MS / 1000);
 }
 
 /**
@@ -47,7 +43,7 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
         return;
       }
       lastTick += TICK_MS;
-      tick(world, lastTick);
+      tick(world, lastTick, STEPS);
     }
   }
 
@@ -73,6 +69,11 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
       },
       Math.max(0, due - Date.now())
     );
+  }
+
+  function done(jobId: string): string {
+    publish();
+    return jobId;
   }
 
   function start() {
@@ -105,6 +106,13 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
       const host = snapshot.hosts.find((h) => h.name === name);
       return inventory === undefined || host === undefined ? null : { host, inventory };
     },
-    act: {},
+    // An action changes the world at once: the snapshot follows without waiting for the tick.
+    act: {
+      ack: (hosts, reason, user) => done(ack(world, hosts, reason, user).id),
+      maintStart: (hosts, reason, user) => done(maintStart(world, hosts, reason, user).id),
+      maintStop: (hosts, reason, user) => done(maintStop(world, hosts, reason, user).id),
+      note: (host, text, user) => done(note(world, host, text, user).id),
+      probe: (hosts, user) => done(probe(world, hosts, user).id),
+    },
   };
 }

@@ -10,9 +10,9 @@ vi.mock('./world', async (importOriginal) => {
   const world = await importOriginal<typeof import('./world')>();
   return {
     ...world,
-    tick: (w: Parameters<typeof world.tick>[0], now: number) => {
-      ticks.push(now);
-      world.tick(w, now);
+    tick: (...args: Parameters<typeof world.tick>) => {
+      ticks.push(args[1]);
+      world.tick(...args);
     },
   };
 });
@@ -142,6 +142,44 @@ describe('createSimulatorSource', () => {
     vi.advanceTimersByTime(1000);
     expect(ticks).toHaveLength(61);
     expect(ticks.at(-1)).toBe(NOW + 601_000);
+    unsubscribe();
+  });
+});
+
+describe('createSimulatorSource actions', () => {
+  it('publishes at once what an action changed, and gives the id of its job', () => {
+    const source = createSimulatorSource();
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    const before = source.getSnapshot();
+    expect(before.hosts.find((h) => h.name === 'c017')?.latched).toBe(true);
+
+    const id = source.act.ack(['c017'], 'disk replaced', 'jdoe');
+    const after = source.getSnapshot();
+    expect(after).not.toBe(before);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(after.hosts.find((h) => h.name === 'c017')?.latched).toBe(false);
+    expect(after.actions[0]).toMatchObject({ id, action: 'acknowledge', by: 'jdoe' });
+    expect(after.events.map((e) => e.kind)).toEqual(
+      expect.arrayContaining(['Acknowledge', 'AUDIT'])
+    );
+    unsubscribe();
+  });
+
+  it('throws on a reason the packs refuse, and publishes nothing', () => {
+    const source = createSimulatorSource();
+    const before = source.getSnapshot();
+    expect(() => source.act.note('c017', 'two\nlines', 'jdoe')).toThrow(/one line/i);
+    expect(source.getSnapshot()).toBe(before);
+  });
+
+  it('follows a probe job as the clock runs', () => {
+    const source = createSimulatorSource();
+    const unsubscribe = source.subscribe(() => {});
+    const id = source.act.probe(['c001'], 'jdoe');
+    expect(source.getSnapshot().actions[0]).toMatchObject({ id, state: 'running', done: 0 });
+    vi.advanceTimersByTime(2600);
+    expect(source.getSnapshot().actions[0]).toMatchObject({ id, state: 'success', done: 1 });
     unsubscribe();
   });
 });

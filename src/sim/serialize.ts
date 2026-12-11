@@ -1,12 +1,16 @@
 // The world in the formats of the real APIs, as each pack and tool would answer now. Texts,
 // states and times follow the pack code (bluebanquise/user_interface, collections/management/
 // roles/bluebanquise_<pack>/files): the summaries go through the same normalizers as real ones.
-import type { SlurmState } from '../data/model';
+import type { ActionJob, SlurmState } from '../data/model';
 import { powerPackState, slurmPackState } from '../data/rules';
 import type {
+  LokiQueryResponse,
+  PackJob,
+  PackJobs,
   PackState,
   SlurmrestdJobs,
   SummaryV1,
+  SupervisionEvents,
   SupervisionHosts,
   WireBundle,
 } from '../data/wire';
@@ -221,6 +225,78 @@ function slurmrestdJobs(w: World): SlurmrestdJobs {
   return { jobs: [...running, ...pending] };
 }
 
+// ─── Events, jobs and the journal ────────────────────────────────────────────────
+
+const WIRE_KINDS: readonly string[] = [
+  'Error',
+  'Action',
+  'Acknowledge',
+  'MaintenanceStart',
+  'MaintenanceEnd',
+  'Note',
+];
+
+// events.yml of each host, oldest first. The pack numbers a host's events from 1: the simulator
+// gives the number of the world, which only grows, so a number never moves when the cap drops
+// the oldest events.
+function supervisionEvents(w: World): Record<string, SupervisionEvents> {
+  const byHost: Record<string, SupervisionEvents> = {};
+  for (const e of [...w.events].reverse()) {
+    if (e.src !== 'supervision' || e.host === null || !WIRE_KINDS.includes(e.kind)) continue;
+    (byHost[e.host] ??= { events: [] }).events.push({
+      number: e.id,
+      kind: e.kind as SupervisionEvents['events'][number]['kind'],
+      time: new Date(e.ts).toISOString(),
+      // The probe daemon's own events have no author.
+      ...(e.user !== 'supervision' && { by: e.user }),
+      message: e.text,
+    });
+  }
+  return byHost;
+}
+
+function jobMessage(j: ActionJob): string {
+  const hosts = fold(j.hosts);
+  if (j.state === 'running') return `${j.done}/${j.hosts.length} hosts done`;
+  const failed = j.hosts.filter((h) => j.results[h]?.ok === false);
+  return failed.length === 0 ? `${hosts}: done` : `${hosts}: failed on ${fold(failed)}`;
+}
+
+function packJobs(w: World): PackJobs {
+  const jobs: PackJobs = { supervision: [], operation: [], slurm: [] };
+  for (const j of w.actions) {
+    const job: PackJob = {
+      job: j.id,
+      action: j.action,
+      // A Supervision job is the probe of one host in the pack: that shape when it is one.
+      ...(j.pack === 'supervision' && j.hosts.length === 1
+        ? { host: j.hosts[0] }
+        : { hosts: fold(j.hosts) }),
+      by: j.by,
+      state: j.state,
+      message: jobMessage(j),
+      started: seconds(j.started),
+      ended: j.ended === null ? null : seconds(j.ended),
+      ...(j.reason !== '' && { reason: j.reason }),
+      results: Object.fromEntries(Object.entries(j.results).map(([h, r]) => [h, { ...r }])),
+    };
+    jobs[j.pack].push(job);
+  }
+  return jobs;
+}
+
+// One stream per pack API, as the journal of its unit.
+function audit(w: World): LokiQueryResponse {
+  const result: LokiQueryResponse['data']['result'] = [];
+  for (const pack of ['supervision', 'operation', 'slurm'] as const) {
+    const values = w.journal
+      .filter((l) => l.pack === pack)
+      .map((l): [string, string] => [`${Math.floor(l.ts)}000000`, l.line]);
+    if (values.length > 0) result.push({ stream: { unit: `bluebanquise-${pack}-api` }, values });
+  }
+  return { status: 'success', data: { resultType: 'streams', result } };
+}
+
 // ─── Everything ──────────────────────────────────────────────────────────────────
 
 /** What every source would answer at `now`. */
@@ -239,5 +315,8 @@ export function serialize(w: World, now: number): WireBundle {
     pending: { status: 'success', data: { alerts: [] } },
     logs: { status: 'success', data: { resultType: 'streams', result: [] } },
     jobs: slurmrestdJobs(w),
+    audit: audit(w),
+    supervisionEvents: supervisionEvents(w),
+    packJobs: packJobs(w),
   };
 }
