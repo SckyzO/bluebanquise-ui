@@ -9,10 +9,32 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+// Widgets that own the arrow keys: a key on one of them is theirs, not the Director's.
+const COMPOSITE = [
+  'tab',
+  'tablist',
+  'radio',
+  'radiogroup',
+  'menu',
+  'menuitem',
+  'listbox',
+  'option',
+  'slider',
+  'switch',
+  'combobox',
+  'grid',
+]
+  .map((role) => `[role="${role}"]`)
+  .join(',');
+
+const inWidget = (target: EventTarget | null) =>
+  target instanceof Element && target.closest(COMPOSITE) !== null;
+
 /**
  * The presenter's keys: Shift + D shows or hides the card, → and Page Down run the next step of
  * the scenario chosen, the card shown or not (a remote clicker works with it hidden). None of them
- * acts while the user types in a field.
+ * acts while the user types in a field, and the arrows stay with a widget that uses them (tabs,
+ * radios, menus, sliders…).
  */
 export function useDirectorKeys(director: Director, toggle: () => void): void {
   useEffect(() => {
@@ -20,7 +42,7 @@ export function useDirectorKeys(director: Director, toggle: () => void): void {
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.shiftKey && e.key.toLowerCase() === 'd') {
         toggle();
-      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      } else if ((e.key === 'ArrowRight' || e.key === 'PageDown') && !inWidget(e.target)) {
         if (director.getState().scenario === null) return;
         e.preventDefault();
         director.next();

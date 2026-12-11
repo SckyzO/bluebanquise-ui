@@ -135,6 +135,21 @@ describe('the rack scenario', () => {
     unsubscribe();
   });
 
+  it('Next a second after step 1 still takes all 32 nodes down, in one grouped notification', () => {
+    const { source, host, step, unsubscribe } = demo('rack');
+    step(1, 1);
+    step(1, 20);
+    for (const name of expand('c[129-160]')) {
+      expect(host(name)).toMatchObject({ power: 'bmc', slurm: 'down' });
+    }
+    const notifications = source
+      .getSnapshot()
+      .notifications.filter((n) => n.title.startsWith('NodeDown'));
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0].title).toBe('NodeDown · 32 alerts, one notification');
+    unsubscribe();
+  });
+
   it('ends with the rack in production again', () => {
     const { host, step, unsubscribe } = demo('rack');
     step(5);

@@ -57,9 +57,26 @@ const INITIAL: DirectorState = {
 export function createDirector(env: DirectorEnv): Director {
   let state = INITIAL;
   const listeners = new Set<() => void>();
-  // Bumped by everything that ends what was scheduled: the next step (its timed effects and the
-  // autoplay chain belong to the step), a scenario switch, a pause and a reset.
+  // Bumped by everything that ends the autoplay chain: a manual step, a pause, a scenario switch
+  // and a reset.
   let generation = 0;
+  // The timed effects of the step last run (`later`): they run when due, or at once when the next
+  // step comes, so a step always reaches its end state. A scenario switch or a reset drops them.
+  let effects: { at: number; seq: number; done: boolean; run: (w: World) => void }[] = [];
+
+  function flush() {
+    const pending = effects.filter((e) => !e.done).sort((a, b) => a.at - b.at || a.seq - b.seq);
+    effects = [];
+    for (const e of pending) {
+      e.done = true;
+      e.run(env.world());
+    }
+  }
+
+  function cancel() {
+    for (const e of effects) e.done = true;
+    effects = [];
+  }
 
   function set(next: Partial<DirectorState>) {
     state = { ...state, ...next };
@@ -78,15 +95,21 @@ export function createDirector(env: DirectorEnv): Director {
   function next() {
     const { scenario, step } = state;
     generation++;
+    flush();
     if (scenario === null || step >= scenario.steps.length - 1) {
       set({ auto: false });
       return;
     }
-    const mine = generation;
-    const later = (ms: number, run: (w: World) => void) =>
-      after(env.world(), ms, (w) => {
-        if (mine === generation) run(w);
+    const later = (ms: number, run: (w: World) => void) => {
+      const w = env.world();
+      const effect = { at: w.now + ms, seq: effects.length, done: false, run };
+      effects.push(effect);
+      after(w, ms, (world) => {
+        if (effect.done) return;
+        effect.done = true;
+        run(world);
       });
+    };
     try {
       scenario.steps[step + 1].run?.({ w: env.world(), act: env.act, later });
     } catch (e) {
@@ -109,6 +132,7 @@ export function createDirector(env: DirectorEnv): Director {
     getState: () => state,
     select(id) {
       generation++;
+      cancel();
       set({
         scenario: SCENARIOS.find((s) => s.id === id) ?? null,
         step: -1,
@@ -130,6 +154,7 @@ export function createDirector(env: DirectorEnv): Director {
     },
     reset() {
       generation++;
+      cancel();
       env.rebuild();
       state = { ...INITIAL, follow: state.follow };
       for (const listener of listeners) listener();

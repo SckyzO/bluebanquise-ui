@@ -1,4 +1,6 @@
+import { SegmentedControl } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSimulatorSource } from '../sim';
@@ -10,13 +12,32 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
 }
 
-function show(path = '/') {
+function Layers({ onChange }: { onChange: (value: string) => void }) {
+  const [value, setValue] = useState('a');
+  return (
+    <SegmentedControl
+      aria-label="Layer"
+      options={[
+        { value: 'a', label: 'Alpha' },
+        { value: 'b', label: 'Beta' },
+      ]}
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
+function show(path = '/', onLayer: (value: string) => void = () => {}) {
   const source = createSimulatorSource();
   const next = vi.spyOn(source.director, 'next');
   render(
     <MemoryRouter initialEntries={[path]}>
       <DirectorHost director={source.director} />
       <input aria-label="Field" />
+      <Layers onChange={onLayer} />
       <Where />
     </MemoryRouter>
   );
@@ -83,6 +104,17 @@ describe('the Director', () => {
     expect(screen.getByRole('button', { name: /Next step/ })).toHaveTextContent('Step 1/5 · Next');
     fireEvent.click(screen.getByRole('button', { name: 'Expand the Director' }));
     expect(panel()).toBeInTheDocument();
+  });
+
+  it('leaves the arrows to a widget that uses them', () => {
+    const onLayer = vi.fn();
+    const { source } = show('/?director=1', onLayer);
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    const option = screen.getByRole('radio', { name: 'Alpha' });
+    option.focus();
+    press('ArrowRight', {}, option);
+    expect(source.director.getState().step).toBe(-1);
+    expect(onLayer).toHaveBeenCalledWith('b');
   });
 
   it('follows the view of each step, until Follow is off', () => {

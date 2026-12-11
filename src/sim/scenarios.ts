@@ -17,8 +17,8 @@ interface ScenarioContext {
   w: World;
   act: Actions;
   /**
-   * Runs `run` in `ms` of world time, unless the Director moved on by then (the next step, another
-   * scenario, a reset): the timed effects of a step belong to it.
+   * Runs `run` in `ms` of world time, or at once when the next step comes first, so the step
+   * always reaches its end state. Another scenario or a reset drops what is pending.
    */
   later: (ms: number, run: (w: World) => void) => void;
 }
@@ -205,8 +205,6 @@ const rack: Scenario = {
         rackHosts().forEach((name, i) =>
           later(i * 70, (w) => {
             const h = host(w, name);
-            // A node the power loss had not reached (the step was skipped past) just stays up.
-            if (h.power.state === 'on') return;
             h.power = { state: 'on', detail: '' };
             const up = bootSequence(w, h, 0, 'on');
             after(w, up, () => {
