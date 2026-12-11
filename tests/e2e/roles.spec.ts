@@ -37,9 +37,17 @@ test('switching to viewer with the Drain dialog open closes it and sends nothing
   page,
 }) => {
   await page.goto('/hosts/c001');
-  const audit = page.getByRole('region', { name: 'Events' }).getByText('Audit line');
+  // The jobs of the host, newest first: a job sent would take the first row, whatever the cap.
+  const jobIds = () =>
+    page
+      .getByRole('region', { name: 'Actions' })
+      .getByRole('row')
+      .filter({ has: page.getByRole('cell') })
+      .getByRole('cell')
+      .first()
+      .allInnerTexts();
   await expect(page.getByRole('button', { name: 'Drain' })).toBeVisible();
-  const before = await audit.count();
+  const before = await jobIds();
 
   await page.getByRole('button', { name: 'Drain' }).click();
   const dialog = page.getByRole('dialog');
@@ -50,9 +58,9 @@ test('switching to viewer with the Drain dialog open closes it and sends nothing
   await expect(dialog).toBeHidden();
   await expect(lock(page, 'Host pages')).toBeVisible();
 
-  // Nothing was sent: after a few ticks of the simulator, the host has no new audit line.
-  await page.waitForTimeout(2_500);
+  // Nothing was sent: the simulator takes an action at once, so a job would be listed as soon as
+  // the page is back.
   await setRole(page, 'Operator');
   await expect(page.getByRole('button', { name: 'Drain' })).toBeVisible();
-  await expect(audit).toHaveCount(before);
+  expect(await jobIds()).toEqual(before);
 });

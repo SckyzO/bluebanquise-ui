@@ -50,7 +50,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
           <Probes supervision={detail.supervision} group={detail.inventory.group} now={now} />
           <HostJobs jobs={jobs} now={now} />
           <Metrics detail={detail} />
-          <Drift detail={detail} />
+          <Drift supervision={detail.supervision} />
           <HostTabs host={name} logs={logs} console={detail.console} />
         </div>
         <div className="space-y-4">

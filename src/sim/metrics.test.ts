@@ -120,6 +120,14 @@ describe('host series', () => {
     expect(before(powerW).every((p) => p.v > 100)).toBe(true);
   });
 
+  it('keep a drained node at no CPU load over the whole backfill', () => {
+    const w = createWorld(NOW);
+    expect(host(w, 'c017').slurm).toMatchObject({ drain: true, alloc: 0 });
+    const load = detailOf(w, 'c017').cpu.points.map((p) => p.v);
+    expect(load).toHaveLength(180);
+    expect(Math.max(...load)).toBe(0);
+  });
+
   it('have no power point while the BMC does not answer', () => {
     const w = createWorld(NOW);
     run(w, 60);

@@ -8,7 +8,7 @@ import {
   RefreshCw,
   Wrench,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PowerMenu } from '../../components/PowerMenu';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { USER, useRole } from '../../app/role';
@@ -83,12 +83,17 @@ export function HostActions({ detail }: { detail: HostDetail }) {
   const { canAct, role } = useRole();
   const act = useActions();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  // The role as of now, for a handler that outlived the render it was made in.
+  const canActNow = useRef(canAct);
+  useEffect(() => {
+    canActNow.current = canAct;
+  }, [canAct]);
 
   // Every action goes through here: a role that lost the right to act sends nothing. A refused
   // action (invalid input, a busy host) says why in a toast; a started one says its job.
   const run = (title: string, send: () => string) => {
     setDialog(null);
-    if (!canAct) return;
+    if (!canActNow.current) return;
     try {
       toast.success(title, { description: `Job ${send()} started` });
     } catch (e) {

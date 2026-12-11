@@ -1,83 +1,66 @@
 import { Badge, DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX, Scale } from 'lucide-react';
-import { useMemo } from 'react';
 import type { HostDetail } from '../../data/model';
 import { Panel } from './Panel';
 
-type Row = { key: string; value: string; inventory: string; found: string; differs: boolean };
+const NO_OUTPUT = 'The drift check failed and printed nothing.';
 
-// What the inventory says of the host, one row per fact. A drift check that passed found them as
-// they are; one that failed reports its own findings, which the table puts next to what the
-// inventory says.
-function rowsOf({ inventory: h, supervision }: HostDetail): Row[] | null {
-  const drift = supervision.probes.find((p) => p.name === 'drift');
-  if (drift === undefined || drift.ok === null) return null;
-  if (!drift.ok) {
-    return drift.output.split('\n').map((finding, i) => ({
-      key: `finding-${i}`,
-      value: 'Drift',
-      inventory: 'as the inventory declares it',
-      found: finding,
-      differs: true,
-    }));
-  }
-  const facts: [string, string | null][] = [
-    ['Hardware', h.hw],
-    ['OS', h.os],
-    ['eth0', h.ip],
-    ['ib0', h.ibIp],
-    ['BMC', h.bmcIp],
-  ];
-  return facts
-    .filter((f): f is [string, string] => f[1] !== null)
-    .map(([value, fact]) => ({ key: value, value, inventory: fact, found: fact, differs: false }));
+// What the drift probe reported, one finding per line of its output.
+function findingsOf(output: string): string[] {
+  const lines = output.split('\n').filter((line) => line.trim() !== '');
+  return lines.length > 0 ? lines : [NO_OUTPUT];
 }
 
-const COLUMNS: ColumnDef<Row>[] = [
-  { key: 'value', label: 'Value', render: (r) => r.value },
+const COLUMNS: ColumnDef<string>[] = [
   {
-    key: 'inventory',
-    label: 'Inventory',
-    render: (r) => <span className="font-mono text-xs">{r.inventory}</span>,
-  },
-  {
-    key: 'found',
-    label: 'Found',
-    render: (r) => <span className="font-mono text-xs break-words">{r.found}</span>,
+    key: 'finding',
+    label: 'Finding',
+    render: (f) => <span className="font-mono text-xs break-words">{f}</span>,
   },
   {
     key: 'status',
     label: 'Status',
-    render: (r) =>
-      r.differs ? (
-        <Badge intent="danger" icon={CircleX}>
-          Differs
-        </Badge>
-      ) : (
-        <Badge intent="success" icon={CircleCheck}>
-          Match
-        </Badge>
-      ),
+    render: () => (
+      <Badge intent="danger" icon={CircleX}>
+        Differs
+      </Badge>
+    ),
   },
 ];
 
-/** The drift check of the host: the inventory value next to the one the host has. */
-export function Drift({ detail }: { detail: HostDetail }) {
-  const rows = useMemo(() => rowsOf(detail), [detail]);
-  const enabled = detail.inventory.probes.some(([name]) => name === 'drift');
+/** The drift check of the host, as the last probe pass left it. */
+export function Drift({ supervision }: { supervision: HostDetail['supervision'] }) {
+  const drift = supervision.probes.find((p) => p.name === 'drift');
   return (
-    <Panel title="Drift" sub="Host against inventory" flush>
-      {rows === null ? (
+    <Panel title="Drift" sub="Host against inventory" flush={drift?.ok === false}>
+      {drift === undefined ? (
         <EmptyState
           compact
           icon={Scale}
-          title={enabled ? 'No drift result yet' : 'Drift check is not enabled'}
-          description={
-            enabled ? 'The host was never probed.' : 'The group of this host has no drift check.'
-          }
+          title="Drift check is not enabled"
+          description="The group of this host has no drift check."
         />
+      ) : drift.ok === null ? (
+        <EmptyState
+          compact
+          icon={Scale}
+          title="No drift result yet"
+          description="The host was never probed."
+        />
+      ) : drift.ok ? (
+        <p className="flex items-center gap-2 text-sm">
+          <Badge intent="success" icon={CircleCheck}>
+            Passed
+          </Badge>
+          Drift check passed: the host matches the inventory.
+        </p>
       ) : (
-        <DataTable aria-label="Drift" rows={rows} columns={COLUMNS} rowKey={(r) => r.key} />
+        <DataTable
+          aria-label="Drift findings"
+          rows={findingsOf(drift.output)}
+          columns={COLUMNS}
+          rowKey={(f) => f}
+        />
       )}
     </Panel>
   );

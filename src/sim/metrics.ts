@@ -93,7 +93,16 @@ function hostSample(
       ? login
         ? 0.35
         : 0.12
-      : Math.min(1, Math.max(0, h.slurm.alloc / h.slurm.cpus + shift));
+      : Math.min(
+          1,
+          Math.max(
+            0,
+            // The backfill's wander is jobs starting and ending: a node with none, or out of
+            // production, has nothing to wander.
+            h.slurm.alloc / h.slurm.cpus +
+              (h.slurm.alloc > 0 && !h.slurm.drain && !h.slurm.down ? shift : 0)
+          )
+        );
   const load =
     h.slurm !== null
       ? r * h.slurm.cpus * (0.9 + u(0) * 0.12)
