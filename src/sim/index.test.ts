@@ -4,10 +4,27 @@ import { after, createWorld } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
+// The world time of every tick the source runs.
+const { ticks } = vi.hoisted(() => ({ ticks: [] as number[] }));
+vi.mock('./world', async (importOriginal) => {
+  const world = await importOriginal<typeof import('./world')>();
+  return {
+    ...world,
+    tick: (w: Parameters<typeof world.tick>[0], now: number) => {
+      ticks.push(now);
+      world.tick(w, now);
+    },
+  };
+});
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
+  ticks.length = 0;
 });
+
+// The real timers fire late by `ms`: the system clock moves, the fake timers move with it.
+const late = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -86,5 +103,45 @@ describe('createSimulatorSource', () => {
       inventory: { group: 'fn_compute', rack: 'r11', bmcIp: '10.30.5.80' },
     });
     expect(source.hostDetail('zz9')).toBeNull();
+  });
+
+  it('ticks exactly 1000 ms apart in world time, however late the timers fire', () => {
+    const source = createSimulatorSource();
+    const unsubscribe = source.subscribe(() => {});
+    for (let i = 0; i < 5; i++) {
+      late(7);
+      vi.advanceTimersByTime(1000);
+    }
+    expect(ticks).toEqual([1, 2, 3, 4, 5].map((s) => NOW + s * 1000));
+    expect(source.getSnapshot().now).toBe(NOW + 5000);
+
+    // A timer 2 s late: the ticks it missed run at once, still on the 1 s grid.
+    late(2000);
+    vi.advanceTimersByTime(1000);
+    expect(ticks.slice(5)).toEqual([6, 7, 8].map((s) => NOW + s * 1000));
+    unsubscribe();
+  });
+
+  it('after a gap longer than a minute, runs 60 ticks then jumps to real time', () => {
+    const world = createWorld(NOW);
+    let ranAt = 0;
+    after(world, 300_000, (w) => (ranAt = w.now));
+    const source = createSimulatorSource(world);
+    source.subscribe(() => {})();
+    vi.setSystemTime(NOW + 600_000);
+
+    // Timers are overdue: the pump fires at once.
+    const unsubscribe = source.subscribe(() => {});
+    vi.advanceTimersByTime(0);
+    expect(ticks).toHaveLength(60);
+    expect(ticks.at(-1)).toBe(NOW + 60_000);
+    expect(ranAt).toBe(NOW + 300_000);
+    expect(world.now).toBe(NOW + 600_000);
+    expect(source.getSnapshot().now).toBe(NOW + 600_000);
+
+    vi.advanceTimersByTime(1000);
+    expect(ticks).toHaveLength(61);
+    expect(ticks.at(-1)).toBe(NOW + 601_000);
+    unsubscribe();
   });
 });

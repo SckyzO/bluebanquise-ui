@@ -8,6 +8,9 @@ import { serialize } from './serialize';
 import { advance, createWorld, nextDue, tick, type World } from './world';
 
 const TICK_MS = 1000;
+// Ticks replayed at most after a sleep: a background tab runs its timers about once a minute, so a
+// minute is replayed tick by tick. A longer gap (no listener, a laptop asleep) jumps the clock.
+const MAX_CATCH_UP = 60;
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
 
 // Events and action jobs have no wire format in the POC: they are copied, so that the world can
@@ -29,6 +32,24 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
   let snapshot = snapshotOf(world);
   let interval: ReturnType<typeof setInterval> | undefined;
   let pump: ReturnType<typeof setTimeout> | undefined;
+  // World time of the last tick: ticks are exactly TICK_MS apart in world time, whenever the real
+  // timers fire.
+  let lastTick = world.now;
+
+  // Runs every tick due by `now`, at most MAX_CATCH_UP of them. Past that, the clock jumps to
+  // `now`: the timers scheduled in the gap still run, in order, but the ticks of the gap do not,
+  // and the next tick comes TICK_MS after `now`.
+  function catchUp(now: number) {
+    for (let n = 0; lastTick + TICK_MS <= now; n++) {
+      if (n === MAX_CATCH_UP) {
+        advance(world, now);
+        lastTick = now;
+        return;
+      }
+      lastTick += TICK_MS;
+      tick(world, lastTick);
+    }
+  }
 
   function publish() {
     snapshot = snapshotOf(world);
@@ -45,7 +66,9 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
     pump = setTimeout(
       () => {
         pump = undefined;
-        advance(world, Date.now());
+        const now = Date.now();
+        catchUp(now);
+        advance(world, now);
         publish();
       },
       Math.max(0, due - Date.now())
@@ -54,7 +77,7 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
 
   function start() {
     interval = setInterval(() => {
-      tick(world, Date.now());
+      catchUp(Date.now());
       publish();
     }, TICK_MS);
     arm();

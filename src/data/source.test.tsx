@@ -1,18 +1,31 @@
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSimulatorSource } from '../sim';
-import { DataSourceProvider, useSnapshot } from './source';
+import { describe, expect, it, vi } from 'vitest';
+import type { Snapshot } from './model';
+import { DataSourceProvider, useSnapshot, type DataSource } from './source';
 
-const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+// Only the fields these tests read: a snapshot is a large object.
+const snap = (now: number, hosts: number) =>
+  ({ now, hosts: Array.from({ length: hosts }, () => ({})) }) as unknown as Snapshot;
 
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(NOW);
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-});
+// A DataSource whose snapshot the test changes by hand.
+function fakeSource(first: Snapshot) {
+  const listeners = new Set<() => void>();
+  let snapshot = first;
+  const source: DataSource = {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => snapshot,
+    hostDetail: () => null,
+    act: {},
+  };
+  const publish = (next: Snapshot) => {
+    snapshot = next;
+    for (const listener of listeners) listener();
+  };
+  return { source, publish, listeners };
+}
 
 function Clock() {
   const now = useSnapshot((s) => s.now);
@@ -27,24 +40,29 @@ function HostCount() {
 }
 
 describe('useSnapshot', () => {
-  it('re-renders on a tick only the components whose selection changed', () => {
+  it('re-renders on a new snapshot only the components whose selection changed', () => {
     hostRenders = 0;
+    const { source, publish, listeners } = fakeSource(snap(1000, 488));
     const { unmount } = render(
-      <DataSourceProvider source={createSimulatorSource()}>
+      <DataSourceProvider source={source}>
         <Clock />
         <HostCount />
       </DataSourceProvider>
     );
-    expect(screen.getByText(`now ${NOW}`)).toBeInTheDocument();
+    expect(screen.getByText('now 1000')).toBeInTheDocument();
     expect(screen.getByText('488 hosts')).toBeInTheDocument();
     const rendersBefore = hostRenders;
 
-    act(() => vi.advanceTimersByTime(1000));
-    expect(screen.getByText(`now ${NOW + 1000}`)).toBeInTheDocument();
+    act(() => publish(snap(2000, 488)));
+    expect(screen.getByText('now 2000')).toBeInTheDocument();
     expect(hostRenders).toBe(rendersBefore);
 
+    act(() => publish(snap(3000, 487)));
+    expect(screen.getByText('487 hosts')).toBeInTheDocument();
+    expect(hostRenders).toBe(rendersBefore + 1);
+
     unmount();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(listeners.size).toBe(0);
   });
 
   it('throws outside a DataSourceProvider', () => {
