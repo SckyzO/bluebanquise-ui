@@ -51,15 +51,23 @@ const JOB_NAMES = {
 };
 const WAIT_REASONS = ['Priority', 'Priority', 'Resources', 'QOSMaxCpuPerUserLimit'];
 
-// A new job comes with this probability each tick, a running one ends with this one, and the
-// scheduler starts no job that takes the allocation over its cap.
-const ARRIVAL = 0.4;
+// A running job ends with this probability each tick, and the scheduler starts no job that takes
+// the allocation over its cap.
 const END = 0.004;
+// Users keep the queue fed: each tick one job is submitted to a partition that has fewer than its
+// BACKLOG jobs waiting, and one tick in ten (ARRIVAL_FULL) when both are full. With a fixed arrival
+// rate the cluster would settle where starts match ends (about 100 jobs, well under the cap); a
+// backlog gives the scheduler work at all times, so the allocation rises to the cap and stays
+// there while jobs end. The backlog is per partition (30 jobs in all), or the few GPU nodes would
+// fill the queue with jobs that cannot start and starve the CPU nodes.
+const BACKLOG = { cpu: 24, gpu: 6 };
+const ARRIVAL_FULL = 0.1;
 const CAP = 0.82;
 // The cluster starts this busy.
 const FILL = 0.8;
-// The scheduler looks at the first jobs of the queue only, in order: a job that does not fit waits.
-const QUEUE_DEPTH = 2;
+// The scheduler looks at the first jobs of the queue and starts the first that fits (backfill: a
+// job waiting for idle nodes does not hold back the smaller ones behind it), one per tick.
+const QUEUE_DEPTH = 12;
 const INITIAL_PENDING = 46;
 // The pack worker runs its wrapper node by node: the time one node takes.
 const STEP_MS = 160;
@@ -162,9 +170,11 @@ export function requeue(w: World, job: SimJob): void {
   });
 }
 
+// The partition of a job, drawn: 70% of the jobs are for the CPU nodes.
+const kind = (w: World) => (w.rand() < 0.7 ? 'cpu' : 'gpu');
+
 // A job that somebody submitted at `submit`: its size and kind are drawn now.
-function request(w: World, submit: number): PendingJob {
-  const partition = w.rand() < 0.7 ? 'cpu' : 'gpu';
+function request(w: World, submit: number, partition: PendingJob['partition']): PendingJob {
   const nodeCount =
     partition === 'cpu'
       ? pick(w.rand, [1, 1, 1, 1, 2, 2, 2, 4, 4, 8, 16])
@@ -197,29 +207,36 @@ const fitsCap = (w: World, p: PendingJob) =>
 export function fillCluster(w: World, now: number): void {
   for (let tries = 0; utilisation(w) < FILL && tries < 900; tries++) {
     const start = now - int(w.rand, 60, 30000) * 1000;
-    const p = request(w, start - int(w.rand, 5, 900) * 1000);
+    const p = request(w, start - int(w.rand, 5, 900) * 1000, kind(w));
     if (fitsCap(w, p)) spawnJob(w, p, start);
   }
   for (let i = 0; i < INITIAL_PENDING; i++) {
-    w.pending.push(request(w, now - int(w.rand, 30, 7200) * 1000));
+    w.pending.push(request(w, now - int(w.rand, 30, 7200) * 1000, kind(w)));
   }
 }
 
 /**
- * A step of the tick: running jobs end, a job may arrive, and the jobs at the head of the queue
- * start while the allocation stays within its cap. A pinned job never ends.
+ * A step of the tick: running jobs end, a job may arrive, and the first job of the queue that fits
+ * starts, within the allocation cap. A pinned job never ends.
  */
 export function schedule(w: World, now: number): void {
   for (const job of [...w.running.values()]) {
     if (!job.pinned && w.rand() < END) endJob(w, job);
   }
-  if (w.rand() < ARRIVAL) w.pending.push(request(w, now));
+  const room = (['cpu', 'gpu'] as const).filter(
+    (part) => w.pending.filter((p) => p.partition === part).length < BACKLOG[part]
+  );
+  if (room.length > 0) {
+    const partition = room.length === 2 ? kind(w) : room[0];
+    w.pending.push(request(w, now, partition));
+  } else if (w.rand() < ARRIVAL_FULL) {
+    w.pending.push(request(w, now, kind(w)));
+  }
   for (let i = 0; i < Math.min(QUEUE_DEPTH, w.pending.length); i++) {
     const p = w.pending[i];
-    if (!fitsCap(w, p)) return;
-    if (spawnJob(w, p, now) !== null) {
+    if (fitsCap(w, p) && spawnJob(w, p, now) !== null) {
       w.pending.splice(i, 1);
-      i--;
+      return;
     }
   }
 }

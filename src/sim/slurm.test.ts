@@ -201,6 +201,25 @@ describe('the scheduler', () => {
     expect(w.pending.length).toBeLessThan(150);
   });
 
+  it('stays about 80% allocated for 3 hours, with a queue that is never empty and bounded', () => {
+    const w = createWorld(NOW);
+    const alloc: number[] = [];
+    const queue: number[] = [];
+    for (let i = 1; i <= 3 * 3600; i++) {
+      tick(w, NOW + i * 1000, STEPS);
+      if (i > 600 && i % 60 === 0) {
+        alloc.push(utilisation(w));
+        queue.push(w.pending.length);
+      }
+    }
+    expect(Math.min(...alloc)).toBeGreaterThanOrEqual(0.7);
+    expect(Math.max(...alloc)).toBeLessThanOrEqual(0.82);
+    expect(Math.min(...queue)).toBeGreaterThan(0);
+    // 30 jobs wait (24 CPU, 6 GPU); a tick in ten adds one more while both queues are full.
+    expect(Math.max(...queue)).toBeLessThanOrEqual(60);
+    expect(w.running.has(48107)).toBe(true);
+  });
+
   it('a node that is drained, down, off or in maintenance gets no new job', () => {
     const w = createWorld(NOW);
     const barred = ['c001', 'c002', 'c003', 'c004'];
