@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Host, Snapshot } from '../data/model';
 import { createSimulatorSource } from '../sim';
-import { cellClass, cellState, hostRows, legend, type Layer } from './mapLayers';
+import { cellClass, cellState, hostRows, legend, stateLabel, type Layer } from './mapLayers';
 
 // The seeded world: 488 hosts, c017 in maintenance under an unacknowledged error.
 const snapshot = createSimulatorSource().getSnapshot();
@@ -23,6 +23,15 @@ describe('cellClass', () => {
   it('turns a power read gone stale into unknown, not off', () => {
     const stale = { ...host('c001'), power: 'off', packs: { operation: 'unknown' } } satisfies Host;
     expect(cellState(stale, 'power', snapshot)).toBe('unknown');
+  });
+
+  it('treats a host absent from the Operation pack as unknown, not on or off', () => {
+    const absent = { ...host('c001'), power: 'on', packs: {} } satisfies Host;
+    expect(cellState(absent, 'power', snapshot)).toBe('unknown');
+    expect(cellClass(absent, 'power', snapshot)).toBe(
+      cellClass({ ...absent, power: 'unknown' }, 'power', snapshot)
+    );
+    expect(stateLabel(absent, 'power', snapshot)).toBe('Unknown or old data');
   });
 
   it('marks a non-Slurm host as "none" on the Slurm layer', () => {
@@ -110,6 +119,17 @@ describe('legend', () => {
 });
 
 describe('hostRows', () => {
+  const operation = (h: Host) => hostRows(h, snapshot).find((r) => r.source === 'Operation')?.text;
+
+  it('says the same as the cell about Operation data gone stale or absent', () => {
+    const base = host('c001');
+    expect(operation({ ...base, power: 'off', packs: { operation: 'ok' } })).toBe('Off');
+    expect(operation({ ...base, power: 'off', packs: { operation: 'unknown' } })).toBe(
+      'Unknown or old data'
+    );
+    expect(operation({ ...base, power: 'on', packs: {} })).toBe('Unknown or old data');
+  });
+
   it('gives one row per source, Slurm only for a node', () => {
     expect(hostRows(host('c017'), snapshot).map((r) => r.source)).toEqual([
       'Supervision',

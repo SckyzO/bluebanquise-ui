@@ -119,8 +119,11 @@ export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKe
     case 'sup':
       return host.packs.supervision ?? 'unknown';
     case 'power':
-      // Operation data gone stale turns the pack state unknown: grey, not a power state to trust.
-      if (host.packs.operation === 'unknown' || host.power === 'unknown') return 'unknown';
+      // No data from Operation (host absent from the pack, data gone stale, power not read yet):
+      // grey, not a power state to trust. The same as Supervision on its layer.
+      if ((host.packs.operation ?? 'unknown') === 'unknown' || host.power === 'unknown') {
+        return 'unknown';
+      }
       return host.power === 'bmc' ? 'error' : host.power === 'off' ? 'off' : 'ok';
     case 'slurm':
       return host.slurm ?? 'none';
@@ -180,7 +183,14 @@ export function hostRows(host: Host, snapshot: Snapshot): { source: string; text
       source: 'Supervision',
       text: host.latched ? `${supervision}, error not acknowledged` : supervision,
     },
-    { source: 'Operation', text: POWER_LABEL[host.power] },
+    {
+      // The same verdict as the cell: no data is "Unknown or old data", not a power state.
+      source: 'Operation',
+      text:
+        cellState(host, 'power', snapshot) === 'unknown'
+          ? 'Unknown or old data'
+          : POWER_LABEL[host.power],
+    },
   ];
   if (host.slurm !== null) rows.push({ source: 'Slurm', text: SLURM_LABEL[host.slurm] });
   rows.push({
