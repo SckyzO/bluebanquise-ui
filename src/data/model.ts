@@ -29,6 +29,8 @@ export interface Host {
   slurm: SlurmState | null;
   /** Why Slurm keeps the node out of production, as it stores it; empty when it is not. */
   slurmReason: string;
+  /** When Slurm set that reason, null when it does not say. */
+  slurmReasonAt: number | null;
 }
 
 /** A host as the BlueBanquise inventory describes it. */

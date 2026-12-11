@@ -29,8 +29,8 @@ function latch(w: World, name: string, failed: Record<string, string>, since: nu
   pushEvent(w, supervisionEvent(name, 'Error', text, 'supervision', since));
 }
 
-function drain(w: World, name: string, reason: string): void {
-  Object.assign(host(w, name).slurm!, { drain: true, reason });
+function drain(w: World, name: string, reason: string, at: number): void {
+  Object.assign(host(w, name).slurm!, { drain: true, reason, reasonAt: at });
 }
 
 function maintenance(w: World, name: string, reason: string, by: string, since: number): void {
@@ -167,7 +167,7 @@ export function baseline(w: World, now: number): void {
     },
     now - 3 * HOUR
   );
-  drain(w, 'c017', `supervision: ${dmesg}`);
+  drain(w, 'c017', `supervision: ${dmesg}`, now - 3 * HOUR + 2000);
   pushEvent(
     w,
     supervisionEvent(
@@ -195,7 +195,11 @@ export function baseline(w: World, now: number): void {
     { ssh_check_services: 'slurmd inactive (failed) · sshd active' },
     now - 41 * MINUTE
   );
-  Object.assign(host(w, 'c145').slurm!, { down: true, reason: 'Not responding' });
+  Object.assign(host(w, 'c145').slurm!, {
+    down: true,
+    reason: 'Not responding',
+    reasonAt: now - 41 * MINUTE,
+  });
 
   host(w, 'c330').power = { state: 'bmc', detail: 'Redfish timeout after 10 s' };
   latch(
@@ -207,13 +211,13 @@ export function baseline(w: World, now: number): void {
 
   for (const name of ['c211', 'c212']) {
     maintenance(w, name, 'DIMM B2 swap', 'jdoe', now - 2 * HOUR);
-    drain(w, name, '[jdoe] DIMM B2 swap');
+    drain(w, name, '[jdoe] DIMM B2 swap', now - 2 * HOUR);
   }
   host(w, 'c212').power = { state: 'off', detail: '' };
   host(w, 'c212').console.push('[conman] power off through bluebanquise-power');
 
   maintenance(w, 'g013', 'GPU firmware update', 'mlefevre', now - 5 * HOUR);
-  drain(w, 'g013', '[mlefevre] GPU firmware update');
+  drain(w, 'g013', '[mlefevre] GPU firmware update', now - 5 * HOUR);
   pushEvent(
     w,
     supervisionEvent(
@@ -225,7 +229,7 @@ export function baseline(w: World, now: number): void {
     )
   );
 
-  drain(w, 'c098', '[mlefevre] IB link flapping, investigating');
+  drain(w, 'c098', '[mlefevre] IB link flapping, investigating', now - 26 * HOUR);
 
   // g042 runs the long training job a scenario follows.
   const g042 = host(w, 'g042').slurm!;

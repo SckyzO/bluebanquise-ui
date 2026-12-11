@@ -54,12 +54,6 @@ export function slurmOf(text: string): SlurmState {
   return 'idle';
 }
 
-/** The reason Slurm gives after the state of a node out of production, empty when it gives none. */
-export function slurmReasonOf(text: string): string {
-  const at = text.indexOf(': ');
-  return at < 0 ? '' : text.slice(at + 2);
-}
-
 export type Tile = Snapshot['sources'][keyof Snapshot['sources']];
 
 export function packTile(summary: SummaryV1 | undefined): Tile {

@@ -61,7 +61,7 @@ export function drain(w: World, hosts: string[], reason: string, user: string) {
   if (error !== null) throw new Error(error);
   const text = reason.trim();
   return launch(w, 'drain', list, user, text, (h) => {
-    Object.assign(h.slurm!, { drain: true, reason: `[${user}] ${text}` });
+    Object.assign(h.slurm!, { drain: true, reason: `[${user}] ${text}`, reasonAt: w.now });
     return `${h.inv.name} drained`;
   });
 }
@@ -70,7 +70,7 @@ export function drain(w: World, hosts: string[], reason: string, user: string) {
 export function resume(w: World, hosts: string[], user: string) {
   const list = checked(w, hosts, user);
   return launch(w, 'resume', list, user, undefined, (h) => {
-    Object.assign(h.slurm!, { drain: false, down: false, reason: '' });
+    Object.assign(h.slurm!, { drain: false, down: false, reason: '', reasonAt: null });
     return `${h.inv.name} resumed`;
   });
 }

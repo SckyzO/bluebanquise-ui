@@ -4,6 +4,7 @@ import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
 import { slurmSummary } from './serialize/slurm';
 import { endJob, spawnJob, slurmState } from './slurm';
+import { power } from './operation';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
 import { probePass } from './supervision';
@@ -326,5 +327,76 @@ describe('an on_fail drain', () => {
     for (let i = 1; i <= 600; i++) tick(w, NOW + i * 1000, STEPS);
     expect(w.running.get(48107)).toMatchObject({ pinned: true });
     expect(w.running.get(48107)!.nodes).not.toContain('g042');
+  });
+});
+
+describe('the time of the reason', () => {
+  const reasonAt = (w: World, name: string) =>
+    snapshot(w).hosts.find((h) => h.name === name)!.slurmReasonAt;
+  // The wire gives seconds.
+  const sec = (ms: number) => Math.floor(ms / 1000) * 1000;
+
+  it('is in the past for the baseline drains and the down node, and none for a node in production', () => {
+    const w = createWorld(NOW);
+    for (const name of ['c017', 'c098', 'c211', 'c212', 'g013', 'c145']) {
+      const at = reasonAt(w, name);
+      expect(at, name).not.toBeNull();
+      expect(at!, name).toBeLessThan(NOW);
+    }
+    expect(reasonAt(w, 'c001')).toBeNull();
+  });
+
+  it('is the time of a user drain, node by node', () => {
+    const w = createWorld(NOW);
+    empty(w, 'c001');
+    empty(w, 'c002');
+    drain(w, ['c001', 'c002'], 'disk swap', 'jdoe');
+    advance(w, NOW + 160);
+    expect(reasonAt(w, 'c001')).toBe(sec(NOW + 160));
+    expect(reasonAt(w, 'c002')).toBeNull();
+    advance(w, NOW + 320);
+    expect(reasonAt(w, 'c002')).toBe(sec(NOW + 320));
+  });
+
+  it('is the time of an on_fail drain, which overwrites the reason of a drained node', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'c098');
+    const before = reasonAt(w, 'c098');
+    h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
+    probePass(w, h, NOW);
+    advance(w, NOW + 1600);
+    expect(h.slurm!.reason).toBe('supervision: ssh_check_services');
+    expect(reasonAt(w, 'c098')).toBeGreaterThan(before!);
+    expect(reasonAt(w, 'c098')).toBe(sec(h.slurm!.reasonAt!));
+  });
+
+  it('is the time a host lost its power, "Not responding", and ends when it answers again', () => {
+    const w = createWorld(NOW);
+    power(w, ['c001'], 'off', 'jdoe');
+    advance(w, NOW + 1300);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: true, reason: 'Not responding' });
+    expect(reasonAt(w, 'c001')).toBe(sec(host(w, 'c001').slurm!.reasonAt!));
+    expect(reasonAt(w, 'c001')).not.toBeNull();
+    power(w, ['c001'], 'on', 'jdoe');
+    advance(w, w.now + 1300 + 10_000);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: false, reason: '', reasonAt: null });
+    expect(reasonAt(w, 'c001')).toBeNull();
+  });
+
+  it('ends with a resume', () => {
+    const w = createWorld(NOW);
+    expect(reasonAt(w, 'c098')).not.toBeNull();
+    resume(w, ['c098'], 'jdoe');
+    advance(w, NOW + 160);
+    expect(reasonAt(w, 'c098')).toBeNull();
+  });
+
+  it('is serialized as sinfo writes it, empty with no reason', () => {
+    const w = createWorld(NOW);
+    const nodes = serialize(w, NOW).slurmHosts.hosts;
+    expect(nodes.find((n) => n.host === 'c001')).toMatchObject({ reason: '', reason_time: '' });
+    expect(nodes.find((n) => n.host === 'c211')!.reason_time).toMatch(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/
+    );
   });
 });

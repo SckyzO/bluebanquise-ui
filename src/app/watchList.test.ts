@@ -14,6 +14,7 @@ const host = (name: string, fed: PackState): Host => ({
   power: 'on',
   slurm: null,
   slurmReason: '',
+  slurmReasonAt: null,
 });
 
 describe('watchList', () => {

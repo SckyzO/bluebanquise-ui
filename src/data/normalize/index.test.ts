@@ -36,6 +36,15 @@ describe('fromWire', () => {
     data: { resultType: 'matrix', result: [{ metric: { __name__: name }, values }] },
   });
   const wire: WireBundle = {
+    slurmHosts: {
+      hosts: [],
+      counts: { ok: 0, error: 0, maintenance: 0, unknown: 0 },
+      cpus: { allocated: 0, idle: 0, other: 0, total: 0 },
+      jobs: { running: 0, pending: 0 },
+      as_of: T,
+      error: null,
+      refresh: 30,
+    },
     summaries: [
       pack('supervision', {
         a: contractHost('ok', 'ok'),

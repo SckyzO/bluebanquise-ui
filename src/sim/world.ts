@@ -24,6 +24,8 @@ export interface SlurmNode {
   down: boolean;
   /** As Slurm stores it: `[<user>] <reason>` for a drain asked by a user. */
   reason: string;
+  /** When the reason was set, ms since 1970; null with no reason. */
+  reasonAt: number | null;
 }
 
 export interface SimHost {
@@ -280,6 +282,7 @@ export function createWorld(now: number, seed = 20261211): World {
               drain: false,
               down: false,
               reason: '',
+              reasonAt: null,
             },
     };
   });

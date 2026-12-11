@@ -9,7 +9,8 @@ import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromClusterMetrics, fromHostMetrics, fromPromRange } from './metrics';
 import { fromSlurmrestd } from './slurmrestd';
-import { fromSummaries, packTile, powerOf, slurmOf, slurmReasonOf, type Tile } from './summaries';
+import { fromSlurmHosts } from './slurmNodes';
+import { fromSummaries, packTile, powerOf, slurmOf, type Tile } from './summaries';
 import { byNewest, fromSupervisionEvents, fromSupervisionHost } from './supervision';
 
 export {
@@ -42,6 +43,7 @@ export function fromWire(
   const summary = (pack: string) => wire.summaries.find((s) => s.pack === pack);
   const operation = summary('operation');
   const slurm = summary('slurm');
+  const slurmNodes = fromSlurmHosts(wire.slurmHosts);
   const latched = new Set(wire.supervisionHosts.hosts.filter((h) => h.latched).map((h) => h.host));
 
   const hosts = inventory.map((h) => {
@@ -59,7 +61,8 @@ export function fromWire(
       latched: latched.has(h.name),
       power: powerOf(operation?.hosts[h.name]?.text),
       slurm: slurmText === undefined ? null : slurmOf(slurmText),
-      slurmReason: slurmText === undefined ? '' : slurmReasonOf(slurmText),
+      slurmReason: slurmNodes.get(h.name)?.reason ?? '',
+      slurmReasonAt: slurmNodes.get(h.name)?.reasonAt ?? null,
     };
   });
 

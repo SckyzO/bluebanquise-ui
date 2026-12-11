@@ -8,7 +8,7 @@ import { packJobs } from './jobs';
 import { audit } from './journal';
 import { clusterMetrics } from './metrics';
 import { operationSummary } from './operation';
-import { slurmSummary } from './slurm';
+import { slurmHosts, slurmSummary } from './slurm';
 import { slurmrestdJobs } from './slurmrestd';
 import { supervisionEvents, supervisionHosts, supervisionSummary } from './supervision';
 
@@ -22,6 +22,7 @@ export function serialize(w: World, now: number): WireBundle {
       slurmSummary(w, now),
     ],
     supervisionHosts: supervisionList,
+    slurmHosts: slurmHosts(w),
     alerts: amAlerts(w, now),
     silences: amSilences(w, now),
     pending: promAlerts(w),

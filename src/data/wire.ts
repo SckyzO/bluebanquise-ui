@@ -66,6 +66,37 @@ export interface SupervisionHostDetail {
   } | null;
 }
 
+/**
+ * A node as `GET /webui/slurm/api/hosts` gives it (bluebanquise-slurm-api node_answer). `reason`
+ * is Slurm's, empty when it has none; `reason_time` is the sinfo `%H` time, local time of the
+ * Slurm server as `YYYY-MM-DDTHH:MM:SS`, empty when Slurm gives none (`Unknown`).
+ */
+export interface SlurmNodeAnswer {
+  host: string;
+  group: string;
+  /** The state as sinfo writes it, flags included: `mixed`, `drained`, `down*`. */
+  slurm_state: string;
+  reason: string;
+  reason_time: string;
+  partitions: string[];
+  state: PackState;
+  text: string;
+  /** True once a drained node has no job left. */
+  drained: boolean;
+  as_of: number;
+}
+
+/** `GET /webui/slurm/api/hosts`: the nodes, sorted by name, with the counts and the CPUs. */
+export interface SlurmHosts {
+  hosts: SlurmNodeAnswer[];
+  counts: Record<PackState, number>;
+  cpus: { allocated: number; idle: number; other: number; total: number };
+  jobs: { running: number; pending: number };
+  as_of: number;
+  error: string | null;
+  refresh: number;
+}
+
 /** `GET /webui/supervision/api/hosts`: the summary of every host, and the count per state. */
 export interface SupervisionHosts {
   hosts: SupervisionHostDetail['summary'][];
@@ -259,6 +290,7 @@ export interface WireBundle {
   /** `GET /webui/<pack>/api/summary` of every pack that answered. */
   summaries: SummaryV1[];
   supervisionHosts: SupervisionHosts;
+  slurmHosts: SlurmHosts;
   /** Alertmanager `GET /api/v2/alerts` and `GET /api/v2/silences`. */
   alerts: AmAlertV2[];
   silences: AmSilenceV2[];

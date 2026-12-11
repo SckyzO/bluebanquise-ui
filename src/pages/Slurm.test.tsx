@@ -161,11 +161,21 @@ describe('the node map', () => {
 });
 
 describe('the tables', () => {
+  it('gives the date of every node out of production, from the reason time', () => {
+    renderSlurm();
+    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    for (const name of ['c145', 'c017', 'c098', 'g013']) {
+      const row = table.getByRole('row', { name: new RegExp(name) });
+      expect(within(row).queryByText('—'), name).not.toBeInTheDocument();
+    }
+  });
+
   it('lists the drained nodes with their reason, and a Resume for each', () => {
     const { resume } = renderSlurm();
     const table = within(screen.getByRole('table', { name: 'Out of production' }));
     const row = table.getByRole('row', { name: /c211/ });
     expect(within(row).getByText('[jdoe] DIMM B2 swap')).toBeInTheDocument();
+    expect(within(row).getByText('2 hours ago')).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Resume c211' }));
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
   });

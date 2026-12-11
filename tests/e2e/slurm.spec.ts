@@ -31,6 +31,8 @@ test('drain c[001-004] "disk swap" lists 4 nodes as "[jdoe] disk swap"', async (
   await page.getByRole('button', { name: 'Drain', exact: true }).click();
 
   await expect(listed).toHaveCount(4);
+  // Each one says when Slurm set the reason, none shows the dash of an unknown date.
+  await expect(listed.getByRole('cell', { name: '—' })).toHaveCount(0);
   for (const node of ['c001', 'c002', 'c003', 'c004']) {
     await expect(
       listed.filter({ has: page.getByRole('cell', { name: node, exact: true }) })

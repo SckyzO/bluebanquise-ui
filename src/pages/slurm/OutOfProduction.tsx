@@ -8,16 +8,13 @@ import { SlurmBadge } from '../../components/SlurmBadge';
 import { useRunAction } from '../../components/useRunAction';
 import type { Host, Snapshot } from '../../data/model';
 import { useActions, useSnapshot } from '../../data/source';
-import { drainedSince } from './stats';
 
 const selectHosts = (s: Snapshot) => s.hosts;
-const selectActions = (s: Snapshot) => s.actions;
 const selectNow = (s: Snapshot) => s.now;
 
 /** The nodes Slurm keeps out of production, with its reason, how long ago, and a way back. */
 export function OutOfProduction() {
   const hosts = useSnapshot(selectHosts);
-  const actions = useSnapshot(selectActions);
   const now = useSnapshot(selectNow);
   const act = useActions();
   const run = useRunAction();
@@ -30,7 +27,6 @@ export function OutOfProduction() {
         ),
     [hosts]
   );
-  const since = useMemo(() => drainedSince(actions), [actions]);
   const columns = useMemo<ColumnDef<Host>[]>(
     () => [
       {
@@ -52,8 +48,11 @@ export function OutOfProduction() {
         key: 'since',
         label: 'Since',
         render: (h) => {
-          const at = since.get(h.name);
-          return at === undefined ? '—' : <RelativeTime value={at} now={now} />;
+          return h.slurmReasonAt === null ? (
+            '—'
+          ) : (
+            <RelativeTime value={h.slurmReasonAt} now={now} />
+          );
         },
       },
       {
@@ -73,12 +72,12 @@ export function OutOfProduction() {
         ),
       },
     ],
-    [since, now, act, run]
+    [now, act, run]
   );
   return (
     <Panel
       title="Out of production"
-      sub="Drained and down nodes, with the reason Slurm keeps. The age is known for nodes drained through this pack."
+      sub="Drained and down nodes, with the reason Slurm keeps and when it set it."
       flush
     >
       <DataTable

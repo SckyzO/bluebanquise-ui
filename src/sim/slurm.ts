@@ -249,14 +249,16 @@ export function killJobs(w: World, h: SimHost): void {
  */
 export function loseNode(w: World, h: SimHost): void {
   killJobs(w, h);
-  if (!h.slurm!.drain) Object.assign(h.slurm!, { down: true, reason: 'Not responding' });
+  if (!h.slurm!.drain) {
+    Object.assign(h.slurm!, { down: true, reason: 'Not responding', reasonAt: w.now });
+  }
 }
 
 /** A node Slurm marked not responding answers again: it is back in production. */
 export function restoreNode(h: SimHost): void {
   const node = h.slurm!;
   if (node.down && node.reason === 'Not responding')
-    Object.assign(node, { down: false, reason: '' });
+    Object.assign(node, { down: false, reason: '', reasonAt: null });
 }
 
 /**
@@ -267,5 +269,6 @@ export function drainAndRequeue(w: World, h: SimHost, reason: string): void {
   const node = h.slurm!;
   node.drain = true;
   node.reason = reason;
+  node.reasonAt = w.now;
   for (const id of [...node.jobs]) requeue(w, w.running.get(id)!);
 }
