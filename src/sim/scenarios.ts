@@ -1,0 +1,231 @@
+// The incident scenarios of the Director (spec 6.5). A step that only the world can do (a GPU
+// overheating, a log line, a rack losing power) acts on the world; a step the presenter does in
+// the UI goes through the same Actions as a click, by `jdoe`.
+import { expand } from '../data/nodeset';
+import type { Actions } from '../data/source';
+import { bootSequence, consolePush } from './operation';
+import { loseNode, restoreNode } from './slurm';
+import { probePass } from './supervision';
+import { after, host, type World } from './world';
+
+/** The presenter's user in the audit trail. */
+const PRESENTER = 'jdoe';
+const RACK = 'c[129-160]';
+const GPU_HOST = 'g042';
+
+export interface ScenarioContext {
+  w: World;
+  act: Actions;
+}
+
+export interface ScenarioStep {
+  label: string;
+  /** The route the Director follows to, when Follow is on. */
+  view?: string;
+  /** Absent for a step that only changes what the presenter looks at. */
+  run?: (ctx: ScenarioContext) => void;
+}
+
+export interface Scenario {
+  id: 'gpu' | 'rack';
+  title: string;
+  desc: string;
+  steps: ScenarioStep[];
+}
+
+// Moves the heat of a host to `to` degrees in `ms`, a degree at a time, on the world clock.
+function ramp(w: World, name: string, to: number, ms: number): void {
+  const h = host(w, name);
+  const from = h.heat;
+  const n = Math.max(1, Math.abs(Math.round(to - from)));
+  for (let k = 1; k <= n; k++) {
+    after(w, (k * ms) / n, () => (h.heat = from + ((to - from) * k) / n));
+  }
+}
+
+const log = (w: World, level: 'warning' | 'error', text: string) =>
+  w.logs.push({ ts: w.now, host: GPU_HOST, unit: 'kernel', level, text });
+
+const gpuAlerts = (w: World) =>
+  w.alerts.filter((a) => a.host === GPU_HOST && a.name.startsWith('GPU'));
+
+const GPU_FAULTS = {
+  ssh_check_gpu_nvidia: 'GPU count 3/4: 0000:c1:00.0 missing · Xid 79 in the kernel log',
+  drift: 'gpu: expected 4 × NVIDIA H100 80GB HBM3, found 3',
+};
+
+const XID = 'NVRM: Xid (PCI:0000:c1:00): 79, pid=0, name=, GPU has fallen off the bus.';
+
+const gpu: Scenario = {
+  id: 'gpu',
+  title: 'GPU failure on g042',
+  desc: 'One incident, followed end to end without leaving the UI.',
+  steps: [
+    {
+      label: 'GPU 2 of g042 overheats',
+      view: `/hosts/${GPU_HOST}`,
+      run: ({ w }) => {
+        ramp(w, GPU_HOST, 24, 15_000);
+        after(w, 3500, () =>
+          log(
+            w,
+            'warning',
+            'NVRM: GPU 0000:c1:00.0: clocks throttled, thermal slowdown active (92 C)'
+          )
+        );
+        w.alerts.push({
+          name: 'GPUThermalThrottling',
+          severity: 'warning',
+          host: GPU_HOST,
+          summary: 'GPU 2 of g042 throttles at 92 °C',
+          since: w.now,
+          state: 'pending',
+          fireAt: w.now + 5000,
+          derived: false,
+        });
+      },
+    },
+    {
+      label: 'Xid 79: the GPU falls off the bus',
+      view: `/hosts/${GPU_HOST}`,
+      run: ({ w }) => {
+        const h = host(w, GPU_HOST);
+        log(w, 'error', XID);
+        consolePush(w, h, `[48211.402917] ${XID}`);
+        consolePush(
+          w,
+          h,
+          '[48211.402990] NVRM: GPU 0000:c1:00.0: GPU is lost. Reboot the system to recover this GPU'
+        );
+        ramp(w, GPU_HOST, 18, 4000);
+        w.alerts.push({
+          name: 'GPUXidError',
+          severity: 'critical',
+          host: GPU_HOST,
+          summary: 'Xid 79 on g042 GPU 2: GPU has fallen off the bus',
+          since: w.now,
+          state: 'pending',
+          fireAt: w.now + 4000,
+          derived: false,
+        });
+      },
+    },
+    {
+      label: 'Alertmanager fires GPUXidError',
+      view: '/',
+      run: ({ w }) => {
+        for (const a of gpuAlerts(w)) if (a.state === 'pending') a.fireAt = w.now;
+      },
+    },
+    {
+      label: 'Supervision probe fails, on_fail drains g042',
+      view: `/hosts/${GPU_HOST}`,
+      run: ({ w }) => {
+        const h = host(w, GPU_HOST);
+        Object.assign(h.faults, GPU_FAULTS);
+        probePass(w, h, w.now);
+      },
+    },
+    {
+      label: 'Operator acknowledges and starts maintenance',
+      view: `/hosts/${GPU_HOST}`,
+      run: ({ w, act }) => {
+        const h = host(w, GPU_HOST);
+        if (h.sup.latched) act.ack([GPU_HOST], 'GPU 2 off the bus, RMA #4471 opened', PRESENTER);
+        if (h.sup.maintenance === null) act.maintStart([GPU_HOST], 'GPU swap', PRESENTER);
+      },
+    },
+    {
+      label: 'GPU swapped, power reset through the BMC',
+      view: `/hosts/${GPU_HOST}`,
+      run: ({ w, act }) => {
+        const h = host(w, GPU_HOST);
+        for (const probe of Object.keys(GPU_FAULTS)) delete h.faults[probe];
+        h.heat = 0;
+        act.power([GPU_HOST], 'reset', PRESENTER);
+      },
+    },
+    {
+      label: 'Probe now: every probe passes',
+      view: `/hosts/${GPU_HOST}`,
+      run: ({ act }) => {
+        act.probe([GPU_HOST], PRESENTER);
+      },
+    },
+    {
+      label: 'Back to production: end maintenance, resume',
+      view: `/hosts/${GPU_HOST}`,
+      run: ({ w, act }) => {
+        if (host(w, GPU_HOST).sup.maintenance !== null) {
+          act.maintStop([GPU_HOST], 'GPU replaced, probes green', PRESENTER);
+        }
+        act.resume([GPU_HOST], PRESENTER);
+        // The rule no longer matches once the GPU is back: Prometheus drops the alerts.
+        const gone = new Set(gpuAlerts(w));
+        w.alerts = w.alerts.filter((a) => !gone.has(a));
+      },
+    },
+  ],
+};
+
+const rackHosts = () => expand(RACK);
+
+const rack: Scenario = {
+  id: 'rack',
+  title: 'Rack r05 power loss',
+  desc: '32 compute nodes go dark at once: scale, grouping, node sets.',
+  steps: [
+    {
+      label: 'Rack r05 (c[129-160]) loses power',
+      view: '/',
+      run: ({ w }) =>
+        rackHosts().forEach((name, i) =>
+          after(w, i * 90, () => {
+            const h = host(w, name);
+            h.power = { state: 'off', detail: '' };
+            h.faults.check_bmc = `Redfish: no answer from ${name}-bmc (${h.inv.bmcIp}) after 10 s`;
+            loseNode(w, h);
+            probePass(w, h, w.now);
+          })
+        ),
+    },
+    { label: 'Alertmanager groups 32 alerts into one', view: '/alerts' },
+    {
+      label: 'Power is back, the nodes boot',
+      view: '/',
+      run: ({ w }) =>
+        rackHosts().forEach((name, i) =>
+          after(w, i * 70, () => {
+            const h = host(w, name);
+            delete h.faults.check_bmc;
+            h.power = { state: 'on', detail: '' };
+            const up = bootSequence(w, h, 0, 'on');
+            after(w, up, () => {
+              if (h.power.state === 'on') restoreNode(h);
+            });
+          })
+        ),
+    },
+    {
+      label: 'Probe the whole rack at once',
+      view: '/',
+      run: ({ act }) => {
+        act.probe(rackHosts(), PRESENTER);
+      },
+    },
+    {
+      label: 'Acknowledge and resume c[129-160]',
+      view: '/slurm',
+      run: ({ w, act }) => {
+        const hosts = rackHosts();
+        const latched = hosts.filter((name) => host(w, name).sup.latched);
+        if (latched.length > 0) {
+          act.ack(latched, 'rack r05 PDU breaker reset by facilities', PRESENTER);
+        }
+        act.resume(hosts, PRESENTER);
+      },
+    },
+  ],
+};
+
+export const SCENARIOS: readonly Scenario[] = [gpu, rack];

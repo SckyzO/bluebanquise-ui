@@ -42,7 +42,7 @@ function Page({ role, source, name }: { role: Role; source: DataSource; name: st
   );
 }
 
-function renderHost(name: string, role: Role = 'operator', source = createSimulatorSource()) {
+function renderHost(name: string, role: Role = 'operator', source: DataSource = createSimulatorSource()) {
   return render(<Page role={role} source={source} name={name} />);
 }
 

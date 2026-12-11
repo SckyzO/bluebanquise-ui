@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { expand } from '../data/nodeset';
+import { createSimulatorSource } from './index';
+
+const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// A source somebody listens to, so its clock runs.
+function demo(id: 'gpu' | 'rack') {
+  const source = createSimulatorSource();
+  const unsubscribe = source.subscribe(() => {});
+  source.director.select(id);
+  const host = (name: string) => source.getSnapshot().hosts.find((h) => h.name === name)!;
+  const step = (n = 1, seconds = 20) => {
+    for (let i = 0; i < n; i++) {
+      source.director.next();
+      vi.advanceTimersByTime(seconds * 1000);
+    }
+  };
+  return { source, host, step, unsubscribe };
+}
+
+describe('the GPU scenario', () => {
+  it('ends with g042 ok, resumed, and no GPU alert', () => {
+    const { source, host, step, unsubscribe } = demo('gpu');
+    step(8);
+    expect(source.director.getState().step).toBe(7);
+    expect(host('g042')).toMatchObject({
+      latched: false,
+      slurm: expect.not.stringMatching(/drain|down/),
+      packs: { supervision: 'ok' },
+    });
+    expect(source.getSnapshot().alerts.filter((a) => a.name.startsWith('GPU'))).toEqual([]);
+    unsubscribe();
+  });
+
+  it('heats the host, logs the Xid, and fires GPUXidError', () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    step(1, 20);
+    const detail = source.hostDetail('g042')!;
+    const temps = detail.metrics.temperature.points.map((p) => p.v);
+    expect(Math.max(...temps.slice(-3))).toBeGreaterThan(Math.min(...temps.slice(-30, -10)) + 10);
+    step(1, 1);
+    expect(source.getSnapshot().alerts.find((a) => a.name === 'GPUXidError')).toMatchObject({
+      state: 'pending',
+    });
+    step(1, 2);
+    expect(source.getSnapshot().alerts.find((a) => a.name === 'GPUXidError')).toMatchObject({
+      state: 'firing',
+    });
+    unsubscribe();
+  });
+
+  it('step 4 latches g042 and drains it with "supervision: ssh_check_gpu_nvidia,drift"', () => {
+    const { source, host, step, unsubscribe } = demo('gpu');
+    step(4);
+    expect(host('g042')).toMatchObject({
+      latched: true,
+      slurm: 'drain',
+      slurmReason: 'supervision: ssh_check_gpu_nvidia,drift',
+    });
+    expect(
+      source.getSnapshot().events.find((e) => e.host === 'g042' && e.kind === 'Error')
+    ).toBeDefined();
+    unsubscribe();
+  });
+
+  it('requeues the training job g042 ran, and the job stays off g042 until it is resumed', () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    step(4);
+    const { running, pending } = source.getSnapshot().jobs;
+    const job = [...running, ...pending].find((j) => j.id === 48107);
+    expect(job).toBeDefined();
+    expect(job?.nodes).not.toBe('g042');
+    unsubscribe();
+  });
+
+  it('presenter steps go through Actions: they leave jobs and AUDIT lines', () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    step(5);
+    const jobs = source
+      .getSnapshot()
+      .actions.filter((j) => j.by === 'jdoe' && j.hosts.includes('g042'));
+    expect(jobs.map((j) => j.action)).toEqual(
+      expect.arrayContaining(['acknowledge', 'maintenance start'])
+    );
+    unsubscribe();
+  });
+});
+
+describe('the rack scenario', () => {
+  it('step 1 puts c[129-160] in NodeDown with one notification', () => {
+    const { source, step, unsubscribe } = demo('rack');
+    step(1, 20);
+    const names = expand('c[129-160]');
+    const down = source.getSnapshot().alerts.filter((a) => a.name === 'NodeDown');
+    // c212 was already off in the baseline.
+    expect(new Set(down.map((a) => a.host))).toEqual(new Set([...names, 'c212']));
+    expect(
+      source.getSnapshot().notifications.filter((n) => n.title.startsWith('NodeDown'))
+    ).toHaveLength(1);
+    unsubscribe();
+  });
+
+  it('ends with the rack in production again', () => {
+    const { host, step, unsubscribe } = demo('rack');
+    step(5);
+    for (const name of ['c129', 'c145', 'c160']) {
+      expect(host(name)).toMatchObject({ power: 'on', latched: false });
+      expect(host(name).slurm).not.toMatch(/drain|down/);
+    }
+    unsubscribe();
+  });
+});
+
+describe('the Director', () => {
+  it('freezing Operation turns ok hosts unknown after the stale threshold', () => {
+    const { source, host, unsubscribe } = demo('gpu');
+    expect(host('c001').packs.operation).toBe('ok');
+    source.director.freezeOperation(true);
+    // The baseline read is 21 s old: three refreshes (180 s) have not passed yet.
+    vi.advanceTimersByTime(150_000);
+    expect(host('c001').packs.operation).toBe('ok');
+    vi.advanceTimersByTime(40_000);
+    expect(host('c001').packs.operation).toBe('unknown');
+    source.director.freezeOperation(false);
+    expect(host('c001').packs.operation).toBe('ok');
+    unsubscribe();
+  });
+
+  it('autoplay runs a step every 7 s and stops at the end', () => {
+    const { source, unsubscribe } = demo('rack');
+    source.director.autoplay(true);
+    expect(source.director.getState().step).toBe(0);
+    vi.advanceTimersByTime(7000);
+    expect(source.director.getState().step).toBe(1);
+    vi.advanceTimersByTime(4 * 7000);
+    expect(source.director.getState()).toMatchObject({ step: 4, auto: false });
+    unsubscribe();
+  });
+
+  it('autoplay off cancels the step that was waiting', () => {
+    const { source, unsubscribe } = demo('rack');
+    source.director.autoplay(true);
+    source.director.autoplay(false);
+    vi.advanceTimersByTime(30_000);
+    expect(source.director.getState().step).toBe(0);
+    unsubscribe();
+  });
+
+  it('reset gives back the baseline, same seed', () => {
+    const { source, host, step, unsubscribe } = demo('rack');
+    const before = JSON.stringify(source.getSnapshot().hosts.map((h) => [h.name, h.fed]));
+    step(1, 20);
+    expect(host('c129').power).toBe('off');
+    source.director.reset();
+    expect(source.director.getState()).toMatchObject({ scenario: null, step: -1, frozen: false });
+    expect(host('c129').power).toBe('on');
+    expect(source.getSnapshot().notifications).toEqual([]);
+    expect(JSON.stringify(source.getSnapshot().hosts.map((h) => [h.name, h.fed]))).toBe(before);
+    unsubscribe();
+  });
+});

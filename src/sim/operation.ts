@@ -38,7 +38,7 @@ export function initialConsole(name: string): string[] {
 }
 
 /** Adds a line to the console of a host, within the console cap. */
-function consolePush(w: World, h: SimHost, text: string): void {
+export function consolePush(w: World, h: SimHost, text: string): void {
   h.console.push(text);
   if (h.console.length > w.caps.console) h.console.splice(0, h.console.length - w.caps.console);
 }

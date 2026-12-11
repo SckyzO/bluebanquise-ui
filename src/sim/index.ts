@@ -10,6 +10,7 @@ import { serialize } from './serialize';
 import { hostMetrics } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
+import { createDirector, type Director } from './director';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
 import { ack, maintStart, maintStop, note, probe } from './supervision';
@@ -21,14 +22,19 @@ const TICK_MS = 1000;
 const MAX_CATCH_UP = 60;
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
 
+/** The simulator: a DataSource, and the Director that scripts its world (the DataSource has none). */
+export type SimulatorSource = DataSource & { director: Director };
+
 /**
  * The simulator as a DataSource. It ticks once a second while someone listens, and stops, timers
- * included, when the last listener leaves. `world` is for tests that need to prepare one.
+ * included, when the last listener leaves. `first` is for tests that need to prepare a world; the
+ * Director's reset replaces it by a new one from the same seed.
  */
-export function createSimulatorSource(world: World = createWorld(Date.now())): DataSource {
+export function createSimulatorSource(first: World = createWorld(Date.now())): SimulatorSource {
+  let world = first;
   const listeners = new Set<() => void>();
   // The alert events and the notifications are made from the snapshots, not by the world.
-  const feed = createFeed(world.caps);
+  let feed = createFeed(world.caps);
   const snapshotOf = (w: World): Snapshot =>
     feed.observe(fromWire(serialize(w, w.now), INVENTORY, w.now, TICK_MS / 1000));
   let snapshot = snapshotOf(world);
@@ -109,7 +115,35 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
     pump = undefined;
   }
 
+  const act: DataSource['act'] = {
+    ack: (hosts, reason, user) => done(ack(world, hosts, reason, user).id),
+    maintStart: (hosts, reason, user) => done(maintStart(world, hosts, reason, user).id),
+    maintStop: (hosts, reason, user) => done(maintStop(world, hosts, reason, user).id),
+    note: (host, text, user) => done(note(world, host, text, user).id),
+    probe: (hosts, user) => done(probe(world, hosts, user).id),
+    drain: (hosts, reason, user) => refusable(() => drain(world, hosts, reason, user).id),
+    resume: (hosts, user) => refusable(() => resume(world, hosts, user).id),
+    power: (hosts, action, user) => refusable(() => power(world, hosts, action, user).id),
+    silence: (matchers, hours, user) => done(silence(world, matchers, hours, user)),
+    expireSilence: (id) => {
+      expireSilence(world, id);
+      publish();
+    },
+  };
+
+  const director = createDirector({
+    world: () => world,
+    act,
+    publish,
+    rebuild() {
+      world = createWorld(Date.now());
+      feed = createFeed(world.caps);
+      lastTick = world.now;
+    },
+  });
+
   return {
+    director,
     subscribe(listener) {
       listeners.add(listener);
       if (interval === undefined) start();
@@ -133,20 +167,6 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
           };
     },
     // An action changes the world at once: the snapshot follows without waiting for the tick.
-    act: {
-      ack: (hosts, reason, user) => done(ack(world, hosts, reason, user).id),
-      maintStart: (hosts, reason, user) => done(maintStart(world, hosts, reason, user).id),
-      maintStop: (hosts, reason, user) => done(maintStop(world, hosts, reason, user).id),
-      note: (host, text, user) => done(note(world, host, text, user).id),
-      probe: (hosts, user) => done(probe(world, hosts, user).id),
-      drain: (hosts, reason, user) => refusable(() => drain(world, hosts, reason, user).id),
-      resume: (hosts, user) => refusable(() => resume(world, hosts, user).id),
-      power: (hosts, action, user) => refusable(() => power(world, hosts, action, user).id),
-      silence: (matchers, hours, user) => done(silence(world, matchers, hours, user)),
-      expireSilence: (id) => {
-        expireSilence(world, id);
-        publish();
-      },
-    },
+    act,
   };
 }

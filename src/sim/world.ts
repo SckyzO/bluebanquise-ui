@@ -46,6 +46,8 @@ export interface SimHost {
   };
   /** The conman log of the host, at most `caps.console` lines, the oldest first. */
   console: string[];
+  /** Degrees the GPUs run hotter than the load says, while a scenario heats the host. */
+  heat: number;
   /** `detail` says why the BMC did not answer. */
   power: { state: PowerState; detail: string };
   /** null for a host that is not a Slurm node. */
@@ -138,6 +140,8 @@ interface PackRead {
   version: string;
   refresh: number;
   asOf: number;
+  /** The worker is stuck: it keeps its schedule but reads nothing, so `asOf` ages. */
+  frozen: boolean;
 }
 
 export interface World {
@@ -150,7 +154,7 @@ export interface World {
   hosts: SimHost[];
   byName: Map<string, SimHost>;
   /** Supervision probes each host every `refresh` seconds, so it has no global read time. */
-  packs: { supervision: Omit<PackRead, 'asOf'>; operation: PackRead; slurm: PackRead };
+  packs: { supervision: Omit<PackRead, 'asOf' | 'frozen'>; operation: PackRead; slurm: PackRead };
   running: Map<number, SimJob>;
   /** Head of the queue first. */
   pending: PendingJob[];
@@ -247,10 +251,17 @@ export function pushJournal(w: World, pack: ActionJob['pack'], line: string): vo
 // A pack worker: reads its data, then again `refresh` seconds later.
 function reader(pack: 'operation' | 'slurm') {
   const read = (w: World) => {
-    w.packs[pack].asOf = w.now;
+    if (!w.packs[pack].frozen) w.packs[pack].asOf = w.now;
     after(w, w.packs[pack].refresh * 1000, read);
   };
   return read;
+}
+
+/** Sticks or frees the Operation worker: a stuck one reads nothing, a freed one reads at once. */
+export function freezeOperation(w: World, frozen: boolean): void {
+  const p = w.packs.operation;
+  if (p.frozen && !frozen) p.asOf = w.now;
+  p.frozen = frozen;
 }
 
 /** A new world at `now`: the inventory in the baseline state. The same seed gives the same world. */
@@ -271,6 +282,7 @@ export function createWorld(now: number, seed = 20261211): World {
         maintenance: null,
       },
       console: [],
+      heat: 0,
       power: { state: 'on', detail: '' },
       slurm:
         group.partition === null
@@ -296,8 +308,8 @@ export function createWorld(now: number, seed = 20261211): World {
     // baseline Operation and Slurm data is a little old.
     packs: {
       supervision: { version: '1.1.0', refresh: 1800 },
-      operation: { version: '1.0.0', refresh: 60, asOf: now - 21_000 },
-      slurm: { version: '1.0.0', refresh: 30, asOf: now - 9_000 },
+      operation: { version: '1.0.0', refresh: 60, asOf: now - 21_000, frozen: false },
+      slurm: { version: '1.0.0', refresh: 30, asOf: now - 9_000, frozen: false },
     },
     running: new Map(),
     pending: [],
