@@ -123,6 +123,25 @@ export interface AmSilenceV2 {
   annotations: Record<string, string>;
 }
 
+// ─── Prometheus ──────────────────────────────────────────────────────────────────
+// Prometheus HTTP API, GET /api/v1/alerts. Alertmanager never holds a pending alert: Prometheus
+// keeps it until the `for` of its rule has elapsed, so pending alerts are read here.
+
+export interface PromAlertsResponse {
+  status: 'success';
+  data: {
+    alerts: {
+      labels: Record<string, string>;
+      annotations: Record<string, string>;
+      state: 'pending' | 'firing' | 'inactive';
+      /** ISO 8601: when the alert became active (pending). */
+      activeAt: string;
+      /** The value of the rule expression, as a string. */
+      value: string;
+    }[];
+  };
+}
+
 // ─── Loki ────────────────────────────────────────────────────────────────────────
 // Grafana Loki HTTP API, GET /loki/api/v1/query_range, log query (streams). `stats` is left out.
 

@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import amAlerts from './fixtures/am-alerts.json';
 import lokiQueryRange from './fixtures/loki-query-range.json';
+import promAlerts from './fixtures/prom-alerts.json';
 import slurmrestdJobs from './fixtures/slurmrestd-jobs.json';
 import slurmSummary from './fixtures/summary-slurm.json';
 import supervisionSummary from './fixtures/summary-supervision.json';
-import { fromAmAlerts, fromLoki, fromSlurmrestd, fromSummaries } from './normalize';
-import type { AmAlertV2, LokiQueryResponse, SlurmrestdJobs, SummaryV1 } from './wire';
+import { fromAmAlerts, fromLoki, fromPromAlerts, fromSlurmrestd, fromSummaries } from './normalize';
+import type {
+  AmAlertV2,
+  LokiQueryResponse,
+  PromAlertsResponse,
+  SlurmrestdJobs,
+  SummaryV1,
+} from './wire';
 
 // JSON imports are typed with plain strings: the fixtures are the wire, cast as the adapters do.
 const supervision = supervisionSummary as SummaryV1;
 const slurm = slurmSummary as SummaryV1;
 const alerts = amAlerts as AmAlertV2[];
+const prometheus = promAlerts as PromAlertsResponse;
 // A JSON array is typed string[], never the [time, line] tuple of Loki: cast through unknown.
 const loki = lokiQueryRange as unknown as LokiQueryResponse;
 const jobs = slurmrestdJobs as SlurmrestdJobs;
@@ -68,12 +76,47 @@ describe('fromAmAlerts', () => {
     expect(nodeDown.rack).toBe('r05');
   });
 
-  it('an unprocessed alert is pending, and an alert without a host label has no host', () => {
+  it('an unprocessed alert is firing, and an alert without a host label has no host', () => {
+    // Alertmanager never holds a pending alert: unprocessed is a firing one not grouped yet.
     const drained = fromAmAlerts(alerts)[2];
-    expect(drained.state).toBe('pending');
+    expect(drained.state).toBe('firing');
     expect(drained.host).toBeNull();
     expect(drained.severity).toBe('info');
     expect('rack' in drained).toBe(false);
+  });
+
+  it('an alert suppressed by an inhibition only is inhibited', () => {
+    const inhibited: AmAlertV2 = {
+      ...alerts[1],
+      status: {
+        state: 'suppressed',
+        silencedBy: [],
+        inhibitedBy: ['a4c9e2d17b3f5068'],
+        mutedBy: [],
+      },
+    };
+    expect(fromAmAlerts([inhibited])[0].state).toBe('inhibited');
+  });
+
+  it('a silence wins over an inhibition', () => {
+    const both: AmAlertV2 = {
+      ...alerts[1],
+      status: {
+        state: 'suppressed',
+        silencedBy: ['3f6e8a52-1c4d-4b7a-9e0f-2a5b6c7d8e9f'],
+        inhibitedBy: ['a4c9e2d17b3f5068'],
+        mutedBy: [],
+      },
+    };
+    expect(fromAmAlerts([both])[0].state).toBe('silenced');
+  });
+
+  it('an alert muted by a time interval is silenced', () => {
+    const muted: AmAlertV2 = {
+      ...alerts[1],
+      status: { state: 'suppressed', silencedBy: [], inhibitedBy: [], mutedBy: ['ops'] },
+    };
+    expect(fromAmAlerts([muted])[0].state).toBe('silenced');
   });
 
   it('a missing or unknown severity reads as warning', () => {
@@ -89,6 +132,22 @@ describe('fromAmAlerts', () => {
       'warning',
       'warning',
     ]);
+  });
+});
+
+describe('fromPromAlerts', () => {
+  it('keeps only the pending alerts: firing ones come from Alertmanager', () => {
+    const pending = fromPromAlerts(prometheus);
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toEqual({
+      fp: 'alertname=NodeMemoryPressure,host=c288,severity=warning',
+      name: 'NodeMemoryPressure',
+      severity: 'warning',
+      host: 'c288',
+      summary: 'Memory available below 5% on c288',
+      since: Date.parse('2026-11-15T12:29:20.123Z'),
+      state: 'pending',
+    });
   });
 });
 

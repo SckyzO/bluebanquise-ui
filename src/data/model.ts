@@ -38,7 +38,7 @@ export interface Alert {
   rack?: string;
   summary: string;
   since: number;
-  state: 'firing' | 'pending' | 'silenced';
+  state: 'firing' | 'pending' | 'silenced' | 'inhibited';
 }
 
 export interface LogLine {

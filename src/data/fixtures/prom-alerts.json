@@ -1,0 +1,26 @@
+{
+  "data": {
+    "alerts": [
+      {
+        "activeAt": "2026-11-15T12:29:20.123456789Z",
+        "annotations": { "summary": "Memory available below 5% on c288" },
+        "labels": { "alertname": "NodeMemoryPressure", "host": "c288", "severity": "warning" },
+        "state": "pending",
+        "value": "4.1e+00"
+      },
+      {
+        "activeAt": "2026-11-15T12:20:00Z",
+        "annotations": { "summary": "c129 does not answer" },
+        "labels": {
+          "alertname": "NodeDown",
+          "host": "c129",
+          "rack": "r05",
+          "severity": "critical"
+        },
+        "state": "firing",
+        "value": "0e+00"
+      }
+    ]
+  },
+  "status": "success"
+}

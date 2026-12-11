@@ -2,7 +2,14 @@
 // nanoseconds) become milliseconds here.
 import type { Alert, LogLine, SlurmJob } from './model';
 import { isStale } from './rules';
-import type { AmAlertV2, LokiQueryResponse, PackState, SlurmrestdJobs, SummaryV1 } from './wire';
+import type {
+  AmAlertV2,
+  LokiQueryResponse,
+  PackState,
+  PromAlertsResponse,
+  SlurmrestdJobs,
+  SummaryV1,
+} from './wire';
 
 /**
  * The state of every host in every pack, keyed by host then by pack name. Data older than 3 ×
@@ -30,30 +37,54 @@ export function fromSummaries(
 
 const SEVERITIES: readonly Alert['severity'][] = ['critical', 'warning', 'info'];
 
-// Alertmanager has no pending state (Prometheus holds pending alerts): `unprocessed`, received but
-// not through the pipeline yet, is the closest. `suppressed` covers silenced and inhibited.
-const ALERT_STATES: Record<AmAlertV2['status']['state'], Alert['state']> = {
-  active: 'firing',
-  suppressed: 'silenced',
-  unprocessed: 'pending',
-};
+// The fields read from labels and annotations, the same in Alertmanager and Prometheus. A missing
+// or unknown `severity` label reads as warning, so such an alert is never shown as info.
+function alertFields(labels: Record<string, string>, annotations: Record<string, string>) {
+  return {
+    name: labels.alertname,
+    severity: SEVERITIES.find((s) => s === labels.severity) ?? 'warning',
+    host: labels.host ?? null,
+    ...(labels.rack !== undefined && { rack: labels.rack }),
+    summary: annotations.summary ?? '',
+  };
+}
 
-/** A missing or unknown `severity` label reads as warning, so such an alert is never shown as info. */
+// Alertmanager never holds a pending alert: `unprocessed` is a firing alert not through the
+// pipeline yet. `suppressed` is a silence, an inhibition, or a mute time interval (read as a
+// silence: both are set by people, an inhibition by a rule).
+function amState({ state, silencedBy, inhibitedBy }: AmAlertV2['status']): Alert['state'] {
+  if (state !== 'suppressed') return 'firing';
+  if (silencedBy.length > 0) return 'silenced';
+  if (inhibitedBy.length > 0) return 'inhibited';
+  return 'silenced';
+}
+
+/** Alerts of `GET /api/v2/alerts`: firing, silenced or inhibited. */
 export function fromAmAlerts(a: AmAlertV2[]): Alert[] {
-  return a.map((alert) => {
-    const { labels } = alert;
-    const severity = SEVERITIES.find((s) => s === labels.severity) ?? 'warning';
-    return {
-      fp: alert.fingerprint,
-      name: labels.alertname,
-      severity,
-      host: labels.host ?? null,
-      ...(labels.rack !== undefined && { rack: labels.rack }),
-      summary: alert.annotations.summary ?? '',
-      since: Date.parse(alert.startsAt),
-      state: ALERT_STATES[alert.status.state],
-    };
-  });
+  return a.map((alert) => ({
+    fp: alert.fingerprint,
+    ...alertFields(alert.labels, alert.annotations),
+    since: Date.parse(alert.startsAt),
+    state: amState(alert.status),
+  }));
+}
+
+/**
+ * The pending alerts of `GET /api/v1/alerts`; firing ones come from Alertmanager. A pending alert
+ * has no Alertmanager fingerprint yet: its id is its sorted label set.
+ */
+export function fromPromAlerts(r: PromAlertsResponse): Alert[] {
+  return r.data.alerts
+    .filter((alert) => alert.state === 'pending')
+    .map((alert) => ({
+      fp: Object.keys(alert.labels)
+        .sort()
+        .map((label) => `${label}=${alert.labels[label]}`)
+        .join(','),
+      ...alertFields(alert.labels, alert.annotations),
+      since: Date.parse(alert.activeAt),
+      state: 'pending',
+    }));
 }
 
 /**
