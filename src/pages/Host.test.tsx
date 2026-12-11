@@ -1,0 +1,227 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RequireOperator } from '../app/RoleProvider';
+import { RoleContext, type Role } from '../app/role';
+import { DataSourceProvider, type DataSource } from '../data/source';
+import { createSimulatorSource } from '../sim';
+import { Host } from './Host';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+// The simulator, with the actions the page sends spied on.
+function spied(source: DataSource = createSimulatorSource()) {
+  const acts = {
+    ...source.act,
+    drain: vi.fn(source.act.drain),
+    probe: vi.fn(source.act.probe),
+    resume: vi.fn(source.act.resume),
+    power: vi.fn(source.act.power),
+  };
+  return { source: { ...source, act: acts } as DataSource, acts };
+}
+
+function Page({ role, source, name }: { role: Role; source: DataSource; name: string }) {
+  return (
+    <DataSourceProvider source={source}>
+      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <MemoryRouter initialEntries={[`/hosts/${name}`]}>
+          <Routes>
+            <Route path="/hosts/:name" element={<Host />} />
+          </Routes>
+        </MemoryRouter>
+      </RoleContext>
+    </DataSourceProvider>
+  );
+}
+
+function renderHost(name: string, role: Role = 'operator', source = createSimulatorSource()) {
+  return render(<Page role={role} source={source} name={name} />);
+}
+
+const button = (name: string) => screen.getByRole('button', { name });
+
+describe('the host page', () => {
+  it('shows the header, the probes, the metrics and the inventory of the host', () => {
+    renderHost('c017');
+    expect(screen.getByRole('heading', { name: 'c017', level: 1 })).toBeInTheDocument();
+    expect(screen.getByText('Federated state')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'States by source' })).toBeInTheDocument();
+    for (const region of ['Probes', 'Metrics', 'Events', 'Drift', 'Inventory', 'Actions']) {
+      expect(screen.getByRole('region', { name: region })).toBeInTheDocument();
+    }
+    // The failed probe is named by the Supervision tile and by the list of probes.
+    expect(screen.getAllByText('ssh_check_dmesg_errors')).toHaveLength(2);
+    expect(screen.getByRole('tab', { name: /Logs/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
+  });
+
+  it('says so for a host the inventory does not have', () => {
+    renderHost('zz9');
+    expect(screen.getByText('No host named zz9')).toBeInTheDocument();
+  });
+
+  it('enables Acknowledge only for a latched error', () => {
+    const source = createSimulatorSource();
+    const hosts = source.getSnapshot().hosts;
+    const latched = hosts.find((h) => h.latched)!;
+    const quiet = hosts.find((h) => !h.latched)!;
+    const { unmount } = renderHost(latched.name, 'operator', source);
+    expect(button('Acknowledge')).toBeEnabled();
+    unmount();
+    renderHost(quiet.name, 'operator', source);
+    expect(button('Acknowledge')).toBeDisabled();
+  });
+
+  it('offers Drain or Resume on a Slurm node, and neither elsewhere', () => {
+    const source = createSimulatorSource();
+    const hosts = source.getSnapshot().hosts;
+    const idle = hosts.find((h) => h.slurm !== null && h.slurm !== 'drain' && h.slurm !== 'down')!;
+    const drained = hosts.find((h) => h.slurm === 'drain')!;
+    const notNode = hosts.find((h) => h.slurm === null)!;
+    const { unmount: a } = renderHost(idle.name, 'operator', source);
+    expect(button('Drain')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    a();
+    const { unmount: b } = renderHost(drained.name, 'operator', source);
+    expect(button('Resume')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Drain' })).not.toBeInTheDocument();
+    b();
+    renderHost(notNode.name, 'operator', source);
+    expect(screen.queryByRole('button', { name: 'Drain' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+  });
+
+  it('shows Edit inventory, disabled, to an admin only', () => {
+    const { unmount } = renderHost('c001', 'admin');
+    expect(button('Edit inventory')).toBeDisabled();
+    expect(screen.getByText('Coming next')).toBeInTheDocument();
+    unmount();
+    renderHost('c001', 'operator');
+    expect(screen.queryByRole('button', { name: 'Edit inventory' })).not.toBeInTheDocument();
+  });
+
+  it('switches the maintenance button with the maintenance of the host', () => {
+    const source = createSimulatorSource();
+    const { unmount } = renderHost('c001', 'operator', source);
+    fireEvent.click(button('Start maintenance'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start maintenance' }));
+    expect(toast.success).toHaveBeenCalledWith('Start maintenance', expect.anything());
+    unmount();
+    renderHost('c001', 'operator', source);
+    expect(button('Stop maintenance')).toBeInTheDocument();
+  });
+
+  it('drains a node with the reason, as jdoe, and says the job started', () => {
+    const { source, acts } = spied();
+    renderHost('c001', 'operator', source);
+    fireEvent.click(button('Drain'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: ' disk swap ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
+    expect(acts.drain).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith(
+      'Drain',
+      expect.objectContaining({ description: expect.stringContaining('started') })
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says why an action was refused in a toast', () => {
+    const { source, acts } = spied();
+    acts.drain.mockImplementation(() => {
+      throw new Error('c001 is held by a running job');
+    });
+    renderHost('c001', 'operator', source);
+    fireEvent.click(button('Drain'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
+    expect(toast.error).toHaveBeenCalledWith(
+      'Drain: refused',
+      expect.objectContaining({ description: 'c001 is held by a running job' })
+    );
+  });
+
+  it('probes at once, and asks before it powers off', () => {
+    const { source, acts } = spied();
+    renderHost('c001', 'operator', source);
+    fireEvent.click(button('Probe now'));
+    expect(acts.probe).toHaveBeenCalledWith(['c001'], 'jdoe');
+
+    fireEvent.click(button('Power'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Power on' }));
+    expect(acts.power).toHaveBeenCalledWith(['c001'], 'on', 'jdoe');
+    acts.power.mockClear();
+
+    fireEvent.click(button('Power'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Power off' }));
+    expect(acts.power).not.toHaveBeenCalled();
+    const alert = screen.getByRole('alertdialog');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }));
+    expect(acts.power).not.toHaveBeenCalled();
+
+    fireEvent.click(button('Power'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Power off' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Power off' })
+    );
+    expect(acts.power).toHaveBeenCalledWith(['c001'], 'off', 'jdoe');
+  });
+
+  it('shows the target of a deep link in a toast', () => {
+    renderHost('c001');
+    fireEvent.click(button('Open in Grafana'));
+    expect(toast).toHaveBeenCalledWith('Open in Grafana', {
+      description: 'Would open http://mg1:3000/d/bb-node/node?var-host=c001',
+    });
+  });
+
+  it('locks the page at once on a downgrade, closing the open dialog and sending nothing', () => {
+    const { source, acts } = spied();
+    function Harness() {
+      const [role, setRole] = useState<Role>('operator');
+      return (
+        <RoleContext value={{ role, setRole, canAct: role !== 'viewer' }}>
+          <button onClick={() => setRole('viewer')}>Become viewer</button>
+          <MemoryRouter initialEntries={['/hosts/c001']}>
+            <Routes>
+              <Route
+                path="/hosts/:name"
+                element={
+                  <RequireOperator what="Host pages">
+                    <Host />
+                  </RequireOperator>
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </RoleContext>
+      );
+    }
+    render(
+      <DataSourceProvider source={source}>
+        <Harness />
+      </DataSourceProvider>
+    );
+    fireEvent.click(button('Drain'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
+    expect(within(dialog).getByRole('button', { name: 'Drain' })).toBeEnabled();
+
+    // The role drops while the dialog is open, its reason typed.
+    fireEvent.click(screen.getByText('Become viewer'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
+    expect(acts.drain).not.toHaveBeenCalled();
+  });
+});

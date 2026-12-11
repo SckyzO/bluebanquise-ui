@@ -33,7 +33,7 @@ import { Outlet, useLocation, useMatches } from 'react-router';
 import { useConfig, type Config } from '../config';
 import { DEFAULT_APPEARANCE, loadAppearance, saveAppearance } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
-import { useRole, type Role } from './role';
+import { USER, useRole, type Role } from './role';
 import { WatchList } from './WatchList';
 import type { RouteHandle } from './routes';
 
@@ -110,9 +110,9 @@ export function Shell() {
                   onClick={() => setCustomizerOpen(true)}
                 />
                 <UserMenu>
-                  <UserMenu.Trigger name="jdoe" hideName />
+                  <UserMenu.Trigger name={USER} hideName />
                   <UserMenu.Content width="w-72">
-                    <UserMenu.Header name="jdoe" badge={<Badge size="sm">{role}</Badge>} />
+                    <UserMenu.Header name={USER} badge={<Badge size="sm">{role}</Badge>} />
                     <UserMenu.Items>
                       {ROLES.map(({ role: option, label, hint, icon }) => (
                         <UserMenu.Item

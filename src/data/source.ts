@@ -77,6 +77,17 @@ export function DataSourceProvider({
   return createElement(SourceContext, { value: source }, children);
 }
 
+function useSource(): DataSource {
+  const source = useContext(SourceContext);
+  if (source === null) throw new Error('The data hooks must be used inside a DataSourceProvider');
+  return source;
+}
+
+/** The actions of the data source, for the buttons that run them. */
+export function useActions(): Actions {
+  return useSource().act;
+}
+
 // getSnapshot for one selection: computed once per snapshot, so it gives the same value until the
 // next change, as useSyncExternalStore requires. An equal value (Object.is) is kept as it was.
 function selection<T>(source: DataSource, select: (s: Snapshot) => T): () => T {
@@ -99,8 +110,22 @@ function selection<T>(source: DataSource, select: (s: Snapshot) => T): () => T {
  * so a tick re-renders only what changed.
  */
 export function useSnapshot<T>(select: (s: Snapshot) => T): T {
-  const source = useContext(SourceContext);
-  if (source === null) throw new Error('useSnapshot must be used inside a DataSourceProvider');
+  const source = useSource();
   const get = useMemo(() => selection(source, select), [source, select]);
   return useSyncExternalStore(source.subscribe, get);
+}
+
+const selectSnapshot = (s: Snapshot) => s;
+
+/**
+ * The detail of a host, read again after each change of the snapshot: the source builds the series
+ * on each call, so the page asks once per snapshot, not once per render. null for a host the
+ * inventory does not have.
+ */
+export function useHostDetail(name: string): HostDetail | null {
+  const source = useSource();
+  const snapshot = useSnapshot(selectSnapshot);
+  // `snapshot` is not read: it says the detail may have changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => source.hostDetail(name), [source, name, snapshot]);
 }

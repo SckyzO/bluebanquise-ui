@@ -1,32 +1,13 @@
-import { Badge, Card, DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
-import { CircleCheck, CircleX, RefreshCw } from 'lucide-react';
+import { Card, DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
+import { JobResult } from '../../components/JobResult';
+import { cap } from '../../components/cap';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 
 const selectActions = (s: Snapshot) => s.actions;
 const selectNow = (s: Snapshot) => s.now;
-
-const cap = (word: string) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
-
-function Result({ job }: { job: ActionJob }) {
-  if (job.state === 'running')
-    return (
-      <Badge intent="brand" icon={RefreshCw}>
-        {job.done}/{job.hosts.length}
-      </Badge>
-    );
-  return job.state === 'success' ? (
-    <Badge intent="success" icon={CircleCheck}>
-      Success
-    </Badge>
-  ) : (
-    <Badge intent="danger" icon={CircleX}>
-      Failed
-    </Badge>
-  );
-}
 
 export function RecentActions() {
   const actions = useSnapshot(selectActions);
@@ -54,7 +35,7 @@ export function RecentActions() {
         render: (j) => <span className="font-mono">{fold(j.hosts)}</span>,
       },
       { key: 'by', label: 'By', render: (j) => j.by },
-      { key: 'result', label: 'Result', render: (j) => <Result job={j} /> },
+      { key: 'result', label: 'Result', render: (j) => <JobResult job={j} /> },
       {
         key: 'when',
         label: 'When',
