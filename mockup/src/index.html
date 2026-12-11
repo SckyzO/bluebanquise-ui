@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" class="deep-blue" data-accent="blue" data-density="default" data-radius="default">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BlueBanquise UI — demo mockup</title>
+    <style>
+      /*__FONTS__*/
+    </style>
+    <style>
+      /*__STYLES__*/
+    </style>
+  </head>
+  <body>
+    <div class="app" id="app" data-sidebar="expanded" data-container="full">
+      <aside class="sidebar" aria-label="Main navigation">
+        <div class="brand">
+          <span class="logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M4 7h16M6 12h12M8 17h8" />
+            </svg>
+          </span>
+          <div class="brand-t"><b>BlueBanquise</b><small id="cluster-name">atlas cluster</small></div>
+        </div>
+        <nav class="nav" id="nav"></nav>
+        <div class="side-foot" id="side-foot"></div>
+      </aside>
+      <div class="main">
+        <header class="topbar">
+          <button class="icon-btn" id="sb-toggle" aria-label="Collapse the sidebar"></button>
+          <div class="top-title" id="top-title">Overview</div>
+          <button class="search-trigger" id="open-palette" aria-label="Search hosts, pages and actions"></button>
+          <div class="top-r">
+            <span class="sim-badge" data-tip="Every value on these pages comes from a simulated 488-host cluster running in your browser."><span class="live-dot"></span>Simulated cluster</span>
+            <button class="icon-btn" id="open-director" aria-label="Director (Shift+D)" data-tip="Director — scripted incidents (Shift+D)" hidden></button>
+            <button class="icon-btn" id="notif-btn" aria-label="Notifications"></button>
+            <button class="icon-btn" id="custom-btn" aria-label="Customize the appearance" data-tip="Customize"></button>
+            <button class="user-btn" id="user-btn" aria-label="Account and role">
+              <span class="avatar">JD</span>
+              <span class="u-meta"><b>jdoe</b><small id="role-label">operator</small></span>
+            </button>
+          </div>
+        </header>
+        <main class="content">
+          <div class="container" id="view"></div>
+        </main>
+      </div>
+    </div>
+    <div id="tooltip" class="tooltip" role="tooltip"></div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <div id="overlay-root"></div>
+    <div id="director" class="director" hidden></div>
+    <script>
+      /*__SCRIPT__*/
+    </script>
+  </body>
+</html>
