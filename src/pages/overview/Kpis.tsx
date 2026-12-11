@@ -12,7 +12,7 @@ const selectHosts = (s: Snapshot) => s.hosts;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectJobs = (s: Snapshot) => s.jobs;
 const selectCpu = (s: Snapshot) => s.metrics.cpuAllocRatio;
-const selectOn = (s: Snapshot) => s.metrics.poweredOn;
+const selectPower = (s: Snapshot) => s.metrics.clusterPowerW;
 
 function HostsKpi() {
   const hosts = useSnapshot(selectHosts);
@@ -86,8 +86,6 @@ function CpuKpi() {
       chart={
         <Sparkline
           data={data}
-          min={0}
-          max={100}
           height={40}
           label="CPU allocated"
           formatValue={(v) => `${v.toFixed(1)} %`}
@@ -100,8 +98,8 @@ function CpuKpi() {
 
 function PowerKpi() {
   const hosts = useSnapshot(selectHosts);
-  const on = useSnapshot(selectOn);
-  const data = useMemo(() => tail(on, SPARK_POINTS), [on]);
+  const power = useSnapshot(selectPower);
+  const data = useMemo(() => tail(power, SPARK_POINTS).map((v) => v / 1000), [power]);
   const bmc = hosts.filter((h) => h.power === 'bmc').length;
   const off = hosts.filter((h) => h.power === 'off').length;
   return (
@@ -114,11 +112,10 @@ function PowerKpi() {
       chart={
         <Sparkline
           data={data}
-          min={0}
-          max={hosts.length}
           height={40}
-          label="Hosts powered on"
-          ariaLabel="Hosts powered on, last 7 minutes"
+          label="Cluster power"
+          formatValue={(v) => `${v.toFixed(1)} kW`}
+          ariaLabel="Cluster power, last 7 minutes"
         />
       }
     />

@@ -16,6 +16,15 @@ const snapshotOf = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now,
 const detailOf = (w: World, name: string) => fromHostMetrics(hostMetrics(w, name));
 const last = <T>(items: T[]): T => items[items.length - 1];
 
+describe('cluster power', () => {
+  it('moves visibly over the 30 minutes: at least 6 % between its lowest and highest point', () => {
+    const power = snapshotOf(createWorld(NOW)).clusterPowerW.points.map((p) => p.v);
+    expect(power).toHaveLength(360);
+    const mean = power.reduce((a, b) => a + b, 0) / power.length;
+    expect((Math.max(...power) - Math.min(...power)) / mean).toBeGreaterThan(0.06);
+  });
+});
+
 describe('cluster series', () => {
   it('are sampled every 5 s and keep at most 360 points', () => {
     const w = createWorld(NOW);

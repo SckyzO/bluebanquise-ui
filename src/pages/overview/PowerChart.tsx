@@ -38,6 +38,7 @@ export function PowerChart() {
         <LineAreaChart
           series={[{ name: 'Cluster power (kW)', data }]}
           categories={categories}
+          variant="line"
           height={200}
           yTitle="kW"
           formatValue={axisKw}

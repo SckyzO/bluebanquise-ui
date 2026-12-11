@@ -60,6 +60,19 @@ function hash(a: number, b: number, c: number): number {
   return (h >>> 0) / 4294967296;
 }
 
+const MIN = 60_000;
+const sine = (t: number, periodMs: number, phase: number) =>
+  Math.sin((2 * Math.PI * t) / periodMs + phase);
+
+// Terms shared by every host of a kind, functions of the time alone: the batch jobs of the compute
+// nodes start and end in waves, the GPU jobs swing harder. Both are in [-1, 1] about, so the
+// cluster sum moves visibly while each host stays a plausible reading.
+const jobWave = (t: number) => 0.6 * sine(t, 9.5 * MIN, 0.4) + 0.4 * sine(t, 3.1 * MIN, 1.3);
+const gpuWave = (t: number) =>
+  0.5 * sine(t, 6.3 * MIN, 0.7) +
+  0.3 * sine(t, 1.7 * MIN, 2.1) +
+  0.4 * (hash(7, 7, Math.floor(t / 20_000)) * 2 - 1);
+
 const isUp = (state: PowerState) => state !== 'off';
 
 /** The four host series at `t`, in HOST_METRICS order; the power is NaN while the BMC is mute. */
@@ -83,7 +96,8 @@ function hostSample(h: SimHost, i: number, t: number): [number, number, number, 
   const boost = 'ssh_check_gpu_nvidia' in h.faults ? 22 : 0;
   const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2 + boost;
   const base = gpus ? 900 + r * 3700 : h.slurm !== null ? 320 + r * 560 : 420 + u(3) * 60;
-  const watts = h.power.state === 'bmc' ? NaN : base + n(4) * 30;
+  const swing = gpus ? 1 + 0.1 * gpuWave(t) : h.slurm !== null ? 1 + 0.05 * jobWave(t) : 1;
+  const watts = h.power.state === 'bmc' ? NaN : base * swing + n(4) * 30;
   return [load, mem, temp, watts];
 }
 
