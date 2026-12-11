@@ -1,0 +1,12 @@
+.git
+.github
+.cache
+.pnpm-store
+.superpowers
+node_modules
+dist
+coverage
+test-results
+playwright-report
+docs
+mockup

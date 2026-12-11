@@ -6,6 +6,7 @@
 .DEFAULT_GOAL := help
 
 DEV_IMAGE := bluebanquise-ui-dev:latest
+IMAGE := bluebanquise-ui:latest
 WORKSPACE := /workspace
 HOST_UID := $(shell id -u)
 HOST_GID := $(shell id -g)
@@ -18,7 +19,7 @@ DOCKER_RUN := docker run --rm -v $(PWD):$(WORKSPACE) -v $(PWD)/.git:$(WORKSPACE)
 export UID := $(HOST_UID)
 export GID := $(HOST_GID)
 
-.PHONY: help build-image install dev lint format typecheck test test-e2e build check
+.PHONY: help build-image install dev lint format typecheck test test-e2e build check image run test-e2e-image
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -47,9 +48,20 @@ test: ## Vitest
 # The dev server is started by compose for the run; its host port is left to Docker (DEV_PORT=0),
 # so a port 5173 taken by another project does not matter: Playwright reaches it as http://bluebanquise-ui:5173.
 test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed)
-	DEV_PORT=0 docker compose run --rm playwright node_modules/.bin/playwright test
+	DEV_PORT=0 docker compose run --rm playwright node_modules/.bin/playwright test; \
+	status=$$?; docker compose --profile e2e down; exit $$status
 
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
 
 check: lint typecheck test build ## lint + typecheck + test + build
+
+image: ## Build the runtime image (bluebanquise-ui:latest)
+	docker build -t $(IMAGE) .
+
+run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables passed through)
+	docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 \
+		-e BBUI_CLUSTER_NAME -e BBUI_GRAFANA_URL -e BBUI_EXPLORE_URL -e BBUI_ALERTMANAGER_URL -e BBUI_PROMETHEUS_URL $(IMAGE)
+
+test-e2e-image: image ## Playwright e2e against the runtime image (private docker network, no host port)
+	docker/e2e-image.sh $(IMAGE)
