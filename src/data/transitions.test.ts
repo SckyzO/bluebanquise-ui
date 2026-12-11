@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import type { Alert } from './model';
+import { alertKey, alertTransitions } from './transitions';
+
+const alert = (name: string, host: string | null, state: Alert['state'], fp = 'fp'): Alert => ({
+  fp,
+  name,
+  severity: 'warning',
+  host,
+  summary: '',
+  since: 0,
+  state,
+});
+
+describe('alertKey', () => {
+  it('stays the same when a pending alert fires and its fp changes', () => {
+    const pending = alert('NodeMemoryPressure', 'c288', 'pending', 'alertname=NodeMemoryPressure');
+    const firing = alert('NodeMemoryPressure', 'c288', 'firing', '9f2c4e8a1b7d3056');
+    expect(alertKey(pending)).toBe(alertKey(firing));
+  });
+
+  it('tells two hosts, and a host from no host, apart', () => {
+    const keys = [
+      alert('NodeDown', 'c001', 'firing'),
+      alert('NodeDown', 'c002', 'firing'),
+      alert('NodeDown', null, 'firing'),
+    ];
+    expect(new Set(keys.map(alertKey)).size).toBe(3);
+  });
+});
+
+describe('alertTransitions', () => {
+  const down = alert('NodeDown', 'c001', 'firing');
+
+  it('an alert that appears firing, or leaves pending for firing, has fired', () => {
+    const pending = alert('NodeMemoryPressure', 'c288', 'pending');
+    const firing = alert('NodeMemoryPressure', 'c288', 'firing', 'other-fp');
+    expect(alertTransitions([], [down]).fired).toEqual([down]);
+    expect(alertTransitions([pending], [firing]).fired).toEqual([firing]);
+  });
+
+  it('an alert that stays firing, or appears pending, has not', () => {
+    expect(alertTransitions([down], [down]).fired).toEqual([]);
+    expect(alertTransitions([], [alert('NodeMemoryPressure', 'c288', 'pending')]).fired).toEqual(
+      []
+    );
+  });
+
+  it('a firing alert that is gone has resolved; a silenced or pending one that is gone has not', () => {
+    expect(alertTransitions([down], []).resolved).toEqual([down]);
+    expect(alertTransitions([alert('NodeDown', 'c001', 'silenced')], []).resolved).toEqual([]);
+    expect(alertTransitions([alert('NodeDown', 'c001', 'inhibited')], []).resolved).toEqual([]);
+    expect(alertTransitions([alert('NodeDown', 'c001', 'pending')], []).resolved).toEqual([]);
+  });
+
+  it('silencing is not a resolution, and a silence that ends fires the alert again', () => {
+    const silenced = alert('NodeDown', 'c001', 'silenced');
+    expect(alertTransitions([down], [silenced])).toEqual({ fired: [], resolved: [] });
+    expect(alertTransitions([silenced], [down])).toEqual({ fired: [down], resolved: [] });
+  });
+});

@@ -1,6 +1,6 @@
 // Alertmanager and Prometheus alerts.
-import type { Alert } from '../model';
-import type { AmAlertV2, PromAlertsResponse } from '../wire';
+import type { Alert, Silence } from '../model';
+import type { AmAlertV2, AmSilenceV2, PromAlertsResponse } from '../wire';
 
 const SEVERITIES: readonly Alert['severity'][] = ['critical', 'warning', 'info'];
 
@@ -36,6 +36,13 @@ export function fromAmAlerts(a: AmAlertV2[]): Alert[] {
   }));
 }
 
+/** The id of an alert Alertmanager has no fingerprint for: its sorted label set. */
+export const labelSetId = (labels: Record<string, string>) =>
+  Object.keys(labels)
+    .sort()
+    .map((label) => `${label}=${labels[label]}`)
+    .join(',');
+
 /**
  * The pending alerts of `GET /api/v1/alerts`; firing ones come from Alertmanager. A pending alert
  * has no Alertmanager fingerprint yet: its id is its sorted label set.
@@ -44,12 +51,22 @@ export function fromPromAlerts(r: PromAlertsResponse): Alert[] {
   return r.data.alerts
     .filter((alert) => alert.state === 'pending')
     .map((alert) => ({
-      fp: Object.keys(alert.labels)
-        .sort()
-        .map((label) => `${label}=${alert.labels[label]}`)
-        .join(','),
+      fp: labelSetId(alert.labels),
       ...alertFields(alert.labels, alert.annotations),
       since: Date.parse(alert.activeAt),
       state: 'pending',
     }));
+}
+
+/** The silences of `GET /api/v2/silences`. */
+export function fromSilences(s: AmSilenceV2[]): Silence[] {
+  return s.map((silence) => ({
+    id: silence.id,
+    matchers: silence.matchers.map((m) => ({ ...m, isEqual: m.isEqual ?? true })),
+    createdBy: silence.createdBy,
+    comment: silence.comment,
+    startsAt: Date.parse(silence.startsAt),
+    endsAt: Date.parse(silence.endsAt),
+    state: silence.status.state,
+  }));
 }

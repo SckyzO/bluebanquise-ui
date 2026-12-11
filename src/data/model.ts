@@ -79,6 +79,29 @@ export interface Alert {
   state: 'firing' | 'pending' | 'silenced' | 'inhibited';
 }
 
+/** An Alertmanager silence. */
+export interface Silence {
+  id: string;
+  matchers: { name: string; value: string; isRegex: boolean; isEqual: boolean }[];
+  createdBy: string;
+  comment: string;
+  startsAt: number;
+  endsAt: number;
+  state: 'active' | 'pending' | 'expired';
+}
+
+/** What the notification bell lists, newest first. */
+export interface Notification {
+  /** Unique, and the same for the same notification from one snapshot to the next. */
+  id: string;
+  ts: number;
+  tone: 'ok' | 'warn' | 'err' | 'brand';
+  title: string;
+  body: string;
+  /** The route of the page it is about, null when there is none. */
+  href: string | null;
+}
+
 export interface LogLine {
   /** Unique in a Loki answer, and the same for the same line from one answer to the next. */
   id: string;
@@ -156,8 +179,13 @@ export interface Snapshot {
     { state: PackState; text: string; version: string | null; asOf: number; refresh: number }
   >;
   alerts: Alert[];
+  /** Every silence Alertmanager keeps, expired ones included. */
+  silences: Silence[];
   logs: LogLine[];
   jobs: { running: SlurmJob[]; pending: SlurmJob[] };
+  /** The events of the packs and the audit trail, with the alert transitions (data/feed.ts). */
   events: ClusterEvent[];
   actions: ActionJob[];
+  /** Newest first, at most 40 (data/feed.ts). */
+  notifications: Notification[];
 }

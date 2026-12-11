@@ -3,7 +3,7 @@
 import type { InventoryHost, Snapshot } from '../model';
 import { fedState, hasHiddenError } from '../rules';
 import type { WireBundle } from '../wire';
-import { fromAmAlerts, fromPromAlerts } from './alerts';
+import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
 import { fromAudit } from './audit';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
@@ -17,6 +17,7 @@ export {
   fromLoki,
   fromPackJobs,
   fromPromAlerts,
+  fromSilences,
   fromSlurmrestd,
   fromSummaries,
   fromSupervisionEvents,
@@ -79,11 +80,14 @@ export function fromWire(
       loki: tool(`${logs.length} lines`),
     },
     alerts: [...am, ...pending],
+    silences: fromSilences(wire.silences),
     logs,
     jobs: fromSlurmrestd(wire.jobs),
     events: [...fromSupervisionEvents(wire.supervisionEvents), ...fromAudit(wire.audit)].sort(
       byNewest
     ),
     actions: fromPackJobs(wire.packJobs),
+    // Client-side: the feed adds them (data/feed.ts).
+    notifications: [],
   };
 }
