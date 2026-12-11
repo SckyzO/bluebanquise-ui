@@ -8,12 +8,23 @@ export function fromPackJobs(jobs: PackJobs): ActionJob[] {
   const list: ActionJob[] = [];
   for (const pack of ['supervision', 'operation', 'slurm'] as const) {
     for (const j of jobs[pack]) {
-      const results = { ...j.results };
+      const hosts = expand(j.hosts ?? j.host ?? '');
+      const ended = j.ended !== null;
+      // A Supervision probe job has no results: it is one host, done when it ended, and its state
+      // and message are the result.
+      const results =
+        j.results !== undefined
+          ? { ...j.results }
+          : ended
+            ? Object.fromEntries(
+                hosts.map((h) => [h, { ok: j.state === 'success', detail: j.message }])
+              )
+            : {};
       list.push({
         id: j.job,
         pack,
         action: j.action,
-        hosts: expand(j.hosts ?? j.host ?? ''),
+        hosts,
         by: j.by,
         reason: j.reason ?? '',
         state: j.state,

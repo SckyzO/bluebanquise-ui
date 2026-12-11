@@ -43,6 +43,20 @@ describe('probePass', () => {
     ]);
   });
 
+  it('lists the failures as the pack does, whatever the order of the inventory', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g001');
+    h.inv = { ...h.inv, probes: [...h.inv.probes].reverse() };
+    h.power = { state: 'off', detail: '' };
+    h.faults = { check_bmc: 'no answer' };
+    probePass(w, h, NOW);
+    const names = h.inv.probes.map(([n]) => n);
+    const middle = names.filter((n) => n !== 'ssh' && n !== 'drift').sort();
+    expect(Object.keys(h.sup.failed)).toEqual(['ssh', ...middle, 'drift']);
+    expect(middle[0]).toBe('check_bmc');
+    expect(w.events[0].text).toBe(`Failed: ssh, ${middle.join(', ')}, drift`);
+  });
+
   it('acknowledging an error still present writes a new Error on the next pass', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c001');
@@ -116,14 +130,14 @@ describe('on_fail', () => {
     expect(kinds(w, 'c001')).toEqual(['Error', 'MaintenanceStart']);
   });
 
-  it('leaves the reason of a drain a user made', () => {
+  it('overwrites the reason of a drain a user made, and writes its Action event', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c001');
     Object.assign(h.slurm!, { drain: true, reason: '[jdoe] IB flapping' });
     failing(w, 'c001', { ssh_check_services: 'down' });
     advance(w, NOW + 5000);
-    expect(h.slurm!.reason).toBe('[jdoe] IB flapping');
-    expect(kinds(w, 'c001')).toEqual(['Error']);
+    expect(h.slurm!.reason).toBe('supervision: ssh_check_services');
+    expect(kinds(w, 'c001')).toEqual(['Error', 'Action']);
   });
 });
 

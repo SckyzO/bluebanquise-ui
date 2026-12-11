@@ -13,13 +13,20 @@ const ON_FAIL_DELAY = 1600;
 
 // ─── The probe pass ──────────────────────────────────────────────────────────────
 
-// What fails in a pass: the SSH gate when the host is off, then every ssh_ probe and the drift
-// check behind it, check_bmc when the BMC does not answer, and the faults of the host.
+// What fails in a pass, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
+// name, then the drift check. The gate fails when the host is off, and every ssh_ probe and the
+// drift check behind it; check_bmc fails when the BMC does not answer; then the faults of the host.
 function failures(h: SimHost): Record<string, string> {
   const name = h.inv.name;
   const sshDown = h.power.state === 'off';
+  const names = h.inv.probes.map(([probe]) => probe);
+  const ordered = [
+    ...names.filter((p) => p === 'ssh'),
+    ...names.filter((p) => p !== 'ssh' && p !== 'drift').sort(),
+    ...names.filter((p) => p === 'drift'),
+  ];
   const failed: Record<string, string> = {};
-  for (const [probe] of h.inv.probes) {
+  for (const probe of ordered) {
     const behindSsh = probe.startsWith('ssh_') || probe === 'drift';
     if (probe === 'ssh' && sshDown) {
       failed[probe] = `ssh: connect to host ${name} port 22: No route to host (powered off)`;
@@ -34,10 +41,11 @@ function failures(h: SimHost): Record<string, string> {
   return failed;
 }
 
-// on_fail of a Slurm node: drain it, as the pack's command does. A node a user drained keeps its
-// reason, a node in maintenance is left alone.
+// on_fail of a Slurm node: drain it with the failed probes as the reason, as the pack's command
+// does (scontrol overwrites the reason of a node already drained), and write its Action event. A
+// node that went into maintenance since the error is left alone.
 function runOnFail(w: World, h: SimHost, probes: string[]): void {
-  if (h.slurm === null || h.slurm.drain || h.sup.maintenance !== null) return;
+  if (h.slurm === null || h.sup.maintenance !== null) return;
   h.slurm.drain = true;
   h.slurm.reason = `supervision: ${probes.join(',')}`;
   pushEvent(w, {
