@@ -221,6 +221,37 @@ export interface SlurmrestdJobs {
   }[];
 }
 
+// Prometheus HTTP API, GET /api/v1/query_range: the time series of the Overview and host pages.
+
+/** A range query answers a `matrix`: one result per series, its samples oldest first. */
+export interface PromQueryRangeResponse {
+  status: 'success';
+  data: {
+    resultType: 'matrix';
+    result: {
+      /** The labels of the series; `__name__` is there for a plain metric or a recording rule. */
+      metric: Record<string, string>;
+      /** [unix time in seconds, sample value as a string]: `"NaN"` and `"+Inf"` are values. */
+      values: [number, string][];
+    }[];
+  };
+}
+
+/** The range queries of the Overview, one answer each. */
+export interface ClusterMetricsWire {
+  clusterPowerW: PromQueryRangeResponse;
+  cpuAllocRatio: PromQueryRangeResponse;
+  poweredOn: PromQueryRangeResponse;
+}
+
+/** The range queries of a host page, restricted to the host (`instance="<host>"`). */
+export interface HostMetricsWire {
+  cpu: PromQueryRangeResponse;
+  memory: PromQueryRangeResponse;
+  temperature: PromQueryRangeResponse;
+  powerW: PromQueryRangeResponse;
+}
+
 // ─── One read of every source ────────────────────────────────────────────────────
 
 /** What one refresh reads from every source: the input of normalize.fromWire. */
@@ -235,6 +266,8 @@ export interface WireBundle {
   pending: PromAlertsResponse;
   /** Loki `GET /loki/api/v1/query_range`. */
   logs: LokiQueryResponse;
+  /** Prometheus `GET /api/v1/query_range`, the last 30 minutes of the cluster series. */
+  metrics: ClusterMetricsWire;
   /**
    * Loki, the AUDIT lines of the pack APIs (`{unit=~"bluebanquise-.*-api"} |= "AUDIT"`): one line
    * per write action, as the journal has it.

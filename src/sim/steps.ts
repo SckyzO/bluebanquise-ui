@@ -2,8 +2,9 @@
 // step draws its random numbers after the steps before it.
 import { computeAlerts } from './alerts';
 import { genLogs } from './logs';
+import { sampleMetrics } from './metrics';
 import { schedule } from './slurm';
 import { probeLoop } from './supervision';
 import type { Step } from './world';
 
-export const STEPS: readonly Step[] = [probeLoop, schedule, computeAlerts, genLogs];
+export const STEPS: readonly Step[] = [probeLoop, schedule, computeAlerts, genLogs, sampleMetrics];

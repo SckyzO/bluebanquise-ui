@@ -59,12 +59,29 @@ export interface ConsoleLine {
   tone: 'dim' | 'ok' | 'err' | null;
 }
 
+/** A time series: `t` in ms since 1970, oldest point first. */
+export interface Series {
+  name: string;
+  points: { t: number; v: number }[];
+}
+
 /** What the host page reads beyond the snapshot. */
 export interface HostDetail {
   host: Host;
   inventory: InventoryHost;
   /** The conman console log of the host, the oldest line first. */
   console: ConsoleLine[];
+  /** The last 15 minutes of the host, as Prometheus answers them. */
+  metrics: {
+    /** node_exporter load average, in cores. */
+    cpu: Series;
+    /** Memory in use, percent. */
+    memory: Series;
+    /** Celsius. */
+    temperature: Series;
+    /** IPMI exporter, watts; no point while the BMC does not answer. */
+    powerW: Series;
+  };
 }
 
 export interface Alert {
@@ -188,4 +205,13 @@ export interface Snapshot {
   actions: ActionJob[];
   /** Newest first, at most 40 (data/feed.ts). */
   notifications: Notification[];
+  /** The last 30 minutes of the cluster, every 5 s, as Prometheus answers them. */
+  metrics: {
+    /** Sum of the hosts' IPMI power, watts. */
+    clusterPowerW: Series;
+    /** CPUs allocated over CPUs of the Slurm nodes, 0 to 1. */
+    cpuAllocRatio: Series;
+    /** Hosts the BMC reports powered on. */
+    poweredOn: Series;
+  };
 }

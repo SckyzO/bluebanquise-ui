@@ -7,6 +7,7 @@ import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
 import { fromAudit } from './audit';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
+import { fromClusterMetrics, fromHostMetrics, fromPromRange } from './metrics';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSummaries, packTile, powerOf, slurmOf, type Tile } from './summaries';
 import { byNewest, fromSupervisionEvents } from './supervision';
@@ -14,9 +15,11 @@ import { byNewest, fromSupervisionEvents } from './supervision';
 export {
   fromAmAlerts,
   fromAudit,
+  fromHostMetrics,
   fromLoki,
   fromPackJobs,
   fromPromAlerts,
+  fromPromRange,
   fromSilences,
   fromSlurmrestd,
   fromSummaries,
@@ -87,6 +90,7 @@ export function fromWire(
       byNewest
     ),
     actions: fromPackJobs(wire.packJobs),
+    metrics: fromClusterMetrics(wire.metrics),
     // Client-side: the feed adds them (data/feed.ts).
     notifications: [],
   };

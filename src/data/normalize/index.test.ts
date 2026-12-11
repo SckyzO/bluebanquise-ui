@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InventoryHost } from '../model';
-import type { SummaryV1, WireBundle } from '../wire';
+import type { PromQueryRangeResponse, SummaryV1, WireBundle } from '../wire';
 import { fromWire } from './index';
 
 describe('fromWire', () => {
@@ -30,6 +30,10 @@ describe('fromWire', () => {
     refresh: 30,
     cluster: { state: 'ok', text: `${name} text` },
     hosts,
+  });
+  const matrix = (name: string, values: [number, string][]): PromQueryRangeResponse => ({
+    status: 'success',
+    data: { resultType: 'matrix', result: [{ metric: { __name__: name }, values }] },
   });
   const wire: WireBundle = {
     summaries: [
@@ -67,6 +71,11 @@ describe('fromWire', () => {
     silences: [],
     pending: { status: 'success', data: { alerts: [] } },
     logs: { status: 'success', data: { resultType: 'streams', result: [] } },
+    metrics: {
+      clusterPowerW: matrix('cluster:ipmi_dcmi_power_consumption_watts:sum', [[T, '1500']]),
+      cpuAllocRatio: matrix('cluster:slurm_cpus_alloc:ratio', []),
+      poweredOn: matrix('cluster:ipmi_chassis_power_state:count', []),
+    },
     jobs: { jobs: [] },
     audit: { status: 'success', data: { resultType: 'streams', result: [] } },
     supervisionEvents: {},
@@ -124,5 +133,14 @@ describe('fromWire', () => {
   it('gives unknown tiles for a pack that did not answer', () => {
     const empty = fromWire({ ...wire, summaries: [] }, inventory, T * 1000, 1);
     expect(empty.sources.operation).toMatchObject({ state: 'unknown', version: null });
+  });
+
+  it('reads the cluster metrics, an empty series for a query that found nothing', () => {
+    const { metrics } = fromWire(wire, inventory, T * 1000, 1);
+    expect(metrics.clusterPowerW).toEqual({
+      name: 'cluster:ipmi_dcmi_power_consumption_watts:sum',
+      points: [{ t: T * 1000, v: 1500 }],
+    });
+    expect(metrics.poweredOn.points).toEqual([]);
   });
 });

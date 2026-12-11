@@ -3,6 +3,7 @@
 import type { ActionJob, ClusterEvent, InventoryHost, PowerState } from '../data/model';
 import { baseline } from './baseline';
 import { GROUPS, INVENTORY, type Group } from './inventory';
+import { backfillMetrics, createMetricStore, type MetricStore } from './metrics';
 import { int, mulberry32, type Rng } from './rng';
 
 /** Supervision maintenance of a host. */
@@ -164,6 +165,8 @@ export interface World {
   silences: SimSilence[];
   /** Loki, at most `caps.logs` lines, the oldest first. */
   logs: SimLog[];
+  /** The series Prometheus holds: bounded rings, see metrics.ts. */
+  metrics: MetricStore;
   /** Due last first: the next timer is at the end. */
   timers: Timer[];
   nextTimer: number;
@@ -303,10 +306,12 @@ export function createWorld(now: number, seed = 20261211): World {
     alerts: [],
     silences: [],
     logs: [],
+    metrics: createMetricStore(hosts),
     timers: [],
     nextTimer: 0,
   };
   baseline(w, now);
+  backfillMetrics(w);
   for (const pack of ['operation', 'slurm'] as const) {
     const p = w.packs[pack];
     after(w, p.asOf + p.refresh * 1000 - now, reader(pack));

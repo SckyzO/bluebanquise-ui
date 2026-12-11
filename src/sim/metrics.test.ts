@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { fromWire } from '../data/normalize';
+import { INVENTORY } from './inventory';
+import { hostMetrics } from './serialize/metrics';
+import { serialize } from './serialize';
+import { STEPS } from './steps';
+import { createWorld, host, tick, type World } from './world';
+import { fromHostMetrics } from '../data/normalize/metrics';
+
+const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+
+const run = (w: World, seconds: number) => {
+  for (let i = 0; i < seconds; i++) tick(w, w.now + 1000, STEPS);
+};
+const snapshotOf = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1).metrics;
+const detailOf = (w: World, name: string) => fromHostMetrics(hostMetrics(w, name));
+const last = <T>(items: T[]): T => items[items.length - 1];
+
+describe('cluster series', () => {
+  it('are sampled every 5 s and keep at most 360 points', () => {
+    const w = createWorld(NOW);
+    run(w, 3000);
+    const { clusterPowerW, cpuAllocRatio, poweredOn } = snapshotOf(w);
+    for (const series of [clusterPowerW, cpuAllocRatio, poweredOn]) {
+      expect(series.points).toHaveLength(360);
+      const gaps = series.points.slice(1).map((p, i) => p.t - series.points[i].t);
+      expect(new Set(gaps)).toEqual(new Set([5000]));
+      expect(last(series.points).t).toBe(w.now);
+    }
+  });
+
+  it('follow the power state: powering 32 nodes off lowers the next sample', () => {
+    const w = createWorld(NOW);
+    run(w, 10);
+    const before = last(snapshotOf(w).clusterPowerW.points).v;
+    const on = last(snapshotOf(w).poweredOn.points).v;
+    for (const h of w.hosts.filter((x) => x.inv.group === 'fn_compute').slice(0, 32)) {
+      h.power = { state: 'off', detail: '' };
+    }
+    run(w, 5);
+    const { clusterPowerW, poweredOn } = snapshotOf(w);
+    expect(last(clusterPowerW.points).v).toBeLessThan(before - 32 * 250);
+    expect(last(poweredOn.points).v).toBe(on - 32);
+  });
+
+  it("match the scheduler's allocation at sample time", () => {
+    const w = createWorld(NOW);
+    run(w, 600);
+    const nodes = w.hosts.flatMap((h) => (h.slurm === null ? [] : [h.slurm]));
+    const alloc = nodes.reduce((n, s) => n + s.alloc, 0);
+    const total = nodes.reduce((n, s) => n + s.cpus, 0);
+    expect(alloc).toBeGreaterThan(0);
+    const { cpuAllocRatio } = snapshotOf(w);
+    expect(last(cpuAllocRatio.points).t).toBe(w.now);
+    expect(last(cpuAllocRatio.points).v).toBeCloseTo(alloc / total, 3);
+  });
+});
+
+describe('host series', () => {
+  it('are deterministic and do not consume the world RNG', () => {
+    const a = createWorld(NOW);
+    const b = createWorld(NOW);
+    run(a, 120);
+    for (let i = 0; i < 120; i++) {
+      tick(b, b.now + 1000, STEPS);
+      detailOf(b, 'c001');
+      snapshotOf(b);
+    }
+    expect(b.rand()).toBe(a.rand());
+    expect(detailOf(b, 'c001')).toEqual(detailOf(a, 'c001'));
+    expect(detailOf(createWorld(NOW), 'g001')).toEqual(detailOf(createWorld(NOW), 'g001'));
+  });
+
+  it('cover the last 15 minutes, every 5 s', () => {
+    const w = createWorld(NOW);
+    run(w, 1000);
+    const { cpu, memory, temperature, powerW } = detailOf(w, 'c001');
+    for (const series of [cpu, memory, temperature, powerW]) {
+      expect(series.points).toHaveLength(180);
+      expect(last(series.points).t).toBe(w.now);
+      expect(series.points[0].t).toBe(w.now - 179 * 5000);
+    }
+  });
+
+  it('read 0 W and no CPU load from the time a powered-off host went off', () => {
+    const w = createWorld(NOW);
+    run(w, 600);
+    host(w, 'c001').power = { state: 'off', detail: '' };
+    const offAt = w.now;
+    run(w, 120);
+    const { cpu, powerW, memory } = detailOf(w, 'c001');
+    const after = (s: { points: { t: number; v: number }[] }) =>
+      s.points.filter((p) => p.t > offAt);
+    const before = (s: { points: { t: number; v: number }[] }) =>
+      s.points.filter((p) => p.t <= offAt);
+    expect(after(powerW).length).toBeGreaterThanOrEqual(23);
+    expect(after(powerW).every((p) => p.v === 0)).toBe(true);
+    expect(after(cpu).every((p) => p.v === 0)).toBe(true);
+    expect(after(memory).every((p) => p.v === 0)).toBe(true);
+    expect(before(powerW).every((p) => p.v > 100)).toBe(true);
+  });
+
+  it('have no power point while the BMC does not answer', () => {
+    const w = createWorld(NOW);
+    run(w, 60);
+    host(w, 'c002').power = { state: 'bmc', detail: 'timeout' };
+    run(w, 10);
+    const { powerW, cpu } = detailOf(w, 'c002');
+    expect(last(powerW.points).t).toBeLessThan(w.now);
+    expect(last(cpu.points).t).toBe(w.now);
+  });
+
+  it('run hotter on a GPU node with a failing GPU probe', () => {
+    const w = createWorld(NOW);
+    host(w, 'g001').faults = { ssh_check_gpu_nvidia: 'GPU 2: 91 C' };
+    run(w, 10);
+    const hot = last(detailOf(w, 'g001').temperature.points).v;
+    const ok = last(detailOf(w, 'g002').temperature.points).v;
+    expect(hot).toBeGreaterThan(ok + 10);
+  });
+});

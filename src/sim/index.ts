@@ -2,11 +2,12 @@
 // wire formats and normalizers.
 import { createFeed } from '../data/feed';
 import type { Snapshot } from '../data/model';
-import { fromWire } from '../data/normalize';
+import { fromHostMetrics, fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { expireSilence, silence } from './alerts';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
+import { hostMetrics } from './serialize/metrics';
 import { consoleOf, power } from './operation';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
@@ -122,7 +123,12 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
       const host = snapshot.hosts.find((h) => h.name === name);
       return inventory === undefined || host === undefined
         ? null
-        : { host, inventory, console: consoleOf(world, name) };
+        : {
+            host,
+            inventory,
+            console: consoleOf(world, name),
+            metrics: fromHostMetrics(hostMetrics(world, name)),
+          };
     },
     // An action changes the world at once: the snapshot follows without waiting for the tick.
     act: {

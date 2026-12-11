@@ -1,0 +1,160 @@
+// What Prometheus would hold about the world: the cluster series and the series of every host,
+// sampled every 5 s. Values follow the world (power, Slurm allocation, a failing GPU); the noise
+// is a hash of (host, metric, time), so reading or sampling them never draws from `w.rand`.
+//
+// Memory is bounded by the rings below, allocated once with the world:
+//   cluster: 4 × 360 doubles (time and three series)                      ≈ 11 KB
+//   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
+import type { PowerState } from '../data/model';
+import type { SimHost, Step, World } from './world';
+
+/** Seconds between two samples, as the scrape-and-record interval of the demo. */
+const SAMPLE_MS = 5000;
+/** 30 minutes of cluster samples. */
+const CLUSTER_POINTS = 360;
+/** 15 minutes of samples per host. */
+const HOST_POINTS = 180;
+
+export type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'poweredOn';
+// In the order of a host's rings.
+const HOST_METRICS = ['cpu', 'memory', 'temperature', 'powerW'] as const;
+export type HostMetric = (typeof HOST_METRICS)[number];
+
+/** The rings of the world's metrics. Sample `n` is at slot `n % capacity`. */
+export interface MetricStore {
+  /** Samples taken so far, the backfilled ones included. */
+  samples: number;
+  /** Time of each sample, ms since 1970. */
+  times: Float64Array;
+  cluster: Record<ClusterMetric, Float64Array>;
+  /** Slot of host `i`, metric `m`, sample `s`: `(i * 4 + m) * HOST_POINTS + (s % HOST_POINTS)`. */
+  hosts: Float32Array;
+  /** Host index by name. */
+  index: Map<string, number>;
+}
+
+export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
+  return {
+    samples: 0,
+    times: new Float64Array(CLUSTER_POINTS),
+    cluster: {
+      clusterPowerW: new Float64Array(CLUSTER_POINTS),
+      cpuAllocRatio: new Float64Array(CLUSTER_POINTS),
+      poweredOn: new Float64Array(CLUSTER_POINTS),
+    },
+    hosts: new Float32Array(hosts.length * HOST_METRICS.length * HOST_POINTS),
+    index: new Map(hosts.map((h, i) => [h.inv.name, i])),
+  };
+}
+
+// A number in [0, 1) from three integers (a murmur-style finalizer): the same inputs give the same
+// number whenever and however often it is asked.
+function hash(a: number, b: number, c: number): number {
+  let h =
+    Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b) ^ Math.imul(c | 0, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+const isUp = (state: PowerState) => state !== 'off';
+
+/** The four host series at `t`, in HOST_METRICS order; the power is NaN while the BMC is mute. */
+function hostSample(h: SimHost, i: number, t: number): [number, number, number, number] {
+  const s = Math.floor(t / 1000);
+  const u = (m: number) => hash(i, m, s); // [0, 1)
+  const n = (m: number) => u(m) - 0.5;
+  if (!isUp(h.power.state)) return [0, 0, 23 + n(2), 0];
+  const gpus = h.group.gpus > 0;
+  const login = h.group.id === 'fn_login';
+  const r = h.slurm === null ? (login ? 0.35 : 0.12) : h.slurm.alloc / h.slurm.cpus;
+  const load =
+    h.slurm !== null
+      ? r * h.slurm.cpus * (0.9 + u(0) * 0.12)
+      : login
+        ? 6 + u(0) * 12
+        : 0.6 + u(0) * 2.4;
+  const memBase = 18 + hash(i, 9, 0) * 22;
+  const mem = Math.min(98, Math.max(2, memBase + r * 55 + n(1) * 3));
+  // A GPU that fails its probe runs hot.
+  const boost = 'ssh_check_gpu_nvidia' in h.faults ? 22 : 0;
+  const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2 + boost;
+  const base = gpus ? 900 + r * 3700 : h.slurm !== null ? 320 + r * 560 : 420 + u(3) * 60;
+  const watts = h.power.state === 'bmc' ? NaN : base + n(4) * 30;
+  return [load, mem, temp, watts];
+}
+
+// Takes the sample at `t`: every host, then the cluster sums.
+function sample(w: World, t: number): void {
+  const m = w.metrics;
+  const s = m.samples++;
+  const slot = s % CLUSTER_POINTS;
+  let watts = 0;
+  let on = 0;
+  let alloc = 0;
+  let cpus = 0;
+  w.hosts.forEach((h, i) => {
+    const values = hostSample(h, i, t);
+    values.forEach((v, k) => {
+      m.hosts[(i * HOST_METRICS.length + k) * HOST_POINTS + (s % HOST_POINTS)] = v;
+    });
+    // The IPMI sum has nothing for a BMC that does not answer.
+    watts += Number.isNaN(values[3]) ? 0 : values[3];
+    if (h.power.state === 'on') on++;
+    if (h.slurm !== null) {
+      alloc += h.slurm.alloc;
+      cpus += h.slurm.cpus;
+    }
+  });
+  m.times[slot] = t;
+  m.cluster.clusterPowerW[slot] = watts;
+  m.cluster.cpuAllocRatio[slot] = cpus === 0 ? 0 : alloc / cpus;
+  m.cluster.poweredOn[slot] = on;
+}
+
+/**
+ * The history a cluster has when the demo opens: the world as it is, sampled back over the 30
+ * minutes. The first demo has no recorded past, and the baseline is a steady state.
+ */
+export function backfillMetrics(w: World): void {
+  for (let k = CLUSTER_POINTS - 1; k >= 0; k--) sample(w, w.now - k * SAMPLE_MS);
+}
+
+/** A step of the tick: takes a sample when 5 s have passed since the last one. */
+export const sampleMetrics: Step = (w, now) => {
+  const m = w.metrics;
+  if (now - m.times[(m.samples - 1) % CLUSTER_POINTS] >= SAMPLE_MS) sample(w, now);
+};
+
+/** The samples kept of a ring of `capacity`, as [time, value] pairs, the oldest first. */
+function window(
+  m: MetricStore,
+  capacity: number,
+  value: (s: number) => number
+): [number, number][] {
+  const out: [number, number][] = [];
+  for (let s = Math.max(0, m.samples - capacity); s < m.samples; s++) {
+    out.push([m.times[s % CLUSTER_POINTS], value(s)]);
+  }
+  return out;
+}
+
+/** The cluster series (30 minutes), as [time ms, value] pairs, the oldest first. */
+export function clusterSeries(w: World, metric: ClusterMetric): [number, number][] {
+  return window(w.metrics, CLUSTER_POINTS, (s) => w.metrics.cluster[metric][s % CLUSTER_POINTS]);
+}
+
+/** The series of a host (15 minutes), as [time ms, value] pairs; NaN is a missing sample. */
+export function hostSeries(w: World, name: string, metric: HostMetric): [number, number][] {
+  const i = w.metrics.index.get(name);
+  if (i === undefined) throw new Error(`${name} is not in the inventory`);
+  const k = HOST_METRICS.indexOf(metric);
+  return window(
+    w.metrics,
+    HOST_POINTS,
+    (s) => w.metrics.hosts[(i * HOST_METRICS.length + k) * HOST_POINTS + (s % HOST_POINTS)]
+  );
+}
