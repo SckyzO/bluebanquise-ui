@@ -1,6 +1,6 @@
 // The simulated BlueBanquise inventory: function groups, their hosts, and what each host is.
 import type { InventoryHost } from '../data/model';
-import { expand } from './nodeset';
+import { expand } from '../data/nodeset';
 
 export interface Group {
   id: string;

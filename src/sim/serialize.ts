@@ -10,7 +10,7 @@ import type {
   SupervisionHosts,
   WireBundle,
 } from '../data/wire';
-import { fold } from './nodeset';
+import { fold } from '../data/nodeset';
 import type { SimHost, SlurmNode, World } from './world';
 
 const seconds = (ms: number) => Math.floor(ms / 1000);

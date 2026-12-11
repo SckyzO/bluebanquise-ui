@@ -61,6 +61,11 @@ describe('validateReason', () => {
     expect(validateReason('x'.repeat(1001), 1000)).toMatch(/1000/);
   });
 
+  it('takes any limit, such as a drain reason once "[jdoe] " is counted', () => {
+    expect(validateReason('x'.repeat(193), 200 - '[jdoe] '.length)).toBeNull();
+    expect(validateReason('x'.repeat(194), 200 - '[jdoe] '.length)).toMatch(/193/);
+  });
+
   it('counts characters, not UTF-16 units', () => {
     expect(validateReason('é'.normalize('NFD').repeat(100), 200)).toBeNull();
     expect(validateReason('😀'.repeat(200), 200)).toBeNull();

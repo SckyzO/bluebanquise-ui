@@ -1,6 +1,6 @@
 // What a user types before an action: a reason, a node set. Pure checks, the same as the packs
 // make, so a form can refuse the input before it sends anything.
-import { expand, NodesetError } from '../sim/nodeset';
+import { expand, NodesetError } from './nodeset';
 
 // Line breaks: new line and carriage return, the Unicode line and paragraph separators (Zl, Zp),
 // and the other characters a text area may hold as one.
@@ -11,12 +11,13 @@ const CONTROL = /\p{Cc}/u;
 /**
  * The error message for a reason, or null when it is valid. A reason is required: empty or blank
  * text is refused. The text is checked without the spaces around it, as the packs strip it: send
- * `text.trim()`. It must be one line of at most `max` characters, with no control character; a
+ * `text.trim()`. It must be one line of at most `max` characters (the caller gives its pack's
+ * limit), with no control character (Unicode Cc) and no line or paragraph separator (Zl, Zp); a
  * Slurm reason (`noLeadingDash`) must not start with "-", which scontrol would read as an option.
  */
 export function validateReason(
   text: string,
-  max: 200 | 1000,
+  max: number,
   opts: { noLeadingDash?: boolean } = {}
 ): string | null {
   const value = text.trim();
