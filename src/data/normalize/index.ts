@@ -10,7 +10,7 @@ import { fromLoki } from './loki';
 import { fromClusterMetrics, fromHostMetrics, fromPromRange } from './metrics';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSummaries, packTile, powerOf, slurmOf, type Tile } from './summaries';
-import { byNewest, fromSupervisionEvents } from './supervision';
+import { byNewest, fromSupervisionEvents, fromSupervisionHost } from './supervision';
 
 export {
   fromAmAlerts,
@@ -24,6 +24,7 @@ export {
   fromSlurmrestd,
   fromSummaries,
   fromSupervisionEvents,
+  fromSupervisionHost,
 };
 
 /**

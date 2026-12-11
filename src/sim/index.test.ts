@@ -116,6 +116,22 @@ describe('createSimulatorSource', () => {
     expect(source.hostDetail('c330')!.metrics.cpu.points).toHaveLength(180);
   });
 
+  it('gives the last probe pass of a host with its detail, and its maintenance', () => {
+    const source = createSimulatorSource();
+    const { supervision } = source.hostDetail('c017')!;
+    expect(supervision.lastProbe).not.toBeNull();
+    expect(supervision.maintenance).toBeNull();
+    expect(supervision.probes[0]).toMatchObject({ name: 'ssh', ok: true });
+    const failed = supervision.probes.filter((p) => p.ok === false);
+    expect(failed.map((p) => p.name)).toEqual(['ssh_check_dmesg_errors']);
+    expect(failed[0]?.output).not.toBe('');
+    source.act.maintStart(['c017'], 'disk swap', 'jdoe');
+    expect(source.hostDetail('c017')!.supervision.maintenance).toMatchObject({
+      by: 'jdoe',
+      reason: 'disk swap',
+    });
+  });
+
   it('gives the console of a host with its detail', () => {
     const source = createSimulatorSource();
     expect(source.hostDetail('c001')?.console.at(-1)?.text).toBe('c001 login: ');

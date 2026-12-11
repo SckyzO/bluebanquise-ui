@@ -1,7 +1,12 @@
 // Supervision: the host list, its summary and the events of each host.
-import type { SummaryV1, SupervisionEvents, SupervisionHosts } from '../../data/wire';
+import type {
+  SummaryV1,
+  SupervisionEvents,
+  SupervisionHostDetail,
+  SupervisionHosts,
+} from '../../data/wire';
 import { supervisionState } from '../supervision';
-import type { World } from '../world';
+import { host, type SimHost, type World } from '../world';
 import { seconds, summary, counts } from './common';
 
 export function supervisionHosts(w: World): SupervisionHosts {
@@ -45,6 +50,66 @@ export function supervisionSummary(w: World, list: SupervisionHosts, now: number
     .map((s) => `${list.counts[s]} ${s}`)
     .join(', ');
   return summary(w, 'supervision', hosts, list.counts, text || 'no supervised host', now);
+}
+
+// GET /webui/supervision/api/hosts/<host>: the summary of the host, its maintenance and the probes
+// of its last pass. The drift check has a field of its own. The simulator times no probe.
+export function supervisionHost(w: World, name: string): SupervisionHostDetail {
+  const h: SimHost = host(w, name);
+  const iso = (t: number) => new Date(t).toISOString();
+  const state = supervisionState(h);
+  const result = (probe: string, args: string) => {
+    const output = h.sup.failed[probe];
+    return {
+      args,
+      exit_code: output === undefined ? 0 : 1,
+      error: output !== undefined,
+      duration: 0,
+      stdout: '',
+      stderr: output ?? '',
+    };
+  };
+  const checks = h.inv.probes.filter(([probe]) => probe !== 'drift');
+  const drift = h.inv.probes.find(([probe]) => probe === 'drift');
+  const driftOutput = h.sup.failed.drift;
+  return {
+    summary: {
+      host: name,
+      group: h.inv.group,
+      state,
+      latched: h.sup.latched,
+      maintenance: h.sup.maintenance !== null,
+      last_probe: h.sup.probed ? iso(h.sup.last) : null,
+      failed: Object.keys(h.sup.failed),
+    },
+    maintenance: {
+      active: h.sup.maintenance !== null,
+      since: h.sup.maintenance && iso(h.sup.maintenance.since),
+      by: h.sup.maintenance && h.sup.maintenance.by,
+      reason: h.sup.maintenance && h.sup.maintenance.reason,
+    },
+    probes: h.sup.probed
+      ? {
+          host: name,
+          started: iso(h.sup.last),
+          finished: iso(h.sup.last),
+          request_id: null,
+          ssh: h.inv.probes.some(([probe]) => probe.startsWith('ssh'))
+            ? !('ssh' in h.sup.failed)
+            : null,
+          failed: Object.keys(h.sup.failed),
+          probes: Object.fromEntries(checks.map(([probe, args]) => [probe, result(probe, args)])),
+          ...(drift && {
+            drift: {
+              error: driftOutput !== undefined,
+              duration: 0,
+              findings: driftOutput === undefined ? [] : [driftOutput],
+              stderr: '',
+            },
+          }),
+        }
+      : null,
+  };
 }
 
 const WIRE_KINDS: readonly string[] = [

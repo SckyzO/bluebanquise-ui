@@ -65,10 +65,28 @@ export interface Series {
   points: { t: number; v: number }[];
 }
 
+/** One Supervision probe of a host, as its last pass left it. */
+export interface ProbeResult {
+  name: string;
+  args: string;
+  /** null when the host was never probed. */
+  ok: boolean | null;
+  /** What the probe printed when it failed; empty otherwise. */
+  output: string;
+}
+
 /** What the host page reads beyond the snapshot. */
 export interface HostDetail {
   host: Host;
   inventory: InventoryHost;
+  supervision: {
+    /** End of the last probe pass, null when the host was never probed. */
+    lastProbe: number | null;
+    /** The probes of the host's group, SSH gate first, drift check last when the group has it. */
+    probes: ProbeResult[];
+    /** null when the host is not in maintenance. */
+    maintenance: { since: number; by: string; reason: string } | null;
+  };
   /** The conman console log of the host, the oldest line first. */
   console: ConsoleLine[];
   /** The last 15 minutes of the host, as Prometheus answers them. */
