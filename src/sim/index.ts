@@ -5,7 +5,7 @@ import { fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { drain, resume } from './slurm';
+import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
 import { ack, maintStart, maintStop, note, probe } from './supervision';
 import { advance, createWorld, nextDue, tick, type World } from './world';
