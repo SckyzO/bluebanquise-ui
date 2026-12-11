@@ -58,4 +58,22 @@ describe('alertTransitions', () => {
     expect(alertTransitions([down], [silenced])).toEqual({ fired: [], resolved: [] });
     expect(alertTransitions([silenced], [down])).toEqual({ fired: [down], resolved: [] });
   });
+
+  it('merges alerts with the same key: one firing and one pending is one firing alert, every read', () => {
+    const firing = alert('NodeFilesystemFull', 'c001', 'firing', 'am-fp');
+    const pending = alert('NodeFilesystemFull', 'c001', 'pending', 'labels');
+    const reads = [firing, pending];
+    expect(alertTransitions([], reads).fired).toEqual([firing]);
+    // The pending alert comes after the firing one in both reads: nothing fires again.
+    expect(alertTransitions(reads, reads)).toEqual({ fired: [], resolved: [] });
+    expect(alertTransitions(reads, reads)).toEqual({ fired: [], resolved: [] });
+  });
+
+  it('resolves a colliding pair only when both are gone, once', () => {
+    const a = alert('NodeFilesystemFull', 'c001', 'firing', 'fp-a');
+    const b = alert('NodeFilesystemFull', 'c001', 'firing', 'fp-b');
+    // One of the two resolves, the other stays: the logical alert is still firing.
+    expect(alertTransitions([a, b], [b])).toEqual({ fired: [], resolved: [] });
+    expect(alertTransitions([a, b], [])).toEqual({ fired: [], resolved: [a] });
+  });
 });

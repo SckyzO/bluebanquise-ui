@@ -10,17 +10,24 @@ export const alertKey = (a: Alert) => `${a.name}|${a.host ?? ''}`;
 
 /**
  * The alerts that fired (not firing before, firing now: new, out of pending, or out of a silence
- * or an inhibition) and those that resolved (firing before, gone now). An alert that a silence or
- * an inhibition hides has not resolved, and one that was never firing cannot resolve.
+ * or an inhibition) and those that resolved (firing before, gone now). Alerts with the same key
+ * (same name and host, e.g. one per mountpoint) are one logical alert: it is firing when one of
+ * them is, and gone when all are. An alert that a silence or an inhibition hides has not
+ * resolved, and one that was never firing cannot resolve.
  */
 export function alertTransitions(
   prev: Alert[],
   next: Alert[]
 ): { fired: Alert[]; resolved: Alert[] } {
-  const before = new Map(prev.map((a) => [alertKey(a), a]));
-  const after = new Set(next.map(alertKey));
+  const firing = (list: Alert[]) => new Set(list.filter((a) => a.state === 'firing').map(alertKey));
+  const firingBefore = firing(prev);
+  const present = new Set(next.map(alertKey));
+  const once = (list: Alert[]) => {
+    const seen = new Set<string>();
+    return list.filter((a) => !seen.has(alertKey(a)) && seen.add(alertKey(a)));
+  };
   return {
-    fired: next.filter((a) => a.state === 'firing' && before.get(alertKey(a))?.state !== 'firing'),
-    resolved: prev.filter((a) => a.state === 'firing' && !after.has(alertKey(a))),
+    fired: once(next.filter((a) => a.state === 'firing' && !firingBefore.has(alertKey(a)))),
+    resolved: once(prev.filter((a) => a.state === 'firing' && !present.has(alertKey(a)))),
   };
 }

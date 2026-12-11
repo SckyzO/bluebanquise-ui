@@ -44,7 +44,7 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
  */
 export function createFeed(caps: { events: number; notifications: number }) {
   let prev: Alert[] | null = null;
-  const events: ClusterEvent[] = [];
+  const alertEvents: ClusterEvent[] = [];
   const notifications: Notification[] = [];
   const groups = new Map<string, Group>();
   // Jobs that have ended and were notified (or were over before the first read).
@@ -65,7 +65,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     for (const [name, list] of byName) {
       const hosts = list.filter((h) => h !== '');
       push(
-        events,
+        alertEvents,
         {
           id: `alertmanager/${next++}`,
           ts: now,
@@ -90,7 +90,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const hosts = hostsOf(firing);
     const many = firing.length > 1;
     push(
-      events,
+      alertEvents,
       {
         id: `alertmanager/${next++}`,
         ts: now,
@@ -153,10 +153,14 @@ export function createFeed(caps: { events: number; notifications: number }) {
 
     return {
       ...s,
-      events: [...s.events, ...events].sort(byNewest).slice(0, caps.events),
+      events: [...s.events, ...alertEvents].sort(byNewest).slice(0, caps.events),
       notifications: [...notifications],
     };
   }
 
-  return { observe };
+  return {
+    observe,
+    /** The Firing and Resolved events kept, newest first, at most `caps.events`. */
+    alertEvents: alertEvents as readonly ClusterEvent[],
+  };
 }
