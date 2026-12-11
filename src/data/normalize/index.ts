@@ -9,7 +9,7 @@ import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromClusterMetrics, fromHostMetrics, fromPromRange } from './metrics';
 import { fromSlurmrestd } from './slurmrestd';
-import { fromSummaries, packTile, powerOf, slurmOf, type Tile } from './summaries';
+import { fromSummaries, packTile, powerOf, slurmOf, slurmReasonOf, type Tile } from './summaries';
 import { byNewest, fromSupervisionEvents, fromSupervisionHost } from './supervision';
 
 export {
@@ -59,6 +59,7 @@ export function fromWire(
       latched: latched.has(h.name),
       power: powerOf(operation?.hosts[h.name]?.text),
       slurm: slurmText === undefined ? null : slurmOf(slurmText),
+      slurmReason: slurmText === undefined ? '' : slurmReasonOf(slurmText),
     };
   });
 

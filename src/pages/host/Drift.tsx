@@ -1,7 +1,7 @@
 import { Badge, DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX, Scale } from 'lucide-react';
 import type { HostDetail } from '../../data/model';
-import { Panel } from './Panel';
+import { Panel } from '../../components/Panel';
 
 const NO_OUTPUT = 'The drift check failed and printed nothing.';
 

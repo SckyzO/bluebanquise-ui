@@ -1,7 +1,7 @@
 import { Badge, HealthCheckList, RelativeTime, type HealthCheck } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
 import type { HostDetail } from '../../data/model';
-import { Panel } from './Panel';
+import { Panel } from '../../components/Panel';
 
 /** The probes of the host's group, with the output of the failed ones. */
 export function Probes({

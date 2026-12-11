@@ -1,0 +1,172 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RoleContext } from '../app/role';
+import { DataSourceProvider, type DataSource } from '../data/source';
+import { createSimulatorSource } from '../sim';
+import { Slurm } from './Slurm';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+function renderSlurm() {
+  const real = createSimulatorSource();
+  const drain = vi.fn(real.act.drain);
+  const resume = vi.fn(real.act.resume);
+  const source = { ...real, act: { ...real.act, drain, resume } } as DataSource;
+  render(
+    <DataSourceProvider source={source}>
+      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <MemoryRouter>
+          <Slurm />
+        </MemoryRouter>
+      </RoleContext>
+    </DataSourceProvider>
+  );
+  return { drain, resume };
+}
+
+const nodes = () => screen.getByLabelText('Nodes') as HTMLInputElement;
+const reason = () => screen.getByLabelText(/^Reason/);
+const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+const drainButton = () => screen.getByRole('button', { name: 'Drain' });
+const resumeButton = () => screen.getByRole('button', { name: 'Resume' });
+const mapCell = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) });
+
+describe('the drain and resume form', () => {
+  it('starts with both buttons disabled and no error', () => {
+    renderSlurm();
+    expect(drainButton()).toBeDisabled();
+    expect(resumeButton()).toBeDisabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['c[010-001]', /goes backwards/],
+    ['c[001-', /not closed/],
+    ['zz9', 'Not in the inventory: zz9'],
+    ['io01', 'Not Slurm nodes: io01'],
+    ['c001,io01', 'Not Slurm nodes: io01'],
+  ])('refuses the node set %s inline, and sends nothing', (input, message) => {
+    const { drain, resume } = renderSlurm();
+    type(reason(), 'disk swap');
+    type(nodes(), input);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(drainButton()).toBeDisabled();
+    expect(resumeButton()).toBeDisabled();
+    fireEvent.click(drainButton());
+    fireEvent.click(resumeButton());
+    expect(drain).not.toHaveBeenCalled();
+    expect(resume).not.toHaveBeenCalled();
+  });
+
+  it('needs a reason to drain, but not to resume', () => {
+    renderSlurm();
+    type(nodes(), 'c[001-002]');
+    expect(screen.getByText('2 nodes: c[001-002]')).toBeInTheDocument();
+    expect(drainButton()).toBeDisabled();
+    expect(resumeButton()).toBeEnabled();
+  });
+
+  it('takes a reason of 193 characters, the most for jdoe, and refuses 194 with their count', () => {
+    renderSlurm();
+    type(nodes(), 'c001');
+    type(reason(), 'x'.repeat(193));
+    expect(screen.getByText('193/193')).toBeInTheDocument();
+    expect(drainButton()).toBeEnabled();
+    type(reason(), 'x'.repeat(194));
+    expect(screen.getByText('At most 193 characters: this reason has 194.')).toBeInTheDocument();
+    expect(drainButton()).toBeDisabled();
+  });
+
+  it.each([
+    ['-f', 'A reason cannot start with "-".'],
+    ['disk\nswap', 'One line only: the reason holds a line break.'],
+  ])('refuses the reason %j', (input, message) => {
+    renderSlurm();
+    type(nodes(), 'c001');
+    type(reason(), input);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(drainButton()).toBeDisabled();
+  });
+
+  it('drains the node set with the reason as typed, once, then clears the reason', () => {
+    const { drain } = renderSlurm();
+    type(nodes(), 'c[001-002],c001');
+    type(reason(), '  disk swap ');
+    fireEvent.click(drainButton());
+    expect(drain).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'disk swap', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith(
+      'Drain c[001-002]',
+      expect.objectContaining({ description: expect.stringMatching(/^Job .+ started$/) })
+    );
+    expect(reason()).toHaveValue('');
+    expect(nodes().value).toBe('c[001-002],c001');
+  });
+
+  it('resumes the node set', () => {
+    const { resume } = renderSlurm();
+    type(nodes(), 'c017');
+    fireEvent.click(resumeButton());
+    expect(resume).toHaveBeenCalledExactlyOnceWith(['c017'], 'jdoe');
+  });
+
+  it('says why in a toast when the source refuses, and keeps the reason', () => {
+    const { drain } = renderSlurm();
+    drain.mockImplementationOnce(() => {
+      throw new Error('c001 is held by a running job');
+    });
+    type(nodes(), 'c001');
+    type(reason(), 'disk swap');
+    fireEvent.click(drainButton());
+    expect(toast.error).toHaveBeenCalledWith('Drain c001: refused', {
+      description: 'c001 is held by a running job',
+    });
+    expect(reason()).toHaveValue('disk swap');
+  });
+});
+
+describe('the node map', () => {
+  it('adds a clicked node to the form, folds the set, and removes it on a second click', () => {
+    renderSlurm();
+    fireEvent.click(mapCell('c001'));
+    expect(nodes().value).toBe('c001');
+    fireEvent.click(mapCell('c002'));
+    expect(nodes().value).toBe('c[001-002]');
+    fireEvent.click(mapCell('c001'));
+    expect(nodes().value).toBe('c002');
+    expect(resumeButton()).toBeEnabled();
+  });
+
+  it('replaces a set that does not parse by the clicked node', () => {
+    renderSlurm();
+    type(nodes(), 'c[010-001]');
+    fireEvent.click(mapCell('c005'));
+    expect(nodes().value).toBe('c005');
+    expect(screen.queryByText(/goes backwards/)).not.toBeInTheDocument();
+  });
+
+  it('draws the compute and GPU nodes only', () => {
+    renderSlurm();
+    const map = within(screen.getByRole('group', { name: 'Cluster map, Slurm layer' }));
+    expect(map.getByRole('region', { name: /^fn_compute/ })).toBeInTheDocument();
+    expect(map.getByRole('region', { name: /^fn_gpu/ })).toBeInTheDocument();
+    expect(map.getAllByRole('region')).toHaveLength(2);
+  });
+});
+
+describe('the tables', () => {
+  it('lists the drained nodes with their reason, and a Resume for each', () => {
+    const { resume } = renderSlurm();
+    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    const row = table.getByRole('row', { name: /c211/ });
+    expect(within(row).getByText('[jdoe] DIMM B2 swap')).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'Resume c211' }));
+    expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
+  });
+});

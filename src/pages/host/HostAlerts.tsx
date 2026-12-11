@@ -4,7 +4,7 @@ import { useConfig } from '../../config';
 import type { Alert } from '../../data/model';
 import { ExternalLinkButton } from './ExternalLinkButton';
 import { alertmanagerUrl } from './links';
-import { Panel } from './Panel';
+import { Panel } from '../../components/Panel';
 
 const SEVERITY: Record<
   Alert['severity'],

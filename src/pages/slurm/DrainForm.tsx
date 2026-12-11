@@ -1,0 +1,100 @@
+import { Button, Input, Textarea } from '@sckyzo/cosmos-react';
+import { CirclePause, CirclePlay } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { USER } from '../../app/role';
+import { Panel } from '../../components/Panel';
+import { useRunAction } from '../../components/useRunAction';
+import type { Snapshot } from '../../data/model';
+import { fold } from '../../data/nodeset';
+import { drainReasonMax, parseNodeset, validateReason } from '../../data/validate';
+import { useActions, useSnapshot } from '../../data/source';
+import { acceptSlurmNode } from './nodeForm';
+
+const selectHosts = (s: Snapshot) => s.hosts;
+const MAX = drainReasonMax(USER);
+
+/**
+ * Drain or resume a node set. Each field says what is wrong with it once it holds something, and
+ * a button stays disabled until what it needs is valid: a set that is refused in part is refused
+ * whole, and nothing is sent.
+ */
+export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: string) => void }) {
+  const hosts = useSnapshot(selectHosts);
+  const act = useActions();
+  const run = useRunAction();
+  const [reason, setReason] = useState('');
+  const accept = useMemo(() => acceptSlurmNode(new Map(hosts.map((h) => [h.name, h]))), [hosts]);
+  const parsed = useMemo(() => parseNodeset(nodes, accept), [nodes, accept]);
+  const set = 'hosts' in parsed ? parsed.hosts : null;
+  const reasonError = validateReason(reason, MAX, { noLeadingDash: true });
+
+  const nodesError = nodes.trim() === '' || 'hosts' in parsed ? undefined : parsed.error;
+  const shownReasonError = reason.trim() === '' ? undefined : (reasonError ?? undefined);
+
+  return (
+    <Panel
+      title="Drain or resume"
+      sub="A node or a node set, such as c[001-004]. A click on the map adds or removes a node."
+      fill
+    >
+      <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()} noValidate>
+        <Input
+          label="Nodes"
+          className="font-mono"
+          placeholder="c[001-004]"
+          autoComplete="off"
+          spellCheck={false}
+          description={
+            set === null
+              ? 'Slurm nodes only'
+              : `${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`
+          }
+          error={nodesError}
+          errorIcon
+          value={nodes}
+          onChange={(e) => onNodes(e.target.value)}
+        />
+        <Textarea
+          label="Reason"
+          labelTrailing={
+            <span className="font-mono text-xs text-(--color-text-secondary)">
+              {[...reason.trim()].length}/{MAX}
+            </span>
+          }
+          description={`Drain only. One line, not starting with "-". Slurm stores it as "[${USER}] <reason>".`}
+          placeholder="disk swap"
+          rows={2}
+          value={reason}
+          error={shownReasonError}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            intent="danger"
+            icon={CirclePause}
+            disabled={set === null || reasonError !== null}
+            onClick={() => {
+              if (set === null || reasonError !== null) return;
+              if (run(`Drain ${fold(set)}`, () => act.drain(set, reason.trim(), USER))) {
+                setReason('');
+              }
+            }}
+          >
+            Drain
+          </Button>
+          <Button
+            variant="secondary"
+            icon={CirclePlay}
+            disabled={set === null}
+            onClick={() => {
+              if (set === null) return;
+              run(`Resume ${fold(set)}`, () => act.resume(set, USER));
+            }}
+          >
+            Resume
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}

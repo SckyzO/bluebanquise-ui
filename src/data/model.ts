@@ -27,6 +27,8 @@ export interface Host {
   power: PowerState;
   /** null when the host is not a Slurm node. */
   slurm: SlurmState | null;
+  /** Why Slurm keeps the node out of production, as it stores it; empty when it is not. */
+  slurmReason: string;
 }
 
 /** A host as the BlueBanquise inventory describes it. */

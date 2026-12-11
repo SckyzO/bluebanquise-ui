@@ -3,7 +3,7 @@ import type { HostDetail, Series } from '../../data/model';
 import { useConfig } from '../../config';
 import { ExternalLinkButton } from './ExternalLinkButton';
 import { grafanaUrl } from './links';
-import { Panel } from './Panel';
+import { Panel } from '../../components/Panel';
 
 type Metric = {
   key: keyof HostDetail['metrics'];

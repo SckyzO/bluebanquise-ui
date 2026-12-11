@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { JobResult } from '../../components/JobResult';
 import { cap } from '../../components/cap';
 import type { ActionJob } from '../../data/model';
-import { Panel } from './Panel';
+import { Panel } from '../../components/Panel';
 
 const SHOWN = 6;
 

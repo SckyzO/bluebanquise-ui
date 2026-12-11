@@ -13,6 +13,7 @@ const host = (name: string, fed: PackState): Host => ({
   latched: false,
   power: 'on',
   slurm: null,
+  slurmReason: '',
 });
 
 describe('watchList', () => {

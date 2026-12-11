@@ -1,6 +1,6 @@
 import { DescriptionList } from '@sckyzo/cosmos-react';
 import type { InventoryHost } from '../../data/model';
-import { Panel } from './Panel';
+import { Panel } from '../../components/Panel';
 
 /** The host as the BlueBanquise inventory describes it. */
 export function Inventory({ inventory: h }: { inventory: InventoryHost }) {

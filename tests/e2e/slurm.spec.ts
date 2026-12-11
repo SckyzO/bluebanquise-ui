@@ -1,0 +1,39 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+});
+
+test('c[010-001] shows the range error and Drain stays disabled', async ({ page }) => {
+  await page.getByLabel('Nodes').fill('c[010-001]');
+  await page.getByLabel('Reason').fill('disk swap');
+  await expect(page.getByText(/goes backwards/).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drain', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeDisabled();
+});
+
+test('io01 shows "Not Slurm nodes: io01"', async ({ page }) => {
+  await page.getByLabel('Nodes').fill('io01');
+  await expect(page.getByText('Not Slurm nodes: io01')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drain', exact: true })).toBeDisabled();
+});
+
+test('drain c[001-004] "disk swap" lists 4 nodes as "[jdoe] disk swap"', async ({ page }) => {
+  const rows = page.getByRole('table', { name: 'Out of production' }).getByRole('row');
+  const listed = rows.filter({ has: page.getByRole('cell', { name: '[jdoe] disk swap' }) });
+  // The table is not empty before (nodes drained by others), and holds none of ours.
+  await expect(rows.nth(1)).toBeVisible();
+  await expect(listed).toHaveCount(0);
+
+  await page.getByLabel('Nodes').fill('c[001-004]');
+  await page.getByLabel('Reason').fill('disk swap');
+  await page.getByRole('button', { name: 'Drain', exact: true }).click();
+
+  await expect(listed).toHaveCount(4);
+  for (const node of ['c001', 'c002', 'c003', 'c004']) {
+    await expect(
+      listed.filter({ has: page.getByRole('cell', { name: node, exact: true }) })
+    ).toHaveCount(1);
+  }
+});

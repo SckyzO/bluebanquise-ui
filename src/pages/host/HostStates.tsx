@@ -13,8 +13,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { SLURM_LOOKS } from '../../components/slurmLooks';
 import { StateBadge } from '../../components/StateBadge';
-import type { Alert, HostDetail, PowerState, Snapshot, SlurmState } from '../../data/model';
+import type { Alert, HostDetail, PowerState, Snapshot } from '../../data/model';
 import { isStale } from '../../data/rules';
 
 type Look = { label: string; intent: Intent; icon: LucideIcon };
@@ -40,19 +41,6 @@ const POWER: Record<PowerState, Look & { text: string }> = {
     icon: CircleHelp,
     text: 'No answer of the Operation pack',
   },
-};
-
-const SLURM: Record<SlurmState, Look & { text: string }> = {
-  idle: { label: 'Idle', intent: 'success', icon: CircleCheck, text: 'Idle, ready for jobs' },
-  mix: { label: 'Mixed', intent: 'brand', icon: Cpu, text: 'Some CPUs run jobs' },
-  alloc: { label: 'Allocated', intent: 'brand', icon: Cpu, text: 'Every CPU runs jobs' },
-  drain: {
-    label: 'Drained',
-    intent: 'warning',
-    icon: TriangleAlert,
-    text: 'Out of production: no new job starts',
-  },
-  down: { label: 'Down', intent: 'danger', icon: CircleX, text: 'Down and not responding' },
 };
 
 const SEVERITY: Record<Alert['severity'], Look> = {
@@ -149,7 +137,7 @@ export function HostStates({
       </Badge>
     ) : null;
   const power = POWER[host.power];
-  const slurm = host.slurm === null ? null : SLURM[host.slurm];
+  const slurm = host.slurm === null ? null : SLURM_LOOKS[host.slurm];
   const worst = [...alerts].sort((a, b) => RANK[a.severity] - RANK[b.severity])[0];
   return (
     <ul

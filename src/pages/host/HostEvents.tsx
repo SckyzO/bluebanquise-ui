@@ -6,7 +6,7 @@ import {
 } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
 import type { ClusterEvent } from '../../data/model';
-import { Panel } from './Panel';
+import { Panel } from '../../components/Panel';
 
 const INTENT: Record<ClusterEvent['kind'], TimelineIntent> = {
   Error: 'danger',
