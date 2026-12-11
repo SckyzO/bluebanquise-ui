@@ -1,0 +1,184 @@
+import {
+  Badge,
+  Button,
+  CUSTOMIZER_SECTIONS,
+  Customizer,
+  PageContainer,
+  Shell as CosmosShell,
+  Sidebar,
+  Toaster,
+  Topbar,
+  UserMenu,
+  applyAppearance,
+  toast,
+  type CustomizerValue,
+} from '@sckyzo/cosmos-react';
+import {
+  ChartLine,
+  Cpu,
+  Eye,
+  Flame,
+  LayoutDashboard,
+  Search,
+  ScrollText,
+  ShieldCheck,
+  SlidersHorizontal,
+  TriangleAlert,
+  User,
+  BellRing,
+  type LucideIcon,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Outlet, useLocation, useMatches } from 'react-router';
+import { useConfig, type Config } from '../config';
+import { DEFAULT_APPEARANCE, loadAppearance, saveAppearance } from './appearance';
+import { ConfigBanner } from './ConfigBanner';
+import { useRole, type Role } from './role';
+import type { RouteHandle } from './routes';
+
+const MONITORING: { label: string; to: string; icon: LucideIcon }[] = [
+  { label: 'Overview', to: '/', icon: LayoutDashboard },
+  { label: 'Slurm', to: '/slurm', icon: Cpu },
+  { label: 'Alerts', to: '/alerts', icon: TriangleAlert },
+  { label: 'Logs', to: '/logs', icon: ScrollText },
+];
+
+// Deep links are out of scope for the POC: each tool shows its target URL in a toast.
+const TOOLS: { label: string; link: keyof Config['links']; icon: LucideIcon }[] = [
+  { label: 'Grafana', link: 'grafana', icon: ChartLine },
+  { label: 'Alertmanager', link: 'alertmanager', icon: BellRing },
+  { label: 'Prometheus', link: 'prometheus', icon: Flame },
+  { label: 'Loki · Explore', link: 'explore', icon: Search },
+];
+
+const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [
+  { role: 'viewer', label: 'Viewer', hint: 'Overview and alerts, read only', icon: Eye },
+  { role: 'operator', label: 'Operator', hint: 'Every page and action', icon: User },
+  {
+    role: 'admin',
+    label: 'Admin',
+    hint: 'Operator, plus inventory editing later',
+    icon: ShieldCheck,
+  },
+];
+
+// The Customizer's `layout` section stays out: the app has no top-navigation layout.
+const SECTIONS = CUSTOMIZER_SECTIONS.filter((section) => section !== 'layout');
+
+const isActive = (to: string, pathname: string) =>
+  to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
+
+export function Shell() {
+  const { pathname } = useLocation();
+  const matches = useMatches();
+  const config = useConfig();
+  const { role, setRole } = useRole();
+  const [appearance, setAppearance] = useState<CustomizerValue>(loadAppearance);
+  const [customizerOpen, setCustomizerOpen] = useState(false);
+
+  useEffect(() => {
+    applyAppearance(appearance);
+    saveAppearance(appearance);
+  }, [appearance]);
+
+  const { sidebar = 'expanded', container = 'fluid' } = appearance;
+  const last = matches.at(-1);
+  const title = (last?.handle as RouteHandle | undefined)?.title(last?.params ?? {});
+
+  return (
+    <>
+      <CosmosShell
+        container={container}
+        sidebarCollapsed={sidebar === 'collapsed' || sidebar === 'hover'}
+        onCollapsedChange={(collapsed) =>
+          setAppearance({ ...appearance, sidebar: collapsed ? 'collapsed' : 'expanded' })
+        }
+        collapseControl={sidebar === 'compact' ? 'sidebar' : 'topbar'}
+        topbar={
+          <Topbar
+            pageTitle={title}
+            endActions={
+              <>
+                <Badge intent="warning" appearance="outline">
+                  Simulated cluster
+                </Badge>
+                <Button
+                  variant="ghost"
+                  icon={SlidersHorizontal}
+                  aria-label="Customize"
+                  onClick={() => setCustomizerOpen(true)}
+                />
+                <UserMenu>
+                  <UserMenu.Trigger name="jdoe" hideName />
+                  <UserMenu.Content width="w-72">
+                    <UserMenu.Header name="jdoe" badge={<Badge size="sm">{role}</Badge>} />
+                    <UserMenu.Items>
+                      {ROLES.map(({ role: option, label, hint, icon }) => (
+                        <UserMenu.Item
+                          key={option}
+                          icon={icon}
+                          aria-current={option === role}
+                          onClick={() => setRole(option)}
+                        >
+                          {label}: {hint}
+                        </UserMenu.Item>
+                      ))}
+                    </UserMenu.Items>
+                  </UserMenu.Content>
+                </UserMenu>
+              </>
+            }
+          />
+        }
+        sidebar={
+          <Sidebar
+            variant={sidebar === 'compact' ? 'compact' : 'default'}
+            expandOnHover={sidebar === 'hover' ? 'overlay' : false}
+          >
+            <Sidebar.Brand
+              logo={<span className="text-base font-bold">B</span>}
+              title="BlueBanquise"
+              subtitle={config.clusterName}
+              href="/"
+            />
+            <Sidebar.Section label="Monitoring">
+              {MONITORING.map(({ label, to, icon }) => (
+                <Sidebar.Item
+                  key={to}
+                  icon={icon}
+                  label={label}
+                  href={to}
+                  active={isActive(to, pathname)}
+                />
+              ))}
+            </Sidebar.Section>
+            <Sidebar.Section label="Tools">
+              {TOOLS.map(({ label, link, icon }) => (
+                <Sidebar.Item
+                  key={link}
+                  icon={icon}
+                  label={label}
+                  onClick={() => toast(label, { description: `Would open ${config.links[link]}` })}
+                />
+              ))}
+            </Sidebar.Section>
+          </Sidebar>
+        }
+      >
+        <PageContainer width="full">
+          <ConfigBanner />
+          <Outlet />
+        </PageContainer>
+      </CosmosShell>
+      <Customizer
+        open={customizerOpen}
+        onClose={() => setCustomizerOpen(false)}
+        value={appearance}
+        onChange={setAppearance}
+        defaultValue={DEFAULT_APPEARANCE}
+        sections={SECTIONS}
+      />
+      <Toaster />
+    </>
+  );
+}

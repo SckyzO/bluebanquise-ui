@@ -1,10 +1,25 @@
-import { Button } from '@sckyzo/cosmos-react';
+import { LinkProvider, type LinkComponentProps } from '@sckyzo/cosmos-react';
+import { Link, RouterProvider } from 'react-router';
+import { ConfigContext, type LoadedConfig } from '../config';
+import { RoleProvider } from './RoleProvider';
 
-export function App() {
+// Hands on every prop (`ref`, `className`, `onClick`, `aria-*`), as the Cosmos routing guide asks.
+const AppLink = ({ href, ...props }: LinkComponentProps) => <Link to={href} {...props} />;
+
+export function App({
+  router,
+  loaded,
+}: {
+  router: Parameters<typeof RouterProvider>[0]['router'];
+  loaded: LoadedConfig;
+}) {
   return (
-    <main className="mx-auto max-w-md p-8">
-      <h1 className="mb-4 text-2xl font-semibold">BlueBanquise</h1>
-      <Button>Get started</Button>
-    </main>
+    <ConfigContext value={loaded}>
+      <RoleProvider>
+        <LinkProvider component={AppLink}>
+          <RouterProvider router={router} />
+        </LinkProvider>
+      </RoleProvider>
+    </ConfigContext>
   );
 }

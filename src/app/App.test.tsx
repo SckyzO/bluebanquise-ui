@@ -1,10 +1,34 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG } from '../config';
 import { App } from './App';
+import { routes } from './routes';
+
+const renderAt = (path: string) =>
+  render(
+    <App
+      router={createMemoryRouter(routes, { initialEntries: [path] })}
+      loaded={{ config: DEFAULT_CONFIG, warning: null }}
+    />
+  );
 
 describe('App', () => {
   it('renders the product name', () => {
-    render(<App />);
+    renderAt('/');
     expect(screen.getByText('BlueBanquise')).toBeInTheDocument();
+  });
+
+  it('opens a host page for an operator', () => {
+    renderAt('/hosts/c017');
+    expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
+  });
+
+  it('locks the Slurm page once the role drops to viewer', () => {
+    renderAt('/slurm');
+    expect(screen.getByRole('heading', { level: 1, name: 'Slurm' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Viewer/ }));
+    expect(screen.getByText('Slurm pages need the operator level')).toBeInTheDocument();
   });
 });

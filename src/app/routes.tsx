@@ -1,0 +1,52 @@
+import type { Params, RouteObject } from 'react-router';
+import { Alerts } from '../pages/Alerts';
+import { Host } from '../pages/Host';
+import { Logs } from '../pages/Logs';
+import { NotFound } from '../pages/NotFound';
+import { Overview } from '../pages/Overview';
+import { Slurm } from '../pages/Slurm';
+import { RequireOperator } from './RoleProvider';
+import { Shell } from './Shell';
+
+// The Topbar title of a route.
+export type RouteHandle = { title: (params: Params) => string };
+
+const titled = (title: string): RouteHandle => ({ title: () => title });
+
+export const routes: RouteObject[] = [
+  {
+    element: <Shell />,
+    children: [
+      { index: true, element: <Overview />, handle: titled('Overview') },
+      { path: 'alerts', element: <Alerts />, handle: titled('Alerts') },
+      {
+        path: 'slurm',
+        element: (
+          <RequireOperator what="Slurm pages">
+            <Slurm />
+          </RequireOperator>
+        ),
+        handle: titled('Slurm'),
+      },
+      {
+        path: 'logs',
+        element: (
+          <RequireOperator what="Logs">
+            <Logs />
+          </RequireOperator>
+        ),
+        handle: titled('Logs'),
+      },
+      {
+        path: 'hosts/:name',
+        element: (
+          <RequireOperator what="Host pages">
+            <Host />
+          </RequireOperator>
+        ),
+        handle: { title: (params) => params.name ?? 'Host' } satisfies RouteHandle,
+      },
+      { path: '*', element: <NotFound />, handle: titled('Not found') },
+    ],
+  },
+];
