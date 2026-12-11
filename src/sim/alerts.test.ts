@@ -37,6 +37,16 @@ describe('computeAlerts', () => {
     expect(find(w, 'NodeDown', 'c001')).toBeUndefined();
   });
 
+  it('derives NodeDown for a node whose BMC is gone and which Slurm lost, not for c330', () => {
+    const w = createWorld(NOW);
+    host(w, 'c001').power = { state: 'bmc', detail: 'no route to host' };
+    host(w, 'c001').slurm!.down = true;
+    run(w, 1);
+    expect(find(w, 'NodeDown', 'c001')).toMatchObject({ state: 'firing', severity: 'critical' });
+    expect(find(w, 'NodeDown', 'c330')).toBeUndefined();
+    expect(find(w, 'NodeBMCUnreachable', 'c330')).toBeDefined();
+  });
+
   it('has the static alerts of the baseline, one of them pending', () => {
     const names = alertsOf(createWorld(NOW)).map((a) => `${a.name}/${a.host}/${a.state}`);
     expect(names).toEqual(

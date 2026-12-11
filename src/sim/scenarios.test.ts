@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expand } from '../data/nodeset';
 import { createSimulatorSource } from './index';
+import { createDirector } from './director';
+import { advance, createWorld, host as simHost } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
@@ -110,6 +112,29 @@ describe('the rack scenario', () => {
     unsubscribe();
   });
 
+  it('shows the 32 rack nodes as BMC errors, and leaves c330 as it was', () => {
+    const { source, host, step, unsubscribe } = demo('rack');
+    const c330 = host('c330');
+    step(1, 20);
+    const names = expand('c[129-160]');
+    for (const name of names) expect(host(name)).toMatchObject({ power: 'bmc', slurm: 'down' });
+    const snapshot = source.getSnapshot();
+    expect(
+      snapshot.hosts.filter((h) => names.includes(h.name) && h.packs.operation === 'error')
+    ).toHaveLength(32);
+    const alerts = snapshot.alerts.filter((a) => a.host !== null && names.includes(a.host));
+    expect(new Set(alerts.filter((a) => a.state === 'firing').map((a) => a.name))).toContain(
+      'NodeDown'
+    );
+    // c330 is a BMC error and still running: no NodeDown for it.
+    expect(host('c330')).toMatchObject({ power: c330.power, slurm: c330.slurm });
+    expect(snapshot.alerts.some((a) => a.name === 'NodeDown' && a.host === 'c330')).toBe(false);
+    expect(
+      snapshot.alerts.find((a) => a.name === 'NodeBMCUnreachable' && a.host === 'c330')
+    ).toBeDefined();
+    unsubscribe();
+  });
+
   it('ends with the rack in production again', () => {
     const { host, step, unsubscribe } = demo('rack');
     step(5);
@@ -122,6 +147,76 @@ describe('the rack scenario', () => {
 });
 
 describe('the Director', () => {
+  it('autoplay with a manual step in between still runs one step per 7 s', () => {
+    const { source, unsubscribe } = demo('gpu');
+    source.director.autoplay(true);
+    vi.advanceTimersByTime(3000);
+    source.director.next();
+    expect(source.director.getState().step).toBe(1);
+    vi.advanceTimersByTime(6900);
+    expect(source.director.getState().step).toBe(1);
+    vi.advanceTimersByTime(100);
+    expect(source.director.getState().step).toBe(2);
+    vi.advanceTimersByTime(7000);
+    expect(source.director.getState().step).toBe(3);
+    unsubscribe();
+  });
+
+  it('a step a pack refuses stops autoplay and says why, without breaking the world timers', () => {
+    const world = createWorld(NOW);
+    const act = new Proxy({} as never, {
+      get: (_, name) => () => {
+        if (name === 'maintStart') throw new Error('c001 is busy');
+        return 'job';
+      },
+    });
+    const director = createDirector({
+      world: () => world,
+      act,
+      publish: () => {},
+      rebuild: () => {},
+    });
+    director.select('gpu');
+    director.autoplay(true);
+    expect(() => {
+      for (let t = 1; t <= 6; t++) advance(world, NOW + t * 7000);
+    }).not.toThrow();
+    expect(director.getState()).toMatchObject({ step: 3, auto: false, error: 'c001 is busy' });
+    director.next();
+    expect(director.getState().error).toBe('c001 is busy');
+    director.select('rack');
+    expect(director.getState().error).toBeNull();
+  });
+
+  it('presses Next through the GPU scenario a second apart: g042 ends cool, ok, resumed', () => {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const unsubscribe = source.subscribe(() => {});
+    source.director.select('gpu');
+    for (let i = 0; i < 8; i++) {
+      source.director.next();
+      vi.advanceTimersByTime(1000);
+    }
+    vi.advanceTimersByTime(30_000);
+    const g042 = source.getSnapshot().hosts.find((h) => h.name === 'g042')!;
+    expect(simHost(world, 'g042').heat).toBe(0);
+    expect(g042).toMatchObject({ latched: false, packs: { supervision: 'ok' }, power: 'on' });
+    expect(g042.slurm).not.toMatch(/drain|down/);
+    unsubscribe();
+  });
+
+  it('switching scenario cancels the timed effects of the one before', () => {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const unsubscribe = source.subscribe(() => {});
+    source.director.select('gpu');
+    source.director.next();
+    source.director.select('rack');
+    vi.advanceTimersByTime(30_000);
+    expect(simHost(world, 'g042').heat).toBe(0);
+    unsubscribe();
+  });
+
   it('freezing Operation turns ok hosts unknown after the stale threshold', () => {
     const { source, host, unsubscribe } = demo('gpu');
     expect(host('c001').packs.operation).toBe('ok');
@@ -160,7 +255,7 @@ describe('the Director', () => {
     const { source, host, step, unsubscribe } = demo('rack');
     const before = JSON.stringify(source.getSnapshot().hosts.map((h) => [h.name, h.fed]));
     step(1, 20);
-    expect(host('c129').power).toBe('off');
+    expect(host('c129').power).toBe('bmc');
     source.director.reset();
     expect(source.director.getState()).toMatchObject({ scenario: null, step: -1, frozen: false });
     expect(host('c129').power).toBe('on');

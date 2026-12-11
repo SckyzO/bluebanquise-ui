@@ -33,14 +33,16 @@ export function fingerprint(a: SimAlert): string {
   return hash.toString(16).padStart(16, '0');
 }
 
-// The alerts the hosts cause now: a host that is off, one in error (not in maintenance), one whose
-// BMC does not answer.
+// The alerts the hosts cause now: a host that is off, or whose BMC does not answer while Slurm lost
+// the node too (a rack without power: the node itself is gone, not only its BMC), one in error (not
+// in maintenance), one whose BMC does not answer.
 function derivedAlerts(w: World, now: number): SimAlert[] {
   const list: SimAlert[] = [];
   for (const h of w.hosts) {
     const name = h.inv.name;
     const base = { host: name, since: now, state: 'firing', derived: true } as const;
-    if (h.power.state === 'off') {
+    const gone = h.power.state === 'bmc' && h.slurm?.down === true;
+    if (h.power.state === 'off' || gone) {
       list.push({
         ...base,
         name: 'NodeDown',

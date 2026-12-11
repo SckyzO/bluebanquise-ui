@@ -16,6 +16,11 @@ const GPU_HOST = 'g042';
 interface ScenarioContext {
   w: World;
   act: Actions;
+  /**
+   * Runs `run` in `ms` of world time, unless the Director moved on by then (the next step, another
+   * scenario, a reset): the timed effects of a step belong to it.
+   */
+  later: (ms: number, run: (w: World) => void) => void;
 }
 
 interface ScenarioStep {
@@ -34,12 +39,12 @@ export interface Scenario {
 }
 
 // Moves the heat of a host to `to` degrees in `ms`, a degree at a time, on the world clock.
-function ramp(w: World, name: string, to: number, ms: number): void {
+function ramp({ w, later }: ScenarioContext, name: string, to: number, ms: number): void {
   const h = host(w, name);
   const from = h.heat;
   const n = Math.max(1, Math.abs(Math.round(to - from)));
   for (let k = 1; k <= n; k++) {
-    after(w, (k * ms) / n, () => (h.heat = from + ((to - from) * k) / n));
+    later((k * ms) / n, () => (h.heat = from + ((to - from) * k) / n));
   }
 }
 
@@ -64,9 +69,10 @@ const gpu: Scenario = {
     {
       label: 'GPU 2 of g042 overheats',
       view: `/hosts/${GPU_HOST}`,
-      run: ({ w }) => {
-        ramp(w, GPU_HOST, 24, 15_000);
-        after(w, 3500, () =>
+      run: (ctx) => {
+        const { w } = ctx;
+        ramp(ctx, GPU_HOST, 24, 15_000);
+        ctx.later(3500, () =>
           log(
             w,
             'warning',
@@ -88,7 +94,8 @@ const gpu: Scenario = {
     {
       label: 'Xid 79: the GPU falls off the bus',
       view: `/hosts/${GPU_HOST}`,
-      run: ({ w }) => {
+      run: (ctx) => {
+        const { w } = ctx;
         const h = host(w, GPU_HOST);
         log(w, 'error', XID);
         consolePush(w, h, `[48211.402917] ${XID}`);
@@ -97,7 +104,7 @@ const gpu: Scenario = {
           h,
           '[48211.402990] NVRM: GPU 0000:c1:00.0: GPU is lost. Reboot the system to recover this GPU'
         );
-        ramp(w, GPU_HOST, 18, 4000);
+        ramp(ctx, GPU_HOST, 18, 4000);
         w.alerts.push({
           name: 'GPUXidError',
           severity: 'critical',
@@ -178,12 +185,13 @@ const rack: Scenario = {
     {
       label: 'Rack r05 (c[129-160]) loses power',
       view: '/',
-      run: ({ w }) =>
+      // A rack without power takes the BMCs with it: the nodes are down for Slurm, and their BMC
+      // does not answer (check_bmc fails by itself).
+      run: ({ later }) =>
         rackHosts().forEach((name, i) =>
-          after(w, i * 90, () => {
+          later(i * 90, (w) => {
             const h = host(w, name);
-            h.power = { state: 'off', detail: '' };
-            h.faults.check_bmc = `Redfish: no answer from ${name}-bmc (${h.inv.bmcIp}) after 10 s`;
+            h.power = { state: 'bmc', detail: 'Redfish: no route to host (rack power lost)' };
             loseNode(w, h);
             probePass(w, h, w.now);
           })
@@ -193,11 +201,12 @@ const rack: Scenario = {
     {
       label: 'Power is back, the nodes boot',
       view: '/',
-      run: ({ w }) =>
+      run: ({ later }) =>
         rackHosts().forEach((name, i) =>
-          after(w, i * 70, () => {
+          later(i * 70, (w) => {
             const h = host(w, name);
-            delete h.faults.check_bmc;
+            // A node the power loss had not reached (the step was skipped past) just stays up.
+            if (h.power.state === 'on') return;
             h.power = { state: 'on', detail: '' };
             const up = bootSequence(w, h, 0, 'on');
             after(w, up, () => {

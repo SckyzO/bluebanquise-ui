@@ -23,7 +23,7 @@ function show(path = '/') {
   return { source, next };
 }
 
-const panel = () => screen.queryByRole('dialog', { name: 'Director' });
+const panel = () => screen.queryByRole('region', { name: 'Director' });
 const press = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
   fireEvent.keyDown(target, { key, ...init });
 
@@ -60,6 +60,29 @@ describe('the Director', () => {
     press('PageDown');
     expect(next).toHaveBeenCalledTimes(2);
     expect(source.director.getState().step).toBe(1);
+  });
+
+  it('keeps the keys while the card is hidden', () => {
+    const { source } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    press('D', { shiftKey: true });
+    expect(panel()).toBeNull();
+    press('PageDown');
+    expect(source.director.getState().step).toBe(0);
+  });
+
+  it('shrinks to a pill that shows the step and runs the next one', () => {
+    const { source } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the Director' }));
+    expect(panel()).toBeNull();
+    const pill = screen.getByRole('button', { name: /Next step/ });
+    expect(pill).toHaveTextContent('Step 0/5 · Next');
+    fireEvent.click(pill);
+    expect(source.director.getState().step).toBe(0);
+    expect(screen.getByRole('button', { name: /Next step/ })).toHaveTextContent('Step 1/5 · Next');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the Director' }));
+    expect(panel()).toBeInTheDocument();
   });
 
   it('follows the view of each step, until Follow is off', () => {

@@ -16,6 +16,8 @@ export interface DirectorState {
   follow: boolean;
   /** The Operation worker reads nothing: its data ages. */
   frozen: boolean;
+  /** Why the last step did not run (a pack refused it); null otherwise. */
+  error: string | null;
 }
 
 export interface Director {
@@ -24,7 +26,7 @@ export interface Director {
   getState(): DirectorState;
   /** Chooses a scenario, back at its first step. */
   select(id: Scenario['id']): void;
-  /** Runs the next step; the end of the scenario stops autoplay. */
+  /** Runs the next step; the end of the scenario stops autoplay. A refused step sets `error`. */
   next(): void;
   autoplay(on: boolean): void;
   setFollow(on: boolean): void;
@@ -49,12 +51,14 @@ const INITIAL: DirectorState = {
   auto: false,
   follow: true,
   frozen: false,
+  error: null,
 };
 
 export function createDirector(env: DirectorEnv): Director {
   let state = INITIAL;
   const listeners = new Set<() => void>();
-  // Bumped when autoplay stops or the scenario changes: a step already scheduled does not run.
+  // Bumped by everything that ends what was scheduled: the next step (its timed effects and the
+  // autoplay chain belong to the step), a scenario switch, a pause and a reset.
   let generation = 0;
 
   function set(next: Partial<DirectorState>) {
@@ -69,22 +73,29 @@ export function createDirector(env: DirectorEnv): Director {
     });
   }
 
+  // Never throws: a step a pack refuses stops the script where it is and is told in `error`. It
+  // also runs in a world timer, where an exception would break the tick.
   function next() {
     const { scenario, step } = state;
+    generation++;
     if (scenario === null || step >= scenario.steps.length - 1) {
-      generation++;
       set({ auto: false });
       return;
     }
+    const mine = generation;
+    const later = (ms: number, run: (w: World) => void) =>
+      after(env.world(), ms, (w) => {
+        if (mine === generation) run(w);
+      });
     try {
-      scenario.steps[step + 1].run?.({ w: env.world(), act: env.act });
+      scenario.steps[step + 1].run?.({ w: env.world(), act: env.act, later });
     } catch (e) {
-      // A step a pack refuses: the script stops where it is.
-      generation++;
-      set({ auto: false });
-      throw e;
+      if (!(e instanceof Error)) throw e;
+      set({ auto: false, error: e.message });
+      env.publish();
+      return;
     }
-    set({ step: step + 1 });
+    set({ step: step + 1, error: null });
     env.publish();
     if (state.auto) schedule();
   }
@@ -98,7 +109,12 @@ export function createDirector(env: DirectorEnv): Director {
     getState: () => state,
     select(id) {
       generation++;
-      set({ scenario: SCENARIOS.find((s) => s.id === id) ?? null, step: -1, auto: false });
+      set({
+        scenario: SCENARIOS.find((s) => s.id === id) ?? null,
+        step: -1,
+        auto: false,
+        error: null,
+      });
     },
     next,
     autoplay(on) {

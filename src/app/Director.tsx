@@ -1,6 +1,7 @@
-import { Button, Drawer, Toggle } from '@sckyzo/cosmos-react';
+import { Button, Card, Toggle } from '@sckyzo/cosmos-react';
 import {
   Check,
+  ChevronDown,
   Circle,
   CircleDot,
   CirclePause,
@@ -9,87 +10,106 @@ import {
   RotateCcw,
   SkipForward,
   Snowflake,
+  X,
 } from 'lucide-react';
-import { useDirectorState } from './directorContext';
-import { nextStep } from './nextStep';
 import type { Director as DirectorModel } from '../sim/director';
+import { useDirectorState } from './directorContext';
+
+// Bottom-right, as a presenter's card: small enough to leave the page readable behind it.
+const FLOAT = 'fixed right-4 bottom-4 z-40';
 
 /**
- * The presenter's panel: pick a scenario, then run it step by step or on autoplay. It does not
- * hide the page (no backdrop), so the audience watches the cluster react.
+ * The presenter's panel: pick a scenario, then run it step by step or on autoplay. A compact card
+ * that can shrink to a pill ("Step 3/8 · Next"), so the audience watches the cluster react.
  */
 export function Director({
   director,
-  open,
+  collapsed,
+  onCollapse,
   onClose,
 }: {
   director: DirectorModel;
-  open: boolean;
+  collapsed: boolean;
+  onCollapse: (collapsed: boolean) => void;
   onClose: () => void;
 }) {
   const { scenario, step, auto, follow, frozen } = useDirectorState(director);
   const last = scenario === null ? -1 : scenario.steps.length - 1;
-  // Under the topbar, so the bell, the role menu and the palette stay in reach while it is open.
+  const done = scenario === null || step >= last;
+
+  if (collapsed) {
+    return (
+      <div role="group" aria-label="Director controls" className={`${FLOAT} flex gap-1.5`}>
+        {scenario !== null && (
+          <Button
+            icon={SkipForward}
+            disabled={done}
+            onClick={() => director.next()}
+            aria-label={`Next step, step ${step + 1} of ${last + 1} done`}
+          >
+            Step {step + 1}/{last + 1} · Next
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          icon={Clapperboard}
+          aria-label="Expand the Director"
+          onClick={() => onCollapse(false)}
+        >
+          {scenario === null ? 'Director' : undefined}
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <Drawer
-      open={open}
-      onClose={onClose}
-      size="md"
-      withBackdrop={false}
-      ariaLabel="Director"
-      className="top-18!"
+    <section
+      aria-label="Director"
+      className={`${FLOAT} w-[380px] max-w-[calc(100vw-2rem)]`}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
-      <Drawer.Header
-        title="Director"
-        icon={Clapperboard}
-        description="Presenter only"
-        onClose={onClose}
-      />
-      <Drawer.Body>
-        <div className="flex flex-col gap-4">
-          <div role="group" aria-label="Scenario" className="flex flex-col gap-2">
-            {director.scenarios.map((s) => (
-              <Button
-                key={s.id}
-                size="sm"
-                variant={scenario?.id === s.id ? 'soft' : 'secondary'}
-                aria-pressed={scenario?.id === s.id}
-                onClick={() => director.select(s.id)}
-              >
-                {s.title}
-              </Button>
-            ))}
-          </div>
-          <div className="flex gap-2">
+      <Card padding="none" className="shadow-2xl">
+        <Card.Header>
+          <div className="flex w-full items-center gap-2">
+            <Clapperboard className="size-4 shrink-0" aria-hidden />
+            <h2 className="flex-1 text-base font-semibold">Director</h2>
+            <span className="text-xs text-(--color-text-secondary)">Presenter only</span>
             <Button
-              icon={SkipForward}
-              disabled={scenario === null || step >= last}
-              onClick={() => nextStep(director)}
-            >
-              {step < 0 ? 'Start' : 'Next step'}
-            </Button>
-            <Button
-              variant="secondary"
-              icon={auto ? CirclePause : CirclePlay}
-              disabled={scenario === null || (step >= last && !auto)}
-              onClick={() => director.autoplay(!auto)}
-            >
-              {auto ? 'Pause' : 'Autoplay'}
-            </Button>
+              variant="ghost"
+              size="sm"
+              icon={ChevronDown}
+              aria-label="Collapse the Director"
+              onClick={() => onCollapse(true)}
+            />
+            <Button variant="ghost" size="sm" icon={X} aria-label="Close" onClick={onClose} />
           </div>
-          {scenario === null ? (
-            <p className="text-sm text-(--color-text-secondary)">
-              Pick a scenario. Next step: the button, → or Page Down (a presenter remote).
-            </p>
-          ) : (
-            <>
-              <p className="text-sm text-(--color-text-secondary)">{scenario.desc}</p>
-              <ol aria-label="Steps" className="flex flex-col gap-1.5">
+        </Card.Header>
+        <Card.Body>
+          <div className="flex flex-col gap-3">
+            <div role="group" aria-label="Scenario" className="flex gap-2">
+              {director.scenarios.map((s) => (
+                <Button
+                  key={s.id}
+                  size="sm"
+                  variant={scenario?.id === s.id ? 'soft' : 'secondary'}
+                  aria-pressed={scenario?.id === s.id}
+                  onClick={() => director.select(s.id)}
+                >
+                  {s.title}
+                </Button>
+              ))}
+            </div>
+            {scenario === null ? (
+              <p className="text-sm text-(--color-text-secondary)">
+                Pick a scenario. Next step: the button, → or Page Down (a presenter remote).
+              </p>
+            ) : (
+              <ol aria-label="Steps" className="flex max-h-56 flex-col gap-1 overflow-y-auto">
                 {scenario.steps.map((s, i) => (
                   <li
                     key={s.label}
                     aria-current={i === step ? 'step' : undefined}
-                    className={`flex items-start gap-2 rounded-md px-2 py-1.5 text-sm ${
+                    className={`flex items-start gap-2 rounded-md px-2 py-1 text-sm ${
                       i === step ? 'bg-(--color-bg-subtle) font-medium' : ''
                     }`}
                   >
@@ -112,37 +132,50 @@ export function Director({
                   </li>
                 ))}
               </ol>
-            </>
-          )}
-          <div className="flex flex-col gap-3 border-t border-(--color-border) pt-4">
-            <Toggle
-              label="Follow"
-              description="Open the page of each step"
-              checked={follow}
-              onChange={(on) => director.setFollow(on)}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={Snowflake}
-                aria-pressed={frozen}
-                onClick={() => director.freezeOperation(!frozen)}
-              >
-                {frozen ? 'Unfreeze Operation' : 'Freeze Operation data'}
+            )}
+            <div className="flex gap-2">
+              <Button icon={SkipForward} disabled={done} onClick={() => director.next()}>
+                {step < 0 ? 'Start' : 'Next step'}
               </Button>
               <Button
-                size="sm"
                 variant="secondary"
-                icon={RotateCcw}
-                onClick={() => director.reset()}
+                icon={auto ? CirclePause : CirclePlay}
+                disabled={scenario === null || (done && !auto)}
+                onClick={() => director.autoplay(!auto)}
               >
-                Reset cluster
+                {auto ? 'Pause' : 'Autoplay'}
               </Button>
             </div>
+            <div className="flex flex-col gap-3 border-t border-(--color-border) pt-3">
+              <Toggle
+                label="Follow"
+                description="Open the page of each step"
+                checked={follow}
+                onChange={(on) => director.setFollow(on)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={Snowflake}
+                  aria-pressed={frozen}
+                  onClick={() => director.freezeOperation(!frozen)}
+                >
+                  {frozen ? 'Unfreeze Operation' : 'Freeze Operation data'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={RotateCcw}
+                  onClick={() => director.reset()}
+                >
+                  Reset cluster
+                </Button>
+              </div>
+            </div>
           </div>
-        </div>
-      </Drawer.Body>
-    </Drawer>
+        </Card.Body>
+      </Card>
+    </section>
   );
 }
