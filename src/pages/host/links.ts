@@ -16,8 +16,9 @@ export function exploreUrl(links: Config['links'], host: string): string {
   return url.toString();
 }
 
-/** The Alertmanager alert list, filtered on the host. */
-export function alertmanagerUrl(links: Config['links'], host: string): string {
+/** The Alertmanager alert list, filtered on the host when there is one. */
+export function alertmanagerUrl(links: Config['links'], host?: string): string {
   const base = links.alertmanager.replace(/\/+$/, '');
+  if (host === undefined) return `${base}/#/alerts`;
   return `${base}/#/alerts?filter=${encodeURIComponent(`{host="${host}"}`)}`;
 }

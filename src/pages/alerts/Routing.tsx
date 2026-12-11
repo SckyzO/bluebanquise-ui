@@ -1,0 +1,22 @@
+import { User } from 'lucide-react';
+import { Panel } from '../../components/Panel';
+
+/** How Alertmanager routes: what the cluster's route tree says, in a few words. */
+export function Routing() {
+  return (
+    <Panel title="Routing">
+      <div className="flex flex-col gap-2 text-sm text-(--color-text-secondary)">
+        <p>
+          Grouped by <span className="font-mono">alertname, rack</span> · group_wait 30 s
+        </p>
+        <p className="flex items-center gap-2">
+          <User aria-hidden className="size-4" />
+          <span>
+            Receiver <b className="text-(--color-text-primary)">hpc-oncall</b> · e-mail + chat
+          </span>
+        </p>
+        <p>Critical alerts of hosts in BlueBanquise maintenance are inhibited.</p>
+      </div>
+    </Panel>
+  );
+}

@@ -1,19 +1,11 @@
 import { ActivityFeed, RelativeTime } from '@sckyzo/cosmos-react';
-import { CircleX, Info, TriangleAlert, VolumeX, type LucideIcon } from 'lucide-react';
+import { VolumeX } from 'lucide-react';
 import { useConfig } from '../../config';
 import type { Alert } from '../../data/model';
-import { ExternalLinkButton } from './ExternalLinkButton';
+import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { alertmanagerUrl } from './links';
 import { Panel } from '../../components/Panel';
-
-const SEVERITY: Record<
-  Alert['severity'],
-  { icon: LucideIcon; intent: 'danger' | 'warning' | 'info' }
-> = {
-  critical: { icon: CircleX, intent: 'danger' },
-  warning: { icon: TriangleAlert, intent: 'warning' },
-  info: { icon: Info, intent: 'info' },
-};
+import { SEVERITY } from '../../components/severity';
 
 export function HostAlerts({ host, alerts, now }: { host: string; alerts: Alert[]; now: number }) {
   const { links } = useConfig();

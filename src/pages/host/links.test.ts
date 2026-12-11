@@ -28,4 +28,8 @@ describe('host deep links', () => {
       `http://mg1:9093${filter}`
     );
   });
+
+  it('opens the whole Alertmanager alert list without a host', () => {
+    expect(alertmanagerUrl(links)).toBe('http://mg1:9093/#/alerts');
+  });
 });

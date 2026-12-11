@@ -1,0 +1,61 @@
+import { Badge, Button, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
+import { VolumeX } from 'lucide-react';
+import { Panel } from '../../components/Panel';
+import type { Silence } from '../../data/model';
+
+const matcherText = (m: Silence['matchers'][number]) =>
+  `${m.name}${m.isRegex ? (m.isEqual ? '=~' : '!~') : m.isEqual ? '=' : '!='}"${m.value}"`;
+
+/** The silences Alertmanager keeps, expired ones left out. `onExpire` is null for a viewer. */
+export function Silences({
+  silences,
+  now,
+  onExpire,
+}: {
+  silences: Silence[];
+  now: number;
+  onExpire: ((s: Silence) => void) | null;
+}) {
+  const kept = silences.filter((s) => s.state !== 'expired');
+  return (
+    <Panel title="Silences" action={<Badge>{kept.length}</Badge>} flush>
+      {kept.length === 0 ? (
+        <EmptyState compact icon={VolumeX} title="No active silence" />
+      ) : (
+        <ul className="divide-y divide-(--color-border)">
+          {kept.map((s) => (
+            <li key={s.id} className="flex items-start gap-3 px-4 py-3 text-sm">
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-xs break-words">
+                  {s.matchers.map(matcherText).join(', ')}
+                </p>
+                <p className="text-xs text-(--color-text-secondary)">
+                  {s.comment} · {s.createdBy} ·{' '}
+                  {s.state === 'pending' ? (
+                    <>
+                      starts <RelativeTime value={s.startsAt} now={now} />
+                    </>
+                  ) : (
+                    <>
+                      ends <RelativeTime value={s.endsAt} now={now} />
+                    </>
+                  )}
+                </p>
+              </div>
+              {onExpire !== null && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Expire silence ${s.id}`}
+                  onClick={() => onExpire(s)}
+                >
+                  Expire
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}

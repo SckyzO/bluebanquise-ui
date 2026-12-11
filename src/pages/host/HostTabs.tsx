@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Console } from '../../components/Console';
 import { useConfig } from '../../config';
 import type { ConsoleLine, LogLine } from '../../data/model';
-import { ExternalLinkButton } from './ExternalLinkButton';
+import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { exploreUrl } from './links';
 
 const SHOWN = 200;
