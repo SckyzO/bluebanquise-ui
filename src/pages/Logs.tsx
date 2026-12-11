@@ -10,7 +10,8 @@ import { LogDetail } from './logs/LogDetail';
 import { LogFilters } from './logs/LogFilters';
 import { LOKI_LEVELS } from './logs/levels';
 import { MAX_LINES, selectLines, toViewerLine, type LogFilters as Filters } from './logs/lines';
-import { exploreLogQLUrl, hostFilter, toLogQL } from './logql';
+import { exploreUrl } from '../app/links';
+import { hostFilter, toLogQL } from './logql';
 
 const selectLogs = (s: Snapshot) => s.logs;
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -70,7 +71,7 @@ export function Logs() {
         as="h1"
         title="Logs"
         description="Loki, with the systemd journal of every host"
-        actions={<ExternalLinkButton label="Open in Explore" url={exploreLogQLUrl(links, logql)} />}
+        actions={<ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />}
       />
       <Panel title="Host logs" sub="Filters apply to the lines below and to the LogQL query">
         <div className="flex flex-col gap-4">

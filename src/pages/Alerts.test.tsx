@@ -90,17 +90,47 @@ describe('the alerts page', () => {
     // Its group may be folded: open every group.
     for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
     fireEvent.click(screen.getByRole('button', { name: label }));
-    expect(silence).toHaveBeenCalledWith(target.fp, 2, 'jdoe');
+    expect(silence).toHaveBeenCalledWith(
+      { alertname: target.name, host: target.host ?? undefined },
+      2,
+      'jdoe'
+    );
     expect(toast.success).toHaveBeenCalledWith(
       `Silence ${target.name}`,
       expect.objectContaining({ description: expect.stringContaining('2 h') })
     );
   });
 
+  it('silences a host for 2 h, every alert of it', () => {
+    const { silence, alerts } = renderAlerts();
+    const target = alerts.find((a) => a.host !== null)!;
+    for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
+    fireEvent.click(
+      screen.getAllByRole('button', { name: `Silence every alert of ${target.host} for 2 h` })[0]!
+    );
+    expect(silence).toHaveBeenCalledWith({ host: target.host }, 2, 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith(
+      `Silence ${target.host}`,
+      expect.objectContaining({
+        description: expect.stringContaining(`Every alert of ${target.host}`),
+      })
+    );
+  });
+
+  it('says why a silence was refused in a toast', () => {
+    const source = createSimulatorSource();
+    source.act.silence = () => {
+      throw new Error('no matcher');
+    };
+    renderAlerts('operator', source);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Silence .* for 2 h$/ })[0]!);
+    expect(toast.error).toHaveBeenCalled();
+  });
+
   it('expires a silence from the Silences card', () => {
     const source = createSimulatorSource();
     const alert = source.getSnapshot().alerts.find((a) => a.state === 'firing')!;
-    const id = source.act.silence(alert.fp, 2, 'jdoe');
+    const id = source.act.silence({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
     const { expireSilence } = renderAlerts('operator', source);
     fireEvent.click(screen.getByRole('button', { name: `Expire silence ${id}` }));
     expect(expireSilence).toHaveBeenCalledWith(id);
@@ -109,7 +139,7 @@ describe('the alerts page', () => {
   it('gives a viewer the alerts and silences read-only: no Silence, no Expire', () => {
     const source = createSimulatorSource();
     const alert = source.getSnapshot().alerts.find((a) => a.state === 'firing')!;
-    source.act.silence(alert.fp, 2, 'jdoe');
+    source.act.silence({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
     renderAlerts('viewer', source);
     for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
     expect(screen.getByRole('region', { name: 'Silences' })).toBeInTheDocument();

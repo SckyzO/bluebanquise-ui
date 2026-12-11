@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG } from '../../config';
+import { DEFAULT_CONFIG } from '../config';
 import { alertmanagerUrl, exploreUrl, grafanaUrl } from './links';
 
 const { links } = DEFAULT_CONFIG;
 
-describe('host deep links', () => {
+describe('deep links', () => {
   it('opens the Grafana dashboard on the host', () => {
     expect(grafanaUrl(links, 'c017')).toBe('http://mg1:3000/d/bb-node/node?var-host=c017');
   });
@@ -15,10 +15,16 @@ describe('host deep links', () => {
     expect(new URL(url).searchParams.get('var-host')).toBe('c017');
   });
 
-  it('queries the Loki logs of the host in Explore', () => {
-    const url = new URL(exploreUrl(links, 'c017'));
+  it('opens Explore on a LogQL query, in the panes parameter', () => {
+    const logql = '{job="systemd-journal", host=~"g04.*"}';
+    const url = new URL(exploreUrl(links, logql));
     expect(url.origin + url.pathname).toBe('http://mg1:3000/explore');
-    expect(url.searchParams.get('query')).toBe('{host="c017"}');
+    expect(url.searchParams.get('schemaVersion')).toBe('1');
+    const panes = JSON.parse(url.searchParams.get('panes')!) as Record<
+      string,
+      { queries: { expr: string }[] }
+    >;
+    expect(Object.values(panes)[0]!.queries[0]!.expr).toBe(logql);
   });
 
   it('filters the Alertmanager alerts on the host, whatever the end of its URL', () => {

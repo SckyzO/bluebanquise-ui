@@ -28,8 +28,17 @@ export function useAlertActions() {
     () => ({
       silence: (a: Alert) =>
         attempt(canAct, `Silence ${a.name}`, () => {
-          const id = act.silence(a.fp, SILENCE_HOURS, USER);
+          const id = act.silence(
+            { alertname: a.name, host: a.host ?? undefined },
+            SILENCE_HOURS,
+            USER
+          );
           return `${a.host ?? 'All hosts'} for ${SILENCE_HOURS} h, silence ${id}`;
+        }),
+      silenceHost: (host: string) =>
+        attempt(canAct, `Silence ${host}`, () => {
+          const id = act.silence({ host }, SILENCE_HOURS, USER);
+          return `Every alert of ${host} for ${SILENCE_HOURS} h, silence ${id}`;
         }),
       expire: (s: Silence) =>
         attempt(canAct, `Expire silence ${s.id}`, () => {

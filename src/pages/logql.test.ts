@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG } from '../config';
-import { exploreLogQLUrl, hostFilter, toLogQL } from './logql';
+import { hostFilter, toLogQL } from './logql';
 
 describe('toLogQL', () => {
   it('selects the journal stream alone when nothing is filtered', () => {
@@ -68,19 +67,5 @@ describe('hostFilter', () => {
     const f = hostFilter('c[001-')!;
     expect(f.error).toMatch(/not closed/);
     expect(f.matches('c001')).toBe(false);
-  });
-});
-
-describe('exploreLogQLUrl', () => {
-  it('carries the query in the panes parameter of Grafana Explore', () => {
-    const logql = '{job="systemd-journal", host=~"g04.*"}';
-    const url = new URL(exploreLogQLUrl(DEFAULT_CONFIG.links, logql));
-    expect(`${url.origin}${url.pathname}`).toBe(DEFAULT_CONFIG.links.explore);
-    expect(url.searchParams.get('schemaVersion')).toBe('1');
-    const panes = JSON.parse(url.searchParams.get('panes')!) as Record<
-      string,
-      { queries: { expr: string }[] }
-    >;
-    expect(Object.values(panes)[0]!.queries[0]!.expr).toBe(logql);
   });
 });

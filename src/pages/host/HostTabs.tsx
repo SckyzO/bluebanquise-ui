@@ -5,7 +5,8 @@ import { Console } from '../../components/Console';
 import { useConfig } from '../../config';
 import type { ConsoleLine, LogLine } from '../../data/model';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
-import { exploreUrl } from './links';
+import { exploreUrl } from '../../app/links';
+import { toLogQL } from '../logql';
 
 const SHOWN = 200;
 
@@ -46,7 +47,7 @@ export function HostTabs({
                 Console
               </Tabs.Trigger>
             </Tabs.List>
-            <ExternalLinkButton label="Explore" url={exploreUrl(links, host)} />
+            <ExternalLinkButton label="Explore" url={exploreUrl(links, toLogQL({ host }))} />
           </div>
           <Tabs.Panel value="logs" className="p-3">
             <LogViewer

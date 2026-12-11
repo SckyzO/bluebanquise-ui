@@ -107,7 +107,7 @@ export interface SimAlert {
 /** An Alertmanager silence; expired ones are kept for a while, as Alertmanager does. */
 export interface SimSilence {
   id: string;
-  matchers: { alertname: string; host?: string };
+  matchers: { alertname?: string; host?: string };
   createdBy: string;
   comment: string;
   startsAt: number;

@@ -45,12 +45,12 @@ export interface Actions {
    */
   power(hosts: string[], action: PowerAction, user: string): string;
   /**
-   * Alertmanager: silence an alert, by its `fp`, on its alertname and its host (the alertname
-   * alone when it has no host), for `hours` hours from now. Gives the id of the silence. Throws,
-   * and changes nothing, for an alert the snapshot does not have, a duration that is not above 0,
-   * or no user.
+   * Alertmanager: silence what the matchers say (equal matchers on `alertname` and `host`; a
+   * missing one matches any), for `hours` hours from now. An alert is silenced by both, a host by
+   * `host` alone. Gives the id of the silence. Throws, and changes nothing, for no matcher, a
+   * duration that is not above 0, or no user.
    */
-  silence(fp: string, hours: number, user: string): string;
+  silence(matchers: { alertname?: string; host?: string }, hours: number, user: string): string;
   /** Alertmanager: end a silence now. Throws, and changes nothing, for an unknown or expired one. */
   expireSilence(id: string): void;
 }

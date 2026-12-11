@@ -1,7 +1,6 @@
 // What Prometheus and Alertmanager hold: the alerts of the world, and the silences. The world
 // holds only that; the Firing and Resolved events and the notifications are made from what the
 // snapshots show, as the client will make them from the polled data (data/feed.ts).
-import { labelSetId } from '../data/normalize/alerts';
 import { uuid } from './rng';
 import { supervisionState } from './supervision';
 import type { SimAlert, SimSilence, World } from './world';
@@ -112,7 +111,7 @@ const silences = (w: World, a: SimAlert, now: number) =>
     .filter(
       (s) =>
         silenceState(s, now) === 'active' &&
-        s.matchers.alertname === a.name &&
+        (s.matchers.alertname === undefined || s.matchers.alertname === a.name) &&
         (s.matchers.host === undefined || s.matchers.host === a.host)
     )
     .map((s) => s.id);
@@ -146,21 +145,30 @@ export function suppressions(
 // ─── Actions ─────────────────────────────────────────────────────────────────────
 
 /**
- * Silences an alert, found by the id the snapshot gives it (the Alertmanager fingerprint, or the
- * label set of a pending alert), on its alertname and its host, for `hours` hours from now.
- * Gives the id of the silence. Throws, and changes nothing, for an unknown alert, a duration that
- * is not above 0, or no user.
+ * Silences what the matchers say, as Alertmanager does: equal matchers on `alertname` and `host`,
+ * a missing one matching any, for `hours` hours from now. Gives the id of the silence. Throws, and
+ * changes nothing, for no matcher at all, a duration that is not above 0, or no user.
  */
-export function silence(w: World, fp: string, hours: number, user: string): string {
+export function silence(
+  w: World,
+  matchers: { alertname?: string; host?: string },
+  hours: number,
+  user: string
+): string {
   if (user.trim() === '') throw new Error('A silence needs a user.');
   if (!Number.isFinite(hours) || hours <= 0) {
     throw new RangeError(`hours must be above 0, not ${hours}`);
   }
-  const alert = w.alerts.find((a) => fp === fingerprint(a) || fp === labelSetId(labelsOf(a)));
-  if (alert === undefined) throw new Error(`No alert has the id ${fp}`);
+  const { alertname, host } = matchers;
+  const kept = {
+    ...(alertname !== undefined && alertname !== '' && { alertname }),
+    ...(host !== undefined && host !== '' && { host }),
+  };
+  if (Object.keys(kept).length === 0)
+    throw new Error('A silence needs a matcher: alertname or host.');
   const s: SimSilence = {
     id: uuid(w.rand),
-    matchers: { alertname: alert.name, ...(alert.host !== null && { host: alert.host }) },
+    matchers: kept,
     createdBy: user,
     comment: SILENCE_COMMENT,
     startsAt: w.now,

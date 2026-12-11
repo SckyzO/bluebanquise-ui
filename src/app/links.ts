@@ -1,0 +1,39 @@
+// Where every deep link leads, built from the links of config.json. The POC opens nothing: the
+// page shows the target in a toast.
+import type { Config } from '../config';
+
+/** The Grafana node dashboard, on the host. */
+export function grafanaUrl(links: Config['links'], host: string): string {
+  const url = new URL(links.grafana);
+  url.searchParams.set('var-host', host);
+  return url.toString();
+}
+
+/**
+ * Grafana Explore on a LogQL query, in the URL shape Grafana documents for links from outside:
+ * `panes` is a JSON object of panes, `schemaVersion` is 1. The POC knows no datasource uid, so it
+ * names the datasource `loki`. The range is the last hour.
+ */
+export function exploreUrl(links: Config['links'], logql: string): string {
+  const url = new URL(links.explore);
+  const datasource = { type: 'loki', uid: 'loki' };
+  url.searchParams.set(
+    'panes',
+    JSON.stringify({
+      a: {
+        datasource: datasource.uid,
+        queries: [{ refId: 'A', expr: logql, queryType: 'range', datasource }],
+        range: { from: 'now-1h', to: 'now' },
+      },
+    })
+  );
+  url.searchParams.set('schemaVersion', '1');
+  return url.toString();
+}
+
+/** The Alertmanager alert list, filtered on the host when there is one. */
+export function alertmanagerUrl(links: Config['links'], host?: string): string {
+  const base = links.alertmanager.replace(/\/+$/, '');
+  if (host === undefined) return `${base}/#/alerts`;
+  return `${base}/#/alerts?filter=${encodeURIComponent(`{host="${host}"}`)}`;
+}

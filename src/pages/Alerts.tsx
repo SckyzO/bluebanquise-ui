@@ -11,7 +11,7 @@ import { filterAlerts, groupAlerts, SEVERITIES, type AlertFilter } from './alert
 import { Routing } from './alerts/Routing';
 import { Silences } from './alerts/Silences';
 import { useAlertActions } from './alerts/useAlertActions';
-import { alertmanagerUrl } from './host/links';
+import { alertmanagerUrl } from '../app/links';
 
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectSilences = (s: Snapshot) => s.silences;
@@ -45,7 +45,7 @@ export function Alerts() {
           groups={groups}
           now={now}
           total={shown.length}
-          onSilence={canAct ? actions.silence : null}
+          silence={canAct ? { alert: actions.silence, host: actions.silenceHost } : null}
         />
         <div className="flex flex-col gap-6">
           <Silences silences={silences} now={now} onExpire={canAct ? actions.expire : null} />

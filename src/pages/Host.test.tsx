@@ -63,6 +63,20 @@ describe('the host page', () => {
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
   });
 
+  it('opens Explore on the LogQL of the host, in the panes parameter', () => {
+    renderHost('c017');
+    fireEvent.click(button('Explore'));
+    const [, options] = vi.mocked(toast).mock.calls[0]!;
+    const url = new URL(String(options!.description).replace('Would open ', ''));
+    const panes = JSON.parse(url.searchParams.get('panes')!) as Record<
+      string,
+      { queries: { expr: string }[] }
+    >;
+    expect(Object.values(panes)[0]!.queries[0]!.expr).toBe(
+      '{job="systemd-journal", host=~"c017.*"}'
+    );
+  });
+
   it('says so for a host the inventory does not have', () => {
     renderHost('zz9');
     expect(screen.getByText('No host named zz9')).toBeInTheDocument();

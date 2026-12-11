@@ -3,7 +3,7 @@ import { VolumeX } from 'lucide-react';
 import { useConfig } from '../../config';
 import type { Alert } from '../../data/model';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
-import { alertmanagerUrl } from './links';
+import { alertmanagerUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
 import { SEVERITY } from '../../components/severity';
 

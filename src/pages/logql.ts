@@ -1,5 +1,4 @@
 // The LogQL of the Logs page: shown read-only under the filters, and carried by the Explore link.
-import type { Config } from '../config';
 import { expand, NodesetError } from '../data/nodeset';
 
 /** What the Logs filters say. A part left out, or empty, does not filter. */
@@ -70,26 +69,4 @@ export function toLogQL({ host, group, unit, levels, contains }: LogQuery): stri
   if (contains) query += ` |= ${quote(contains)}`;
   if (levels !== undefined && levels.length > 0) query += ` | level=~${quote(levels.join('|'))}`;
   return query;
-}
-
-/**
- * Grafana Explore on a LogQL query, in the URL shape Grafana documents for links from outside:
- * `panes` is a JSON object of panes, `schemaVersion` is 1. The POC knows no datasource uid, so it
- * names the datasource `loki`. The range is the last hour.
- */
-export function exploreLogQLUrl(links: Config['links'], logql: string): string {
-  const url = new URL(links.explore);
-  const datasource = { type: 'loki', uid: 'loki' };
-  url.searchParams.set(
-    'panes',
-    JSON.stringify({
-      a: {
-        datasource: datasource.uid,
-        queries: [{ refId: 'A', expr: logql, queryType: 'range', datasource }],
-        range: { from: 'now-1h', to: 'now' },
-      },
-    })
-  );
-  url.searchParams.set('schemaVersion', '1');
-  return url.toString();
 }

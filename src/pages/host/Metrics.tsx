@@ -2,7 +2,7 @@ import { Sparkline } from '@sckyzo/cosmos-charts';
 import type { HostDetail, Series } from '../../data/model';
 import { useConfig } from '../../config';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
-import { grafanaUrl } from './links';
+import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
 
 type Metric = {

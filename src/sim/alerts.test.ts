@@ -95,20 +95,20 @@ describe('silence', () => {
   it('turns a firing alert into silenced, for the alertname and the host', () => {
     const w = createWorld(NOW);
     const target = find(w, 'NodeHighLoad', 'login3')!;
-    silence(w, target.fp, 2, 'jdoe');
+    silence(w, { alertname: target.name, host: target.host! }, 2, 'jdoe');
     expect(find(w, 'NodeHighLoad', 'login3')?.state).toBe('silenced');
     // Another host with the same alertname is not silenced.
     host(w, 'c001').power = { state: 'off', detail: '' };
     host(w, 'c002').power = { state: 'off', detail: '' };
     run(w, 1);
-    silence(w, find(w, 'NodeDown', 'c001')!.fp, 1, 'jdoe');
+    silence(w, { alertname: 'NodeDown', host: 'c001' }, 1, 'jdoe');
     expect(find(w, 'NodeDown', 'c001')?.state).toBe('silenced');
     expect(find(w, 'NodeDown', 'c002')?.state).toBe('firing');
   });
 
   it('records the silence as Alertmanager does, and lets it end', () => {
     const w = createWorld(NOW);
-    const id = silence(w, find(w, 'NodeHighLoad', 'login3')!.fp, 2, 'jdoe');
+    const id = silence(w, { alertname: 'NodeHighLoad', host: 'login3' }, 2, 'jdoe');
     const am = serialize(w, w.now).silences.find((s) => s.id === id)!;
     expect(am).toMatchObject({
       createdBy: 'jdoe',
@@ -125,23 +125,45 @@ describe('silence', () => {
     expect(find(w, 'NodeHighLoad', 'login3')?.state).toBe('firing');
   });
 
-  it('silences a pending alert by the id the snapshot gives it', () => {
+  it('silences a pending alert, which fires silenced', () => {
     const w = createWorld(NOW);
-    silence(w, find(w, 'NodeMemoryPressure', 'c288')!.fp, 1, 'jdoe');
+    silence(w, { alertname: 'NodeMemoryPressure', host: 'c288' }, 1, 'jdoe');
     expect(find(w, 'NodeMemoryPressure', 'c288')?.state).toBe('pending');
     run(w, 100);
     expect(find(w, 'NodeMemoryPressure', 'c288')?.state).toBe('silenced');
   });
 
-  it('changes nothing and throws for an unknown alert, a bad duration or no user', () => {
+  it('silences every alert of a host with a host matcher, and no other host', () => {
     const w = createWorld(NOW);
-    const fp = find(w, 'NodeHighLoad', 'login3')!.fp;
+    host(w, 'c001').power = { state: 'off', detail: '' };
+    run(w, 1);
+    const onC001 = alertsOf(w).filter((a) => a.host === 'c001');
+    expect(onC001.length).toBeGreaterThan(0);
+    const others = alertsOf(w).filter((a) => a.host !== 'c001');
+    silence(w, { host: 'c001' }, 2, 'jdoe');
+    for (const a of alertsOf(w).filter((x) => x.host === 'c001')) {
+      expect(a.state).toBe('silenced');
+    }
+    expect(alertsOf(w).filter((a) => a.host !== 'c001')).toEqual(others);
+  });
+
+  it('records a host silence with the host matcher alone', () => {
+    const w = createWorld(NOW);
+    const id = silence(w, { host: 'c017' }, 1, 'jdoe');
+    const am = serialize(w, w.now).silences.find((s) => s.id === id)!;
+    expect(am.matchers).toEqual([{ name: 'host', value: 'c017', isRegex: false, isEqual: true }]);
+  });
+
+  it('changes nothing and throws for no matcher, a bad duration or no user', () => {
+    const w = createWorld(NOW);
+    const m = { alertname: 'NodeHighLoad', host: 'login3' };
     const before = structuredClone(serialize(w, w.now).silences);
-    expect(() => silence(w, 'nope', 2, 'jdoe')).toThrow(/alert/i);
-    expect(() => silence(w, fp, 0, 'jdoe')).toThrow(/hours/i);
-    expect(() => silence(w, fp, -1, 'jdoe')).toThrow(/hours/i);
-    expect(() => silence(w, fp, Number.NaN, 'jdoe')).toThrow(/hours/i);
-    expect(() => silence(w, fp, 2, ' ')).toThrow(/user/i);
+    expect(() => silence(w, {}, 2, 'jdoe')).toThrow(/matcher/i);
+    expect(() => silence(w, { host: '' }, 2, 'jdoe')).toThrow(/matcher/i);
+    expect(() => silence(w, m, 0, 'jdoe')).toThrow(/hours/i);
+    expect(() => silence(w, m, -1, 'jdoe')).toThrow(/hours/i);
+    expect(() => silence(w, m, Number.NaN, 'jdoe')).toThrow(/hours/i);
+    expect(() => silence(w, m, 2, ' ')).toThrow(/user/i);
     expect(serialize(w, w.now).silences).toEqual(before);
   });
 });
@@ -149,7 +171,7 @@ describe('silence', () => {
 describe('expireSilence', () => {
   it('fires the alert again at once and keeps the silence as expired', () => {
     const w = createWorld(NOW);
-    const id = silence(w, find(w, 'NodeHighLoad', 'login3')!.fp, 2, 'jdoe');
+    const id = silence(w, { alertname: 'NodeHighLoad', host: 'login3' }, 2, 'jdoe');
     run(w, 5);
     expireSilence(w, id);
     expect(find(w, 'NodeHighLoad', 'login3')?.state).toBe('firing');
@@ -159,7 +181,7 @@ describe('expireSilence', () => {
   it('throws for an unknown or an already expired silence', () => {
     const w = createWorld(NOW);
     expect(() => expireSilence(w, 'nope')).toThrow(/silence/i);
-    const id = silence(w, find(w, 'NodeHighLoad', 'login3')!.fp, 2, 'jdoe');
+    const id = silence(w, { alertname: 'NodeHighLoad', host: 'login3' }, 2, 'jdoe');
     expireSilence(w, id);
     expect(() => expireSilence(w, id)).toThrow(/expired/i);
   });
@@ -210,7 +232,7 @@ describe('alerts through the source', () => {
       .getSnapshot()
       .alerts.find((a) => a.name === 'NodeDown' && a.host === 'c001')!;
     expect(down.state).toBe('firing');
-    source.act.silence(down.fp, 1, 'jdoe');
+    source.act.silence({ alertname: 'NodeDown', host: 'c001' }, 1, 'jdoe');
     const silenced = source
       .getSnapshot()
       .alerts.find((a) => a.name === 'NodeDown' && a.host === 'c001')!;

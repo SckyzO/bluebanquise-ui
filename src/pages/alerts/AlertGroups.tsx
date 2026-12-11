@@ -9,14 +9,20 @@ import type { Alert } from '../../data/model';
 import { alertKey, type AlertGroup } from './groups';
 import { SILENCE_HOURS } from './useAlertActions';
 
+/** Silencing one alert, or every alert of a host: both for `SILENCE_HOURS`. */
+export interface SilenceHandlers {
+  alert: (a: Alert) => void;
+  host: (host: string) => void;
+}
+
 function GroupRows({
   alerts,
   now,
-  onSilence,
+  silence,
 }: {
   alerts: Alert[];
   now: number;
-  onSilence: ((a: Alert) => void) | null;
+  silence: SilenceHandlers | null;
 }) {
   return (
     <ul className="divide-y divide-(--color-border) border-t border-(--color-border)">
@@ -39,17 +45,30 @@ function GroupRows({
           <span className="w-24 shrink-0 text-xs text-(--color-text-secondary)">
             <RelativeTime value={a.since} now={now} />
           </span>
-          {onSilence !== null && (
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={VolumeX}
-              disabled={a.state === 'silenced'}
-              aria-label={`Silence ${a.name} on ${a.host ?? 'all hosts'} for ${SILENCE_HOURS} h`}
-              onClick={() => onSilence(a)}
-            >
-              Silence {SILENCE_HOURS} h
-            </Button>
+          {silence !== null && (
+            <span className="flex gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={VolumeX}
+                disabled={a.state === 'silenced'}
+                aria-label={`Silence ${a.name} on ${a.host ?? 'all hosts'} for ${SILENCE_HOURS} h`}
+                onClick={() => silence.alert(a)}
+              >
+                Silence {SILENCE_HOURS} h
+              </Button>
+              {a.host !== null && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={VolumeX}
+                  aria-label={`Silence every alert of ${a.host} for ${SILENCE_HOURS} h`}
+                  onClick={() => silence.host(a.host!)}
+                >
+                  Silence host {SILENCE_HOURS} h
+                </Button>
+              )}
+            </span>
           )}
         </li>
       ))}
@@ -59,19 +78,19 @@ function GroupRows({
 
 /**
  * The alerts by alertname, each group foldable. The first one starts open; a choice of the user
- * (open or folded) is kept for the group while it exists. `onSilence` is null for a role that
- * cannot act: the rows then have no button.
+ * (open or folded) is kept for the group while it exists. `silence` is null for a role that
+ * cannot act: the rows then have no silence button.
  */
 export function AlertGroups({
   groups,
   now,
   total,
-  onSilence,
+  silence,
 }: {
   groups: AlertGroup[];
   now: number;
   total: number;
-  onSilence: ((a: Alert) => void) | null;
+  silence: SilenceHandlers | null;
 }) {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   return (
@@ -117,7 +136,7 @@ export function AlertGroups({
                     </Badge>
                   ))}
                 </button>
-                {open && <GroupRows alerts={g.alerts} now={now} onSilence={onSilence} />}
+                {open && <GroupRows alerts={g.alerts} now={now} silence={silence} />}
               </li>
             );
           })}

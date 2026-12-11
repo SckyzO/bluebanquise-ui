@@ -142,7 +142,7 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
       drain: (hosts, reason, user) => refusable(() => drain(world, hosts, reason, user).id),
       resume: (hosts, user) => refusable(() => resume(world, hosts, user).id),
       power: (hosts, action, user) => refusable(() => power(world, hosts, action, user).id),
-      silence: (fp, hours, user) => done(silence(world, fp, hours, user)),
+      silence: (matchers, hours, user) => done(silence(world, matchers, hours, user)),
       expireSilence: (id) => {
         expireSilence(world, id);
         publish();
