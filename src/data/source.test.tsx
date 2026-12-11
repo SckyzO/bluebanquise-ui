@@ -29,6 +29,8 @@ function fakeSource(first: Snapshot) {
       maintStop: unused,
       note: unused,
       probe: unused,
+      drain: unused,
+      resume: unused,
     },
   };
   const publish = (next: Snapshot) => {

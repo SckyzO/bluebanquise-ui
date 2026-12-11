@@ -9,7 +9,18 @@ import { seconds } from './common';
 const isProbeJob = (j: ActionJob) =>
   j.pack === 'supervision' && j.action === 'probe' && j.hosts.length === 1;
 
+// The message of the Slurm pack worker (bluebanquise-slurm-worker start_request).
+function slurmMessage(j: ActionJob): string {
+  if (j.state === 'running') return 'Running';
+  const failed = j.hosts.filter((h) => j.results[h].ok === false);
+  if (j.hosts.length === 1) return `${j.hosts[0]}: ${j.results[j.hosts[0]].detail}`;
+  if (failed.length === 0) return `${j.hosts.length} hosts: all done`;
+  const done = j.hosts.length - failed.length;
+  return `${j.hosts.length} hosts: ${done} done, ${failed.length} failed (${fold(failed)})`;
+}
+
 function jobMessage(j: ActionJob): string {
+  if (j.pack === 'slurm') return slurmMessage(j);
   const hosts = fold(j.hosts);
   if (isProbeJob(j)) {
     return j.state === 'running' ? 'Probe running' : `${hosts}: ${j.results[j.hosts[0]].detail}`;

@@ -2,6 +2,7 @@
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
 import type { ActionJob, ClusterEvent } from '../data/model';
 import { hex } from './rng';
+import { fillCluster } from './slurm';
 import { host, pushEvent, type World } from './world';
 
 const HOUR = 3600e3;
@@ -142,6 +143,7 @@ export function baseline(w: World, now: number): void {
     partition: 'gpu',
     nodes: ['g042'],
     cpus: g042.cpus,
+    per: g042.cpus,
     start,
     submit: start - 90e3,
     pinned: true,
@@ -158,4 +160,7 @@ export function baseline(w: World, now: number): void {
     doneJob(w, 'supervision', 'probe', ['g013'], 'mlefevre', now - 4.5 * HOUR)
   );
   w.events.sort((a, b) => b.ts - a.ts);
+
+  // After everything above: the nodes out of production get no job.
+  fillCluster(w, now);
 }

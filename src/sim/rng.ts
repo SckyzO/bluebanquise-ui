@@ -26,3 +26,8 @@ export function hex(rand: Rng, digits: number): string {
   for (let i = 0; i < digits; i++) out += '0123456789abcdef'[int(rand, 0, 15)];
   return out;
 }
+
+/** One of the items of a list. */
+export function pick<T>(rand: Rng, items: readonly T[]): T {
+  return items[int(rand, 0, items.length - 1)];
+}

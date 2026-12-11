@@ -5,6 +5,7 @@ import { fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
+import { drain, resume } from './slurm';
 import { STEPS } from './steps';
 import { ack, maintStart, maintStop, note, probe } from './supervision';
 import { advance, createWorld, nextDue, tick, type World } from './world';
@@ -76,6 +77,18 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
     return jobId;
   }
 
+  // A Slurm request for a node a job holds is refused, but the pack writes its AUDIT line: the
+  // snapshot shows it. A request refused before that changes nothing and publishes nothing.
+  function refusable(run: () => string): string {
+    const last = world.journal[0];
+    try {
+      return done(run());
+    } catch (e) {
+      if (world.journal[0] !== last) publish();
+      throw e;
+    }
+  }
+
   function start() {
     interval = setInterval(() => {
       catchUp(Date.now());
@@ -113,6 +126,8 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
       maintStop: (hosts, reason, user) => done(maintStop(world, hosts, reason, user).id),
       note: (host, text, user) => done(note(world, host, text, user).id),
       probe: (hosts, user) => done(probe(world, hosts, user).id),
+      drain: (hosts, reason, user) => refusable(() => drain(world, hosts, reason, user).id),
+      resume: (hosts, user) => refusable(() => resume(world, hosts, user).id),
     },
   };
 }

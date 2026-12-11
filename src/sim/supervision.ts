@@ -4,6 +4,7 @@
 import { fold } from '../data/nodeset';
 import { validateReason } from '../data/validate';
 import { audit, startJob } from './jobs';
+import { drainAndRequeue } from './slurm';
 import { after, host, pushEvent, type SimHost, type World } from './world';
 
 // The pack API limit for a reason or a note.
@@ -42,12 +43,12 @@ function failures(h: SimHost): Record<string, string> {
 }
 
 // on_fail of a Slurm node: drain it with the failed probes as the reason, as the pack's command
-// does (scontrol overwrites the reason of a node already drained), and write its Action event. A
-// node that went into maintenance since the error is left alone.
+// does (scontrol overwrites the reason of a node already drained; Slurm requeues the jobs the
+// node ran), and write its Action event. A node that went into maintenance since the error is
+// left alone.
 function runOnFail(w: World, h: SimHost, probes: string[]): void {
   if (h.slurm === null || h.sup.maintenance !== null) return;
-  h.slurm.drain = true;
-  h.slurm.reason = `supervision: ${probes.join(',')}`;
+  drainAndRequeue(w, h, `supervision: ${probes.join(',')}`);
   pushEvent(w, {
     ts: w.now,
     host: h.inv.name,

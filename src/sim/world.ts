@@ -47,30 +47,39 @@ export interface SimHost {
   slurm: SlurmNode | null;
 }
 
-interface SimJob {
+export interface SimJob {
   id: number;
   name: string;
   user: string;
   account: string;
-  partition: string;
+  partition: 'cpu' | 'gpu';
   nodes: string[];
+  /** Total CPUs of the job: `per` on each node. */
   cpus: number;
+  /** CPUs the job takes on each of its nodes. */
+  per: number;
   start: number;
   submit: number;
   /** Never ended by the scheduler: the job a scenario follows. */
   pinned: boolean;
 }
 
-interface PendingJob {
+export interface PendingJob {
   id: number;
   name: string;
   user: string;
   account: string;
-  partition: string;
-  cpus: number;
+  partition: 'cpu' | 'gpu';
+  nodeCount: number;
+  /** CPUs wanted on each node. */
+  perNode: number;
+  /** A job on one node that may share it with others, rather than take it whole. */
+  shared: boolean;
   submit: number;
   /** Why it waits: Priority, Resources, Requeued… */
   reason: string;
+  /** Never ended by the scheduler, whichever node it runs on. */
+  pinned: boolean;
 }
 
 /** An event of the world; the wire gives each host's events their own numbering. */
@@ -103,6 +112,8 @@ export interface World {
   running: Map<number, SimJob>;
   /** Head of the queue first. */
   pending: PendingJob[];
+  /** Id of the next job submitted. */
+  nextJob: number;
   /** Supervision events, newest first. */
   events: SimEvent[];
   /** Newest first. */
@@ -240,6 +251,7 @@ export function createWorld(now: number, seed = 20261211): World {
     },
     running: new Map(),
     pending: [],
+    nextJob: 48108,
     events: [],
     actions: [],
     journal: [],

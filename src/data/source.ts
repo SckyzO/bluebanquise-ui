@@ -13,7 +13,7 @@ import type { HostDetail, Snapshot } from './model';
 /**
  * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
  * host names. A text is a reason or a note: one line of at most 1000 characters. An action throws,
- * and changes nothing, for an unknown host, an empty set, or a text the packs would refuse; one the
+ * and changes nothing, for an unknown host (or one the pack does not manage), an empty set, or a text the packs would refuse; one the
  * pack refuses on a host (not latched, already in maintenance…) fails that host in its job. Each
  * gives the id of the job it started, one of `Snapshot.actions`; each pack brings its actions with
  * its simulation.
@@ -29,6 +29,14 @@ export interface Actions {
   note(host: string, text: string, user: string): string;
   /** Supervision: probe the hosts now; the job ends when the last host is probed. */
   probe(hosts: string[], user: string): string;
+  /**
+   * Slurm: drain the nodes, one every 160 ms. `reason` is one line of at most 200 characters once
+   * "[<user>] " is counted, not starting with "-"; Slurm stores it as `[<user>] <reason>`. Throws,
+   * and changes nothing, for a host that is not a Slurm node, or a node a running Slurm job holds.
+   */
+  drain(hosts: string[], reason: string, user: string): string;
+  /** Slurm: put the nodes back in production, ending drain and down. */
+  resume(hosts: string[], user: string): string;
 }
 
 export interface DataSource {

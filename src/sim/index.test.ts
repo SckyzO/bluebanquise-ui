@@ -173,6 +173,48 @@ describe('createSimulatorSource actions', () => {
     expect(source.getSnapshot()).toBe(before);
   });
 
+  it('drains and resumes through the Slurm pack, one node every 160 ms', () => {
+    const source = createSimulatorSource();
+    const unsubscribe = source.subscribe(() => {});
+    const id = source.act.drain(['c001', 'c002'], 'disk swap', 'jdoe');
+    expect(source.getSnapshot().actions[0]).toMatchObject({
+      id,
+      pack: 'slurm',
+      action: 'drain',
+      state: 'running',
+      done: 0,
+    });
+    vi.advanceTimersByTime(160);
+    const hosts = () => source.getSnapshot().hosts;
+    expect(hosts().find((h) => h.name === 'c001')?.slurm).toBe('drain');
+    expect(hosts().find((h) => h.name === 'c002')?.slurm).not.toBe('drain');
+    vi.advanceTimersByTime(160);
+    expect(source.getSnapshot().actions[0]).toMatchObject({ id, state: 'success', done: 2 });
+    expect(hosts().find((h) => h.name === 'c002')?.slurm).toBe('drain');
+
+    source.act.resume(['c001', 'c002'], 'jdoe');
+    vi.advanceTimersByTime(320);
+    expect(hosts().find((h) => h.name === 'c001')?.slurm).not.toBe('drain');
+    unsubscribe();
+  });
+
+  it('refuses a bad Slurm request without publishing, a busy node with its AUDIT line', () => {
+    const source = createSimulatorSource();
+    const before = source.getSnapshot();
+    expect(() => source.act.drain(['io01'], 'disk swap', 'jdoe')).toThrow(/not a Slurm node/);
+    expect(() => source.act.drain(['c001'], '-f', 'jdoe')).toThrow(/"-"/);
+    expect(source.getSnapshot()).toBe(before);
+
+    source.act.drain(['c001'], 'disk swap', 'jdoe');
+    const busy = source.getSnapshot();
+    expect(() => source.act.resume(['c001'], 'jdoe')).toThrow(/Already in a running job/);
+    expect(source.getSnapshot()).not.toBe(busy);
+    expect(source.getSnapshot().events[0]).toMatchObject({
+      kind: 'AUDIT',
+      text: expect.stringMatching(/^resume failed: Already in a running job/) as string,
+    });
+  });
+
   it('follows a probe job as the clock runs', () => {
     const source = createSimulatorSource();
     const unsubscribe = source.subscribe(() => {});

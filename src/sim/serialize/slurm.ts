@@ -1,16 +1,9 @@
 // Slurm: the state of each node.
-import type { SlurmState } from '../../data/model';
 import { slurmPackState } from '../../data/rules';
 import type { SummaryV1 } from '../../data/wire';
+import { slurmState } from '../slurm';
 import type { SlurmNode, World } from '../world';
 import { counts, seconds, summary } from './common';
-
-function slurmState(node: SlurmNode): SlurmState {
-  if (node.down) return 'down';
-  if (node.drain) return 'drain';
-  if (node.alloc === 0) return 'idle';
-  return node.alloc >= node.cpus ? 'alloc' : 'mix';
-}
 
 // The state as sinfo writes it: a drained node with jobs left is still draining.
 function sinfoState(node: SlurmNode): string {

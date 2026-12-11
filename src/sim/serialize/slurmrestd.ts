@@ -27,7 +27,7 @@ export function slurmrestdJobs(w: World): SlurmrestdJobs {
     account: j.account,
     partition: j.partition,
     nodes: '',
-    cpus: noVal(j.cpus),
+    cpus: noVal(j.nodeCount * j.perNode),
     job_state: ['PENDING'],
     start_time: noVal(0),
     submit_time: noVal(seconds(j.submit)),

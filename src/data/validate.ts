@@ -8,6 +8,15 @@ const LINE_BREAK = /[\n\r\v\f\u0085\p{Zl}\p{Zp}]/u;
 // Control characters (Cc): tab, escape…
 const CONTROL = /\p{Cc}/u;
 
+// The Slurm pack stores a drain reason as "[<user>] <reason>", at most this many characters
+// (MAX_REASON in bluebanquise-slurm-api).
+const SLURM_MAX_REASON = 200;
+
+/** The longest drain reason `user` can give: Slurm gets "[<user>] <reason>" in 200 characters. */
+export function drainReasonMax(user: string): number {
+  return SLURM_MAX_REASON - `[${user}] `.length;
+}
+
 /**
  * The error message for a reason, or null when it is valid. A reason is required: empty or blank
  * text is refused. The text is checked without the spaces around it, as the packs strip it: send

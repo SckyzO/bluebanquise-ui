@@ -1,0 +1,310 @@
+import { describe, expect, it } from 'vitest';
+import { fromWire } from '../data/normalize';
+import { INVENTORY } from './inventory';
+import { serialize } from './serialize';
+import { slurmSummary } from './serialize/slurm';
+import { drain, endJob, resume, spawnJob, slurmState } from './slurm';
+import { STEPS } from './steps';
+import { probePass } from './supervision';
+import { advance, createWorld, host, tick, type World } from './world';
+
+const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+
+const snapshot = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1);
+const slurmText = (w: World, name: string) => slurmSummary(w, w.now).hosts[name].text;
+const slurmNodes = (w: World) => w.hosts.filter((h) => h.slurm !== null);
+const utilisation = (w: World) => {
+  const nodes = slurmNodes(w);
+  return (
+    nodes.reduce((a, h) => a + h.slurm!.alloc, 0) / nodes.reduce((a, h) => a + h.slurm!.cpus, 0)
+  );
+};
+
+// Ends every job of a node, so a test starts from a node with no job.
+function empty(w: World, name: string): void {
+  for (const id of [...host(w, name).slurm!.jobs]) endJob(w, w.running.get(id)!);
+}
+
+// What a change to the world must leave as it was when an action is refused.
+const trace = (w: World) =>
+  JSON.stringify([w.actions, w.journal, w.timers.length, w.hosts.map((h) => h.slurm)]);
+
+describe('drain', () => {
+  it('stores "[jdoe] disk swap", one node every 160 ms', () => {
+    const w = createWorld(NOW);
+    for (const name of ['c001', 'c002']) empty(w, name);
+    const job = drain(w, ['c001', 'c002'], '  disk swap ', 'jdoe');
+    expect(job).toMatchObject({ pack: 'slurm', action: 'drain', by: 'jdoe', state: 'running' });
+
+    advance(w, NOW + 160);
+    expect(host(w, 'c001').slurm).toMatchObject({ drain: true, reason: '[jdoe] disk swap' });
+    expect(host(w, 'c002').slurm).toMatchObject({ drain: false, reason: '' });
+    expect(job.done).toBe(1);
+    advance(w, NOW + 319);
+    expect(job.state).toBe('running');
+    advance(w, NOW + 320);
+    expect(job).toMatchObject({ state: 'success', done: 2, ended: NOW + 320 });
+
+    expect(slurmText(w, 'c002')).toBe('drained: [jdoe] disk swap');
+    const seen = snapshot(w);
+    expect(seen.hosts.find((h) => h.name === 'c001')).toMatchObject({
+      slurm: 'drain',
+      packs: { slurm: 'maintenance' },
+    });
+    expect(seen.actions.find((a) => a.id === job.id)).toMatchObject({
+      pack: 'slurm',
+      action: 'drain',
+      hosts: ['c001', 'c002'],
+      by: 'jdoe',
+      reason: 'disk swap',
+      state: 'success',
+      results: { c001: { ok: true, detail: 'c001 drained' } },
+    });
+  });
+
+  it('writes the AUDIT line of the pack when it is asked', () => {
+    const w = createWorld(NOW);
+    const job = drain(w, ['c001', 'c002'], 'disk swap', 'jdoe');
+    expect(w.journal[0]).toMatchObject({
+      pack: 'slurm',
+      line:
+        'AUDIT user="jdoe" pack="slurm" action="drain" hosts="c[001-002]" result="ok" ' +
+        `job="${job.id}" message="Job ${job.id}, reason: disk swap"`,
+    });
+    expect(snapshot(w).events[0]).toMatchObject({
+      src: 'slurm',
+      kind: 'AUDIT',
+      user: 'jdoe',
+      text: `drain: Job ${job.id}, reason: disk swap`,
+    });
+  });
+
+  it('a drain reason over the drain limit, multi-line or starting with "-" is refused', () => {
+    const w = createWorld(NOW);
+    const before = trace(w);
+    expect(() => drain(w, ['c001'], 'x'.repeat(194), 'jdoe')).toThrow(/193/);
+    expect(() => drain(w, ['c001'], 'a\nb', 'jdoe')).toThrow(/one line/i);
+    expect(() => drain(w, ['c001'], '-f', 'jdoe')).toThrow(/"-"/);
+    expect(() => drain(w, ['c001'], '  ', 'jdoe')).toThrow(/required/i);
+    expect(trace(w)).toBe(before);
+    // The limit counts "[<user>] ": 193 for jdoe, 189 for mlefevre.
+    expect(() => drain(w, ['c001'], 'x'.repeat(193), 'jdoe')).not.toThrow();
+    expect(() => drain(w, ['c002'], 'x'.repeat(190), 'mlefevre')).toThrow(/189/);
+  });
+
+  it('refuses, and changes nothing, for a bad host or user', () => {
+    const w = createWorld(NOW);
+    const before = trace(w);
+    expect(() => drain(w, ['io01'], 'disk swap', 'jdoe')).toThrow(/io01 is not a Slurm node/);
+    expect(() => drain(w, ['c001', 'io01'], 'disk swap', 'jdoe')).toThrow(/io01/);
+    expect(() => drain(w, ['nope'], 'disk swap', 'jdoe')).toThrow(/nope/);
+    expect(() => drain(w, [], 'disk swap', 'jdoe')).toThrow(/host/);
+    expect(() => drain(w, ['c001'], 'disk swap', ' ')).toThrow(/user/);
+    expect(() => resume(w, ['io01'], 'jdoe')).toThrow(/io01 is not a Slurm node/);
+    expect(trace(w)).toBe(before);
+  });
+
+  it('refuses a node held by a running job, and writes the failed AUDIT line', () => {
+    const w = createWorld(NOW);
+    drain(w, ['c001', 'c002'], 'disk swap', 'jdoe');
+    expect(() => resume(w, ['c002', 'c003'], 'jdoe')).toThrow(
+      'Already in a running job, wait for its end: c002'
+    );
+    expect(w.journal[0].line).toBe(
+      'AUDIT user="jdoe" pack="slurm" action="resume" hosts="c[002-003]" result="failed" ' +
+        'job="" message="Already in a running job, wait for its end: c002"'
+    );
+    expect(w.actions).toHaveLength(4);
+    advance(w, NOW + 320);
+    expect(() => resume(w, ['c002'], 'jdoe')).not.toThrow();
+  });
+
+  it('gives the job the message of the pack worker', () => {
+    const w = createWorld(NOW);
+    const one = drain(w, ['c001'], 'disk swap', 'jdoe');
+    const two = drain(w, ['c002', 'c003'], 'disk swap', 'jdoe');
+    const message = (id: string) => serialize(w, w.now).packJobs.slurm.find((j) => j.job === id)!;
+    expect(message(two.id)).toMatchObject({ message: 'Running', hosts: 'c[002-003]' });
+    advance(w, NOW + 320);
+    expect(message(one.id)).toMatchObject({ message: 'c001: c001 drained', state: 'success' });
+    expect(message(two.id).message).toBe('2 hosts: all done');
+  });
+
+  it('draining while jobs run reports draining, then drained', () => {
+    const w = createWorld(NOW);
+    const name = slurmNodes(w).find((h) => h.slurm!.jobs.length > 0 && !h.slurm!.drain)!.inv.name;
+    const node = host(w, name).slurm!;
+    drain(w, [name], 'disk swap', 'jdoe');
+    advance(w, NOW + 160);
+    expect(slurmText(w, name)).toBe('draining: [jdoe] disk swap');
+    expect(snapshot(w).hosts.find((h) => h.name === name)).toMatchObject({
+      slurm: 'drain',
+      packs: { slurm: 'maintenance' },
+    });
+    for (const id of [...node.jobs]) endJob(w, w.running.get(id)!);
+    expect(slurmText(w, name)).toBe('drained: [jdoe] disk swap');
+  });
+});
+
+describe('resume', () => {
+  it('clears drain and down', () => {
+    const w = createWorld(NOW);
+    expect(slurmState(host(w, 'c145').slurm!)).toBe('down');
+    expect(slurmState(host(w, 'c098').slurm!)).toBe('drain');
+    const job = resume(w, ['c145', 'c098'], 'jdoe');
+    advance(w, NOW + 320);
+    expect(job).toMatchObject({ action: 'resume', state: 'success', reason: '' });
+    for (const name of ['c145', 'c098']) {
+      expect(host(w, name).slurm).toMatchObject({ drain: false, down: false, reason: '' });
+      expect(snapshot(w).hosts.find((h) => h.name === name)).toMatchObject({
+        slurm: 'idle',
+        packs: { slurm: 'ok' },
+      });
+    }
+    expect(w.journal[0].line).toContain(
+      `action="resume" hosts="c[098,145]" result="ok" job="${job.id}" message="Job ${job.id}"`
+    );
+  });
+});
+
+describe('the scheduler', () => {
+  it('starts the demo about 80% allocated, with a queue and the pinned job', () => {
+    const w = createWorld(NOW);
+    expect(utilisation(w)).toBeGreaterThanOrEqual(0.78);
+    expect(utilisation(w)).toBeLessThanOrEqual(0.82);
+    const seen = snapshot(w);
+    expect(seen.jobs.running).toHaveLength(w.running.size);
+    expect(seen.jobs.running.find((j) => j.id === 48107)).toMatchObject({ nodes: 'g042' });
+    expect(seen.jobs.pending.length).toBeGreaterThan(20);
+    expect(slurmText(w, 'c017')).toBe('drained: supervision: ssh_check_dmesg_errors');
+  });
+
+  it('allocation stays within 0.70–0.85 over 600 ticks, and matches the running jobs', () => {
+    const w = createWorld(NOW);
+    let low = 1;
+    let high = 0;
+    for (let i = 1; i <= 600; i++) {
+      tick(w, NOW + i * 1000, STEPS);
+      low = Math.min(low, utilisation(w));
+      high = Math.max(high, utilisation(w));
+    }
+    expect(low).toBeGreaterThanOrEqual(0.7);
+    expect(high).toBeLessThanOrEqual(0.82);
+    const running = [...w.running.values()];
+    expect(running.reduce((a, j) => a + j.cpus, 0)).toBe(
+      slurmNodes(w).reduce((a, h) => a + h.slurm!.alloc, 0)
+    );
+    for (const h of slurmNodes(w)) {
+      expect(h.slurm!.jobs.every((id) => w.running.get(id)!.nodes.includes(h.inv.name))).toBe(true);
+    }
+    expect(w.running.has(48107)).toBe(true);
+    expect(w.pending.length).toBeLessThan(150);
+  });
+
+  it('a node that is drained, down, off or in maintenance gets no new job', () => {
+    const w = createWorld(NOW);
+    const barred = ['c001', 'c002', 'c003', 'c004'];
+    for (const name of barred) empty(w, name);
+    host(w, 'c001').slurm!.drain = true;
+    host(w, 'c002').slurm!.down = true;
+    host(w, 'c003').power = { state: 'off', detail: '' };
+    host(w, 'c004').sup.maintenance = { since: NOW, by: 'jdoe', reason: 'DIMM' };
+    for (let i = 1; i <= 400; i++) tick(w, NOW + i * 1000, STEPS);
+    for (const name of barred) {
+      expect(host(w, name).slurm).toMatchObject({ alloc: 0, jobs: [] });
+    }
+    // The scheduler still places jobs elsewhere.
+    expect(w.running.size).toBeGreaterThan(50);
+  });
+
+  it('never ends a pinned job, and is the same for the same seed', () => {
+    const run = () => {
+      const w = createWorld(NOW);
+      for (let i = 1; i <= 1200; i++) tick(w, NOW + i * 1000, STEPS);
+      return w;
+    };
+    const a = run();
+    expect(a.running.has(48107)).toBe(true);
+    expect(JSON.stringify(snapshot(run()).jobs)).toBe(JSON.stringify(snapshot(a).jobs));
+    expect(snapshot(a).jobs.running.length).toBeGreaterThan(0);
+  });
+
+  it('keeps a spawned job on its nodes only', () => {
+    const w = createWorld(NOW);
+    const job = spawnJob(
+      w,
+      {
+        id: 1,
+        name: 'wrf_run',
+        user: 'jdoe',
+        account: 'climate',
+        partition: 'cpu',
+        nodeCount: 2,
+        perNode: 128,
+        shared: false,
+        submit: NOW,
+        reason: 'None',
+        pinned: false,
+      },
+      NOW
+    );
+    expect(job).not.toBeNull();
+    expect(job!.nodes).toHaveLength(2);
+    expect(job!.cpus).toBe(256);
+    for (const name of job!.nodes) expect(host(w, name).slurm!.alloc).toBe(128);
+  });
+});
+
+describe('an on_fail drain', () => {
+  it('requeues the node\'s running jobs at the head of the queue, reason "Requeued"', () => {
+    const w = createWorld(NOW);
+    const name = slurmNodes(w).find(
+      (h) => h.slurm!.jobs.length >= 2 && h.sup.maintenance === null && !h.slurm!.drain
+    )!.inv.name;
+    const h = host(w, name);
+    const ids = [...h.slurm!.jobs];
+    const others = w.pending.map((p) => p.id);
+    const running = w.running.size;
+    h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
+    probePass(w, h, NOW);
+    advance(w, NOW + 1600);
+
+    expect(h.slurm).toMatchObject({
+      drain: true,
+      reason: 'supervision: ssh_check_services',
+      alloc: 0,
+      jobs: [],
+    });
+    expect(
+      w.pending
+        .slice(0, ids.length)
+        .map((p) => p.id)
+        .sort()
+    ).toEqual([...ids].sort());
+    expect(w.pending.slice(ids.length).map((p) => p.id)).toEqual(others);
+    expect(w.pending.slice(0, ids.length).every((p) => p.reason === 'Requeued')).toBe(true);
+    expect(w.running.size).toBe(running - ids.length);
+    expect(slurmText(w, name)).toBe('drained: supervision: ssh_check_services');
+    // Every node of a requeued job is free again: the allocation still matches the running jobs.
+    expect([...w.running.values()].reduce((a, j) => a + j.cpus, 0)).toBe(
+      slurmNodes(w).reduce((a, n) => a + n.slurm!.alloc, 0)
+    );
+    const seen = snapshot(w);
+    expect(seen.jobs.pending.slice(0, ids.length).map((j) => j.reason)).toEqual(
+      ids.map(() => 'Requeued')
+    );
+    expect(seen.jobs.running.some((j) => ids.includes(j.id))).toBe(false);
+  });
+
+  it('keeps the pinned job pinned when it is requeued, and starts it again elsewhere', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g042');
+    h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
+    probePass(w, h, NOW);
+    advance(w, NOW + 1600);
+    expect(w.pending[0]).toMatchObject({ id: 48107, reason: 'Requeued', pinned: true });
+    for (let i = 1; i <= 600; i++) tick(w, NOW + i * 1000, STEPS);
+    expect(w.running.get(48107)).toMatchObject({ pinned: true });
+    expect(w.running.get(48107)!.nodes).not.toContain('g042');
+  });
+});
