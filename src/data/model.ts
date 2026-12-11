@@ -1,0 +1,124 @@
+// The domain model the screens read. Every time is in milliseconds since 1970; refresh periods
+// stay in seconds, as the packs give them.
+import type { PackState } from './wire';
+
+/** Power as Operation reads it from the BMC; `bmc` is a BMC that does not answer. */
+export type PowerState = 'on' | 'off' | 'bmc' | 'unknown';
+
+/** Slurm node state; `drain` is drained or draining. */
+export type SlurmState = 'idle' | 'mix' | 'alloc' | 'drain' | 'down';
+
+export type SourceId =
+  'supervision' | 'operation' | 'slurm' | 'alertmanager' | 'prometheus' | 'loki';
+
+export interface Host {
+  name: string;
+  /** Function group (`fn_compute`…): the map groups hosts by it. */
+  group: string;
+  rack: string;
+  /** What each pack says, keyed by pack name; a pack with no opinion on the host has no key. */
+  packs: Record<string, PackState>;
+  /** Federated state of `packs` (rules.fedState). */
+  fed: PackState;
+  /** An error under maintenance (rules.hasHiddenError). */
+  hiddenError: boolean;
+  /** A Supervision error not acknowledged yet. */
+  latched: boolean;
+  power: PowerState;
+  /** null when the host is not a Slurm node. */
+  slurm: SlurmState | null;
+}
+
+export interface Alert {
+  /** Alertmanager fingerprint. */
+  fp: string;
+  name: string;
+  severity: 'critical' | 'warning' | 'info';
+  host: string | null;
+  rack?: string;
+  summary: string;
+  since: number;
+  state: 'firing' | 'pending' | 'silenced';
+}
+
+export interface LogLine {
+  /** Unique in a Loki answer, and the same for the same line from one answer to the next. */
+  id: string;
+  ts: number;
+  /** Labels of the Loki stream, null when the stream does not have it. */
+  host: string | null;
+  unit: string | null;
+  level: string | null;
+  text: string;
+}
+
+export interface SlurmJob {
+  id: number;
+  name: string;
+  user: string;
+  account: string;
+  partition: string;
+  /** Node set of the allocation, empty for a pending job. */
+  nodes: string;
+  cpus: number | null;
+  /** null when Slurm does not know it yet. */
+  start: number | null;
+  submit: number | null;
+  reason: string;
+}
+
+export interface ClusterEvent {
+  id: number;
+  ts: number;
+  /** null for an event on many hosts or on the cluster. */
+  host: string | null;
+  src: SourceId;
+  kind:
+    | 'Error'
+    | 'Action'
+    | 'Acknowledge'
+    | 'MaintenanceStart'
+    | 'MaintenanceEnd'
+    | 'Note'
+    | 'Firing'
+    | 'Resolved'
+    | 'AUDIT';
+  text: string;
+  /** Who did it; the pack or the tool for an automatic event. */
+  user: string;
+}
+
+/** An action run by a pack on hosts: per-host progress and result, as the pack jobs give them. */
+export interface ActionJob {
+  id: string;
+  pack: Extract<SourceId, 'supervision' | 'operation' | 'slurm'>;
+  action: string;
+  hosts: string[];
+  by: string;
+  reason: string;
+  state: 'running' | 'success' | 'failed';
+  started: number;
+  ended: number | null;
+  /** Hosts done so far. */
+  done: number;
+  results: Record<string, { ok: boolean; detail: string }>;
+}
+
+/** Everything a screen reads, one new object per tick. */
+export interface Snapshot {
+  now: number;
+  hosts: Host[];
+  /**
+   * One tile per source: its state, the time of its data, and its refresh period in seconds, as
+   * rules.isStale takes it.
+   */
+  sources: Record<
+    SourceId,
+    { state: PackState; text: string; version: string; asOf: number; refresh: number }
+  >;
+  alerts: Alert[];
+  logs: LogLine[];
+  jobs: { running: SlurmJob[]; pending: SlurmJob[] };
+  events: ClusterEvent[];
+  actions: ActionJob[];
+}

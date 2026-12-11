@@ -1,0 +1,37 @@
+{
+  "contract": 1,
+  "pack": "supervision",
+  "version": "1.1.0",
+  "as_of": 1794740670,
+  "refresh": 1800,
+  "cluster": {
+    "state": "error",
+    "text": "2 ok, 1 error, 1 maintenance"
+  },
+  "hosts": {
+    "c001": {
+      "state": "ok",
+      "text": "ok",
+      "url": "hosts/c001",
+      "as_of": 1794746670
+    },
+    "c002": {
+      "state": "error",
+      "text": "failed: check_bmc",
+      "url": "hosts/c002",
+      "as_of": 1794740670
+    },
+    "c003": {
+      "state": "maintenance",
+      "text": "maintenance",
+      "url": "hosts/c003",
+      "as_of": 1794746730
+    },
+    "io01": {
+      "state": "ok",
+      "text": "ok",
+      "url": "hosts/io01",
+      "as_of": 1794746670
+    }
+  }
+}

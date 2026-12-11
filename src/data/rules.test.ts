@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { fedState, hasHiddenError, isStale, powerPackState, slurmPackState } from './rules';
+
+describe('federated state', () => {
+  it('maintenance beats error', () => {
+    expect(fedState(['error', 'maintenance'])).toBe('maintenance');
+  });
+
+  it('error beats unknown beats ok', () => {
+    expect(fedState(['ok', 'unknown', 'error'])).toBe('error');
+    expect(fedState(['unknown', 'ok'])).toBe('unknown');
+    expect(fedState(['ok', 'ok'])).toBe('ok');
+  });
+
+  it('a pack with no opinion does not count', () => {
+    expect(fedState(['ok', null])).toBe('ok');
+  });
+
+  it('a host no pack knows is unknown', () => {
+    expect(fedState([null, null])).toBe('unknown');
+    expect(fedState([])).toBe('unknown');
+  });
+});
+
+describe('stale data', () => {
+  it('old data turns grey', () => {
+    expect(isStale(0, 60, 180_001)).toBe(true);
+    expect(isStale(0, 60, 180_000)).toBe(false);
+  });
+});
+
+describe('Operation state', () => {
+  it('powered off is ok, BMC error is error', () => {
+    expect(powerPackState('on', false)).toBe('ok');
+    expect(powerPackState('off', false)).toBe('ok');
+    expect(powerPackState('bmc', false)).toBe('error');
+    expect(powerPackState('unknown', false)).toBe('unknown');
+  });
+
+  it('stale Operation data is unknown, even for a powered off host', () => {
+    expect(powerPackState('off', true)).toBe('unknown');
+    expect(powerPackState('bmc', true)).toBe('unknown');
+  });
+});
+
+describe('Slurm state', () => {
+  it('drained is maintenance, down is error', () => {
+    expect(slurmPackState('drain', false)).toBe('maintenance');
+    expect(slurmPackState('down', false)).toBe('error');
+    expect(slurmPackState('idle', false)).toBe('ok');
+    expect(slurmPackState('mix', false)).toBe('ok');
+    expect(slurmPackState('alloc', false)).toBe('ok');
+  });
+
+  it('stale Slurm data is unknown', () => {
+    expect(slurmPackState('idle', true)).toBe('unknown');
+    expect(slurmPackState('drain', true)).toBe('unknown');
+  });
+
+  it('a host that is not a Slurm node has no opinion, stale or not', () => {
+    expect(slurmPackState(null, false)).toBeNull();
+    expect(slurmPackState(null, true)).toBeNull();
+  });
+});
+
+describe('error hidden under maintenance', () => {
+  it('an error under maintenance is flagged', () => {
+    expect(hasHiddenError('maintenance', ['error', 'maintenance'], false)).toBe(true);
+  });
+
+  it('a latched Supervision error under maintenance is flagged', () => {
+    expect(hasHiddenError('maintenance', ['maintenance', 'ok', 'maintenance'], true)).toBe(true);
+  });
+
+  it('a clean maintenance is not flagged', () => {
+    expect(hasHiddenError('maintenance', ['maintenance', 'ok', null], false)).toBe(false);
+  });
+
+  it('a visible error is not a hidden one', () => {
+    expect(hasHiddenError('error', ['error', 'ok'], true)).toBe(false);
+  });
+});

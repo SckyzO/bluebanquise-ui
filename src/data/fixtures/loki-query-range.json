@@ -1,0 +1,32 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "streams",
+    "result": [
+      {
+        "stream": { "job": "systemd-journal", "host": "c017", "unit": "kernel", "level": "error" },
+        "values": [
+          [
+            "1794746670500000000",
+            "EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0"
+          ],
+          [
+            "1794746668250000000",
+            "EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm ls: reading directory lblock 0"
+          ]
+        ]
+      },
+      {
+        "stream": { "job": "systemd-journal", "host": "mg1", "unit": "slurmctld", "level": "info" },
+        "values": [
+          [
+            "1794746671000000000",
+            "sched: Allocate JobId=48121 NodeList=c042 #CPUs=32 Partition=cpu"
+          ],
+          ["1794746669000000000", "_job_complete: JobId=48090 WEXITSTATUS 0"]
+        ]
+      }
+    ],
+    "stats": { "summary": { "totalEntriesReturned": 4 } }
+  }
+}

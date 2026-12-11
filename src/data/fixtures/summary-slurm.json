@@ -1,0 +1,26 @@
+{
+  "contract": 1,
+  "pack": "slurm",
+  "version": "1.0.0",
+  "as_of": 1794746700,
+  "refresh": 30,
+  "cluster": {
+    "state": "error",
+    "text": "1 ok, 1 drained, 1 down, 160/384 CPUs allocated, 2 running, 1 pending jobs"
+  },
+  "hosts": {
+    "c001": { "state": "ok", "text": "mixed", "url": "hosts/c001", "as_of": 1794746700 },
+    "c002": {
+      "state": "error",
+      "text": "down* (not responding): Not responding",
+      "url": "hosts/c002",
+      "as_of": 1794746700
+    },
+    "c003": {
+      "state": "maintenance",
+      "text": "drained: [jdoe] DIMM B2 swap",
+      "url": "hosts/c003",
+      "as_of": 1794746700
+    }
+  }
+}

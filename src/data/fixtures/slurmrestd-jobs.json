@@ -1,0 +1,68 @@
+{
+  "jobs": [
+    {
+      "account": "ai-lab",
+      "batch_flag": true,
+      "cpus": { "set": true, "infinite": false, "number": 96 },
+      "job_id": 48107,
+      "job_state": ["RUNNING"],
+      "name": "train_llm",
+      "nodes": "g042",
+      "partition": "gpu",
+      "start_time": { "set": true, "infinite": false, "number": 1794727590 },
+      "state_reason": "None",
+      "submit_time": { "set": true, "infinite": false, "number": 1794727500 },
+      "time_limit": { "set": true, "infinite": false, "number": 2880 },
+      "user_name": "cnguyen"
+    },
+    {
+      "account": "cfd",
+      "batch_flag": true,
+      "cpus": { "set": true, "infinite": false, "number": 512 },
+      "job_id": 48121,
+      "job_state": ["PENDING"],
+      "name": "openfoam_les",
+      "nodes": "",
+      "partition": "cpu",
+      "start_time": { "set": true, "infinite": false, "number": 0 },
+      "state_reason": "Resources",
+      "submit_time": { "set": true, "infinite": false, "number": 1794746000 },
+      "time_limit": { "set": true, "infinite": false, "number": 720 },
+      "user_name": "bmartin"
+    },
+    {
+      "account": "climate",
+      "batch_flag": true,
+      "cpus": { "set": true, "infinite": false, "number": 256 },
+      "job_id": 48090,
+      "job_state": ["COMPLETED"],
+      "name": "wrf_run",
+      "nodes": "c[040-041]",
+      "partition": "cpu",
+      "start_time": { "set": true, "infinite": false, "number": 1794700000 },
+      "state_reason": "None",
+      "submit_time": { "set": true, "infinite": false, "number": 1794699000 },
+      "time_limit": { "set": true, "infinite": false, "number": 720 },
+      "user_name": "adupont"
+    },
+    {
+      "account": "genomics",
+      "batch_flag": true,
+      "cpus": { "set": true, "infinite": false, "number": 64 },
+      "job_id": 48055,
+      "job_state": ["PENDING", "REQUEUED"],
+      "name": "bwa_align",
+      "nodes": "",
+      "partition": "cpu",
+      "start_time": { "set": false, "infinite": false, "number": 0 },
+      "state_reason": "Requeued",
+      "submit_time": { "set": true, "infinite": false, "number": 1794746600 },
+      "time_limit": { "set": true, "infinite": false, "number": 240 },
+      "user_name": "dlaurent"
+    }
+  ],
+  "last_backfill": { "set": true, "infinite": false, "number": 1794746690 },
+  "last_update": { "set": true, "infinite": false, "number": 1794746700 },
+  "warnings": [],
+  "errors": []
+}

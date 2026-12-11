@@ -1,0 +1,39 @@
+[
+  {
+    "annotations": { "summary": "Clock of svc4 is 2.4 s off" },
+    "endsAt": "2026-11-15T13:30:00.000Z",
+    "fingerprint": "8d3a1f0c2b7e4a96",
+    "receivers": [{ "name": "ops" }],
+    "startsAt": "2026-11-15T09:30:00.000Z",
+    "status": {
+      "inhibitedBy": [],
+      "mutedBy": [],
+      "silencedBy": ["3f6e8a52-1c4d-4b7a-9e0f-2a5b6c7d8e9f"],
+      "state": "suppressed"
+    },
+    "updatedAt": "2026-11-15T12:29:30.000Z",
+    "generatorURL": "http://mg1:9090/graph?g0.expr=abs%28node_timex_offset_seconds%29+%3E+1",
+    "labels": { "alertname": "NodeClockSkew", "host": "svc4", "severity": "warning" }
+  },
+  {
+    "annotations": { "summary": "c129 does not answer" },
+    "endsAt": "2026-11-15T12:34:00.000Z",
+    "fingerprint": "a4c9e2d17b3f5068",
+    "receivers": [{ "name": "ops" }],
+    "startsAt": "2026-11-15T12:20:00.000Z",
+    "status": { "inhibitedBy": [], "mutedBy": [], "silencedBy": [], "state": "active" },
+    "updatedAt": "2026-11-15T12:30:00.000Z",
+    "generatorURL": "http://mg1:9090/graph?g0.expr=up%7Bjob%3D%22node%22%7D+%3D%3D+0",
+    "labels": { "alertname": "NodeDown", "host": "c129", "rack": "r05", "severity": "critical" }
+  },
+  {
+    "annotations": { "summary": "2 nodes drained for more than 24 h" },
+    "endsAt": "2026-11-15T12:34:00.000Z",
+    "fingerprint": "5b0e7c3a9d214f86",
+    "receivers": [{ "name": "ops" }],
+    "startsAt": "2026-11-15T12:29:55.000Z",
+    "status": { "inhibitedBy": [], "mutedBy": [], "silencedBy": [], "state": "unprocessed" },
+    "updatedAt": "2026-11-15T12:29:55.000Z",
+    "labels": { "alertname": "SlurmNodesDrainedLong", "severity": "info" }
+  }
+]

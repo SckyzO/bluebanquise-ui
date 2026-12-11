@@ -1,0 +1,168 @@
+// The formats of the real APIs, field names as they are on the wire. The simulator serializes its
+// world into them, and normalize.ts reads them: phase 2 swaps the transport, not these shapes.
+
+// ─── BlueBanquise packs ──────────────────────────────────────────────────────────
+// bluebanquise/user_interface, collections/management/roles: bluebanquise_federator/README.md
+// (summary contract), bluebanquise_supervision/files/bluebanquise-supervision-api and lib/common.py,
+// bluebanquise_operation/files/bluebanquise-operation-api and lib/common.py.
+
+/** State of a host or of the cluster in one pack (summary contract v1). */
+export type PackState = 'ok' | 'error' | 'maintenance' | 'unknown';
+
+/**
+ * `GET /webui/<pack>/api/summary`, contract 1. Times are seconds since 1970: `as_of` is the time
+ * of the data (the oldest host for the cluster), `refresh` the seconds between two refreshes.
+ */
+export interface SummaryV1 {
+  contract: 1;
+  pack: string;
+  version: string;
+  as_of: number;
+  refresh: number;
+  cluster: { state: PackState; text: string };
+  hosts: Record<string, { state: PackState; text: string; url: string; as_of: number }>;
+}
+
+/** One probe of `probes.yml`, as written by bluebanquise-supervision-probe. */
+interface SupervisionProbeResult {
+  args: string | number | null;
+  /** null when the probe could not run or timed out. */
+  exit_code: number | null;
+  error: boolean;
+  duration: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** `GET /webui/supervision/api/hosts/<host>`. Times are ISO 8601 with the UTC offset. */
+export interface SupervisionHostDetail {
+  summary: {
+    host: string;
+    group: string;
+    state: PackState;
+    latched: boolean;
+    maintenance: boolean;
+    last_probe: string | null;
+    failed: string[];
+  };
+  maintenance: {
+    active: boolean;
+    since: string | null;
+    by: string | null;
+    reason: string | null;
+  };
+  /** The last probe pass, null when the host was never probed. */
+  probes: {
+    host: string;
+    started: string;
+    finished: string;
+    /** Job id of an on-demand probe, null for the probe loop. */
+    request_id: string | null;
+    /** SSH gate: null when no probe of the host needs SSH. */
+    ssh: boolean | null;
+    failed: string[];
+    probes: Record<string, SupervisionProbeResult>;
+    drift?: { error: boolean; duration: number; findings: string[]; stderr: string };
+  } | null;
+}
+
+/** `GET /webui/supervision/api/hosts/<host>/events`, oldest first. */
+export interface SupervisionEvents {
+  events: {
+    number: number;
+    kind: 'Error' | 'Action' | 'Acknowledge' | 'MaintenanceStart' | 'MaintenanceEnd' | 'Note';
+    time: string;
+    /** Missing for the events of the probe daemon (Error, Action). */
+    by?: string;
+    message: string;
+  }[];
+}
+
+/**
+ * `GET /webui/operation/api/hosts/<host>/console`: the next part of the conman log. `offset` and
+ * `inode` go back in the next call; `reset` is true when `text` starts the log again.
+ */
+export interface OperationConsole {
+  offset: number;
+  inode: number;
+  reset: boolean;
+  text: string;
+}
+
+// ─── Alertmanager API v2 ─────────────────────────────────────────────────────────
+// prometheus/alertmanager v0.35.1, api/v2/openapi.yaml: gettableAlert, gettableSilence.
+
+/** One item of `GET /api/v2/alerts`. Times are ISO 8601. */
+export interface AmAlertV2 {
+  fingerprint: string;
+  labels: Record<string, string>;
+  annotations: Record<string, string>;
+  receivers: { name: string }[];
+  startsAt: string;
+  endsAt: string;
+  updatedAt: string;
+  generatorURL?: string;
+  status: {
+    state: 'active' | 'suppressed' | 'unprocessed';
+    silencedBy: string[];
+    inhibitedBy: string[];
+    mutedBy: string[];
+  };
+}
+
+/** One item of `GET /api/v2/silences`. Times are ISO 8601. */
+export interface AmSilenceV2 {
+  id: string;
+  status: { state: 'expired' | 'active' | 'pending' };
+  updatedAt: string;
+  matchers: { name: string; value: string; isRegex: boolean; isEqual?: boolean }[];
+  startsAt: string;
+  endsAt: string;
+  createdBy: string;
+  comment: string;
+  annotations: Record<string, string>;
+}
+
+// ─── Loki ────────────────────────────────────────────────────────────────────────
+// Grafana Loki HTTP API, GET /loki/api/v1/query_range, log query (streams). `stats` is left out.
+
+export interface LokiQueryResponse {
+  status: 'success';
+  data: {
+    resultType: 'streams';
+    /** `values` are [nanoseconds since 1970 as a string, log line]. */
+    result: { stream: Record<string, string>; values: [string, string][] }[];
+  };
+}
+
+// ─── slurmrestd ──────────────────────────────────────────────────────────────────
+// Slurm REST API, data_parser v0.0.46: GET /slurm/v0.0.46/jobs (v0.0.46_openapi_job_info_resp),
+// only the fields the UI reads. The schema marks every field optional; slurmctld fills these
+// ones for every job.
+
+/** v0.0.46_uint32_no_val_struct and v0.0.46_uint64_no_val_struct. */
+interface SlurmNoVal {
+  set?: boolean;
+  infinite?: boolean;
+  number?: number;
+}
+
+export interface SlurmrestdJobs {
+  jobs: {
+    job_id: number;
+    name: string;
+    user_name: string;
+    account: string;
+    partition: string;
+    /** Node set of the allocation, empty for a pending job. */
+    nodes: string;
+    cpus: SlurmNoVal;
+    /** The base state then its flags, e.g. ["PENDING", "REQUEUED"]. */
+    job_state: string[];
+    /** Seconds since 1970. */
+    start_time: SlurmNoVal;
+    /** Seconds since 1970. */
+    submit_time: SlurmNoVal;
+    state_reason: string;
+  }[];
+}
