@@ -15,10 +15,7 @@ import { useRunAction } from '../../components/useRunAction';
 import { USER, useRole } from '../../app/role';
 import type { HostDetail, PowerAction } from '../../data/model';
 import { useActions, type Actions } from '../../data/source';
-import { drainReasonMax } from '../../data/validate';
-
-// The longest reason or note the Supervision API takes.
-const SUPERVISION_MAX = 1000;
+import { SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
 
 type Reasoned = 'ack' | 'maintStart' | 'maintStop' | 'drain' | 'note';
 

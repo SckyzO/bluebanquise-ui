@@ -34,7 +34,7 @@ export interface Director {
 }
 
 /** What the Director needs of the simulator. */
-export interface DirectorEnv {
+interface DirectorEnv {
   world(): World;
   act: Actions;
   /** The world changed: read it again. */
@@ -76,7 +76,14 @@ export function createDirector(env: DirectorEnv): Director {
       set({ auto: false });
       return;
     }
-    scenario.steps[step + 1].run?.({ w: env.world(), act: env.act });
+    try {
+      scenario.steps[step + 1].run?.({ w: env.world(), act: env.act });
+    } catch (e) {
+      // A step a pack refuses: the script stops where it is.
+      generation++;
+      set({ auto: false });
+      throw e;
+    }
     set({ step: step + 1 });
     env.publish();
     if (state.auto) schedule();

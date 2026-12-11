@@ -12,6 +12,9 @@ const CONTROL = /\p{Cc}/u;
 // (MAX_REASON in bluebanquise-slurm-api).
 const SLURM_MAX_REASON = 200;
 
+/** The longest reason or note the Supervision API takes (MAX_TEXT in the pack). */
+export const SUPERVISION_MAX = 1000;
+
 /** The longest drain reason `user` can give: Slurm gets "[<user>] <reason>" in 200 characters. */
 export function drainReasonMax(user: string): number {
   return SLURM_MAX_REASON - `[${user}] `.length;

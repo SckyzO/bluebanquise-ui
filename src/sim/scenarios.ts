@@ -13,12 +13,12 @@ const PRESENTER = 'jdoe';
 const RACK = 'c[129-160]';
 const GPU_HOST = 'g042';
 
-export interface ScenarioContext {
+interface ScenarioContext {
   w: World;
   act: Actions;
 }
 
-export interface ScenarioStep {
+interface ScenarioStep {
   label: string;
   /** The route the Director follows to, when Follow is on. */
   view?: string;

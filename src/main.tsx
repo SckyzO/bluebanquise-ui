@@ -6,6 +6,7 @@ import { App } from './app/App';
 import { loadAppearance } from './app/appearance';
 import { routes } from './app/routes';
 import { loadConfig } from './config';
+import { DirectorProvider } from './app/directorContext';
 import { DataSourceProvider } from './data/source';
 import './index.css';
 import { createSimulatorSource } from './sim';
@@ -19,7 +20,9 @@ const source = createSimulatorSource();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <DataSourceProvider source={source}>
-      <App router={createBrowserRouter(routes)} loaded={loaded} />
+      <DirectorProvider director={source.director}>
+        <App router={createBrowserRouter(routes)} loaded={loaded} />
+      </DirectorProvider>
     </DataSourceProvider>
   </StrictMode>
 );

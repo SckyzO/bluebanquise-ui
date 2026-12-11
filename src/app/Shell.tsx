@@ -2,6 +2,7 @@ import {
   Badge,
   Button,
   CUSTOMIZER_SECTIONS,
+  CommandPaletteTrigger,
   Customizer,
   PageContainer,
   Shell as CosmosShell,
@@ -15,15 +16,11 @@ import {
 } from '@sckyzo/cosmos-react';
 import {
   ChartLine,
-  Cpu,
   Eye,
   Flame,
-  LayoutDashboard,
   Search,
-  ScrollText,
   ShieldCheck,
   SlidersHorizontal,
-  TriangleAlert,
   User,
   BellRing,
   type LucideIcon,
@@ -33,16 +30,14 @@ import { Outlet, useLocation, useMatches } from 'react-router';
 import { useConfig, type Config } from '../config';
 import { DEFAULT_APPEARANCE, loadAppearance, saveAppearance } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
+import { useDirector } from './directorContext';
+import { DirectorHost } from './DirectorHost';
+import { Notifications } from './Notifications';
+import { Palette } from './Palette';
+import { PAGES } from './pages';
 import { USER, useRole, type Role } from './role';
 import { WatchList } from './WatchList';
 import type { RouteHandle } from './routes';
-
-const MONITORING: { label: string; to: string; icon: LucideIcon }[] = [
-  { label: 'Overview', to: '/', icon: LayoutDashboard },
-  { label: 'Slurm', to: '/slurm', icon: Cpu },
-  { label: 'Alerts', to: '/alerts', icon: TriangleAlert },
-  { label: 'Logs', to: '/logs', icon: ScrollText },
-];
 
 // Deep links are out of scope for the POC: each tool shows its target URL in a toast.
 const TOOLS: { label: string; link: keyof Config['links']; icon: LucideIcon }[] = [
@@ -76,6 +71,8 @@ export function Shell() {
   const { role, setRole } = useRole();
   const [appearance, setAppearance] = useState<CustomizerValue>(loadAppearance);
   const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const director = useDirector();
 
   useEffect(() => {
     applyAppearance(appearance);
@@ -98,8 +95,15 @@ export function Shell() {
         topbar={
           <Topbar
             pageTitle={title}
+            center={
+              <CommandPaletteTrigger
+                labels={{ placeholder: 'Search pages and hosts' }}
+                onClick={() => setPaletteOpen(true)}
+              />
+            }
             endActions={
               <>
+                <Notifications />
                 <Badge intent="warning" appearance="outline">
                   Simulated cluster
                 </Badge>
@@ -143,7 +147,7 @@ export function Shell() {
               href="/"
             />
             <Sidebar.Section label="Monitoring">
-              {MONITORING.map(({ label, to, icon }) => (
+              {PAGES.map(({ label, to, icon }) => (
                 <Sidebar.Item
                   key={to}
                   icon={icon}
@@ -180,6 +184,8 @@ export function Shell() {
         defaultValue={DEFAULT_APPEARANCE}
         sections={SECTIONS}
       />
+      <Palette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      {director !== null && <DirectorHost director={director} />}
       <Toaster />
     </>
   );

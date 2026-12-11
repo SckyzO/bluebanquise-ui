@@ -23,7 +23,7 @@ const MAX_CATCH_UP = 60;
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
 
 /** The simulator: a DataSource, and the Director that scripts its world (the DataSource has none). */
-export type SimulatorSource = DataSource & { director: Director };
+type SimulatorSource = DataSource & { director: Director };
 
 /**
  * The simulator as a DataSource. It ticks once a second while someone listens, and stops, timers
