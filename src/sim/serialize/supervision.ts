@@ -1,15 +1,8 @@
 // Supervision: the host list, its summary and the events of each host.
-import type { PackState, SummaryV1, SupervisionEvents, SupervisionHosts } from '../../data/wire';
-import type { SimHost, World } from '../world';
+import type { SummaryV1, SupervisionEvents, SupervisionHosts } from '../../data/wire';
+import { supervisionState } from '../supervision';
+import type { World } from '../world';
 import { seconds, summary, counts } from './common';
-
-// lib/common.py host_summary: maintenance wins, then an error (failed or latched), then never
-// probed.
-function supervisionState(h: SimHost): PackState {
-  if (h.sup.maintenance !== null) return 'maintenance';
-  if (h.sup.latched || Object.keys(h.sup.failed).length > 0) return 'error';
-  return h.sup.probed ? 'ok' : 'unknown';
-}
 
 export function supervisionHosts(w: World): SupervisionHosts {
   const c = counts();

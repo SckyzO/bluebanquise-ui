@@ -133,12 +133,12 @@ describe('baseline', () => {
     });
   });
 
-  it('logs, alerts and silences are empty collections until they are simulated', () => {
+  it('starts with alerts, a silence and the last two minutes of logs', () => {
     const wire = serialize(w, NOW);
-    expect(wire.alerts).toEqual([]);
-    expect(wire.silences).toEqual([]);
-    expect(wire.pending.data.alerts).toEqual([]);
-    expect(wire.logs.data.result).toEqual([]);
+    expect(wire.alerts.length).toBeGreaterThan(0);
+    expect(wire.silences).toHaveLength(1);
+    expect(wire.pending.data.alerts.some((a) => a.state === 'pending')).toBe(true);
+    expect(wire.logs.data.result.length).toBeGreaterThan(0);
   });
 });
 

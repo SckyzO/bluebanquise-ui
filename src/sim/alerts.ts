@@ -1,0 +1,181 @@
+// What Prometheus and Alertmanager hold: the alerts of the world, and the silences. The world
+// holds only that; the Firing and Resolved events and the notifications are made from what the
+// snapshots show, as the client will make them from the polled data (data/feed.ts).
+import { labelSetId } from '../data/normalize/alerts';
+import { uuid } from './rng';
+import { supervisionState } from './supervision';
+import type { SimAlert, SimSilence, World } from './world';
+
+/** Alertmanager keeps an expired silence for 120 h. */
+const SILENCE_RETENTION = 120 * 3600e3;
+const SILENCE_COMMENT = 'silenced from BlueBanquise UI';
+
+const keyOf = (a: SimAlert) => `${a.name}|${a.host ?? ''}`;
+
+/** The labels Prometheus gives the alert. */
+export function labelsOf(a: SimAlert): Record<string, string> {
+  return {
+    alertname: a.name,
+    severity: a.severity,
+    ...(a.host !== null && { host: a.host }),
+    ...(a.rack !== undefined && { rack: a.rack }),
+  };
+}
+
+/** The Alertmanager fingerprint of the alert: FNV-1a 64 of its labels, 16 hex digits. */
+export function fingerprint(a: SimAlert): string {
+  const labels = labelsOf(a);
+  let hash = 0xcbf29ce484222325n;
+  for (const name of Object.keys(labels).sort()) {
+    for (const byte of new TextEncoder().encode(`${name}\xff${labels[name]}\xff`)) {
+      hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+    }
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+// The alerts the hosts cause now: a host that is off, one in error (not in maintenance), one whose
+// BMC does not answer.
+function derivedAlerts(w: World, now: number): SimAlert[] {
+  const list: SimAlert[] = [];
+  for (const h of w.hosts) {
+    const name = h.inv.name;
+    const base = { host: name, since: now, state: 'firing', derived: true } as const;
+    if (h.power.state === 'off') {
+      list.push({
+        ...base,
+        name: 'NodeDown',
+        severity: 'critical',
+        rack: h.inv.rack,
+        summary: `${name} is not answering (node_exporter down, BMC unreachable)`,
+      });
+    }
+    if (supervisionState(h) === 'error') {
+      const failed = Object.keys(h.sup.failed);
+      list.push({
+        ...base,
+        name: 'BlueBanquiseHostError',
+        severity: 'critical',
+        summary: `${name}: ${failed.length > 0 ? `failed ${failed.join(', ')}` : 'error not acknowledged'}`,
+      });
+    }
+    if (h.power.state === 'bmc') {
+      list.push({
+        ...base,
+        name: 'NodeBMCUnreachable',
+        severity: 'warning',
+        summary: `BMC of ${name} does not answer`,
+      });
+    }
+  }
+  return list;
+}
+
+/**
+ * A step of the tick: the pending alerts whose time has come fire, the alerts that follow the
+ * hosts are added when their cause appears (their `since` is then) and dropped when it goes, and
+ * the silences Alertmanager no longer keeps are forgotten.
+ */
+export function computeAlerts(w: World, now: number): void {
+  for (const a of w.alerts) {
+    if (a.state === 'pending' && a.fireAt !== undefined && now >= a.fireAt) {
+      a.state = 'firing';
+      a.since = a.fireAt;
+      delete a.fireAt;
+    }
+  }
+  const derived = new Map(derivedAlerts(w, now).map((a) => [keyOf(a), a]));
+  const kept: SimAlert[] = [];
+  for (const a of w.alerts) {
+    const current = a.derived ? derived.get(keyOf(a)) : a;
+    if (current === undefined) continue;
+    if (a.derived) {
+      a.summary = current.summary;
+      derived.delete(keyOf(a));
+    }
+    kept.push(a);
+  }
+  w.alerts = [...kept, ...derived.values()];
+  w.silences = w.silences.filter((s) => s.endsAt > now - SILENCE_RETENTION);
+}
+
+// ─── Silences and inhibition ─────────────────────────────────────────────────────
+
+/** The state of a silence at `now`. */
+export function silenceState(s: SimSilence, now: number): 'active' | 'pending' | 'expired' {
+  if (s.endsAt <= now) return 'expired';
+  return s.startsAt > now ? 'pending' : 'active';
+}
+
+const silences = (w: World, a: SimAlert, now: number) =>
+  w.silences
+    .filter(
+      (s) =>
+        silenceState(s, now) === 'active' &&
+        s.matchers.alertname === a.name &&
+        (s.matchers.host === undefined || s.matchers.host === a.host)
+    )
+    .map((s) => s.id);
+
+// The inhibition rule of the cluster: a host that is down inhibits its other alerts, which only
+// repeat that it is.
+const INHIBITED = new Set(['BlueBanquiseHostError', 'NodeBMCUnreachable']);
+
+/** What suppresses each firing alert: the silences that match it, the alert that inhibits it. */
+export function suppressions(
+  w: World,
+  now: number
+): Map<SimAlert, { silencedBy: string[]; inhibitedBy: string[] }> {
+  const down = new Map<string, string>();
+  for (const a of w.alerts) {
+    if (a.name === 'NodeDown' && a.state === 'firing' && a.host !== null)
+      down.set(a.host, fingerprint(a));
+  }
+  const out = new Map<SimAlert, { silencedBy: string[]; inhibitedBy: string[] }>();
+  for (const a of w.alerts) {
+    if (a.state !== 'firing') continue;
+    const source = a.host !== null && INHIBITED.has(a.name) ? down.get(a.host) : undefined;
+    out.set(a, {
+      silencedBy: silences(w, a, now),
+      inhibitedBy: source === undefined ? [] : [source],
+    });
+  }
+  return out;
+}
+
+// ─── Actions ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Silences an alert, found by the id the snapshot gives it (the Alertmanager fingerprint, or the
+ * label set of a pending alert), on its alertname and its host, for `hours` hours from now.
+ * Gives the id of the silence. Throws, and changes nothing, for an unknown alert, a duration that
+ * is not above 0, or no user.
+ */
+export function silence(w: World, fp: string, hours: number, user: string): string {
+  if (user.trim() === '') throw new Error('A silence needs a user.');
+  if (!Number.isFinite(hours) || hours <= 0) {
+    throw new RangeError(`hours must be above 0, not ${hours}`);
+  }
+  const alert = w.alerts.find((a) => fp === fingerprint(a) || fp === labelSetId(labelsOf(a)));
+  if (alert === undefined) throw new Error(`No alert has the id ${fp}`);
+  const s: SimSilence = {
+    id: uuid(w.rand),
+    matchers: { alertname: alert.name, ...(alert.host !== null && { host: alert.host }) },
+    createdBy: user,
+    comment: SILENCE_COMMENT,
+    startsAt: w.now,
+    endsAt: w.now + hours * 3600e3,
+    updatedAt: w.now,
+  };
+  w.silences.unshift(s);
+  return s.id;
+}
+
+/** Ends a silence now. Throws, and changes nothing, for an unknown silence or an expired one. */
+export function expireSilence(w: World, id: string): void {
+  const s = w.silences.find((x) => x.id === id);
+  if (s === undefined) throw new Error(`No silence has the id ${id}`);
+  if (silenceState(s, w.now) === 'expired') throw new Error(`The silence ${id} has expired`);
+  s.endsAt = w.now;
+  s.updatedAt = w.now;
+}

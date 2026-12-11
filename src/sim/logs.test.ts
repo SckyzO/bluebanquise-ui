@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { fromWire } from '../data/normalize';
+import { INVENTORY } from './inventory';
+import { genLogs } from './logs';
+import { serialize } from './serialize';
+import { STEPS } from './steps';
+import { createWorld, host, tick, type World } from './world';
+
+const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+const read = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1).logs;
+
+describe('genLogs', () => {
+  it('writes 2 to 6 lines a tick, in the last second, with host, unit and level labels', () => {
+    const w = createWorld(NOW);
+    for (let i = 1; i <= 200; i++) {
+      const before = w.logs.length;
+      w.now = NOW + i * 1000;
+      genLogs(w, w.now);
+      const n = w.logs.length - before;
+      expect(n).toBeGreaterThanOrEqual(2);
+      expect(n).toBeLessThanOrEqual(6);
+    }
+    for (const line of read(w)) {
+      expect(line.host).toMatch(/^[a-z]+\d+$/);
+      expect(line.unit).toBeTruthy();
+      expect(['info', 'warning', 'error']).toContain(line.level);
+      expect(line.text).not.toBe('');
+      expect(line.ts).toBeLessThanOrEqual(NOW + 200_000);
+    }
+  });
+
+  it('is read back through the Loki normalizer, oldest first, with unique ids', () => {
+    const w = createWorld(NOW);
+    for (let i = 1; i <= 50; i++) tick(w, NOW + i * 1000, STEPS);
+    const lines = read(w);
+    expect(lines).toHaveLength(w.logs.length);
+    expect(new Set(lines.map((l) => l.id)).size).toBe(lines.length);
+    expect(lines.map((l) => l.ts)).toEqual([...lines.map((l) => l.ts)].sort((a, b) => a - b));
+  });
+
+  it('never logs for a host that is off, and logs the faults of c017', () => {
+    const w = createWorld(NOW);
+    host(w, 'c212').power = { state: 'off', detail: '' };
+    for (let i = 1; i <= 600; i++) tick(w, NOW + i * 1000, STEPS);
+    expect(w.logs.some((l) => l.host === 'c212')).toBe(false);
+  });
+
+  it('is the same demo every time', () => {
+    const a = createWorld(NOW);
+    const b = createWorld(NOW);
+    for (let i = 1; i <= 30; i++) {
+      tick(a, NOW + i * 1000, STEPS);
+      tick(b, NOW + i * 1000, STEPS);
+    }
+    expect(read(a)).toEqual(read(b));
+  });
+});

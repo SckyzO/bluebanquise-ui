@@ -11,7 +11,7 @@ import {
   type World,
 } from './world';
 
-const USERS = [
+export const USERS = [
   'adupont',
   'bmartin',
   'cnguyen',

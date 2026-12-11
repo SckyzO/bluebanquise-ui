@@ -1,10 +1,12 @@
 // The state the world starts from: every state and color is visible from the start, as in the
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
 import type { ActionJob, ClusterEvent } from '../data/model';
+import { computeAlerts } from './alerts';
+import { genLogs } from './logs';
 import { initialConsole } from './operation';
-import { hex } from './rng';
+import { hex, uuid } from './rng';
 import { fillCluster } from './slurm';
-import { host, pushEvent, type World } from './world';
+import { host, pushEvent, type SimAlert, type World } from './world';
 
 const HOUR = 3600e3;
 const MINUTE = 60e3;
@@ -60,6 +62,93 @@ function doneJob(
     done: hosts.length,
     results,
   };
+}
+
+// The rules of Prometheus that fire in the baseline, whatever the hosts do.
+const staticAlert = (
+  a: Pick<SimAlert, 'name' | 'severity' | 'host' | 'summary'> & Partial<SimAlert>,
+  now: number
+): SimAlert => ({ since: now, state: 'firing', derived: false, ...a });
+
+// Since when the alerts that follow the hosts have fired: their causes are in the baseline.
+const DERIVED_AGE: Record<string, number> = {
+  'BlueBanquiseHostError|c017': 3 * HOUR,
+  'BlueBanquiseHostError|io07': 52 * MINUTE,
+  'BlueBanquiseHostError|c145': 41 * MINUTE,
+  'BlueBanquiseHostError|c330': 2.2 * HOUR,
+  'NodeBMCUnreachable|c330': 2.2 * HOUR,
+  'NodeDown|c212': 2 * HOUR - 90e3,
+};
+
+function baselineAlerts(w: World, now: number): void {
+  w.alerts.push(
+    staticAlert(
+      {
+        name: 'LustreOSTSpaceLow',
+        severity: 'warning',
+        host: 'io11',
+        summary: 'scratch-OST0016 is 91% full',
+        since: now - 7 * HOUR,
+      },
+      now
+    ),
+    staticAlert(
+      {
+        name: 'NodeHighLoad',
+        severity: 'warning',
+        host: 'login3',
+        summary: 'Load 1m is 96 on login3 (64 threads)',
+        since: now - 18 * MINUTE,
+      },
+      now
+    ),
+    staticAlert(
+      {
+        name: 'SlurmNodesDrainedLong',
+        severity: 'info',
+        host: null,
+        summary: '2 nodes drained for more than 24 h',
+        since: now - 20 * HOUR,
+      },
+      now
+    ),
+    staticAlert(
+      {
+        name: 'NodeClockSkew',
+        severity: 'warning',
+        host: 'svc4',
+        summary: 'Clock of svc4 is 2.4 s off',
+        since: now - 3 * HOUR,
+      },
+      now
+    ),
+    staticAlert(
+      {
+        name: 'NodeMemoryPressure',
+        severity: 'warning',
+        host: 'c288',
+        summary: 'Memory available below 5% on c288',
+        state: 'pending',
+        since: now - 40e3,
+        fireAt: now + 95e3,
+      },
+      now
+    )
+  );
+  computeAlerts(w, now);
+  for (const a of w.alerts) {
+    const age = a.derived ? DERIVED_AGE[`${a.name}|${a.host}`] : undefined;
+    if (age !== undefined) a.since = now - age;
+  }
+  w.silences.push({
+    id: uuid(w.rand),
+    matchers: { alertname: 'NodeClockSkew', host: 'svc4' },
+    createdBy: 'akim',
+    comment: 'chrony rework on svc4',
+    startsAt: now - 2 * HOUR,
+    endsAt: now + 4 * HOUR,
+    updatedAt: now - 2 * HOUR,
+  });
 }
 
 /** Puts a new world in the baseline state. */
@@ -169,4 +258,8 @@ export function baseline(w: World, now: number): void {
 
   // After everything above: the nodes out of production get no job.
   fillCluster(w, now);
+
+  baselineAlerts(w, now);
+  // The last two minutes of the journals.
+  for (let i = 120; i > 0; i--) genLogs(w, now - i * 1000);
 }

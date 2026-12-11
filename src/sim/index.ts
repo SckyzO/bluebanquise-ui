@@ -1,8 +1,10 @@
 // The POC's DataSource: the simulated world, driven by the real clock, read through the real
 // wire formats and normalizers.
+import { createFeed } from '../data/feed';
 import type { Snapshot } from '../data/model';
 import { fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
+import { expireSilence, silence } from './alerts';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
 import { consoleOf, power } from './operation';
@@ -17,16 +19,16 @@ const TICK_MS = 1000;
 const MAX_CATCH_UP = 60;
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
 
-function snapshotOf(w: World): Snapshot {
-  return fromWire(serialize(w, w.now), INVENTORY, w.now, TICK_MS / 1000);
-}
-
 /**
  * The simulator as a DataSource. It ticks once a second while someone listens, and stops, timers
  * included, when the last listener leaves. `world` is for tests that need to prepare one.
  */
 export function createSimulatorSource(world: World = createWorld(Date.now())): DataSource {
   const listeners = new Set<() => void>();
+  // The alert events and the notifications are made from the snapshots, not by the world.
+  const feed = createFeed(world.caps);
+  const snapshotOf = (w: World): Snapshot =>
+    feed.observe(fromWire(serialize(w, w.now), INVENTORY, w.now, TICK_MS / 1000));
   let snapshot = snapshotOf(world);
   let interval: ReturnType<typeof setInterval> | undefined;
   let pump: ReturnType<typeof setTimeout> | undefined;
@@ -132,6 +134,11 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
       drain: (hosts, reason, user) => refusable(() => drain(world, hosts, reason, user).id),
       resume: (hosts, user) => refusable(() => resume(world, hosts, user).id),
       power: (hosts, action, user) => refusable(() => power(world, hosts, action, user).id),
+      silence: (fp, hours, user) => done(silence(world, fp, hours, user)),
+      expireSilence: (id) => {
+        expireSilence(world, id);
+        publish();
+      },
     },
   };
 }

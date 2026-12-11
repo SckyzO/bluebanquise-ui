@@ -84,6 +84,43 @@ export interface PendingJob {
   pinned: boolean;
 }
 
+/**
+ * An alert Prometheus holds. A `derived` one follows the hosts (computeAlerts adds and drops it);
+ * the others are the rules of the baseline: they stay, a pending one fires at `fireAt`.
+ */
+export interface SimAlert {
+  name: string;
+  severity: 'critical' | 'warning' | 'info';
+  host: string | null;
+  rack?: string;
+  summary: string;
+  /** When it became active (pending) or fired. */
+  since: number;
+  state: 'pending' | 'firing';
+  fireAt?: number;
+  derived: boolean;
+}
+
+/** An Alertmanager silence; expired ones are kept for a while, as Alertmanager does. */
+export interface SimSilence {
+  id: string;
+  matchers: { alertname: string; host?: string };
+  createdBy: string;
+  comment: string;
+  startsAt: number;
+  endsAt: number;
+  updatedAt: number;
+}
+
+/** A line of a host's journal, as Loki holds it. */
+export interface SimLog {
+  ts: number;
+  host: string;
+  unit: string;
+  level: 'info' | 'warning' | 'error';
+  text: string;
+}
+
 /** An event of the world; the wire gives each host's events their own numbering. */
 type SimEvent = Omit<ClusterEvent, 'id'> & { id: number };
 
@@ -123,6 +160,10 @@ export interface World {
   /** The AUDIT lines the pack APIs print to the journal, newest first. */
   journal: { ts: number; pack: ActionJob['pack']; line: string }[];
   nextEvent: number;
+  alerts: SimAlert[];
+  silences: SimSilence[];
+  /** Loki, at most `caps.logs` lines, the oldest first. */
+  logs: SimLog[];
   /** Due last first: the next timer is at the end. */
   timers: Timer[];
   nextTimer: number;
@@ -259,6 +300,9 @@ export function createWorld(now: number, seed = 20261211): World {
     actions: [],
     journal: [],
     nextEvent: 1,
+    alerts: [],
+    silences: [],
+    logs: [],
     timers: [],
     nextTimer: 0,
   };

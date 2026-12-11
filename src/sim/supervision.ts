@@ -2,6 +2,7 @@
 // its API (acknowledge, maintenance, note, probe). Behaviour of bluebanquise-supervision-probe and
 // lib/common.py of the pack.
 import { fold } from '../data/nodeset';
+import type { PackState } from '../data/wire';
 import { validateReason } from '../data/validate';
 import { audit, startJob } from './jobs';
 import { drainAndRequeue } from './slurm';
@@ -11,6 +12,16 @@ import { after, host, pushEvent, type SimHost, type World } from './world';
 const MAX_TEXT = 1000;
 // The time between the first Error and the on_fail command (the simulation of the worker).
 const ON_FAIL_DELAY = 1600;
+
+/**
+ * The state of a host in the pack (lib/common.py host_summary): maintenance wins, then an error
+ * (failed or latched), then never probed.
+ */
+export function supervisionState(h: SimHost): PackState {
+  if (h.sup.maintenance !== null) return 'maintenance';
+  if (h.sup.latched || Object.keys(h.sup.failed).length > 0) return 'error';
+  return h.sup.probed ? 'ok' : 'unknown';
+}
 
 // ─── The probe pass ──────────────────────────────────────────────────────────────
 
