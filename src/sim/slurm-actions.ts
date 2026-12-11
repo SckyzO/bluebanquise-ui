@@ -1,8 +1,7 @@
 // The drain and resume actions of the Slurm pack API (bluebanquise-slurm-api, bluebanquise-slurm-node
 // of the pack).
-import { fold } from '../data/nodeset';
 import { drainReasonMax, validateReason } from '../data/validate';
-import { audit, startJob } from './jobs';
+import { audit, refuseIfBusy, startJob } from './jobs';
 import { host, type SimHost, type World } from './world';
 
 // The pack worker runs its wrapper node by node: the time one node takes.
@@ -21,16 +20,6 @@ function checked(w: World, hosts: string[], user: string): string[] {
   return list;
 }
 
-function refuseIfBusy(w: World, list: string[], action: string, user: string): void {
-  const busy = list.filter((name) =>
-    w.actions.some((j) => j.pack === 'slurm' && j.state === 'running' && j.hosts.includes(name))
-  );
-  if (busy.length === 0) return;
-  const message = `Already in a running job, wait for its end: ${fold(busy)}`;
-  audit(w, { user, pack: 'slurm', action, hosts: list, result: 'failed', job: '', message });
-  throw new Error(message);
-}
-
 function launch(
   w: World,
   action: 'drain' | 'resume',
@@ -39,7 +28,7 @@ function launch(
   reason: string | undefined,
   perHost: (h: SimHost) => string
 ) {
-  refuseIfBusy(w, list, action, user);
+  refuseIfBusy(w, 'slurm', action, list, user);
   const job = startJob(w, {
     pack: 'slurm',
     action,

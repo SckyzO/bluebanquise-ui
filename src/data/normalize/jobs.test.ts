@@ -29,11 +29,12 @@ describe('fromPackJobs', () => {
     operation: [
       {
         job: 'b2',
-        action: 'power off',
+        action: 'power',
+        parameter: 'off',
         hosts: 'c[001-002]',
         by: 'jdoe',
         state: 'running',
-        message: 'Waiting for the worker',
+        message: 'Running bluebanquise-power',
         started: 1_794_746_800,
         ended: null,
         results: { c001: { ok: true, detail: 'off' } },
@@ -83,6 +84,10 @@ describe('fromPackJobs', () => {
     const running = fromPackJobs(packJobs)[1];
     expect(running).toMatchObject({ hosts: ['c001', 'c002'], done: 1, ended: null });
     expect(running.state).toBe('running');
+  });
+
+  it('names an Operation job by its action and its parameter, as the screens do', () => {
+    expect(fromPackJobs(packJobs)[1]).toMatchObject({ pack: 'operation', action: 'power off' });
   });
 
   it('reads the reason of an action', () => {

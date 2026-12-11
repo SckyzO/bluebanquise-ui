@@ -5,6 +5,7 @@ import { fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
+import { consoleOf, power } from './operation';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
 import { ack, maintStart, maintStop, note, probe } from './supervision';
@@ -117,7 +118,9 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
     hostDetail(name) {
       const inventory = BY_NAME.get(name);
       const host = snapshot.hosts.find((h) => h.name === name);
-      return inventory === undefined || host === undefined ? null : { host, inventory };
+      return inventory === undefined || host === undefined
+        ? null
+        : { host, inventory, console: consoleOf(world, name) };
     },
     // An action changes the world at once: the snapshot follows without waiting for the tick.
     act: {
@@ -128,6 +131,7 @@ export function createSimulatorSource(world: World = createWorld(Date.now())): D
       probe: (hosts, user) => done(probe(world, hosts, user).id),
       drain: (hosts, reason, user) => refusable(() => drain(world, hosts, reason, user).id),
       resume: (hosts, user) => refusable(() => resume(world, hosts, user).id),
+      power: (hosts, action, user) => refusable(() => power(world, hosts, action, user).id),
     },
   };
 }

@@ -147,7 +147,7 @@ export function endJob(w: World, job: SimJob): void {
 }
 
 /** Takes a running job off its nodes and puts it at the head of the queue, reason `Requeued`. */
-export function requeue(w: World, job: SimJob): void {
+function requeue(w: World, job: SimJob): void {
   const cpus = host(w, job.nodes[0]).slurm!.cpus;
   endJob(w, job);
   w.pending.unshift({
@@ -237,6 +237,27 @@ export function schedule(w: World, now: number): void {
 }
 
 // ─── Out of production ───────────────────────────────────────────────────────────
+
+/** Ends the jobs a node runs: its host lost its power, or restarted. */
+export function killJobs(w: World, h: SimHost): void {
+  for (const id of [...h.slurm!.jobs]) endJob(w, w.running.get(id)!);
+}
+
+/**
+ * A node whose host is powered off: its jobs end, and Slurm marks it down, not responding, unless
+ * it is drained (a drained node keeps the reason it was given).
+ */
+export function loseNode(w: World, h: SimHost): void {
+  killJobs(w, h);
+  if (!h.slurm!.drain) Object.assign(h.slurm!, { down: true, reason: 'Not responding' });
+}
+
+/** A node Slurm marked not responding answers again: it is back in production. */
+export function restoreNode(h: SimHost): void {
+  const node = h.slurm!;
+  if (node.down && node.reason === 'Not responding')
+    Object.assign(node, { down: false, reason: '' });
+}
 
 /**
  * Drains a node for the Supervision on_fail command: the node goes out of production with

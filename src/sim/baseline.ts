@@ -1,6 +1,7 @@
 // The state the world starts from: every state and color is visible from the start, as in the
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
 import type { ActionJob, ClusterEvent } from '../data/model';
+import { initialConsole } from './operation';
 import { hex } from './rng';
 import { fillCluster } from './slurm';
 import { host, pushEvent, type World } from './world';
@@ -63,7 +64,11 @@ function doneJob(
 
 /** Puts a new world in the baseline state. */
 export function baseline(w: World, now: number): void {
+  for (const h of w.hosts) h.console = initialConsole(h.inv.name);
   const dmesg = 'ssh_check_dmesg_errors';
+  host(w, 'c017').console.push(
+    '[10834.551902] EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0'
+  );
   latch(
     w,
     'c017',
@@ -116,6 +121,7 @@ export function baseline(w: World, now: number): void {
     drain(w, name, '[jdoe] DIMM B2 swap');
   }
   host(w, 'c212').power = { state: 'off', detail: '' };
+  host(w, 'c212').console.push('[conman] power off through bluebanquise-power');
 
   maintenance(w, 'g013', 'GPU firmware update', 'mlefevre', now - 5 * HOUR);
   drain(w, 'g013', '[mlefevre] GPU firmware update');

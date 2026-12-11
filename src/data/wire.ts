@@ -96,6 +96,8 @@ export interface SupervisionEvents {
 export interface PackJob {
   job: string;
   action: string;
+  /** Operation: `on`, `off`, `reset` of the `power` action, `pxe`, `disk`, `bios` of `boot`. */
+  parameter?: string;
   host?: string;
   /** A node set, e.g. `c[001-004]`. */
   hosts?: string;

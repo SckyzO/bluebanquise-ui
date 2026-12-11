@@ -2,7 +2,7 @@
 // AUDIT line is the one every write action prints to the journal of its pack.
 import type { ActionJob } from '../data/model';
 import { fold } from '../data/nodeset';
-import { hex } from './rng';
+import { hex, uuid } from './rng';
 import { after, host, pushJournal, type SimHost, type World } from './world';
 
 interface JobSpec {
@@ -31,7 +31,8 @@ export function startJob(w: World, spec: JobSpec): ActionJob {
     throw new RangeError('A job needs a host, and a batch of at least one host');
   }
   const job: ActionJob = {
-    id: hex(w.rand, 6),
+    // The Operation pack names its jobs with a uuid.
+    id: spec.pack === 'operation' ? uuid(w.rand) : hex(w.rand, 6),
     pack: spec.pack,
     action: spec.action,
     hosts: [...spec.hosts],
@@ -97,4 +98,24 @@ export function audit(w: World, e: AuditEntry): void {
     `message=${quote(e.message)}`,
   ].join(' ');
   pushJournal(w, e.pack, `AUDIT ${line}`);
+}
+
+/**
+ * What the pack APIs do before they start a job: refuse a request for a host a running job of the
+ * pack holds, with the AUDIT line of a refused request. `action` is the AUDIT action. Throws.
+ */
+export function refuseIfBusy(
+  w: World,
+  pack: ActionJob['pack'],
+  action: string,
+  hosts: string[],
+  user: string
+): void {
+  const busy = hosts.filter((name) =>
+    w.actions.some((j) => j.pack === pack && j.state === 'running' && j.hosts.includes(name))
+  );
+  if (busy.length === 0) return;
+  const message = `Already in a running job, wait for its end: ${fold(busy)}`;
+  audit(w, { user, pack, action, hosts, result: 'failed', job: '', message });
+  throw new Error(message);
 }

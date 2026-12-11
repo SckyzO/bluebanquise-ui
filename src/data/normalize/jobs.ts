@@ -23,7 +23,8 @@ export function fromPackJobs(jobs: PackJobs): ActionJob[] {
       list.push({
         id: j.job,
         pack,
-        action: j.action,
+        // The Operation pack names its jobs by action and parameter: power off, boot pxe.
+        action: j.parameter === undefined ? j.action : `${j.action} ${j.parameter}`,
         hosts,
         by: j.by,
         reason: j.reason ?? '',

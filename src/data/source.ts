@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { HostDetail, Snapshot } from './model';
+import type { HostDetail, PowerAction, Snapshot } from './model';
 
 /**
  * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
@@ -37,6 +37,13 @@ export interface Actions {
   drain(hosts: string[], reason: string, user: string): string;
   /** Slurm: put the nodes back in production, ending drain and down. */
   resume(hosts: string[], user: string): string;
+  /**
+   * Operation: power the hosts on, off or reset, or set the device of their next boot, 16 hosts
+   * every 1.3 s. Powering off a Slurm node ends its jobs and marks it down unless drained. A BMC
+   * that does not answer fails its host. Throws, and changes nothing, for an unknown action, and
+   * for a host a running Operation job holds.
+   */
+  power(hosts: string[], action: PowerAction, user: string): string;
 }
 
 export interface DataSource {

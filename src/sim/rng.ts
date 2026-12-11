@@ -27,6 +27,21 @@ export function hex(rand: Rng, digits: number): string {
   return out;
 }
 
+/** A random (version 4) UUID, as Python's uuid.uuid4 writes it: the id of an Operation job. */
+export function uuid(rand: Rng): string {
+  const digits = hex(rand, 32).split('');
+  digits[12] = '4';
+  digits[16] = '89ab'[int(rand, 0, 3)];
+  const text = digits.join('');
+  return [
+    text.slice(0, 8),
+    text.slice(8, 12),
+    text.slice(12, 16),
+    text.slice(16, 20),
+    text.slice(20),
+  ].join('-');
+}
+
 /** One of the items of a list. */
 export function pick<T>(rand: Rng, items: readonly T[]): T {
   return items[int(rand, 0, items.length - 1)];

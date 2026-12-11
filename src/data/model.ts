@@ -45,10 +45,26 @@ export interface InventoryHost {
   probes: [string, string][];
 }
 
+/**
+ * A power or boot action of the Operation pack, as the Operation screens name it. `on`, `off` and
+ * `reset` are the pack's `power` action; `pxe`, `disk` and `bios` its `boot` action, the device of
+ * the next boot.
+ */
+export const POWER_ACTIONS = ['on', 'off', 'reset', 'pxe', 'disk', 'bios'] as const;
+export type PowerAction = (typeof POWER_ACTIONS)[number];
+
+/** A line of a conman console log. `tone` is what the line looks like: null for a plain one. */
+export interface ConsoleLine {
+  text: string;
+  tone: 'dim' | 'ok' | 'err' | null;
+}
+
 /** What the host page reads beyond the snapshot. */
 export interface HostDetail {
   host: Host;
   inventory: InventoryHost;
+  /** The conman console log of the host, the oldest line first. */
+  console: ConsoleLine[];
 }
 
 export interface Alert {

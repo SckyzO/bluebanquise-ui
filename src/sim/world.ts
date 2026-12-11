@@ -41,6 +41,8 @@ export interface SimHost {
     latched: boolean;
     maintenance: Maintenance | null;
   };
+  /** The conman log of the host, at most `caps.console` lines, the oldest first. */
+  console: string[];
   /** `detail` says why the BMC did not answer. */
   power: { state: PowerState; detail: string };
   /** null for a host that is not a Slurm node. */
@@ -222,6 +224,7 @@ export function createWorld(now: number, seed = 20261211): World {
         latched: false,
         maintenance: null,
       },
+      console: [],
       power: { state: 'on', detail: '' },
       slurm:
         group.partition === null

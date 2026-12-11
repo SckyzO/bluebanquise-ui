@@ -105,6 +105,40 @@ describe('createSimulatorSource', () => {
     expect(source.hostDetail('zz9')).toBeNull();
   });
 
+  it('gives the console of a host with its detail', () => {
+    const source = createSimulatorSource();
+    expect(source.hostDetail('c001')?.console.at(-1)?.text).toBe('c001 login: ');
+  });
+
+  it('powers hosts through act.power, and publishes at once', () => {
+    const source = createSimulatorSource();
+    const seen = vi.fn();
+    const unsubscribe = source.subscribe(seen);
+    const id = source.act.power(['c001'], 'off', 'jdoe');
+    expect(source.getSnapshot().actions.find((a) => a.id === id)).toMatchObject({
+      pack: 'operation',
+      action: 'power off',
+      state: 'running',
+    });
+    expect(seen).toHaveBeenCalled();
+    vi.advanceTimersByTime(1400);
+    expect(source.getSnapshot().hosts.find((h) => h.name === 'c001')?.power).toBe('off');
+    unsubscribe();
+  });
+
+  it('refuses a bad power request without publishing, and publishes the refusal of a busy host', () => {
+    const source = createSimulatorSource();
+    const seen = vi.fn();
+    const unsubscribe = source.subscribe(seen);
+    expect(() => source.act.power(['zz9'], 'on', 'jdoe')).toThrow();
+    expect(seen).not.toHaveBeenCalled();
+    source.act.power(['c001'], 'on', 'jdoe');
+    seen.mockClear();
+    expect(() => source.act.power(['c001'], 'on', 'jdoe')).toThrow('Already in a running job');
+    expect(seen).toHaveBeenCalled();
+    unsubscribe();
+  });
+
   it('ticks exactly 1000 ms apart in world time, however late the timers fire', () => {
     const source = createSimulatorSource();
     const unsubscribe = source.subscribe(() => {});

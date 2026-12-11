@@ -19,8 +19,19 @@ function slurmMessage(j: ActionJob): string {
   return `${j.hosts.length} hosts: ${done} done, ${failed.length} failed (${fold(failed)})`;
 }
 
+// The message of the Operation pack worker (bluebanquise-operation-worker start_job and end_job).
+function operationMessage(j: ActionJob): string {
+  if (j.state === 'running') return 'Running bluebanquise-power';
+  if (j.hosts.length === 1) return `${j.hosts[0]}: ${j.results[j.hosts[0]].detail}`;
+  const failed = j.hosts.filter((h) => j.results[h].ok === false).length;
+  return failed === 0
+    ? `${j.hosts.length} hosts: all ok`
+    : `${j.hosts.length} hosts: ${j.hosts.length - failed} ok, ${failed} failed`;
+}
+
 function jobMessage(j: ActionJob): string {
   if (j.pack === 'slurm') return slurmMessage(j);
+  if (j.pack === 'operation') return operationMessage(j);
   const hosts = fold(j.hosts);
   if (isProbeJob(j)) {
     return j.state === 'running' ? 'Probe running' : `${hosts}: ${j.results[j.hosts[0]].detail}`;
@@ -33,9 +44,12 @@ function jobMessage(j: ActionJob): string {
 export function packJobs(w: World): PackJobs {
   const jobs: PackJobs = { supervision: [], operation: [], slurm: [] };
   for (const j of w.actions) {
+    // An Operation job is an action (power, boot) and its parameter (off, pxe).
+    const [action, parameter] = j.pack === 'operation' ? j.action.split(' ') : [j.action];
     const job: PackJob = {
       job: j.id,
-      action: j.action,
+      action,
+      ...(parameter !== undefined && { parameter }),
       ...(isProbeJob(j) ? { host: j.hosts[0] } : { hosts: fold(j.hosts) }),
       by: j.by,
       state: j.state,
