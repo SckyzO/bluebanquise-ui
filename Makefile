@@ -1,0 +1,50 @@
+# bluebanquise-ui — Makefile (docker-driven, host-clean).
+#
+# Every target runs in a container as the host UID/GID, so bind-mounted files
+# keep the right owner. The host needs only: docker, make, git.
+
+.DEFAULT_GOAL := help
+
+DEV_IMAGE := bluebanquise-ui-dev:latest
+WORKSPACE := /workspace
+HOST_UID := $(shell id -u)
+HOST_GID := $(shell id -g)
+# .git is mounted read-only on top of the workspace: code running in the
+# container (install scripts, dev dependencies) could otherwise write
+# .git/hooks or .git/config, which git runs on the host.
+DOCKER_RUN := docker run --rm -v $(PWD):$(WORKSPACE) -v $(PWD)/.git:$(WORKSPACE)/.git:ro -w $(WORKSPACE) -u $(HOST_UID):$(HOST_GID) -e HOME=/home/node
+
+# Passed to docker compose so the service user matches the host.
+export UID := $(HOST_UID)
+export GID := $(HOST_GID)
+
+.PHONY: help build-image install dev lint format typecheck test build check
+
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+build-image: ## Build the bluebanquise-ui-dev image (UID/GID matched to host)
+	docker build --build-arg USER_UID=$(HOST_UID) --build-arg USER_GID=$(HOST_GID) -t $(DEV_IMAGE) -f docker/Dockerfile.dev .
+
+install: ## pnpm install (in container)
+	$(DOCKER_RUN) $(DEV_IMAGE) pnpm install
+
+dev: ## Vite dev server on http://localhost:5173
+	docker compose up dev
+
+lint: ## ESLint
+	$(DOCKER_RUN) $(DEV_IMAGE) pnpm lint
+
+format: ## Prettier --write
+	$(DOCKER_RUN) $(DEV_IMAGE) pnpm format
+
+typecheck: ## tsc --noEmit
+	$(DOCKER_RUN) $(DEV_IMAGE) pnpm typecheck
+
+test: ## Vitest
+	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
+
+build: ## Production build into dist/
+	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
+
+check: lint typecheck test build ## lint + typecheck + test + build

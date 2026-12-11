@@ -1,0 +1,37 @@
+# bluebanquise-ui-dev image
+# Toolchain for the whole project: Node 26 (Debian slim), pnpm through corepack.
+# Runs as the non-root 'node' user, remapped to the host UID/GID (build args).
+#
+# Build (preferred): make build-image
+
+# Pinned by digest: the tag moves, and this image runs install scripts as root.
+FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9
+
+# DL3008 (pin apt versions) is ignored: bookworm point releases rotate package
+# versions and drop the old ones from the mirrors.
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl git make procps \
+ && rm -rf /var/lib/apt/lists/*
+
+# Node 25+ no longer bundles corepack. pnpm itself is not pinned here:
+# `packageManager` in package.json is the single source of truth.
+RUN npm install -g corepack@0.36.0 \
+ && corepack enable
+
+ARG USER_UID=1000
+ARG USER_GID=1000
+
+RUN if [ "$USER_UID" != "1000" ] || [ "$USER_GID" != "1000" ]; then \
+        groupmod -g "$USER_GID" node && usermod -u "$USER_UID" -g "$USER_GID" node; \
+    fi
+
+# hadolint ignore=DL3066
+USER node
+WORKDIR /workspace
+
+# The corepack cache lives in the bind-mounted, gitignored workspace so pnpm is
+# downloaded once, not on every `docker run --rm`.
+ENV COREPACK_HOME=/workspace/.cache/corepack
+
+CMD ["bash"]

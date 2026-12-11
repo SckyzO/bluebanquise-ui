@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# bluebanquise-ui — devctl wrapper. Commands run inside bluebanquise-ui-dev as a
+# non-root user matching the host UID/GID. The host needs only: docker, make, git.
+
+set -euo pipefail
+
+DEV_IMAGE="bluebanquise-ui-dev:latest"
+WORKSPACE="/workspace"
+HOST_UID="$(id -u)"
+HOST_GID="$(id -g)"
+DOCKER_RUN="docker run --rm -v $(pwd):${WORKSPACE} -v $(pwd)/.git:${WORKSPACE}/.git:ro -w ${WORKSPACE} -u ${HOST_UID}:${HOST_GID} -e HOME=/home/node"
+DOCKER_RUN_IT="docker run -it --rm -v $(pwd):${WORKSPACE} -v $(pwd)/.git:${WORKSPACE}/.git:ro -w ${WORKSPACE} -u ${HOST_UID}:${HOST_GID} -e HOME=/home/node"
+
+build_image() {
+  docker build \
+    --build-arg "USER_UID=${HOST_UID}" \
+    --build-arg "USER_GID=${HOST_GID}" \
+    "$@" -t "$DEV_IMAGE" -f docker/Dockerfile.dev .
+}
+
+ensure_image() {
+  if ! docker image inspect "$DEV_IMAGE" >/dev/null 2>&1; then
+    echo "-> Building ${DEV_IMAGE} (first run)..."
+    build_image
+  fi
+}
+
+case "${1:-help}" in
+  build)
+    build_image
+    ;;
+  rebuild)
+    build_image --no-cache
+    ;;
+  shell)
+    ensure_image
+    $DOCKER_RUN_IT "$DEV_IMAGE" bash
+    ;;
+  run)
+    ensure_image
+    shift
+    $DOCKER_RUN "$DEV_IMAGE" "$@"
+    ;;
+  help | --help | -h)
+    cat <<USAGE
+bluebanquise-ui devctl — docker-driven dev wrapper
+
+USAGE:
+    ./devctl <command> [args...]
+
+COMMANDS:
+    build         Build the bluebanquise-ui-dev image (UID/GID matched to host)
+    rebuild       Rebuild without cache
+    shell         Interactive shell as host user
+    run <cmd>     Run a command in the container (as host user)
+                  e.g.: ./devctl run pnpm install
+    help          Show this help
+
+Prefer make targets when available: see ./Makefile.
+USAGE
+    ;;
+  *)
+    echo "Unknown command: $1" >&2
+    exit 1
+    ;;
+esac

@@ -1,0 +1,13 @@
+@import 'tailwindcss';
+
+/* Required: Tailwind scans the compiled components for their class names.
+   The path is relative to this file. */
+@source '../node_modules/@sckyzo/cosmos-react/dist/**/*.{js,cjs}';
+
+/* The charts carry a few Tailwind classes of their own (the legend focus ring, the calendar
+   shades in a dark theme). */
+@source '../node_modules/@sckyzo/cosmos-charts/dist/**/*.{js,cjs}';
+
+@import '@sckyzo/cosmos-theme/tailwind';
+@import '@sckyzo/cosmos-theme/vars';
+@import '@sckyzo/cosmos-theme/fonts';

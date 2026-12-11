@@ -1,0 +1,15 @@
+# Dev server only. Everything else goes through the Makefile / devctl.
+# `make dev` exports UID and GID so the container user matches the host.
+services:
+  dev:
+    image: bluebanquise-ui-dev:latest
+    user: '${UID}:${GID}'
+    working_dir: /workspace
+    environment:
+      HOME: /home/node
+    volumes:
+      - .:/workspace
+      - ./.git:/workspace/.git:ro
+    ports:
+      - '127.0.0.1:5173:5173'
+    command: pnpm dev
