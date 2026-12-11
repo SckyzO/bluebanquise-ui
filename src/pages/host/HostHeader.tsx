@@ -26,7 +26,11 @@ export function HostHeader({ detail }: { detail: HostDetail }) {
         </div>
       }
       actions={
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label="Federated state"
+          className="flex flex-wrap items-center gap-2"
+        >
           <span className="text-sm text-(--color-text-secondary)">Federated state</span>
           <StateBadge state={host.fed} />
           {host.hiddenError && (
