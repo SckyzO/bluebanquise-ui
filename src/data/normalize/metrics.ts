@@ -21,12 +21,21 @@ export function fromPromRange(r: PromQueryRangeResponse): Series[] {
 const single = (r: PromQueryRangeResponse): Series =>
   fromPromRange(r)[0] ?? { name: '', points: [] };
 
+// The same answer gives the same series object, so a screen that reads the series does not see a
+// change when nothing was added.
+const normalized = new WeakMap<ClusterMetricsWire, Snapshot['metrics']>();
+
 export function fromClusterMetrics(wire: ClusterMetricsWire): Snapshot['metrics'] {
-  return {
-    clusterPowerW: single(wire.clusterPowerW),
-    cpuAllocRatio: single(wire.cpuAllocRatio),
-    poweredOn: single(wire.poweredOn),
-  };
+  let metrics = normalized.get(wire);
+  if (metrics === undefined) {
+    metrics = {
+      clusterPowerW: single(wire.clusterPowerW),
+      cpuAllocRatio: single(wire.cpuAllocRatio),
+      poweredOn: single(wire.poweredOn),
+    };
+    normalized.set(wire, metrics);
+  }
+  return metrics;
 }
 
 export function fromHostMetrics(wire: HostMetricsWire): HostDetail['metrics'] {

@@ -118,4 +118,29 @@ describe('host series', () => {
     const ok = last(detailOf(w, 'g002').temperature.points).v;
     expect(hot).toBeGreaterThan(ok + 10);
   });
+
+  it('keep only the points of the window after a clock jump', () => {
+    const w = createWorld(NOW);
+    run(w, 60);
+    const hour = 3_600_000;
+    tick(w, w.now + hour, STEPS);
+    expect(detailOf(w, 'c001').cpu.points).toHaveLength(1);
+    expect(snapshotOf(w).clusterPowerW.points).toHaveLength(1);
+    run(w, 10);
+    expect(detailOf(w, 'c001').cpu.points).toHaveLength(3);
+  });
+});
+
+describe('snapshot metrics', () => {
+  it('are the same object until a sample is taken', () => {
+    const w = createWorld(NOW);
+    run(w, 5);
+    const first = snapshotOf(w);
+    run(w, 4);
+    expect(snapshotOf(w)).toBe(first);
+    run(w, 1);
+    const next = snapshotOf(w);
+    expect(next).not.toBe(first);
+    expect(next.clusterPowerW.points).toHaveLength(360);
+  });
 });

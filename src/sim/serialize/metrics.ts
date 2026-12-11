@@ -1,7 +1,7 @@
 // The time series of the world as Prometheus answers the range queries of the screens
 // (GET /api/v1/query_range, a step of 5 s).
 import type { ClusterMetricsWire, HostMetricsWire, PromQueryRangeResponse } from '../../data/wire';
-import { clusterSeries, hostSeries, type HostMetric } from '../metrics';
+import { clusterSeries, hostSeries, type HostMetric, type MetricStore } from '../metrics';
 import type { World } from '../world';
 
 // A sample is a string; a value with no sample is "NaN". Rounded as a scrape would not be, to keep
@@ -21,8 +21,19 @@ function matrix(
   };
 }
 
+// The answers do not change between two samples: the last one is kept until the next sample.
+const answered = new WeakMap<MetricStore, { samples: number; wire: ClusterMetricsWire }>();
+
 // The cluster queries are recording rules, so each result is named.
 export function clusterMetrics(w: World): ClusterMetricsWire {
+  const kept = answered.get(w.metrics);
+  if (kept?.samples === w.metrics.samples) return kept.wire;
+  const wire = clusterAnswers(w);
+  answered.set(w.metrics, { samples: w.metrics.samples, wire });
+  return wire;
+}
+
+function clusterAnswers(w: World): ClusterMetricsWire {
   return {
     // sum(ipmi_dcmi_power_consumption_watts)
     clusterPowerW: matrix(

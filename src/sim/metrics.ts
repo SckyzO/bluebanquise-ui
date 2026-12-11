@@ -129,15 +129,20 @@ export const sampleMetrics: Step = (w, now) => {
   if (now - m.times[(m.samples - 1) % CLUSTER_POINTS] >= SAMPLE_MS) sample(w, now);
 };
 
-/** The samples kept of a ring of `capacity`, as [time, value] pairs, the oldest first. */
+/**
+ * The last `capacity` samples as [time, value] pairs, the oldest first, as a query over the last
+ * `capacity` steps would answer: after a clock jump, the samples from before the window are gone.
+ */
 function window(
   m: MetricStore,
   capacity: number,
   value: (s: number) => number
 ): [number, number][] {
   const out: [number, number][] = [];
+  const from = m.times[(m.samples - 1) % CLUSTER_POINTS] - capacity * SAMPLE_MS;
   for (let s = Math.max(0, m.samples - capacity); s < m.samples; s++) {
-    out.push([m.times[s % CLUSTER_POINTS], value(s)]);
+    const t = m.times[s % CLUSTER_POINTS];
+    if (t > from) out.push([t, value(s)]);
   }
   return out;
 }
