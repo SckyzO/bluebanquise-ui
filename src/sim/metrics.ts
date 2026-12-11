@@ -76,14 +76,24 @@ const gpuWave = (t: number) =>
 const isUp = (state: PowerState) => state !== 'off';
 
 /** The four host series at `t`, in HOST_METRICS order; the power is NaN while the BMC is mute. */
-function hostSample(h: SimHost, i: number, t: number): [number, number, number, number] {
+function hostSample(
+  h: SimHost,
+  i: number,
+  t: number,
+  shift: number
+): [number, number, number, number] {
   const s = Math.floor(t / 1000);
   const u = (m: number) => hash(i, m, s); // [0, 1)
   const n = (m: number) => u(m) - 0.5;
   if (!isUp(h.power.state)) return [0, 0, 23 + n(2), 0];
   const gpus = h.group.gpus > 0;
   const login = h.group.id === 'fn_login';
-  const r = h.slurm === null ? (login ? 0.35 : 0.12) : h.slurm.alloc / h.slurm.cpus;
+  const r =
+    h.slurm === null
+      ? login
+        ? 0.35
+        : 0.12
+      : Math.min(1, Math.max(0, h.slurm.alloc / h.slurm.cpus + shift));
   const load =
     h.slurm !== null
       ? r * h.slurm.cpus * (0.9 + u(0) * 0.12)
@@ -101,8 +111,14 @@ function hostSample(h: SimHost, i: number, t: number): [number, number, number, 
   return [load, mem, temp, watts];
 }
 
-// Takes the sample at `t`: every host, then the cluster sums.
-function sample(w: World, t: number): void {
+// How far the allocation ratio of the Slurm nodes was from today's at `t`, in the backfill: the
+// scheduler wanders by about a point as jobs start and end. Zero at `now`, so the history joins the
+// live value without a jump.
+const allocDrift = (t: number) =>
+  0.012 * sine(t, 13 * MIN, 0.9) + 0.004 * (hash(5, 5, Math.floor(t / 30_000)) * 2 - 1);
+
+// Takes the sample at `t`: every host, then the cluster sums. `shift` is the backfill's drift.
+function sample(w: World, t: number, shift = 0): void {
   const m = w.metrics;
   const s = m.samples++;
   const slot = s % CLUSTER_POINTS;
@@ -111,7 +127,7 @@ function sample(w: World, t: number): void {
   let alloc = 0;
   let cpus = 0;
   w.hosts.forEach((h, i) => {
-    const values = hostSample(h, i, t);
+    const values = hostSample(h, i, t, shift);
     values.forEach((v, k) => {
       m.hosts[(i * HOST_METRICS.length + k) * HOST_POINTS + (s % HOST_POINTS)] = v;
     });
@@ -119,7 +135,7 @@ function sample(w: World, t: number): void {
     watts += Number.isNaN(values[3]) ? 0 : values[3];
     if (h.power.state === 'on') on++;
     if (h.slurm !== null) {
-      alloc += h.slurm.alloc;
+      alloc += Math.min(h.slurm.cpus, Math.max(0, h.slurm.alloc + shift * h.slurm.cpus));
       cpus += h.slurm.cpus;
     }
   });
@@ -134,7 +150,10 @@ function sample(w: World, t: number): void {
  * minutes. The first demo has no recorded past, and the baseline is a steady state.
  */
 export function backfillMetrics(w: World): void {
-  for (let k = CLUSTER_POINTS - 1; k >= 0; k--) sample(w, w.now - k * SAMPLE_MS);
+  for (let k = CLUSTER_POINTS - 1; k >= 0; k--) {
+    const t = w.now - k * SAMPLE_MS;
+    sample(w, t, allocDrift(t) - allocDrift(w.now));
+  }
 }
 
 /** A step of the tick: takes a sample when 5 s have passed since the last one. */

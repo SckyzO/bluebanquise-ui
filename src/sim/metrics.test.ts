@@ -25,6 +25,17 @@ describe('cluster power', () => {
   });
 });
 
+describe('allocation history', () => {
+  it('is not constant over the 30 minutes: at least 1.5 points apart, inside 0.75 to 0.85  , with no jump at the present', () => {
+    const w = createWorld(NOW);
+    const ratio = snapshotOf(w).cpuAllocRatio.points.map((p) => p.v);
+    expect(Math.max(...ratio) - Math.min(...ratio)).toBeGreaterThan(0.015);
+    expect(Math.min(...ratio)).toBeGreaterThan(0.75);
+    expect(Math.max(...ratio)).toBeLessThan(0.85);
+    expect(Math.abs(ratio[359] - ratio[358])).toBeLessThan(0.01);
+  });
+});
+
 describe('cluster series', () => {
   it('are sampled every 5 s and keep at most 360 points', () => {
     const w = createWorld(NOW);
