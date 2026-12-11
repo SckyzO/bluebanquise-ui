@@ -5,3 +5,5 @@ coverage/
 .pnpm-store/
 .cache/
 *.tsbuildinfo
+test-results/
+playwright-report/

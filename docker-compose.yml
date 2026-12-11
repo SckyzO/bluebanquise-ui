@@ -1,5 +1,5 @@
-# Dev server only. Everything else goes through the Makefile / devctl.
-# `make dev` exports UID and GID so the container user matches the host.
+# The dev server, and the Playwright runner of `make test-e2e`. Everything else goes through the
+# Makefile / devctl. `make dev` exports UID and GID so the container user matches the host.
 services:
   dev:
     image: bluebanquise-ui-dev:latest
@@ -10,6 +10,35 @@ services:
     volumes:
       - .:/workspace
       - ./.git:/workspace/.git:ro
+    # Loopback only. DEV_PORT moves the host port when 5173 is taken (0: any free port); the e2e
+    # runner reaches the server over the compose network (http://bluebanquise-ui:5173), not through it.
     ports:
-      - '127.0.0.1:5173:5173'
+      - '127.0.0.1:${DEV_PORT:-5173}:5173'
     command: pnpm dev
+    # Not "dev": Chrome forces HTTPS on the .dev top-level domain, a single label included.
+    networks:
+      default:
+        aliases: [bluebanquise-ui]
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:5173/ > /dev/null || exit 1']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+      start_period: 5s
+
+  # Playwright, from the image the pinned @playwright/test comes with (browsers included).
+  # `make test-e2e` runs the specs in it.
+  playwright:
+    image: mcr.microsoft.com/playwright:v1.64.1-noble
+    user: '${UID}:${GID}'
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - ./.git:/workspace/.git:ro
+    environment:
+      HOME: /tmp
+      PLAYWRIGHT_BASE_URL: http://bluebanquise-ui:5173
+    depends_on:
+      dev:
+        condition: service_healthy
+    profiles: [e2e]

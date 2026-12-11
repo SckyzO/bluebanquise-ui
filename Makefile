@@ -18,7 +18,7 @@ DOCKER_RUN := docker run --rm -v $(PWD):$(WORKSPACE) -v $(PWD)/.git:$(WORKSPACE)
 export UID := $(HOST_UID)
 export GID := $(HOST_GID)
 
-.PHONY: help build-image install dev lint format typecheck test build check
+.PHONY: help build-image install dev lint format typecheck test test-e2e build check
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -43,6 +43,11 @@ typecheck: ## tsc --noEmit
 
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
+
+# The dev server is started by compose for the run; its host port is left to Docker (DEV_PORT=0),
+# so a port 5173 taken by another project does not matter: Playwright reaches it as http://bluebanquise-ui:5173.
+test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed)
+	DEV_PORT=0 docker compose run --rm playwright node_modules/.bin/playwright test
 
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
