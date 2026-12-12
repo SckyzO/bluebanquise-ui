@@ -1,7 +1,7 @@
-import { Badge, KpiCard, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
+import { KpiCard, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
 import { Sparkline } from '@sckyzo/cosmos-charts';
-import { Bell, Cpu, Info, Power, Server, TriangleAlert, CircleX } from 'lucide-react';
-import { useMemo } from 'react';
+import { Bell, Cpu, Power, Server } from 'lucide-react';
+import { useMemo, type ReactNode } from 'react';
 import { useSnapshot } from '../../data/source';
 import type { Snapshot } from '../../data/model';
 import { isStale } from '../../data/rules';
@@ -18,12 +18,17 @@ const selectPower = (s: Snapshot) => s.metrics.clusterPowerW;
 const selectOperation = (s: Snapshot) => s.sources.operation;
 const selectNow = (s: Snapshot) => s.now;
 
+// The visual of a KPI card sits at the top of a band of one height, so the four cards line up.
+function KpiVisual({ children }: { children: ReactNode }) {
+  return <div className="h-14">{children}</div>;
+}
+
 function HostsKpi() {
   const hosts = useSnapshot(selectHosts);
   const counts = countStates(hosts);
   const parts: ProgressBarSegment[] = [
     { label: 'OK', value: counts.ok, intent: 'success' },
-    { label: 'Maintenance', value: counts.maintenance, intent: 'brand' },
+    { label: 'Maint.', value: counts.maintenance, intent: 'brand' },
     { label: 'Error', value: counts.error, intent: 'danger' },
     { label: 'Unknown', value: counts.unknown, intent: 'neutral' },
   ];
@@ -34,14 +39,17 @@ function HostsKpi() {
       icon={Server}
       value={`${counts.ok} / ${hosts.length}`}
       intent={counts.error > 0 ? 'danger' : 'neutral'}
+      sub={`${hosts.length - counts.ok} need a look`}
       chart={
-        <ProgressBar
-          aria-label="Hosts by state"
-          size="sm"
-          max={hosts.length}
-          legend
-          segments={segments}
-        />
+        <KpiVisual>
+          <ProgressBar
+            aria-label="Hosts by state"
+            size="sm"
+            max={hosts.length}
+            legend
+            segments={segments}
+          />
+        </KpiVisual>
       }
     />
   );
@@ -52,26 +60,29 @@ function AlertsKpi() {
   const firing = firingAlerts(alerts);
   const by = (severity: string) => firing.filter((a) => a.severity === severity).length;
   const critical = by('critical');
+  const segments: ProgressBarSegment[] = [
+    { label: 'Critical', value: critical, intent: 'danger' },
+    { label: 'Warning', value: by('warning'), intent: 'warning' },
+    { label: 'Info', value: by('info'), intent: 'brand' },
+  ];
   return (
     <KpiCard
       label="Firing alerts"
       icon={Bell}
       value={firing.length}
       intent={critical > 0 ? 'danger' : firing.length > 0 ? 'warning' : 'neutral'}
-      delta={
-        <span className="flex flex-wrap gap-1.5">
-          <Badge intent="danger" size="sm" icon={CircleX}>
-            {critical} critical
-          </Badge>
-          <Badge intent="warning" size="sm" icon={TriangleAlert}>
-            {by('warning')} warning
-          </Badge>
-          <Badge intent="info" size="sm" icon={Info}>
-            {by('info')} info
-          </Badge>
-        </span>
-      }
       sub={`${countAlerts(alerts, 'pending')} pending · ${countAlerts(alerts, 'silenced')} silenced`}
+      chart={
+        <KpiVisual>
+          <ProgressBar
+            aria-label="Firing alerts by severity"
+            size="sm"
+            max={Math.max(firing.length, 1)}
+            legend
+            segments={segments}
+          />
+        </KpiVisual>
+      }
     />
   );
 }
@@ -88,7 +99,7 @@ function CpuKpi() {
       value={`${now.toFixed(1)} %`}
       sub={`${jobs.running.length} running · ${jobs.pending.length} pending jobs`}
       chart={
-        <div>
+        <KpiVisual>
           <Sparkline
             data={data}
             height={40}
@@ -97,7 +108,7 @@ function CpuKpi() {
             ariaLabel="CPU allocated, last 7 minutes"
           />
           <SparkAxis points={ratio.points.slice(-SPARK_POINTS)} />
-        </div>
+        </KpiVisual>
       }
     />
   );
@@ -121,7 +132,7 @@ function PowerKpi() {
       intent={stale || bmc > 0 ? 'warning' : 'neutral'}
       sub={stale ? 'Operation data is stale' : `${off} off · ${bmc} BMC not answering`}
       chart={
-        <div>
+        <KpiVisual>
           <Sparkline
             data={data}
             height={40}
@@ -130,7 +141,7 @@ function PowerKpi() {
             ariaLabel="Cluster power, last 7 minutes"
           />
           <SparkAxis points={power.points.slice(-SPARK_POINTS)} />
-        </div>
+        </KpiVisual>
       }
     />
   );

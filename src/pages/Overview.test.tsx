@@ -81,6 +81,22 @@ describe('Overview', () => {
     expect(screen.getAllByText(/\d+ running · \d+ pending jobs/).length).toBeGreaterThan(0);
   });
 
+  it('gives every KPI card a sub line', () => {
+    renderOverview();
+    expect(screen.getByText(/^\d+ need a look$/)).toBeInTheDocument();
+    expect(screen.getByText(/^\d+ pending · \d+ silenced$/)).toBeInTheDocument();
+  });
+
+  it('shows the firing alerts by severity as a bar with its legend', () => {
+    renderOverview();
+    const bar = screen.getByRole('progressbar', { name: 'Firing alerts by severity' });
+    const legend = within(bar.closest('.h-14') as HTMLElement);
+    for (const label of ['Critical', 'Warning', 'Info']) {
+      expect(legend.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/\d+ critical/)).not.toBeInTheDocument();
+  });
+
   it('draws the six source tiles', () => {
     renderOverview();
     const tiles = within(screen.getByRole('list', { name: 'Data sources' })).getAllByRole(
