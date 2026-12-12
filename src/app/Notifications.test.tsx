@@ -88,7 +88,11 @@ describe('the notifications bell', () => {
   });
 
   it('keeps the alerts and drops the job results for a viewer, in the bell and in the toasts', () => {
-    const job: Notification = { ...note(2, 'ok'), kind: 'job', title: 'Operation · power off done' };
+    const job: Notification = {
+      ...note(2, 'ok'),
+      kind: 'job',
+      title: 'Operation · power off done',
+    };
     const { push } = bell([note(1)], 'viewer');
     push(job);
     push(note(3, 'warn'));

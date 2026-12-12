@@ -1,9 +1,13 @@
 import { Badge, Card, RelativeTime } from '@sckyzo/cosmos-react';
 import { Bell, Cpu, Flame, Power, ScrollText, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { alertmanagerUrl, exploreUrl } from '../../app/links';
+import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
 import type { Snapshot, SourceId } from '../../data/model';
 import { isStale } from '../../data/rules';
 import { useSnapshot } from '../../data/source';
+import { useConfig } from '../../config';
+import { toLogQL } from '../logql';
 
 const SOURCES: { id: SourceId; label: string; icon: LucideIcon }[] = [
   { id: 'supervision', label: 'Supervision', icon: ShieldCheck },
@@ -20,11 +24,19 @@ const selectNow = (s: Snapshot) => s.now;
 export function SourceTiles() {
   const sources = useSnapshot(selectSources);
   const now = useSnapshot(selectNow);
+  const { links } = useConfig();
+  // The link to the tool, for the sources whose URL config.json holds (the packs have none yet).
+  const tools: Partial<Record<SourceId, { label: string; url: string }>> = {
+    alertmanager: { label: 'Alertmanager', url: alertmanagerUrl(links) },
+    prometheus: { label: 'Prometheus', url: links.prometheus },
+    loki: { label: 'Open in Explore', url: exploreUrl(links, toLogQL({})) },
+  };
   return (
     <ul aria-label="Data sources" className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6">
       {SOURCES.map(({ id, label, icon: Icon }) => {
         const source = sources[id];
         const stale = isStale(source.asOf, source.refresh, now);
+        const tool = tools[id];
         return (
           <li key={id}>
             <Card padding="sm" className="h-full">
@@ -47,6 +59,11 @@ export function SourceTiles() {
                 data <RelativeTime value={source.asOf} now={now} />
                 {source.version !== null && ` · v${source.version}`}
               </p>
+              {tool && (
+                <div className="-ms-2 mt-2">
+                  <ExternalLinkButton label={tool.label} url={tool.url} />
+                </div>
+              )}
             </Card>
           </li>
         );

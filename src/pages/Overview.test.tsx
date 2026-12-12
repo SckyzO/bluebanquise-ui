@@ -97,6 +97,27 @@ describe('Overview', () => {
     expect(screen.getByRole('list', { name: 'Data sources' })).toBeInTheDocument();
   });
 
+  it('links the tiles of the tools to them, and only those', () => {
+    renderOverview();
+    const tile = (name: string) =>
+      within(screen.getByRole('list', { name: 'Data sources' }))
+        .getAllByRole('listitem')
+        .find((li) => li.textContent?.startsWith(name))!;
+    fireEvent.click(within(tile('Alertmanager')).getByRole('button', { name: 'Alertmanager' }));
+    expect(toast).toHaveBeenLastCalledWith('Alertmanager', {
+      description: 'Would open http://mg1:9093/#/alerts',
+    });
+    fireEvent.click(within(tile('Prometheus')).getByRole('button', { name: 'Prometheus' }));
+    expect(toast).toHaveBeenLastCalledWith('Prometheus', {
+      description: 'Would open http://mg1:9090',
+    });
+    fireEvent.click(within(tile('Loki')).getByRole('button', { name: 'Open in Explore' }));
+    expect(vi.mocked(toast).mock.lastCall?.[1]?.description).toContain('http://mg1:3000/explore?');
+    for (const pack of ['Supervision', 'Operation', 'Slurm']) {
+      expect(within(tile(pack)).queryByRole('button')).toBeNull();
+    }
+  });
+
   it('draws the map with a layer switch', () => {
     renderOverview();
     expect(screen.getByRole('group', { name: /Cluster map, Federated layer/ })).toBeInTheDocument();
