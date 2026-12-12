@@ -1,0 +1,198 @@
+import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import type { LogQuery } from '../../data/logQuery';
+import type { LogLine } from '../../data/model';
+import { DataSourceProvider, type DataSource } from '../../data/source';
+import { MAX_LINES } from './lines';
+import { useLogs } from './useLogs';
+
+const line = (n: number): LogLine => ({
+  id: `l${n}`,
+  ts: 1000 + n,
+  host: 'c001',
+  unit: 'sshd',
+  level: 'info',
+  text: `line ${n}`,
+});
+
+const query: LogQuery = {
+  host: '',
+  group: '',
+  unit: '',
+  levels: [],
+  contains: '',
+  windowMs: 900_000,
+  limit: 1000,
+};
+
+// A DataSource whose queries the test answers and whose tails the test feeds.
+function fake() {
+  const queries: { q: LogQuery; resolve: (l: LogLine[]) => void }[] = [];
+  const tails: { q: LogQuery; onLines: (l: LogLine[]) => void; stop: ReturnType<typeof vi.fn> }[] =
+    [];
+  const source = {
+    queryLogs: vi.fn(
+      (q: LogQuery) =>
+        new Promise<LogLine[]>((resolve) => {
+          queries.push({ q, resolve });
+        })
+    ),
+    tailLogs: vi.fn((q: LogQuery, onLines: (l: LogLine[]) => void) => {
+      const stop = vi.fn();
+      tails.push({ q, onLines, stop });
+      return stop;
+    }),
+  } as unknown as DataSource;
+  const wrapper = ({ children }: { children?: ReactNode }) => (
+    <DataSourceProvider source={source}>{children}</DataSourceProvider>
+  );
+  const answer = async (i: number, lines: LogLine[]) => {
+    await act(async () => queries[i]?.resolve(lines));
+  };
+  const push = (i: number, lines: LogLine[]) => act(() => tails[i]?.onLines(lines));
+  return { source, queries, tails, wrapper, answer, push };
+}
+
+type Props = { q: LogQuery; paused: boolean };
+const setup = (f: ReturnType<typeof fake>, props: Props = { q: query, paused: false }) =>
+  renderHook(({ q, paused }: Props) => useLogs(q, paused), {
+    wrapper: f.wrapper,
+    initialProps: props,
+  });
+
+describe('useLogs', () => {
+  it('runs the query on mount, loading until its answer, and gives the oldest time', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    expect(f.queries).toHaveLength(1);
+    expect(result.current).toMatchObject({ lines: [], loading: true, oldest: null, fresh: 0 });
+    await f.answer(0, [line(1), line(2)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l1', 'l2']);
+    expect(result.current).toMatchObject({ loading: false, oldest: line(1).ts, fresh: 0 });
+  });
+
+  it('appends the lines the tail delivers and keeps the oldest time', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    await f.answer(0, [line(1)]);
+    f.push(0, [line(2), line(3)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l1', 'l2', 'l3']);
+    expect(result.current.oldest).toBe(line(1).ts);
+  });
+
+  it('keeps the newest MAX_LINES', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    const first = Array.from({ length: MAX_LINES }, (_, i) => line(i));
+    await f.answer(0, first);
+    f.push(0, [line(MAX_LINES)]);
+    expect(result.current.lines).toHaveLength(MAX_LINES);
+    expect(result.current.lines[0]?.id).toBe('l1');
+    expect(result.current.lines.at(-1)?.id).toBe(`l${MAX_LINES}`);
+  });
+
+  it('starts the tail before the query and keeps a line that arrives before the answer, once', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    expect(f.tails).toHaveLength(1);
+    f.push(0, [line(2), line(3)]);
+    // The answer holds l2 as well: it is in the view once.
+    await f.answer(0, [line(1), line(2)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l1', 'l2', 'l3']);
+  });
+
+  it('does not repeat a line the tail delivers twice', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    await f.answer(0, [line(1)]);
+    f.push(0, [line(2)]);
+    f.push(0, [line(2)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l1', 'l2']);
+  });
+
+  it('does not run again for a new query object with the same values', async () => {
+    const f = fake();
+    const { rerender } = setup(f);
+    rerender({ q: { ...query, levels: [] }, paused: false });
+    expect(f.queries).toHaveLength(1);
+    expect(f.tails).toHaveLength(1);
+  });
+
+  it('runs again when a filter changes, and stops the old tail', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    await f.answer(0, [line(1)]);
+    rerender({ q: { ...query, contains: 'x' }, paused: false });
+    expect(f.queries).toHaveLength(2);
+    expect(f.tails[0]?.stop).toHaveBeenCalled();
+    expect(result.current.loading).toBe(true);
+    await f.answer(1, [line(5)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l5']);
+  });
+
+  it('ignores an answer that comes after the query changed', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    rerender({ q: { ...query, contains: 'x' }, paused: false });
+    await f.answer(1, [line(5)]);
+    await f.answer(0, [line(1)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l5']);
+    expect(result.current.loading).toBe(false);
+  });
+
+  it('ignores an answer that comes after unmount', async () => {
+    const f = fake();
+    const { unmount } = setup(f);
+    unmount();
+    expect(f.tails[0]?.stop).toHaveBeenCalled();
+    await f.answer(0, [line(1)]);
+  });
+
+  it('freezes the view while paused and counts the lines that arrive', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    await f.answer(0, [line(1)]);
+    rerender({ q: query, paused: true });
+    expect(f.queries).toHaveLength(1);
+    f.push(0, [line(2), line(3)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l1']);
+    expect(result.current.fresh).toBe(2);
+    f.push(0, [line(3)]);
+    expect(result.current.fresh).toBe(2);
+  });
+
+  it('runs the query again on resume, with no new lines counted', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    await f.answer(0, [line(1)]);
+    rerender({ q: query, paused: true });
+    f.push(0, [line(2)]);
+    rerender({ q: query, paused: false });
+    expect(f.queries).toHaveLength(2);
+    expect(result.current.fresh).toBe(0);
+    await f.answer(1, [line(1), line(2), line(3)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l1', 'l2', 'l3']);
+    f.push(1, [line(4)]);
+    expect(result.current.lines.at(-1)?.id).toBe('l4');
+    expect(result.current.fresh).toBe(0);
+  });
+
+  it('runs the query again on a filter change while paused, stays paused and resets fresh', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    await f.answer(0, [line(1)]);
+    rerender({ q: query, paused: true });
+    f.push(0, [line(2)]);
+    expect(result.current.fresh).toBe(1);
+    rerender({ q: { ...query, windowMs: 300_000 }, paused: true });
+    expect(f.queries).toHaveLength(2);
+    expect(result.current.fresh).toBe(0);
+    await f.answer(1, [line(1), line(2)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l1', 'l2']);
+    // Still paused: a new line is counted, not drawn.
+    f.push(1, [line(3)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l1', 'l2']);
+    expect(result.current.fresh).toBe(1);
+  });
+});

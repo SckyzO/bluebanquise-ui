@@ -91,7 +91,8 @@ export function DataSourceProvider({
   return createElement(SourceContext, { value: source }, children);
 }
 
-function useSource(): DataSource {
+/** The data source itself, for the hooks that open their own query (the logs). */
+export function useSource(): DataSource {
   const source = useContext(SourceContext);
   if (source === null) throw new Error('The data hooks must be used inside a DataSourceProvider');
   return source;
