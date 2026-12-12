@@ -1,5 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
@@ -28,6 +29,28 @@ function renderOverview(role: Role = 'operator', source: DataSource = createSimu
       </RoleContext>
     </DataSourceProvider>
   );
+}
+
+// Renders once and returns the function that changes the role without remounting.
+function renderSwitchable(initial: Role) {
+  let switchRole: (role: Role) => void = () => {};
+  function Harness() {
+    const [role, set] = useState<Role>(initial);
+    switchRole = set;
+    return (
+      <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+        <MemoryRouter>
+          <Overview />
+        </MemoryRouter>
+      </RoleContext>
+    );
+  }
+  render(
+    <DataSourceProvider source={createSimulatorSource()}>
+      <Harness />
+    </DataSourceProvider>
+  );
+  return (role: Role) => switchRole(role);
 }
 
 // The simulator, with the Operation data older than three refresh periods.
@@ -84,19 +107,35 @@ describe('Overview', () => {
     expect(screen.getByText('Operation data is stale')).toBeInTheDocument();
   });
 
-  it('gives a viewer the summaries only: no activity feed, no recent actions', () => {
+  it('shows a viewer no Activity and no Recent actions, and no padlock', () => {
     renderOverview('operator');
     expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Recent actions' })).toBeInTheDocument();
     cleanup();
     renderOverview('viewer');
     expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Recent actions' })).toBeNull();
     expect(screen.queryByRole('table', { name: 'Recent actions' })).toBeNull();
-    expect(screen.getByText('Activity events need the operator level')).toBeInTheDocument();
-    expect(screen.getByText('Recent actions need the operator level')).toBeInTheDocument();
-    // The lock of a card says how to lift it, not "open this page": the card is on the page.
-    expect(screen.getAllByText('Switch to the operator role from the user menu.')).toHaveLength(2);
+    expect(screen.queryByText(/need the operator level/)).toBeNull();
     expect(screen.getByRole('list', { name: 'Data sources' })).toBeInTheDocument();
+  });
+
+  it('brings Activity back at once when the role goes back to operator', () => {
+    const switchRole = renderSwitchable('viewer');
+    expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
+    act(() => switchRole('operator'));
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent actions' })).toBeInTheDocument();
+  });
+
+  it('takes Activity and Recent actions away at once when the role goes to viewer', () => {
+    const switchRole = renderSwitchable('operator');
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent actions' })).toBeInTheDocument();
+    act(() => switchRole('viewer'));
+    expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Recent actions' })).toBeNull();
+    expect(screen.queryByText(/need the operator level/)).toBeNull();
   });
 
   it('links the tiles of the tools to them, and only those', () => {

@@ -69,6 +69,24 @@ describe('App', () => {
       expect(sidebar().getByRole('button', { name: tool })).toBeInTheDocument();
     }
   });
+
+  it('lists only the pages a viewer may open in the sidebar', () => {
+    renderAt('/');
+    const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    const switchTo = (role: RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: role }));
+    };
+    switchTo(/Viewer/);
+    for (const page of ['Overview', 'Hosts', 'Alerts']) {
+      expect(sidebar().getByRole('link', { name: page })).toBeInTheDocument();
+    }
+    expect(sidebar().queryByRole('link', { name: 'Slurm' })).toBeNull();
+    expect(sidebar().queryByRole('link', { name: 'Logs' })).toBeNull();
+    switchTo(/^Operator/);
+    expect(sidebar().getByRole('link', { name: 'Slurm' })).toBeInTheDocument();
+    expect(sidebar().getByRole('link', { name: 'Logs' })).toBeInTheDocument();
+  });
 });
 
 // A device whose color scheme the test changes: `matchMedia` answers the dark query from it and

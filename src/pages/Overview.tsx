@@ -1,5 +1,5 @@
 import { Card, PageHeader } from '@sckyzo/cosmos-react';
-import { RequireOperator } from '../app/RoleProvider';
+import { useRole } from '../app/role';
 import { Feed } from '../components/Feed';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
@@ -17,6 +17,7 @@ const selectHostCount = (s: Snapshot) => s.hosts.length;
 
 export function Overview() {
   const { clusterName } = useConfig();
+  const { canAct } = useRole();
   const events = useSnapshot(selectEvents);
   const now = useSnapshot(selectNow);
   const hostCount = useSnapshot(selectHostCount);
@@ -37,7 +38,7 @@ export function Overview() {
         <div className="flex flex-col gap-6">
           <FiringAlerts />
           {/* Event texts (acknowledge reasons, notes, AUDIT lines) are not the summaries. */}
-          <RequireOperator what="Activity events">
+          {canAct && (
             <Card padding="none">
               <Card.Header>
                 <h2 className="text-base font-semibold">Activity</h2>
@@ -46,12 +47,10 @@ export function Overview() {
                 <Feed events={events} now={now} />
               </Card.Body>
             </Card>
-          </RequireOperator>
+          )}
         </div>
       </div>
-      <RequireOperator what="Recent actions">
-        <RecentActions />
-      </RequireOperator>
+      {canAct && <RecentActions />}
     </div>
   );
 }
