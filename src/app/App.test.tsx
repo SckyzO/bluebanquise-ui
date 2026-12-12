@@ -36,6 +36,20 @@ describe('App', () => {
     expect(screen.getByText('Slurm pages need the operator level')).toBeInTheDocument();
   });
 
+  it('orders the topbar: search, simulated cluster, customize, notifications, profile', () => {
+    renderAt('/');
+    const controls = [
+      screen.getByRole('button', { name: /Search pages and hosts/ }),
+      screen.getByText('Simulated cluster'),
+      screen.getByRole('button', { name: 'Customize' }),
+      screen.getByRole('button', { name: /^Notifications/ }),
+      screen.getByRole('button', { name: /jdoe/ }),
+    ];
+    for (const [before, after] of controls.slice(0, -1).map((c, i) => [c, controls[i + 1]!])) {
+      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   it('drops the Loki tool from the sidebar for a viewer, as the Logs page is locked', () => {
     renderAt('/');
     const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
