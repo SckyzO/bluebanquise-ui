@@ -40,11 +40,17 @@ import { WatchList } from './WatchList';
 import type { RouteHandle } from './routes';
 
 // Deep links are out of scope for the POC: each tool shows its target URL in a toast.
-const TOOLS: { label: string; link: keyof Config['links']; icon: LucideIcon }[] = [
-  { label: 'Grafana', link: 'grafana', icon: ChartLine },
-  { label: 'Alertmanager', link: 'alertmanager', icon: BellRing },
-  { label: 'Prometheus', link: 'prometheus', icon: Flame },
-  { label: 'Loki · Explore', link: 'explore', icon: Search },
+// Logs are operator-level, as the Logs page is: a viewer gets no link to them either.
+const TOOLS: {
+  label: string;
+  link: keyof Config['links'];
+  icon: LucideIcon;
+  operatorOnly: boolean;
+}[] = [
+  { label: 'Grafana', link: 'grafana', icon: ChartLine, operatorOnly: false },
+  { label: 'Alertmanager', link: 'alertmanager', icon: BellRing, operatorOnly: false },
+  { label: 'Prometheus', link: 'prometheus', icon: Flame, operatorOnly: false },
+  { label: 'Loki · Explore', link: 'explore', icon: Search, operatorOnly: true },
 ];
 
 const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [
@@ -68,7 +74,7 @@ export function Shell() {
   const { pathname } = useLocation();
   const matches = useMatches();
   const config = useConfig();
-  const { role, setRole } = useRole();
+  const { role, setRole, canAct } = useRole();
   const [appearance, setAppearance] = useState<CustomizerValue>(loadAppearance);
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -159,7 +165,7 @@ export function Shell() {
             </Sidebar.Section>
             <WatchList />
             <Sidebar.Section label="Tools">
-              {TOOLS.map(({ label, link, icon }) => (
+              {TOOLS.filter((tool) => canAct || !tool.operatorOnly).map(({ label, link, icon }) => (
                 <Sidebar.Item
                   key={link}
                   icon={icon}
