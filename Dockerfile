@@ -35,7 +35,8 @@ ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
     BBUI_GRAFANA_URL=http://mg1:3000/d/bb-node/node \
     BBUI_EXPLORE_URL=http://mg1:3000/explore \
     BBUI_ALERTMANAGER_URL=http://mg1:9093 \
-    BBUI_PROMETHEUS_URL=http://mg1:9090
+    BBUI_PROMETHEUS_URL=http://mg1:9090 \
+    BBUI_THANOS_URL=http://mg1:10902
 
 # default.conf listens on 8080 with the stock page: replaced by bbui.conf.
 RUN rm /etc/nginx/conf.d/default.conf

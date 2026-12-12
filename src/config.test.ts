@@ -50,4 +50,10 @@ describe('loadConfig', () => {
     expect(config.links.prometheus).toBe(DEFAULT_CONFIG.links.prometheus);
     expect(warning).toBeNull();
   });
+
+  it('reads the Thanos link, http://mg1:10902 (Thanos Query) by default', async () => {
+    expect(DEFAULT_CONFIG.links.thanos).toBe('http://mg1:10902');
+    respond(JSON.stringify({ links: { thanos: 'https://thanos.example' } }));
+    expect((await loadConfig()).config.links.thanos).toBe('https://thanos.example');
+  });
 });

@@ -2,7 +2,13 @@ import { createContext, useContext } from 'react';
 
 export type Config = {
   clusterName: string;
-  links: { grafana: string; explore: string; alertmanager: string; prometheus: string };
+  links: {
+    grafana: string;
+    explore: string;
+    alertmanager: string;
+    prometheus: string;
+    thanos: string;
+  };
 };
 
 export type LoadedConfig = { config: Config; warning: string | null };
@@ -14,6 +20,8 @@ export const DEFAULT_CONFIG: Config = {
     explore: 'http://mg1:3000/explore',
     alertmanager: 'http://mg1:9093',
     prometheus: 'http://mg1:9090',
+    // Thanos Query's web UI, on its default HTTP port.
+    thanos: 'http://mg1:10902',
   },
 };
 
