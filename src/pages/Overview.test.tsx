@@ -1,7 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { useEffect, useState } from 'react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
 import type { Snapshot } from '../data/model';
@@ -16,6 +16,12 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
+// Stands in for every page the Overview leads to: shows where the router landed.
+function Landed() {
+  const { pathname, search } = useLocation();
+  return <p>{`Landed on ${pathname}${search}`}</p>;
+}
+
 function renderOverview(role: Role = 'operator', source: DataSource = createSimulatorSource()) {
   return render(
     <DataSourceProvider source={source}>
@@ -24,6 +30,7 @@ function renderOverview(role: Role = 'operator', source: DataSource = createSimu
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/hosts/:name" element={<p>Host page</p>} />
+            <Route path="*" element={<Landed />} />
           </Routes>
         </MemoryRouter>
       </RoleContext>
@@ -36,7 +43,9 @@ function renderSwitchable(initial: Role) {
   let switchRole: (role: Role) => void = () => {};
   function Harness() {
     const [role, set] = useState<Role>(initial);
-    switchRole = set;
+    useEffect(() => {
+      switchRole = set;
+    }, [set]);
     return (
       <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
         <MemoryRouter>
@@ -212,9 +221,6 @@ describe('Overview', () => {
     });
     fireEvent.click(within(tile('Loki')).getByRole('button', { name: 'Open in Explore' }));
     expect(vi.mocked(toast).mock.lastCall?.[1]?.description).toContain('http://mg1:3000/explore?');
-    for (const pack of ['Supervision', 'Operation', 'Slurm']) {
-      expect(within(tile(pack)).queryByRole('button')).toBeNull();
-    }
   });
 
   it('gives a viewer no Explore link: the logs are operator-level, the other tools stay', () => {
@@ -223,6 +229,43 @@ describe('Overview', () => {
     expect(within(tiles).queryByRole('button', { name: 'Open in Explore' })).toBeNull();
     expect(within(tiles).getByRole('button', { name: 'Alertmanager' })).toBeInTheDocument();
     expect(within(tiles).getByRole('button', { name: 'Prometheus' })).toBeInTheDocument();
+  });
+
+  it('ends every pack tile on a page of the UI', () => {
+    renderOverview();
+    const tile = (name: string) =>
+      within(screen.getByRole('list', { name: 'Data sources' }))
+        .getAllByRole('listitem')
+        .find((li) => li.textContent?.startsWith(name))!;
+    const leads = (name: string, button: string, to: string) => {
+      fireEvent.click(within(tile(name)).getByRole('button', { name: button }));
+      expect(screen.getByText(`Landed on ${to}`)).toBeInTheDocument();
+      cleanup();
+      renderOverview();
+    };
+    leads('Supervision', 'Hosts', '/hosts?state=error,unknown,maintenance');
+    leads('Operation', 'Hosts', '/hosts');
+    leads('Slurm', 'Slurm', '/slurm');
+  });
+
+  it('gives a viewer no Slurm button in the Slurm tile', () => {
+    renderOverview('viewer');
+    const slurm = within(screen.getByRole('list', { name: 'Data sources' }))
+      .getAllByRole('listitem')
+      .find((li) => li.textContent?.startsWith('Slurm'))!;
+    expect(within(slurm).queryByRole('button')).toBeNull();
+  });
+
+  it('keeps the whole source text as the title of its two lines', () => {
+    renderOverview();
+    const tiles = within(screen.getByRole('list', { name: 'Data sources' })).getAllByRole(
+      'listitem'
+    );
+    for (const li of tiles) {
+      const text = li.querySelector('p[title]');
+      expect(text).not.toBeNull();
+      expect(text?.getAttribute('title')).toBe(text?.textContent);
+    }
   });
 
   it('puts a time axis under the KPI sparklines: how far back they go, to now', () => {
