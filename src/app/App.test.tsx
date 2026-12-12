@@ -53,11 +53,11 @@ describe('App', () => {
   it('drops the Loki tool from the sidebar for a viewer, as the Logs page is locked', () => {
     renderAt('/');
     const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
-    expect(sidebar().getByRole('button', { name: 'Loki · Explore' })).toBeInTheDocument();
+    expect(sidebar().getByRole('button', { name: 'Loki' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Viewer/ }));
-    expect(sidebar().queryByRole('button', { name: 'Loki · Explore' })).toBeNull();
-    for (const tool of ['Grafana', 'Alertmanager', 'Prometheus']) {
+    expect(sidebar().queryByRole('button', { name: 'Loki' })).toBeNull();
+    for (const tool of ['Grafana', 'Alertmanager', 'Prometheus', 'Thanos']) {
       expect(sidebar().getByRole('button', { name: tool })).toBeInTheDocument();
     }
   });
