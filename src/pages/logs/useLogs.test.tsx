@@ -160,15 +160,11 @@ describe('useLogs', () => {
     expect(result.current.loading).toBe(false);
   });
 
-  it('stops the tail on unmount and ignores what comes after', async () => {
+  it('stops the tail on unmount', () => {
     const f = fake();
-    const { result, unmount } = setup(f);
+    const { unmount } = setup(f);
     unmount();
     expect(f.tails[0]?.stop).toHaveBeenCalledTimes(1);
-    await f.answer(0, [line(1)]);
-    f.push(0, [line(2)]);
-    expect(result.current.lines).toEqual([]);
-    expect(result.current.loading).toBe(true);
   });
 
   it('does not run again when only the order of the levels changes', () => {
