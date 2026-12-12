@@ -34,12 +34,12 @@ const inWidget = (target: EventTarget | null) =>
  * The presenter's keys: Shift + D shows or hides the card, → and Page Down run the next step of
  * the scenario chosen, the card shown or not (a remote clicker works with it hidden). None of them
  * acts while the user types in a field, and the arrows stay with a widget that uses them (tabs,
- * radios, menus, sliders…).
+ * radios, menus, sliders…) or that already handled the key (the cells of the cluster map).
  */
 export function useDirectorKeys(director: Director, toggle: () => void): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.shiftKey && e.key.toLowerCase() === 'd') {
         toggle();
       } else if ((e.key === 'ArrowRight' || e.key === 'PageDown') && !inWidget(e.target)) {

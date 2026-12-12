@@ -37,6 +37,7 @@ function show(path = '/', onLayer: (value: string) => void = () => {}) {
     <MemoryRouter initialEntries={[path]}>
       <DirectorHost director={source.director} />
       <input aria-label="Field" />
+      <button onKeyDown={(e) => e.preventDefault()}>Cell</button>
       <Layers onChange={onLayer} />
       <Where />
     </MemoryRouter>
@@ -81,6 +82,14 @@ describe('the Director', () => {
     press('PageDown');
     expect(next).toHaveBeenCalledTimes(2);
     expect(source.director.getState().step).toBe(1);
+  });
+
+  it('leaves a key a widget handled and prevented, like an arrow on a map cell', () => {
+    const { source } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    press('ArrowRight', {}, screen.getByRole('button', { name: 'Cell' }));
+    press('PageDown', {}, screen.getByRole('button', { name: 'Cell' }));
+    expect(source.director.getState().step).toBe(-1);
   });
 
   it('keeps the keys while the card is hidden', () => {
