@@ -4,13 +4,7 @@ import { hostFilter, type LogFilter } from '../data/logQuery';
 const quote = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 /** The LogQL of the filters: the selector of the stream, then the line filter, then the levels. */
-export function toLogQL({
-  host,
-  group,
-  unit,
-  levels,
-  contains,
-}: Partial<LogFilter>): string {
+export function toLogQL({ host, group, unit, levels, contains }: Partial<LogFilter>): string {
   const selector = ['job="systemd-journal"'];
   if (group) selector.push(`fn=${quote(group)}`);
   const hosts = hostFilter(host ?? '');
