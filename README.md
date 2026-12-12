@@ -145,6 +145,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `LineAreaChart` has no prop for the y-axis domain;
   - `DataTable` has no way to hide its pager;
   - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).
+  - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
 
 ## Documentation
 
