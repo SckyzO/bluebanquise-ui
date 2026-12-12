@@ -31,6 +31,28 @@ function renderOverview(role: Role = 'operator', source: DataSource = createSimu
   );
 }
 
+// Renders once and returns the function that changes the role without remounting.
+function renderSwitchable(initial: Role) {
+  let switchRole: (role: Role) => void = () => {};
+  function Harness() {
+    const [role, set] = useState<Role>(initial);
+    switchRole = set;
+    return (
+      <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+        <MemoryRouter>
+          <Overview />
+        </MemoryRouter>
+      </RoleContext>
+    );
+  }
+  render(
+    <DataSourceProvider source={createSimulatorSource()}>
+      <Harness />
+    </DataSourceProvider>
+  );
+  return (role: Role) => switchRole(role);
+}
+
 // The simulator, with the Operation data older than three refresh periods.
 function withStaleOperation(): DataSource {
   const source = createSimulatorSource();
@@ -99,27 +121,21 @@ describe('Overview', () => {
   });
 
   it('brings Activity back at once when the role goes back to operator', () => {
-    let setRole: (role: Role) => void = () => {};
-    function Harness() {
-      const [role, set] = useState<Role>('viewer');
-      setRole = set;
-      return (
-        <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
-          <MemoryRouter>
-            <Overview />
-          </MemoryRouter>
-        </RoleContext>
-      );
-    }
-    render(
-      <DataSourceProvider source={createSimulatorSource()}>
-        <Harness />
-      </DataSourceProvider>
-    );
+    const switchRole = renderSwitchable('viewer');
     expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
-    act(() => setRole('operator'));
+    act(() => switchRole('operator'));
     expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Recent actions' })).toBeInTheDocument();
+  });
+
+  it('takes Activity and Recent actions away at once when the role goes to viewer', () => {
+    const switchRole = renderSwitchable('operator');
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent actions' })).toBeInTheDocument();
+    act(() => switchRole('viewer'));
+    expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Recent actions' })).toBeNull();
+    expect(screen.queryByText(/need the operator level/)).toBeNull();
   });
 
   it('links the tiles of the tools to them, and only those', () => {
