@@ -35,12 +35,10 @@ function StateBar({ states }: { states: PartitionRow['states'] }) {
   return (
     <div
       role="img"
-      aria-label={
-        states
-          .filter((e) => e.count > 0)
-          .map((e) => `${e.label} ${e.count}`)
-          .join(', ') || 'No node'
-      }
+      aria-label={states
+        .filter((e) => e.count > 0)
+        .map((e) => `${e.label} ${e.count}`)
+        .join(', ')}
       className="flex h-3 w-full max-w-72 gap-0.5 overflow-hidden rounded-full"
     >
       {states

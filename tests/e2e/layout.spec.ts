@@ -203,10 +203,12 @@ test.describe('slurm partitions at 1 600 px', () => {
     await page.getByRole('radio', { name: 'Cards' }).click();
     const cards = page.getByRole('region', { name: /^Partition / });
     await expect(cards).toHaveCount(6);
-    const first = await box(cards.first(), 'the first card');
+    // The region is the grid cell; the card is its only child, the box that is drawn.
+    const card = (i: number) => cards.nth(i).locator('xpath=./*[1]');
+    const first = await box(card(0), 'the first card');
     const row: number[] = [];
     for (let i = 0; i < 6; i++) {
-      const b = await box(cards.nth(i), `card ${i}`);
+      const b = await box(card(i), `card ${i}`);
       if (Math.abs(b.y - first.y) <= 1) row.push(b.y + b.height);
     }
     expect(row.length).toBeGreaterThan(1);
