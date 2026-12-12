@@ -16,7 +16,7 @@ import { createDirector, type Director } from './director';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
 import { ack, maintStart, maintStop, note, probe } from './supervision';
-import { advance, createWorld, nextDue, tick, type World } from './world';
+import { advance, createWorld, nextDue, tick, type SimLog, type World } from './world';
 
 const TICK_MS = 1000;
 // Ticks replayed at most after a sleep: a background tab runs its timers about once a minute, so a
@@ -61,22 +61,27 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     }
   }
 
-  // The Loki tails: `sent` is the time of the newest line the tail has been through.
+  // The Loki tails follow the buffer by arrival, not by time: lines are not in time order (a
+  // scenario dates a line at the world clock, the tick generator back over the last second).
+  // `last` is the newest line the tail has been through, undefined for an empty buffer.
   const tails = new Set<{
     matches: (l: LogLine) => boolean;
     onLines: (lines: LogLine[]) => void;
-    sent: number;
+    last: SimLog | undefined;
   }>();
-  const newestLog = () => world.logs.at(-1)?.ts ?? world.now;
+  // The lines that came after `last`: all of the buffer when `last` was evicted from it.
+  const arrivedAfter = (last: SimLog | undefined) =>
+    world.logs.slice(world.logs.lastIndexOf(last as SimLog) + 1);
   const groupOf = () => new Map(snapshot.hosts.map((h) => [h.name, h.group]));
 
   function publish() {
     snapshot = snapshotOf(world);
     for (const listener of listeners) listener();
-    const newest = newestLog();
     for (const tail of tails) {
-      const lines = tailLines(world.logs, tail.sent, tail.matches);
-      tail.sent = Math.max(tail.sent, newest);
+      const fresh = arrivedAfter(tail.last);
+      if (fresh.length === 0) continue;
+      tail.last = fresh.at(-1);
+      const lines = tailLines(fresh, tail.matches);
       if (lines.length > 0) tail.onLines(lines);
     }
     arm();
@@ -156,6 +161,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       world = createWorld(Date.now());
       feed = createFeed(world.caps);
       lastTick = world.now;
+      for (const tail of tails) tail.last = world.logs.at(-1);
     },
   });
 
@@ -166,7 +172,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       if (interval === undefined) start();
       return () => {
         listeners.delete(listener);
-        if (listeners.size === 0) stop();
+        if (listeners.size + tails.size === 0) stop();
       };
     },
     getSnapshot: () => snapshot,
@@ -183,13 +189,18 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
             metrics: fromHostMetrics(hostMetrics(world, name)),
           };
     },
-    queryLogs: (q) =>
-      Promise.resolve(queryLines(world.logs, q, groupOf(), world.now)),
+    queryLogs: (q) => Promise.resolve(queryLines(world.logs, q, groupOf(), world.now)),
     tailLogs(q, onLines) {
-      const tail = { matches: compileLogQuery(q, groupOf()), onLines, sent: newestLog() };
+      const tail = {
+        matches: compileLogQuery(q, groupOf()),
+        onLines,
+        last: world.logs.at(-1),
+      };
       tails.add(tail);
+      if (interval === undefined) start();
       return () => {
         tails.delete(tail);
+        if (listeners.size + tails.size === 0) stop();
       };
     },
     // An action changes the world at once: the snapshot follows without waiting for the tick.

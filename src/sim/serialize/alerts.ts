@@ -1,9 +1,5 @@
 // Alertmanager and Prometheus: the alerts, the silences of the world.
-import type {
-  AmAlertV2,
-  AmSilenceV2,
-  PromAlertsResponse,
-} from '../../data/wire';
+import type { AmAlertV2, AmSilenceV2, PromAlertsResponse } from '../../data/wire';
 import { fingerprint, labelsOf, silenceState, suppressions } from '../alerts';
 import type { SimAlert, World } from '../world';
 

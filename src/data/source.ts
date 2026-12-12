@@ -69,9 +69,11 @@ export interface DataSource {
    */
   queryLogs(q: LogQuery): Promise<LogLine[]>;
   /**
-   * Loki `tail`: after each tick, calls `onLines` with the lines that match and are newer than
-   * the ones it sent (oldest first), never with none. `windowMs` and `limit` do not apply. Gives
-   * back the function that stops it.
+   * Loki `tail`: calls `onLines` with the lines that match and reach the source after this call,
+   * never with none; the lines it held when `tailLogs` was called are not sent (a transport asks
+   * Loki to start there). `windowMs` and `limit` do not apply. A delivery is oldest first but may
+   * hold a line older than one already sent, as Loki does with late ingestion. Keeps the source
+   * running until stopped; gives back the function that stops it.
    */
   tailLogs(q: LogQuery, onLines: (lines: LogLine[]) => void): () => void;
   act: Actions;

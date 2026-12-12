@@ -12,7 +12,9 @@ describe('inventory', () => {
   it('puts the Slurm nodes in six overlapping partitions', () => {
     const count = new Map<string, number>();
     const members = (name: string) =>
-      INVENTORY.filter((h) => partitionsOf(h.name, group(h.group)).includes(name)).map((h) => h.name);
+      INVENTORY.filter((h) => partitionsOf(h.name, group(h.group)).includes(name)).map(
+        (h) => h.name
+      );
     for (const g of GROUPS) {
       for (const host of g.hosts) {
         for (const p of partitionsOf(host, g)) count.set(p, (count.get(p) ?? 0) + 1);

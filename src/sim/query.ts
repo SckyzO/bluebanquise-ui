@@ -22,12 +22,7 @@ export function queryLines(
   return found.slice(Math.max(0, found.length - q.limit));
 }
 
-/** The lines Loki `tail` sends once the lines up to `after` are sent: those newer, that match. */
-export function tailLines(
-  logs: readonly SimLog[],
-  after: number,
-  matches: (l: LogLine) => boolean
-): LogLine[] {
-  const fresh = logs.filter((l) => l.ts > after);
+/** The lines Loki `tail` sends for the lines that just arrived: those that match, in arrival order. */
+export function tailLines(fresh: readonly SimLog[], matches: (l: LogLine) => boolean): LogLine[] {
   return fresh.length === 0 ? [] : fromLokiTail(lokiTail(fresh)).filter(matches);
 }
