@@ -3,7 +3,8 @@
 // roles/bluebanquise_<pack>/files): the summaries go through the same normalizers as real ones.
 import type { WireBundle } from '../../data/wire';
 import type { World } from '../world';
-import { amAlerts, amSilences, lokiLogs, promAlerts } from './alerts';
+import { amAlerts, amSilences, promAlerts } from './alerts';
+import { lokiLogs } from './loki';
 import { packJobs } from './jobs';
 import { audit } from './journal';
 import { clusterMetrics } from './metrics';

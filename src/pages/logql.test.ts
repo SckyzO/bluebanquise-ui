@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostFilter, toLogQL } from './logql';
+import { toLogQL } from './logql';
 
 describe('toLogQL', () => {
   it('selects the journal stream alone when nothing is filtered', () => {
@@ -44,28 +44,5 @@ describe('toLogQL', () => {
 
   it('adds no level filter for no level', () => {
     expect(toLogQL({ levels: [] })).toBe('{job="systemd-journal"}');
-  });
-});
-
-describe('hostFilter', () => {
-  it('is null for a blank text', () => {
-    expect(hostFilter('  ')).toBeNull();
-  });
-
-  it('matches prefixes, separated by commas', () => {
-    const f = hostFilter('g04, io')!;
-    expect(f.error).toBeNull();
-    expect(['g041', 'io01', 'c001'].filter(f.matches)).toEqual(['g041', 'io01']);
-  });
-
-  it('matches the exact names of a node set', () => {
-    const f = hostFilter('c[001-002]')!;
-    expect(['c001', 'c002', 'c0021', 'c003'].filter(f.matches)).toEqual(['c001', 'c002']);
-  });
-
-  it('says why a node set does not parse, and matches nothing', () => {
-    const f = hostFilter('c[001-')!;
-    expect(f.error).toMatch(/not closed/);
-    expect(f.matches('c001')).toBe(false);
   });
 });

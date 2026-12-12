@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LogQuery } from '../data/logQuery';
+import type { LogLine } from '../data/model';
 import { createSimulatorSource } from './index';
 import { after, createWorld } from './world';
 
@@ -29,6 +31,9 @@ const late = (ms: number) => vi.setSystemTime(Date.now() + ms);
 afterEach(() => {
   vi.useRealTimers();
 });
+
+// Tests that run the cluster for minutes of simulated time: slower than 5 s on a CI core.
+const SLOW = 30_000;
 
 describe('createSimulatorSource', () => {
   it('keeps the same snapshot between ticks and gives a new one after a tick', () => {
@@ -289,5 +294,152 @@ describe('createSimulatorSource actions', () => {
     vi.advanceTimersByTime(2600);
     expect(source.getSnapshot().actions[0]).toMatchObject({ id, state: 'success', done: 1 });
     unsubscribe();
+  });
+
+  describe('logs', () => {
+    const query = (over: Partial<LogQuery> = {}): LogQuery => ({
+      host: '',
+      group: '',
+      unit: '',
+      levels: [],
+      contains: '',
+      windowMs: 60_000,
+      limit: 1000,
+      ...over,
+    });
+    const minutes = (n: number) => {
+      const source = createSimulatorSource();
+      const unsubscribe = source.subscribe(() => {});
+      vi.advanceTimersByTime(n * 60_000);
+      return { source, unsubscribe };
+    };
+
+    it('queries the last minute of lines, oldest first', async () => {
+      const { source, unsubscribe } = minutes(3);
+      const now = source.getSnapshot().now;
+      const lines = await source.queryLogs(query());
+      expect(lines.length).toBeGreaterThan(50);
+      expect(lines.every((l) => l.ts >= now - 60_000 && l.ts <= now)).toBe(true);
+      expect(lines.map((l) => l.ts)).toEqual([...lines.map((l) => l.ts)].sort((a, b) => a - b));
+      const wider = await source.queryLogs(query({ windowMs: 120_000 }));
+      expect(wider.length).toBeGreaterThan(lines.length);
+      unsubscribe();
+    });
+
+    it('keeps the newest lines under the limit', async () => {
+      const { source, unsubscribe } = minutes(3);
+      const all = await source.queryLogs(query());
+      const five = await source.queryLogs(query({ limit: 5 }));
+      expect(five).toEqual(all.slice(-5));
+      expect(await source.queryLogs(query({ limit: 0 }))).toEqual([]);
+      unsubscribe();
+    });
+
+    it(
+      'filters by host, and gives what it has for a window longer than its buffer',
+      async () => {
+        const { source, unsubscribe } = minutes(12);
+        const hosts = await source.queryLogs(query({ host: 'c[001-004]', windowMs: 3_600_000 }));
+        expect(hosts.length).toBeGreaterThan(0);
+        expect(hosts.every((l) => ['c001', 'c002', 'c003', 'c004'].includes(l.host ?? ''))).toBe(
+          true
+        );
+        const all = await source.queryLogs(query({ windowMs: 3_600_000, limit: 5000 }));
+        expect(all.length).toBeLessThanOrEqual(2000);
+        expect(all.length).toBeGreaterThan(1000);
+        unsubscribe();
+      },
+      SLOW
+    );
+
+    it('tails the new matching lines after each tick, each once, nothing after stop', async () => {
+      const { source, unsubscribe } = minutes(1);
+      const got: LogLine[][] = [];
+      const stopTail = source.tailLogs(query(), (lines) => got.push(lines));
+      expect(got).toEqual([]);
+
+      const before = source.getSnapshot().now;
+      vi.advanceTimersByTime(1000);
+      expect(got).toHaveLength(1);
+      expect(got[0]?.every((l) => l.ts > before)).toBe(true);
+      vi.advanceTimersByTime(3000);
+      const ids = got.flat().map((l) => l.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(got.every((lines) => lines.length > 0)).toBe(true);
+      const ts = got.flat().map((l) => l.ts);
+      expect(ts).toEqual([...ts].sort((a, b) => a - b));
+
+      stopTail();
+      const count = got.length;
+      vi.advanceTimersByTime(3000);
+      expect(got).toHaveLength(count);
+      unsubscribe();
+    });
+
+    it(
+      'tails only the lines that match the filter',
+      () => {
+        const { source, unsubscribe } = minutes(1);
+        const got: LogLine[] = [];
+        const stopTail = source.tailLogs(query({ levels: ['error'] }), (lines) =>
+          got.push(...lines)
+        );
+        vi.advanceTimersByTime(600_000);
+        expect(got.length).toBeGreaterThan(0);
+        expect(got.every((l) => l.level === 'error')).toBe(true);
+        stopTail();
+        unsubscribe();
+      },
+      SLOW
+    );
+
+    it('includes the line at the start of the window, and not the one before', async () => {
+      const { source, unsubscribe } = minutes(1);
+      const now = source.getSnapshot().now;
+      const all = await source.queryLogs(query({ windowMs: 60_000 }));
+      const first = all[0]!;
+      const age = now - first.ts;
+      expect((await source.queryLogs(query({ windowMs: age }))).map((l) => l.id)).toContain(
+        first.id
+      );
+      expect((await source.queryLogs(query({ windowMs: age - 1 }))).map((l) => l.id)).not.toContain(
+        first.id
+      );
+      unsubscribe();
+    });
+
+    it(
+      'tails what a query holds after the tail started, across a scenario step',
+      async () => {
+        const { source, unsubscribe } = minutes(1);
+        const everything = query({ windowMs: 3_600_000, limit: 5000 });
+        const known = new Set((await source.queryLogs(everything)).map((l) => l.id));
+        const got: LogLine[] = [];
+        const stopTail = source.tailLogs(query(), (lines) => got.push(...lines));
+        source.director.select('gpu');
+        source.director.next();
+        vi.advanceTimersByTime(60_000);
+        source.director.next();
+        vi.advanceTimersByTime(30_000);
+        const expected = (await source.queryLogs(everything))
+          .map((l) => l.id)
+          .filter((id) => !known.has(id));
+        expect(expected.length).toBeGreaterThan(100);
+        expect(got.map((l) => l.id).sort()).toEqual(expected.sort());
+        stopTail();
+        unsubscribe();
+      },
+      SLOW
+    );
+
+    it('keeps the clock running for a tail alone, and stops it with the tail', () => {
+      const source = createSimulatorSource();
+      const got: LogLine[][] = [];
+      const stopTail = source.tailLogs(query(), (lines) => got.push(lines));
+      vi.advanceTimersByTime(3000);
+      expect(got.length).toBeGreaterThan(0);
+      stopTail();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });
