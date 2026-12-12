@@ -19,6 +19,14 @@ RUN pnpm build
 # Runtime stage: nginx 1.30 on Alpine, runs as uid 101 and listens on 8080.
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 
+# The base image labels itself as nginx's. GHCR links the package to the repository in `source`,
+# and the release workflow can push only to a package linked to this one.
+LABEL org.opencontainers.image.source=https://github.com/SckyzO/bluebanquise-ui \
+      org.opencontainers.image.url=https://github.com/SckyzO/bluebanquise-ui \
+      org.opencontainers.image.title=bluebanquise-ui \
+      org.opencontainers.image.description="One pane over a BlueBanquise cluster, on a simulated cluster" \
+      org.opencontainers.image.licenses=MIT
+
 # The entrypoint renders /etc/nginx/templates/*.template into /tmp at start, substituting
 # only BBUI_* variables: the root filesystem stays read-only, /tmp is the one writable path.
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \

@@ -30,6 +30,14 @@ start() { # name, extra docker run args...
   return 1
 }
 
+# GHCR links the package to the repository this label names, and the release workflow may push
+# only to a package linked to this one. Without a label of its own, the image keeps nginx's.
+source_label=$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$image")
+if [ "$source_label" != "https://github.com/SckyzO/bluebanquise-ui" ]; then
+  echo "org.opencontainers.image.source is '$source_label', not this repository" >&2
+  exit 1
+fi
+
 docker network create "$network" > /dev/null
 start "$good" -e BBUI_CLUSTER_NAME=zephyr
 start "$bad" -e BBUI_CLUSTER_NAME='a"b'
