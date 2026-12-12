@@ -1,6 +1,6 @@
 import type { LogLine as ViewerLine } from '@sckyzo/cosmos-react';
 import type { LogLine } from '../../data/model';
-import { hostFilter } from '../logql';
+import { LOG_QUERY_LIMIT, matchesLogQuery, type LogQuery } from '../../data/logQuery';
 import { LOKI_LEVELS, toViewerLevel } from './levels';
 
 /** Lines the log view keeps: the memory of the page is bounded, whatever the stream does. */
@@ -41,18 +41,17 @@ export function selectLines(
   filters: LogFilters,
   pausedAt: number | null
 ): { lines: LogLine[]; fresh: number } {
-  const host = hostFilter(filters.host);
-  const needle = filters.contains.toLowerCase();
-  const allLevels = LOKI_LEVELS.every((l) => filters.levels.has(l));
+  // The time is `pausedAt`'s business here: the window is not applied by this page filter.
+  const query: LogQuery = {
+    ...filters,
+    levels: LOKI_LEVELS.every((l) => filters.levels.has(l)) ? [] : [...filters.levels],
+    windowMs: 0,
+    limit: LOG_QUERY_LIMIT,
+  };
   const lines: LogLine[] = [];
   let fresh = 0;
   for (const l of logs) {
-    if (!allLevels && !(l.level !== null && filters.levels.has(l.level))) continue;
-    if (host !== null && !(l.host !== null && host.matches(l.host))) continue;
-    if (filters.group !== '' && (l.host === null || groupOf.get(l.host) !== filters.group))
-      continue;
-    if (filters.unit !== '' && l.unit !== filters.unit) continue;
-    if (needle !== '' && !l.text.toLowerCase().includes(needle)) continue;
+    if (!matchesLogQuery(l, query, groupOf)) continue;
     if (pausedAt !== null && l.ts > pausedAt) fresh += 1;
     else lines.push(l);
   }

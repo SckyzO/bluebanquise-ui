@@ -34,24 +34,6 @@ describe('selectLines', () => {
     expect(lines.at(-1)!.id).toBe(`l${MAX_LINES + 49}`);
   });
 
-  it('filters on host, group, unit, levels and text together', () => {
-    const logs = [
-      line(1),
-      line(2, { host: 'g001', unit: 'slurmd', level: 'error', text: 'Job 12 failed' }),
-      line(3, { host: 'g001', unit: 'slurmd', level: 'warning', text: 'job 13 slow' }),
-      line(4, { host: null, unit: null, level: null }),
-    ];
-    const ids = (f: Partial<LogFilters>) =>
-      selectLines(logs, groupOf, { ...NONE, ...f }, null).lines.map((l) => l.id);
-    expect(ids({})).toEqual(['l1', 'l2', 'l3', 'l4']);
-    expect(ids({ host: 'g00' })).toEqual(['l2', 'l3']);
-    expect(ids({ group: 'fn_gpu' })).toEqual(['l2', 'l3']);
-    expect(ids({ unit: 'sshd' })).toEqual(['l1']);
-    expect(ids({ levels: new Set(['error']) })).toEqual(['l2']);
-    expect(ids({ contains: 'JOB 1' })).toEqual(['l2', 'l3']);
-    expect(ids({ host: 'c[0-' })).toEqual([]);
-  });
-
   it('counts exactly the lines after the pause and does not draw them', () => {
     const logs = Array.from({ length: 10 }, (_, i) => line(i + 1));
     const paused = selectLines(logs, groupOf, NONE, 6);

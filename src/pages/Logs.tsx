@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { Panel } from '../components/Panel';
 import { useConfig } from '../config';
+import { hostFilter } from '../data/logQuery';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { LogDetail } from './logs/LogDetail';
@@ -11,7 +12,7 @@ import { LogFilters } from './logs/LogFilters';
 import { LOKI_LEVELS } from './logs/levels';
 import { MAX_LINES, selectLines, toViewerLine, type LogFilters as Filters } from './logs/lines';
 import { exploreUrl } from '../app/links';
-import { hostFilter, toLogQL } from './logql';
+import { toLogQL } from './logql';
 
 const selectLogs = (s: Snapshot) => s.logs;
 const selectHosts = (s: Snapshot) => s.hosts;
