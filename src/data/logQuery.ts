@@ -23,7 +23,8 @@ export interface LogQuery {
 /** Names of a node set the regex lists before the ellipsis. */
 const SHOWN_NAMES = 4;
 
-const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The text as a regex that matches it literally, for JavaScript and for Loki's RE2 alike. */
+export const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 interface HostFilter {
   matches: (host: string) => boolean;
