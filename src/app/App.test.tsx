@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG } from '../config';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -68,5 +68,73 @@ describe('App', () => {
     for (const tool of ['Grafana', 'Alertmanager', 'Prometheus', 'Thanos']) {
       expect(sidebar().getByRole('button', { name: tool })).toBeInTheDocument();
     }
+  });
+});
+
+// A device whose color scheme the test changes: `matchMedia` answers the dark query from it and
+// tells that query's listeners when it changes. Every other query matches nothing.
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+function fakeDevice({ dark }: { dark: boolean }) {
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    media: query,
+    get matches() {
+      return query === DARK_QUERY && dark;
+    },
+    onchange: null,
+    addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => {
+      if (query === DARK_QUERY) listeners.add(listener);
+    },
+    removeEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => {
+      listeners.delete(listener);
+    },
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }));
+  return {
+    setDark(next: boolean) {
+      dark = next;
+      for (const listener of [...listeners]) listener({ matches: next } as MediaQueryListEvent);
+    },
+  };
+}
+
+describe('App appearance', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    // The Shell keeps the appearance in localStorage: start the next test from the defaults.
+    localStorage.clear();
+  });
+
+  const openCustomizer = () => {
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
+    return within(screen.getByRole('dialog'));
+  };
+
+  it('explains every section of the Customizer, and sets the steps with sliders', () => {
+    const drawer = openCustomizer();
+    const sections = ['Theme', 'Accent color', 'Text size', 'Density', 'Sidebar', 'Container'];
+    for (const section of sections) {
+      expect(drawer.getByText(section)).toBeInTheDocument();
+    }
+    expect(drawer.getAllByRole('button', { name: 'Help' }).length).toBeGreaterThanOrEqual(
+      sections.length
+    );
+    expect(drawer.getAllByRole('slider').length).toBeGreaterThan(0);
+  });
+
+  it('follows the device once System is on, in the deep-blue theme when it turns dark', () => {
+    const device = fakeDevice({ dark: false });
+    const drawer = openCustomizer();
+    const html = document.documentElement;
+    expect(html).toHaveClass('deep-blue');
+    fireEvent.click(drawer.getByRole('switch', { name: 'System' }));
+    expect(html).not.toHaveClass('deep-blue');
+    act(() => device.setDark(true));
+    expect(html).toHaveClass('deep-blue');
+    act(() => device.setDark(false));
+    expect(html).not.toHaveClass('deep-blue');
   });
 });
