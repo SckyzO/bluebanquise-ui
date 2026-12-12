@@ -65,6 +65,9 @@ describe('the host page', () => {
     expect(screen.getAllByText('ssh_check_dmesg_errors')).toHaveLength(2);
     expect(screen.getByRole('tab', { name: /Logs/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
+    // Each metric sparkline has its time axis.
+    const metrics = within(screen.getByRole('region', { name: 'Metrics' }));
+    expect(metrics.getAllByText('15 min ago').length).toBeGreaterThan(0);
   });
 
   it('opens Explore on the LogQL of the host, in the panes parameter', () => {

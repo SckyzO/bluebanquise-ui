@@ -1,4 +1,5 @@
 import { Sparkline } from '@sckyzo/cosmos-charts';
+import { SparkAxis } from '../../components/SparkAxis';
 import type { HostDetail, Series } from '../../data/model';
 import { useConfig } from '../../config';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
@@ -62,6 +63,7 @@ function MetricCard({ metric, series }: { metric: Metric; series: Series }) {
           ariaLabel={`${metric.title}, last 15 minutes`}
         />
       )}
+      {last !== undefined && <SparkAxis points={series.points} />}
     </div>
   );
 }
