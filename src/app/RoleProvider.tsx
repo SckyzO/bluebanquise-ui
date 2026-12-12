@@ -10,7 +10,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   return <RoleContext value={value}>{children}</RoleContext>;
 }
 
-// It locks whole pages and single Overview cards alike, so its words fit both.
+// It locks a whole page. A block inside a page is left out for a viewer by the page itself.
 export function RequireOperator({ children, what }: { children: ReactNode; what: string }) {
   const { canAct } = useRole();
   if (canAct) return children;
