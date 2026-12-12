@@ -4,7 +4,7 @@ import { ScrollRegion } from './ScrollRegion';
 
 /**
  * A titled card, a region named by its title. `flush`: no padding for the body. `fill`: as tall as
- * its cell. `scroll` (with `fill`): the body scrolls inside the card, in a named region.
+ * its cell. `scroll`, which only applies with `fill`: the body scrolls inside the card, in a named region.
  */
 export function Panel({
   title,
@@ -26,7 +26,10 @@ export function Panel({
   const id = useId();
   const scrolls = fill === true && scroll === true;
   return (
-    <section aria-labelledby={id} className={fill === true ? 'h-full min-h-0 flex-1' : undefined}>
+    <section
+      aria-labelledby={id}
+      className={fill === true ? (scrolls ? 'h-full min-h-0 flex-1' : 'h-full') : undefined}
+    >
       <Card
         padding="none"
         className={fill === true ? (scrolls ? 'flex h-full flex-col' : 'h-full') : undefined}

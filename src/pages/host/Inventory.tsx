@@ -5,7 +5,7 @@ import { Panel } from '../../components/Panel';
 /** The host as the BlueBanquise inventory describes it. */
 export function Inventory({ inventory: h }: { inventory: InventoryHost }) {
   return (
-    <Panel title="Inventory" sub="BlueBanquise facts" fill>
+    <Panel title="Inventory" sub="BlueBanquise facts">
       <DescriptionList compact>
         <DescriptionList.Item label="Groups">
           {h.group}, {h.hw}, {h.os}

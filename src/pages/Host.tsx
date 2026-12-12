@@ -46,14 +46,20 @@ function HostPage({ detail }: { detail: HostDetail }) {
         now={now}
       />
       {/* Rows of two. From xl the wide panel sets the height of its row and the narrow list
-          (Alerts, Events) fills it, scrolling inside; Actions and Drift take the taller one. */}
+          (Alerts, Events) fills what is left, scrolling inside. Inventory keeps its height under
+          Alerts, so a short Probes lets the row grow to Alerts' minimum plus Inventory. Actions
+          and Drift take the taller one. */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <Probes supervision={detail.supervision} group={detail.inventory.group} now={now} />
         </div>
-        <div className="relative">
-          <div className="flex flex-col gap-4 xl:absolute xl:inset-0">
-            <HostAlerts host={name} alerts={alerts} now={now} />
+        <div className="flex flex-col gap-4">
+          <div className="relative min-h-0 xl:min-h-36 xl:flex-1">
+            <div className="flex flex-col xl:absolute xl:inset-0">
+              <HostAlerts host={name} alerts={alerts} now={now} />
+            </div>
+          </div>
+          <div className="shrink-0">
             <Inventory inventory={detail.inventory} />
           </div>
         </div>
