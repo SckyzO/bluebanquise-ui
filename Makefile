@@ -19,7 +19,7 @@ DOCKER_RUN := docker run --rm -v $(PWD):$(WORKSPACE) -v $(PWD)/.git:$(WORKSPACE)
 export UID := $(HOST_UID)
 export GID := $(HOST_GID)
 
-.PHONY: help build-image install dev lint format typecheck test test-e2e build check image run test-e2e-image
+.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build check image run test-e2e-image
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -45,6 +45,9 @@ typecheck: ## tsc --noEmit
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
 
+test-make: ## Check that make run passes only the BBUI_* variables that are set (dry run, no docker)
+	tests/make/run-env.sh
+
 # The dev server is started by compose for the run; its host port is left to Docker (DEV_PORT=0),
 # so a port 5173 taken by another project does not matter: Playwright reaches it as http://bluebanquise-ui:5173.
 test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed)
@@ -54,14 +57,18 @@ test-e2e: ## Playwright e2e against the dev server (compose network, no host por
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
 
-check: lint typecheck test build ## lint + typecheck + test + build
+check: lint typecheck test test-make build ## lint + typecheck + test + test-make + build
 
 image: ## Build the runtime image (bluebanquise-ui:latest)
 	docker build -t $(IMAGE) .
 
+# A bare `-e VAR` for a VAR the caller has not set removes VAR from the container, image default
+# included: only the BBUI_* variables set in the environment or on the make command line are passed.
+BBUI_VARS := BBUI_CLUSTER_NAME BBUI_GRAFANA_URL BBUI_EXPLORE_URL BBUI_ALERTMANAGER_URL BBUI_PROMETHEUS_URL
+BBUI_ENV = $(foreach v,$(BBUI_VARS),$(if $(filter-out undefined,$(origin $(v))),-e $(v)))
+
 run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables passed through)
-	docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 \
-		-e BBUI_CLUSTER_NAME -e BBUI_GRAFANA_URL -e BBUI_EXPLORE_URL -e BBUI_ALERTMANAGER_URL -e BBUI_PROMETHEUS_URL $(IMAGE)
+	docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 $(BBUI_ENV) $(IMAGE)
 
 test-e2e-image: image ## Playwright e2e against the runtime image (private docker network, no host port)
 	docker/e2e-image.sh $(IMAGE)
