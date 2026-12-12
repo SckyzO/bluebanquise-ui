@@ -19,7 +19,7 @@ DOCKER_RUN := docker run --rm -v $(PWD):$(WORKSPACE) -v $(PWD)/.git:$(WORKSPACE)
 export UID := $(HOST_UID)
 export GID := $(HOST_GID)
 
-.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build check image run test-e2e-image
+.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -57,7 +57,10 @@ test-e2e: ## Playwright e2e against the dev server (compose network, no host por
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
 
-check: lint typecheck test test-make build ## lint + typecheck + test + test-make + build
+test-build: ## Check that no JavaScript chunk in dist/ passes 500 kB (run after make build)
+	tests/build/chunk-size.sh
+
+check: lint typecheck test test-make build test-build ## lint + typecheck + test + test-make + build + test-build
 
 image: ## Build the runtime image (bluebanquise-ui:latest)
 	docker build -t $(IMAGE) .

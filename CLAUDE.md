@@ -7,7 +7,7 @@ One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) 
 Everything runs in containers. The host needs `docker`, `make` and `git`, nothing else.
 
 - First time: `make build-image install`.
-- Before every commit: `make check` (lint, typecheck, Vitest, `test-make`, build).
+- Before every commit: `make check` (lint, typecheck, Vitest, `test-make`, build, `test-build`).
 - One test file: `./devctl run pnpm vitest run src/sim/scenarios.test.ts`.
 - End to end: `make test-e2e` (dev server) and `make test-e2e-image` (runtime image).
 - Demo: `make run`, then http://localhost:8080/?director=1.
@@ -17,7 +17,7 @@ Everything runs in containers. The host needs `docker`, `make` and `git`, nothin
 - `src/sim/`: the simulator. `world.ts` (world, scheduler, `createWorld`), one file per pack (`supervision.ts`, `operation.ts`, `slurm.ts`), `alerts.ts`, `metrics.ts`, `logs.ts`, `jobs.ts`, `scenarios.ts` and `director.ts`. `serialize/` writes the world in the real wire formats. `index.ts` is `createSimulatorSource`, the `DataSource` of the POC.
 - `src/data/`: `wire.ts` (real API formats), `normalize/` (wire to model, the future phase-2 adapters), `model.ts`, `rules.ts` (BlueBanquise rules), `source.ts` (`DataSource`, `useSnapshot`, `useActions`, `useHostDetail`).
 - `src/app/` (shell, routes, roles, palette, notifications, Director UI), `src/pages/`, `src/components/`.
-- `tests/e2e/` (Playwright), `tests/make/` (shell check of `make run`), `docker/` (runtime image), `.github/workflows/` (`ci.yml`, `release.yml`).
+- `tests/e2e/` (Playwright), `tests/make/` (shell check of `make run`), `tests/build/` (chunk size check of `dist/`), `docker/` (runtime image), `.github/workflows/` (`ci.yml`, `release.yml`).
 
 ## Rules that must keep holding
 
