@@ -14,7 +14,7 @@ export interface LogQuery {
   /** Loki `level` labels to keep; empty keeps every level. */
   levels: string[];
   contains: string;
-  /** How far back the lines go, in ms. The source applies it, `matchesLogQuery` does not. */
+  /** How far back the lines go, in ms. The source applies it, `compileLogQuery` does not. */
   windowMs: number;
   /** Lines at most, the newest. */
   limit: number;
@@ -64,16 +64,25 @@ export function hostFilter(text: string): HostFilter | null {
   };
 }
 
-/** Whether a line passes the filters of the query, the time window apart. */
-export function matchesLogQuery(
-  l: LogLine,
-  q: LogQuery,
+/** The part of a query that picks lines; the window and the limit are the source's. */
+export type LogFilter = Pick<LogQuery, 'host' | 'group' | 'unit' | 'levels' | 'contains'>;
+
+/**
+ * The test of a line against the filters, the time window apart. The host filter, the text and
+ * the levels are resolved once here, not per line. Empty `levels` keeps every level.
+ */
+export function compileLogQuery(
+  q: LogFilter,
   groupOf: ReadonlyMap<string, string>
-): boolean {
-  if (q.levels.length > 0 && !(l.level !== null && q.levels.includes(l.level))) return false;
+): (l: LogLine) => boolean {
   const host = hostFilter(q.host);
-  if (host !== null && !(l.host !== null && host.matches(l.host))) return false;
-  if (q.group !== '' && (l.host === null || groupOf.get(l.host) !== q.group)) return false;
-  if (q.unit !== '' && l.unit !== q.unit) return false;
-  return q.contains === '' || l.text.toLowerCase().includes(q.contains.toLowerCase());
+  const needle = q.contains.toLowerCase();
+  const levels = new Set(q.levels);
+  return (l) => {
+    if (levels.size > 0 && !(l.level !== null && levels.has(l.level))) return false;
+    if (host !== null && !(l.host !== null && host.matches(l.host))) return false;
+    if (q.group !== '' && (l.host === null || groupOf.get(l.host) !== q.group)) return false;
+    if (q.unit !== '' && l.unit !== q.unit) return false;
+    return needle === '' || l.text.toLowerCase().includes(needle);
+  };
 }

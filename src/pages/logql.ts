@@ -1,5 +1,5 @@
 // The LogQL of the Logs page: shown read-only under the filters, and carried by the Explore link.
-import { hostFilter, type LogQuery } from '../data/logQuery';
+import { hostFilter, type LogFilter } from '../data/logQuery';
 
 const quote = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
@@ -10,7 +10,7 @@ export function toLogQL({
   unit,
   levels,
   contains,
-}: Partial<Pick<LogQuery, 'host' | 'group' | 'unit' | 'levels' | 'contains'>>): string {
+}: Partial<LogFilter>): string {
   const selector = ['job="systemd-journal"'];
   if (group) selector.push(`fn=${quote(group)}`);
   const hosts = hostFilter(host ?? '');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostFilter, matchesLogQuery, type LogQuery } from './logQuery';
+import { hostFilter, compileLogQuery, type LogQuery } from './logQuery';
 import type { LogLine } from './model';
 
 const line = (n: number, over: Partial<LogLine> = {}): LogLine => ({
@@ -26,7 +26,7 @@ const groupOf = new Map([
   ['g001', 'fn_gpu'],
 ]);
 
-describe('matchesLogQuery', () => {
+describe('compileLogQuery', () => {
   it('filters on host, group, unit, levels and text together', () => {
     const logs = [
       line(1),
@@ -35,7 +35,7 @@ describe('matchesLogQuery', () => {
       line(4, { host: null, unit: null, level: null }),
     ];
     const ids = (q: Partial<LogQuery>) =>
-      logs.filter((l) => matchesLogQuery(l, { ...NONE, ...q }, groupOf)).map((l) => l.id);
+      logs.filter(compileLogQuery({ ...NONE, ...q }, groupOf)).map((l) => l.id);
     expect(ids({})).toEqual(['l1', 'l2', 'l3', 'l4']);
     expect(ids({ host: 'g00' })).toEqual(['l2', 'l3']);
     expect(ids({ group: 'fn_gpu' })).toEqual(['l2', 'l3']);
@@ -46,13 +46,21 @@ describe('matchesLogQuery', () => {
   });
 
   it('matches a line of any level when levels is empty', () => {
-    const q = { ...NONE, levels: [] };
-    expect(matchesLogQuery(line(1, { level: 'debug' }), q, groupOf)).toBe(true);
-    expect(matchesLogQuery(line(2, { level: null }), q, groupOf)).toBe(true);
+    const matches = compileLogQuery({ ...NONE, levels: [] }, groupOf);
+    expect(matches(line(1, { level: 'debug' }))).toBe(true);
+    expect(matches(line(2, { level: null }))).toBe(true);
   });
 
   it('does not look at the time: the window is the source business', () => {
-    expect(matchesLogQuery(line(1), { ...NONE, windowMs: 1 }, groupOf)).toBe(true);
+    const q: LogQuery = { ...NONE, windowMs: 1 };
+    expect(compileLogQuery(q, groupOf)(line(1))).toBe(true);
+  });
+
+  it('matches exactly the hosts of a node set', () => {
+    const hosts = ['c001', 'c002', 'c004', 'c005', 'c0010', 'g001'];
+    const logs = hosts.map((h, i) => line(i, { host: h }));
+    const matches = compileLogQuery({ ...NONE, host: 'c[001-004]' }, groupOf);
+    expect(logs.filter(matches).map((l) => l.host)).toEqual(['c001', 'c002', 'c004']);
   });
 });
 
