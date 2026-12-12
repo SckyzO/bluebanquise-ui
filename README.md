@@ -10,19 +10,21 @@ Screens: Overview (cluster map, KPIs, alerts, event feed), Host page, Slurm, Ale
 
 ## Quick start
 
-No image is published yet, so build it and run it locally. The host needs `docker` and `make`:
+The image is on GHCR as `ghcr.io/sckyzo/bluebanquise-ui`, tagged with each release (`v0.1.0` is the first) and `latest`. It runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
+
+```bash
+docker run --read-only --tmpfs /tmp -p 8080:8080 ghcr.io/sckyzo/bluebanquise-ui
+```
+
+Then open http://localhost:8080, or http://localhost:8080/?director=1 to have the [Director](#presenter-keys-and-the-director) open at load.
+
+To build and run it from the sources instead, the host needs `docker` and `make`:
 
 ```bash
 make run     # builds bluebanquise-ui:latest, runs it read-only on http://localhost:8080
 ```
 
-Then open http://localhost:8080, or http://localhost:8080/?director=1 to have the [Director](#presenter-keys-and-the-director) open at load. `make run` binds to 127.0.0.1 and passes through the `BBUI_*` variables set in your shell.
-
-From the first `v*` tag on, the image is published as `ghcr.io/sckyzo/bluebanquise-ui`. It runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
-
-```bash
-docker run --read-only --tmpfs /tmp -p 8080:8080 ghcr.io/sckyzo/bluebanquise-ui
-```
+`make run` binds to 127.0.0.1 and passes through the `BBUI_*` variables set in your shell.
 
 ## Configuration
 
@@ -109,7 +111,7 @@ make dev         # Vite dev server on http://localhost:5173
 ## CI and release
 
 - `.github/workflows/ci.yml`, on pull requests to `main` and pushes to `main`, three jobs: `make build-image install check`, `make image`, and `make build-image install test-e2e-image`.
-- `.github/workflows/release.yml`, on `v*` tags: builds the image and pushes `ghcr.io/sckyzo/bluebanquise-ui` to GHCR, tagged with the Git tag and `latest`.
+- `.github/workflows/release.yml`, on `v*` tags: builds the image and pushes `ghcr.io/sckyzo/bluebanquise-ui` to GHCR, tagged with the Git tag and `latest`. While the UI runs on the simulator, `latest` follows every tag, pre-releases included; once real sources replace the simulator, it will follow final releases only.
 
 Changes reach `main` through pull requests, and I merge them once CI is green.
 
