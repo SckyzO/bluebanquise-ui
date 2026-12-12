@@ -50,6 +50,7 @@ export function Probes({
         ) : undefined
       }
       flush
+      fill
     >
       <HealthCheckList ariaLabel="Probes" checks={checks} now={now} />
     </Panel>

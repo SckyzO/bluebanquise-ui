@@ -7,15 +7,9 @@ import type { ConsoleLine, LogLine } from '../../data/model';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { exploreUrl } from '../../app/links';
 import { toLogQL } from '../logql';
+import { logHeight } from './logHeight';
 
 const SHOWN = 200;
-
-/** The height of the log viewer: 4 to 16 lines of 1.375 rem, and 1 rem of padding. */
-// A pure function, exported for its test: it does not break the refresh of the component.
-// eslint-disable-next-line react-refresh/only-export-components
-export function logHeight(count: number): string {
-  return `${Math.min(Math.max(count, 4), 16) * 1.375 + 1}rem`;
-}
 
 /** The Loki logs of the host and its conman console. */
 export function HostTabs({
