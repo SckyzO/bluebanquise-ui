@@ -6,6 +6,11 @@ import { advance, createWorld, host as simHost } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
+// For the tests that play the rack scenario through: the whole cluster (488 hosts) runs for minutes
+// of simulated time. CPU bound, they take 1.5 to 3 s on a workstation and over twice that on a
+// GitHub runner, past the default 5 s.
+const RACK_PLAY_TIMEOUT = 20_000;
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
@@ -150,15 +155,19 @@ describe('the rack scenario', () => {
     unsubscribe();
   });
 
-  it('ends with the rack in production again', () => {
-    const { host, step, unsubscribe } = demo('rack');
-    step(5);
-    for (const name of ['c129', 'c145', 'c160']) {
-      expect(host(name)).toMatchObject({ power: 'on', latched: false });
-      expect(host(name).slurm).not.toMatch(/drain|down/);
-    }
-    unsubscribe();
-  });
+  it(
+    'ends with the rack in production again',
+    () => {
+      const { host, step, unsubscribe } = demo('rack');
+      step(5);
+      for (const name of ['c129', 'c145', 'c160']) {
+        expect(host(name)).toMatchObject({ power: 'on', latched: false });
+        expect(host(name).slurm).not.toMatch(/drain|down/);
+      }
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 });
 
 describe('the Director', () => {
@@ -244,8 +253,9 @@ describe('the Director', () => {
       const fast = played('rack', gap);
       // A node with a fault of its own in the baseline (c145) fails again after the acknowledge:
       // that is the supervision loop, not the step.
+      const baseline = createWorld(NOW);
       const healthy = expand('c[129-160]').filter(
-        (name) => Object.keys(simHost(createWorld(NOW), name).faults).length === 0
+        (name) => Object.keys(simHost(baseline, name).faults).length === 0
       );
       expect(healthy.length).toBeGreaterThan(20);
       for (const name of healthy) {
@@ -259,7 +269,8 @@ describe('the Director', () => {
       expect(healthy.some((name) => slow.onFail(name) > 0)).toBe(true);
       slow.unsubscribe();
       fast.unsubscribe();
-    }
+    },
+    RACK_PLAY_TIMEOUT
   );
 
   it('switching scenario cancels the timed effects of the one before', () => {
@@ -300,16 +311,20 @@ describe('the Director', () => {
     unsubscribe();
   });
 
-  it('autoplay runs a step every 7 s and stops at the end', () => {
-    const { source, unsubscribe } = demo('rack');
-    source.director.autoplay(true);
-    expect(source.director.getState().step).toBe(0);
-    vi.advanceTimersByTime(7000);
-    expect(source.director.getState().step).toBe(1);
-    vi.advanceTimersByTime(4 * 7000);
-    expect(source.director.getState()).toMatchObject({ step: 4, auto: false });
-    unsubscribe();
-  });
+  it(
+    'autoplay runs a step every 7 s and stops at the end',
+    () => {
+      const { source, unsubscribe } = demo('rack');
+      source.director.autoplay(true);
+      expect(source.director.getState().step).toBe(0);
+      vi.advanceTimersByTime(7000);
+      expect(source.director.getState().step).toBe(1);
+      vi.advanceTimersByTime(4 * 7000);
+      expect(source.director.getState()).toMatchObject({ step: 4, auto: false });
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it('autoplay off cancels the step that was waiting', () => {
     const { source, unsubscribe } = demo('rack');
