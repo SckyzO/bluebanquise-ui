@@ -9,20 +9,18 @@ test('the GPU scenario runs to the end and g042 is back to OK', async ({ page })
 
   await page.keyboard.press('Shift+D');
   await page.getByRole('button', { name: 'GPU failure on g042' }).click();
-  // Stay on g042 for the whole run, so its Actions table is there to tell when a job has ended.
+  // Stay on g042 for the whole run: its page is where the incident ends.
   await page.getByLabel('Follow').click();
 
   const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
   const total = await steps.count();
   expect(total).toBeGreaterThan(1);
 
-  // A step is refused while a Slurm job of the step before still runs (160 ms a node), and a refused
-  // step leaves the Director where it was. So the next click waits for the end of the running job
-  // (no "n/m" progress badge in Actions), and the step indicator must then move.
-  const running = page.getByRole('table', { name: 'Actions on this host' }).getByText(/^\d+\/\d+$/);
+  // Each click must move the step indicator, and no step may be refused. The steps are not spaced
+  // out: the Director owns the effects of a step (the on_fail drain too) and flushes them when the
+  // next one runs.
   const next = page.getByRole('button', { name: /^(Start|Next step)$/ });
   for (let i = 0; i < total; i++) {
-    await expect(running).toHaveCount(0);
     await next.click();
     await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
     await expect(page.getByText('Step refused')).toHaveCount(0);
