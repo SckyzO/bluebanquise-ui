@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
@@ -73,6 +73,15 @@ describe('Overview', () => {
       .getByText('Operation')
       .closest('li');
     expect(within(operation as HTMLElement).getByText('Stale')).toBeInTheDocument();
+  });
+
+  it('does not show the power counts as current when Operation is stale', () => {
+    renderOverview();
+    expect(screen.getByText(/\d+ on$/)).toBeInTheDocument();
+    cleanup();
+    renderOverview('operator', withStaleOperation());
+    expect(screen.queryByText(/\d+ on$/)).toBeNull();
+    expect(screen.getByText('Operation data is stale')).toBeInTheDocument();
   });
 
   it('draws the map with a layer switch', () => {

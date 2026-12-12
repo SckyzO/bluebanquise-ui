@@ -4,6 +4,7 @@ import { Bell, Cpu, Info, Power, Server, TriangleAlert, CircleX } from 'lucide-r
 import { useMemo } from 'react';
 import { useSnapshot } from '../../data/source';
 import type { Snapshot } from '../../data/model';
+import { isStale } from '../../data/rules';
 import { countAlerts, countStates, firingAlerts, tail } from './stats';
 
 const SPARK_POINTS = 90;
@@ -13,6 +14,8 @@ const selectAlerts = (s: Snapshot) => s.alerts;
 const selectJobs = (s: Snapshot) => s.jobs;
 const selectCpu = (s: Snapshot) => s.metrics.cpuAllocRatio;
 const selectPower = (s: Snapshot) => s.metrics.clusterPowerW;
+const selectOperation = (s: Snapshot) => s.sources.operation;
+const selectNow = (s: Snapshot) => s.now;
 
 function HostsKpi() {
   const hosts = useSnapshot(selectHosts);
@@ -100,15 +103,19 @@ function PowerKpi() {
   const hosts = useSnapshot(selectHosts);
   const power = useSnapshot(selectPower);
   const data = useMemo(() => tail(power, SPARK_POINTS).map((v) => v / 1000), [power]);
+  const operation = useSnapshot(selectOperation);
+  const now = useSnapshot(selectNow);
+  // Old Operation data is not the power state of the cluster: the map greys it, so does the KPI.
+  const stale = isStale(operation.asOf, operation.refresh, now);
   const bmc = hosts.filter((h) => h.power === 'bmc').length;
   const off = hosts.filter((h) => h.power === 'off').length;
   return (
     <KpiCard
       label="Power state"
       icon={Power}
-      value={`${hosts.filter((h) => h.power === 'on').length} on`}
-      intent={bmc > 0 ? 'warning' : 'neutral'}
-      sub={`${off} off · ${bmc} BMC not answering`}
+      value={stale ? 'Stale' : `${hosts.filter((h) => h.power === 'on').length} on`}
+      intent={stale || bmc > 0 ? 'warning' : 'neutral'}
+      sub={stale ? 'Operation data is stale' : `${off} off · ${bmc} BMC not answering`}
       chart={
         <Sparkline
           data={data}
