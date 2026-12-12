@@ -108,7 +108,8 @@ make dev         # Vite dev server on http://localhost:5173
 | `make test`           | Vitest                                                                                                                                                             |
 | `make test-make`      | Checks that `make run` passes only the `BBUI_*` variables set in your shell (dry run, no docker)                                                                   |
 | `make build`          | Production build into `dist/`                                                                                                                                      |
-| `make check`          | lint, typecheck, test, test-make and build                                                                                                                         |
+| `make test-build`     | Checks that no JavaScript chunk in `dist/` passes 500 kB, the size above which Vite only warns                                                                     |
+| `make check`          | lint, typecheck, test, test-make, build and test-build                                                                                                             |
 | `make test-e2e`       | Playwright against the dev server (compose network, no host port needed)                                                                                           |
 | `make image`          | Runtime image `bluebanquise-ui:latest`                                                                                                                             |
 | `make run`            | Run that image read-only on http://localhost:8080                                                                                                                  |
