@@ -122,18 +122,20 @@ test('just below xl the overview flows, with no overlap and nothing clipped', as
 test.describe('host page at 1 600 px', () => {
   test.use({ viewport: { width: 1600, height: 1000 } });
 
-  test('host page rows end together', async ({ page }) => {
-    await page.goto('/hosts/c145');
-    await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
-    for (const [a, b] of [
-      ['Probes', 'Inventory'],
-      ['Metrics', 'Events'],
-      ['Actions', 'Drift'],
-    ]) {
-      const [x, y] = await bottoms(page, [a, b]);
-      expect(Math.abs(x - y), `${a} and ${b} end together`).toBeLessThanOrEqual(1);
-    }
-  });
+  for (const host of ['c145', 'mg1', 'login1']) {
+    test(`host page rows end together on ${host}`, async ({ page }) => {
+      await page.goto(`/hosts/${host}`);
+      await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
+      for (const [a, b] of [
+        ['Probes', 'Inventory'],
+        ['Metrics', 'Events'],
+        ['Actions', 'Drift'],
+      ]) {
+        const [x, y] = await bottoms(page, [a, b]);
+        expect(Math.abs(x - y), `${a} and ${b} end together`).toBeLessThanOrEqual(1);
+      }
+    });
+  }
 
   // c330 has two alerts (BlueBanquiseHostError and NodeBMCUnreachable): the most the seed gives a
   // host that is not down.

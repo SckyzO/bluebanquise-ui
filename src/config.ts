@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-export const PARTITIONS_LAYOUTS = ['auto', 'cards', 'table'] as const;
+const PARTITIONS_LAYOUTS = ['auto', 'cards', 'table'] as const;
 export type PartitionsLayoutSetting = (typeof PARTITIONS_LAYOUTS)[number];
 
 export type Config = {

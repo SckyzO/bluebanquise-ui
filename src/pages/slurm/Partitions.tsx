@@ -6,12 +6,10 @@ import {
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { Layers } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useConfig } from '../../config';
-import { legend, stateClass } from '../../components/mapLayers';
+import { legendStates, stateClass } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
-import { useSnapshot } from '../../data/source';
-import type { Snapshot } from '../../data/model';
 import type { PartitionRow } from './partitions';
 import {
   loadLayoutChoice,
@@ -27,8 +25,6 @@ const OPTIONS: { value: PartitionsLayout; label: string }[] = [
 
 // Far above any real count of partitions: the table does not page.
 const NO_PAGING = 1000;
-
-const wholeSnapshot = (s: Snapshot) => s;
 
 /** The nodes of a partition in one bar, a segment per non-zero state, and each state in words. */
 function StateBar({ states }: { states: PartitionRow['states'] }) {
@@ -91,45 +87,43 @@ function stateColumn(key: string, label: string): ColumnDef<PartitionRow> {
   };
 }
 
+/** The labels never change with the data: the columns are built once. */
+const COLUMNS: ColumnDef<PartitionRow>[] = [
+  {
+    key: 'name',
+    label: 'Partition',
+    sortable: true,
+    sortValue: (r) => r.name,
+    render: (r) => <span className="font-mono">{r.name}</span>,
+  },
+  {
+    key: 'nodes',
+    label: 'Nodes',
+    align: 'end',
+    sortable: true,
+    sortValue: (r) => r.nodes,
+    render: (r) => r.nodes,
+  },
+  {
+    key: 'states',
+    label: 'States',
+    minWidth: '16rem',
+    render: (r) => <StateBar states={r.states} />,
+  },
+  ...legendStates('slurm')
+    .filter((e) => e.key !== 'none')
+    .map((e) => stateColumn(e.key, e.key === 'unknown' ? 'Unknown' : e.label)),
+];
+
 /** The partitions as cards or as a table: the site's setting, until the user's switch says otherwise. */
 export function Partitions({ rows }: { rows: PartitionRow[] }) {
   const { slurm } = useConfig();
-  const snapshot = useSnapshot(wholeSnapshot);
   const [choice, setChoice] = useState(() => loadLayoutChoice(slurm));
   const layout = resolveLayout(slurm, rows.length, choice);
   const choose = (next: PartitionsLayout) => {
     saveLayoutChoice(next, slurm);
     setChoice(next);
   };
-  const columns = useMemo<ColumnDef<PartitionRow>[]>(
-    () => [
-      {
-        key: 'name',
-        label: 'Partition',
-        sortable: true,
-        sortValue: (r) => r.name,
-        render: (r) => <span className="font-mono">{r.name}</span>,
-      },
-      {
-        key: 'nodes',
-        label: 'Nodes',
-        align: 'end',
-        sortable: true,
-        sortValue: (r) => r.nodes,
-        render: (r) => r.nodes,
-      },
-      {
-        key: 'states',
-        label: 'States',
-        minWidth: '16rem',
-        render: (r) => <StateBar states={r.states} />,
-      },
-      ...legend('slurm', snapshot, [])
-        .filter((e) => e.key !== 'none')
-        .map((e) => stateColumn(e.key, e.key === 'unknown' ? 'Unknown' : e.label)),
-    ],
-    [snapshot]
-  );
   return (
     <Panel
       title="Partitions"
@@ -157,7 +151,7 @@ export function Partitions({ rows }: { rows: PartitionRow[] }) {
         <DataTable
           aria-label="Partitions"
           rows={rows}
-          columns={columns}
+          columns={COLUMNS}
           rowKey={(r) => r.name}
           pageSize={NO_PAGING}
         />
