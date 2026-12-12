@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { LogQuery } from '../../data/logQuery';
 import type { LogLine } from '../../data/model';
 import { useSource } from '../../data/source';
@@ -7,11 +7,11 @@ import { MAX_LINES } from './lines';
 /** The query by value: `levels` is a set to Loki, so its order does not make a new query. */
 const queryKey = (q: LogQuery) => JSON.stringify({ ...q, levels: [...q.levels].sort() });
 
-/** `view` and the lines of `more` not in `seen` yet (it takes them), the newest `MAX_LINES`. */
-function append(view: LogLine[], more: LogLine[], seen: Set<string>): LogLine[] {
-  const added = more.filter((l) => !seen.has(l.id));
-  for (const l of added) seen.add(l.id);
-  return added.length === 0 ? view : [...view, ...added].slice(-MAX_LINES);
+/** `view` and the lines of `more` whose id it does not hold, the newest `MAX_LINES`. */
+function append(view: LogLine[], more: LogLine[]): LogLine[] {
+  const held = new Set(view.map((l) => l.id));
+  const added = more.filter((l) => !held.has(l.id));
+  return [...view, ...added].slice(-MAX_LINES);
 }
 
 /**
@@ -20,13 +20,22 @@ function append(view: LogLine[], more: LogLine[], seen: Set<string>): LogLine[] 
  * newest `MAX_LINES`: the window sets where the view starts, it does not slide.
  *
  * The tail starts before the query, so no line that arrives while the query runs is lost; a line
- * in both is kept once (by id). While paused the tail keeps running, only to count `fresh`: it
- * keeps the source ticking, and resume needs no new subscription to count from.
+ * in both is kept once (by id; the ids compared are those of the view and of the answer, so
+ * nothing grows with the time the page stays open). While paused the tail keeps running, only to
+ * count `fresh`: it keeps the source ticking. `oldest` is the time of the oldest line in `lines`.
+ * A query that fails gives `error` and stops the tail; a filter change, or pause then resume,
+ * runs it again.
  */
 export function useLogs(
   q: LogQuery,
   paused: boolean
-): { lines: LogLine[]; fresh: number; oldest: number | null; loading: boolean } {
+): {
+  lines: LogLine[];
+  fresh: number;
+  oldest: number | null;
+  loading: boolean;
+  error: string | null;
+} {
   const source = useSource();
 
   // `q` as of its last change by value, so a new object with the same values runs nothing.
@@ -42,45 +51,42 @@ export function useLogs(
   }
 
   const pausedRef = useRef(paused);
-  useEffect(() => {
+  // A layout effect: the ref is current before any delivery of the tail can read it.
+  useLayoutEffect(() => {
     pausedRef.current = paused;
   }, [paused]);
 
   const [view, setView] = useState<{
     lines: LogLine[];
     fresh: number;
-    oldest: number | null;
     loading: boolean;
-  }>({ lines: [], fresh: 0, oldest: null, loading: true });
+    error: string | null;
+  }>({ lines: [], fresh: 0, loading: true, error: null });
 
   // A new run starts from an empty view that loads.
   const [run, setRun] = useState({ source, stable, resumes });
   if (run.source !== source || run.stable !== stable || run.resumes !== resumes) {
     setRun({ source, stable, resumes });
-    setView({ lines: [], fresh: 0, oldest: null, loading: true });
+    setView({ lines: [], fresh: 0, loading: true, error: null });
   }
 
   useEffect(() => {
     let current = true;
     let lines: LogLine[] = [];
     let answered = false;
-    // Ids of the lines in the view, and of those counted while paused.
-    const seen = new Set<string>();
-    const counted = new Set<string>();
+    // Lines the tail delivered before the answer; only the newest ones can reach the view.
     let early: LogLine[] = [];
-    let oldest: number | null = null;
     let fresh = 0;
 
-    const stop = source.tailLogs(stable, (more) => {
+    let stop: (() => void) | null = source.tailLogs(stable, (more) => {
+      if (!current) return;
       if (!answered) {
-        early = [...early, ...more];
+        early = [...early, ...more].slice(-MAX_LINES);
       } else if (pausedRef.current) {
-        const newer = more.filter((l) => !seen.has(l.id) && !counted.has(l.id));
-        for (const l of newer) counted.add(l.id);
-        fresh += newer.length;
+        fresh += more.length;
         setView((v) => ({ ...v, fresh }));
       } else {
-        lines = append(lines, more, seen);
+        lines = append(lines, more);
         setView((v) => ({ ...v, lines }));
       }
     });
@@ -89,22 +95,32 @@ export function useLogs(
       (answer) => {
         if (!current) return;
         answered = true;
-        for (const l of answer) seen.add(l.id);
-        oldest = answer.reduce<number | null>((m, l) => (m === null ? l.ts : Math.min(m, l.ts)), null);
-        lines = append(answer.slice(-MAX_LINES), early, seen);
+        lines = append(answer, early);
         early = [];
-        setView({ lines, fresh, oldest, loading: false });
+        setView({ lines, fresh, loading: false, error: null });
       },
-      () => {
-        if (current) setView((v) => ({ ...v, loading: false }));
+      (reason: unknown) => {
+        if (!current) return;
+        current = false;
+        stop?.();
+        stop = null;
+        early = [];
+        setView({
+          lines: [],
+          fresh: 0,
+          loading: false,
+          error: reason instanceof Error ? reason.message : String(reason),
+        });
       }
     );
 
     return () => {
       current = false;
-      stop();
+      stop?.();
     };
   }, [source, stable, resumes]);
 
-  return view;
+  let oldest: number | null = null;
+  for (const l of view.lines) oldest = oldest === null ? l.ts : Math.min(oldest, l.ts);
+  return { ...view, oldest };
 }

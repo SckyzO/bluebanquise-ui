@@ -28,14 +28,18 @@ const query: LogQuery = {
 
 // A DataSource whose queries the test answers and whose tails the test feeds.
 function fake() {
-  const queries: { q: LogQuery; resolve: (l: LogLine[]) => void }[] = [];
+  const queries: {
+    q: LogQuery;
+    resolve: (l: LogLine[]) => void;
+    reject: (e: Error) => void;
+  }[] = [];
   const tails: { q: LogQuery; onLines: (l: LogLine[]) => void; stop: ReturnType<typeof vi.fn> }[] =
     [];
   const source = {
     queryLogs: vi.fn(
       (q: LogQuery) =>
-        new Promise<LogLine[]>((resolve) => {
-          queries.push({ q, resolve });
+        new Promise<LogLine[]>((resolve, reject) => {
+          queries.push({ q, resolve, reject });
         })
     ),
     tailLogs: vi.fn((q: LogQuery, onLines: (l: LogLine[]) => void) => {
@@ -141,12 +145,62 @@ describe('useLogs', () => {
     expect(result.current.loading).toBe(false);
   });
 
-  it('ignores an answer that comes after unmount', async () => {
+  it('stops the tail on unmount and ignores what comes after', async () => {
     const f = fake();
-    const { unmount } = setup(f);
+    const { result, unmount } = setup(f);
     unmount();
-    expect(f.tails[0]?.stop).toHaveBeenCalled();
+    expect(f.tails[0]?.stop).toHaveBeenCalledTimes(1);
     await f.answer(0, [line(1)]);
+    f.push(0, [line(2)]);
+    expect(result.current.lines).toEqual([]);
+    expect(result.current.loading).toBe(true);
+  });
+
+  it('does not run again when only the order of the levels changes', () => {
+    const f = fake();
+    const { rerender } = setup(f, { q: { ...query, levels: ['warn', 'error'] }, paused: false });
+    rerender({ q: { ...query, levels: ['error', 'warn'] }, paused: false });
+    expect(f.queries).toHaveLength(1);
+  });
+
+  it('gives the error of a failed query and stops the tail', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    f.push(0, [line(9)]);
+    await act(async () => f.queries[0]?.reject(new Error('boom')));
+    expect(result.current).toMatchObject({ error: 'boom', loading: false, lines: [], fresh: 0 });
+    expect(f.tails[0]?.stop).toHaveBeenCalledTimes(1);
+    f.push(0, [line(10)]);
+    expect(result.current.lines).toEqual([]);
+    // A change of filter is the retry.
+    rerender({ q: { ...query, contains: 'x' }, paused: false });
+    expect(result.current.error).toBeNull();
+    await f.answer(1, [line(1)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l1']);
+  });
+
+  it('stays correct after far more than MAX_LINES lines', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    await f.answer(0, [line(0)]);
+    for (let i = 0; i < 5; i++) {
+      f.push(0, Array.from({ length: 300 }, (_, j) => line(1 + i * 300 + j)));
+    }
+    expect(result.current.lines).toHaveLength(MAX_LINES);
+    expect(result.current.lines[0]?.id).toBe('l1101');
+    expect(result.current.lines.at(-1)?.id).toBe('l1500');
+    f.push(0, [line(1500), line(1501)]);
+    expect(result.current.lines.map((l) => l.id).slice(-2)).toEqual(['l1500', 'l1501']);
+  });
+
+  it('gives the oldest time of the lines in the view, not of the answer', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    await f.answer(0, Array.from({ length: MAX_LINES + 100 }, (_, i) => line(i)));
+    expect(result.current.lines).toHaveLength(MAX_LINES);
+    expect(result.current.oldest).toBe(line(100).ts);
+    f.push(0, [line(MAX_LINES + 100), line(MAX_LINES + 101)]);
+    expect(result.current.oldest).toBe(line(102).ts);
   });
 
   it('freezes the view while paused and counts the lines that arrive', async () => {
@@ -157,8 +211,6 @@ describe('useLogs', () => {
     expect(f.queries).toHaveLength(1);
     f.push(0, [line(2), line(3)]);
     expect(result.current.lines.map((l) => l.id)).toEqual(['l1']);
-    expect(result.current.fresh).toBe(2);
-    f.push(0, [line(3)]);
     expect(result.current.fresh).toBe(2);
   });
 
