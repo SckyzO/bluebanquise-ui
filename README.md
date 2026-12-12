@@ -10,26 +10,19 @@ Screens: Overview (cluster map, KPIs, alerts, event feed), Host page, Slurm, Ale
 
 ## Quick start
 
-```bash
-docker run -p 8080:8080 ghcr.io/<owner>/bluebanquise-ui
-```
-
-Then open http://localhost:8080. `<owner>` is the GitHub owner that published the image (lowercase).
-
-The image runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
+No image is published yet, so build it and run it locally. The host needs `docker` and `make`:
 
 ```bash
-docker run --read-only --tmpfs /tmp -p 8080:8080 ghcr.io/<owner>/bluebanquise-ui
+make run     # builds bluebanquise-ui:latest, runs it read-only on http://localhost:8080
 ```
 
-To build and run it locally:
+Then open http://localhost:8080, or http://localhost:8080/?director=1 to have the [Director](#presenter-keys-and-the-director) open at load. `make run` binds to 127.0.0.1 and passes through the `BBUI_*` variables set in your shell.
+
+From the first `v*` tag on, the image is published as `ghcr.io/sckyzo/bluebanquise-ui`. It runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
 
 ```bash
-make image   # builds bluebanquise-ui:latest
-make run     # builds if needed, runs it read-only on http://localhost:8080
+docker run --read-only --tmpfs /tmp -p 8080:8080 ghcr.io/sckyzo/bluebanquise-ui
 ```
-
-`make run` binds to 127.0.0.1 and passes through the `BBUI_*` variables set in your shell.
 
 ## Configuration
 
@@ -44,7 +37,7 @@ One image for every environment. At start, `/config.json` is rendered from these
 | `BBUI_PROMETHEUS_URL`   | Deep link to Prometheus             | `http://mg1:9090`                |
 
 ```bash
-docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/<owner>/bluebanquise-ui
+docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
 ```
 
 Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back.
@@ -116,7 +109,9 @@ make dev         # Vite dev server on http://localhost:5173
 ## CI and release
 
 - `.github/workflows/ci.yml`, on pull requests to `main` and pushes to `main`, three jobs: `make build-image install check`, `make image`, and `make build-image install test-e2e-image`.
-- `.github/workflows/release.yml`, on `v*` tags: builds the image and pushes `ghcr.io/<owner>/bluebanquise-ui` to GHCR, tagged with the Git tag and `latest`. The owner is lowercased.
+- `.github/workflows/release.yml`, on `v*` tags: builds the image and pushes `ghcr.io/sckyzo/bluebanquise-ui` to GHCR, tagged with the Git tag and `latest`.
+
+Changes reach `main` through pull requests, and I merge them once CI is green.
 
 <a id="phase-2"></a>
 
@@ -135,7 +130,17 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 - Simulated data only, no authentication, no persistence (appearance choices are kept in `localStorage`).
 - The cluster map is a local component. Cosmos `NodeGrid` (0.9.0) accepts five fixed statuses only, and I need custom ones, a second encoding besides color and a corner marker. The proposal I plan to send upstream is in [docs/issues/cosmos-nodegrid-custom-status.md](docs/issues/cosmos-nodegrid-custom-status.md).
-- Two other gaps in Cosmos 0.9.0: `StaleBadgeLabels` is exported without `StaleBadge`, and `LineAreaChart` has no prop for the y-axis domain.
+- Other gaps in Cosmos 0.9.0:
+  - `StaleBadgeLabels` is exported without `StaleBadge`;
+  - `LineAreaChart` has no prop for the y-axis domain;
+  - `DataTable` has no way to hide its pager;
+  - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).
+
+## Documentation
+
+For now there is this README, and [the design spec](docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md) for why things are the way they are.
+
+A user guide will follow once the UI is finished: a Zensical site that lists everything the UI covers, with a screenshot of everything you can do in it. I will take the screenshots from the simulator: it plays a scenario the same way every time, so one command refreshes them all when the UI changes.
 
 ## License
 
