@@ -1,8 +1,9 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext } from '../app/role';
+import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Slurm } from './Slurm';
@@ -12,23 +13,28 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
 }));
 
+beforeEach(() => localStorage.clear());
 afterEach(() => vi.clearAllMocks());
 
-function renderSlurm() {
+function renderSlurm(slurm: Partial<Config['slurm']> = {}) {
   const real = createSimulatorSource();
   const drain = vi.fn(real.act.drain);
   const resume = vi.fn(real.act.resume);
   const source = { ...real, act: { ...real.act, drain, resume } } as DataSource;
-  render(
-    <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-        <MemoryRouter>
-          <Slurm />
-        </MemoryRouter>
-      </RoleContext>
-    </DataSourceProvider>
+  const config = { ...DEFAULT_CONFIG, slurm: { ...DEFAULT_CONFIG.slurm, ...slurm } };
+  const ui = (
+    <ConfigContext value={{ config, warning: null }}>
+      <DataSourceProvider source={source}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <MemoryRouter>
+            <Slurm />
+          </MemoryRouter>
+        </RoleContext>
+      </DataSourceProvider>
+    </ConfigContext>
   );
-  return { drain, resume };
+  const { unmount } = render(ui);
+  return { drain, resume, unmount, ui };
 }
 
 const nodes = () => screen.getByLabelText('Nodes') as HTMLInputElement;
@@ -178,5 +184,51 @@ describe('the tables', () => {
     expect(within(row).getByText('2 hours ago')).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Resume c211' }));
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
+  });
+});
+
+describe('the partitions panel', () => {
+  const layoutSwitch = () => screen.getByRole('radiogroup', { name: 'Partitions layout' });
+
+  it('says how many partitions the pack reports', () => {
+    renderSlurm();
+    expect(screen.getByText('6 partitions, read every 30 s by the Slurm pack')).toBeInTheDocument();
+  });
+
+  it('is a table by default, with zero shown as an en dash', () => {
+    renderSlurm();
+    const table = within(screen.getByRole('table', { name: 'Partitions' }));
+    expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Partition',
+      'Nodes',
+      'States',
+      'Idle',
+      'Mixed',
+      'Allocated',
+      'Drained',
+      'Down',
+      'Unknown',
+    ]);
+    expect(table.getAllByRole('row')).toHaveLength(7);
+    expect(table.getAllByText('\u2013').length).toBeGreaterThan(0);
+    expect(table.queryByText('0')).not.toBeInTheDocument();
+  });
+
+  it('shows cards from the switch and keeps the choice for a new render', () => {
+    const { unmount, ui } = renderSlurm();
+    fireEvent.click(within(layoutSwitch()).getByRole('radio', { name: 'Cards' }));
+    expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('region', { name: /^Partition / })).toHaveLength(6);
+    unmount();
+    render(ui);
+    expect(screen.getAllByRole('region', { name: /^Partition / })).toHaveLength(6);
+    expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+  });
+
+  it('starts as cards when the site says so, and the switch goes back to the table', () => {
+    renderSlurm({ partitionsLayout: 'cards' });
+    expect(screen.getAllByRole('region', { name: /^Partition / })).toHaveLength(6);
+    fireEvent.click(within(layoutSwitch()).getByRole('radio', { name: 'Table' }));
+    expect(screen.getByRole('table', { name: 'Partitions' })).toBeInTheDocument();
   });
 });

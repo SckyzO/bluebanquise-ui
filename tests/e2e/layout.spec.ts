@@ -176,3 +176,14 @@ test('just below xl the host page flows, with no overlap and nothing clipped', a
     expect(await textBelow(region), `${label}: px of text under the region`).toBeLessThanOrEqual(1);
   }
 });
+
+test.describe('slurm page at 1 600 px', () => {
+  test.use({ viewport: { width: 1600, height: 1000 } });
+
+  test('slurm map and form end together', async ({ page }) => {
+    await page.goto('/slurm');
+    await expect(page.getByRole('heading', { name: 'Drain or resume', exact: true })).toBeVisible();
+    const [map, form] = await bottoms(page, ['Node map', 'Drain or resume']);
+    expect(Math.abs(map - form)).toBeLessThanOrEqual(1);
+  });
+});
