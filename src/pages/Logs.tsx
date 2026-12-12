@@ -67,7 +67,10 @@ export function Logs() {
     windowMs: span.ms,
     limit: LOG_QUERY_LIMIT,
   };
-  const { lines, fresh, oldest, loading, error } = useLogs(query, paused);
+  const { lines, fresh, oldest, loading, error, run } = useLogs(query, paused);
+  // The run the view was on when it last followed: a run past it started while paused.
+  const [followedRun, setFollowedRun] = useState(run);
+  if (!paused && followedRun !== run) setFollowedRun(run);
   const viewerLines = useMemo(() => lines.map(toViewerLine), [lines]);
   const logql = toLogQL(query);
   // The lines shown start after the window does, and are not cut to the view's size: the source
@@ -125,7 +128,11 @@ export function Logs() {
           ) : (
             <>
               {loading && <LoadingState compact title="Loading lines…" />}
+              {/* The viewer counts the lines that come after the moment it was paused, and keeps that
+                  moment when the lines are replaced. A paused view that asks again, and gets its
+                  answer, starts over: it gets a new viewer. A followed one keeps its own. */}
               <LogViewer
+                key={`${paused ? run - followedRun : 0}${paused && loading ? 'loading' : ''}`}
                 aria-label="Host logs"
                 lines={viewerLines}
                 height="32rem"

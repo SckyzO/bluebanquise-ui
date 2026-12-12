@@ -76,6 +76,21 @@ describe('useLogs', () => {
     expect(result.current).toMatchObject({ loading: false, oldest: line(1).ts, fresh: 0 });
   });
 
+  it('counts the runs: a new query and a resume are new runs, a same-valued query is not', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    const first = result.current.run;
+    rerender({ q: { ...query }, paused: false });
+    expect(result.current.run).toBe(first);
+    rerender({ q: { ...query, contains: 'x' }, paused: false });
+    const second = result.current.run;
+    expect(second).not.toBe(first);
+    rerender({ q: { ...query, contains: 'x' }, paused: true });
+    expect(result.current.run).toBe(second);
+    rerender({ q: { ...query, contains: 'x' }, paused: false });
+    expect(result.current.run).not.toBe(second);
+  });
+
   it('appends the lines the tail delivers and keeps the oldest time', async () => {
     const f = fake();
     const { result } = setup(f);
@@ -184,7 +199,10 @@ describe('useLogs', () => {
     const { result } = setup(f);
     await f.answer(0, [line(0)]);
     for (let i = 0; i < 5; i++) {
-      f.push(0, Array.from({ length: 300 }, (_, j) => line(1 + i * 300 + j)));
+      f.push(
+        0,
+        Array.from({ length: 300 }, (_, j) => line(1 + i * 300 + j))
+      );
     }
     expect(result.current.lines).toHaveLength(MAX_LINES);
     expect(result.current.lines[0]?.id).toBe('l1101');
@@ -196,7 +214,10 @@ describe('useLogs', () => {
   it('gives the oldest time of the lines in the view, not of the answer', async () => {
     const f = fake();
     const { result } = setup(f);
-    await f.answer(0, Array.from({ length: MAX_LINES + 100 }, (_, i) => line(i)));
+    await f.answer(
+      0,
+      Array.from({ length: MAX_LINES + 100 }, (_, i) => line(i))
+    );
     expect(result.current.lines).toHaveLength(MAX_LINES);
     expect(result.current.oldest).toBe(line(100).ts);
     f.push(0, [line(MAX_LINES + 100), line(MAX_LINES + 101)]);

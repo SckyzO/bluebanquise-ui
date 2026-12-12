@@ -35,6 +35,8 @@ export function useLogs(
   oldest: number | null;
   loading: boolean;
   error: string | null;
+  /** Counts the runs of the query: it changes each time the view starts over. */
+  run: number;
 } {
   const source = useSource();
 
@@ -64,9 +66,9 @@ export function useLogs(
   }>({ lines: [], fresh: 0, loading: true, error: null });
 
   // A new run starts from an empty view that loads.
-  const [run, setRun] = useState({ source, stable, resumes });
+  const [run, setRun] = useState({ source, stable, resumes, count: 0 });
   if (run.source !== source || run.stable !== stable || run.resumes !== resumes) {
-    setRun({ source, stable, resumes });
+    setRun({ source, stable, resumes, count: run.count + 1 });
     setView({ lines: [], fresh: 0, loading: true, error: null });
   }
 
@@ -122,5 +124,5 @@ export function useLogs(
 
   let oldest: number | null = null;
   for (const l of view.lines) oldest = oldest === null ? l.ts : Math.min(oldest, l.ts);
-  return { ...view, oldest };
+  return { ...view, oldest, run: run.count };
 }

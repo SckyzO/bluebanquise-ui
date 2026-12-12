@@ -158,6 +158,22 @@ describe('the logs page', () => {
     expect(status()).not.toHaveTextContent('stopped');
   });
 
+  it('does not count lines already drawn as new when a paused view asks again', async () => {
+    const c = controlled([line(1), line(2)]);
+    await renderLogs(c.source);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    c.feed([line(3), line(4)]);
+    expect(status()).toHaveTextContent(/stopped, 2 new lines since/);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
+      target: { value: '1h' },
+    });
+    await waitFor(() => expect(status()).toHaveTextContent(/stopped, 0 new lines since/));
+    expect(await screen.findByText(/test line 4/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Jump to latest/ })).toHaveTextContent(
+      /^Jump to latest$/
+    );
+  });
+
   it('pauses when the user scrolls up from the newest line', async () => {
     const c = controlled([line(1), line(2)]);
     await renderLogs(c.source);
