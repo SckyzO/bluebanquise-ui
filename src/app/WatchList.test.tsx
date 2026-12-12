@@ -61,6 +61,16 @@ describe('WatchList', () => {
     );
   });
 
+  it('counts every host that needs a look at the end of its title, past the 6 it lists', () => {
+    renderList('viewer');
+    const seeAll = screen.getByRole('link', { name: /^See all \d+$/ });
+    const total = seeAll.textContent!.replace('See all ', '');
+    const title = screen.getByText('Watch list').parentElement!;
+    expect(title.querySelector('[data-sidebar-section-badge]')).toHaveTextContent(
+      new RegExp(`^${total}$`)
+    );
+  });
+
   it('opens the host page for an operator', () => {
     renderList('operator');
     fireEvent.click(screen.getAllByRole('button')[0] as HTMLElement);

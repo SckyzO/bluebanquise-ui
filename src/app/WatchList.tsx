@@ -1,4 +1,4 @@
-import { Sidebar, toast } from '@sckyzo/cosmos-react';
+import { Badge, Sidebar, toast } from '@sckyzo/cosmos-react';
 import { CircleHelp, CircleX, List, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
@@ -33,7 +33,8 @@ export function WatchList({ compact = false }: { compact?: boolean }) {
   const total = useMemo(() => hosts.filter((h) => NEEDS_A_LOOK.has(h.fed)).length, [hosts]);
   if (watched.length === 0) return null;
   return (
-    <Sidebar.Section label="Watch list">
+    // The count is every host that needs a look, the rows only the worst of them.
+    <Sidebar.Section label="Watch list" badge={<Badge size="sm">{total}</Badge>}>
       {watched.map((h) => {
         const { icon, label } = LOOKS[h.fed as Exclude<PackState, 'ok'>];
         return (

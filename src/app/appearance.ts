@@ -5,6 +5,8 @@ const STORAGE_KEY = 'bbui.appearance';
 export const DEFAULT_APPEARANCE: CustomizerValue = {
   ...CUSTOMIZER_DEFAULT_VALUE,
   theme: 'deep-blue',
+  // System, when chosen, turns to the app's own dark theme on a dark device.
+  systemThemes: { light: 'light', dark: 'deep-blue' },
   accent: 'blue',
 };
 
