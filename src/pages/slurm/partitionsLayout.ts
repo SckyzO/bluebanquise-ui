@@ -8,7 +8,7 @@ const isPartitionsLayout = (value: unknown): value is PartitionsLayout =>
   value === 'cards' || value === 'table';
 
 /** What the site setting looks like; a stored choice is only valid for the setting it overrode. */
-export function siteKey(slurm: Config['slurm']): string {
+function siteKey(slurm: Config['slurm']): string {
   return `${slurm.partitionsLayout}/${slurm.partitionsCardsMax}`;
 }
 
