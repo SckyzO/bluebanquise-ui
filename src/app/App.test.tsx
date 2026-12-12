@@ -28,6 +28,14 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
   });
 
+  it('opens the Hosts page from the sidebar, for a viewer too', () => {
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Viewer/ }));
+    fireEvent.click(screen.getByRole('link', { name: 'Hosts' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Hosts' })).toBeInTheDocument();
+  });
+
   it('locks the Slurm page once the role drops to viewer', () => {
     renderAt('/slurm');
     expect(screen.getByRole('heading', { level: 1, name: 'Slurm' })).toBeInTheDocument();

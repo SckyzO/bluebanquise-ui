@@ -53,6 +53,14 @@ describe('WatchList', () => {
     expect(screen.getAllByRole('button', { name: /Error/ }).length).toBeGreaterThan(0);
   });
 
+  it('ends with a link to every host that needs a look, on the Hosts page', () => {
+    renderList('viewer');
+    expect(screen.getByRole('link', { name: /^See all \d+$/ })).toHaveAttribute(
+      'href',
+      '/hosts?state=error,unknown,maintenance'
+    );
+  });
+
   it('opens the host page for an operator', () => {
     renderList('operator');
     fireEvent.click(screen.getAllByRole('button')[0] as HTMLElement);
