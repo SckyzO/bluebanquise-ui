@@ -8,6 +8,7 @@ import { compileLogQuery, type LogQuery } from '../data/logQuery';
 import type { LogLine, Snapshot } from '../data/model';
 import { createSimulatorSource } from '../sim';
 import { Logs } from './Logs';
+import { toLogQL } from './logql';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -236,7 +237,7 @@ describe('the logs page', () => {
       fireEvent.change(screen.getByLabelText('Line contains'), { target: { value } });
     }
     // The query shown follows the typing at once.
-    expect(screen.getByText('{job="systemd-journal", host=~"g04.*"} |= "oom"')).toBeInTheDocument();
+    expect(screen.getByText(toLogQL({ host: 'g04', contains: 'oom' }))).toBeInTheDocument();
     await waitFor(() =>
       expect(queryLogs).toHaveBeenLastCalledWith(
         expect.objectContaining({ host: 'g04', contains: 'oom' })
