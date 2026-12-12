@@ -70,6 +70,19 @@ describe('the host page', () => {
     expect(metrics.getAllByText('15 min ago').length).toBeGreaterThan(0);
   });
 
+  it('shows the host events in the activity feed', () => {
+    renderHost('c017');
+    const events = within(screen.getByRole('region', { name: 'Events' }));
+    expect(events.getByLabelText('Events')).toBeInTheDocument();
+  });
+
+  it('says in one line that a host has no action yet', () => {
+    renderHost('c017');
+    const actions = within(screen.getByRole('region', { name: 'Actions' }));
+    expect(actions.getByText('No action on this host yet.')).toBeInTheDocument();
+    expect(actions.queryByRole('table', { name: 'Actions on this host' })).not.toBeInTheDocument();
+  });
+
   it('opens Explore on the LogQL of the host, in the panes parameter', () => {
     renderHost('c017');
     fireEvent.click(button('Explore'));
