@@ -45,18 +45,32 @@ function HostPage({ detail }: { detail: HostDetail }) {
         sources={sources}
         now={now}
       />
+      {/* Rows of two. From xl the wide panel sets the height of its row and the narrow list
+          (Alerts, Events) fills it, scrolling inside; Actions and Drift take the taller one. */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
+        <div className="xl:col-span-2">
           <Probes supervision={detail.supervision} group={detail.inventory.group} now={now} />
-          <HostJobs jobs={jobs} now={now} />
-          <Metrics detail={detail} />
-          <Drift supervision={detail.supervision} />
-          <HostTabs host={name} logs={logs} console={detail.console} />
         </div>
-        <div className="space-y-4">
-          <HostAlerts host={name} alerts={alerts} now={now} />
-          <HostEvents events={events} now={now} />
-          <Inventory inventory={detail.inventory} />
+        <div className="relative">
+          <div className="flex flex-col gap-4 xl:absolute xl:inset-0">
+            <HostAlerts host={name} alerts={alerts} now={now} />
+            <Inventory inventory={detail.inventory} />
+          </div>
+        </div>
+        <div className="xl:col-span-2">
+          <Metrics detail={detail} />
+        </div>
+        <div className="relative">
+          <div className="flex flex-col xl:absolute xl:inset-0">
+            <HostEvents events={events} now={now} />
+          </div>
+        </div>
+        <div className="xl:col-span-2">
+          <HostJobs jobs={jobs} now={now} />
+        </div>
+        <Drift supervision={detail.supervision} />
+        <div className="xl:col-span-3">
+          <HostTabs host={name} logs={logs} console={detail.console} />
         </div>
       </div>
     </div>

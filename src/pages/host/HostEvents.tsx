@@ -37,7 +37,7 @@ export function HostEvents({ events, now }: { events: ClusterEvent[]; now: numbe
     [events, now]
   );
   return (
-    <Panel title="Events" sub="Supervision events log and audit trail">
+    <Panel title="Events" sub="Supervision events log and audit trail" fill scroll>
       {items.length === 0 ? (
         <p className="text-sm text-(--color-text-secondary)">
           No event: nothing happened on this host yet.

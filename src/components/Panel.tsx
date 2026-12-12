@@ -1,9 +1,10 @@
 import { Card } from '@sckyzo/cosmos-react';
 import { useId, type ReactNode } from 'react';
+import { ScrollRegion } from './ScrollRegion';
 
 /**
  * A titled card, a region named by its title. `flush`: no padding for the body. `fill`: as tall as
- * its grid cell.
+ * its cell. `scroll` (with `fill`): the body scrolls inside the card, in a named region.
  */
 export function Panel({
   title,
@@ -11,6 +12,7 @@ export function Panel({
   action,
   flush,
   fill,
+  scroll,
   children,
 }: {
   title: string;
@@ -18,12 +20,17 @@ export function Panel({
   action?: ReactNode;
   flush?: boolean;
   fill?: boolean;
+  scroll?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
+  const scrolls = fill === true && scroll === true;
   return (
-    <section aria-labelledby={id} className={fill === true ? 'h-full' : undefined}>
-      <Card padding="none" className={fill === true ? 'h-full' : undefined}>
+    <section aria-labelledby={id} className={fill === true ? 'h-full min-h-0 flex-1' : undefined}>
+      <Card
+        padding="none"
+        className={fill === true ? (scrolls ? 'flex h-full flex-col' : 'h-full') : undefined}
+      >
         <Card.Header>
           <div className="flex w-full items-start justify-between gap-3">
             <div>
@@ -35,7 +42,17 @@ export function Panel({
             {action}
           </div>
         </Card.Header>
-        {flush === true ? children : <Card.Body>{children}</Card.Body>}
+        {flush === true ? (
+          children
+        ) : (
+          <Card.Body className={scrolls ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+            {scrolls ? (
+              <ScrollRegion label={`${title}, scrollable`}>{children}</ScrollRegion>
+            ) : (
+              children
+            )}
+          </Card.Body>
+        )}
       </Card>
     </section>
   );

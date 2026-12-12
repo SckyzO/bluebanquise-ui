@@ -33,7 +33,7 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
     [now]
   );
   return (
-    <Panel title="Actions" sub="Jobs of the packs on this host" flush>
+    <Panel title="Actions" sub="Jobs of the packs on this host" flush fill>
       <DataTable
         aria-label="Actions on this host"
         rows={rows}
