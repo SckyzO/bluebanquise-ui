@@ -64,12 +64,17 @@ export function createDirector(env: DirectorEnv): Director {
   // step comes, so a step always reaches its end state. A scenario switch or a reset drops them.
   let effects: { at: number; seq: number; done: boolean; run: (w: World) => void }[] = [];
 
+  // An effect can start others (a probe starts its on_fail): they are the step's too, so they run
+  // before the next step as well.
   function flush() {
-    const pending = effects.filter((e) => !e.done).sort((a, b) => a.at - b.at || a.seq - b.seq);
-    effects = [];
-    for (const e of pending) {
-      e.done = true;
-      e.run(env.world());
+    for (;;) {
+      const pending = effects.filter((e) => !e.done).sort((a, b) => a.at - b.at || a.seq - b.seq);
+      effects = [];
+      if (pending.length === 0) return;
+      for (const e of pending) {
+        e.done = true;
+        e.run(env.world());
+      }
     }
   }
 

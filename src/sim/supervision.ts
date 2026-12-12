@@ -70,12 +70,21 @@ function runOnFail(w: World, h: SimHost, probes: string[]): void {
   });
 }
 
+/** Runs `run` in `ms` of world time; the world's own scheduler unless a scenario step owns it. */
+export type Defer = (ms: number, run: (w: World) => void) => void;
+
 /**
  * Probes a host at `now`; true when every probe passed. A failure on a host in maintenance changes
  * nothing but the probe results. Otherwise a failure writes an Error event, only when the error is
  * not latched yet: it stays latched, whatever the next passes say, until someone acknowledges it.
+ * The on_fail it starts is a world timer, or `defer`'s when a scenario step owns the effect.
  */
-export function probePass(w: World, h: SimHost, now: number): boolean {
+export function probePass(
+  w: World,
+  h: SimHost,
+  now: number,
+  defer: Defer = (ms, run) => after(w, ms, run)
+): boolean {
   const failed = failures(h);
   const probes = Object.keys(failed);
   h.sup.failed = failed;
@@ -91,7 +100,7 @@ export function probePass(w: World, h: SimHost, now: number): boolean {
       text: `Failed: ${probes.join(', ')}`,
       user: 'supervision',
     });
-    if (h.slurm !== null) after(w, ON_FAIL_DELAY, (world) => runOnFail(world, h, probes));
+    if (h.slurm !== null) defer(ON_FAIL_DELAY, (world) => runOnFail(world, h, probes));
   }
   return probes.length === 0;
 }

@@ -127,10 +127,10 @@ const gpu: Scenario = {
     {
       label: 'Supervision probe fails, on_fail drains g042',
       view: `/hosts/${GPU_HOST}`,
-      run: ({ w }) => {
+      run: ({ w, later }) => {
         const h = host(w, GPU_HOST);
         Object.assign(h.faults, GPU_FAULTS);
-        probePass(w, h, w.now);
+        probePass(w, h, w.now, later);
       },
     },
     {
@@ -193,7 +193,7 @@ const rack: Scenario = {
             const h = host(w, name);
             h.power = { state: 'bmc', detail: 'Redfish: no route to host (rack power lost)' };
             loseNode(w, h);
-            probePass(w, h, w.now);
+            probePass(w, h, w.now, later);
           })
         ),
     },

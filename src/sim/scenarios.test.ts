@@ -203,22 +203,64 @@ describe('the Director', () => {
     expect(director.getState().error).toBeNull();
   });
 
-  it('presses Next through the GPU scenario a second apart: g042 ends cool, ok, resumed', () => {
+  // Next pressed `gapMs` apart through a whole scenario, then the world left to run: what the
+  // presenter's last screen shows, and what supervision wrote on the way.
+  function played(id: 'gpu' | 'rack', gapMs: number) {
     const world = createWorld(NOW);
     const source = createSimulatorSource(world);
     const unsubscribe = source.subscribe(() => {});
-    source.director.select('gpu');
-    for (let i = 0; i < 8; i++) {
+    source.director.select(id);
+    const steps = source.director.scenarios.find((s) => s.id === id)!.steps.length;
+    for (let i = 0; i < steps; i++) {
       source.director.next();
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(gapMs);
     }
-    vi.advanceTimersByTime(30_000);
-    const g042 = source.getSnapshot().hosts.find((h) => h.name === 'g042')!;
-    expect(simHost(world, 'g042').heat).toBe(0);
-    expect(g042).toMatchObject({ latched: false, packs: { supervision: 'ok' }, power: 'on' });
-    expect(g042.slurm).not.toMatch(/drain|down/);
-    unsubscribe();
-  });
+    vi.advanceTimersByTime(60_000);
+    const onFail = (name: string) =>
+      world.events.filter(
+        (e) => e.host === name && e.kind === 'Action' && e.text === 'on_fail exited with code 0'
+      ).length;
+    return { world, source, onFail, unsubscribe };
+  }
+
+  it.each([0, 1000])(
+    'presses Next through the GPU scenario %i ms apart: the drain beat happens once, g042 ends in production',
+    (gap) => {
+      const { world, source, onFail, unsubscribe } = played('gpu', gap);
+      const g042 = source.getSnapshot().hosts.find((h) => h.name === 'g042')!;
+      expect(simHost(world, 'g042').heat).toBe(0);
+      expect(onFail('g042')).toBe(1);
+      expect(g042).toMatchObject({ latched: false, packs: { supervision: 'ok' }, power: 'on' });
+      expect(simHost(world, 'g042').sup.maintenance).toBeNull();
+      expect(g042.slurm).not.toMatch(/drain|down/);
+      unsubscribe();
+    }
+  );
+
+  it.each([0, 1000])(
+    'presses Next through the rack scenario %i ms apart: the rack ends in production, on_fail as when it is played slowly',
+    (gap) => {
+      const slow = played('rack', 20_000);
+      const fast = played('rack', gap);
+      // A node with a fault of its own in the baseline (c145) fails again after the acknowledge:
+      // that is the supervision loop, not the step.
+      const healthy = expand('c[129-160]').filter(
+        (name) => Object.keys(simHost(createWorld(NOW), name).faults).length === 0
+      );
+      expect(healthy.length).toBeGreaterThan(20);
+      for (const name of healthy) {
+        const h = simHost(fast.world, name);
+        expect(h.sup.maintenance).toBeNull();
+        expect(fast.source.getSnapshot().hosts.find((x) => x.name === name)!.slurm).not.toMatch(
+          /drain|down/
+        );
+        expect(fast.onFail(name)).toBe(slow.onFail(name));
+      }
+      expect(healthy.some((name) => slow.onFail(name) > 0)).toBe(true);
+      slow.unsubscribe();
+      fast.unsubscribe();
+    }
+  );
 
   it('switching scenario cancels the timed effects of the one before', () => {
     const world = createWorld(NOW);
@@ -229,6 +271,18 @@ describe('the Director', () => {
     source.director.select('rack');
     vi.advanceTimersByTime(30_000);
     expect(simHost(world, 'g042').heat).toBe(0);
+    unsubscribe();
+  });
+
+  it('switching scenario cancels an on_fail the probe step started', () => {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const unsubscribe = source.subscribe(() => {});
+    source.director.select('gpu');
+    for (let i = 0; i < 4; i++) source.director.next();
+    source.director.select('rack');
+    vi.advanceTimersByTime(30_000);
+    expect(simHost(world, 'g042').slurm).toMatchObject({ drain: false });
     unsubscribe();
   });
 
