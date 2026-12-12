@@ -5,7 +5,7 @@ export const USER = 'jdoe';
 
 export type Role = 'viewer' | 'operator' | 'admin';
 
-export type RoleContextValue = { role: Role; setRole: (role: Role) => void; canAct: boolean };
+type RoleContextValue = { role: Role; setRole: (role: Role) => void; canAct: boolean };
 
 export const RoleContext = createContext<RoleContextValue | null>(null);
 

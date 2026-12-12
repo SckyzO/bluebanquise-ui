@@ -37,7 +37,7 @@ export function fromAmAlerts(a: AmAlertV2[]): Alert[] {
 }
 
 /** The id of an alert Alertmanager has no fingerprint for: its sorted label set. */
-export const labelSetId = (labels: Record<string, string>) =>
+const labelSetId = (labels: Record<string, string>) =>
   Object.keys(labels)
     .sort()
     .map((label) => `${label}=${labels[label]}`)

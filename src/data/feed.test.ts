@@ -207,13 +207,13 @@ describe('createFeed with alerts of the same key', () => {
 describe('createFeed caps', () => {
   it('keeps its own events within the cap, not only the merged list', () => {
     const feed = createFeed({ events: 10, notifications: 40 });
-    feed.observe(snap(0, []));
+    let out = feed.observe(snap(0, []));
     for (let i = 0; i < 100; i++) {
       feed.observe(snap(10 * (i + 1), [alert('NodeDown', 'c001')]));
-      feed.observe(snap(10 * (i + 1) + 5, []));
+      out = feed.observe(snap(10 * (i + 1) + 5, []));
     }
-    expect(feed.alertEvents).toHaveLength(10);
-    expect(feed.alertEvents[0].ts).toBeGreaterThan(feed.alertEvents[9].ts);
+    expect(out.events).toHaveLength(10);
+    expect(out.events[0].ts).toBeGreaterThan(out.events[9].ts);
   });
 
   it('keeps 400 events and 40 notifications over many flapping alerts', () => {

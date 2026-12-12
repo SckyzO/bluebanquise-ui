@@ -15,7 +15,7 @@ const CLUSTER_POINTS = 360;
 /** 15 minutes of samples per host. */
 const HOST_POINTS = 180;
 
-export type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'poweredOn';
+type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'poweredOn';
 // In the order of a host's rings.
 const HOST_METRICS = ['cpu', 'memory', 'temperature', 'powerW'] as const;
 export type HostMetric = (typeof HOST_METRICS)[number];

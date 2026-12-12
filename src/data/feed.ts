@@ -158,9 +158,5 @@ export function createFeed(caps: { events: number; notifications: number }) {
     };
   }
 
-  return {
-    observe,
-    /** The Firing and Resolved events kept, newest first, at most `caps.events`. */
-    alertEvents: alertEvents as readonly ClusterEvent[],
-  };
+  return { observe };
 }

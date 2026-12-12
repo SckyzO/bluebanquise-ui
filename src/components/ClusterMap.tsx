@@ -32,7 +32,7 @@ const SMALL_GROUP_COLUMNS = 13;
 
 const wholeSnapshot = (s: Snapshot) => s;
 
-export interface ClusterMapProps {
+interface ClusterMapProps {
   layer: Layer;
   /** Group ids to draw, in order. Default: every group of the cluster, the big ones first. */
   groups?: string[];

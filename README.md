@@ -35,13 +35,13 @@ make run     # builds if needed, runs it read-only on http://localhost:8080
 
 One image for every environment. At start, `/config.json` is rendered from these variables:
 
-| Variable | Meaning | Default |
-|---|---|---|
-| `BBUI_CLUSTER_NAME` | Cluster name shown in the topbar | `atlas` |
-| `BBUI_GRAFANA_URL` | Deep link to a Grafana dashboard | `http://mg1:3000/d/bb-node/node` |
-| `BBUI_EXPLORE_URL` | Deep link to Grafana Explore (logs) | `http://mg1:3000/explore` |
-| `BBUI_ALERTMANAGER_URL` | Deep link to Alertmanager | `http://mg1:9093` |
-| `BBUI_PROMETHEUS_URL` | Deep link to Prometheus | `http://mg1:9090` |
+| Variable                | Meaning                             | Default                          |
+| ----------------------- | ----------------------------------- | -------------------------------- |
+| `BBUI_CLUSTER_NAME`     | Cluster name shown in the topbar    | `atlas`                          |
+| `BBUI_GRAFANA_URL`      | Deep link to a Grafana dashboard    | `http://mg1:3000/d/bb-node/node` |
+| `BBUI_EXPLORE_URL`      | Deep link to Grafana Explore (logs) | `http://mg1:3000/explore`        |
+| `BBUI_ALERTMANAGER_URL` | Deep link to Alertmanager           | `http://mg1:9093`                |
+| `BBUI_PROMETHEUS_URL`   | Deep link to Prometheus             | `http://mg1:9090`                |
 
 ```bash
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/<owner>/bluebanquise-ui
@@ -51,12 +51,12 @@ Values must not contain `"` or `\`. They are substituted into JSON as they are: 
 
 ## Presenter keys and the Director
 
-| Key | Action |
-|---|---|
-| Ctrl+K / Cmd+K | Command palette: jump to a page or a host, run an action on a node set |
-| Shift+D | Show or hide the Director |
+| Key              | Action                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| Ctrl+K / Cmd+K   | Command palette: jump to a page or a host, run an action on a node set                      |
+| Shift+D          | Show or hide the Director                                                                   |
 | `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does) |
-| Esc | Close the Director when it has focus |
+| Esc              | Close the Director when it has focus                                                        |
 
 The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
 
@@ -82,11 +82,11 @@ People who know BlueBanquise will check these first, so the simulator follows th
 
 Roles (switcher in the user menu):
 
-| Role | Can |
-|---|---|
-| viewer | Overview (summaries, map, firing alerts) and Alerts, read only. Host pages, Slurm details, Logs and actions are locked |
-| operator | Everything per host and per node, every action |
-| admin | Same as operator, plus an "Edit inventory" button that is disabled ("Coming next") |
+| Role     | Can                                                                                                                    |
+| -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| viewer   | Overview (summaries, map, firing alerts) and Alerts, read only. Host pages, Slurm details, Logs and actions are locked |
+| operator | Everything per host and per node, every action                                                                         |
+| admin    | Same as operator, plus an "Edit inventory" button that is disabled ("Coming next")                                     |
 
 ## Development
 
@@ -99,17 +99,17 @@ make install     # pnpm install
 make dev         # Vite dev server on http://localhost:5173
 ```
 
-| Target | What it does |
-|---|---|
-| `make lint` | ESLint |
-| `make format` | Prettier, writes |
-| `make typecheck` | `tsc --noEmit` |
-| `make test` | Vitest |
-| `make build` | Production build into `dist/` |
-| `make check` | lint, typecheck, test and build |
-| `make test-e2e` | Playwright against the dev server (compose network, no host port needed) |
-| `make image` | Runtime image `bluebanquise-ui:latest` |
-| `make run` | Run that image read-only on http://localhost:8080 |
+| Target                | What it does                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `make lint`           | ESLint                                                                                                                                                             |
+| `make format`         | Prettier, writes                                                                                                                                                   |
+| `make typecheck`      | `tsc --noEmit`                                                                                                                                                     |
+| `make test`           | Vitest                                                                                                                                                             |
+| `make build`          | Production build into `dist/`                                                                                                                                      |
+| `make check`          | lint, typecheck, test and build                                                                                                                                    |
+| `make test-e2e`       | Playwright against the dev server (compose network, no host port needed)                                                                                           |
+| `make image`          | Runtime image `bluebanquise-ui:latest`                                                                                                                             |
+| `make run`            | Run that image read-only on http://localhost:8080                                                                                                                  |
 | `make test-e2e-image` | Playwright against the runtime image, on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner |
 
 ## CI and release
@@ -118,6 +118,7 @@ make dev         # Vite dev server on http://localhost:5173
 - `.github/workflows/release.yml`, on `v*` tags: builds the image and pushes `ghcr.io/<owner>/bluebanquise-ui` to GHCR, tagged with the Git tag and `latest`. The owner is lowercased.
 
 <a id="phase-2"></a>
+
 ## Phase 2
 
 The POC has no `HttpSource` and no proxy: shipping them unused would be dead code. The plan, in [the design spec](docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md) (section 6.7), is to put the real sources behind the same normalizers:

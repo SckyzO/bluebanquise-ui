@@ -131,7 +131,6 @@ type SimEvent = Omit<ClusterEvent, 'id'> & { id: number };
 
 interface Timer {
   at: number;
-  seq: number;
   run: (w: World) => void;
 }
 
@@ -175,7 +174,6 @@ export interface World {
   metrics: MetricStore;
   /** Due last first: the next timer is at the end. */
   timers: Timer[];
-  nextTimer: number;
 }
 
 // ─── Clock and scheduler ─────────────────────────────────────────────────────────
@@ -183,7 +181,7 @@ export interface World {
 /** Runs `run` when the world clock reaches now + delayMs; timers due at once run in call order. */
 export function after(w: World, delayMs: number, run: (w: World) => void): void {
   if (!(delayMs >= 0)) throw new RangeError(`A delay is 0 ms or more, not ${delayMs}`);
-  const timer = { at: w.now + delayMs, seq: w.nextTimer++, run };
+  const timer = { at: w.now + delayMs, run };
   let lo = 0;
   let hi = w.timers.length;
   while (lo < hi) {
@@ -323,7 +321,6 @@ export function createWorld(now: number, seed = 20261211): World {
     logs: [],
     metrics: createMetricStore(hosts),
     timers: [],
-    nextTimer: 0,
   };
   baseline(w, now);
   backfillMetrics(w);

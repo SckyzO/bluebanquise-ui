@@ -10,7 +10,7 @@ import { alertKey, type AlertGroup } from './groups';
 import { SILENCE_HOURS } from './useAlertActions';
 
 /** Silencing one alert, or every alert of a host: both for `SILENCE_HOURS`. */
-export interface SilenceHandlers {
+interface SilenceHandlers {
   alert: (a: Alert) => void;
   host: (host: string) => void;
 }

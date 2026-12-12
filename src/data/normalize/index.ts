@@ -7,26 +7,13 @@ import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
 import { fromAudit } from './audit';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
-import { fromClusterMetrics, fromHostMetrics, fromPromRange } from './metrics';
+import { fromClusterMetrics, fromHostMetrics } from './metrics';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts } from './slurmNodes';
 import { fromSummaries, packTile, powerOf, slurmOf, type Tile } from './summaries';
 import { byNewest, fromSupervisionEvents, fromSupervisionHost } from './supervision';
 
-export {
-  fromAmAlerts,
-  fromAudit,
-  fromHostMetrics,
-  fromLoki,
-  fromPackJobs,
-  fromPromAlerts,
-  fromPromRange,
-  fromSilences,
-  fromSlurmrestd,
-  fromSummaries,
-  fromSupervisionEvents,
-  fromSupervisionHost,
-};
+export { fromHostMetrics, fromSupervisionHost };
 
 /**
  * Everything the screens read, from one read of every source.

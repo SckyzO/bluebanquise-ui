@@ -4,7 +4,7 @@ import type { World } from '../world';
 
 export const seconds = (ms: number) => Math.floor(ms / 1000);
 
-export type Counts = Record<PackState, number>;
+type Counts = Record<PackState, number>;
 export const counts = (): Counts => ({ ok: 0, error: 0, maintenance: 0, unknown: 0 });
 
 // The packs give the cluster the first state of this list that one of its hosts has.
