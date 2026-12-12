@@ -1,6 +1,7 @@
 // Slurm: the state of each node.
 import { slurmPackState } from '../../data/rules';
 import type { PackState, SlurmHosts, SummaryV1 } from '../../data/wire';
+import { partitionsOf } from '../inventory';
 import { slurmState } from '../slurm';
 import type { SlurmNode, World } from '../world';
 import { counts, seconds, summary } from './common';
@@ -46,7 +47,7 @@ export function slurmHosts(w: World): SlurmHosts {
         slurm_state: sinfoState(node),
         reason: node.reason,
         reason_time: sinfoTime(node.reasonAt),
-        partitions: [h.group.partition!],
+        partitions: partitionsOf(h.inv.name, h.group),
         state,
         text: nodeText(node, state),
         drained: slurmState(node) === 'drain' && node.jobs.length === 0,
