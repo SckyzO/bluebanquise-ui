@@ -1,12 +1,13 @@
 import { Sidebar, toast } from '@sckyzo/cosmos-react';
-import { CircleHelp, CircleX, Wrench, type LucideIcon } from 'lucide-react';
+import { CircleHelp, CircleX, List, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import type { PackState } from '../data/wire';
 import { useRole } from './role';
-import { watchList } from './watchList';
+import { statesParam } from '../pages/hosts/hostRows';
+import { NEEDS_A_LOOK, watchList } from './watchList';
 
 // The icon and the word say the state, so the list never relies on color.
 const LOOKS: Record<Exclude<PackState, 'ok'>, { icon: LucideIcon; label: string }> = {
@@ -29,6 +30,7 @@ export function WatchList({ compact = false }: { compact?: boolean }) {
   const { canAct } = useRole();
   const navigate = useNavigate();
   const watched = useMemo(() => watchList(hosts), [hosts]);
+  const total = useMemo(() => hosts.filter((h) => NEEDS_A_LOOK.has(h.fed)).length, [hosts]);
   if (watched.length === 0) return null;
   return (
     <Sidebar.Section label="Watch list">
@@ -51,6 +53,12 @@ export function WatchList({ compact = false }: { compact?: boolean }) {
           />
         );
       })}
+      {/* The list stops at the worst few: the Hosts page has them all, a viewer included. */}
+      <Sidebar.Item
+        icon={List}
+        label={`See all ${total}`}
+        href={`/hosts?state=${statesParam(NEEDS_A_LOOK)}`}
+      />
     </Sidebar.Section>
   );
 }

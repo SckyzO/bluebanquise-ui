@@ -1,0 +1,75 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import { RoleContext, type Role } from '../app/role';
+import { DataSourceProvider } from '../data/source';
+import { createSimulatorSource } from '../sim';
+import { Hosts } from './Hosts';
+
+function Location() {
+  const { pathname, search } = useLocation();
+  return <output aria-label="Location">{pathname + search}</output>;
+}
+
+function renderHosts(path = '/hosts', role: Role = 'operator') {
+  return render(
+    <DataSourceProvider source={createSimulatorSource()}>
+      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/hosts" element={<Hosts />} />
+            <Route path="/hosts/:name" element={<p>Host page</p>} />
+          </Routes>
+          <Location />
+        </MemoryRouter>
+      </RoleContext>
+    </DataSourceProvider>
+  );
+}
+
+const chip = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+const bodyRows = () =>
+  screen.getAllByRole('row').filter((row) => within(row).queryAllByRole('cell').length > 0);
+
+describe('Hosts', () => {
+  it('lists every host of the cluster, with no state picked', () => {
+    renderHosts();
+    expect(screen.getByRole('heading', { level: 1, name: 'Hosts' })).toBeInTheDocument();
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    for (const state of ['Error', 'Unknown', 'Maintenance', 'OK']) {
+      expect(chip(state)).toHaveAttribute('aria-pressed', 'false');
+    }
+  });
+
+  it('opens on the states of the URL, the hosts that need a look first', () => {
+    renderHosts('/hosts?state=error,unknown,maintenance');
+    expect(chip('Error')).toHaveAttribute('aria-pressed', 'true');
+    expect(chip('OK')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText(/^\d+ of 488 hosts/)).toBeInTheDocument();
+    // The State column, the second: a pack column may still say OK for a host that is not.
+    const stateOf = (row: HTMLElement) => within(row).getAllByRole('cell')[1]?.textContent;
+    expect(stateOf(bodyRows()[0] as HTMLElement)).toBe('Error');
+    expect(bodyRows().map(stateOf)).not.toContain('OK');
+  });
+
+  it('writes the picked states in the URL', () => {
+    renderHosts();
+    fireEvent.click(chip('Maintenance'));
+    fireEvent.click(chip('Error'));
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(
+      '/hosts?state=error%2Cmaintenance'
+    );
+  });
+
+  it('links each host to its page for an operator', () => {
+    renderHosts('/hosts?state=error');
+    const link = within(bodyRows()[0] as HTMLElement).getByRole('link');
+    expect(link.getAttribute('href')).toMatch(/^\/hosts\/[a-z]+\d+$/);
+  });
+
+  it('gives a viewer the list without links, as host pages need the operator level', () => {
+    renderHosts('/hosts?state=error', 'viewer');
+    expect(within(bodyRows()[0] as HTMLElement).queryByRole('link')).toBeNull();
+    expect(screen.getByText(/Host pages need the operator level/)).toBeInTheDocument();
+  });
+});

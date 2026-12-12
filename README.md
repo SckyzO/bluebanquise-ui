@@ -6,7 +6,7 @@ It does not replace Grafana, Alertmanager or Loki. It shows what matters now and
 
 This is a proof of concept. It runs on a **simulated 488-host cluster**, in the browser, with no backend. Reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator later (see [Phase 2](#phase-2)).
 
-Screens: Overview (cluster map, KPIs, alerts, event feed), Host page, Slurm, Alerts, Logs.
+Screens: Overview (cluster map, KPIs, alerts, event feed), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts, Logs.
 
 ## Quick start
 
@@ -84,11 +84,11 @@ People who know BlueBanquise will check these first, so the simulator follows th
 
 Roles (switcher in the user menu):
 
-| Role     | Can                                                                                                                                                          |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| viewer   | Overview (summaries, map, firing alerts) and Alerts, read only. Host pages, Slurm details, Logs and actions are locked, and there is no link to Loki Explore |
-| operator | Everything per host and per node, every action                                                                                                               |
-| admin    | Same as operator, plus an "Edit inventory" button that is disabled ("Coming next")                                                                           |
+| Role     | Can                                                                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| viewer   | Overview (summaries, map, firing alerts), Hosts and Alerts, read only. Host pages, Slurm details, Logs and actions are locked, and there is no link to Loki Explore |
+| operator | Everything per host and per node, every action                                                                                                                      |
+| admin    | Same as operator, plus an "Edit inventory" button that is disabled ("Coming next")                                                                                  |
 
 ## Development
 

@@ -168,7 +168,7 @@ export function stateLabel(host: Host, layer: Layer, snapshot: Snapshot): string
 }
 
 const PACK_LABEL = { ok: 'OK', error: 'Error', maintenance: 'Maintenance', unknown: 'Unknown' };
-const POWER_LABEL = { on: 'On', off: 'Off', bmc: 'BMC error', unknown: 'Unknown' };
+export const POWER_LABEL = { on: 'On', off: 'Off', bmc: 'BMC error', unknown: 'Unknown' };
 const SLURM_LABEL = {
   idle: 'Idle',
   mix: 'Mixed',

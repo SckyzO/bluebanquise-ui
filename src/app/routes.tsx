@@ -1,6 +1,7 @@
 import type { Params, RouteObject } from 'react-router';
 import { Alerts } from '../pages/Alerts';
 import { Host } from '../pages/Host';
+import { Hosts } from '../pages/Hosts';
 import { Logs } from '../pages/Logs';
 import { NotFound } from '../pages/NotFound';
 import { Overview } from '../pages/Overview';
@@ -18,6 +19,7 @@ export const routes: RouteObject[] = [
     element: <Shell />,
     children: [
       { index: true, element: <Overview />, handle: titled('Overview') },
+      { path: 'hosts', element: <Hosts />, handle: titled('Hosts') },
       { path: 'alerts', element: <Alerts />, handle: titled('Alerts') },
       {
         path: 'slurm',
