@@ -14,7 +14,7 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-function renderList(role: Role) {
+function renderList(role: Role, { compact = false } = {}) {
   return render(
     <DataSourceProvider source={createSimulatorSource()}>
       <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
@@ -23,8 +23,8 @@ function renderList(role: Role) {
             <Route
               path="/"
               element={
-                <Sidebar>
-                  <WatchList />
+                <Sidebar variant={compact ? 'compact' : 'default'}>
+                  <WatchList compact={compact} />
                 </Sidebar>
               }
             />
@@ -43,6 +43,14 @@ describe('WatchList', () => {
     const hosts = screen.getAllByRole('button', { name: /^c\d+|^[a-z]+\d+/ });
     expect(hosts.length).toBeGreaterThan(0);
     expect(hosts.length).toBeLessThanOrEqual(6);
+  });
+
+  it('keeps the state word off the icon in the compact sidebar, for screen readers only', () => {
+    renderList('operator', { compact: true });
+    // The compact sidebar pins a badge on the corner of the icon: room for a count, not a word.
+    const word = screen.getAllByText('Error')[0] as HTMLElement;
+    expect(word).toHaveClass('sr-only');
+    expect(screen.getAllByRole('button', { name: /Error/ }).length).toBeGreaterThan(0);
   });
 
   it('opens the host page for an operator', () => {

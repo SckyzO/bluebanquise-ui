@@ -17,8 +17,14 @@ const LOOKS: Record<Exclude<PackState, 'ok'>, { icon: LucideIcon; label: string 
 
 const selectHosts = (s: Snapshot) => s.hosts;
 
-/** The sidebar section of the hosts that need a look. Nothing when every host is OK. */
-export function WatchList() {
+/**
+ * The sidebar section of the hosts that need a look. Nothing when every host is OK.
+ *
+ * `compact`: the sidebar is in its compact variant, which pins a badge on the corner of the icon,
+ * room for a count and not for a word. The word then goes to screen readers only; on screen, the
+ * icon says the state by its shape.
+ */
+export function WatchList({ compact = false }: { compact?: boolean }) {
   const hosts = useSnapshot(selectHosts);
   const { canAct } = useRole();
   const navigate = useNavigate();
@@ -33,7 +39,7 @@ export function WatchList() {
             key={h.name}
             icon={icon}
             label={h.name}
-            badge={label}
+            badge={compact ? <span className="sr-only">{label}</span> : label}
             onClick={() =>
               canAct
                 ? void navigate(`/hosts/${h.name}`)
