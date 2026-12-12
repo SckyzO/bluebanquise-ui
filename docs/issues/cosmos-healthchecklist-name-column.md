@@ -5,8 +5,8 @@ Target repository: sckyzo/cosmos (`@sckyzo/cosmos-react` 0.10.0). Component: `He
 
 ## Context
 
-The host page of the BlueBanquise UI lists the Prometheus probes of one host with
-`HealthCheckList`. The probe names come from the BlueBanquise packs and are long
+The host page of the BlueBanquise UI lists the checks the Supervision pack runs on one host with
+`HealthCheckList`. The check names come from the Supervision pack and are long
 `snake_case` identifiers, for example `ssh_check_ram_ecc_errors` (24 characters).
 
 ## Problem
