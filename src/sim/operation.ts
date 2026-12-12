@@ -108,8 +108,8 @@ export function bootSequence(
 // What bluebanquise-power does to one host, and what it reports (`detail`).
 function apply(w: World, h: SimHost, action: PowerAction): { ok: boolean; detail: string } {
   if (h.power.state === 'bmc') return { ok: false, detail: 'BMC error: no answer' };
-  // The summary tells the state as the host is now.
-  w.packs.operation.asOf = w.now;
+  // The summary tells the state as the host is now, unless the worker is stuck: then it reads nothing.
+  if (!w.packs.operation.frozen) w.packs.operation.asOf = w.now;
   if (action === 'off' && h.power.state !== 'off') {
     h.power = { state: 'off', detail: '' };
     if (h.slurm !== null) loseNode(w, h);

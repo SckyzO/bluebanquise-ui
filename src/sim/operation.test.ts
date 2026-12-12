@@ -7,7 +7,7 @@ import { bootSequence, consoleOf, power } from './operation';
 import { serialize } from './serialize';
 import { consoleWire } from './serialize/console';
 import { slurmState } from './slurm';
-import { advance, createWorld, host, type World } from './world';
+import { advance, createWorld, freezeOperation, host, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const snapshot = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1);
@@ -18,6 +18,18 @@ const last = (w: World, name: string) => consoleOf(w, name).at(-1)!.text;
 function run(w: World, ms = 1300): void {
   advance(w, w.now + ms);
 }
+
+describe('Operation frozen', () => {
+  it('a power action does not refresh what the stuck worker read', () => {
+    const w = createWorld(NOW);
+    freezeOperation(w, true);
+    const asOf = w.packs.operation.asOf;
+    advance(w, NOW + 5000);
+    power(w, ['c001'], 'off', 'jdoe');
+    run(w);
+    expect(w.packs.operation.asOf).toBe(asOf);
+  });
+});
 
 describe('power off', () => {
   it('is not an Operation error: a host off is ok, and shown off', () => {
