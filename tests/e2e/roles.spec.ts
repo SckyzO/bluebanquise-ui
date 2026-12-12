@@ -26,10 +26,14 @@ test('viewer sees the lock on /hosts/c017, /slurm and /logs', async ({ page }) =
   await setRole(page, 'Viewer');
   await expect(lock(page, 'Host pages')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Slurm' }).click();
+  // The sidebar no longer links these pages for a viewer: a direct link still gets the lock.
+  // A load resets the role to operator, so the switch comes after each one.
+  await page.goto('/slurm');
+  await setRole(page, 'Viewer');
   await expect(lock(page, 'Slurm pages')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Logs' }).click();
+  await page.goto('/logs');
+  await setRole(page, 'Viewer');
   await expect(lock(page, 'Logs')).toBeVisible();
 });
 

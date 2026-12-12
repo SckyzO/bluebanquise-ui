@@ -177,7 +177,7 @@ export function Shell() {
               href="/"
             />
             <Sidebar.Section label="Monitoring">
-              {PAGES.map(({ label, to, icon }) => (
+              {PAGES.filter((page) => canAct || !page.operatorOnly).map(({ label, to, icon }) => (
                 <Sidebar.Item
                   key={to}
                   icon={icon}
