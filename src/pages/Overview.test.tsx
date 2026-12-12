@@ -120,6 +120,14 @@ describe('Overview', () => {
     }
   });
 
+  it('gives a viewer no Explore link: the logs are operator-level, the other tools stay', () => {
+    renderOverview('viewer');
+    const tiles = screen.getByRole('list', { name: 'Data sources' });
+    expect(within(tiles).queryByRole('button', { name: 'Open in Explore' })).toBeNull();
+    expect(within(tiles).getByRole('button', { name: 'Alertmanager' })).toBeInTheDocument();
+    expect(within(tiles).getByRole('button', { name: 'Prometheus' })).toBeInTheDocument();
+  });
+
   it('draws the map with a layer switch', () => {
     renderOverview();
     expect(screen.getByRole('group', { name: /Cluster map, Federated layer/ })).toBeInTheDocument();

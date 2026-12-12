@@ -83,11 +83,11 @@ People who know BlueBanquise will check these first, so the simulator follows th
 
 Roles (switcher in the user menu):
 
-| Role     | Can                                                                                                                    |
-| -------- | ---------------------------------------------------------------------------------------------------------------------- |
-| viewer   | Overview (summaries, map, firing alerts) and Alerts, read only. Host pages, Slurm details, Logs and actions are locked |
-| operator | Everything per host and per node, every action                                                                         |
-| admin    | Same as operator, plus an "Edit inventory" button that is disabled ("Coming next")                                     |
+| Role     | Can                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| viewer   | Overview (summaries, map, firing alerts) and Alerts, read only. Host pages, Slurm details, Logs and actions are locked, and there is no link to Loki Explore |
+| operator | Everything per host and per node, every action                                                                                                               |
+| admin    | Same as operator, plus an "Edit inventory" button that is disabled ("Coming next")                                                                           |
 
 ## Development
 
