@@ -8,6 +8,7 @@ import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Overview } from './Overview';
+import { firingAlerts } from './overview/stats';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -130,7 +131,9 @@ describe('Overview', () => {
   it('shows the firing alerts by severity as a bar with its legend', () => {
     renderOverview();
     const card = within(kpiCard('Firing alerts'));
-    expect(card.getByRole('progressbar', { name: 'Firing alerts by severity' })).toBeInTheDocument();
+    expect(
+      card.getByRole('progressbar', { name: 'Firing alerts by severity' })
+    ).toBeInTheDocument();
     for (const label of ['Critical', 'Warning', 'Info']) {
       expect(card.getByText(label)).toBeInTheDocument();
     }
@@ -142,7 +145,9 @@ describe('Overview', () => {
     const card = within(kpiCard('Firing alerts'));
     // The card's value and the three legend counts.
     expect(card.getAllByText('0')).toHaveLength(4);
-    expect(card.getByRole('progressbar', { name: 'Firing alerts by severity' })).toBeInTheDocument();
+    expect(
+      card.getByRole('progressbar', { name: 'Firing alerts by severity' })
+    ).toBeInTheDocument();
     for (const label of ['Critical', 'Warning', 'Info']) {
       expect(card.getByText(label)).toBeInTheDocument();
     }
@@ -280,13 +285,28 @@ describe('Overview', () => {
     expect(screen.getByRole('group', { name: /Cluster map, Slurm layer/ })).toBeInTheDocument();
   });
 
-  it('lists at most six firing alerts, each with its severity in words', () => {
-    renderOverview();
-    const list = screen.getByRole('list', { name: 'Firing alerts' });
-    const rows = within(list).getAllByRole('listitem');
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.length).toBeLessThanOrEqual(6);
+  it('lists the first 4 firing alerts for an operator', () => {
+    const source = createSimulatorSource();
+    const firing = firingAlerts(source.getSnapshot().alerts).length;
+    renderOverview('operator', source);
+    const rows = within(screen.getByRole('list', { name: 'Firing alerts' })).getAllByRole(
+      'listitem'
+    );
+    expect(rows).toHaveLength(Math.min(4, firing));
+    expect(screen.getByRole('link', { name: `View all ${firing}` })).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByText(/critical|warning|info/)).toBeInTheDocument();
+  });
+
+  it('lists every firing alert for a viewer, in a panel the keyboard can scroll', () => {
+    const source = createSimulatorSource();
+    const firing = firingAlerts(source.getSnapshot().alerts).length;
+    expect(firing).toBeGreaterThan(4);
+    renderOverview('viewer', source);
+    const list = screen.getByRole('list', { name: 'Firing alerts' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(firing);
+    const panel = screen.getByRole('region', { name: 'Firing alerts, scrollable' });
+    expect(panel).toHaveAttribute('tabindex', '0');
+    expect(panel).toContainElement(list);
   });
 
   it('lists the activity, grouped, at most 30 rows', () => {
