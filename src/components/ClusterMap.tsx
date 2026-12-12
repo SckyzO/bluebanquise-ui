@@ -26,9 +26,8 @@ import {
   type Layer,
 } from './mapLayers';
 
-// The big groups take the full width; the others sit side by side.
+// The big groups take the full width; the others share their line, each taking its share of it.
 const BIG_GROUPS = new Set(['fn_compute', 'fn_gpu']);
-const SMALL_GROUP_COLUMNS = 13;
 
 const wholeSnapshot = (s: Snapshot) => s;
 
@@ -133,7 +132,7 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
           <section
             key={id}
             aria-label={`${id}, ${hosts.length} hosts`}
-            className={`rounded-lg border border-(--color-border) p-3 ${big ? 'basis-full' : ''}`}
+            className={`rounded-lg border border-(--color-border) p-3 ${big ? 'basis-full' : 'min-w-36 flex-1 basis-0'}`}
           >
             <header className="mb-2 flex flex-wrap items-baseline gap-x-3 text-xs">
               <b className="font-mono">{id}</b>
@@ -148,16 +147,7 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
                 </span>
               ))}
             </header>
-            <div
-              className={`grid gap-[3px] ${big ? 'grid-cols-[repeat(auto-fill,14px)]' : ''}`}
-              style={
-                big
-                  ? undefined
-                  : {
-                      gridTemplateColumns: `repeat(${Math.min(hosts.length, SMALL_GROUP_COLUMNS)}, 14px)`,
-                    }
-              }
-            >
+            <div className="grid grid-cols-[repeat(auto-fill,14px)] gap-[3px]">
               {hosts.map((h) => (
                 <Cell
                   key={h.name}

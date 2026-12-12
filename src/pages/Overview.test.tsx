@@ -1,13 +1,14 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { useEffect, useState } from 'react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
 import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Overview } from './Overview';
+import { firingAlerts } from './overview/stats';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -15,6 +16,12 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 }));
 
 afterEach(() => vi.clearAllMocks());
+
+// Stands in for every page the Overview leads to: shows where the router landed.
+function Landed() {
+  const { pathname, search } = useLocation();
+  return <p>{`Landed on ${pathname}${search}`}</p>;
+}
 
 function renderOverview(role: Role = 'operator', source: DataSource = createSimulatorSource()) {
   return render(
@@ -24,6 +31,7 @@ function renderOverview(role: Role = 'operator', source: DataSource = createSimu
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/hosts/:name" element={<p>Host page</p>} />
+            <Route path="*" element={<Landed />} />
           </Routes>
         </MemoryRouter>
       </RoleContext>
@@ -36,7 +44,9 @@ function renderSwitchable(initial: Role) {
   let switchRole: (role: Role) => void = () => {};
   function Harness() {
     const [role, set] = useState<Role>(initial);
-    switchRole = set;
+    useEffect(() => {
+      switchRole = set;
+    }, [set]);
     return (
       <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
         <MemoryRouter>
@@ -70,6 +80,35 @@ function withStaleOperation(): DataSource {
   };
 }
 
+// The KPI card of a label: the closest ancestor of the label that holds exactly one bar.
+function kpiCard(label: string): HTMLElement {
+  for (const text of screen.getAllByText(label)) {
+    for (let node = text.parentElement; node; node = node.parentElement) {
+      const bars = within(node).queryAllByRole('progressbar');
+      if (bars.length === 1) return node;
+      if (bars.length > 1) break;
+    }
+  }
+  throw new Error(`No KPI card labelled "${label}"`);
+}
+
+// The simulator, with no alert firing.
+function withoutFiringAlerts(): DataSource {
+  const source = createSimulatorSource();
+  let last: { from: Snapshot; to: Snapshot } | null = null;
+  return {
+    ...source,
+    getSnapshot() {
+      const from = source.getSnapshot();
+      if (last?.from !== from) {
+        const alerts = from.alerts.filter((a) => a.state !== 'firing');
+        last = { from, to: { ...from, alerts } };
+      }
+      return last.to;
+    },
+  };
+}
+
 describe('Overview', () => {
   it('shows the four KPIs', () => {
     renderOverview();
@@ -79,6 +118,39 @@ describe('Overview', () => {
     expect(screen.getByRole('progressbar', { name: 'Hosts by state' })).toBeInTheDocument();
     expect(screen.getAllByText(/\d+ \/ 488/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/\d+ running · \d+ pending jobs/).length).toBeGreaterThan(0);
+  });
+
+  it('gives every KPI card a sub line', () => {
+    renderOverview();
+    expect(within(kpiCard('Hosts OK')).getByText(/^\d+ need a look$/)).toBeInTheDocument();
+    expect(
+      within(kpiCard('Firing alerts')).getByText(/^\d+ pending · \d+ silenced$/)
+    ).toBeInTheDocument();
+  });
+
+  it('shows the firing alerts by severity as a bar with its legend', () => {
+    renderOverview();
+    const card = within(kpiCard('Firing alerts'));
+    expect(
+      card.getByRole('progressbar', { name: 'Firing alerts by severity' })
+    ).toBeInTheDocument();
+    for (const label of ['Critical', 'Warning', 'Info']) {
+      expect(card.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/\d+ critical/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the severity legend when nothing is firing', () => {
+    renderOverview('operator', withoutFiringAlerts());
+    const card = within(kpiCard('Firing alerts'));
+    // The card's value and the three legend counts.
+    expect(card.getAllByText('0')).toHaveLength(4);
+    expect(
+      card.getByRole('progressbar', { name: 'Firing alerts by severity' })
+    ).toBeInTheDocument();
+    for (const label of ['Critical', 'Warning', 'Info']) {
+      expect(card.getByText(label)).toBeInTheDocument();
+    }
   });
 
   it('draws the six source tiles', () => {
@@ -154,9 +226,6 @@ describe('Overview', () => {
     });
     fireEvent.click(within(tile('Loki')).getByRole('button', { name: 'Open in Explore' }));
     expect(vi.mocked(toast).mock.lastCall?.[1]?.description).toContain('http://mg1:3000/explore?');
-    for (const pack of ['Supervision', 'Operation', 'Slurm']) {
-      expect(within(tile(pack)).queryByRole('button')).toBeNull();
-    }
   });
 
   it('gives a viewer no Explore link: the logs are operator-level, the other tools stay', () => {
@@ -165,6 +234,43 @@ describe('Overview', () => {
     expect(within(tiles).queryByRole('button', { name: 'Open in Explore' })).toBeNull();
     expect(within(tiles).getByRole('button', { name: 'Alertmanager' })).toBeInTheDocument();
     expect(within(tiles).getByRole('button', { name: 'Prometheus' })).toBeInTheDocument();
+  });
+
+  it('ends every pack tile on a page of the UI', () => {
+    renderOverview();
+    const tile = (name: string) =>
+      within(screen.getByRole('list', { name: 'Data sources' }))
+        .getAllByRole('listitem')
+        .find((li) => li.textContent?.startsWith(name))!;
+    const leads = (name: string, button: string, to: string) => {
+      fireEvent.click(within(tile(name)).getByRole('button', { name: button }));
+      expect(screen.getByText(`Landed on ${to}`)).toBeInTheDocument();
+      cleanup();
+      renderOverview();
+    };
+    leads('Supervision', 'Hosts', '/hosts?state=error,unknown,maintenance');
+    leads('Operation', 'Hosts', '/hosts');
+    leads('Slurm', 'Slurm', '/slurm');
+  });
+
+  it('gives a viewer no Slurm button in the Slurm tile', () => {
+    renderOverview('viewer');
+    const slurm = within(screen.getByRole('list', { name: 'Data sources' }))
+      .getAllByRole('listitem')
+      .find((li) => li.textContent?.startsWith('Slurm'))!;
+    expect(within(slurm).queryByRole('button')).toBeNull();
+  });
+
+  it('keeps the whole source text as the title of its two lines', () => {
+    renderOverview();
+    const tiles = within(screen.getByRole('list', { name: 'Data sources' })).getAllByRole(
+      'listitem'
+    );
+    for (const li of tiles) {
+      const text = li.querySelector('p[title]');
+      expect(text).not.toBeNull();
+      expect(text?.getAttribute('title')).toBe(text?.textContent);
+    }
   });
 
   it('puts a time axis under the KPI sparklines: how far back they go, to now', () => {
@@ -179,13 +285,36 @@ describe('Overview', () => {
     expect(screen.getByRole('group', { name: /Cluster map, Slurm layer/ })).toBeInTheDocument();
   });
 
-  it('lists at most six firing alerts, each with its severity in words', () => {
-    renderOverview();
-    const list = screen.getByRole('list', { name: 'Firing alerts' });
-    const rows = within(list).getAllByRole('listitem');
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.length).toBeLessThanOrEqual(6);
+  it('lists the first 4 firing alerts for an operator', () => {
+    const source = createSimulatorSource();
+    const firing = firingAlerts(source.getSnapshot().alerts).length;
+    expect(firing).toBeGreaterThan(4);
+    renderOverview('operator', source);
+    const rows = within(screen.getByRole('list', { name: 'Firing alerts' })).getAllByRole(
+      'listitem'
+    );
+    expect(rows).toHaveLength(Math.min(4, firing));
+    expect(screen.getByRole('link', { name: `View all ${firing}` })).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByText(/critical|warning|info/)).toBeInTheDocument();
+  });
+
+  it('lists every firing alert for a viewer, in a panel the keyboard can scroll', () => {
+    const source = createSimulatorSource();
+    const firing = firingAlerts(source.getSnapshot().alerts).length;
+    expect(firing).toBeGreaterThan(4);
+    renderOverview('viewer', source);
+    const list = screen.getByRole('list', { name: 'Firing alerts' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(firing);
+    const panel = screen.getByRole('region', { name: 'Firing alerts, scrollable' });
+    expect(panel).toHaveAttribute('tabindex', '0');
+    expect(panel).toContainElement(list);
+  });
+
+  it('lets the keyboard scroll Activity', () => {
+    renderOverview();
+    const panel = screen.getByRole('region', { name: 'Activity, scrollable' });
+    expect(panel).toHaveAttribute('tabindex', '0');
+    expect(panel).toContainElement(screen.getByRole('list', { name: 'Activity' }));
   });
 
   it('lists the activity, grouped, at most 30 rows', () => {

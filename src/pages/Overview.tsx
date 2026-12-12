@@ -1,5 +1,6 @@
 import { Card, PageHeader } from '@sckyzo/cosmos-react';
 import { useRole } from '../app/role';
+import { ScrollRegion } from '../components/ScrollRegion';
 import { Feed } from '../components/Feed';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
@@ -35,19 +36,24 @@ export function Overview() {
           <MapCard />
           <PowerChart />
         </div>
-        <div className="flex flex-col gap-6">
-          <FiringAlerts />
-          {/* Event texts (acknowledge reasons, notes, AUDIT lines) are not the summaries. */}
-          {canAct && (
-            <Card padding="none">
-              <Card.Header>
-                <h2 className="text-base font-semibold">Activity</h2>
-              </Card.Header>
-              <Card.Body>
-                <Feed events={events} now={now} />
-              </Card.Body>
-            </Card>
-          )}
+        {/* From xl the left column sets the row height and this one fills it, scrolling inside its cards. */}
+        <div className="relative">
+          <div className="flex flex-col gap-6 xl:absolute xl:inset-0">
+            <FiringAlerts fill={!canAct} />
+            {/* Event texts (acknowledge reasons, notes, AUDIT lines) are not the summaries. */}
+            {canAct && (
+              <Card padding="none" className="flex min-h-0 flex-1 flex-col">
+                <Card.Header>
+                  <h2 className="text-base font-semibold">Activity</h2>
+                </Card.Header>
+                <Card.Body className="flex min-h-0 flex-1 flex-col">
+                  <ScrollRegion label="Activity, scrollable">
+                    <Feed events={events} now={now} />
+                  </ScrollRegion>
+                </Card.Body>
+              </Card>
+            )}
+          </div>
         </div>
       </div>
       {canAct && <RecentActions />}

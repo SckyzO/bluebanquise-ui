@@ -1,0 +1,117 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+// Layout checks, shared by the pages that fill or balance their columns. The reference width is
+// 1 600 px; the two-column fills apply from `xl` (1 280 px) up.
+
+// A panel is the card holding the heading `name`. Cosmos `Card` takes no aria props, so its root
+// is found from the heading as the nearest ancestor with the `rounded-2xl` outline: this helper
+// is the one place that knows that class.
+function panel(page: Page, name: string): Locator {
+  return page
+    .getByRole('heading', { name, exact: true })
+    .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")][1]');
+}
+
+async function box(locator: Locator, what: string) {
+  const b = await locator.boundingBox();
+  if (!b) throw new Error(`No box for ${what}`);
+  return b;
+}
+
+/** The bottom edge, in px, of each card, found by the heading it holds. */
+export async function bottoms(page: Page, names: string[]): Promise<number[]> {
+  return Promise.all(
+    names.map(async (name) => {
+      await expect(panel(page, name), `the card "${name}"`).toHaveCount(1);
+      const b = await box(panel(page, name), `"${name}"`);
+      return b.y + b.height;
+    })
+  );
+}
+
+async function setViewer(page: Page) {
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
+}
+
+test.describe('overview at 1 600 px', () => {
+  test.use({ viewport: { width: 1600, height: 1000 } });
+
+  test('overview columns end together, operator and viewer', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+    const [power, activity] = await bottoms(page, ['Cluster power', 'Activity']);
+    expect(Math.abs(power - activity)).toBeLessThanOrEqual(1);
+
+    await setViewer(page);
+    await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toHaveCount(0);
+    const [powerViewer, alerts] = await bottoms(page, ['Cluster power', 'Firing alerts']);
+    expect(Math.abs(powerViewer - alerts)).toBeLessThanOrEqual(1);
+  });
+
+  test('small map groups share one line', async ({ page }) => {
+    await page.goto('/');
+    const names = ['fn_management', 'fn_login', 'fn_storage', 'fn_service'];
+    const tops: number[] = [];
+    for (const id of names) {
+      const section = page.getByRole('region', { name: new RegExp(`^${id},`) });
+      await expect(section).toBeVisible();
+      tops.push((await box(section, id)).y);
+    }
+    expect(new Set(tops.map(Math.round)).size).toBe(1);
+  });
+});
+
+// Tailwind's xl is 1 280 px: 1 279 is the edge where the columns are most likely to overlap.
+test('just below xl the overview flows, with no overlap and nothing clipped', async ({ page }) => {
+  await page.setViewportSize({ width: 1279, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  const names = ['Cluster map', 'Cluster power', 'Firing alerts', 'Activity'];
+  const cards = names.map((n) => panel(page, n));
+  for (const [i, n] of names.entries()) await expect(cards[i], n).toHaveCount(1);
+
+  const boxes = await Promise.all(cards.map((c, i) => box(c, names[i])));
+  for (const [i, a] of boxes.entries()) {
+    for (const [j, b] of boxes.slice(i + 1).entries()) {
+      const apart =
+        a.y + a.height <= b.y + 1 ||
+        b.y + b.height <= a.y + 1 ||
+        a.x + a.width <= b.x + 1 ||
+        b.x + b.width <= a.x + 1;
+      expect(apart, `"${names[i]}" and "${names[i + 1 + j]}" must not overlap`).toBe(true);
+    }
+  }
+
+  // A card clips, and a region scrolls, what falls under its bottom edge. `scrollHeight` is not
+  // the test: the feed lists keep an empty 32 px under their last item (`pb-8` and a `-mb-8` that
+  // does not cancel it), so look at the text itself: the lowest line of text must sit inside the
+  // box. Below xl the regions grow with the page, so none has a row to scroll to.
+  const textBelow = (l: Locator) =>
+    l.evaluate((el) => {
+      const bottom = el.getBoundingClientRect().bottom;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let lowest = 0;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent?.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        lowest = Math.max(lowest, range.getBoundingClientRect().bottom);
+      }
+      return lowest - bottom;
+    });
+  for (const [i, c] of cards.entries()) {
+    expect(await textBelow(c), `${names[i]}: px of text under the card`).toBeLessThanOrEqual(1);
+  }
+  const regionFits = async (label: string) => {
+    const region = page.getByRole('region', { name: label, exact: true });
+    await expect(region).toHaveCount(1);
+    expect(await textBelow(region), `${label}: px of text under the region`).toBeLessThanOrEqual(1);
+  };
+  await regionFits('Activity, scrollable');
+
+  // The viewer's Firing alerts card is the filled one: its list grows with the page too.
+  await setViewer(page);
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toHaveCount(0);
+  await regionFits('Firing alerts, scrollable');
+});

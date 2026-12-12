@@ -1,5 +1,15 @@
-import { Badge, Card, RelativeTime } from '@sckyzo/cosmos-react';
-import { Bell, Cpu, Flame, Power, ScrollText, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Badge, Button, Card, RelativeTime } from '@sckyzo/cosmos-react';
+import {
+  Bell,
+  ChevronRight,
+  Cpu,
+  Flame,
+  Power,
+  ScrollText,
+  ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { useRole } from '../../app/role';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
@@ -27,6 +37,14 @@ export function SourceTiles() {
   const now = useSnapshot(selectNow);
   const { links } = useConfig();
   const { canAct } = useRole();
+  const navigate = useNavigate();
+  // Every tile ends on one way further: a page of the UI for the packs, the tool for the others.
+  // Slurm is an operator page: a viewer gets no button there, the footer stays empty.
+  const pages: Partial<Record<SourceId, { label: string; to: string }>> = {
+    supervision: { label: 'Hosts', to: '/hosts?state=error,unknown,maintenance' },
+    operation: { label: 'Hosts', to: '/hosts' },
+    slurm: canAct ? { label: 'Slurm', to: '/slurm' } : undefined,
+  };
   // The link to the tool, for the sources whose URL config.json holds (the packs have none yet).
   // None to the logs for a viewer: they are operator-level, as the Logs page is.
   const tools: Partial<Record<SourceId, { label: string; url: string }>> = {
@@ -40,9 +58,10 @@ export function SourceTiles() {
         const source = sources[id];
         const stale = isStale(source.asOf, source.refresh, now);
         const tool = tools[id];
+        const page = pages[id];
         return (
           <li key={id}>
-            <Card padding="sm" className="h-full">
+            <Card padding="sm" className="flex h-full flex-col">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
                 {label}
@@ -57,16 +76,28 @@ export function SourceTiles() {
                   )}
                 </span>
               </div>
-              <p className="mt-2 text-sm">{source.text}</p>
+              <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={source.text}>
+                {source.text}
+              </p>
               <p className="mt-0.5 text-xs text-(--color-text-secondary)">
                 data <RelativeTime value={source.asOf} now={now} />
                 {source.version !== null && ` · v${source.version}`}
               </p>
-              {tool && (
-                <div className="-ms-2 mt-2">
-                  <ExternalLinkButton label={tool.label} url={tool.url} />
-                </div>
-              )}
+              {/* The footer keeps the height of a small button even when empty, so the row stays aligned. */}
+              <div className="-ms-2 mt-auto min-h-8 pt-2">
+                {tool && <ExternalLinkButton label={tool.label} url={tool.url} />}
+                {page && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={ChevronRight}
+                    iconPosition="end"
+                    onClick={() => void navigate(page.to)}
+                  >
+                    {page.label}
+                  </Button>
+                )}
+              </div>
             </Card>
           </li>
         );
