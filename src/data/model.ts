@@ -31,6 +31,8 @@ export interface Host {
   slurmReason: string;
   /** When Slurm set that reason, null when it does not say. */
   slurmReasonAt: number | null;
+  /** The Slurm partitions the node belongs to, in the order the pack gives them; empty when it is not a Slurm node. */
+  partitions: string[];
 }
 
 /** A host as the BlueBanquise inventory describes it. */

@@ -15,11 +15,14 @@ export function reasonTime(text: string): number | null {
   return Number.isNaN(at.getTime()) ? null : at.getTime();
 }
 
-/** The reason and the time of the reason of each node, by name. */
+/** The reason, the time of the reason and the partitions of each node, by name. */
 export function fromSlurmHosts(
   answer: SlurmHosts
-): Map<string, { reason: string; reasonAt: number | null }> {
+): Map<string, { reason: string; reasonAt: number | null; partitions: string[] }> {
   return new Map(
-    answer.hosts.map((n) => [n.host, { reason: n.reason, reasonAt: reasonTime(n.reason_time) }])
+    answer.hosts.map((n) => [
+      n.host,
+      { reason: n.reason, reasonAt: reasonTime(n.reason_time), partitions: n.partitions },
+    ])
   );
 }

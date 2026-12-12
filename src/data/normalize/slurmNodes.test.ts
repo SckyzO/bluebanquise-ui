@@ -46,11 +46,19 @@ describe('fromSlurmHosts', () => {
         node('c145', 'Not responding', ''),
       ])
     );
-    expect(nodes.get('c017')).toEqual({
+    expect(nodes.get('c017')).toMatchObject({
       reason: 'supervision: ssh_check_dmesg_errors',
       reasonAt: new Date(2026, 11, 11, 10).getTime(),
     });
-    expect(nodes.get('c001')).toEqual({ reason: '', reasonAt: null });
-    expect(nodes.get('c145')).toEqual({ reason: 'Not responding', reasonAt: null });
+    expect(nodes.get('c001')).toMatchObject({ reason: '', reasonAt: null });
+    expect(nodes.get('c145')).toMatchObject({ reason: 'Not responding', reasonAt: null });
+  });
+
+  it('keeps the partitions of each node', () => {
+    const nodes = fromSlurmHosts(
+      answer([{ ...node('c001', '', ''), partitions: ['cpu', 'debug'] }, node('c002', '', '')])
+    );
+    expect(nodes.get('c001')?.partitions).toEqual(['cpu', 'debug']);
+    expect(nodes.get('c002')?.partitions).toEqual(['cpu']);
   });
 });

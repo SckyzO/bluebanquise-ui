@@ -15,6 +15,7 @@ const host = (name: string, slurm: Host['slurm']): Host => ({
   slurm,
   slurmReason: '',
   slurmReasonAt: null,
+  partitions: [],
 });
 const hosts = new Map(
   [host('c001', 'idle'), host('c002', 'drain'), host('io01', null)].map((h) => [h.name, h])
