@@ -1,27 +1,16 @@
 import { useMemo } from 'react';
-import { legend, stateClass } from '../../components/mapLayers';
+import { stateClass } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { PARTITIONS } from './stats';
+import { partitionRows } from './partitions';
 
 const wholeSnapshot = (s: Snapshot) => s;
 
 /** Nodes of each partition by Slurm state: the bar, and under it each state in words. */
 export function Partitions() {
   const snapshot = useSnapshot(wholeSnapshot);
-  const parts = useMemo(
-    () =>
-      PARTITIONS.map(({ name, group }) => {
-        const hosts = snapshot.hosts.filter((h) => h.group === group && h.slurm !== null);
-        return {
-          name,
-          nodes: hosts.length,
-          states: legend('slurm', snapshot, hosts).filter((e) => e.key !== 'none'),
-        };
-      }),
-    [snapshot]
-  );
+  const parts = useMemo(() => partitionRows(snapshot), [snapshot]);
   return (
     <Panel title="Partitions" sub="Nodes by Slurm state" fill>
       <div className="flex flex-col gap-5">
