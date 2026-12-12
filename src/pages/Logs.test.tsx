@@ -224,11 +224,48 @@ describe('the logs page', () => {
     expect(screen.queryByText('No line matches these filters')).not.toBeInTheDocument();
   });
 
+  it('asks Loki once the typing settles, not on every key', async () => {
+    const c = controlled([line(1)]);
+    const queryLogs = vi.fn(c.source.queryLogs);
+    await renderLogs({ ...c.source, queryLogs });
+    expect(queryLogs).toHaveBeenCalledTimes(1);
+    for (const value of ['g', 'g0', 'g04']) {
+      fireEvent.change(screen.getByLabelText('Hosts'), { target: { value } });
+    }
+    for (const value of ['o', 'oo', 'oom']) {
+      fireEvent.change(screen.getByLabelText('Line contains'), { target: { value } });
+    }
+    // The query shown follows the typing at once.
+    expect(screen.getByText('{job="systemd-journal", host=~"g04.*"} |= "oom"')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(queryLogs).toHaveBeenLastCalledWith(
+        expect.objectContaining({ host: 'g04', contains: 'oom' })
+      )
+    );
+    expect(queryLogs).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks Loki at once for a level or a time range', async () => {
+    const c = controlled([line(1)]);
+    const queryLogs = vi.fn(c.source.queryLogs);
+    await renderLogs({ ...c.source, queryLogs });
+    fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
+    expect(queryLogs).toHaveBeenCalledTimes(2);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
+      target: { value: '6h' },
+    });
+    expect(queryLogs).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps the viewer, not an empty message, when a filter asks again', async () => {
     const c = controlled([line(1), line(2)]);
-    await renderLogs(c.source);
+    const queryLogs = vi.fn(c.source.queryLogs);
+    await renderLogs({ ...c.source, queryLogs });
     const log = screen.getByRole('log', { name: 'Host logs' });
+    // The second query does not answer: the page stays as it is while one runs.
+    queryLogs.mockReturnValue(new Promise(() => {}));
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'c' } });
+    await waitFor(() => expect(queryLogs).toHaveBeenCalledTimes(2));
     expect(screen.getByRole('log', { name: 'Host logs' })).toBe(log);
     expect(screen.queryByText('No line matches these filters')).not.toBeInTheDocument();
   });
