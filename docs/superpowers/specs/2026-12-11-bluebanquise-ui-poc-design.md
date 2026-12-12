@@ -131,6 +131,12 @@ phase 2: HttpSource + nginx reverse proxy to /webui/<pack>/api, Alertmanager, Pr
   Grafana / Alertmanager / Loki base URLs for deep links, initial theme). One image for every
   demo.
 
+  > Amendment (POC): `config.json` carries the cluster name and the Grafana, Explore,
+  > Alertmanager and Prometheus URLs only. Every Loki deep link goes through Grafana Explore, so
+  > a Loki base URL would have no consumer in the POC; it lands with its consumer (the reverse
+  > proxy and `HttpSource`) in phase 2. The initial theme stays a per-browser choice in the
+  > Customizer, kept in localStorage; a site-wide default theme can be added if an operator asks.
+
 ### 6.2 The simulated cluster
 
 | Function group | Hosts | Notes |
@@ -232,6 +238,11 @@ step by step (presenter clicks "Next") or on autoplay.
 ### 6.7 Phase 2 (out of the POC, written down so the POC does not block it)
 
 - `HttpSource` per domain, behind the same interfaces.
+- An inventory source. The simulator's inventory (groups, rack, hardware, OS, IPs, probes) goes
+  straight into `fromWire` and the host page: there is no wire format for it, and the packs do
+  not serve one. Phase 2 needs to pick one (an inventory export, or the `group` the summaries
+  already carry) and give it a normalizer like the other sources, so that phase 2 stays a
+  transport change.
 - Sources of the widgets the packs do not serve: the cross-host event feed and the `AUDIT`
   lines from Loki (journal of the pack API daemons), Slurm batch jobs from slurmrestd. The
   POC's simulator objects already follow these formats.
