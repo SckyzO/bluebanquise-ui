@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logHeight } from './HostTabs';
+import { logHeight } from './logHeight';
 
 describe('logHeight', () => {
   it('holds 4 lines at least', () => {
