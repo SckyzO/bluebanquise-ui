@@ -12,6 +12,8 @@ export function HostAlerts({ host, alerts, now }: { host: string; alerts: Alert[
   return (
     <Panel
       title="Alerts"
+      fill
+      scroll
       action={<ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links, host)} />}
     >
       {alerts.length === 0 ? (

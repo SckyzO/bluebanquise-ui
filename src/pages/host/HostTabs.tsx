@@ -7,6 +7,7 @@ import type { ConsoleLine, LogLine } from '../../data/model';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { exploreUrl } from '../../app/links';
 import { toLogQL } from '../logql';
+import { logHeight } from './logHeight';
 
 const SHOWN = 200;
 
@@ -54,7 +55,7 @@ export function HostTabs({
               aria-label={`Logs of ${host}`}
               lines={rows}
               columns={['time', 'level', 'source']}
-              height="20rem"
+              height={logHeight(rows.length)}
             />
           </Tabs.Panel>
           <Tabs.Panel value="console" className="p-3">

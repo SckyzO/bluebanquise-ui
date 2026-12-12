@@ -72,11 +72,19 @@ function Row({ ev, now }: { ev: GroupedEvent; now: number }) {
   );
 }
 
-/** The activity of the cluster, newest first: the events of the packs and the audit trail. */
-export function Feed({ events, now }: { events: ClusterEvent[]; now: number }) {
+/** The events of the packs and the audit trail, newest first. `label` names the feed. */
+export function Feed({
+  events,
+  now,
+  label = 'Activity',
+}: {
+  events: ClusterEvent[];
+  now: number;
+  label?: string;
+}) {
   const rows = useMemo(() => groupEvents(events.slice(0, RAW_EVENTS)).slice(0, ROWS), [events]);
   return (
-    <ActivityFeed aria-label="Activity">
+    <ActivityFeed aria-label={label}>
       {rows.map((ev) => (
         <Row key={ev.id} ev={ev} now={now} />
       ))}

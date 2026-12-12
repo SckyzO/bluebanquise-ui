@@ -32,7 +32,7 @@ const COLUMNS: ColumnDef<string>[] = [
 export function Drift({ supervision }: { supervision: HostDetail['supervision'] }) {
   const drift = supervision.probes.find((p) => p.name === 'drift');
   return (
-    <Panel title="Drift" sub="Host against inventory" flush={drift?.ok === false}>
+    <Panel title="Drift" sub="Host against inventory" flush={drift?.ok === false} fill>
       {drift === undefined ? (
         <EmptyState
           compact

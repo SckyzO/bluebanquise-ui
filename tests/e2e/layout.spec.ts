@@ -29,6 +29,22 @@ export async function bottoms(page: Page, names: string[]): Promise<number[]> {
   );
 }
 
+// How far, in px, the lowest line of text under `l` sits below its bottom edge.
+function textBelow(l: Locator) {
+  return l.evaluate((el) => {
+    const bottom = el.getBoundingClientRect().bottom;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let lowest = 0;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      lowest = Math.max(lowest, range.getBoundingClientRect().bottom);
+    }
+    return lowest - bottom;
+  });
+}
+
 async function setViewer(page: Page) {
   await page.getByRole('button', { name: 'jdoe' }).click();
   await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
@@ -87,19 +103,6 @@ test('just below xl the overview flows, with no overlap and nothing clipped', as
   // the test: the feed lists keep an empty 32 px under their last item (`pb-8` and a `-mb-8` that
   // does not cancel it), so look at the text itself: the lowest line of text must sit inside the
   // box. Below xl the regions grow with the page, so none has a row to scroll to.
-  const textBelow = (l: Locator) =>
-    l.evaluate((el) => {
-      const bottom = el.getBoundingClientRect().bottom;
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      let lowest = 0;
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        if (!n.textContent?.trim()) continue;
-        const range = document.createRange();
-        range.selectNodeContents(n);
-        lowest = Math.max(lowest, range.getBoundingClientRect().bottom);
-      }
-      return lowest - bottom;
-    });
   for (const [i, c] of cards.entries()) {
     expect(await textBelow(c), `${names[i]}: px of text under the card`).toBeLessThanOrEqual(1);
   }
@@ -114,4 +117,64 @@ test('just below xl the overview flows, with no overlap and nothing clipped', as
   await setViewer(page);
   await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toHaveCount(0);
   await regionFits('Firing alerts, scrollable');
+});
+
+test.describe('host page at 1 600 px', () => {
+  test.use({ viewport: { width: 1600, height: 1000 } });
+
+  for (const host of ['c145', 'mg1', 'login1']) {
+    test(`host page rows end together on ${host}`, async ({ page }) => {
+      await page.goto(`/hosts/${host}`);
+      await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
+      for (const [a, b] of [
+        ['Probes', 'Inventory'],
+        ['Metrics', 'Events'],
+        ['Actions', 'Drift'],
+      ]) {
+        const [x, y] = await bottoms(page, [a, b]);
+        expect(Math.abs(x - y), `${a} and ${b} end together`).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+
+  // c330 has two alerts (BlueBanquiseHostError and NodeBMCUnreachable): the most the seed gives a
+  // host that is not down.
+  test('on a host with several alerts the first row still ends with Inventory', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c330');
+    await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
+    const [probes, inventory] = await bottoms(page, ['Probes', 'Inventory']);
+    expect(Math.abs(probes - inventory)).toBeLessThanOrEqual(1);
+    expect(await textBelow(panel(page, 'Inventory'))).toBeLessThanOrEqual(1);
+    await expect(page.getByRole('region', { name: 'Alerts, scrollable' })).toHaveCount(1);
+  });
+});
+
+test('just below xl the host page flows, with no overlap and nothing clipped', async ({ page }) => {
+  await page.setViewportSize({ width: 1279, height: 900 });
+  await page.goto('/hosts/c330');
+  await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
+  const names = ['Probes', 'Alerts', 'Inventory', 'Metrics', 'Events', 'Actions', 'Drift'];
+  const cards = names.map((n) => panel(page, n));
+  for (const [i, n] of names.entries()) await expect(cards[i], n).toHaveCount(1);
+  const boxes = await Promise.all(cards.map((c, i) => box(c, names[i])));
+  for (const [i, a] of boxes.entries()) {
+    for (const [j, b] of boxes.slice(i + 1).entries()) {
+      const apart =
+        a.y + a.height <= b.y + 1 ||
+        b.y + b.height <= a.y + 1 ||
+        a.x + a.width <= b.x + 1 ||
+        b.x + b.width <= a.x + 1;
+      expect(apart, `"${names[i]}" and "${names[i + 1 + j]}" must not overlap`).toBe(true);
+    }
+  }
+  for (const [i, c] of cards.entries()) {
+    expect(await textBelow(c), `${names[i]}: px of text under the card`).toBeLessThanOrEqual(1);
+  }
+  for (const label of ['Alerts, scrollable', 'Events, scrollable']) {
+    const region = page.getByRole('region', { name: label, exact: true });
+    await expect(region).toHaveCount(1);
+    expect(await textBelow(region), `${label}: px of text under the region`).toBeLessThanOrEqual(1);
+  }
 });
