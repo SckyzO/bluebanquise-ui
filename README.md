@@ -10,7 +10,13 @@ Screens: Overview (cluster map, KPIs, alerts, event feed), Host page, Slurm, Ale
 
 ## Quick start
 
-The image is on GHCR as `ghcr.io/sckyzo/bluebanquise-ui`, tagged with each release (`v0.1.0` is the first) and `latest`. It runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
+The image is on GHCR as `ghcr.io/sckyzo/bluebanquise-ui`, tagged with each release (`v0.1.0` is the first) and `latest`. For now the package is private, like the repository, so log in first with a classic personal access token that has the `read:packages` scope:
+
+```bash
+echo "$CR_PAT" | docker login ghcr.io -u USERNAME --password-stdin
+```
+
+The image runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
 
 ```bash
 docker run --read-only --tmpfs /tmp -p 8080:8080 ghcr.io/sckyzo/bluebanquise-ui
