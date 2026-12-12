@@ -2,6 +2,7 @@ import { ActivityFeed, Card, Link, RelativeTime } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
 import { CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { Alert, Snapshot } from '../../data/model';
+import { ScrollRegion } from '../../components/ScrollRegion';
 import { useSnapshot } from '../../data/source';
 import { firingAlerts } from './stats';
 
@@ -37,7 +38,7 @@ export function FiringAlerts({ fill = false }: { fill?: boolean }) {
         {firing.length === 0 ? (
           <p className="text-sm text-(--color-text-secondary)">No alert is firing.</p>
         ) : (
-          <Scroller fill={fill}>
+          <MaybeScroll fill={fill}>
             <ActivityFeed aria-label="Firing alerts">
               {firing.slice(0, fill ? firing.length : FIRST_ROWS).map((a) => {
                 const { icon, intent } = LOOKS[a.severity];
@@ -60,25 +61,18 @@ export function FiringAlerts({ fill = false }: { fill?: boolean }) {
                 );
               })}
             </ActivityFeed>
-          </Scroller>
+          </MaybeScroll>
         )}
       </Card.Body>
     </Card>
   );
 }
 
-// In a filled card the list scrolls inside it. The region is focusable and named so the keyboard
-// scrolls it; without `fill` it is not there and the list flows with the page.
-function Scroller({ fill, children }: { fill: boolean; children: ReactNode }) {
-  if (!fill) return children;
-  return (
-    <div
-      role="region"
-      aria-label="Firing alerts, scrollable"
-      tabIndex={0}
-      className="min-h-0 flex-1 overflow-y-auto"
-    >
-      {children}
-    </div>
+// Without `fill` the list flows with the page.
+function MaybeScroll({ fill, children }: { fill: boolean; children: ReactNode }) {
+  return fill ? (
+    <ScrollRegion label="Firing alerts, scrollable">{children}</ScrollRegion>
+  ) : (
+    children
   );
 }

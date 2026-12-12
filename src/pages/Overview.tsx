@@ -1,5 +1,6 @@
 import { Card, PageHeader } from '@sckyzo/cosmos-react';
 import { useRole } from '../app/role';
+import { ScrollRegion } from '../components/ScrollRegion';
 import { Feed } from '../components/Feed';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
@@ -45,8 +46,10 @@ export function Overview() {
                 <Card.Header>
                   <h2 className="text-base font-semibold">Activity</h2>
                 </Card.Header>
-                <Card.Body className="min-h-0 flex-1 overflow-y-auto">
-                  <Feed events={events} now={now} />
+                <Card.Body className="flex min-h-0 flex-1 flex-col">
+                  <ScrollRegion label="Activity, scrollable">
+                    <Feed events={events} now={now} />
+                  </ScrollRegion>
                 </Card.Body>
               </Card>
             )}

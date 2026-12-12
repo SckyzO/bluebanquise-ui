@@ -288,6 +288,7 @@ describe('Overview', () => {
   it('lists the first 4 firing alerts for an operator', () => {
     const source = createSimulatorSource();
     const firing = firingAlerts(source.getSnapshot().alerts).length;
+    expect(firing).toBeGreaterThan(4);
     renderOverview('operator', source);
     const rows = within(screen.getByRole('list', { name: 'Firing alerts' })).getAllByRole(
       'listitem'
@@ -307,6 +308,13 @@ describe('Overview', () => {
     const panel = screen.getByRole('region', { name: 'Firing alerts, scrollable' });
     expect(panel).toHaveAttribute('tabindex', '0');
     expect(panel).toContainElement(list);
+  });
+
+  it('lets the keyboard scroll Activity', () => {
+    renderOverview();
+    const panel = screen.getByRole('region', { name: 'Activity, scrollable' });
+    expect(panel).toHaveAttribute('tabindex', '0');
+    expect(panel).toContainElement(screen.getByRole('list', { name: 'Activity' }));
   });
 
   it('lists the activity, grouped, at most 30 rows', () => {
