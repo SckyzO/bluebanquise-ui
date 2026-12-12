@@ -67,7 +67,7 @@ image: ## Build the runtime image (bluebanquise-ui:latest)
 
 # A bare `-e VAR` for a VAR the caller has not set removes VAR from the container, image default
 # included: only the BBUI_* variables set in the environment or on the make command line are passed.
-BBUI_VARS := BBUI_CLUSTER_NAME BBUI_GRAFANA_URL BBUI_EXPLORE_URL BBUI_ALERTMANAGER_URL BBUI_PROMETHEUS_URL
+BBUI_VARS := BBUI_CLUSTER_NAME BBUI_GRAFANA_URL BBUI_EXPLORE_URL BBUI_ALERTMANAGER_URL BBUI_PROMETHEUS_URL BBUI_THANOS_URL
 BBUI_ENV = $(foreach v,$(BBUI_VARS),$(if $(filter-out undefined,$(origin $(v))),-e $(v)))
 
 run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables passed through)

@@ -16,6 +16,7 @@ import {
 } from '@sckyzo/cosmos-react';
 import {
   ChartLine,
+  Database,
   Eye,
   Flame,
   Search,
@@ -50,7 +51,8 @@ const TOOLS: {
   { label: 'Grafana', link: 'grafana', icon: ChartLine, operatorOnly: false },
   { label: 'Alertmanager', link: 'alertmanager', icon: BellRing, operatorOnly: false },
   { label: 'Prometheus', link: 'prometheus', icon: Flame, operatorOnly: false },
-  { label: 'Loki · Explore', link: 'explore', icon: Search, operatorOnly: true },
+  { label: 'Thanos', link: 'thanos', icon: Database, operatorOnly: false },
+  { label: 'Loki', link: 'explore', icon: Search, operatorOnly: true },
 ];
 
 const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [

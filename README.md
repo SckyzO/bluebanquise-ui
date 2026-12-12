@@ -43,6 +43,7 @@ One image for every environment. At start, `/config.json` is rendered from these
 | `BBUI_EXPLORE_URL`      | Deep link to Grafana Explore (logs) | `http://mg1:3000/explore`        |
 | `BBUI_ALERTMANAGER_URL` | Deep link to Alertmanager           | `http://mg1:9093`                |
 | `BBUI_PROMETHEUS_URL`   | Deep link to Prometheus             | `http://mg1:9090`                |
+| `BBUI_THANOS_URL`       | Deep link to Thanos Query           | `http://mg1:10902`               |
 
 ```bash
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
