@@ -163,7 +163,7 @@ export function Shell() {
                 />
               ))}
             </Sidebar.Section>
-            <WatchList />
+            <WatchList compact={sidebar === 'compact'} />
             <Sidebar.Section label="Tools">
               {TOOLS.filter((tool) => canAct || !tool.operatorOnly).map(({ label, link, icon }) => (
                 <Sidebar.Item
