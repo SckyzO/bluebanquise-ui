@@ -1,6 +1,6 @@
 # Design review: balanced pages, the viewer role, Slurm partitions, the Logs window
 
-Date: 2026-12-12. Status: draft, for approval.
+Status: approved; built in #17 to #21 and with the move to Cosmos 0.10.1.
 
 Mockups: the local branch `maquettes/design-review` (worktree `../bluebanquise-ui-maquettes`), with a before/after page in `maquettes-site/index.html`. That branch is a throwaway: it edits the real pages in place to show the result, with no tests, and is never merged. This document is what gets built.
 
