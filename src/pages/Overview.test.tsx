@@ -128,6 +128,11 @@ describe('Overview', () => {
     expect(within(tiles).getByRole('button', { name: 'Prometheus' })).toBeInTheDocument();
   });
 
+  it('puts a time axis under the KPI sparklines: how far back they go, to now', () => {
+    renderOverview();
+    expect(screen.getAllByText('7 min ago')).toHaveLength(2);
+  });
+
   it('draws the map with a layer switch', () => {
     renderOverview();
     expect(screen.getByRole('group', { name: /Cluster map, Federated layer/ })).toBeInTheDocument();

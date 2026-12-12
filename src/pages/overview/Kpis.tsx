@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { useSnapshot } from '../../data/source';
 import type { Snapshot } from '../../data/model';
 import { isStale } from '../../data/rules';
+import { SparkAxis } from '../../components/SparkAxis';
 import { countAlerts, countStates, firingAlerts, tail } from './stats';
 
 const SPARK_POINTS = 90;
@@ -87,13 +88,16 @@ function CpuKpi() {
       value={`${now.toFixed(1)} %`}
       sub={`${jobs.running.length} running · ${jobs.pending.length} pending jobs`}
       chart={
-        <Sparkline
-          data={data}
-          height={40}
-          label="CPU allocated"
-          formatValue={(v) => `${v.toFixed(1)} %`}
-          ariaLabel="CPU allocated, last 7 minutes"
-        />
+        <div>
+          <Sparkline
+            data={data}
+            height={40}
+            label="CPU allocated"
+            formatValue={(v) => `${v.toFixed(1)} %`}
+            ariaLabel="CPU allocated, last 7 minutes"
+          />
+          <SparkAxis points={ratio.points.slice(-SPARK_POINTS)} />
+        </div>
       }
     />
   );
@@ -117,13 +121,16 @@ function PowerKpi() {
       intent={stale || bmc > 0 ? 'warning' : 'neutral'}
       sub={stale ? 'Operation data is stale' : `${off} off · ${bmc} BMC not answering`}
       chart={
-        <Sparkline
-          data={data}
-          height={40}
-          label="Cluster power"
-          formatValue={(v) => `${v.toFixed(1)} kW`}
-          ariaLabel="Cluster power, last 7 minutes"
-        />
+        <div>
+          <Sparkline
+            data={data}
+            height={40}
+            label="Cluster power"
+            formatValue={(v) => `${v.toFixed(1)} kW`}
+            ariaLabel="Cluster power, last 7 minutes"
+          />
+          <SparkAxis points={power.points.slice(-SPARK_POINTS)} />
+        </div>
       }
     />
   );
