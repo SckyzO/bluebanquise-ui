@@ -29,6 +29,9 @@ const selectNow = (s: Snapshot) => s.now;
 
 const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
 
+/** The status says how far back the lines go when they leave out more than this share of the window. */
+const LATE_SHARE = 0.1;
+
 const INITIAL: Filters = {
   host: '',
   group: '',
@@ -74,9 +77,13 @@ export function Logs() {
   if (!paused && followedRun !== run) setFollowedRun(run);
   const viewerLines = useMemo(() => lines.map(toViewerLine), [lines]);
   const logql = toLogQL(query);
-  // The lines shown start after the window does, and are not cut to the view's size: the source
-  // holds nothing older.
-  const startsLate = oldest !== null && lines.length < MAX_LINES && oldest > now - span.ms;
+  // Where the window of the run starts. The query ran once, so its lines are measured against
+  // that start, not against one that moves with the clock.
+  const [runStart, setRunStart] = useState({ run, at: now - span.ms });
+  if (runStart.run !== run) setRunStart({ run, at: now - span.ms });
+  // The lines shown start well after the window does, and are not cut to the view's size.
+  const startsLate =
+    oldest !== null && lines.length < MAX_LINES && oldest - runStart.at > span.ms * LATE_SHARE;
 
   const filterOn = (field: string, value: string) => {
     if (field === 'host') setFilters({ ...filters, host: value });
