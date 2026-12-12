@@ -1,7 +1,8 @@
 // The POC's DataSource: the simulated world, driven by the real clock, read through the real
 // wire formats and normalizers.
 import { createFeed } from '../data/feed';
-import type { Snapshot } from '../data/model';
+import { compileLogQuery } from '../data/logQuery';
+import type { LogLine, Snapshot } from '../data/model';
 import { fromHostMetrics, fromSupervisionHost, fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { expireSilence, silence } from './alerts';
@@ -10,6 +11,7 @@ import { serialize } from './serialize';
 import { hostMetrics } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
+import { queryLines, tailLines } from './query';
 import { createDirector, type Director } from './director';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
@@ -59,9 +61,24 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     }
   }
 
+  // The Loki tails: `sent` is the time of the newest line the tail has been through.
+  const tails = new Set<{
+    matches: (l: LogLine) => boolean;
+    onLines: (lines: LogLine[]) => void;
+    sent: number;
+  }>();
+  const newestLog = () => world.logs.at(-1)?.ts ?? world.now;
+  const groupOf = () => new Map(snapshot.hosts.map((h) => [h.name, h.group]));
+
   function publish() {
     snapshot = snapshotOf(world);
     for (const listener of listeners) listener();
+    const newest = newestLog();
+    for (const tail of tails) {
+      const lines = tailLines(world.logs, tail.sent, tail.matches);
+      tail.sent = Math.max(tail.sent, newest);
+      if (lines.length > 0) tail.onLines(lines);
+    }
     arm();
   }
 
@@ -165,6 +182,15 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
             console: consoleOf(world, name),
             metrics: fromHostMetrics(hostMetrics(world, name)),
           };
+    },
+    queryLogs: (q) =>
+      Promise.resolve(queryLines(world.logs, q, groupOf(), world.now)),
+    tailLogs(q, onLines) {
+      const tail = { matches: compileLogQuery(q, groupOf()), onLines, sent: newestLog() };
+      tails.add(tail);
+      return () => {
+        tails.delete(tail);
+      };
     },
     // An action changes the world at once: the snapshot follows without waiting for the tick.
     act,

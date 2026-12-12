@@ -1,8 +1,7 @@
-// Alertmanager, Prometheus and Loki: the alerts, the silences and the log lines of the world.
+// Alertmanager and Prometheus: the alerts, the silences of the world.
 import type {
   AmAlertV2,
   AmSilenceV2,
-  LokiQueryResponse,
   PromAlertsResponse,
 } from '../../data/wire';
 import { fingerprint, labelsOf, silenceState, suppressions } from '../alerts';
@@ -73,19 +72,4 @@ export function promAlerts(w: World): PromAlertsResponse {
       })),
     },
   };
-}
-
-/** Loki `query_range`: one stream per host, unit and level. */
-export function lokiLogs(w: World): LokiQueryResponse {
-  const streams = new Map<string, LokiQueryResponse['data']['result'][number]>();
-  for (const l of w.logs) {
-    const key = `${l.host}|${l.unit}|${l.level}`;
-    let stream = streams.get(key);
-    if (stream === undefined) {
-      stream = { stream: { host: l.host, unit: l.unit, level: l.level }, values: [] };
-      streams.set(key, stream);
-    }
-    stream.values.push([`${l.ts}000000`, l.text]);
-  }
-  return { status: 'success', data: { resultType: 'streams', result: [...streams.values()] } };
 }

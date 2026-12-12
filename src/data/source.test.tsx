@@ -23,6 +23,8 @@ function fakeSource(first: Snapshot) {
     },
     getSnapshot: () => snapshot,
     hostDetail: () => null,
+    queryLogs: () => Promise.resolve([]),
+    tailLogs: () => () => {},
     act: {
       ack: unused,
       maintStart: unused,

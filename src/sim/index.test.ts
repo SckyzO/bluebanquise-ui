@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LogQuery } from '../data/logQuery';
+import type { LogLine } from '../data/model';
 import { createSimulatorSource } from './index';
 import { after, createWorld } from './world';
 
@@ -289,5 +291,90 @@ describe('createSimulatorSource actions', () => {
     vi.advanceTimersByTime(2600);
     expect(source.getSnapshot().actions[0]).toMatchObject({ id, state: 'success', done: 1 });
     unsubscribe();
+  });
+
+  describe('logs', () => {
+    const query = (over: Partial<LogQuery> = {}): LogQuery => ({
+      host: '',
+      group: '',
+      unit: '',
+      levels: [],
+      contains: '',
+      windowMs: 60_000,
+      limit: 1000,
+      ...over,
+    });
+    const minutes = (n: number) => {
+      const source = createSimulatorSource();
+      const unsubscribe = source.subscribe(() => {});
+      vi.advanceTimersByTime(n * 60_000);
+      return { source, unsubscribe };
+    };
+
+    it('queries the last minute of lines, oldest first', async () => {
+      const { source, unsubscribe } = minutes(3);
+      const now = source.getSnapshot().now;
+      const lines = await source.queryLogs(query());
+      expect(lines.length).toBeGreaterThan(50);
+      expect(lines.every((l) => l.ts >= now - 60_000 && l.ts <= now)).toBe(true);
+      expect(lines.map((l) => l.ts)).toEqual([...lines.map((l) => l.ts)].sort((a, b) => a - b));
+      const wider = await source.queryLogs(query({ windowMs: 120_000 }));
+      expect(wider.length).toBeGreaterThan(lines.length);
+      unsubscribe();
+    });
+
+    it('keeps the newest lines under the limit', async () => {
+      const { source, unsubscribe } = minutes(3);
+      const all = await source.queryLogs(query());
+      const five = await source.queryLogs(query({ limit: 5 }));
+      expect(five).toEqual(all.slice(-5));
+      expect(await source.queryLogs(query({ limit: 0 }))).toEqual([]);
+      unsubscribe();
+    });
+
+    it('filters by host, and gives what it has for a window longer than its buffer', async () => {
+      const { source, unsubscribe } = minutes(12);
+      const hosts = await source.queryLogs(query({ host: 'c[001-004]', windowMs: 3_600_000 }));
+      expect(hosts.length).toBeGreaterThan(0);
+      expect(hosts.every((l) => ['c001', 'c002', 'c003', 'c004'].includes(l.host ?? ''))).toBe(true);
+      const all = await source.queryLogs(query({ windowMs: 3_600_000, limit: 5000 }));
+      expect(all.length).toBeLessThanOrEqual(2000);
+      expect(all.length).toBeGreaterThan(1000);
+      unsubscribe();
+    });
+
+    it('tails the new matching lines after each tick, each once, nothing after stop', async () => {
+      const { source, unsubscribe } = minutes(1);
+      const got: LogLine[][] = [];
+      const stopTail = source.tailLogs(query(), (lines) => got.push(lines));
+      expect(got).toEqual([]);
+
+      const before = source.getSnapshot().now;
+      vi.advanceTimersByTime(1000);
+      expect(got).toHaveLength(1);
+      expect(got[0]?.every((l) => l.ts > before)).toBe(true);
+      vi.advanceTimersByTime(3000);
+      const ids = got.flat().map((l) => l.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(got.every((lines) => lines.length > 0)).toBe(true);
+      const ts = got.flat().map((l) => l.ts);
+      expect(ts).toEqual([...ts].sort((a, b) => a - b));
+
+      stopTail();
+      const count = got.length;
+      vi.advanceTimersByTime(3000);
+      expect(got).toHaveLength(count);
+      unsubscribe();
+    });
+
+    it('tails only the lines that match the filter', () => {
+      const { source, unsubscribe } = minutes(1);
+      const got: LogLine[] = [];
+      source.tailLogs(query({ levels: ['error'] }), (lines) => got.push(...lines));
+      vi.advanceTimersByTime(600_000);
+      expect(got.length).toBeGreaterThan(0);
+      expect(got.every((l) => l.level === 'error')).toBe(true);
+      unsubscribe();
+    });
   });
 });

@@ -8,7 +8,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { HostDetail, PowerAction, Snapshot } from './model';
+import type { LogQuery } from './logQuery';
+import type { HostDetail, LogLine, PowerAction, Snapshot } from './model';
 
 /**
  * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
@@ -62,6 +63,17 @@ export interface DataSource {
   getSnapshot(): Snapshot;
   /** null for a host the inventory does not have. */
   hostDetail(name: string): HostDetail | null;
+  /**
+   * Loki `query_range` over `[now - windowMs, now]`: the newest `limit` lines that match, oldest
+   * first. A source that keeps less than the window gives what it has.
+   */
+  queryLogs(q: LogQuery): Promise<LogLine[]>;
+  /**
+   * Loki `tail`: after each tick, calls `onLines` with the lines that match and are newer than
+   * the ones it sent (oldest first), never with none. `windowMs` and `limit` do not apply. Gives
+   * back the function that stops it.
+   */
+  tailLogs(q: LogQuery, onLines: (lines: LogLine[]) => void): () => void;
   act: Actions;
 }
 
