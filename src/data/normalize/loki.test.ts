@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import lokiQueryRange from '../fixtures/loki-query-range.json';
-import type { LokiQueryResponse } from '../wire';
-import { fromLoki } from './loki';
+import type { LokiQueryResponse, LokiTailMessage } from '../wire';
+import { fromLoki, fromLokiTail } from './loki';
 
 // A JSON array is typed string[], never the [time, line] tuple of Loki: cast through unknown.
 const loki = lokiQueryRange as unknown as LokiQueryResponse;
@@ -51,5 +51,22 @@ describe('fromLoki', () => {
       },
     });
     expect(lines[0]).toMatchObject({ host: null, unit: null, level: null, text: 'x' });
+  });
+});
+
+describe('fromLokiTail', () => {
+  const tail: LokiTailMessage = {
+    streams: loki.data.result.map(({ stream, values }) => ({ stream, values })),
+    dropped_entries: [{ labels: { host: 'c017' }, timestamp: '1794746660000000000' }],
+  };
+
+  it('gives the lines of every stream, oldest first, with the ids fromLoki gives', () => {
+    expect(fromLokiTail(tail)).toEqual(fromLoki(loki));
+  });
+
+  it('ignores the dropped entries', () => {
+    const lines = fromLokiTail(tail);
+    expect(lines).toHaveLength(4);
+    expect(fromLokiTail({ streams: [], dropped_entries: tail.dropped_entries })).toEqual([]);
   });
 });
