@@ -1,7 +1,13 @@
-import type { Host, SlurmState } from '../../data/model';
+import type { Host, SlurmState, Snapshot } from '../../data/model';
 
-/** The groups that hold a Slurm node, which the node map draws: one value for the whole page, not a new array per render. */
-export const SLURM_GROUPS: string[] = ['fn_compute', 'fn_gpu'];
+/** The groups that hold a Slurm node, in the order the snapshot's hosts first name them. */
+export function slurmGroups(snapshot: Snapshot): string[] {
+  const groups = new Set<string>();
+  for (const h of snapshot.hosts) {
+    if (h.slurm !== null || h.partitions.length > 0) groups.add(h.group);
+  }
+  return [...groups];
+}
 
 /** The Slurm nodes among `hosts`, counted by state. */
 export function countSlurm(hosts: Host[]): Record<SlurmState, number> {

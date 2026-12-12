@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Snapshot } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { partitionRows } from './partitions';
-import { SLURM_GROUPS } from './stats';
+import { slurmGroups } from './stats';
 
 const snapshot = createSimulatorSource().getSnapshot();
 
@@ -45,10 +45,31 @@ describe('partitionRows', () => {
   });
 });
 
-describe('SLURM_GROUPS', () => {
-  it('is the groups that hold a Slurm node', () => {
-    const expected = new Set(snapshot.hosts.filter((h) => h.slurm !== null).map((h) => h.group));
-    expect(new Set(SLURM_GROUPS)).toEqual(expected);
-    expect(SLURM_GROUPS.length).toBe(expected.size);
+it('counts a node in a partition without a Slurm state as unknown', () => {
+  const [host] = snapshot.hosts;
+  const lone: Snapshot = {
+    ...snapshot,
+    hosts: [{ ...host, slurm: null, partitions: ['x'] }],
+  };
+  const [row] = partitionRows(lone);
+  expect(row.name).toBe('x');
+  expect(row.nodes).toBe(1);
+  expect(row.states.find((s) => s.key === 'unknown')?.count).toBe(1);
+  expect(row.states.reduce((sum, s) => sum + s.count, 0)).toBe(1);
+});
+
+describe('slurmGroups', () => {
+  it('is the groups that hold a Slurm node, whatever they are called', () => {
+    const [host] = snapshot.hosts;
+    const hosts = [
+      { ...host, name: 'a1', group: 'nodes_a', slurm: 'idle' as const, partitions: ['p'] },
+      { ...host, name: 'i1', group: 'infra', slurm: null, partitions: [] },
+      { ...host, name: 'a2', group: 'nodes_a', slurm: null, partitions: ['p'] },
+    ];
+    expect(slurmGroups({ ...snapshot, hosts })).toEqual(['nodes_a']);
+  });
+
+  it('names the groups of the simulated cluster', () => {
+    expect(slurmGroups(snapshot)).toEqual(['fn_compute', 'fn_gpu']);
   });
 });
