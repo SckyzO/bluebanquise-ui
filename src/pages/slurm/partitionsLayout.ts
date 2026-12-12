@@ -38,7 +38,7 @@ export function saveLayoutChoice(layout: PartitionsLayout, slurm: Config['slurm'
 export function resolveLayout(
   slurm: Config['slurm'],
   count: number,
-  choice: PartitionsLayout | null,
+  choice: PartitionsLayout | null
 ): PartitionsLayout {
   if (choice !== null) return choice;
   if (slurm.partitionsLayout !== 'auto') return slurm.partitionsLayout;
