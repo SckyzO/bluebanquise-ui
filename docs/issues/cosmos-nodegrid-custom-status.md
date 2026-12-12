@@ -1,6 +1,6 @@
 # NodeGrid: custom statuses, a pattern or ring as second encoding, and a corner marker
 
-Target repository: sckyzo/cosmos (`@sckyzo/cosmos-react` 0.10.0). Component: `NodeGrid`
+Target repository: sckyzo/cosmos (`@sckyzo/cosmos-react` 0.10.1). Component: `NodeGrid`
 (`HealthMatrix` has the same limit).
 
 ## Context
@@ -103,7 +103,7 @@ Notes on the design:
 - A node can carry a corner marker; its `label` is in the accessible name and the tooltip.
 - `statusText` is in the accessible name and the tooltip.
 - The legend can list the extra states, each with its mark and, optionally, a count.
-- A grid that uses none of the new fields renders and behaves as in 0.10.0 (no visual diff,
+- A grid that uses none of the new fields renders and behaves as in 0.10.1 (no visual diff,
   same accessible names, same keyboard).
 - Docs: a "custom statuses" section in `components/monitoring.md`, a story with the five layers
   above, and a note on why `status` still drives the counts.

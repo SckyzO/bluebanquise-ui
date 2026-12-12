@@ -1,6 +1,6 @@
 # HealthCheckList: a wider name column that does not break inside a name
 
-Target repository: sckyzo/cosmos (`@sckyzo/cosmos-react` 0.10.0). Component: `HealthCheckList`
+Target repository: sckyzo/cosmos (`@sckyzo/cosmos-react` 0.10.1). Component: `HealthCheckList`
 (`packages/react/src/status/HealthCheckList.tsx`).
 
 ## Context
@@ -41,5 +41,5 @@ nothing.
 - A story with a check named `ssh_check_ram_ecc_errors` shows the name on one line in a list
   48 rem wide.
 - A name too long for 14 rem wraps at a separator, not in the middle of a word.
-- A list whose names fit in 10 rem renders as in 0.10.0 (no visual diff).
+- A list whose names fit in 10 rem renders as in 0.10.1 (no visual diff).
 - Below 48 rem the stacked layout does not change.
