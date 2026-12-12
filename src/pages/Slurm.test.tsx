@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext } from '../app/role';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
+import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Slurm } from './Slurm';
@@ -16,8 +17,24 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.clearAllMocks());
 
-function renderSlurm(slurm: Partial<Config['slurm']> = {}) {
-  const real = createSimulatorSource();
+function renderSlurm(
+  slurm: Partial<Config['slurm']> = {},
+  partitionsOf: (partitions: string[]) => string[] = (p) => p
+) {
+  const sim = createSimulatorSource();
+  // A snapshot stub: the same cluster, with the partitions each node is in changed.
+  let last: { from: Snapshot; to: Snapshot } | null = null;
+  const real: DataSource = {
+    ...sim,
+    getSnapshot: () => {
+      const from = sim.getSnapshot();
+      if (last?.from !== from) {
+        const hosts = from.hosts.map((h) => ({ ...h, partitions: partitionsOf(h.partitions) }));
+        last = { from, to: { ...from, hosts } };
+      }
+      return last.to;
+    },
+  };
   const drain = vi.fn(real.act.drain);
   const resume = vi.fn(real.act.resume);
   const source = { ...real, act: { ...real.act, drain, resume } } as DataSource;
@@ -212,6 +229,57 @@ describe('the partitions panel', () => {
     expect(table.getAllByRole('row')).toHaveLength(7);
     expect(table.getAllByText('\u2013').length).toBeGreaterThan(0);
     expect(table.queryByText('0')).not.toBeInTheDocument();
+  });
+
+  const firstColumn = () =>
+    within(screen.getByRole('table', { name: 'Partitions' }))
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => within(r).getAllByRole('cell')[0].textContent);
+  const sortBy = (name: string) => {
+    const header = within(screen.getByRole('table', { name: 'Partitions' })).getByRole(
+      'columnheader',
+      { name: new RegExp(`^${name}`) }
+    );
+    fireEvent.click(within(header).getByRole('button'));
+  };
+
+  it('sorts by the nodes, and a dash sorts as zero', () => {
+    renderSlurm();
+    sortBy('Nodes');
+    const ascending = firstColumn();
+    expect(ascending[0]).toBe('debug');
+    sortBy('Nodes');
+    expect(firstColumn()[0]).toBe('preempt');
+    // Idle: every row but the zero ones first when descending, the dashes at the end.
+    sortBy('Idle');
+    if (firstColumn().join() === ascending.join()) sortBy('Idle');
+    const table = within(screen.getByRole('table', { name: 'Partitions' }));
+    const idle = table
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => within(r).getAllByRole('cell')[3].textContent);
+    const asNumbers = idle.map((t) => (t === '\u2013' ? 0 : Number(t)));
+    expect(asNumbers).toEqual([...asNumbers].sort((a, b) => b - a));
+  });
+
+  it('says one partition in the singular', () => {
+    renderSlurm({}, (p) => p.filter((n) => n === 'cpu'));
+    expect(screen.getByText('1 partition, read every 30 s by the Slurm pack')).toBeInTheDocument();
+  });
+
+  it('shows an empty state, not an empty table, when there is no partition', () => {
+    renderSlurm({}, () => []);
+    expect(screen.getByText('0 partitions, read every 30 s by the Slurm pack')).toBeInTheDocument();
+    expect(screen.getByText('No partition in the Slurm data')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+  });
+
+  it('names only the non-zero states of a bar', () => {
+    renderSlurm({ partitionsLayout: 'cards' });
+    for (const bar of screen.getAllByRole('img')) {
+      expect(bar.getAttribute('aria-label')).not.toMatch(/ 0(,|$)/);
+    }
   });
 
   it('shows cards from the switch and keeps the choice for a new render', () => {

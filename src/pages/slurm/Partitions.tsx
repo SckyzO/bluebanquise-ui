@@ -1,4 +1,11 @@
-import { Card, DataTable, SegmentedControl, type ColumnDef } from '@sckyzo/cosmos-react';
+import {
+  Card,
+  DataTable,
+  EmptyState,
+  SegmentedControl,
+  type ColumnDef,
+} from '@sckyzo/cosmos-react';
+import { Layers } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useConfig } from '../../config';
 import { legend, stateClass } from '../../components/mapLayers';
@@ -28,8 +35,13 @@ function StateBar({ states }: { states: PartitionRow['states'] }) {
   return (
     <div
       role="img"
-      aria-label={states.map((e) => `${e.label} ${e.count}`).join(', ')}
-      className="flex h-3 min-w-24 gap-0.5 overflow-hidden rounded-full"
+      aria-label={
+        states
+          .filter((e) => e.count > 0)
+          .map((e) => `${e.label} ${e.count}`)
+          .join(', ') || 'No node'
+      }
+      className="flex h-3 w-full max-w-72 gap-0.5 overflow-hidden rounded-full"
     >
       {states
         .filter((e) => e.count > 0)
@@ -42,8 +54,8 @@ function StateBar({ states }: { states: PartitionRow['states'] }) {
 
 function PartitionCard({ name, nodes, states }: PartitionRow) {
   return (
-    <section aria-label={`Partition ${name}`}>
-      <Card>
+    <section aria-label={`Partition ${name}`} className="h-full">
+      <Card className="h-full">
         <Card.Body>
           <p className="mb-2 text-sm">
             <b className="font-mono">{name}</b>{' '}
@@ -108,7 +120,12 @@ export function Partitions({ rows }: { rows: PartitionRow[] }) {
         sortValue: (r) => r.nodes,
         render: (r) => r.nodes,
       },
-      { key: 'states', label: 'States', render: (r) => <StateBar states={r.states} /> },
+      {
+        key: 'states',
+        label: 'States',
+        minWidth: '16rem',
+        render: (r) => <StateBar states={r.states} />,
+      },
       ...legend('slurm', snapshot, [])
         .filter((e) => e.key !== 'none')
         .map((e) => stateColumn(e.key, e.key === 'unknown' ? 'Unknown' : e.label)),
@@ -128,9 +145,11 @@ export function Partitions({ rows }: { rows: PartitionRow[] }) {
           onChange={choose}
         />
       }
-      flush={layout === 'table'}
+      flush={layout === 'table' && rows.length > 0}
     >
-      {layout === 'cards' ? (
+      {rows.length === 0 ? (
+        <EmptyState icon={Layers} title="No partition in the Slurm data" />
+      ) : layout === 'cards' ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4">
           {rows.map((r) => (
             <PartitionCard key={r.name} {...r} />

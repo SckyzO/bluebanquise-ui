@@ -187,3 +187,29 @@ test.describe('slurm page at 1 600 px', () => {
     expect(Math.abs(map - form)).toBeLessThanOrEqual(1);
   });
 });
+
+test.describe('slurm partitions at 1 600 px', () => {
+  test.use({ viewport: { width: 1600, height: 1000 } });
+
+  test('cards of a row end together, and the table bar fills its column', async ({ page }) => {
+    await page.goto('/slurm');
+    const panelBox = await box(panel(page, 'Partitions'), 'Partitions');
+    const bar = page.getByRole('table', { name: 'Partitions' }).getByRole('img').first();
+    await expect(bar).toBeVisible();
+    const barWidth = (await box(bar, 'the first state bar')).width;
+    expect(barWidth, 'the bar fills its column').toBeGreaterThanOrEqual(200);
+    expect(barWidth).toBeLessThanOrEqual(panelBox.width / 3);
+
+    await page.getByRole('radio', { name: 'Cards' }).click();
+    const cards = page.getByRole('region', { name: /^Partition / });
+    await expect(cards).toHaveCount(6);
+    const first = await box(cards.first(), 'the first card');
+    const row: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const b = await box(cards.nth(i), `card ${i}`);
+      if (Math.abs(b.y - first.y) <= 1) row.push(b.y + b.height);
+    }
+    expect(row.length).toBeGreaterThan(1);
+    expect(Math.max(...row) - Math.min(...row)).toBeLessThanOrEqual(1);
+  });
+});

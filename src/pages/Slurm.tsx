@@ -28,7 +28,7 @@ export function Slurm() {
       <PageHeader
         as="h1"
         title="Slurm"
-        description={`${partitions.length} partitions, read every 30 s by the Slurm pack`}
+        description={`${partitions.length} ${partitions.length === 1 ? 'partition' : 'partitions'}, read every 30 s by the Slurm pack`}
       />
       <Kpis />
       <Partitions rows={partitions} />
