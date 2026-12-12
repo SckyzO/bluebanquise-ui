@@ -1,5 +1,8 @@
 import { createContext, useContext } from 'react';
 
+const PARTITIONS_LAYOUTS = ['auto', 'cards', 'table'] as const;
+export type PartitionsLayoutSetting = (typeof PARTITIONS_LAYOUTS)[number];
+
 export type Config = {
   clusterName: string;
   links: {
@@ -8,6 +11,10 @@ export type Config = {
     alertmanager: string;
     prometheus: string;
     thanos: string;
+  };
+  slurm: {
+    partitionsLayout: PartitionsLayoutSetting;
+    partitionsCardsMax: number;
   };
 };
 
@@ -23,6 +30,7 @@ export const DEFAULT_CONFIG: Config = {
     // Thanos Query's web UI, on its default HTTP port.
     thanos: 'http://mg1:10902',
   },
+  slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4 },
 };
 
 const CONFIG_URL = '/config.json';
@@ -49,6 +57,16 @@ const isHttpUrl = (value: unknown): value is string => {
   } catch {
     return false;
   }
+};
+
+const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
+  PARTITIONS_LAYOUTS.some((layout) => layout === value);
+
+// A positive integer, as a number or as a string of digits: the image template writes it
+// as a JSON string.
+const toPositiveInt = (value: unknown): number | null => {
+  const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : null;
 };
 
 // Keeps every valid field and falls back to the default of each invalid one.
@@ -79,10 +97,28 @@ function validate(parsed: unknown): LoadedConfig {
     }
   }
 
+  const rawSlurm = parsed.slurm ?? {};
+  if (!isRecord(rawSlurm)) {
+    problems.push('slurm must be an object');
+  }
+  const slurm = { ...DEFAULT_CONFIG.slurm };
+  if (isRecord(rawSlurm)) {
+    if (rawSlurm.partitionsLayout !== undefined) {
+      if (isLayoutSetting(rawSlurm.partitionsLayout))
+        slurm.partitionsLayout = rawSlurm.partitionsLayout;
+      else problems.push('slurm.partitionsLayout must be auto, cards or table');
+    }
+    if (rawSlurm.partitionsCardsMax !== undefined) {
+      const max = toPositiveInt(rawSlurm.partitionsCardsMax);
+      if (max !== null) slurm.partitionsCardsMax = max;
+      else problems.push('slurm.partitionsCardsMax must be a positive integer');
+    }
+  }
+
   const warning = problems.length
     ? `config.json has invalid values (${problems.join('; ')}): the defaults are used for them.`
     : null;
-  return { config: { clusterName, links }, warning };
+  return { config: { clusterName, links, slurm }, warning };
 }
 
 // A 404, or a page that is not JSON (the Vite dev server answers unknown paths with

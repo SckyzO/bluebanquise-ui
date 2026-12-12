@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GROUPS, INVENTORY, probesFor } from './inventory';
+import { GROUPS, INVENTORY, partitionsOf, probesFor } from './inventory';
 
 const group = (id: string) => GROUPS.find((g) => g.id === id)!;
 
@@ -7,6 +7,34 @@ describe('inventory', () => {
   it('holds 488 hosts, 448 of them Slurm nodes', () => {
     expect(INVENTORY).toHaveLength(488);
     expect(GROUPS.filter((g) => g.partition !== null).flatMap((g) => g.hosts)).toHaveLength(448);
+  });
+
+  it('puts the Slurm nodes in six overlapping partitions', () => {
+    const count = new Map<string, number>();
+    const members = (name: string) =>
+      INVENTORY.filter((h) => partitionsOf(h.name, group(h.group)).includes(name)).map(
+        (h) => h.name
+      );
+    for (const g of GROUPS) {
+      for (const host of g.hosts) {
+        for (const p of partitionsOf(host, g)) count.set(p, (count.get(p) ?? 0) + 1);
+      }
+    }
+    expect(Object.fromEntries(count)).toEqual({
+      cpu: 384,
+      gpu: 64,
+      debug: 8,
+      interactive: 16,
+      bigmem: 32,
+      preempt: 448,
+    });
+    expect(members('debug')[0]).toBe('c001');
+    expect(members('debug').at(-1)).toBe('c008');
+    expect(members('interactive')[0]).toBe('c009');
+    expect(members('interactive').at(-1)).toBe('c024');
+    expect(members('bigmem')[0]).toBe('c353');
+    expect(members('bigmem').at(-1)).toBe('c384');
+    expect(partitionsOf('login1', group('fn_login'))).toEqual([]);
   });
 
   it('puts g042 in fn_gpu, rack g03, with its hardware and OS groups', () => {

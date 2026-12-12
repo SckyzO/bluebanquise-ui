@@ -160,6 +160,11 @@ export function legend(
   return LEGENDS[layer].map(([key, label]) => ({ key, label, count: counts.get(key) ?? 0 }));
 }
 
+/** The states a layer can show, in legend order, whatever the snapshot. */
+export function legendStates(layer: Layer): { key: string; label: string }[] {
+  return LEGENDS[layer].map(([key, label]) => ({ key, label }));
+}
+
 /** The name of the state of a host on a layer, for the cell's accessible name. */
 export function stateLabel(host: Host, layer: Layer, snapshot: Snapshot): string {
   const key = cellState(host, layer, snapshot);

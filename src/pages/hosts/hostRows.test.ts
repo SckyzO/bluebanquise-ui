@@ -15,6 +15,7 @@ const host = (name: string, fed: PackState): Host => ({
   slurm: null,
   slurmReason: '',
   slurmReasonAt: null,
+  partitions: [],
 });
 
 describe('parseStates', () => {

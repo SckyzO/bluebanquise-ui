@@ -50,6 +50,7 @@ export function fromWire(
       slurm: slurmText === undefined ? null : slurmOf(slurmText),
       slurmReason: slurmNodes.get(h.name)?.reason ?? '',
       slurmReasonAt: slurmNodes.get(h.name)?.reasonAt ?? null,
+      partitions: slurmNodes.get(h.name)?.partitions ?? [],
     };
   });
 

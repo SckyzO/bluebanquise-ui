@@ -1,8 +1,10 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext } from '../app/role';
+import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
+import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Slurm } from './Slurm';
@@ -12,23 +14,44 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
 }));
 
+beforeEach(() => localStorage.clear());
 afterEach(() => vi.clearAllMocks());
 
-function renderSlurm() {
-  const real = createSimulatorSource();
+function renderSlurm(
+  slurm: Partial<Config['slurm']> = {},
+  partitionsOf: (partitions: string[]) => string[] = (p) => p
+) {
+  const sim = createSimulatorSource();
+  // A snapshot stub: the same cluster, with the partitions each node is in changed.
+  let last: { from: Snapshot; to: Snapshot } | null = null;
+  const real: DataSource = {
+    ...sim,
+    getSnapshot: () => {
+      const from = sim.getSnapshot();
+      if (last?.from !== from) {
+        const hosts = from.hosts.map((h) => ({ ...h, partitions: partitionsOf(h.partitions) }));
+        last = { from, to: { ...from, hosts } };
+      }
+      return last.to;
+    },
+  };
   const drain = vi.fn(real.act.drain);
   const resume = vi.fn(real.act.resume);
   const source = { ...real, act: { ...real.act, drain, resume } } as DataSource;
-  render(
-    <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-        <MemoryRouter>
-          <Slurm />
-        </MemoryRouter>
-      </RoleContext>
-    </DataSourceProvider>
+  const config = { ...DEFAULT_CONFIG, slurm: { ...DEFAULT_CONFIG.slurm, ...slurm } };
+  const ui = (
+    <ConfigContext value={{ config, warning: null }}>
+      <DataSourceProvider source={source}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <MemoryRouter>
+            <Slurm />
+          </MemoryRouter>
+        </RoleContext>
+      </DataSourceProvider>
+    </ConfigContext>
   );
-  return { drain, resume };
+  const { unmount } = render(ui);
+  return { drain, resume, unmount, ui };
 }
 
 const nodes = () => screen.getByLabelText('Nodes') as HTMLInputElement;
@@ -178,5 +201,104 @@ describe('the tables', () => {
     expect(within(row).getByText('2 hours ago')).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Resume c211' }));
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
+  });
+});
+
+describe('the partitions panel', () => {
+  const layoutSwitch = () => screen.getByRole('radiogroup', { name: 'Partitions layout' });
+
+  it('says how many partitions the pack reports', () => {
+    renderSlurm();
+    expect(screen.getByText('6 partitions, read every 30 s by the Slurm pack')).toBeInTheDocument();
+  });
+
+  it('is a table by default, with zero shown as an en dash', () => {
+    renderSlurm();
+    const table = within(screen.getByRole('table', { name: 'Partitions' }));
+    expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Partition',
+      'Nodes',
+      'States',
+      'Idle',
+      'Mixed',
+      'Allocated',
+      'Drained',
+      'Down',
+      'Unknown',
+    ]);
+    expect(table.getAllByRole('row')).toHaveLength(7);
+    expect(table.getAllByText('\u2013').length).toBeGreaterThan(0);
+    expect(table.queryByText('0')).not.toBeInTheDocument();
+  });
+
+  const firstColumn = () =>
+    within(screen.getByRole('table', { name: 'Partitions' }))
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => within(r).getAllByRole('cell')[0].textContent);
+  const sortBy = (name: string) => {
+    const header = within(screen.getByRole('table', { name: 'Partitions' })).getByRole(
+      'columnheader',
+      { name: new RegExp(`^${name}`) }
+    );
+    fireEvent.click(within(header).getByRole('button'));
+  };
+
+  it('sorts by the nodes, and a dash sorts as zero', () => {
+    renderSlurm();
+    sortBy('Nodes');
+    const ascending = firstColumn();
+    expect(ascending[0]).toBe('debug');
+    sortBy('Nodes');
+    expect(firstColumn()[0]).toBe('preempt');
+    // Idle: ascending, then descending; a dash sorts as zero.
+    const idle = () =>
+      within(screen.getByRole('table', { name: 'Partitions' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => within(r).getAllByRole('cell')[3].textContent)
+        .map((t) => (t === '\u2013' ? 0 : Number(t)));
+    sortBy('Idle');
+    expect(new Set(idle()).size).toBeGreaterThan(1);
+    expect(idle()).toEqual([...idle()].sort((a, b) => a - b));
+    sortBy('Idle');
+    expect(idle()).toEqual([...idle()].sort((a, b) => b - a));
+  });
+
+  it('says one partition in the singular', () => {
+    renderSlurm({}, (p) => p.filter((n) => n === 'cpu'));
+    expect(screen.getByText('1 partition, read every 30 s by the Slurm pack')).toBeInTheDocument();
+  });
+
+  it('shows an empty state, not an empty table, when there is no partition', () => {
+    renderSlurm({}, () => []);
+    expect(screen.getByText('0 partitions, read every 30 s by the Slurm pack')).toBeInTheDocument();
+    expect(screen.getByText('No partition in the Slurm data')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+  });
+
+  it('names only the non-zero states of a bar', () => {
+    renderSlurm({ partitionsLayout: 'cards' });
+    for (const bar of screen.getAllByRole('img')) {
+      expect(bar.getAttribute('aria-label')).not.toMatch(/ 0(,|$)/);
+    }
+  });
+
+  it('shows cards from the switch and keeps the choice for a new render', () => {
+    const { unmount, ui } = renderSlurm();
+    fireEvent.click(within(layoutSwitch()).getByRole('radio', { name: 'Cards' }));
+    expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('region', { name: /^Partition / })).toHaveLength(6);
+    unmount();
+    render(ui);
+    expect(screen.getAllByRole('region', { name: /^Partition / })).toHaveLength(6);
+    expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+  });
+
+  it('starts as cards when the site says so, and the switch goes back to the table', () => {
+    renderSlurm({ partitionsLayout: 'cards' });
+    expect(screen.getAllByRole('region', { name: /^Partition / })).toHaveLength(6);
+    fireEvent.click(within(layoutSwitch()).getByRole('radio', { name: 'Table' }));
+    expect(screen.getByRole('table', { name: 'Partitions' })).toBeInTheDocument();
   });
 });

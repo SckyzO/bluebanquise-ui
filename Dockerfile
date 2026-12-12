@@ -36,7 +36,9 @@ ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
     BBUI_EXPLORE_URL=http://mg1:3000/explore \
     BBUI_ALERTMANAGER_URL=http://mg1:9093 \
     BBUI_PROMETHEUS_URL=http://mg1:9090 \
-    BBUI_THANOS_URL=http://mg1:10902
+    BBUI_THANOS_URL=http://mg1:10902 \
+    BBUI_SLURM_PARTITIONS_LAYOUT=auto \
+    BBUI_SLURM_PARTITIONS_CARDS_MAX=4
 
 # default.conf listens on 8080 with the stock page: replaced by bbui.conf.
 RUN rm /etc/nginx/conf.d/default.conf

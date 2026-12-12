@@ -83,6 +83,24 @@ export const GROUPS: readonly Group[] = [
 ];
 
 /**
+ * The Slurm partitions of a node, as the site's slurm.conf would list them. They overlap: `cpu`
+ * and `gpu` follow the group, `debug`, `interactive` and `bigmem` are slices of the compute
+ * nodes, `preempt` takes every Slurm node. Hosts that are not Slurm nodes are in none.
+ */
+export function partitionsOf(name: string, g: Group): string[] {
+  if (g.partition === null) return [];
+  const num = Number(/\d+$/.exec(name)?.[0]);
+  const partitions: string[] = [g.partition];
+  if (g.partition === 'cpu') {
+    if (num <= 8) partitions.push('debug');
+    else if (num <= 24) partitions.push('interactive');
+    if (num >= 353) partitions.push('bigmem');
+  }
+  partitions.push('preempt');
+  return partitions;
+}
+
+/**
  * The probes of a group, as `bluebanquise_supervision_checks` would define them: the SSH gate
  * first, the checks by name, then the drift check on Slurm nodes.
  */

@@ -9,9 +9,12 @@ import { toggleNode } from './slurm/nodeForm';
 import { OutOfProduction } from './slurm/OutOfProduction';
 import { Partitions } from './slurm/Partitions';
 import { SlurmActions } from './slurm/SlurmActions';
-import { SLURM_GROUPS } from './slurm/stats';
+import { useSnapshot } from '../data/source';
+import { selectPartitionRows, selectSlurmGroups } from './slurm/selectors';
 
 export function Slurm() {
+  const groups = useSnapshot(selectSlurmGroups);
+  const partitions = useSnapshot(selectPartitionRows);
   // The node set of the form: typed, or built by clicks on the map.
   const [nodes, setNodes] = useState('');
   const toggle = useCallback((name: string) => setNodes((now) => toggleNode(now, name)), []);
@@ -20,19 +23,22 @@ export function Slurm() {
       <PageHeader
         as="h1"
         title="Slurm"
-        description="Partitions cpu and gpu, read every 30 s by the Slurm pack"
+        description={`${partitions.length} ${partitions.length === 1 ? 'partition' : 'partitions'}, read every 30 s by the Slurm pack`}
       />
       <Kpis />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Partitions />
+      <Partitions rows={partitions} />
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <Panel
+            title="Node map"
+            sub="Slurm nodes, by Slurm state. Click a node to add it to the form."
+            fill
+          >
+            <ClusterMap layer="slurm" groups={groups} onHostClick={toggle} />
+          </Panel>
+        </div>
         <DrainForm nodes={nodes} onNodes={setNodes} />
       </div>
-      <Panel
-        title="Node map"
-        sub="Compute and GPU nodes, by Slurm state. Click a node to add it to the form above."
-      >
-        <ClusterMap layer="slurm" groups={SLURM_GROUPS} onHostClick={toggle} />
-      </Panel>
       <OutOfProduction />
       <Jobs />
       <SlurmActions />

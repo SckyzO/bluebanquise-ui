@@ -36,20 +36,22 @@ make run     # builds bluebanquise-ui:latest, runs it read-only on http://localh
 
 One image for every environment. At start, `/config.json` is rendered from these variables:
 
-| Variable                | Meaning                             | Default                          |
-| ----------------------- | ----------------------------------- | -------------------------------- |
-| `BBUI_CLUSTER_NAME`     | Cluster name shown in the topbar    | `atlas`                          |
-| `BBUI_GRAFANA_URL`      | Deep link to a Grafana dashboard    | `http://mg1:3000/d/bb-node/node` |
-| `BBUI_EXPLORE_URL`      | Deep link to Grafana Explore (logs) | `http://mg1:3000/explore`        |
-| `BBUI_ALERTMANAGER_URL` | Deep link to Alertmanager           | `http://mg1:9093`                |
-| `BBUI_PROMETHEUS_URL`   | Deep link to Prometheus             | `http://mg1:9090`                |
-| `BBUI_THANOS_URL`       | Deep link to Thanos Query           | `http://mg1:10902`               |
+| Variable                          | Meaning                                                                  | Default                          |
+| --------------------------------- | ------------------------------------------------------------------------ | -------------------------------- |
+| `BBUI_CLUSTER_NAME`               | Cluster name shown in the topbar                                         | `atlas`                          |
+| `BBUI_GRAFANA_URL`                | Deep link to a Grafana dashboard                                         | `http://mg1:3000/d/bb-node/node` |
+| `BBUI_EXPLORE_URL`                | Deep link to Grafana Explore (logs)                                      | `http://mg1:3000/explore`        |
+| `BBUI_ALERTMANAGER_URL`           | Deep link to Alertmanager                                                | `http://mg1:9093`                |
+| `BBUI_PROMETHEUS_URL`             | Deep link to Prometheus                                                  | `http://mg1:9090`                |
+| `BBUI_THANOS_URL`                 | Deep link to Thanos Query                                                | `http://mg1:10902`               |
+| `BBUI_SLURM_PARTITIONS_LAYOUT`    | How the Slurm page shows partitions: `auto`, `cards` or `table`          | `auto`                           |
+| `BBUI_SLURM_PARTITIONS_CARDS_MAX` | With `auto`, the most partitions shown as cards; more than that, a table | `4`                              |
 
 ```bash
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
 ```
 
-Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back.
+Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key.
 
 ## Presenter keys and the Director
 

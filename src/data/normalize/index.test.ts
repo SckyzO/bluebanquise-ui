@@ -37,7 +37,20 @@ describe('fromWire', () => {
   });
   const wire: WireBundle = {
     slurmHosts: {
-      hosts: [],
+      hosts: [
+        {
+          host: 'a',
+          group: 'fn_compute',
+          slurm_state: 'mixed',
+          reason: '',
+          reason_time: '',
+          partitions: ['cpu', 'debug'],
+          state: 'ok',
+          text: 'mixed',
+          drained: false,
+          as_of: T,
+        },
+      ],
       counts: { ok: 0, error: 0, maintenance: 0, unknown: 0 },
       cpus: { allocated: 0, idle: 0, other: 0, total: 0 },
       jobs: { running: 0, pending: 0 },
@@ -104,6 +117,12 @@ describe('fromWire', () => {
     expect(at('a').slurm).toBe('mix');
     expect(at('b').slurm).toBe('down');
     expect(at('c').slurm).toBe('drain');
+  });
+
+  it('gives a Slurm node its partitions and any other host none', () => {
+    expect(at('a').partitions).toEqual(['cpu', 'debug']);
+    expect(at('b').partitions).toEqual([]);
+    expect(at('d').partitions).toEqual([]);
   });
 
   it('flags a latched error under maintenance', () => {

@@ -178,3 +178,42 @@ test('just below xl the host page flows, with no overlap and nothing clipped', a
     expect(await textBelow(region), `${label}: px of text under the region`).toBeLessThanOrEqual(1);
   }
 });
+
+test.describe('slurm page at 1 600 px', () => {
+  test.use({ viewport: { width: 1600, height: 1000 } });
+
+  test('slurm map and form end together', async ({ page }) => {
+    await page.goto('/slurm');
+    await expect(page.getByRole('heading', { name: 'Drain or resume', exact: true })).toBeVisible();
+    const [map, form] = await bottoms(page, ['Node map', 'Drain or resume']);
+    expect(Math.abs(map - form)).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe('slurm partitions at 1 600 px', () => {
+  test.use({ viewport: { width: 1600, height: 1000 } });
+
+  test('cards of a row end together, and the table bar fills its column', async ({ page }) => {
+    await page.goto('/slurm');
+    const panelBox = await box(panel(page, 'Partitions'), 'Partitions');
+    const bar = page.getByRole('table', { name: 'Partitions' }).getByRole('img').first();
+    await expect(bar).toBeVisible();
+    const barWidth = (await box(bar, 'the first state bar')).width;
+    expect(barWidth, 'the bar fills its column').toBeGreaterThanOrEqual(200);
+    expect(barWidth).toBeLessThanOrEqual(panelBox.width / 3);
+
+    await page.getByRole('radio', { name: 'Cards' }).click();
+    const cards = page.getByRole('region', { name: /^Partition / });
+    await expect(cards).toHaveCount(6);
+    // The region is the grid cell; the card is its only child, the box that is drawn.
+    const card = (i: number) => cards.nth(i).locator('xpath=./*[1]');
+    const first = await box(card(0), 'the first card');
+    const row: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const b = await box(card(i), `card ${i}`);
+      if (Math.abs(b.y - first.y) <= 1) row.push(b.y + b.height);
+    }
+    expect(row.length).toBeGreaterThan(1);
+    expect(Math.max(...row) - Math.min(...row)).toBeLessThanOrEqual(1);
+  });
+});
