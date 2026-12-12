@@ -56,4 +56,51 @@ describe('loadConfig', () => {
     respond(JSON.stringify({ links: { thanos: 'https://thanos.example' } }));
     expect((await loadConfig()).config.links.thanos).toBe('https://thanos.example');
   });
+
+  describe('slurm', () => {
+    it('defaults to auto with 4 cards when the key is absent, with no warning', async () => {
+      expect(DEFAULT_CONFIG.slurm).toEqual({ partitionsLayout: 'auto', partitionsCardsMax: 4 });
+      respond(JSON.stringify({ clusterName: 'hpc' }));
+      expect(await loadConfig()).toEqual({
+        config: { ...DEFAULT_CONFIG, clusterName: 'hpc' },
+        warning: null,
+      });
+    });
+
+    it('reads the layout and the card limit, as a string of digits or as a number', async () => {
+      respond(JSON.stringify({ slurm: { partitionsLayout: 'table', partitionsCardsMax: '6' } }));
+      expect((await loadConfig()).config.slurm).toEqual({
+        partitionsLayout: 'table',
+        partitionsCardsMax: 6,
+      });
+      respond(JSON.stringify({ slurm: { partitionsLayout: 'cards', partitionsCardsMax: 6 } }));
+      const { config, warning } = await loadConfig();
+      expect(config.slurm).toEqual({ partitionsLayout: 'cards', partitionsCardsMax: 6 });
+      expect(warning).toBeNull();
+    });
+
+    it('an unknown layout gives the default layout and a warning naming the key', async () => {
+      respond(JSON.stringify({ slurm: { partitionsLayout: 'grid', partitionsCardsMax: 6 } }));
+      const { config, warning } = await loadConfig();
+      expect(config.slurm).toEqual({ partitionsLayout: 'auto', partitionsCardsMax: 6 });
+      expect(warning).toMatch(/slurm\.partitionsLayout/);
+    });
+
+    it.each([0, -1, 'x', '', '2.5', 1.5])(
+      'a card limit of %j gives the default limit and a warning naming the key',
+      async (bad) => {
+        respond(JSON.stringify({ slurm: { partitionsLayout: 'table', partitionsCardsMax: bad } }));
+        const { config, warning } = await loadConfig();
+        expect(config.slurm).toEqual({ partitionsLayout: 'table', partitionsCardsMax: 4 });
+        expect(warning).toMatch(/slurm\.partitionsCardsMax/);
+      }
+    );
+
+    it('a slurm value that is not an object gives the defaults and a warning', async () => {
+      respond(JSON.stringify({ slurm: 'table' }));
+      const { config, warning } = await loadConfig();
+      expect(config.slurm).toEqual(DEFAULT_CONFIG.slurm);
+      expect(warning).toMatch(/slurm/);
+    });
+  });
 });

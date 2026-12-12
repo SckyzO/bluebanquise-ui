@@ -36,14 +36,16 @@ make run     # builds bluebanquise-ui:latest, runs it read-only on http://localh
 
 One image for every environment. At start, `/config.json` is rendered from these variables:
 
-| Variable                | Meaning                             | Default                          |
-| ----------------------- | ----------------------------------- | -------------------------------- |
-| `BBUI_CLUSTER_NAME`     | Cluster name shown in the topbar    | `atlas`                          |
-| `BBUI_GRAFANA_URL`      | Deep link to a Grafana dashboard    | `http://mg1:3000/d/bb-node/node` |
-| `BBUI_EXPLORE_URL`      | Deep link to Grafana Explore (logs) | `http://mg1:3000/explore`        |
-| `BBUI_ALERTMANAGER_URL` | Deep link to Alertmanager           | `http://mg1:9093`                |
-| `BBUI_PROMETHEUS_URL`   | Deep link to Prometheus             | `http://mg1:9090`                |
-| `BBUI_THANOS_URL`       | Deep link to Thanos Query           | `http://mg1:10902`               |
+| Variable                          | Meaning                                                                  | Default                          |
+| --------------------------------- | ------------------------------------------------------------------------ | -------------------------------- |
+| `BBUI_CLUSTER_NAME`               | Cluster name shown in the topbar                                         | `atlas`                          |
+| `BBUI_GRAFANA_URL`                | Deep link to a Grafana dashboard                                         | `http://mg1:3000/d/bb-node/node` |
+| `BBUI_EXPLORE_URL`                | Deep link to Grafana Explore (logs)                                      | `http://mg1:3000/explore`        |
+| `BBUI_ALERTMANAGER_URL`           | Deep link to Alertmanager                                                | `http://mg1:9093`                |
+| `BBUI_PROMETHEUS_URL`             | Deep link to Prometheus                                                  | `http://mg1:9090`                |
+| `BBUI_THANOS_URL`                 | Deep link to Thanos Query                                                | `http://mg1:10902`               |
+| `BBUI_SLURM_PARTITIONS_LAYOUT`    | How the Slurm page shows partitions: `auto`, `cards` or `table`          | `auto`                           |
+| `BBUI_SLURM_PARTITIONS_CARDS_MAX` | With `auto`, the most partitions shown as cards; more than that, a table | `4`                              |
 
 ```bash
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui

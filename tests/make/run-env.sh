@@ -7,7 +7,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
-vars=(BBUI_CLUSTER_NAME BBUI_GRAFANA_URL BBUI_EXPLORE_URL BBUI_ALERTMANAGER_URL BBUI_PROMETHEUS_URL BBUI_THANOS_URL)
+vars=(BBUI_CLUSTER_NAME BBUI_GRAFANA_URL BBUI_EXPLORE_URL BBUI_ALERTMANAGER_URL BBUI_PROMETHEUS_URL BBUI_THANOS_URL BBUI_SLURM_PARTITIONS_LAYOUT BBUI_SLURM_PARTITIONS_CARDS_MAX)
 # MAKEFLAGS and friends too: run from `make check BBUI_X=...`, they would hand BBUI_X to the sub-make.
 clean_env=(-u MAKEFLAGS -u MFLAGS -u MAKELEVEL)
 for v in "${vars[@]}"; do clean_env+=(-u "$v"); done
