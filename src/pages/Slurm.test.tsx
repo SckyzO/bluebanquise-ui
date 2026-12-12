@@ -251,16 +251,18 @@ describe('the partitions panel', () => {
     expect(ascending[0]).toBe('debug');
     sortBy('Nodes');
     expect(firstColumn()[0]).toBe('preempt');
-    // Idle: every row but the zero ones first when descending, the dashes at the end.
+    // Idle: ascending, then descending; a dash sorts as zero.
+    const idle = () =>
+      within(screen.getByRole('table', { name: 'Partitions' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => within(r).getAllByRole('cell')[3].textContent)
+        .map((t) => (t === '\u2013' ? 0 : Number(t)));
     sortBy('Idle');
-    if (firstColumn().join() === ascending.join()) sortBy('Idle');
-    const table = within(screen.getByRole('table', { name: 'Partitions' }));
-    const idle = table
-      .getAllByRole('row')
-      .slice(1)
-      .map((r) => within(r).getAllByRole('cell')[3].textContent);
-    const asNumbers = idle.map((t) => (t === '\u2013' ? 0 : Number(t)));
-    expect(asNumbers).toEqual([...asNumbers].sort((a, b) => b - a));
+    expect(new Set(idle()).size).toBeGreaterThan(1);
+    expect(idle()).toEqual([...idle()].sort((a, b) => a - b));
+    sortBy('Idle');
+    expect(idle()).toEqual([...idle()].sort((a, b) => b - a));
   });
 
   it('says one partition in the singular', () => {
