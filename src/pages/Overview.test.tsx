@@ -94,6 +94,8 @@ describe('Overview', () => {
     expect(screen.queryByRole('table', { name: 'Recent actions' })).toBeNull();
     expect(screen.getByText('Activity events need the operator level')).toBeInTheDocument();
     expect(screen.getByText('Recent actions need the operator level')).toBeInTheDocument();
+    // The lock of a card says how to lift it, not "open this page": the card is on the page.
+    expect(screen.getAllByText('Switch to the operator role from the user menu.')).toHaveLength(2);
     expect(screen.getByRole('list', { name: 'Data sources' })).toBeInTheDocument();
   });
 

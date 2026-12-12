@@ -10,6 +10,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   return <RoleContext value={value}>{children}</RoleContext>;
 }
 
+// It locks whole pages and single Overview cards alike, so its words fit both.
 export function RequireOperator({ children, what }: { children: ReactNode; what: string }) {
   const { canAct } = useRole();
   if (canAct) return children;
@@ -18,7 +19,7 @@ export function RequireOperator({ children, what }: { children: ReactNode; what:
       icon={Lock}
       intent="warning"
       title={`${what} need the operator level`}
-      description="Switch your role from the user menu to open this page."
+      description="Switch to the operator role from the user menu."
     />
   );
 }
