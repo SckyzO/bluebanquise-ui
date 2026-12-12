@@ -63,8 +63,8 @@ function controlled(initial: Snapshot['logs'] = []) {
   };
 }
 
-async function renderLogs(source: DataSource) {
-  const view = render(
+function mountLogs(source: DataSource) {
+  return render(
     <DataSourceProvider source={source}>
       <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
         <MemoryRouter>
@@ -73,9 +73,14 @@ async function renderLogs(source: DataSource) {
       </RoleContext>
     </DataSourceProvider>
   );
-  // The first query has answered once the status stops saying it loads.
-  await screen.findByRole('status', { name: 'Lines shown' });
-  await act(async () => {});
+}
+
+const loadingLines = () => screen.queryByText('Loading lines…');
+
+// Mounts the page and waits for its first query to answer.
+async function renderLogs(source: DataSource) {
+  const view = mountLogs(source);
+  await waitFor(() => expect(loadingLines()).not.toBeInTheDocument());
   return view;
 }
 
@@ -153,6 +158,17 @@ describe('the logs page', () => {
     expect(status()).not.toHaveTextContent('stopped');
   });
 
+  it('pauses when the user scrolls up from the newest line', async () => {
+    const c = controlled([line(1), line(2)]);
+    await renderLogs(c.source);
+    const log = screen.getByRole('log', { name: 'Host logs' });
+    // jsdom has no layout: say the log is taller than its view and the user is far from the end.
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 5_000 });
+    fireEvent.scroll(log);
+    expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    expect(status()).toHaveTextContent(/stopped, 0 new lines since/);
+  });
+
   it('asks again for the window the user picks', async () => {
     const c = controlled([line(1, { ts: NOW - 3_600_000 }), line(2)]);
     await renderLogs(c.source);
@@ -161,7 +177,9 @@ describe('the logs page', () => {
       target: { value: '6h' },
     });
     expect(await screen.findByText(/test line 1/)).toBeInTheDocument();
-    expect(screen.getByText(/· over the last 6 hours, 1000 lines at most per query$/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/· over the last 6 hours, 1000 lines at most per query$/)
+    ).toBeInTheDocument();
     expect(status()).toHaveTextContent(/^2 newest lines of the last 6 hours shown/);
   });
 
@@ -182,7 +200,24 @@ describe('the logs page', () => {
     expect(status()).not.toHaveTextContent('back to');
   });
 
-  it('says why a query failed', async () => {
+  it('says the lines are loading, not that none match, while a query is in flight', async () => {
+    const c = controlled([line(1)]);
+    const source: DataSource = { ...c.source, queryLogs: () => new Promise(() => {}) };
+    mountLogs(source);
+    expect(loadingLines()).toBeInTheDocument();
+    expect(screen.queryByText('No line matches these filters')).not.toBeInTheDocument();
+  });
+
+  it('keeps the viewer, not an empty message, when a filter asks again', async () => {
+    const c = controlled([line(1), line(2)]);
+    await renderLogs(c.source);
+    const log = screen.getByRole('log', { name: 'Host logs' });
+    fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'c' } });
+    expect(screen.getByRole('log', { name: 'Host logs' })).toBe(log);
+    expect(screen.queryByText('No line matches these filters')).not.toBeInTheDocument();
+  });
+
+  it('says why a query failed, and no longer says it follows', async () => {
     const c = controlled();
     const source: DataSource = {
       ...c.source,
@@ -190,6 +225,8 @@ describe('the logs page', () => {
     };
     await renderLogs(source);
     expect(screen.getByText(/loki answered 502/)).toBeInTheDocument();
+    expect(status()).not.toHaveTextContent('following');
+    expect(status()).not.toHaveTextContent('newest line');
   });
 
   it('filters on the host of a line from its details', async () => {

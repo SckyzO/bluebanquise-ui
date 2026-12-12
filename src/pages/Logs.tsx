@@ -1,4 +1,10 @@
-import { EmptyState, LogViewer, PageHeader, type LogLine } from '@sckyzo/cosmos-react';
+import {
+  EmptyState,
+  LoadingState,
+  LogViewer,
+  PageHeader,
+  type LogLine,
+} from '@sckyzo/cosmos-react';
 import { ScrollText } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
@@ -61,10 +67,11 @@ export function Logs() {
     windowMs: span.ms,
     limit: LOG_QUERY_LIMIT,
   };
-  const { lines, fresh, oldest, error } = useLogs(query, paused);
+  const { lines, fresh, oldest, loading, error } = useLogs(query, paused);
   const viewerLines = useMemo(() => lines.map(toViewerLine), [lines]);
   const logql = toLogQL(query);
-  // The lines do not fill the view and start after the window does: the source holds no more.
+  // The lines shown start after the window does, and are not cut to the view's size: the source
+  // holds nothing older.
   const startsLate = oldest !== null && lines.length < MAX_LINES && oldest > now - span.ms;
 
   const filterOn = (field: string, value: string) => {
@@ -101,16 +108,14 @@ export function Logs() {
           <p className="text-sm text-(--color-text-secondary)">
             <span className="sr-only">LogQL query: </span>
             <code className="font-mono break-all text-(--color-text-primary)">{logql}</code>
-            <span> · over the {rangeLabel}, {LOG_QUERY_LIMIT} lines at most per query</span>
+            <span>
+              {' '}
+              · over the {rangeLabel}, {LOG_QUERY_LIMIT} lines at most per query
+            </span>
           </p>
           {error !== null ? (
-            <EmptyState
-              compact
-              icon={ScrollText}
-              title="The query failed"
-              description={error}
-            />
-          ) : viewerLines.length === 0 ? (
+            <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
+          ) : !loading && viewerLines.length === 0 ? (
             <EmptyState
               compact
               icon={ScrollText}
@@ -118,30 +123,35 @@ export function Logs() {
               description="Change the filters above."
             />
           ) : (
-            <LogViewer
-              aria-label="Host logs"
-              lines={viewerLines}
-              height="32rem"
-              follow={!paused}
-              onFollowChange={(follow) => setPaused(!follow)}
-              search={filters.contains}
-              onOpenLine={setOpened}
-            />
+            <>
+              {loading && <LoadingState compact title="Loading lines…" />}
+              <LogViewer
+                aria-label="Host logs"
+                lines={viewerLines}
+                height="32rem"
+                follow={!paused}
+                onFollowChange={(follow) => setPaused(!follow)}
+                search={filters.contains}
+                onOpenLine={setOpened}
+              />
+            </>
           )}
           <div
             role="status"
             aria-label="Lines shown"
             className="flex flex-wrap justify-between gap-2 text-sm text-(--color-text-secondary)"
           >
-            <span>
-              {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
-              {MAX_LINES} at most
-              {startsLate && ` · back to ${clock.format(oldest)}`}
-              {' · '}
-              {paused
-                ? `stopped, ${fresh} new line${fresh === 1 ? '' : 's'} since`
-                : 'following: new lines come in as Loki gets them'}
-            </span>
+            {error === null && (
+              <span>
+                {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
+                {MAX_LINES} at most
+                {startsLate && ` · back to ${clock.format(oldest)}`}
+                {' · '}
+                {paused
+                  ? `stopped, ${fresh} new line${fresh === 1 ? '' : 's'} since`
+                  : 'following: new lines come in as Loki gets them'}
+              </span>
+            )}
             <span>
               Newest at the bottom · expand a line and open its details to filter on its host
             </span>
