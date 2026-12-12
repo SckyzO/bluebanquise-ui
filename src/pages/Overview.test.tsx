@@ -70,6 +70,35 @@ function withStaleOperation(): DataSource {
   };
 }
 
+// The KPI card of a label: the closest ancestor of the label that holds exactly one bar.
+function kpiCard(label: string): HTMLElement {
+  for (const text of screen.getAllByText(label)) {
+    for (let node = text.parentElement; node; node = node.parentElement) {
+      const bars = within(node).queryAllByRole('progressbar');
+      if (bars.length === 1) return node;
+      if (bars.length > 1) break;
+    }
+  }
+  throw new Error(`No KPI card labelled "${label}"`);
+}
+
+// The simulator, with no alert firing.
+function withoutFiringAlerts(): DataSource {
+  const source = createSimulatorSource();
+  let last: { from: Snapshot; to: Snapshot } | null = null;
+  return {
+    ...source,
+    getSnapshot() {
+      const from = source.getSnapshot();
+      if (last?.from !== from) {
+        const alerts = from.alerts.filter((a) => a.state !== 'firing');
+        last = { from, to: { ...from, alerts } };
+      }
+      return last.to;
+    },
+  };
+}
+
 describe('Overview', () => {
   it('shows the four KPIs', () => {
     renderOverview();
@@ -83,18 +112,31 @@ describe('Overview', () => {
 
   it('gives every KPI card a sub line', () => {
     renderOverview();
-    expect(screen.getByText(/^\d+ need a look$/)).toBeInTheDocument();
-    expect(screen.getByText(/^\d+ pending · \d+ silenced$/)).toBeInTheDocument();
+    expect(within(kpiCard('Hosts OK')).getByText(/^\d+ need a look$/)).toBeInTheDocument();
+    expect(
+      within(kpiCard('Firing alerts')).getByText(/^\d+ pending · \d+ silenced$/)
+    ).toBeInTheDocument();
   });
 
   it('shows the firing alerts by severity as a bar with its legend', () => {
     renderOverview();
-    const bar = screen.getByRole('progressbar', { name: 'Firing alerts by severity' });
-    const legend = within(bar.closest('.h-14') as HTMLElement);
+    const card = within(kpiCard('Firing alerts'));
+    expect(card.getByRole('progressbar', { name: 'Firing alerts by severity' })).toBeInTheDocument();
     for (const label of ['Critical', 'Warning', 'Info']) {
-      expect(legend.getByText(label)).toBeInTheDocument();
+      expect(card.getByText(label)).toBeInTheDocument();
     }
     expect(screen.queryByText(/\d+ critical/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the severity legend when nothing is firing', () => {
+    renderOverview('operator', withoutFiringAlerts());
+    const card = within(kpiCard('Firing alerts'));
+    // The card's value and the three legend counts.
+    expect(card.getAllByText('0')).toHaveLength(4);
+    expect(card.getByRole('progressbar', { name: 'Firing alerts by severity' })).toBeInTheDocument();
+    for (const label of ['Critical', 'Warning', 'Info']) {
+      expect(card.getByText(label)).toBeInTheDocument();
+    }
   });
 
   it('draws the six source tiles', () => {
