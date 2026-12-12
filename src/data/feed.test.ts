@@ -65,6 +65,7 @@ describe('createFeed notifications', () => {
     expect(out.notifications).toHaveLength(1);
     expect(out.notifications[0]).toMatchObject({
       ts: T0 + 5000,
+      kind: 'alert',
       tone: 'err',
       title: 'NodeDown · 32 alerts, one notification',
       href: '/alerts',
@@ -122,6 +123,7 @@ describe('createFeed notifications', () => {
     );
     expect(out.notifications).toHaveLength(1);
     expect(out.notifications[0]).toMatchObject({
+      kind: 'job',
       tone: 'ok',
       title: 'Operation · power off done',
       body: 'c[001-002] · job b2',

@@ -31,6 +31,7 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
   return {
     id,
     ts: now,
+    kind: 'job',
     tone: ok ? 'ok' : 'err',
     title: `${job.pack.charAt(0).toUpperCase()}${job.pack.slice(1)} · ${job.action} ${ok ? 'done' : 'failed'}`,
     body: ok ? `${fold(job.hosts)} · job ${job.id}` : `failed on ${fold(failed)} · job ${job.id}`,
@@ -109,6 +110,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
       {
         id: `notification/${next++}`,
         ts: now,
+        kind: 'alert',
         tone: TONES[a.severity],
         title: many ? `${name} · ${firing.length} alerts, one notification` : `${name} firing`,
         body: many

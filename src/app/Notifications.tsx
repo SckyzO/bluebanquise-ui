@@ -1,8 +1,9 @@
 import { NotificationsPanel, toast } from '@sckyzo/cosmos-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Notification, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
+import { useRole } from './role';
 
 const selectNotifications = (s: Snapshot) => s.notifications;
 
@@ -16,10 +17,16 @@ const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
 /**
  * The bell and its panel. The count is what was not read since the panel last opened; opening the
  * panel reads everything (the rows opened with it still show as unread). Each notification is also
- * said once in a toast, the ones there at the start excepted.
+ * said once in a toast, the ones there at the start excepted. A viewer gets the alerts only: the
+ * result of a pack job is not part of the summaries.
  */
 export function Notifications() {
-  const notifications = useSnapshot(selectNotifications);
+  const all = useSnapshot(selectNotifications);
+  const { canAct } = useRole();
+  const notifications = useMemo(
+    () => (canAct ? all : all.filter((n) => n.kind === 'alert')),
+    [all, canAct]
+  );
   const navigate = useNavigate();
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
   // The unread ones when the panel opened: what the open panel highlights.

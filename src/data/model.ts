@@ -134,6 +134,8 @@ export interface Notification {
   /** Unique, and the same for the same notification from one snapshot to the next. */
   id: string;
   ts: number;
+  /** An alert (Alertmanager) or the result of a pack job: a viewer gets the first only. */
+  kind: 'alert' | 'job';
   tone: 'ok' | 'warn' | 'err' | 'brand';
   title: string;
   body: string;

@@ -6,6 +6,7 @@ import type { Notification } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Notifications } from './Notifications';
+import { RoleContext, type Role } from './role';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -22,6 +23,7 @@ afterEach(() => vi.clearAllMocks());
 const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
   id: `notification/${n}`,
   ts: Date.UTC(2026, 11, 11, 9, 0, n),
+  kind: 'alert',
   tone,
   title: `NodeDown ${n}`,
   body: `body ${n}`,
@@ -29,7 +31,7 @@ const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
 });
 
 // The simulator's snapshot, with the notifications of the test, which it can add to.
-function bell(initial: Notification[]) {
+function bell(initial: Notification[], role: Role = 'operator') {
   const base = createSimulatorSource();
   const listeners = new Set<() => void>();
   let snapshot = { ...base.getSnapshot(), notifications: initial };
@@ -43,9 +45,11 @@ function bell(initial: Notification[]) {
   };
   render(
     <DataSourceProvider source={source}>
-      <MemoryRouter>
-        <Notifications />
-      </MemoryRouter>
+      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <MemoryRouter>
+          <Notifications />
+        </MemoryRouter>
+      </RoleContext>
     </DataSourceProvider>
   );
   return {
@@ -81,6 +85,19 @@ describe('the notifications bell', () => {
     push(note(3, 'ok'));
     expect(toast.warning).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the alerts and drops the job results for a viewer, in the bell and in the toasts', () => {
+    const job: Notification = { ...note(2, 'ok'), kind: 'job', title: 'Operation · power off done' };
+    const { push } = bell([note(1)], 'viewer');
+    push(job);
+    push(note(3, 'warn'));
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(trigger()).toHaveTextContent('2');
+    fireEvent.click(trigger());
+    expect(screen.getByText('NodeDown 1')).toBeInTheDocument();
+    expect(screen.queryByText('Operation · power off done')).toBeNull();
   });
 
   it('says an empty panel is empty', () => {

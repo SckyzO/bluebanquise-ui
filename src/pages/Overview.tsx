@@ -1,4 +1,5 @@
 import { Card, PageHeader } from '@sckyzo/cosmos-react';
+import { RequireOperator } from '../app/RoleProvider';
 import { Feed } from '../components/Feed';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
@@ -35,17 +36,22 @@ export function Overview() {
         </div>
         <div className="flex flex-col gap-6">
           <FiringAlerts />
-          <Card padding="none">
-            <Card.Header>
-              <h2 className="text-base font-semibold">Activity</h2>
-            </Card.Header>
-            <Card.Body>
-              <Feed events={events} now={now} />
-            </Card.Body>
-          </Card>
+          {/* Event texts (acknowledge reasons, notes, AUDIT lines) are not the summaries. */}
+          <RequireOperator what="Activity events">
+            <Card padding="none">
+              <Card.Header>
+                <h2 className="text-base font-semibold">Activity</h2>
+              </Card.Header>
+              <Card.Body>
+                <Feed events={events} now={now} />
+              </Card.Body>
+            </Card>
+          </RequireOperator>
         </div>
       </div>
-      <RecentActions />
+      <RequireOperator what="Recent actions">
+        <RecentActions />
+      </RequireOperator>
     </div>
   );
 }

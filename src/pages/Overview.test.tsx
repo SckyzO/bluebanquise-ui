@@ -84,6 +84,19 @@ describe('Overview', () => {
     expect(screen.getByText('Operation data is stale')).toBeInTheDocument();
   });
 
+  it('gives a viewer the summaries only: no activity feed, no recent actions', () => {
+    renderOverview('operator');
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Recent actions' })).toBeInTheDocument();
+    cleanup();
+    renderOverview('viewer');
+    expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Recent actions' })).toBeNull();
+    expect(screen.getByText('Activity events need the operator level')).toBeInTheDocument();
+    expect(screen.getByText('Recent actions need the operator level')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Data sources' })).toBeInTheDocument();
+  });
+
   it('draws the map with a layer switch', () => {
     renderOverview();
     expect(screen.getByRole('group', { name: /Cluster map, Federated layer/ })).toBeInTheDocument();
