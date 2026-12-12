@@ -4,18 +4,23 @@ import { useMemo, useState } from 'react';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { Panel } from '../components/Panel';
 import { useConfig } from '../config';
-import { hostFilter } from '../data/logQuery';
+import { hostFilter, LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { LogDetail } from './logs/LogDetail';
 import { LogFilters } from './logs/LogFilters';
+import { RANGES, TimeControls } from './logs/TimeControls';
+import { useLogs } from './logs/useLogs';
 import { LOKI_LEVELS } from './logs/levels';
-import { MAX_LINES, selectLines, toViewerLine, type LogFilters as Filters } from './logs/lines';
+import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
 import { exploreUrl } from '../app/links';
 import { toLogQL } from './logql';
 
 const selectLogs = (s: Snapshot) => s.logs;
 const selectHosts = (s: Snapshot) => s.hosts;
+const selectNow = (s: Snapshot) => s.now;
+
+const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
 
 const INITIAL: Filters = {
   host: '',
@@ -28,35 +33,39 @@ const INITIAL: Filters = {
 export function Logs() {
   const logs = useSnapshot(selectLogs);
   const hosts = useSnapshot(selectHosts);
+  const now = useSnapshot(selectNow);
   const { links } = useConfig();
   const [filters, setFilters] = useState(INITIAL);
-  // When the view was paused; null while it is live.
-  const [pausedAt, setPausedAt] = useState<number | null>(null);
+  const [range, setRange] = useState('15m');
+  const [paused, setPaused] = useState(false);
   const [opened, setOpened] = useState<LogLine | null>(null);
 
-  const groupOf = useMemo(() => new Map(hosts.map((h) => [h.name, h.group])), [hosts]);
-  const groups = useMemo(() => [...new Set(groupOf.values())].sort(), [groupOf]);
+  const groups = useMemo(() => [...new Set(hosts.map((h) => h.group))].sort(), [hosts]);
   const units = useMemo(
     () => [...new Set(logs.flatMap((l) => (l.unit === null ? [] : [l.unit])))].sort(),
     [logs]
   );
-  const { lines, fresh } = useMemo(
-    () => selectLines(logs, groupOf, filters, pausedAt),
-    [logs, groupOf, filters, pausedAt]
-  );
-  const viewerLines = useMemo(() => lines.map(toViewerLine), [lines]);
 
-  const live = pausedAt === null;
-  const setLive = (next: boolean) => setPausedAt(next ? null : (logs.at(-1)?.ts ?? 0));
-  const logql = toLogQL({
+  const span = RANGES.find((r) => r.value === range) ?? RANGES[1]!;
+  const rangeLabel = span.label.toLowerCase();
+  // Every level is no filter on levels.
+  const levels = LOKI_LEVELS.every((l) => filters.levels.has(l))
+    ? []
+    : LOKI_LEVELS.filter((l) => filters.levels.has(l));
+  const query: LogQuery = {
     host: filters.host,
     group: filters.group,
     unit: filters.unit,
     contains: filters.contains,
-    levels: LOKI_LEVELS.every((l) => filters.levels.has(l))
-      ? []
-      : LOKI_LEVELS.filter((l) => filters.levels.has(l)),
-  });
+    levels,
+    windowMs: span.ms,
+    limit: LOG_QUERY_LIMIT,
+  };
+  const { lines, fresh, oldest, error } = useLogs(query, paused);
+  const viewerLines = useMemo(() => lines.map(toViewerLine), [lines]);
+  const logql = toLogQL(query);
+  // The lines do not fill the view and start after the window does: the source holds no more.
+  const startsLate = oldest !== null && lines.length < MAX_LINES && oldest > now - span.ms;
 
   const filterOn = (field: string, value: string) => {
     if (field === 'host') setFilters({ ...filters, host: value });
@@ -74,7 +83,13 @@ export function Logs() {
         description="Loki, with the systemd journal of every host"
         actions={<ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />}
       />
-      <Panel title="Host logs" sub="Filters apply to the lines below and to the LogQL query">
+      <Panel
+        title="Host logs"
+        sub="Filters apply to the lines below and to the LogQL query"
+        action={
+          <TimeControls range={range} onRange={setRange} paused={paused} onPaused={setPaused} />
+        }
+      >
         <div className="flex flex-col gap-4">
           <LogFilters
             filters={filters}
@@ -82,14 +97,20 @@ export function Logs() {
             groups={groups}
             units={units}
             hostError={hostFilter(filters.host)?.error ?? null}
-            live={live}
-            onLive={setLive}
           />
           <p className="text-sm text-(--color-text-secondary)">
             <span className="sr-only">LogQL query: </span>
             <code className="font-mono break-all text-(--color-text-primary)">{logql}</code>
+            <span> · over the {rangeLabel}, {LOG_QUERY_LIMIT} lines at most per query</span>
           </p>
-          {viewerLines.length === 0 ? (
+          {error !== null ? (
+            <EmptyState
+              compact
+              icon={ScrollText}
+              title="The query failed"
+              description={error}
+            />
+          ) : viewerLines.length === 0 ? (
             <EmptyState
               compact
               icon={ScrollText}
@@ -101,8 +122,8 @@ export function Logs() {
               aria-label="Host logs"
               lines={viewerLines}
               height="32rem"
-              follow={live}
-              onFollowChange={setLive}
+              follow={!paused}
+              onFollowChange={(follow) => setPaused(!follow)}
               search={filters.contains}
               onOpenLine={setOpened}
             />
@@ -113,8 +134,13 @@ export function Logs() {
             className="flex flex-wrap justify-between gap-2 text-sm text-(--color-text-secondary)"
           >
             <span>
-              {lines.length} line{lines.length === 1 ? '' : 's'} shown, {MAX_LINES} at most
-              {!live && ` · ${fresh} new line${fresh === 1 ? '' : 's'} while paused`}
+              {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
+              {MAX_LINES} at most
+              {startsLate && ` · back to ${clock.format(oldest)}`}
+              {' · '}
+              {paused
+                ? `stopped, ${fresh} new line${fresh === 1 ? '' : 's'} since`
+                : 'following: new lines come in as Loki gets them'}
             </span>
             <span>
               Newest at the bottom · expand a line and open its details to filter on its host

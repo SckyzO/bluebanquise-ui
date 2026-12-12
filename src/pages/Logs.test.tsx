@@ -1,10 +1,11 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
-import type { Snapshot } from '../data/model';
+import { compileLogQuery, type LogQuery } from '../data/logQuery';
+import type { LogLine, Snapshot } from '../data/model';
 import { createSimulatorSource } from '../sim';
 import { Logs } from './Logs';
 
@@ -15,11 +16,18 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-// A source whose snapshot the test moves on by hand.
-function controlled() {
+const NOW = 1_000_100;
+
+// A source whose snapshot and Loki the test moves on by hand: `queryLogs` answers from the lines
+// held, as the window and the filters say, and `feed` delivers new lines to the open tails.
+function controlled(initial: Snapshot['logs'] = []) {
   const real = createSimulatorSource();
-  let snapshot = real.getSnapshot();
+  const base = real.getSnapshot();
+  const groupOf = new Map(base.hosts.map((h) => [h.name, h.group]));
+  let snapshot: Snapshot = { ...base, now: NOW, logs: initial };
+  let held = initial;
   const listeners = new Set<() => void>();
+  const tails = new Set<{ q: LogQuery; onLines: (l: LogLine[]) => void }>();
   const source: DataSource = {
     ...real,
     subscribe: (l) => {
@@ -27,20 +35,36 @@ function controlled() {
       return () => listeners.delete(l);
     },
     getSnapshot: () => snapshot,
+    queryLogs: (q) => {
+      const matches = compileLogQuery(q, groupOf);
+      return Promise.resolve(
+        held.filter((l) => l.ts >= NOW - q.windowMs && matches(l)).slice(-q.limit)
+      );
+    },
+    tailLogs: (q, onLines) => {
+      const tail = { q, onLines };
+      tails.add(tail);
+      return () => tails.delete(tail);
+    },
   };
   return {
     source,
-    snapshot: () => snapshot,
-    set: (next: Snapshot) =>
+    feed: (more: LogLine[]) =>
       act(() => {
-        snapshot = next;
+        held = [...held, ...more];
+        snapshot = { ...snapshot, logs: held };
         listeners.forEach((l) => l());
+        for (const { q, onLines } of tails) {
+          const matches = compileLogQuery(q, groupOf);
+          const mine = more.filter(matches);
+          if (mine.length > 0) onLines(mine);
+        }
       }),
   };
 }
 
-function renderLogs(source: DataSource) {
-  return render(
+async function renderLogs(source: DataSource) {
+  const view = render(
     <DataSourceProvider source={source}>
       <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
         <MemoryRouter>
@@ -49,13 +73,13 @@ function renderLogs(source: DataSource) {
       </RoleContext>
     </DataSourceProvider>
   );
+  // The first query has answered once the status stops saying it loads.
+  await screen.findByRole('status', { name: 'Lines shown' });
+  await act(async () => {});
+  return view;
 }
 
-const withLogs = (s: Snapshot, logs: Snapshot['logs']): Snapshot => ({ ...s, logs });
-const line = (
-  n: number,
-  over: Partial<Snapshot['logs'][number]> = {}
-): Snapshot['logs'][number] => ({
+const line = (n: number, over: Partial<LogLine> = {}): LogLine => ({
   id: `t${n}`,
   ts: 1_000_000 + n,
   host: 'c001',
@@ -64,12 +88,16 @@ const line = (
   text: `test line ${n}`,
   ...over,
 });
+const status = () => screen.getByRole('status', { name: 'Lines shown' });
 
 describe('the logs page', () => {
-  it('shows the LogQL of the filters, read-only, and updates it with them', () => {
+  it('shows the LogQL of the filters and of the window, read-only, and updates it with them', async () => {
     const { source } = controlled();
-    renderLogs(source);
+    await renderLogs(source);
     expect(screen.getByText('{job="systemd-journal"}')).toBeInTheDocument();
+    expect(
+      screen.getByText(/· over the last 15 minutes, 1000 lines at most per query$/)
+    ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
     fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
     const query = screen.getByText(
@@ -80,62 +108,106 @@ describe('the logs page', () => {
     expect(screen.queryByDisplayValue(query.textContent!)).not.toBeInTheDocument();
   });
 
-  it('draws the Loki warning level as the viewer WARN', () => {
-    const c = controlled();
-    c.set(withLogs(c.snapshot(), [line(1, { level: 'warning' }), line(2, { level: 'error' })]));
-    renderLogs(c.source);
+  it('holds the time range and Pause in the panel header, not in the filter row', async () => {
+    const { source } = controlled();
+    await renderLogs(source);
+    const range = screen.getByRole('combobox', { name: 'Time range' });
+    expect(range).toHaveDisplayValue('Last 15 minutes');
+    const pause = screen.getByRole('button', { name: 'Pause' });
+    expect(screen.getAllByRole('button', { name: 'Pause' })).toHaveLength(1);
+    expect(pause.parentElement).toContainElement(range);
+    expect(pause.parentElement).not.toContainElement(screen.getByLabelText('Hosts'));
+  });
+
+  it('draws the Loki warning level as the viewer WARN', async () => {
+    const c = controlled([line(1, { level: 'warning' }), line(2, { level: 'error' })]);
+    await renderLogs(c.source);
     const log = screen.getByRole('log', { name: 'Host logs' });
     expect(within(log).getByText('WARN')).toBeInTheDocument();
     expect(within(log).getByText('ERROR')).toBeInTheDocument();
   });
 
-  it('counts the new lines while paused, and shows them on resume', () => {
-    const c = controlled();
-    c.set(withLogs(c.snapshot(), [line(1), line(2)]));
-    renderLogs(c.source);
-    const log = () => screen.getByRole('log', { name: 'Host logs' });
-    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
-    expect(screen.getByRole('status', { name: 'Lines shown' })).toHaveTextContent(
-      '0 new lines while paused'
-    );
-    c.set(withLogs(c.snapshot(), [line(1), line(2), line(3)]));
-    expect(screen.getByRole('status', { name: 'Lines shown' })).toHaveTextContent(
-      '1 new line while paused'
-    );
-    c.set(withLogs(c.snapshot(), [line(1), line(2), line(3), line(4), line(5)]));
-    expect(screen.getByRole('status', { name: 'Lines shown' })).toHaveTextContent(
-      '3 new lines while paused'
-    );
-    expect(within(log()).queryByText(/test line 5/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
-    expect(screen.getByRole('status', { name: 'Lines shown' })).not.toHaveTextContent(
-      'while paused'
-    );
-    expect(within(log()).getByText(/test line 5/)).toBeInTheDocument();
+  it('says what it shows while it follows', async () => {
+    const c = controlled([line(1), line(2)]);
+    await renderLogs(c.source);
+    expect(status()).toHaveTextContent(/^2 newest lines of the last 15 minutes shown, 400 at most/);
+    expect(status()).toHaveTextContent('following: new lines come in as Loki gets them');
+    c.feed([line(3)]);
+    expect(status()).toHaveTextContent(/^3 newest lines of the last 15 minutes shown/);
+    expect(screen.getByText(/test line 3/)).toBeInTheDocument();
   });
 
-  it('filters on the host of a line from its details', () => {
+  it('counts the new lines while paused, and shows them on resume', async () => {
+    const c = controlled([line(1), line(2)]);
+    await renderLogs(c.source);
+    const log = () => screen.getByRole('log', { name: 'Host logs' });
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(status()).toHaveTextContent(/stopped, 0 new lines since/);
+    c.feed([line(3)]);
+    expect(status()).toHaveTextContent(/stopped, 1 new line since/);
+    c.feed([line(4), line(5)]);
+    expect(status()).toHaveTextContent(/stopped, 3 new lines since/);
+    expect(within(log()).queryByText(/test line 5/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(within(log()).getByText(/test line 5/)).toBeInTheDocument());
+    expect(status()).not.toHaveTextContent('stopped');
+  });
+
+  it('asks again for the window the user picks', async () => {
+    const c = controlled([line(1, { ts: NOW - 3_600_000 }), line(2)]);
+    await renderLogs(c.source);
+    expect(screen.queryByText(/test line 1/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
+      target: { value: '6h' },
+    });
+    expect(await screen.findByText(/test line 1/)).toBeInTheDocument();
+    expect(screen.getByText(/· over the last 6 hours, 1000 lines at most per query$/)).toBeInTheDocument();
+    expect(status()).toHaveTextContent(/^2 newest lines of the last 6 hours shown/);
+  });
+
+  it('says how far back the lines go when the window is longer than what the source keeps', async () => {
+    const c = controlled([line(1), line(2)]);
+    await renderLogs(c.source);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
+      target: { value: '24h' },
+    });
+    await waitFor(() => expect(status()).toHaveTextContent(/of the last 24 hours shown/));
+    expect(status()).toHaveTextContent(/back to \d{2}:\d{2}:\d{2}/);
+  });
+
+  it('does not claim a start it does not know when the lines reach the window', async () => {
+    const c = controlled([line(1, { ts: NOW - 900_000 }), line(2)]);
+    await renderLogs(c.source);
+    expect(status()).toHaveTextContent(/^2 newest lines of the last 15 minutes shown/);
+    expect(status()).not.toHaveTextContent('back to');
+  });
+
+  it('says why a query failed', async () => {
     const c = controlled();
-    c.set(
-      withLogs(c.snapshot(), [
-        line(1, { host: 'c001' }),
-        line(2, { host: 'g002', text: 'gpu line' }),
-      ])
-    );
-    renderLogs(c.source);
+    const source: DataSource = {
+      ...c.source,
+      queryLogs: () => Promise.reject(new Error('loki answered 502')),
+    };
+    await renderLogs(source);
+    expect(screen.getByText(/loki answered 502/)).toBeInTheDocument();
+  });
+
+  it('filters on the host of a line from its details', async () => {
+    const c = controlled([line(1, { host: 'c001' }), line(2, { host: 'g002', text: 'gpu line' })]);
+    await renderLogs(c.source);
     const log = screen.getByRole('log', { name: 'Host logs' });
     fireEvent.click(within(log).getAllByRole('button', { name: 'Show details' })[1]!);
     fireEvent.click(screen.getByRole('button', { name: /open details/i }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Filter on host' }));
     expect(screen.getByLabelText('Hosts')).toHaveValue('g002');
-    expect(screen.queryByText(/test line 1/)).not.toBeInTheDocument();
-    expect(screen.getByText(/gpu line/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/test line 1/)).not.toBeInTheDocument());
+    expect(await screen.findByText(/gpu line/)).toBeInTheDocument();
   });
 
-  it('names the Explore URL, with the LogQL in it, in a toast', () => {
+  it('names the Explore URL, with the LogQL in it, in a toast', async () => {
     const { source } = controlled();
-    renderLogs(source);
+    await renderLogs(source);
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
     fireEvent.click(screen.getByRole('button', { name: /Open in Explore/ }));
     const [title, options] = vi.mocked(toast).mock.calls[0]!;
@@ -145,11 +217,11 @@ describe('the logs page', () => {
     expect(url.searchParams.get('panes')).toContain('host=~\\"g04.*\\"');
   });
 
-  it('says why a node set does not parse, and shows no line', () => {
-    const { source } = controlled();
-    renderLogs(source);
+  it('says why a node set does not parse, and shows no line', async () => {
+    const { source } = controlled([line(1)]);
+    await renderLogs(source);
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'c[001-' } });
     expect(screen.getByText(/not closed/)).toBeInTheDocument();
-    expect(screen.getByText('No line matches these filters')).toBeInTheDocument();
+    expect(await screen.findByText('No line matches these filters')).toBeInTheDocument();
   });
 });
