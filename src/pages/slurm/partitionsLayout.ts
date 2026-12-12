@@ -4,7 +4,7 @@ export type PartitionsLayout = 'cards' | 'table';
 
 const STORAGE_KEY = 'bbui.slurm.partitionsLayout';
 
-const isLayout = (value: unknown): value is PartitionsLayout =>
+const isPartitionsLayout = (value: unknown): value is PartitionsLayout =>
   value === 'cards' || value === 'table';
 
 /** What the site setting looks like; a stored choice is only valid for the setting it overrode. */
@@ -24,7 +24,7 @@ export function loadLayoutChoice(slurm: Config['slurm']): PartitionsLayout | nul
   }
   if (typeof stored !== 'object' || stored === null) return null;
   const { layout, site } = stored as { layout?: unknown; site?: unknown };
-  return isLayout(layout) && site === siteKey(slurm) ? layout : null;
+  return isPartitionsLayout(layout) && site === siteKey(slurm) ? layout : null;
 }
 
 export function saveLayoutChoice(layout: PartitionsLayout, slurm: Config['slurm']): void {

@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 
 export const PARTITIONS_LAYOUTS = ['auto', 'cards', 'table'] as const;
-export type PartitionsLayout = (typeof PARTITIONS_LAYOUTS)[number];
+export type PartitionsLayoutSetting = (typeof PARTITIONS_LAYOUTS)[number];
 
 export type Config = {
   clusterName: string;
@@ -13,7 +13,7 @@ export type Config = {
     thanos: string;
   };
   slurm: {
-    partitionsLayout: PartitionsLayout;
+    partitionsLayout: PartitionsLayoutSetting;
     partitionsCardsMax: number;
   };
 };
@@ -59,7 +59,7 @@ const isHttpUrl = (value: unknown): value is string => {
   }
 };
 
-const isLayout = (value: unknown): value is PartitionsLayout =>
+const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
   PARTITIONS_LAYOUTS.some((layout) => layout === value);
 
 // A positive integer, as a number or as a string of digits: the image template writes it
@@ -104,7 +104,7 @@ function validate(parsed: unknown): LoadedConfig {
   const slurm = { ...DEFAULT_CONFIG.slurm };
   if (isRecord(rawSlurm)) {
     if (rawSlurm.partitionsLayout !== undefined) {
-      if (isLayout(rawSlurm.partitionsLayout)) slurm.partitionsLayout = rawSlurm.partitionsLayout;
+      if (isLayoutSetting(rawSlurm.partitionsLayout)) slurm.partitionsLayout = rawSlurm.partitionsLayout;
       else problems.push('slurm.partitionsLayout must be auto, cards or table');
     }
     if (rawSlurm.partitionsCardsMax !== undefined) {
