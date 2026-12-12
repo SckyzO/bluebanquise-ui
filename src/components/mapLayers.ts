@@ -81,6 +81,7 @@ const LEGENDS: Record<Layer, [StateKey, string][]> = {
     ['alloc', 'Allocated'],
     ['drain', 'Drained'],
     ['down', 'Down'],
+    ['unknown', 'Unknown or old data'],
     ['none', 'Not a Slurm node'],
   ],
   alerts: [
@@ -126,7 +127,9 @@ export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKe
       }
       return host.power === 'bmc' ? 'error' : host.power === 'off' ? 'off' : 'ok';
     case 'slurm':
-      return host.slurm ?? 'none';
+      if (host.slurm === null) return 'none';
+      // Slurm's read gone stale: grey, not a state to trust (as on the power layer).
+      return (host.packs.slurm ?? 'unknown') === 'unknown' ? 'unknown' : host.slurm;
     case 'alerts':
       return alertState(host.name, snapshot.alerts);
   }
@@ -192,7 +195,15 @@ export function hostRows(host: Host, snapshot: Snapshot): { source: string; text
           : POWER_LABEL[host.power],
     },
   ];
-  if (host.slurm !== null) rows.push({ source: 'Slurm', text: SLURM_LABEL[host.slurm] });
+  if (host.slurm !== null) {
+    rows.push({
+      source: 'Slurm',
+      text:
+        cellState(host, 'slurm', snapshot) === 'unknown'
+          ? 'Unknown or old data'
+          : SLURM_LABEL[host.slurm],
+    });
+  }
   rows.push({
     source: 'Alerts',
     text: firing.length === 0 ? 'None' : firing.map((a) => a.name).join(', '),

@@ -42,6 +42,19 @@ describe('cellClass', () => {
     expect(node && cellState(node, 'slurm', snapshot)).toBe(node?.slurm);
   });
 
+  it('turns a Slurm read gone stale into unknown, on the layer and in the tooltip', () => {
+    const idle = { ...host('c001'), slurm: 'idle', packs: { slurm: 'unknown' } } satisfies Host;
+    expect(cellState(idle, 'slurm', snapshot)).toBe('unknown');
+    expect(stateLabel(idle, 'slurm', snapshot)).toBe('Unknown or old data');
+    expect(hostRows(idle, snapshot)).toContainEqual({
+      source: 'Slurm',
+      text: 'Unknown or old data',
+    });
+    const fresh = { ...idle, packs: { slurm: 'ok' } } satisfies Host;
+    expect(cellState(fresh, 'slurm', snapshot)).toBe('idle');
+    expect(hostRows(fresh, snapshot)).toContainEqual({ source: 'Slurm', text: 'Idle' });
+  });
+
   it('shows the hidden-error dot of c017 on the federated layer only', () => {
     const c017 = host('c017');
     expect(c017.hiddenError).toBe(true);
