@@ -5,7 +5,7 @@ import { loadLayoutChoice, resolveLayout, saveLayoutChoice } from './partitionsL
 const KEY = 'bbui.slurm.partitionsLayout';
 const site = (
   partitionsLayout: Config['slurm']['partitionsLayout'],
-  partitionsCardsMax = 4,
+  partitionsCardsMax = 4
 ): Config['slurm'] => ({ partitionsLayout, partitionsCardsMax });
 
 describe('resolveLayout', () => {

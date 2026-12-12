@@ -104,7 +104,8 @@ function validate(parsed: unknown): LoadedConfig {
   const slurm = { ...DEFAULT_CONFIG.slurm };
   if (isRecord(rawSlurm)) {
     if (rawSlurm.partitionsLayout !== undefined) {
-      if (isLayoutSetting(rawSlurm.partitionsLayout)) slurm.partitionsLayout = rawSlurm.partitionsLayout;
+      if (isLayoutSetting(rawSlurm.partitionsLayout))
+        slurm.partitionsLayout = rawSlurm.partitionsLayout;
       else problems.push('slurm.partitionsLayout must be auto, cards or table');
     }
     if (rawSlurm.partitionsCardsMax !== undefined) {
