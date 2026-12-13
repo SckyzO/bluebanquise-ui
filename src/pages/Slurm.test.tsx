@@ -177,9 +177,10 @@ describe('the node map', () => {
   it('draws the compute and GPU nodes only', () => {
     renderSlurm();
     const map = within(screen.getByRole('group', { name: 'Cluster map, Slurm layer' }));
-    expect(map.getByRole('region', { name: /^fn_compute/ })).toBeInTheDocument();
-    expect(map.getByRole('region', { name: /^fn_gpu/ })).toBeInTheDocument();
-    expect(map.getAllByRole('region')).toHaveLength(2);
+    // Each group is a list named by its id; the legend is the other list of the map.
+    expect(map.getByRole('list', { name: 'fn_compute' })).toBeInTheDocument();
+    expect(map.getByRole('list', { name: 'fn_gpu' })).toBeInTheDocument();
+    expect(map.getAllByRole('list', { name: (name) => name !== 'Legend' })).toHaveLength(2);
   });
 });
 
@@ -285,6 +286,40 @@ describe('the partitions panel', () => {
     expect(screen.getByText('0 partitions, read every 30 s by the Slurm pack')).toBeInTheDocument();
     expect(screen.getByText('No partition in the Slurm data')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+  });
+
+  it('draws each state as the node map draws it, in the bar and in the legend', () => {
+    // The partitions take each look from nodeGridStateClass: this checks they pass it the map's
+    // Slurm states, and that NodeGrid's own legend agrees.
+    renderSlurm({ partitionsLayout: 'cards' });
+    // The fill of a mark: its colors, light and dark, and the stripes of a hatched one.
+    const paint = (el: Element | null | undefined) =>
+      [...(el?.classList ?? [])].filter((c) => /^(dark:)?bg-|^\[mask-image:/.test(c)).sort();
+    const map = within(screen.getByRole('group', { name: 'Cluster map, Slurm layer' }));
+    const mapLegend = within(map.getByRole('list', { name: 'Legend' }));
+    const mapSwatch = (label: string) =>
+      mapLegend.getByText(label).closest('li')?.querySelector('span');
+    const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
+    const items = card.getAllByRole('listitem');
+    const segments = [...card.getByRole('img').children];
+    expect(items.map((i) => i.textContent?.replace(/ \d+$/, ''))).toEqual([
+      'Idle',
+      'Mixed',
+      'Allocated',
+      'Drained',
+      'Down',
+    ]);
+    items.forEach((item, i) => {
+      const label = item.textContent?.replace(/ \d+$/, '') ?? '';
+      const swatch = paint(item.querySelector('span'));
+      expect(swatch.length, label).toBeGreaterThan(0);
+      expect(swatch, label).toEqual(paint(mapSwatch(label)));
+      expect(paint(segments[i]), label).toEqual(swatch);
+      // The color is the data: forced colors leave it alone, as they leave NodeGrid's marks.
+      for (const el of [item.querySelector('span'), segments[i]]) {
+        expect(el?.classList.contains('forced-color-adjust-none'), label).toBe(true);
+      }
+    });
   });
 
   it('names only the non-zero states of a bar', () => {

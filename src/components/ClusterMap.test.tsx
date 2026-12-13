@@ -7,6 +7,7 @@ import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { ClusterMap } from './ClusterMap';
+import { legend } from './mapLayers';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -46,28 +47,38 @@ describe('ClusterMap', () => {
     renderMap('operator', <ClusterMap layer="fed" />);
     const legend = within(screen.getByRole('list', { name: 'Legend' }));
     expect(legend.getByText(/Maintenance/)).toBeInTheDocument();
-    expect(legend.getByText(/Error under maintenance/)).toBeInTheDocument();
+    expect(legend.getByText(/Error under maintenance/)).toHaveTextContent(/ 1$/);
   });
 
-  it('draws only the groups it is given', () => {
-    renderMap('operator', <ClusterMap layer="slurm" groups={['fn_gpu']} />);
-    expect(cells()).toHaveLength(64);
+  it('puts the legend under the groups', () => {
+    renderMap('operator', <ClusterMap layer="fed" />);
+    const legend = screen.getByRole('list', { name: 'Legend' });
+    const lastGroup = screen.getByRole('list', { name: 'fn_service' });
+    expect(
+      lastGroup.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
-  it('counts in the legend only the hosts it draws', () => {
-    renderMap('operator', <ClusterMap layer="slurm" groups={['fn_gpu']} />);
-    const legend = within(screen.getByRole('list', { name: 'Legend' }));
-    const counts = legend
-      .getAllByRole('listitem')
-      .map((item) => Number(item.textContent?.match(/\d+$/)?.[0]));
-    expect(counts.reduce((a, b) => a + b, 0)).toBe(64);
-    expect(legend.getByText(/Not a Slurm node/)).toHaveTextContent(/ 0$/);
+  it('names each group by its id, its size and its states to look at on its line', () => {
+    const snapshot = createSimulatorSource().getSnapshot();
+    const compute = snapshot.hosts.filter((h) => h.group === 'fn_compute');
+    const notable = legend('fed', snapshot, compute).filter((e) => e.count > 0 && e.key !== 'ok');
+    expect(notable.map((e) => e.key)).toContain('maintenance');
+    renderMap('operator', <ClusterMap layer="fed" />);
+    const group = screen.getByRole('list', { name: 'fn_compute' });
+    expect(within(group).getAllByRole('button')).toHaveLength(384);
+    const line = within(group.previousElementSibling as HTMLElement);
+    expect(line.getByText('384 hosts')).toBeInTheDocument();
+    for (const e of notable) expect(line.getByText(`${e.count} ${e.label}`)).toBeInTheDocument();
+    expect(line.queryByText(/ OK$/)).not.toBeInTheDocument();
   });
 
-  it('counts errors under maintenance only among the hosts it draws', () => {
-    renderMap('operator', <ClusterMap layer="fed" groups={['fn_gpu']} />);
-    const legend = within(screen.getByRole('list', { name: 'Legend' }));
-    expect(legend.getByText(/Error under maintenance/)).toHaveTextContent(/ 0$/);
+  it('draws the big groups first', () => {
+    renderMap('operator', <ClusterMap layer="fed" />);
+    const names = screen
+      .getAllByRole('list', { name: (name) => name !== 'Legend' })
+      .map((l) => document.getElementById(l.getAttribute('aria-labelledby') ?? '')?.textContent);
+    expect(names.slice(0, 2)).toEqual(['fn_compute', 'fn_gpu']);
   });
 
   it('opens the host page when an operator clicks a cell', () => {
@@ -94,15 +105,30 @@ describe('ClusterMap', () => {
   it('shares one tooltip, with a row per source', () => {
     renderMap('operator', <ClusterMap layer="fed" />);
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-    fireEvent.pointerMove(screen.getByRole('button', { name: /^c017,/ }));
+    const c017 = screen.getByRole('button', { name: /^c017,/ });
+    fireEvent.mouseOver(c017);
+    expect(screen.getAllByRole('tooltip')).toHaveLength(1);
     const tip = within(screen.getByRole('tooltip'));
     expect(tip.getByText('c017')).toBeInTheDocument();
+    expect(tip.getByText('Maintenance')).toBeInTheDocument();
+    expect(tip.getByText('Error under maintenance')).toBeInTheDocument();
     for (const source of ['Supervision', 'Operation', 'Slurm', 'Alerts']) {
       expect(tip.getByText(source)).toBeInTheDocument();
     }
     expect(tip.getByText(/click to open/)).toBeInTheDocument();
-    fireEvent.pointerLeave(screen.getByRole('group', { name: /Cluster map/ }));
+    fireEvent.mouseOver(screen.getByRole('button', { name: /^mg1,/ }));
+    expect(screen.getAllByRole('tooltip')).toHaveLength(1);
+    expect(within(screen.getByRole('tooltip')).getByText('mg1')).toBeInTheDocument();
+    fireEvent.mouseLeave(screen.getByRole('button', { name: /^mg1,/ }));
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('tells a viewer in the tooltip that host pages need the operator level', () => {
+    renderMap('viewer', <ClusterMap layer="fed" />);
+    fireEvent.mouseOver(screen.getByRole('button', { name: /^c017,/ }));
+    const tip = within(screen.getByRole('tooltip'));
+    expect(tip.getByText(/host pages need the operator level/)).toBeInTheDocument();
+    expect(tip.queryByText(/click to open/)).not.toBeInTheDocument();
   });
 
   it('has a single tab stop, which the arrow keys move', () => {

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Host, Snapshot } from '../data/model';
 import { createSimulatorSource } from '../sim';
-import { cellClass, cellState, hostRows, legend, stateLabel, type Layer } from './mapLayers';
+import {
+  cellState,
+  hostLook,
+  hostRows,
+  LAYER_MARKERS,
+  LAYER_STATES,
+  legend,
+  mapGroups,
+  STATE_STATUS,
+  type Layer,
+} from './mapLayers';
 
 // The seeded world: 488 hosts, c017 in maintenance under an unacknowledged error.
 const snapshot = createSimulatorSource().getSnapshot();
@@ -11,13 +21,70 @@ const host = (name: string): Host => {
   return found;
 };
 const LAYERS: Layer[] = ['fed', 'sup', 'power', 'slurm', 'alerts'];
+const stateOf = (layer: Layer, id: string | undefined) =>
+  LAYER_STATES[layer].find((s) => s.id === id);
 
-describe('cellClass', () => {
-  it('gives off and unknown different classes on the power layer', () => {
+describe('LAYER_STATES', () => {
+  // [label, status, intent, fill]: the fill is solid unless it says otherwise.
+  const declared = (layer: Layer) =>
+    LAYER_STATES[layer].map((s) => [s.label, STATE_STATUS[s.id], s.intent, s.fill ?? 'solid']);
+
+  it('declares the states of each layer, in legend order, with their status and look', () => {
+    const fed = [
+      ['OK', 'OK', 'success', 'solid'],
+      ['Error', 'CRIT', 'danger', 'solid'],
+      ['Maintenance', 'INFO', 'info', 'hatched'],
+      ['Unknown or old data', 'UNKNOWN', 'neutral', 'solid'],
+    ];
+    expect(declared('fed')).toEqual(fed);
+    expect(declared('sup')).toEqual([
+      ...fed.slice(0, 3),
+      ['Never probed', 'UNKNOWN', 'neutral', 'solid'],
+    ]);
+    expect(declared('power')).toEqual([
+      ['On', 'OK', 'success', 'solid'],
+      ['Off', 'INFO', 'neutral', 'hollow'],
+      ['BMC error', 'CRIT', 'danger', 'solid'],
+      ['Unknown or old data', 'UNKNOWN', 'neutral', 'solid'],
+    ]);
+    expect(declared('slurm')).toEqual([
+      ['Idle', 'OK', 'success', 'solid'],
+      ['Mixed', 'OK', 'teal', 'solid'],
+      ['Allocated', 'OK', 'violet', 'solid'],
+      ['Drained', 'WARN', 'warning', 'hatched'],
+      ['Down', 'CRIT', 'danger', 'solid'],
+      ['Unknown or old data', 'UNKNOWN', 'neutral', 'solid'],
+      ['Not a Slurm node', 'OK', 'neutral', 'hollow'],
+    ]);
+    expect(declared('alerts')).toEqual([
+      ['Critical', 'CRIT', 'danger', 'solid'],
+      ['Warning', 'WARN', 'warning', 'solid'],
+      ['No alert', 'OK', 'neutral', 'hollow'],
+    ]);
+  });
+
+  it('counts as OK the states nobody has to look at, and only those', () => {
+    const quiet = Object.entries(STATE_STATUS).filter(([, status]) => status === 'OK');
+    expect(new Set(quiet.map(([key]) => key))).toEqual(
+      new Set(['ok', 'idle', 'mix', 'alloc', 'none'])
+    );
+  });
+
+  it('declares the error-under-maintenance dot on the federated layer only', () => {
+    expect(LAYER_MARKERS.fed).toEqual([
+      { id: 'hidden-error', label: 'Error under maintenance', intent: 'danger' },
+    ]);
+    for (const layer of LAYERS.filter((l) => l !== 'fed')) expect(LAYER_MARKERS[layer]).toEqual([]);
+  });
+});
+
+describe('cellState and hostLook', () => {
+  it('draws off and unknown apart on the power layer, off as a hollow mark', () => {
     const off = { ...host('c001'), power: 'off', packs: { operation: 'ok' } } satisfies Host;
     const unknown = { ...host('c001'), power: 'unknown', packs: {} } satisfies Host;
-    expect(cellClass(off, 'power', snapshot)).not.toBe(cellClass(unknown, 'power', snapshot));
-    expect(cellClass(off, 'power', snapshot)).toContain('inset-ring-2');
+    expect(hostLook(off, 'power', snapshot)).toEqual({ state: 'off', status: 'INFO' });
+    expect(hostLook(unknown, 'power', snapshot)).toEqual({ state: 'unknown', status: 'UNKNOWN' });
+    expect(stateOf('power', 'off')?.fill).toBe('hollow');
   });
 
   it('turns a power read gone stale into unknown, not off', () => {
@@ -28,10 +95,12 @@ describe('cellClass', () => {
   it('treats a host absent from the Operation pack as unknown, not on or off', () => {
     const absent = { ...host('c001'), power: 'on', packs: {} } satisfies Host;
     expect(cellState(absent, 'power', snapshot)).toBe('unknown');
-    expect(cellClass(absent, 'power', snapshot)).toBe(
-      cellClass({ ...absent, power: 'unknown' }, 'power', snapshot)
+    expect(hostLook(absent, 'power', snapshot)).toEqual(
+      hostLook({ ...absent, power: 'unknown' }, 'power', snapshot)
     );
-    expect(stateLabel(absent, 'power', snapshot)).toBe('Unknown or old data');
+    expect(stateOf('power', hostLook(absent, 'power', snapshot).state)?.label).toBe(
+      'Unknown or old data'
+    );
   });
 
   it('marks a non-Slurm host as "none" on the Slurm layer', () => {
@@ -45,7 +114,9 @@ describe('cellClass', () => {
   it('turns a Slurm read gone stale into unknown, on the layer and in the tooltip', () => {
     const idle = { ...host('c001'), slurm: 'idle', packs: { slurm: 'unknown' } } satisfies Host;
     expect(cellState(idle, 'slurm', snapshot)).toBe('unknown');
-    expect(stateLabel(idle, 'slurm', snapshot)).toBe('Unknown or old data');
+    expect(stateOf('slurm', hostLook(idle, 'slurm', snapshot).state)?.label).toBe(
+      'Unknown or old data'
+    );
     expect(hostRows(idle, snapshot)).toContainEqual({
       source: 'Slurm',
       text: 'Unknown or old data',
@@ -58,17 +129,22 @@ describe('cellClass', () => {
   it('shows the hidden-error dot of c017 on the federated layer only', () => {
     const c017 = host('c017');
     expect(c017.hiddenError).toBe(true);
-    expect(cellClass(c017, 'fed', snapshot)).toContain('after:bg-error-500');
+    expect(hostLook(c017, 'fed', snapshot)).toEqual({
+      state: 'maintenance',
+      status: 'INFO',
+      marker: 'hidden-error',
+    });
     for (const layer of LAYERS.filter((l) => l !== 'fed')) {
-      expect(cellClass(c017, layer, snapshot)).not.toContain('after:bg-error-500');
+      expect(hostLook(c017, layer, snapshot).marker).toBeUndefined();
     }
-    expect(cellClass(host('c001'), 'fed', snapshot)).not.toContain('after:bg-error-500');
+    expect(hostLook(host('c001'), 'fed', snapshot).marker).toBeUndefined();
   });
 
   it('hatches maintenance so that it never relies on color alone', () => {
-    const maintenance = cellClass({ ...host('c001'), fed: 'maintenance' }, 'fed', snapshot);
-    expect(maintenance).toContain('repeating-linear-gradient');
-    expect(cellClass({ ...host('c001'), fed: 'ok' }, 'fed', snapshot)).not.toContain('repeating');
+    const maintenance = hostLook({ ...host('c001'), fed: 'maintenance' }, 'fed', snapshot);
+    expect(stateOf('fed', maintenance.state)?.fill).toBe('hatched');
+    const ok = hostLook({ ...host('c001'), fed: 'ok' }, 'fed', snapshot);
+    expect(stateOf('fed', ok.state)?.fill).toBeUndefined();
   });
 
   it('rates a host by its worst firing alert, and ignores the others', () => {
@@ -128,6 +204,35 @@ describe('legend', () => {
     const compute = snapshot.hosts.filter((h) => h.group === 'fn_compute');
     const entries = legend('fed', snapshot, compute);
     expect(entries.reduce((sum, e) => sum + e.count, 0)).toBe(384);
+  });
+});
+
+describe('mapGroups', () => {
+  it('puts the groups of more than 32 hosts first, across the whole width', () => {
+    expect(mapGroups(snapshot).map((g) => [g.id, g.hosts.length, g.wide])).toEqual([
+      ['fn_compute', 384, true],
+      ['fn_gpu', 64, true],
+      ['fn_management', 2, false],
+      ['fn_login', 4, false],
+      ['fn_storage', 26, false],
+      ['fn_service', 8, false],
+    ]);
+  });
+
+  it('lets a group of 32 hosts share its line, and makes one of 33 wide', () => {
+    const hosts = snapshot.hosts.slice(0, 65).map((h, i) => ({ ...h, group: i < 32 ? 'a' : 'b' }));
+    expect(mapGroups({ ...snapshot, hosts }).map((g) => [g.id, g.wide])).toEqual([
+      ['b', true],
+      ['a', false],
+    ]);
+  });
+
+  it('draws the groups it is given, in their order, and skips one the cluster lacks', () => {
+    const groups = mapGroups(snapshot, ['fn_login', 'fn_nope', 'fn_gpu']);
+    expect(groups.map((g) => [g.id, g.wide])).toEqual([
+      ['fn_login', false],
+      ['fn_gpu', true],
+    ]);
   });
 });
 

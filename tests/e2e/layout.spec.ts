@@ -70,9 +70,10 @@ test.describe('overview at 1 600 px', () => {
     const names = ['fn_management', 'fn_login', 'fn_storage', 'fn_service'];
     const tops: number[] = [];
     for (const id of names) {
-      const section = page.getByRole('region', { name: new RegExp(`^${id},`) });
-      await expect(section).toBeVisible();
-      tops.push((await box(section, id)).y);
+      // A group is a list named by its id, under its line; its parent is the group's box.
+      const group = page.getByRole('list', { name: id, exact: true }).locator('xpath=..');
+      await expect(group).toBeVisible();
+      tops.push((await box(group, id)).y);
     }
     expect(new Set(tops.map(Math.round)).size).toBe(1);
   });

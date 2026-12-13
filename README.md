@@ -141,8 +141,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 ## Known limitations
 
 - Simulated data only, no authentication, no persistence (appearance choices are kept in `localStorage`).
-- The cluster map is a local component. Cosmos `NodeGrid` 0.11.0 now has what it needs, states of the app's own with hatched and hollow fills, a marker and group counts ([SckyzO/cosmos#685](https://github.com/SckyzO/cosmos/issues/685)): the map moves to it next.
-- Other gaps in Cosmos 0.11.0:
+- Gaps in Cosmos 0.12.0:
   - `StaleBadgeLabels` is exported without `StaleBadge`;
   - `LineAreaChart` has no prop for the y-axis domain;
   - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).

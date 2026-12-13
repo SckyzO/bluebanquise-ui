@@ -3,12 +3,13 @@ import {
   DataTable,
   EmptyState,
   SegmentedControl,
+  nodeGridStateClass,
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { Layers } from 'lucide-react';
 import { useState } from 'react';
 import { useConfig } from '../../config';
-import { legendStates, stateClass } from '../../components/mapLayers';
+import { LAYER_STATES, legendStates } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
 import type { PartitionRow } from './partitions';
 import {
@@ -17,6 +18,12 @@ import {
   saveLayoutChoice,
   type PartitionsLayout,
 } from './partitionsLayout';
+
+// The Slurm states as the node map draws them, from NodeGrid's own classes. The color is the data:
+// forced colors leave it alone, as they leave the map's marks.
+const FILL = new Map<string, string>(
+  LAYER_STATES.slurm.map((s) => [s.id, `forced-color-adjust-none ${nodeGridStateClass(s)}`])
+);
 
 const OPTIONS: { value: PartitionsLayout; label: string }[] = [
   { value: 'cards', label: 'Cards' },
@@ -37,7 +44,7 @@ function StateBar({ states }: { states: PartitionRow['states'] }) {
       {states
         .filter((e) => e.count > 0)
         .map((e) => (
-          <div key={e.key} className={stateClass(e.key)} style={{ flexGrow: e.count }} />
+          <div key={e.key} className={FILL.get(e.key)} style={{ flexGrow: e.count }} />
         ))}
     </div>
   );
@@ -58,7 +65,7 @@ function PartitionCard({ name, nodes, states }: PartitionRow) {
               .filter((e) => e.count > 0)
               .map((e) => (
                 <li key={e.key} className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className={`size-3 rounded-[3px] ${stateClass(e.key)}`} />
+                  <span aria-hidden className={`size-3 rounded-[3px] ${FILL.get(e.key)}`} />
                   {e.label} <b>{e.count}</b>
                 </li>
               ))}
