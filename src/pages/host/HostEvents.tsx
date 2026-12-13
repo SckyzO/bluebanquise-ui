@@ -11,7 +11,7 @@ export function HostEvents({ events, now }: { events: ClusterEvent[]; now: numbe
           No event: nothing happened on this host yet.
         </p>
       ) : (
-        <Feed events={events} now={now} label="Events" />
+        <Feed events={events} now={now} label="Event log" />
       )}
     </Panel>
   );
