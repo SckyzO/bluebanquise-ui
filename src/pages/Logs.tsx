@@ -18,6 +18,7 @@ import { LogFilters } from './logs/LogFilters';
 import { RANGES } from './logs/ranges';
 import { TimeControls } from './logs/TimeControls';
 import { useLogs } from './logs/useLogs';
+import { useSettled } from './logs/useSettled';
 import { LOKI_LEVELS } from './logs/levels';
 import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
 import { exploreUrl } from '../app/links';
@@ -28,6 +29,9 @@ const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
 
 const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
+
+/** How long the text fields wait for the typing to stop before they ask the source again. */
+const TYPING_DELAY_MS = 300;
 
 /** The status says how far back the lines go when they leave out more than this share of the window. */
 const LATE_SHARE = 0.1;
@@ -71,7 +75,14 @@ export function Logs() {
     windowMs: span.ms,
     limit: LOG_QUERY_LIMIT,
   };
-  const { lines, fresh, oldest, loading, error, run } = useLogs(query, paused);
+  // The text fields ask the source once the typing in either settles, with one query for both;
+  // the query shown follows every key.
+  const typed = useMemo(
+    () => ({ host: filters.host, contains: filters.contains }),
+    [filters.host, filters.contains]
+  );
+  const settled = useSettled(typed, TYPING_DELAY_MS);
+  const { lines, fresh, oldest, loading, error, run } = useLogs({ ...query, ...settled }, paused);
   // The run the view was on when it last followed: a run past it started while paused.
   const [followedRun, setFollowedRun] = useState(run);
   if (!paused && followedRun !== run) setFollowedRun(run);
