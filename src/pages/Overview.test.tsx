@@ -298,22 +298,22 @@ describe('Overview', () => {
     expect(within(rows[0] as HTMLElement).getByText(/critical|warning|info/)).toBeInTheDocument();
   });
 
-  it('lists every firing alert for a viewer, in a panel the keyboard can scroll', () => {
+  it('lists every firing alert for a viewer, in a scroll region', () => {
     const source = createSimulatorSource();
     const firing = firingAlerts(source.getSnapshot().alerts).length;
     expect(firing).toBeGreaterThan(4);
     renderOverview('viewer', source);
     const list = screen.getByRole('list', { name: 'Firing alerts' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(firing);
+    // Whether the keyboard can scroll it depends on the layout: ScrollRegion's tests and the
+    // layout tests cover that.
     const panel = screen.getByRole('region', { name: 'Firing alerts, scrollable' });
-    expect(panel).toHaveAttribute('tabindex', '0');
     expect(panel).toContainElement(list);
   });
 
-  it('lets the keyboard scroll Activity', () => {
+  it('puts Activity in a scroll region', () => {
     renderOverview();
     const panel = screen.getByRole('region', { name: 'Activity, scrollable' });
-    expect(panel).toHaveAttribute('tabindex', '0');
     expect(panel).toContainElement(screen.getByRole('list', { name: 'Activity' }));
   });
 
