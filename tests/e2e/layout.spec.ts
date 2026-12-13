@@ -77,6 +77,19 @@ test.describe('overview at 1 600 px', () => {
     }
     expect(new Set(tops.map(Math.round)).size).toBe(1);
   });
+
+  test('an empty tile footer is as tall as one with a button', async ({ page }) => {
+    await page.goto('/');
+    // A viewer gets no button in the Slurm tile. The footer is the last box of the tile's card.
+    await setViewer(page);
+    const tiles = page.getByRole('list', { name: 'Data sources' }).getByRole('listitem');
+    const footer = (name: string) =>
+      tiles.filter({ hasText: name }).locator(':scope > * > :last-child');
+    await expect(tiles.filter({ hasText: 'Slurm' }).getByRole('button')).toHaveCount(0);
+    const empty = await box(footer('Slurm'), 'the Slurm footer');
+    const filled = await box(footer('Supervision'), 'the Supervision footer');
+    expect(Math.abs(empty.height - filled.height)).toBeLessThanOrEqual(0.5);
+  });
 });
 
 // Tailwind's xl is 1 280 px: 1 279 is the edge where the columns are most likely to overlap.

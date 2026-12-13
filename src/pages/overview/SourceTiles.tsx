@@ -86,8 +86,9 @@ export function SourceTiles() {
                 data <RelativeTime value={source.asOf} now={now} />
                 {source.version !== null && ` · v${source.version}`}
               </p>
-              {/* The footer keeps the height of a small button even when empty, so the row stays aligned. */}
-              <div className="-ms-2 mt-auto min-h-8 pt-2">
+              {/* The footer keeps the height of a small button even when empty, so the row stays
+                  aligned: `box-content` puts the padding on top of Cosmos's control height. */}
+              <div className="-ms-2 mt-auto box-content min-h-ctrl-32 pt-2">
                 {tool && <ExternalLinkButton label={tool.label} url={tool.url} />}
                 {page && (
                   <Button
