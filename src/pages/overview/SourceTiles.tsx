@@ -12,12 +12,14 @@ import {
 import { useNavigate } from 'react-router';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { useRole } from '../../app/role';
+import { NEEDS_A_LOOK } from '../../app/watchList';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
 import type { Snapshot, SourceId } from '../../data/model';
 import { isStale } from '../../data/rules';
 import { useSnapshot } from '../../data/source';
 import { useConfig } from '../../config';
+import { statesParam } from '../hosts/hostRows';
 import { toLogQL } from '../logql';
 
 const SOURCES: { id: SourceId; label: string; icon: LucideIcon }[] = [
@@ -39,9 +41,10 @@ export function SourceTiles() {
   const { canAct } = useRole();
   const navigate = useNavigate();
   // Every tile ends on one way further: a page of the UI for the packs, the tool for the others.
-  // Slurm is an operator page: a viewer gets no button there, the footer stays empty.
+  // Slurm is an operator page: a viewer gets no button there, the footer stays empty. The
+  // Supervision tile leads to the hosts the watch list holds.
   const pages: Partial<Record<SourceId, { label: string; to: string }>> = {
-    supervision: { label: 'Hosts', to: '/hosts?state=error,unknown,maintenance' },
+    supervision: { label: 'Hosts', to: `/hosts?state=${statesParam(NEEDS_A_LOOK)}` },
     operation: { label: 'Hosts', to: '/hosts' },
     slurm: canAct ? { label: 'Slurm', to: '/slurm' } : undefined,
   };
