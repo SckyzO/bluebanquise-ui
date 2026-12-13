@@ -232,8 +232,10 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
       });
   }
 
-  const items = legend(layer, snapshot);
-  const hiddenErrors = snapshot.hosts.filter((h) => h.hiddenError).length;
+  // The legend counts the hosts drawn: the Slurm page draws the Slurm groups only.
+  const drawn = sections.flatMap((s) => s.hosts);
+  const items = legend(layer, snapshot, drawn);
+  const hiddenErrors = drawn.filter((h) => h.hiddenError).length;
 
   return (
     <div className="flex flex-col gap-3">
