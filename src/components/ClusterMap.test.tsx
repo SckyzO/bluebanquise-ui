@@ -54,6 +54,22 @@ describe('ClusterMap', () => {
     expect(cells()).toHaveLength(64);
   });
 
+  it('counts in the legend only the hosts it draws', () => {
+    renderMap('operator', <ClusterMap layer="slurm" groups={['fn_gpu']} />);
+    const legend = within(screen.getByRole('list', { name: 'Legend' }));
+    const counts = legend
+      .getAllByRole('listitem')
+      .map((item) => Number(item.textContent?.match(/\d+$/)?.[0]));
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(64);
+    expect(legend.getByText(/Not a Slurm node/)).toHaveTextContent(/ 0$/);
+  });
+
+  it('counts errors under maintenance only among the hosts it draws', () => {
+    renderMap('operator', <ClusterMap layer="fed" groups={['fn_gpu']} />);
+    const legend = within(screen.getByRole('list', { name: 'Legend' }));
+    expect(legend.getByText(/Error under maintenance/)).toHaveTextContent(/ 0$/);
+  });
+
   it('opens the host page when an operator clicks a cell', () => {
     renderMap('operator', <ClusterMap layer="fed" />);
     fireEvent.click(screen.getByRole('button', { name: /^c017,/ }));
