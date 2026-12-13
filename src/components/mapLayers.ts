@@ -1,5 +1,5 @@
-// What the cluster map shows: for each layer, the state of a host, the states NodeGrid draws, the
-// legend and the rows of the tooltip. Pure functions of a host and a snapshot.
+// What the cluster map shows: the groups it draws and, for each layer, the state of a host, the
+// states NodeGrid draws, the legend and the rows of the tooltip. Pure functions of the snapshot.
 //
 // Status is never color alone: maintenance and drained are hatched, a powered-off host, a host with
 // no alert and one that is not a Slurm node are hollow, an error under maintenance is a red dot.
@@ -184,6 +184,31 @@ export function legend(
 /** The states a layer can show, in legend order, whatever the snapshot. */
 export function legendStates(layer: Layer): { key: string; label: string }[] {
   return LAYER_STATES[layer].map((s) => ({ key: s.id, label: s.label }));
+}
+
+// A group of more than 32 hosts would stand five rows tall or more in a share of a line: it takes
+// a line of its own, across the whole width. The smaller ones share the lines under it.
+const SHARED_MAX = 32;
+
+/**
+ * The groups the map draws, with their hosts: the ids given, in their order, or every group of the
+ * cluster, the wide ones first.
+ */
+export function mapGroups(
+  snapshot: Snapshot,
+  ids?: string[]
+): { id: string; hosts: Host[]; wide: boolean }[] {
+  const byGroup = new Map<string, Host[]>();
+  for (const h of snapshot.hosts) {
+    const list = byGroup.get(h.group);
+    if (list) list.push(h);
+    else byGroup.set(h.group, [h]);
+  }
+  const groups = (ids ?? [...byGroup.keys()]).flatMap((id) => {
+    const hosts = byGroup.get(id);
+    return hosts ? [{ id, hosts, wide: hosts.length > SHARED_MAX }] : [];
+  });
+  return ids ? groups : groups.sort((a, b) => +b.wide - +a.wide);
 }
 
 const PACK_LABEL = { ok: 'OK', error: 'Error', maintenance: 'Maintenance', unknown: 'Unknown' };

@@ -8,6 +8,7 @@ import {
   LAYER_MARKERS,
   LAYER_STATES,
   legend,
+  mapGroups,
   STATE_STATUS,
   type Layer,
 } from './mapLayers';
@@ -203,6 +204,35 @@ describe('legend', () => {
     const compute = snapshot.hosts.filter((h) => h.group === 'fn_compute');
     const entries = legend('fed', snapshot, compute);
     expect(entries.reduce((sum, e) => sum + e.count, 0)).toBe(384);
+  });
+});
+
+describe('mapGroups', () => {
+  it('puts the groups of more than 32 hosts first, across the whole width', () => {
+    expect(mapGroups(snapshot).map((g) => [g.id, g.hosts.length, g.wide])).toEqual([
+      ['fn_compute', 384, true],
+      ['fn_gpu', 64, true],
+      ['fn_management', 2, false],
+      ['fn_login', 4, false],
+      ['fn_storage', 26, false],
+      ['fn_service', 8, false],
+    ]);
+  });
+
+  it('lets a group of 32 hosts share its line, and makes one of 33 wide', () => {
+    const hosts = snapshot.hosts.slice(0, 65).map((h, i) => ({ ...h, group: i < 32 ? 'a' : 'b' }));
+    expect(mapGroups({ ...snapshot, hosts }).map((g) => [g.id, g.wide])).toEqual([
+      ['b', true],
+      ['a', false],
+    ]);
+  });
+
+  it('draws the groups it is given, in their order, and skips one the cluster lacks', () => {
+    const groups = mapGroups(snapshot, ['fn_login', 'fn_nope', 'fn_gpu']);
+    expect(groups.map((g) => [g.id, g.wide])).toEqual([
+      ['fn_login', false],
+      ['fn_gpu', true],
+    ]);
   });
 });
 

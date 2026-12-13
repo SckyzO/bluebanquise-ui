@@ -16,11 +16,9 @@ import {
   LAYER_LABELS,
   LAYER_MARKERS,
   LAYER_STATES,
+  mapGroups,
   type Layer,
 } from './mapLayers';
-
-// The big groups come first: each takes a line of its own, and the small ones share the next.
-const BIG_GROUPS = new Set(['fn_compute', 'fn_gpu']);
 
 const wholeSnapshot = (s: Snapshot) => s;
 
@@ -36,7 +34,7 @@ const LABELS: Partial<NodeGridLabels> = {
 
 interface ClusterMapProps {
   layer: Layer;
-  /** Group ids to draw, in order. Default: every group of the cluster, the big ones first. */
+  /** Group ids to draw, in order. Default: every group of the cluster, the wide ones first. */
   groups?: string[];
   /** Replaces the default click (host page for an operator, a toast for a viewer). */
   onHostClick?: (name: string) => void;
@@ -71,26 +69,20 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
 
   // Only the groups drawn: NodeGrid counts the legend over the groups it is given, so the Slurm
   // page's legend counts the Slurm groups only.
-  const drawn = useMemo((): NodeGridGroup[] => {
-    const byGroup = new Map<string, Host[]>();
-    for (const h of snapshot.hosts) {
-      const list = byGroup.get(h.group);
-      if (list) list.push(h);
-      else byGroup.set(h.group, [h]);
-    }
-    const ids =
-      groups ?? [...byGroup.keys()].sort((a, b) => +BIG_GROUPS.has(b) - +BIG_GROUPS.has(a));
-    return ids.flatMap((id) => {
-      const hosts = byGroup.get(id);
-      if (!hosts) return [];
-      const nodes = hosts.map((h): NodeGridNode => ({
-        id: h.name,
-        ...hostLook(h, layer, snapshot),
-        detail: <HostTip host={h} snapshot={snapshot} />,
-      }));
-      return [{ id, label: id, nodes }];
-    });
-  }, [snapshot, groups, layer]);
+  const drawn = useMemo(
+    (): NodeGridGroup[] =>
+      mapGroups(snapshot, groups).map(({ id, hosts, wide }) => ({
+        id,
+        label: id,
+        wide,
+        nodes: hosts.map((h): NodeGridNode => ({
+          id: h.name,
+          ...hostLook(h, layer, snapshot),
+          detail: <HostTip host={h} snapshot={snapshot} />,
+        })),
+      })),
+    [snapshot, groups, layer]
+  );
 
   function onNodeSelect({ id: name }: NodeGridNode) {
     if (onHostClick) onHostClick(name);
