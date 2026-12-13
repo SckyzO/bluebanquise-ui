@@ -141,7 +141,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 ## Known limitations
 
 - Simulated data only, no authentication, no persistence (appearance choices are kept in `localStorage`).
-- Gaps in Cosmos 0.11.0:
+- Gaps in Cosmos 0.12.0:
   - `StaleBadgeLabels` is exported without `StaleBadge`;
   - `LineAreaChart` has no prop for the y-axis domain;
   - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).

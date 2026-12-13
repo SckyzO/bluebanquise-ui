@@ -31,7 +31,8 @@ const INTENT_FILL: Record<NodeGridIntent, string> = {
   teal: 'bg-teal-600 dark:bg-teal-500',
   violet: 'bg-violet-500',
 };
-const STRIPES = '[mask-image:repeating-linear-gradient(135deg,#000_0_3px,transparent_3px_5px)]';
+const STRIPES =
+  '[mask-image:repeating-linear-gradient(var(--node-grid-hatch-angle,135deg),#000_0_3px,transparent_3px_5px)]';
 const FILL = new Map<string, string>(
   LAYER_STATES.slurm.map((s) => [
     s.id,
