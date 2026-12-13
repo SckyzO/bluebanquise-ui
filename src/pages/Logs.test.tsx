@@ -60,6 +60,12 @@ function controlled(initial: Snapshot['logs'] = []) {
           if (mine.length > 0) onLines(mine);
         }
       }),
+    /** Moves the clock of the snapshot on, with no new line. */
+    advance: (ms: number) =>
+      act(() => {
+        snapshot = { ...snapshot, now: snapshot.now + ms };
+        listeners.forEach((l) => l());
+      }),
   };
 }
 
@@ -214,6 +220,25 @@ describe('the logs page', () => {
     await renderLogs(c.source);
     expect(status()).toHaveTextContent(/^2 newest lines of the last 15 minutes shown/);
     expect(status()).not.toHaveTextContent('back to');
+  });
+
+  it('does not say how far back the lines go when they leave out less than a tenth of the window', async () => {
+    // 15 minutes: the oldest line is 60 s after the start, a tenth is 90 s.
+    const c = controlled([line(1, { ts: NOW - 840_000 }), line(2)]);
+    await renderLogs(c.source);
+    expect(status()).toHaveTextContent(/^2 newest lines of the last 15 minutes shown/);
+    expect(status()).not.toHaveTextContent('back to');
+  });
+
+  it('measures how far back the lines go against the window of the query, while paused too', async () => {
+    // 15 minutes: the oldest line is 5 minutes after the start of the window the query had.
+    const c = controlled([line(1, { ts: NOW - 600_000 }), line(2)]);
+    await renderLogs(c.source);
+    expect(status()).toHaveTextContent(/back to \d{2}:\d{2}:\d{2}/);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    c.advance(600_000);
+    expect(status()).toHaveTextContent(/stopped, 0 new lines since/);
+    expect(status()).toHaveTextContent(/back to \d{2}:\d{2}:\d{2}/);
   });
 
   it('says the lines are loading, not that none match, while a query is in flight', async () => {
