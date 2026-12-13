@@ -89,9 +89,11 @@ export const GROUPS: readonly Group[] = [
  */
 export function partitionsOf(name: string, g: Group): string[] {
   if (g.partition === null) return [];
-  const num = Number(/\d+$/.exec(name)?.[0]);
+  // The slices go by the node's number; a name with no number is in none of them.
+  const digits = /\d+$/.exec(name)?.[0];
   const partitions: string[] = [g.partition];
-  if (g.partition === 'cpu') {
+  if (g.partition === 'cpu' && digits !== undefined) {
+    const num = Number(digits);
     if (num <= 8) partitions.push('debug');
     else if (num <= 24) partitions.push('interactive');
     if (num >= 353) partitions.push('bigmem');
