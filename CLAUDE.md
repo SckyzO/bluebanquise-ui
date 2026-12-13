@@ -44,5 +44,5 @@ Everything runs in containers. The host needs `docker`, `make` and `git`, nothin
 
 - Design spec: `docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md`. Plan: `docs/superpowers/plans/2026-12-11-bluebanquise-ui-poc.md`.
 - Local only (git-ignored): `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-rulings.md` (the decisions taken during the build, each with its cost if wrong) and `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-final-review.md` (the phase-2 backlog).
-- Cosmos 0.10.1 gaps: README, "Known limitations". The `NodeGrid` proposal: `docs/issues/cosmos-nodegrid-custom-status.md`.
+- Cosmos 0.10.1 gaps: README, "Known limitations". Filed upstream: the `NodeGrid` proposal (SckyzO/cosmos#685), the `HealthCheckList` name column (#684) and the `DataTable` pager (#686).
 - User guide, at the end, once the UI is finished and not before: a Zensical site, simple and written as a person would write it. It lists everything the UI covers and has a screenshot of everything you can do. The screenshots come from a Playwright script driving the seeded simulator and the Director, so one command refreshes them.
