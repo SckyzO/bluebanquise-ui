@@ -106,18 +106,6 @@ export const LAYER_MARKERS: Record<Layer, readonly NodeGridMarker[]> = {
   alerts: [],
 };
 
-// The partitions bar of the Slurm page draws the Slurm states with these.
-const HATCH =
-  'bg-[repeating-linear-gradient(135deg,transparent_0_3px,color-mix(in_srgb,var(--color-bg-panel)_45%,transparent)_3px_5px)]';
-const SLURM_CLASS: Record<string, string> = {
-  idle: 'bg-success-500',
-  mix: 'bg-sky-500',
-  alloc: 'bg-indigo-500',
-  drain: `bg-warning-500 ${HATCH}`,
-  down: 'bg-error-500',
-  unknown: 'bg-gray-400 opacity-55',
-};
-
 // Worst firing severity of each host, built once per alert list: 488 hosts must not each scan it.
 const severities = new WeakMap<Alert[], Map<string, 'error' | 'warning'>>();
 
@@ -157,11 +145,6 @@ export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKe
     case 'alerts':
       return alertState(host.name, snapshot.alerts);
   }
-}
-
-/** The classes of a Slurm state, for the partitions bar and its swatches. */
-export function stateClass(key: string): string {
-  return SLURM_CLASS[key];
 }
 
 /**

@@ -288,6 +288,34 @@ describe('the partitions panel', () => {
     expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
   });
 
+  it('draws each state as the node map draws it, in the bar and in the legend', () => {
+    renderSlurm({ partitionsLayout: 'cards' });
+    // The fill of a mark: its colors, light and dark, and the stripes of a hatched one.
+    const paint = (el: Element | null | undefined) =>
+      [...(el?.classList ?? [])].filter((c) => /^(dark:)?bg-|^\[mask-image:/.test(c)).sort();
+    const map = within(screen.getByRole('group', { name: 'Cluster map, Slurm layer' }));
+    const mapLegend = within(map.getByRole('list', { name: 'Legend' }));
+    const mapSwatch = (label: string) =>
+      mapLegend.getByText(label).closest('li')?.querySelector('span');
+    const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
+    const items = card.getAllByRole('listitem');
+    const segments = [...card.getByRole('img').children];
+    expect(items.map((i) => i.textContent?.replace(/ \d+$/, ''))).toEqual([
+      'Idle',
+      'Mixed',
+      'Allocated',
+      'Drained',
+      'Down',
+    ]);
+    items.forEach((item, i) => {
+      const label = item.textContent?.replace(/ \d+$/, '') ?? '';
+      const swatch = paint(item.querySelector('span'));
+      expect(swatch.length, label).toBeGreaterThan(0);
+      expect(swatch, label).toEqual(paint(mapSwatch(label)));
+      expect(paint(segments[i]), label).toEqual(swatch);
+    });
+  });
+
   it('names only the non-zero states of a bar', () => {
     renderSlurm({ partitionsLayout: 'cards' });
     for (const bar of screen.getAllByRole('img')) {
