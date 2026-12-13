@@ -70,10 +70,12 @@ describe('the host page', () => {
     expect(metrics.getAllByText('15 min ago').length).toBeGreaterThan(0);
   });
 
-  it('shows the host events in the activity feed', () => {
+  it('shows the host events in a feed named apart from its panel', () => {
     renderHost('c017');
     const events = within(screen.getByRole('region', { name: 'Events' }));
-    expect(events.getByLabelText('Events')).toBeInTheDocument();
+    expect(events.getByRole('list', { name: 'Event log' })).toBeInTheDocument();
+    // The panel is the one thing named Events: a screen reader does not read the name twice.
+    expect(screen.getAllByLabelText('Events')).toHaveLength(1);
   });
 
   it('says in one line that a host has no action yet', () => {
