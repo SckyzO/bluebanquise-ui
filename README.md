@@ -147,7 +147,6 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `LineAreaChart` has no prop for the y-axis domain;
   - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
-  - `HealthCheckList` caps the name column at 10 rem, so a probe name such as `ssh_check_ram_ecc_errors` breaks inside a word; [SckyzO/cosmos#684](https://github.com/SckyzO/cosmos/issues/684) asks for a `nameWidth` prop and no break inside a name.
 
 ## Documentation
 
