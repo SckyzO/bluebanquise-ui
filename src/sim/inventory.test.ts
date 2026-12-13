@@ -37,6 +37,10 @@ describe('inventory', () => {
     expect(partitionsOf('login1', group('fn_login'))).toEqual([]);
   });
 
+  it('puts a compute node with no number in its group partition and preempt only', () => {
+    expect(partitionsOf('cnode', group('fn_compute'))).toEqual(['cpu', 'preempt']);
+  });
+
   it('puts g042 in fn_gpu, rack g03, with its hardware and OS groups', () => {
     const g042 = INVENTORY.find((h) => h.name === 'g042')!;
     expect(g042).toMatchObject({
