@@ -133,6 +133,28 @@ test('just below xl the overview flows, with no overlap and nothing clipped', as
   await regionFits('Firing alerts, scrollable');
 });
 
+// A scroll region is a tab stop only while it has something to scroll, so the keyboard can scroll
+// it. Below xl it grows with the page and scrolls nothing; from xl it holds its column's height.
+test('a scroll region is a tab stop only where it scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1279, height: 900 });
+  await page.goto('/');
+  const activity = page.getByRole('region', { name: 'Activity, scrollable', exact: true });
+  await expect(activity).toBeVisible();
+  await expect(activity).not.toHaveAttribute('tabindex');
+
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  expect(await textBelow(activity), 'px of Activity text under the region').toBeGreaterThan(1);
+  await expect(activity).toHaveAttribute('tabindex', '0');
+
+  await page.setViewportSize({ width: 1279, height: 900 });
+  await page.goto('/hosts/c330');
+  for (const label of ['Alerts, scrollable', 'Events, scrollable']) {
+    const region = page.getByRole('region', { name: label, exact: true });
+    await expect(region).toBeVisible();
+    await expect(region, label).not.toHaveAttribute('tabindex');
+  }
+});
+
 // How many lines the text of `l` takes.
 function lineCount(l: Locator) {
   return l.evaluate((el) => {
