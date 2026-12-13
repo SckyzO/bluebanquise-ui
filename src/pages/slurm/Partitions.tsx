@@ -3,8 +3,8 @@ import {
   DataTable,
   EmptyState,
   SegmentedControl,
+  nodeGridStateClass,
   type ColumnDef,
-  type NodeGridIntent,
 } from '@sckyzo/cosmos-react';
 import { Layers } from 'lucide-react';
 import { useState } from 'react';
@@ -19,25 +19,10 @@ import {
   type PartitionsLayout,
 } from './partitionsLayout';
 
-// The Slurm states as the node map draws them: NodeGrid's step of each intent (3:1 on the card in
-// every theme), and its stripes for a hatched state. A partition has no hollow state: a node that
-// is not a Slurm node is in none.
-const INTENT_FILL: Record<NodeGridIntent, string> = {
-  success: 'bg-green-600 dark:bg-green-500',
-  warning: 'bg-amber-600 dark:bg-amber-500',
-  danger: 'bg-red-500',
-  info: 'bg-blue-500',
-  neutral: 'bg-gray-500 dark:bg-gray-400',
-  teal: 'bg-teal-600 dark:bg-teal-500',
-  violet: 'bg-violet-500',
-};
-const STRIPES =
-  '[mask-image:repeating-linear-gradient(var(--node-grid-hatch-angle,135deg),#000_0_3px,transparent_3px_5px)]';
+// The Slurm states as the node map draws them, from NodeGrid's own classes. The color is the data:
+// forced colors leave it alone, as they leave the map's marks.
 const FILL = new Map<string, string>(
-  LAYER_STATES.slurm.map((s) => [
-    s.id,
-    s.fill === 'hatched' ? `${INTENT_FILL[s.intent]} ${STRIPES}` : INTENT_FILL[s.intent],
-  ])
+  LAYER_STATES.slurm.map((s) => [s.id, `forced-color-adjust-none ${nodeGridStateClass(s)}`])
 );
 
 const OPTIONS: { value: PartitionsLayout; label: string }[] = [

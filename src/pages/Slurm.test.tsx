@@ -289,6 +289,8 @@ describe('the partitions panel', () => {
   });
 
   it('draws each state as the node map draws it, in the bar and in the legend', () => {
+    // The partitions take each look from nodeGridStateClass: this checks they pass it the map's
+    // Slurm states, and that NodeGrid's own legend agrees.
     renderSlurm({ partitionsLayout: 'cards' });
     // The fill of a mark: its colors, light and dark, and the stripes of a hatched one.
     const paint = (el: Element | null | undefined) =>
@@ -313,6 +315,10 @@ describe('the partitions panel', () => {
       expect(swatch.length, label).toBeGreaterThan(0);
       expect(swatch, label).toEqual(paint(mapSwatch(label)));
       expect(paint(segments[i]), label).toEqual(swatch);
+      // The color is the data: forced colors leave it alone, as they leave NodeGrid's marks.
+      for (const el of [item.querySelector('span'), segments[i]]) {
+        expect(el?.classList.contains('forced-color-adjust-none'), label).toBe(true);
+      }
     });
   });
 
