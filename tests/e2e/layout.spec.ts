@@ -119,6 +119,28 @@ test('just below xl the overview flows, with no overlap and nothing clipped', as
   await regionFits('Firing alerts, scrollable');
 });
 
+// How many lines the text of `l` takes.
+function lineCount(l: Locator) {
+  return l.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+}
+
+// Where the Probes column has room, a probe name keeps one line: `nameWidth` gives it 14 rem,
+// Cosmos's default being 10. g001 runs ssh_check_pcie_aer_errors, the longest name of the seed.
+test.describe('host page at 1 920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  test('the longest probe name keeps one line', async ({ page }) => {
+    await page.goto('/hosts/g001');
+    const name = panel(page, 'Probes').getByText('ssh_check_pcie_aer_errors', { exact: true });
+    await expect(name).toBeVisible();
+    expect(await lineCount(name)).toBe(1);
+  });
+});
+
 test.describe('host page at 1 600 px', () => {
   test.use({ viewport: { width: 1600, height: 1000 } });
 

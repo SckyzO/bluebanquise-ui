@@ -52,7 +52,8 @@ export function Probes({
       flush
       fill
     >
-      <HealthCheckList ariaLabel="Probes" checks={checks} now={now} />
+      {/* The Supervision pack's check names run to 25 characters: 14 rem keeps them on one line. */}
+      <HealthCheckList ariaLabel="Probes" checks={checks} now={now} nameWidth="14rem" />
     </Panel>
   );
 }

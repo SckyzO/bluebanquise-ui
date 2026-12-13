@@ -23,9 +23,6 @@ const OPTIONS: { value: PartitionsLayout; label: string }[] = [
   { value: 'table', label: 'Table' },
 ];
 
-// Far above any real count of partitions: the table does not page.
-const NO_PAGING = 1000;
-
 /** The nodes of a partition in one bar, a segment per non-zero state, and each state in words. */
 function StateBar({ states }: { states: PartitionRow['states'] }) {
   return (
@@ -153,7 +150,7 @@ export function Partitions({ rows }: { rows: PartitionRow[] }) {
           rows={rows}
           columns={COLUMNS}
           rowKey={(r) => r.name}
-          pageSize={NO_PAGING}
+          pagination={false}
         />
       )}
     </Panel>
