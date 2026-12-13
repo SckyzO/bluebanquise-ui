@@ -1,8 +1,14 @@
-// What the cluster map shows: for each layer, the state of a host, the classes that draw it, the
+// What the cluster map shows: for each layer, the state of a host, the states NodeGrid draws, the
 // legend and the rows of the tooltip. Pure functions of a host and a snapshot.
 //
-// Colors are Cosmos tokens through Tailwind classes. Status is never color alone: maintenance and
-// drained are hatched, a powered-off host is a ring, an error under maintenance is a red dot.
+// Status is never color alone: maintenance and drained are hatched, a powered-off host, a host with
+// no alert and one that is not a Slurm node are hollow, an error under maintenance is a red dot.
+import type {
+  HealthStatus,
+  NodeGridMarker,
+  NodeGridNode,
+  NodeGridState,
+} from '@sckyzo/cosmos-react';
 import type { Alert, Host, Snapshot } from '../data/model';
 
 export type Layer = 'fed' | 'sup' | 'power' | 'slurm' | 'alerts';
@@ -29,70 +35,88 @@ type StateKey =
   | 'down'
   | 'none';
 
-// The hatch is a stripe of the panel color over the fill: it follows the theme.
+/**
+ * The status each state counts under, the same on every layer. The OK states are the ones nobody
+ * has to look at: NodeGrid leaves them out of the group lines.
+ */
+export const STATE_STATUS: Record<StateKey, HealthStatus> = {
+  ok: 'OK',
+  idle: 'OK',
+  mix: 'OK',
+  alloc: 'OK',
+  none: 'OK',
+  warning: 'WARN',
+  drain: 'WARN',
+  error: 'CRIT',
+  down: 'CRIT',
+  maintenance: 'INFO',
+  // Powered off: not a fault, still worth a line.
+  off: 'INFO',
+  unknown: 'UNKNOWN',
+};
+
+type LayerState = NodeGridState & { id: StateKey };
+
+const PACK_STATES = (unknown: string): LayerState[] => [
+  { id: 'ok', label: 'OK', intent: 'success' },
+  { id: 'error', label: 'Error', intent: 'danger' },
+  { id: 'maintenance', label: 'Maintenance', intent: 'info', fill: 'hatched' },
+  { id: 'unknown', label: unknown, intent: 'neutral' },
+];
+
+/** The states each layer can show, in legend order, as NodeGrid draws them. */
+export const LAYER_STATES: Record<Layer, readonly LayerState[]> = {
+  fed: PACK_STATES('Unknown or old data'),
+  sup: PACK_STATES('Never probed'),
+  power: [
+    { id: 'ok', label: 'On', intent: 'success' },
+    { id: 'off', label: 'Off', intent: 'neutral', fill: 'hollow' },
+    { id: 'error', label: 'BMC error', intent: 'danger' },
+    { id: 'unknown', label: 'Unknown or old data', intent: 'neutral' },
+  ],
+  slurm: [
+    { id: 'idle', label: 'Idle', intent: 'success' },
+    { id: 'mix', label: 'Mixed', intent: 'teal' },
+    { id: 'alloc', label: 'Allocated', intent: 'violet' },
+    { id: 'drain', label: 'Drained', intent: 'warning', fill: 'hatched' },
+    { id: 'down', label: 'Down', intent: 'danger' },
+    { id: 'unknown', label: 'Unknown or old data', intent: 'neutral' },
+    { id: 'none', label: 'Not a Slurm node', intent: 'neutral', fill: 'hollow' },
+  ],
+  alerts: [
+    { id: 'error', label: 'Critical', intent: 'danger' },
+    { id: 'warning', label: 'Warning', intent: 'warning' },
+    { id: 'none', label: 'No alert', intent: 'neutral', fill: 'hollow' },
+  ],
+};
+
+// An error under maintenance: the maintenance would hide it, the dot keeps it in sight.
+const HIDDEN_ERROR = {
+  id: 'hidden-error',
+  label: 'Error under maintenance',
+  intent: 'danger',
+} as const satisfies NodeGridMarker;
+
+/** The markers each layer can show: the federated layer's error under maintenance. */
+export const LAYER_MARKERS: Record<Layer, readonly NodeGridMarker[]> = {
+  fed: [HIDDEN_ERROR],
+  sup: [],
+  power: [],
+  slurm: [],
+  alerts: [],
+};
+
+// The partitions bar of the Slurm page draws the Slurm states with these.
 const HATCH =
   'bg-[repeating-linear-gradient(135deg,transparent_0_3px,color-mix(in_srgb,var(--color-bg-panel)_45%,transparent)_3px_5px)]';
-
-const STATE_CLASS: Record<StateKey, string> = {
-  ok: 'bg-success-500',
-  error: 'bg-error-500',
-  warning: 'bg-warning-500',
-  maintenance: `bg-blue-500 ${HATCH}`,
-  unknown: 'bg-gray-400 opacity-55',
-  off: 'bg-transparent inset-ring-2 inset-ring-gray-500',
+const SLURM_CLASS: Record<string, string> = {
   idle: 'bg-success-500',
   mix: 'bg-sky-500',
   alloc: 'bg-indigo-500',
   drain: `bg-warning-500 ${HATCH}`,
   down: 'bg-error-500',
-  none: 'bg-gray-200 dark:bg-gray-700',
+  unknown: 'bg-gray-400 opacity-55',
 };
-
-const CELL = 'relative block size-3.5 rounded-[3px] transition-colors duration-[400ms]';
-// An error under maintenance: the red dot in the middle of the hatched cell.
-const HIDDEN_ERROR =
-  'after:absolute after:inset-1 after:rounded-full after:bg-error-500 after:ring-[1.5px] after:ring-(--color-bg-panel)';
-
-/** The legend swatch of an error under maintenance. */
-export const HIDDEN_ERROR_SWATCH = `${CELL} ${STATE_CLASS.maintenance} ${HIDDEN_ERROR}`;
-
-const LEGENDS: Record<Layer, [StateKey, string][]> = {
-  fed: [
-    ['ok', 'OK'],
-    ['error', 'Error'],
-    ['maintenance', 'Maintenance'],
-    ['unknown', 'Unknown or old data'],
-  ],
-  sup: [
-    ['ok', 'OK'],
-    ['error', 'Error'],
-    ['maintenance', 'Maintenance'],
-    ['unknown', 'Never probed'],
-  ],
-  power: [
-    ['ok', 'On'],
-    ['off', 'Off'],
-    ['error', 'BMC error'],
-    ['unknown', 'Unknown or old data'],
-  ],
-  slurm: [
-    ['idle', 'Idle'],
-    ['mix', 'Mixed'],
-    ['alloc', 'Allocated'],
-    ['drain', 'Drained'],
-    ['down', 'Down'],
-    ['unknown', 'Unknown or old data'],
-    ['none', 'Not a Slurm node'],
-  ],
-  alerts: [
-    ['error', 'Critical'],
-    ['warning', 'Warning'],
-    ['none', 'No alert'],
-  ],
-};
-
-/** States nobody has to look at: the group headers count only the others. */
-export const QUIET: ReadonlySet<string> = new Set(['ok', 'idle', 'mix', 'alloc', 'none']);
 
 // Worst firing severity of each host, built once per alert list: 488 hosts must not each scan it.
 const severities = new WeakMap<Alert[], Map<string, 'error' | 'warning'>>();
@@ -135,15 +159,25 @@ export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKe
   }
 }
 
-/** The classes of a state: the legend swatches use them too. */
+/** The classes of a Slurm state, for the partitions bar and its swatches. */
 export function stateClass(key: string): string {
-  return STATE_CLASS[key as StateKey];
+  return SLURM_CLASS[key];
 }
 
-/** The classes of the cell of a host: size, state color or pattern, and the hidden-error dot. */
-export function cellClass(host: Host, layer: Layer, snapshot: Snapshot): string {
-  const dot = layer === 'fed' && host.hiddenError ? ` ${HIDDEN_ERROR}` : '';
-  return `${CELL} ${STATE_CLASS[cellState(host, layer, snapshot)]}${dot}`;
+/**
+ * How the map draws a host on a layer: its state, the status it counts under, and the dot of an
+ * error under maintenance on the federated layer.
+ */
+export function hostLook(
+  host: Host,
+  layer: Layer,
+  snapshot: Snapshot
+): { state: StateKey; status: HealthStatus } & Pick<NodeGridNode, 'marker'> {
+  const state = cellState(host, layer, snapshot);
+  const status = STATE_STATUS[state];
+  return layer === 'fed' && host.hiddenError
+    ? { state, status, marker: HIDDEN_ERROR.id }
+    : { state, status };
 }
 
 /** What the legend names, in its order, with how many of `hosts` are in each state. */
@@ -157,19 +191,16 @@ export function legend(
     const key = cellState(host, layer, snapshot);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  return LEGENDS[layer].map(([key, label]) => ({ key, label, count: counts.get(key) ?? 0 }));
+  return LAYER_STATES[layer].map((s) => ({
+    key: s.id,
+    label: s.label,
+    count: counts.get(s.id) ?? 0,
+  }));
 }
 
 /** The states a layer can show, in legend order, whatever the snapshot. */
 export function legendStates(layer: Layer): { key: string; label: string }[] {
-  return LEGENDS[layer].map(([key, label]) => ({ key, label }));
-}
-
-/** The name of the state of a host on a layer, for the cell's accessible name. */
-export function stateLabel(host: Host, layer: Layer, snapshot: Snapshot): string {
-  const key = cellState(host, layer, snapshot);
-  const label = LEGENDS[layer].find(([k]) => k === key)?.[1] ?? key;
-  return layer === 'fed' && host.hiddenError ? `${label}, error under maintenance` : label;
+  return LAYER_STATES[layer].map((s) => ({ key: s.id, label: s.label }));
 }
 
 const PACK_LABEL = { ok: 'OK', error: 'Error', maintenance: 'Maintenance', unknown: 'Unknown' };

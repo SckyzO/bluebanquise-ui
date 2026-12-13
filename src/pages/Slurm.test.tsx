@@ -177,9 +177,10 @@ describe('the node map', () => {
   it('draws the compute and GPU nodes only', () => {
     renderSlurm();
     const map = within(screen.getByRole('group', { name: 'Cluster map, Slurm layer' }));
-    expect(map.getByRole('region', { name: /^fn_compute/ })).toBeInTheDocument();
-    expect(map.getByRole('region', { name: /^fn_gpu/ })).toBeInTheDocument();
-    expect(map.getAllByRole('region')).toHaveLength(2);
+    // Each group is a list named by its id; the legend is the other list of the map.
+    expect(map.getByRole('list', { name: 'fn_compute' })).toBeInTheDocument();
+    expect(map.getByRole('list', { name: 'fn_gpu' })).toBeInTheDocument();
+    expect(map.getAllByRole('list', { name: (name) => name !== 'Legend' })).toHaveLength(2);
   });
 });
 
