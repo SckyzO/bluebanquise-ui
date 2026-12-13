@@ -141,8 +141,8 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 ## Known limitations
 
 - Simulated data only, no authentication, no persistence (appearance choices are kept in `localStorage`).
-- The cluster map is a local component. Cosmos `NodeGrid` (0.10.1) accepts five fixed statuses only, and I need custom ones, a second encoding besides color and a corner marker. The proposal is upstream: [SckyzO/cosmos#685](https://github.com/SckyzO/cosmos/issues/685).
-- Other gaps in Cosmos 0.10.1:
+- The cluster map is a local component. Cosmos `NodeGrid` 0.11.0 now has what it needs, states of the app's own with hatched and hollow fills, a marker and group counts ([SckyzO/cosmos#685](https://github.com/SckyzO/cosmos/issues/685)): the map moves to it next.
+- Other gaps in Cosmos 0.11.0:
   - `StaleBadgeLabels` is exported without `StaleBadge`;
   - `LineAreaChart` has no prop for the y-axis domain;
   - `DataTable` has no way to hide its pager ([SckyzO/cosmos#686](https://github.com/SckyzO/cosmos/issues/686));
