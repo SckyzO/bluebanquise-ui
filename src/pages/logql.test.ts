@@ -32,14 +32,30 @@ describe('toLogQL', () => {
         levels: ['error', 'warning'],
       })
     ).toBe(
-      '{job="systemd-journal", fn="fn_gpu", unit="slurmd"} |= "job 12" | level=~"error|warning"'
+      '{job="systemd-journal", fn="fn_gpu", unit="slurmd"} |~ "(?i)job 12" | level=~"error|warning"'
     );
   });
 
-  it('escapes quotes and backslashes of the text', () => {
-    expect(toLogQL({ contains: 'say "hi" \\o/' })).toBe(
-      '{job="systemd-journal"} |= "say \\"hi\\" \\\\o/"'
+  it('ignores the case of the text, as the filter of the page does', () => {
+    expect(toLogQL({ contains: 'Error' })).toBe('{job="systemd-journal"} |~ "(?i)Error"');
+  });
+
+  it('escapes the text for the regex, then for the string', () => {
+    expect(toLogQL({ contains: 'c[001].log (x)' })).toBe(
+      '{job="systemd-journal"} |~ "(?i)c\\\\[001\\\\]\\\\.log \\\\(x\\\\)"'
     );
+    expect(toLogQL({ contains: 'say "hi" \\o/' })).toBe(
+      '{job="systemd-journal"} |~ "(?i)say \\"hi\\" \\\\\\\\o/"'
+    );
+  });
+
+  it('gives a regex that finds the text it comes from, in any case', () => {
+    for (const text of ['c[001].log', 'a+b?', '$HOME ^x', 'say "hi" \\o/', 'x{2}|y']) {
+      const literal = /\|~ ("(?:[^"\\]|\\.)*")$/.exec(toLogQL({ contains: text }))![1]!;
+      const pattern = (JSON.parse(literal) as string).replace(/^\(\?i\)/, '');
+      expect(new RegExp(pattern, 'i').test(`>> ${text.toUpperCase()} <<`)).toBe(true);
+      expect(new RegExp(pattern, 'i').test(text.slice(1))).toBe(false);
+    }
   });
 
   it('adds no level filter for no level', () => {
