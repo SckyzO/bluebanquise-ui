@@ -231,6 +231,16 @@ describe('the partitions panel', () => {
     expect(table.queryByText('0')).not.toBeInTheDocument();
   });
 
+  it('draws every partition with no pager under the table', () => {
+    renderSlurm();
+    expect(
+      within(screen.getByRole('table', { name: 'Partitions' })).getAllByRole('row')
+    ).toHaveLength(7);
+    expect(
+      screen.queryByRole('navigation', { name: 'Partitions pagination' })
+    ).not.toBeInTheDocument();
+  });
+
   const firstColumn = () =>
     within(screen.getByRole('table', { name: 'Partitions' }))
       .getAllByRole('row')
