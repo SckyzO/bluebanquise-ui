@@ -71,10 +71,11 @@ function Row({ ev, now, hostLinks }: { ev: GroupedEvent; now: number; hostLinks:
           ) : (
             <span className="font-mono text-sm">{fold(ev.hosts)}</span>
           ))}
-        {many && <Badge size="sm">{ev.hosts.length} hosts</Badge>}
+        {many && <Badge size="sm">{ev.hosts.length} hosts</Badge>}{' '}
+        <span className="text-xs text-(--color-text-secondary)">{who}</span>
       </span>
       <span className="line-clamp-2 text-xs break-words text-(--color-text-secondary)" title={text}>
-        <span className="font-medium">{who}:</span> {text}
+        {text}
       </span>
     </ActivityFeed.Item>
   );

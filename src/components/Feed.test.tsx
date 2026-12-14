@@ -36,13 +36,34 @@ describe('Feed', () => {
     expect(screen.queryByText(/2 hosts (is|does|resolved)/)).toBeNull();
   });
 
-  it('separates the source and the person from the text in the plain text of the row', () => {
+  it('names the source and the person in the header, and keeps the text line to the text alone', () => {
+    const real = {
+      ...event(1, 'c001'),
+      text: 'NodeDown: c001 is not answering (node_exporter down)',
+    };
+    render(<Feed events={[{ ...real, src: 'operation', user: 'alice' }]} now={100_000} />);
+    const line = screen.getByTitle(real.text);
+    expect(line).toHaveTextContent(/^NodeDown: c001 is not answering \(node_exporter down\)$/);
+    expect(screen.getByText('Operation by alice')).toBeInTheDocument();
+  });
+
+  it('shows no chain of colons for an automatic source, single or grouped', () => {
+    const texts = ['NodeDown: c001 is not answering (node_exporter down)'];
     render(
-      <Feed events={[{ ...event(1, 'c001'), src: 'operation', user: 'alice' }]} now={100_000} />
+      <Feed
+        events={[
+          { ...event(1, 'c001'), text: texts[0] },
+          { ...event(2, 'c002'), text: texts[0].replaceAll('c001', 'c002') },
+          { ...event(3, 'c009'), kind: 'Resolved', text: 'NodeDown resolved on c009' },
+        ]}
+        now={100_000}
+      />
     );
-    expect(screen.getByTitle('NodeDown firing on c001')).toHaveTextContent(
-      'Operation by alice: NodeDown firing on c001'
-    );
+    expect(
+      screen.getByText('NodeDown: c[001-002] is not answering (node_exporter down)')
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Alertmanager')).toHaveLength(2);
+    expect(screen.queryByText(/Alertmanager:/)).toBeNull();
   });
 
   it('keeps the host name in the text of a single event', () => {
