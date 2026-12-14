@@ -57,12 +57,20 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
   const range = max - min;
   const isRatio = q.metric === 'cpuAllocRatio' || q.metric === 'gpuAllocRatio';
   const phase = hash(id, 2, 0) * 2 * Math.PI;
+  const slowPhases = [hash(id, 3, 0), hash(id, 4, 0)].map((h) => h * 2 * Math.PI);
+
+  // What lifts the generated past off the daily sine. The ratios wander as their ring does: slow
+  // sines, hash phases, about as wide as the ring's spread. Any other series gets white noise.
+  const wander = (t: number, noise: number): number =>
+    isRatio
+      ? range *
+        (0.3 * Math.sin((2 * Math.PI * t) / (13 * MIN) + slowPhases[0]) +
+          0.2 * Math.sin((2 * Math.PI * t) / (31 * MIN) + slowPhases[1]) +
+          0.04 * noise * (hash(id, 1, Math.floor(t / (6 * NOISE_MS))) - 0.5))
+      : 0.5 * range * noise * (hash(id, 1, Math.floor(t / NOISE_MS)) - 0.5);
 
   const generated = (t: number, noise: number): number => {
-    const v =
-      mean +
-      0.3 * range * Math.sin((2 * Math.PI * t) / DAY + phase) +
-      0.5 * range * noise * (hash(id, 1, Math.floor(t / NOISE_MS)) - 0.5);
+    const v = mean + 0.3 * range * Math.sin((2 * Math.PI * t) / DAY + phase) + wander(t, noise);
     if (isRatio) return Math.min(1, Math.max(0, v));
     return min >= 0 ? Math.max(0, v) : v;
   };

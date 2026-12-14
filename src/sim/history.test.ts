@@ -100,6 +100,20 @@ describe('rangeSeries', () => {
     }
   );
 
+  it.each(['cpuAllocRatio', 'gpuAllocRatio'] as const)(
+    'the generated past of %s wanders slowly, as the ring does: no step beyond the ring largest',
+    (metric) => {
+      const w = createWorld(NOW);
+      const oldest = clusterSeries(w, metric)[0][0];
+      const got = rangeSeries(w, { metric, start: NOW - 6 * HOUR, end: NOW, stepMs: 60_000 });
+      const steps = (pairs: [number, number][]) =>
+        pairs.slice(1).map(([, v], i) => Math.abs(v - pairs[i][1]));
+      const past = got.filter(([t]) => t < oldest - 10 * MIN);
+      const ring = got.filter(([t]) => t >= oldest);
+      expect(Math.max(...steps(past))).toBeLessThanOrEqual(Math.max(...steps(ring)));
+    }
+  );
+
   it('a 7-day host query returns at most 360 points', () => {
     const w = createWorld(NOW);
     const range = 7 * 24 * HOUR;
