@@ -29,9 +29,22 @@ describe('App', () => {
     // The first tab stop of the page.
     expect(container.querySelector('a[href], button, input, [tabindex]')).toBe(skip);
     fireEvent.click(skip);
-    expect(screen.getByRole('main')).toHaveFocus();
+    expect(document.getElementById('content')).toHaveFocus();
     // The link is not a navigation: the page stays where it was.
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
+  });
+
+  it('gives the focus back to the opener when the help opened from the palette is closed', () => {
+    // cmdk scrolls the selected item into view; jsdom has no layout.
+    Element.prototype.scrollIntoView = () => {};
+    renderAt('/');
+    const customize = screen.getByRole('button', { name: 'Customize' });
+    act(() => customize.focus());
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'shortcuts' } });
+    fireEvent.click(screen.getByRole('option', { name: /Keyboard shortcuts/ }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(customize).toHaveFocus();
   });
 
   it('opens a host page for an operator', () => {

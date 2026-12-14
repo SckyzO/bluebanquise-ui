@@ -90,20 +90,15 @@ function AlertNotifier() {
 }
 
 // Cosmos 0.12 has no skip link. The first tab stop of every page, visible only while it has the
-// focus: it moves the focus to <main>, past the 20-odd stops of the sidebar and the top bar.
+// focus: it moves the focus to the content, past the 20-odd stops of the sidebar and the top bar.
 function SkipLink() {
   return (
     <a
       href="#content"
-      className="focus-visible:focus-indicator sr-only rounded-lg bg-(--color-bg-elevated) px-4 py-2 text-sm font-medium text-(--color-text-primary) focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+      className="focus-visible:focus-indicator sr-only rounded-lg bg-(--color-bg-elevated) px-4 py-2 text-sm font-medium text-(--color-text-primary) focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2"
       onClick={(e) => {
         e.preventDefault();
-        const main = document.querySelector('main');
-        if (main === null) return;
-        // <main> takes the focus only with a tabindex, and a ring around the whole page says nothing.
-        main.tabIndex = -1;
-        main.style.outline = 'none';
-        main.focus();
+        document.getElementById('content')?.focus();
       }}
     >
       Skip to content
@@ -227,12 +222,15 @@ export function Shell() {
           </Sidebar>
         }
       >
-        <PageContainer width="full">
-          <ConfigBanner />
-          <CustomizerContext value={customizer}>
-            <Outlet />
-          </CustomizerContext>
-        </PageContainer>
+        {/* The target of the skip link: Cosmos's <main> is not ours to give a tabindex. */}
+        <div id="content" tabIndex={-1} className="outline-none">
+          <PageContainer width="full">
+            <ConfigBanner />
+            <CustomizerContext value={customizer}>
+              <Outlet />
+            </CustomizerContext>
+          </PageContainer>
+        </div>
       </CosmosShell>
       <Customizer
         open={customizerOpen}
