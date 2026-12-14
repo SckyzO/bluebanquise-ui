@@ -10,6 +10,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { Panel } from '../components/Panel';
+import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
 import { hostFilter, LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { Snapshot } from '../data/model';
@@ -142,7 +143,12 @@ export function Logs() {
         as="h1"
         title="Logs"
         description="Loki, with the systemd journal of every host"
-        actions={<ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <SavedFilters page="logs" />
+            <ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />
+          </div>
+        }
       />
       <Panel
         title="Host logs"

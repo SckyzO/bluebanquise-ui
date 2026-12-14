@@ -49,8 +49,17 @@ describe('preferences', () => {
   it('round-trips a saved value', () => {
     const notifications = { browser: true, sound: true, from: 'warning', group: false } as const;
     const keyboard = { single: false };
-    savePreferences({ version: 1, times: 'utc', notifications, keyboard });
-    expect(loadPreferences()).toEqual({ version: 1, times: 'utc', notifications, keyboard });
+    const savedFilters = [
+      { id: '1', page: 'logs', name: 'Errors', search: 'level=error', createdAt: 7 },
+    ] as const;
+    savePreferences({ version: 1, times: 'utc', notifications, keyboard, savedFilters });
+    expect(loadPreferences()).toEqual({
+      version: 1,
+      times: 'utc',
+      notifications,
+      keyboard,
+      savedFilters,
+    });
   });
 
   it('notifications are off by default, from critical, grouped', () => {
@@ -121,6 +130,58 @@ describe('preferences', () => {
     }
   });
 
+  it('has no saved filter by default, and a record saved before the slice gets none', () => {
+    expect(DEFAULT_PREFERENCES.savedFilters).toEqual([]);
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, times: 'utc' }));
+    expect(loadPreferences().savedFilters).toEqual([]);
+  });
+
+  it('keeps the valid saved filters and drops the others', () => {
+    const good = {
+      id: '1',
+      page: 'alerts',
+      name: 'Critical',
+      search: 'severity=critical',
+      createdAt: 5,
+    };
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        version: 1,
+        savedFilters: [
+          good,
+          { ...good, id: '2', page: 'slurm' },
+          { ...good, id: '3', name: '' },
+          { ...good, id: '4', name: 'x'.repeat(61) },
+          { ...good, id: '5', search: 4 },
+          { ...good, id: '6', createdAt: 'now' },
+          { ...good, id: 7 },
+          { ...good, id: '1', name: 'Same id' },
+          { ...good, id: '8', name: 'critical' },
+          'nope',
+          null,
+        ],
+      })
+    );
+    expect(loadPreferences().savedFilters).toEqual([good]);
+    for (const savedFilters of ['x', { a: 1 }, null, 3]) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, savedFilters }));
+      expect(loadPreferences().savedFilters).toEqual([]);
+    }
+  });
+
+  it('keeps 50 saved filters per page at most', () => {
+    const many = Array.from({ length: 52 }, (_, i) => ({
+      id: `${i}`,
+      page: 'hosts',
+      name: `f${i}`,
+      search: '',
+      createdAt: i,
+    }));
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, savedFilters: many }));
+    expect(loadPreferences().savedFilters).toHaveLength(50);
+  });
+
   it('the defaults cannot be changed by a caller', () => {
     expect(() => {
       (loadPreferences() as { times: string }).times = 'utc';
@@ -134,5 +195,9 @@ describe('preferences', () => {
       (loadPreferences().keyboard as { single: boolean }).single = false;
     }).toThrow();
     expect(DEFAULT_PREFERENCES.keyboard.single).toBe(true);
+    expect(() => {
+      (loadPreferences().savedFilters as unknown[]).push({});
+    }).toThrow();
+    expect(DEFAULT_PREFERENCES.savedFilters).toEqual([]);
   });
 });

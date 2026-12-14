@@ -4,6 +4,7 @@ import { usePreferences } from '../../app/preferencesContext';
 import type { TimeZonePref } from '../../app/preferences';
 import { KeyboardSection } from './KeyboardSection';
 import { NotificationsSection } from './NotificationsSection';
+import { SavedFiltersSection } from './SavedFiltersSection';
 import { SettingsSection } from './SettingsSection';
 
 const ZONES: { value: TimeZonePref; label: string }[] = [
@@ -48,6 +49,7 @@ export function PreferencesTab() {
       </SettingsSection>
       <NotificationsSection />
       <KeyboardSection />
+      <SavedFiltersSection />
     </div>
   );
 }

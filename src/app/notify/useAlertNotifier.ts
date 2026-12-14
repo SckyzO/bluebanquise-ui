@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import type { Alert, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { alertsFilteredOn } from '../../pages/alerts/filterParams';
 import { usePreferences } from '../preferencesContext';
 import { describeBurst, notifiable, notifiedKey } from './burst';
 import { loadNotified, rememberNotified } from './memory';
@@ -88,10 +89,12 @@ export function useAlertNotifier(): void {
     rememberNotified(bursts.flat().map(notifiedKey), Date.now());
     const byName = new Map(hosts.map((h) => [h.name, h]));
     bursts.forEach((burst, i) => {
-      const { title, body, tag, worst } = describeBurst(burst, byName);
+      const { title, body, tag, worst, label } = describeBurst(burst, byName);
       if (sound && i < MAX_SOUNDS) playAlertSound(worst, (i * SOUND_GAP_MS) / 1000);
       if (browser && document.visibilityState === 'hidden' && notificationSupport() === 'granted') {
-        showNotification(title, body, tag, () => void navigate('/alerts'));
+        // A burst that shares a label opens the alerts of that label; any other, the list.
+        const to = label === null ? '/alerts' : alertsFilteredOn(label.name, label.value);
+        showNotification(title, body, tag, () => void navigate(to));
       }
     });
   });

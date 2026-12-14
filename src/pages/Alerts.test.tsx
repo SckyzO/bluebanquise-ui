@@ -77,10 +77,11 @@ function renderAlerts(
 }
 
 // The group buttons: they say whether they are open.
+// The Saved menu of the header is a popup button, not a group.
+const notPopup = (b: HTMLElement) => !b.hasAttribute('aria-haspopup');
+const collapsed = () => screen.queryAllByRole('button', { expanded: false }).filter(notPopup);
 const groupButtons = () =>
-  screen
-    .getAllByRole('button', { expanded: true })
-    .concat(screen.queryAllByRole('button', { expanded: false }));
+  screen.getAllByRole('button', { expanded: true }).filter(notPopup).concat(collapsed());
 
 describe('the alerts page', () => {
   it('groups the alerts by alertname, one foldable group each', () => {
@@ -134,7 +135,7 @@ describe('the alerts page', () => {
     const target = alerts.find((a) => a.state === 'firing')!;
     const label = `Silence 2 h: ${target.name} on ${target.host ?? 'all hosts'}`;
     // Its group may be folded: open every group.
-    for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
+    for (const b of collapsed()) fireEvent.click(b);
     fireEvent.click(screen.getByRole('button', { name: label }));
     expect(silence).toHaveBeenCalledWith(
       { alertname: target.name, host: target.host ?? undefined },
@@ -150,7 +151,7 @@ describe('the alerts page', () => {
   it('silences a host for 2 h, every alert of it', () => {
     const { silence, alerts } = renderAlerts();
     const target = alerts.find((a) => a.host !== null)!;
-    for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
+    for (const b of collapsed()) fireEvent.click(b);
     fireEvent.click(
       screen.getAllByRole('button', { name: `Silence host 2 h: ${target.host}` })[0]!
     );
@@ -187,7 +188,7 @@ describe('the alerts page', () => {
     const alert = source.getSnapshot().alerts.find((a) => a.state === 'firing')!;
     source.act.silence({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
     renderAlerts('viewer', source);
-    for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
+    for (const b of collapsed()) fireEvent.click(b);
     expect(screen.getByRole('region', { name: 'Silences' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Silence / })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Expire/ })).not.toBeInTheDocument();
@@ -245,7 +246,7 @@ function controllable(base: DataSource) {
 }
 
 function openGroups() {
-  for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
+  for (const b of collapsed()) fireEvent.click(b);
 }
 
 describe('the filter the / key reaches', () => {
@@ -359,6 +360,20 @@ describe('the alert detail drawer', () => {
     expect(new URLSearchParams(search()!).get('alert')).toBe(other.fp);
   });
 
+  it('Show all opens the alerts that share the label of its section', () => {
+    const source = createSimulatorSource();
+    const { alert, sections } = pick(source);
+    const section = sections[0]!;
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    const region = screen.getByRole('region', { name: new RegExp(section.value) });
+    fireEvent.click(within(region).getByRole('link', { name: /^Show all/ }));
+    const key = section.label === 'name' ? 'q' : section.label;
+    expect(screen.getByTestId('path')).toHaveTextContent('/alerts');
+    expect(search()).toBe(`?${new URLSearchParams({ [key]: section.value }).toString()}`);
+    // The filter replaces the open alert: the drawer is gone.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('an operator gets the silence actions and the host link; a viewer gets neither', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
@@ -454,7 +469,9 @@ describe('the alert detail drawer', () => {
     const { alert } = pick(source);
     renderAlerts('operator', source, `/?alert=${alert.fp}`);
     // The drawer holds the page inert: open the groups without the accessibility tree.
-    for (const b of document.querySelectorAll<HTMLElement>('button[aria-expanded="false"]')) {
+    for (const b of document.querySelectorAll<HTMLElement>(
+      'button[aria-expanded="false"]:not([aria-haspopup])'
+    )) {
       fireEvent.click(b);
     }
     fireEvent.click(

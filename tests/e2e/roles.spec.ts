@@ -79,7 +79,8 @@ test("a viewer opens an alert's detail without actions", async ({ page }) => {
   await expect(page).toHaveURL(/alert=/);
   await expect(drawer.getByRole('button', { name: 'Alertmanager' })).toBeVisible();
   await expect(drawer.getByRole('button', { name: /^Silence/ })).toHaveCount(0);
-  await expect(drawer.getByRole('link')).toHaveCount(0);
+  // No link to the host page (operator only); "Show all" opens the Alerts list, open to everyone.
+  await expect(drawer.locator('a[href^="/hosts"]')).toHaveCount(0);
 
   await setRole(page, 'Operator', { behindDialog: true });
   await expect(drawer.getByRole('button', { name: 'Silence this alert 2 h' })).toBeVisible();

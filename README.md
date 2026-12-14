@@ -6,7 +6,7 @@ It does not replace Grafana, Alertmanager or Loki. It shows what matters now and
 
 This is a proof of concept. It runs on a **simulated 488-host cluster**, in the browser, with no backend. Reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator later (see [Phase 2](#phase-2)).
 
-Screens: Overview (cluster map, KPIs, alerts, event feed), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts (a click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name; the panel is in the URL as `?alert=`), Logs, and Settings (user menu or command palette): appearance, time zone and notifications for everyone (browser notifications and a sound for new firing alerts, one per burst, both off until you turn them on; browser notifications need HTTPS or localhost); for the admin, the cluster name, the Slurm layout, the tool links and the simulated data sources, with a download of the resulting `config.json`.
+Screens: Overview (cluster map, KPIs, alerts, event feed), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts (a click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name; the panel is in the URL as `?alert=`, and "Show all" next to each group of related alerts opens the list filtered on that label), Logs, and Settings (user menu or command palette): appearance, time zone, notifications and saved filters for everyone (browser notifications and a sound for new firing alerts, one per burst, both off until you turn them on; browser notifications need HTTPS or localhost); for the admin, the cluster name, the Slurm layout, the tool links and the simulated data sources, with a download of the resulting `config.json`.
 
 ## Quick start
 
@@ -65,6 +65,14 @@ Values must not contain `"` or `\`. They are substituted into JSON as they are: 
 | Esc              | Close the Director when it has focus                                                        |
 
 The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
+
+### Filters in the URL, and saved filters
+
+The filters of Alerts (severity, state, search and the rack, group, hardware group and partition), Hosts (states and search) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
+
+Each of these pages has a **Save filter** button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a **Saved** menu that opens one again. The saved filters are also in the command palette (Ctrl + K) and in Settings, Preferences, Saved filters, with Open and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Settings still lists it, so it can be deleted.
+
+A notification for several alerts that share a rack, a group, a hardware group or a partition opens the Alerts page filtered on it.
 
 ### Keyboard shortcuts
 
@@ -164,6 +172,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `HelpOverlay` draws a letter key in capitals (`s` shows as "S", `g` then `o` as "G" then "O"), so the help cannot tell `s` from Shift + S except by the Shift key it draws;
   - `SearchInput` and `DataTable` do not forward `data-*` attributes, hence the wrapper divs that carry `data-shortcut-filter` and the row markers;
   - Cosmos has no single-key shortcut hook: `useShortcut` and the roving focus of the alert list (`j`, `k`, `x`, `s`) are home-built, and Cosmos candidates. Cosmos's own `matchesHotkey` and `isTypingTarget` exist but are not exported;
+  - `Menu.Trigger` is an unstyled button, so the Saved and Power menus copy the look of the secondary `Button` (`src/components/menuTrigger.ts`): a `Menu` trigger that takes a `Button`'s variant is a Cosmos candidate;
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
 
 ## Documentation

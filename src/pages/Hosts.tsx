@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { WORST_FIRST } from '../app/watchList';
 import { SlurmBadge } from '../components/SlurmBadge';
+import { SavedFilters } from '../components/SavedFilters';
 import { StateBadge } from '../components/StateBadge';
 import { ToggleChip } from '../components/ToggleChip';
 import { POWER_LABEL } from '../components/mapLayers';
@@ -134,7 +135,12 @@ export function Hosts() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader as="h1" title="Hosts" description={description} />
+      <PageHeader
+        as="h1"
+        title="Hosts"
+        description={description}
+        actions={<SavedFilters page="hosts" />}
+      />
       <div role="group" aria-label="State" className="flex flex-wrap gap-2">
         {WORST_FIRST.map((state) => (
           <ToggleChip

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
 import { DirectorProvider } from '../app/directorContext';
@@ -43,8 +43,11 @@ afterEach(() => {
 function Probe() {
   const { clusterName, links } = useConfig();
   const { preferences, appearance } = usePreferences();
+  const { pathname, search } = useLocation();
   return (
     <>
+      <p data-testid="where">{pathname + search}</p>
+      <p data-testid="saved">{JSON.stringify(preferences.savedFilters.map((f) => f.name))}</p>
       <p data-testid="notif">{JSON.stringify(preferences.notifications)}</p>
       <p data-testid="cluster">{clusterName}</p>
       <p data-testid="grafana">{links.grafana}</p>
@@ -505,5 +508,61 @@ describe('the Notifications section', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
     expect(made).toHaveLength(0);
     await waitFor(() => expect(playAlertSound).toHaveBeenCalledOnce());
+  });
+});
+
+describe('the Saved filters section', () => {
+  const seed = () =>
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({
+        version: 1,
+        savedFilters: [
+          { id: '1', page: 'alerts', name: 'Disk', search: 'state=firing&q=disk', createdAt: 1 },
+          {
+            id: '2',
+            page: 'logs',
+            name: 'Boot errors',
+            search: 'level=error&range=1h',
+            createdAt: 2,
+          },
+        ],
+      })
+    );
+  const row = (name: string) => screen.getByRole('listitem', { name });
+
+  it('says so when nothing is saved', () => {
+    show('admin', '/settings');
+    const card = screen.getByRole('heading', { name: 'Saved filters' }).closest('section')!;
+    expect(within(card).getByText(/Nothing saved yet/)).toBeInTheDocument();
+  });
+
+  it('lists every saved filter with its page, and Open goes to it', () => {
+    seed();
+    show('operator', '/settings');
+    expect(within(row('Disk')).getByText('Alerts')).toBeInTheDocument();
+    expect(within(row('Boot errors')).getByText('Logs')).toBeInTheDocument();
+    fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Open/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/logs?level=error&range=1h');
+  });
+
+  it('Delete removes the filter and the storage forgets it', () => {
+    seed();
+    show('operator', '/settings');
+    fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
+    expect(screen.queryByRole('listitem', { name: 'Disk' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('saved')).toHaveTextContent('["Boot errors"]');
+    expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}').savedFilters).toHaveLength(
+      1
+    );
+  });
+
+  it('a viewer sees a Logs filter, cannot open it, and can delete it', () => {
+    seed();
+    show('viewer', '/settings');
+    expect(within(row('Boot errors')).getByRole('button', { name: /^Open/ })).toBeDisabled();
+    expect(within(row('Disk')).getByRole('button', { name: /^Open/ })).toBeEnabled();
+    fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
+    expect(screen.getByTestId('saved')).toHaveTextContent('["Disk"]');
   });
 });

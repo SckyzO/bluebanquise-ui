@@ -64,7 +64,8 @@ function Notifier() {
 }
 
 function Where() {
-  return <output aria-label="location">{useLocation().pathname}</output>;
+  const { pathname, search } = useLocation();
+  return <output aria-label="location">{pathname + search}</output>;
 }
 
 /**
@@ -360,8 +361,18 @@ describe('useAlertNotifier', () => {
     expect(screen.getByLabelText('location')).toHaveTextContent(/^\/$/);
     act(() => sent()[0].onclick?.());
     expect(focus).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText('location')).toHaveTextContent('/alerts');
+    expect(screen.getByLabelText('location').textContent).toBe('/alerts');
     expect(sent()[0].close).toHaveBeenCalledTimes(1);
+  });
+
+  it('a click on a burst that shares a rack opens the alerts of that rack', () => {
+    vi.spyOn(window, 'focus').mockImplementation(() => {});
+    const { fire, wait } = setup();
+    fire(alert(0), alert(1), alert(2));
+    wait(10_000);
+    expect(sent()[0].title).toBe(`3 alerts · rack ${RACK}`);
+    act(() => sent()[0].onclick?.());
+    expect(screen.getByLabelText('location').textContent).toBe(`/alerts?rack=${RACK}`);
   });
 
   it('without the permission only the sound goes out', () => {

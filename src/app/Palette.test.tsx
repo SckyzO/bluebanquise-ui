@@ -5,7 +5,11 @@ import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { DEFAULT_APPEARANCE } from './appearance';
 import { Palette } from './Palette';
+import { DEFAULT_PREFERENCES } from './preferences';
+import { PreferencesContext } from './preferencesContext';
+import type { SavedFilter } from './savedFilters';
 import { RoleContext, type Role } from './role';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -25,11 +29,12 @@ function Host({ onShortcuts }: { onShortcuts: () => void }) {
     <>
       <Palette open={open} onOpenChange={setOpen} onShowShortcuts={onShortcuts} />
       <p data-testid="path">{useLocation().pathname}</p>
+      <p data-testid="search">{useLocation().search}</p>
     </>
   );
 }
 
-function open(role: Role = 'operator') {
+function open(role: Role = 'operator', savedFilters: SavedFilter[] = []) {
   const source = createSimulatorSource();
   const acts = {
     ...source.act,
@@ -41,11 +46,20 @@ function open(role: Role = 'operator') {
   const spied: DataSource = { ...source, act: acts };
   render(
     <DataSourceProvider source={spied}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-        <MemoryRouter>
-          <Host onShortcuts={onShortcuts} />
-        </MemoryRouter>
-      </RoleContext>
+      <PreferencesContext
+        value={{
+          preferences: { ...DEFAULT_PREFERENCES, savedFilters },
+          setPreference: () => {},
+          appearance: DEFAULT_APPEARANCE,
+          setAppearance: () => {},
+        }}
+      >
+        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <MemoryRouter>
+            <Host onShortcuts={onShortcuts} />
+          </MemoryRouter>
+        </RoleContext>
+      </PreferencesContext>
     </DataSourceProvider>
   );
   return { acts, onShortcuts };
@@ -55,7 +69,37 @@ const type = (text: string) =>
   fireEvent.change(screen.getByRole('combobox'), { target: { value: text } });
 const item = (name: string | RegExp) => screen.getByRole('option', { name });
 
+const SAVED: SavedFilter[] = [
+  { id: '1', page: 'alerts', name: 'Disk problems', search: 'state=firing&q=disk', createdAt: 1 },
+  { id: '2', page: 'logs', name: 'Boot errors', search: 'level=error&range=1h', createdAt: 2 },
+];
+
 describe('the command palette', () => {
+  it('lists the saved filters, and opens one on its page', () => {
+    open('operator', SAVED);
+    type('saved');
+    const group = item(/Disk problems/).closest('[cmdk-group]')!;
+    expect(group).toHaveTextContent('Saved filters');
+    expect(item(/Boot errors/)).toBeInTheDocument();
+    fireEvent.click(item(/Boot errors/));
+    expect(screen.getByTestId('path')).toHaveTextContent('/logs');
+    expect(screen.getByTestId('search')).toHaveTextContent('?level=error&range=1h');
+  });
+
+  it('finds a saved filter by its name', () => {
+    open('operator', SAVED);
+    type('disk prob');
+    expect(item(/Disk problems/)).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Boot errors/ })).toBeNull();
+  });
+
+  it('leaves out the saved filters of a page the viewer cannot open', () => {
+    open('viewer', SAVED);
+    type('saved');
+    expect(item(/Disk problems/)).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Boot errors/ })).toBeNull();
+  });
+
   it('lists Settings, and opens /settings with it', () => {
     open();
     type('settings');

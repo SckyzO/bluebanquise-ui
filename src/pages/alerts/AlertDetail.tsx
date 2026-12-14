@@ -11,6 +11,7 @@ import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig } from '../../config';
 import type { Alert, Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { alertsFilteredOn } from './filterParams';
 import { alertKey } from './groups';
 import { relatedAlerts, type RelatedLabel } from './related';
 import { SILENCE_HOURS, useAlertActions } from './useAlertActions';
@@ -208,6 +209,16 @@ export function AlertDetail({
                   </li>
                 ))}
               </ul>
+              <Link
+                to={alertsFilteredOn(s.label, s.value)}
+                className="text-sm underline underline-offset-2"
+              >
+                Show all
+                <span className="sr-only">
+                  {' '}
+                  {s.total} alerts of {s.value}
+                </span>
+              </Link>
             </section>
           ))}
         </div>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
+import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
@@ -129,7 +130,12 @@ export function Alerts() {
         as="h1"
         title="Alerts"
         description="Alertmanager, with the Prometheus rules and the BlueBanquise Supervision exporter"
-        actions={<ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links)} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <SavedFilters page="alerts" />
+            <ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links)} />
+          </div>
+        }
       />
       <AlertFilters filter={filter} onChange={change} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

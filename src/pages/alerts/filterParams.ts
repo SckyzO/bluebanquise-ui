@@ -1,4 +1,5 @@
 import { FILTER_LABELS, SEVERITIES, type AlertFilter, type StateFilter } from './groups';
+import type { RelatedLabel } from './related';
 
 /** Every parameter the alert filter writes, for `withParams`. */
 export const ALERT_FILTER_KEYS = ['severity', 'state', 'q', ...FILTER_LABELS] as const;
@@ -40,4 +41,14 @@ export function alertFilterFromParams(p: URLSearchParams): AlertFilter {
     if (value) filter[label] = value;
   }
   return filter;
+}
+
+/**
+ * The Alerts page filtered on one label: a rack, a function group, a hardware group or a
+ * partition has its own filter. An alert name has none, so it goes to the search, which reads names.
+ */
+export function alertsFilteredOn(label: RelatedLabel, value: string): string {
+  const p = new URLSearchParams();
+  p.set(label === 'name' ? 'q' : label, value);
+  return `/alerts?${p.toString()}`;
 }

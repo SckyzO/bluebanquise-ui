@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert } from '../../data/model';
-import { alertFilterFromParams, alertFilterToParams } from './filterParams';
+import { alertFilterFromParams, alertFilterToParams, alertsFilteredOn } from './filterParams';
 import { SEVERITIES, type AlertFilter } from './groups';
 
 const DEFAULT: AlertFilter = { severities: new Set(SEVERITIES), state: 'all', query: '' };
@@ -39,5 +39,14 @@ describe('the alert filter in the URL', () => {
     expect(alertFilterFromParams(new URLSearchParams('severity=bogus,warning')).severities).toEqual(
       new Set(['warning'])
     );
+  });
+});
+
+describe('alertsFilteredOn', () => {
+  it('uses the label filter for a host label, and the search for a name', () => {
+    expect(alertsFilteredOn('rack', 'r01')).toBe('/alerts?rack=r01');
+    expect(alertsFilteredOn('hw', 'dell r640')).toBe('/alerts?hw=dell+r640');
+    expect(alertsFilteredOn('name', 'NodeDown')).toBe('/alerts?q=NodeDown');
+    expect(alertFilterFromParams(new URLSearchParams('rack=r01&q=x')).rack).toBe('r01');
   });
 });
