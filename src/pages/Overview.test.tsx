@@ -64,7 +64,7 @@ function renderSwitchable(initial: Role) {
 }
 
 // The simulator, with the Operation data older than three refresh periods.
-function withStaleOperation(): DataSource {
+function withStaleOperation(asOf?: (now: number) => number): DataSource {
   const source = createSimulatorSource();
   let last: { from: Snapshot; to: Snapshot } | null = null;
   return {
@@ -72,7 +72,10 @@ function withStaleOperation(): DataSource {
     getSnapshot() {
       const from = source.getSnapshot();
       if (last?.from !== from) {
-        const operation = { ...from.sources.operation, asOf: from.now - 10 * 60_000 };
+        const operation = {
+          ...from.sources.operation,
+          asOf: asOf ? asOf(from.now) : from.now - 10 * 60_000,
+        };
         last = { from, to: { ...from, sources: { ...from.sources, operation } } };
       }
       return last.to;
@@ -177,6 +180,18 @@ describe('Overview', () => {
     renderOverview('operator', withStaleOperation());
     expect(screen.queryByText(/\d+ on$/)).toBeNull();
     expect(screen.getByText('Operation data is stale')).toBeInTheDocument();
+  });
+
+  it('says no data, not stale, when Operation never answered', () => {
+    renderOverview(
+      'operator',
+      withStaleOperation(() => 0)
+    );
+    expect(screen.getAllByText('No data').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\d+ on$/)).toBeNull();
+    expect(screen.getByText('Operation has not answered')).toBeInTheDocument();
+    expect(screen.queryByText('Operation data is stale')).toBeNull();
+    expect(screen.queryByText('Stale')).toBeNull();
   });
 
   it('shows a viewer no Activity and no Recent actions, and no padlock', () => {

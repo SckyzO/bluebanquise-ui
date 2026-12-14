@@ -16,7 +16,7 @@ import type { ReactNode } from 'react';
 import { SLURM_LOOKS } from '../../components/slurmLooks';
 import { StateBadge } from '../../components/StateBadge';
 import type { Alert, HostDetail, PowerState, Snapshot } from '../../data/model';
-import { isStale } from '../../data/rules';
+import { freshness } from '../../components/freshness';
 
 type Look = { label: string; intent: Intent; icon: LucideIcon };
 
@@ -130,12 +130,14 @@ export function HostStates({
   now: number;
 }) {
   const { host, supervision } = detail;
-  const stale = (id: 'operation' | 'slurm') =>
-    isStale(sources[id].asOf, sources[id].refresh, now) ? (
+  const stale = (id: 'operation' | 'slurm') => {
+    const state = freshness(sources[id], now);
+    return state === 'ok' ? null : (
       <Badge intent="warning" appearance="outline">
-        Stale
+        {state === 'none' ? 'No data' : 'Stale'}
       </Badge>
-    ) : null;
+    );
+  };
   const power = POWER[host.power];
   const slurm = host.slurm === null ? null : SLURM_LOOKS[host.slurm];
   const worst = [...alerts].sort((a, b) => RANK[a.severity] - RANK[b.severity])[0];

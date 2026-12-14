@@ -20,7 +20,12 @@ import type { Snapshot, SourceId } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { useConfig } from '../../config';
 import { toLogQL } from '../logql';
-import { freshness, freshnessName, freshnessText, type Freshness } from './freshness';
+import {
+  freshness,
+  freshnessName,
+  freshnessText,
+  type Freshness,
+} from '../../components/freshness';
 
 // A pack gives its own refresh period and version; a tool only answers.
 const SOURCES: { id: SourceId; label: string; icon: LucideIcon; pack?: true }[] = [
