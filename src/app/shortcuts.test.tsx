@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,6 +52,28 @@ describe('the global shortcuts', () => {
     expect(help()).toBeNull();
     press('?', { shiftKey: true });
     expect(help()).toBeInTheDocument();
+  });
+
+  it('the help lists the alert list keys, and a viewer sees only the keys it can use', () => {
+    show('operator');
+    press('?', { shiftKey: true });
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(dialog).getByText('Silence the focused alert for 2 h')).toBeInTheDocument();
+    expect(within(dialog).getByText('Slurm')).toBeInTheDocument();
+    cleanup();
+    show('viewer');
+    press('?', { shiftKey: true });
+    const viewer = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(viewer).getByText('Next or previous alert')).toBeInTheDocument();
+    expect(within(viewer).getByText('Fold or unfold its group')).toBeInTheDocument();
+    for (const hidden of [
+      'Silence the focused alert for 2 h',
+      'Silence its host for 2 h',
+      'Slurm',
+      'Logs',
+    ]) {
+      expect(within(viewer).queryByText(hidden)).not.toBeInTheDocument();
+    }
   });
 
   it('/ focuses the page filter', () => {
@@ -182,6 +204,16 @@ describe('the global shortcuts', () => {
     expect(where()).toBe('/');
     expect(screen.getByLabelText('Page filter')).not.toHaveFocus();
     expect(help()).toBeNull();
+  });
+
+  it('a closed dialog the layout keeps in the DOM (inert, hidden) does not block the keys', () => {
+    show(
+      'operator',
+      <div role="dialog" aria-modal="true" aria-hidden="true" inert aria-label="Closed drawer" />
+    );
+    press('g');
+    press('a');
+    expect(where()).toBe('/alerts');
   });
 
   it('does nothing behind the help itself', () => {

@@ -125,7 +125,7 @@ describe('the alerts page', () => {
   it('silences an alert for 2 h as jdoe and says so', () => {
     const { silence, alerts } = renderAlerts();
     const target = alerts.find((a) => a.state === 'firing')!;
-    const label = `Silence ${target.name} on ${target.host ?? 'all hosts'} for 2 h`;
+    const label = `Silence 2 h: ${target.name} on ${target.host ?? 'all hosts'}`;
     // Its group may be folded: open every group.
     for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
     fireEvent.click(screen.getByRole('button', { name: label }));
@@ -145,7 +145,7 @@ describe('the alerts page', () => {
     const target = alerts.find((a) => a.host !== null)!;
     for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
     fireEvent.click(
-      screen.getAllByRole('button', { name: `Silence every alert of ${target.host} for 2 h` })[0]!
+      screen.getAllByRole('button', { name: `Silence host 2 h: ${target.host}` })[0]!
     );
     expect(silence).toHaveBeenCalledWith({ host: target.host }, 2, 'jdoe');
     expect(toast.success).toHaveBeenCalledWith(
@@ -162,7 +162,7 @@ describe('the alerts page', () => {
       throw new Error('no matcher');
     };
     renderAlerts('operator', source);
-    fireEvent.click(screen.getAllByRole('button', { name: /^Silence .* for 2 h$/ })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Silence 2 h: / })[0]!);
     expect(toast.error).toHaveBeenCalled();
   });
 
@@ -532,5 +532,114 @@ describe('the alert detail drawer', () => {
     const since = within(screen.getByRole('dialog')).getByText(/^Since /);
     expect(since).toHaveTextContent('7:51 PM');
     expect(since).not.toHaveTextContent('4:51 AM');
+  });
+});
+
+const press = (key: string, init: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+const rowButtons = () => [...document.querySelectorAll<HTMLElement>('[data-alert-fp]')];
+// The group headers, in page order (groupButtons lists the open ones first).
+const headers = () => [...document.querySelectorAll<HTMLElement>('[data-group]')];
+const groupLi = (index: number) => headers()[index]!.closest('li')!;
+const rowsOf = (li: HTMLElement) => [...li.querySelectorAll<HTMLElement>('[data-alert-fp]')];
+
+describe('the alert list keys', () => {
+  it('j and k move between rows across groups, and stop at the ends', () => {
+    renderAlerts();
+    openGroups();
+    const rows = rowButtons();
+    expect(rows.length).toBeGreaterThan(2);
+    expect(groupButtons().length).toBeGreaterThan(1);
+    // Nothing focused: j takes the first, k the last.
+    press('k');
+    expect(rows.at(-1)).toHaveFocus();
+    (document.activeElement as HTMLElement).blur();
+    rows.forEach((row) => {
+      press('j');
+      expect(row).toHaveFocus();
+    });
+    press('j');
+    expect(rows.at(-1)).toHaveFocus();
+    for (const row of [...rows].reverse()) {
+      expect(row).toHaveFocus();
+      press('k');
+    }
+    expect(rows[0]).toHaveFocus();
+  });
+
+  it('j skips a collapsed group', () => {
+    renderAlerts();
+    expect(headers().length).toBeGreaterThan(2);
+    // The first group is open, the second folded: open the third.
+    fireEvent.click(headers()[2]!);
+    expect(headers()[1]).toHaveAttribute('aria-expanded', 'false');
+    const first = rowsOf(groupLi(0));
+    const third = rowsOf(groupLi(2));
+    first.at(-1)!.focus();
+    press('j');
+    expect(third[0]).toHaveFocus();
+    press('k');
+    expect(first.at(-1)).toHaveFocus();
+  });
+
+  it('Enter opens the detail of the focused row', () => {
+    renderAlerts();
+    press('j');
+    const row = document.activeElement as HTMLElement;
+    // A real button: Enter activates it natively, as the browser does.
+    expect(row.tagName).toBe('BUTTON');
+    fireEvent.click(row);
+    expect(new URLSearchParams(search()!).get('alert')).toBe(row.dataset.alertFp);
+  });
+
+  it('s silences the focused alert, Shift + S its host, for an operator', () => {
+    const { silence, alerts } = renderAlerts();
+    openGroups();
+    const row = rowButtons().find((r) => {
+      const a = alerts.find((x) => x.fp === r.dataset.alertFp)!;
+      return a.state !== 'silenced' && a.host !== null;
+    })!;
+    const target = alerts.find((a) => a.fp === row.dataset.alertFp)!;
+    row.focus();
+    press('s');
+    expect(silence).toHaveBeenCalledTimes(1);
+    expect(silence).toHaveBeenLastCalledWith(
+      { alertname: target.name, host: target.host ?? undefined },
+      2,
+      'jdoe'
+    );
+    row.focus();
+    press('S', { shiftKey: true });
+    expect(silence).toHaveBeenCalledTimes(2);
+    expect(silence).toHaveBeenLastCalledWith({ host: target.host }, 2, 'jdoe');
+  });
+
+  it('s does nothing for a viewer', () => {
+    const { silence } = renderAlerts('viewer');
+    press('j');
+    press('s');
+    press('S', { shiftKey: true });
+    expect(silence).not.toHaveBeenCalled();
+  });
+
+  it("x folds and unfolds the focused row's group", () => {
+    renderAlerts();
+    press('j');
+    const header = headers()[0]!;
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    press('x');
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    // The focus was on a row that is gone: it moves to the group, which x then reopens.
+    expect(header).toHaveFocus();
+    press('x');
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('the keys do nothing while the drawer is open', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    const { silence } = renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    press('s');
+    expect(silence).not.toHaveBeenCalled();
   });
 });

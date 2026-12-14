@@ -8,7 +8,9 @@ import { useRole } from './role';
 /** How long `g` waits for the key of the page. */
 const GO_WINDOW_MS = 1500;
 
-const MODAL = '[role="dialog"][aria-modal="true"]';
+// A closed Cosmos drawer stays in the DOM, inert and hidden: it does not count.
+// A closed Cosmos drawer stays in the DOM, inert and hidden: it does not count.
+const MODAL = '[role="dialog"][aria-modal="true"]:not([inert]):not([aria-hidden="true"])';
 
 /** Page shortcuts: `g`, then the key. Operator-only pages follow `PAGES`, as the palette does. */
 const GO: { key: string; to: string }[] = [
@@ -22,7 +24,7 @@ const GO: { key: string; to: string }[] = [
 /** Every shortcut the app has, for the help dialog and the Keyboard settings. */
 export const SHORTCUT_GROUPS: {
   title: string;
-  items: { keys: string[]; label: string }[];
+  items: { keys: string[]; label: string; operator?: true }[];
 }[] = [
   {
     title: 'Anywhere',
@@ -34,10 +36,24 @@ export const SHORTCUT_GROUPS: {
   },
   {
     title: 'Go to a page',
-    items: GO.map(({ key, to }) => ({
-      keys: ['g', key],
-      label: PAGES.find((page) => page.to === to)?.label ?? to,
-    })),
+    items: GO.map(({ key, to }) => {
+      const page = PAGES.find((p) => p.to === to);
+      return {
+        keys: ['g', key],
+        label: page?.label ?? to,
+        ...(page?.operatorOnly ? { operator: true as const } : {}),
+      };
+    }),
+  },
+  {
+    title: 'Alert list',
+    items: [
+      { keys: ['j', 'k'], label: 'Next or previous alert' },
+      { keys: ['Enter'], label: 'Open the focused alert' },
+      { keys: ['s'], label: 'Silence the focused alert for 2 h', operator: true },
+      { keys: ['Shift', 'S'], label: 'Silence its host for 2 h', operator: true },
+      { keys: ['x'], label: 'Fold or unfold its group' },
+    ],
   },
 ];
 

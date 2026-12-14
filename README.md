@@ -66,6 +66,19 @@ Values must not contain `"` or `\`. They are substituted into JSON as they are: 
 
 The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
 
+### Keyboard shortcuts
+
+`?` opens the list of every shortcut; Settings, Preferences, Keyboard has the switch that turns all single-key shortcuts off (Ctrl+K and the presenter keys keep working). The list shows only the keys your role can use.
+
+| Key               | Action                                                                  |
+| ----------------- | ----------------------------------------------------------------------- |
+| `/`               | Focus the filter of the page                                            |
+| `g` then a letter | Go to a page: `o` Overview, `a` Alerts, `h` Hosts, `s` Slurm, `l` Logs  |
+| `j` / `k`         | Alerts: focus the next or previous alert (collapsed groups are skipped) |
+| Enter             | Alerts: open the focused alert                                          |
+| `s` / Shift+S     | Alerts: silence the focused alert, or its host, for 2 h (operator)      |
+| `x`               | Alerts: fold or unfold the group of the focused alert                   |
+
 Two scenarios, each run step by step or on autoplay:
 
 1. **GPU failure on g042**: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, then the presenter acknowledges, starts maintenance, swaps the GPU, power resets it, probes, ends maintenance and resumes it in Slurm.
