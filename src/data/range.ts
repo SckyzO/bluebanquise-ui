@@ -3,7 +3,7 @@
 export type HostMetric = 'cpu' | 'memory' | 'temperature' | 'powerW';
 
 /** The series of the cluster: its power, and the share of its CPUs and of its GPUs allocated. */
-export type ClusterRangeMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio';
+type ClusterRangeMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio';
 
 /** The series a range query can ask for: one of the cluster, or one of a host's series. */
 export type RangeMetric = ClusterRangeMetric | HostMetric;

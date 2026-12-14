@@ -447,6 +447,18 @@ describe('GPU allocation', () => {
     expect(node.alloc).toBe(0);
   });
 
+  it('never gives a node more GPUs than it has', () => {
+    const w = createWorld(NOW);
+    emptyAll(w);
+    const a = spawnJob(w, request('gpu', 30, true), NOW)!;
+    for (const id of [9002, 9003]) spawnJob(w, { ...request('gpu', 30, true), id }, NOW);
+    const node = host(w, a.nodes[0]).slurm!;
+    expect(node.alloc).toBe(90);
+    expect(node.gpuAlloc).toBe(4);
+    for (const job of [...w.running.values()]) if (job.nodes[0] === a.nodes[0]) endJob(w, job);
+    expect(node.gpuAlloc).toBe(0);
+  });
+
   it('keeps gpuAlloc at 0 once every job of the cluster has ended', () => {
     const w = createWorld(NOW);
     for (const h of slurmNodes(w)) expect(h.slurm!.gpuAlloc).toBeLessThanOrEqual(h.slurm!.gpus);

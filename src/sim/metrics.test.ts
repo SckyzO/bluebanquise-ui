@@ -201,6 +201,8 @@ describe('the seeded cluster', () => {
     expect(states).toEqual({ alloc: 361, idle: 71, drain: 5, mix: 10, down: 1 });
     expect(w.running.size).toBe(132);
     expect(w.pending).toHaveLength(30);
+    // No new draw: the generator is where the code before the GPUs left it.
+    expect(w.rand()).toBe(0.1994325816631317);
   });
 });
 

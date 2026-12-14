@@ -19,7 +19,7 @@ export interface SlurmNode {
   alloc: number;
   /** GPUs of the node: 0 on a CPU node. */
   gpus: number;
-  /** GPUs allocated to jobs, derived from the CPUs of each job (see `gpusOf` in slurm.ts). */
+  /** GPUs allocated to jobs, derived from `alloc` (see `syncGpus` in slurm.ts). */
   gpuAlloc: number;
   /** Ids of the running jobs on the node. */
   jobs: number[];
