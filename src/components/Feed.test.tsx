@@ -14,10 +14,26 @@ const event = (id: number, host: string): ClusterEvent => ({
 });
 
 describe('Feed', () => {
-  it('says how many hosts a grouped row covers, and prints no placeholder', () => {
+  it('counts the hosts of a grouped row in its badge and names them in the text', () => {
     render(<Feed events={[event(1, 'c001'), event(2, 'c002'), event(3, 'c003')]} now={100_000} />);
-    expect(screen.getByText(/NodeDown firing on 3 hosts/)).toBeInTheDocument();
+    expect(screen.getByText('3 hosts')).toBeInTheDocument();
+    expect(screen.getByText(/NodeDown firing on c\[001-003\]/)).toBeInTheDocument();
     expect(screen.queryByText(/<host>/)).toBeNull();
+  });
+
+  // The texts the simulator emits, with the host where it puts it (src/data/feed.ts, src/sim/alerts.ts).
+  it.each([
+    ['NodeDown — c001 is not answering (node_exporter down)', /c\[001-002\] is not answering/],
+    ['BMC of c001 does not answer', /BMC of c\[001-002\] does not answer/],
+    ['NodeDown resolved on c001', /NodeDown resolved on c\[001-002\]/],
+  ])('keeps a grouped text a sentence: %s', (text, expected) => {
+    const two = [event(1, 'c001'), event(2, 'c002')].map((e) => ({
+      ...e,
+      text: text.replaceAll('c001', e.host!),
+    }));
+    render(<Feed events={two} now={100_000} />);
+    expect(screen.getByText(expected)).toBeInTheDocument();
+    expect(screen.queryByText(/2 hosts (is|does|resolved)/)).toBeNull();
   });
 
   it('keeps the host name in the text of a single event', () => {
