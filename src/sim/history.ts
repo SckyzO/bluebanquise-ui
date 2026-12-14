@@ -40,7 +40,7 @@ function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, nu
  * `(start, end]`: at most `ceil((end - start) / stepMs)` points.
  *
  * A time inside the ring takes the last sample at or before it, NaN included. A time before the
- * ring is generated: a daily sine and some noise on the series' own scale (the mean and range of
+ * ring is generated: a daily sine and noise as wide as the ring on the series' own scale (the mean and range of
  * its ring when the world was made, so the past does not move as the ring slides; a series with no
  * sample then has none, and its points are NaN). Over the 10 minutes before the ring, the
  * generated values slide to the ring's oldest sample and the noise fades, so the two parts meet
@@ -62,7 +62,7 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
     const v =
       mean +
       0.3 * range * Math.sin((2 * Math.PI * t) / DAY + phase) +
-      0.02 * range * noise * (hash(id, 1, Math.floor(t / NOISE_MS)) - 0.5);
+      0.5 * range * noise * (hash(id, 1, Math.floor(t / NOISE_MS)) - 0.5);
     if (isRatio) return Math.min(1, Math.max(0, v));
     return min >= 0 ? Math.max(0, v) : v;
   };

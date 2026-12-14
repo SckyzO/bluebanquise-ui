@@ -82,6 +82,24 @@ describe('rangeSeries', () => {
     }
   });
 
+  it.each(['clusterPowerW', 'cpuAllocRatio'] as const)(
+    'over 6 h the generated past of %s is as lively as the measured ring, not a flat line before it',
+    (metric) => {
+      const w = createWorld(NOW);
+      const oldest = clusterSeries(w, metric)[0][0];
+      const got = rangeSeries(w, { metric, start: NOW - 6 * HOUR, end: NOW, stepMs: 60_000 });
+      // The 10 minutes before the ring slide to it: the free part is before them.
+      const past = got.filter(([t]) => t < oldest - 10 * MIN).map(([, v]) => v);
+      const ring = got.filter(([t]) => t >= oldest).map(([, v]) => v);
+      const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+      expect(past.length).toBeGreaterThan(200);
+      expect(spread(past)).toBeGreaterThanOrEqual(spread(ring) / 2);
+      const mean = past.reduce((a, b) => a + b, 0) / past.length;
+      expect(mean).toBeGreaterThanOrEqual(Math.min(...ring));
+      expect(mean).toBeLessThanOrEqual(Math.max(...ring));
+    }
+  );
+
   it('a 7-day host query returns at most 360 points', () => {
     const w = createWorld(NOW);
     const range = 7 * 24 * HOUR;
