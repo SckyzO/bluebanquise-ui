@@ -1,0 +1,131 @@
+import { act, renderHook } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ConfigOverridesProvider } from '../../app/ConfigOverridesProvider';
+import { DEFAULT_CONFIG } from '../../config';
+import { useConfigDraft } from './useConfigDraft';
+
+beforeEach(() => localStorage.clear());
+
+const wrapper = ({ children }: { children: ReactNode }) =>
+  createElement(ConfigOverridesProvider, {
+    loaded: { config: DEFAULT_CONFIG, warning: null },
+    children,
+  });
+const draft = () => renderHook(() => useConfigDraft(), { wrapper });
+const stored = (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown;
+const outside = (key: string, value: unknown) => {
+  localStorage.setItem(key, JSON.stringify(value));
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+};
+
+describe('useConfigDraft', () => {
+  it('editing a field changes the draft, not the applied config', () => {
+    const { result } = draft();
+    expect(result.current.dirty).toBe(false);
+    act(() => result.current.set('clusterName', 'orion'));
+    expect(result.current.draft.clusterName).toBe('orion');
+    expect(result.current.dirty).toBe(true);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(localStorage.getItem('bbui.sources')).toBeNull();
+  });
+
+  it('typing the applied value back leaves the draft clean', () => {
+    const { result } = draft();
+    act(() => result.current.set('clusterName', 'orion'));
+    act(() => result.current.set('clusterName', DEFAULT_CONFIG.clusterName));
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it('save applies the overrides and the sources together', () => {
+    const { result } = draft();
+    act(() => {
+      result.current.set('clusterName', 'orion');
+      result.current.set('slurm.partitionsLayout', 'table');
+      result.current.set('slurm.partitionsCardsMax', '12');
+      result.current.set('links.grafana', ' http://g:3000 ');
+      result.current.set('sources.loki', 'http://loki:3100');
+    });
+    act(() => result.current.save());
+    expect(stored('bbui.config')).toEqual({
+      clusterName: 'orion',
+      links: { grafana: 'http://g:3000' },
+      slurm: { partitionsLayout: 'table', partitionsCardsMax: 12 },
+    });
+    expect(stored('bbui.sources')).toMatchObject({ loki: 'http://loki:3100' });
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.draft.clusterName).toBe('orion');
+    expect(result.current.draft['links.grafana']).toBe('http://g:3000');
+  });
+
+  it('save does nothing while a field has an error', () => {
+    const { result } = draft();
+    act(() => {
+      result.current.set('clusterName', 'orion');
+      result.current.set('links.grafana', 'ftp://nope');
+    });
+    expect(result.current.errors['links.grafana']).toBe('Enter an http or https URL');
+    act(() => result.current.save());
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(result.current.dirty).toBe(true);
+  });
+
+  it('refuses a name that is blank and a limit outside 1 to 999', () => {
+    const { result } = draft();
+    act(() => {
+      result.current.set('clusterName', '  ');
+      result.current.set('slurm.partitionsCardsMax', '1000');
+    });
+    expect(result.current.errors.clusterName).toBe('Enter a name');
+    expect(result.current.errors['slurm.partitionsCardsMax']).toBe(
+      'Enter a whole number from 1 to 999'
+    );
+  });
+
+  it('discard restores the applied values', () => {
+    const { result } = draft();
+    act(() => {
+      result.current.set('clusterName', 'orion');
+      result.current.set('sources.loki', 'http://loki:3100');
+    });
+    act(() => result.current.discard());
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.draft.clusterName).toBe(DEFAULT_CONFIG.clusterName);
+    expect(result.current.draft['sources.loki']).toBe('http://mg1:3100');
+  });
+
+  it('an outside change while clean updates the draft', () => {
+    const { result } = draft();
+    outside('bbui.config', { clusterName: 'elsewhere' });
+    expect(result.current.draft.clusterName).toBe('elsewhere');
+    outside('bbui.sources', { loki: 'http://other:3100' });
+    expect(result.current.draft['sources.loki']).toBe('http://other:3100');
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it('an outside change while dirty keeps what is typed and updates the other fields', () => {
+    const { result } = draft();
+    act(() => result.current.set('clusterName', 'orion'));
+    outside('bbui.config', { clusterName: 'elsewhere', links: { grafana: 'http://g:3000' } });
+    expect(result.current.draft.clusterName).toBe('orion');
+    expect(result.current.draft['links.grafana']).toBe('http://g:3000');
+    expect(result.current.dirty).toBe(true);
+  });
+
+  it('backToDeployed clears the overrides and keeps the sources', () => {
+    const { result } = draft();
+    act(() => {
+      result.current.set('clusterName', 'orion');
+      result.current.set('sources.loki', 'http://loki:3100');
+    });
+    act(() => result.current.save());
+    act(() => result.current.set('clusterName', 'again'));
+    act(() => result.current.backToDeployed());
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(result.current.draft.clusterName).toBe(DEFAULT_CONFIG.clusterName);
+    expect(result.current.draft['sources.loki']).toBe('http://loki:3100');
+    expect(result.current.dirty).toBe(false);
+  });
+});

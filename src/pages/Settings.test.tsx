@@ -1,9 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryRouter,
+  useLocation,
+  useNavigationType,
+} from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
 import { DirectorProvider } from '../app/directorContext';
+import { Palette } from '../app/Palette';
+import { useGlobalShortcuts } from '../app/shortcuts';
+import { DataSourceProvider } from '../data/source';
 import { CustomizerContext } from '../app/customizerContext';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { usePreferences } from '../app/preferencesContext';
@@ -62,6 +71,20 @@ function Probe() {
   );
 }
 
+// What the Shell mounts: the palette, which a test opens with its button, and the global keys.
+function Navigation() {
+  const [open, setOpen] = useState(false);
+  useGlobalShortcuts(() => {});
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        open palette
+      </button>
+      <Palette open={open} onOpenChange={setOpen} onShowShortcuts={() => {}} />
+    </>
+  );
+}
+
 function Harness({
   initial,
   path,
@@ -73,27 +96,44 @@ function Harness({
 }) {
   const [role, setRole] = useState<Role>(initial);
   const source = useState(() => createSimulatorSource())[0];
-  const page = (
-    <>
-      <button type="button" onClick={() => setRole('viewer')}>
-        become viewer
-      </button>
-      <Settings />
-      <Probe />
-    </>
-  );
+  // `useBlocker`, which the leave guard uses, needs a data router.
+  const router = useState(() =>
+    createMemoryRouter(
+      [
+        {
+          path: '/',
+          element: (
+            <>
+              <button type="button" onClick={() => setRole('viewer')}>
+                become viewer
+              </button>
+              <Navigation />
+              <Outlet />
+              <Probe />
+            </>
+          ),
+          children: [
+            { path: 'settings', element: <Settings /> },
+            { path: '*', element: null },
+          ],
+        },
+      ],
+      { initialEntries: [path] }
+    )
+  )[0];
+  const page = <RouterProvider router={router} useTransitions={false} />;
   return (
     <RoleContext value={{ role, setRole, canAct: role !== 'viewer' }}>
       <CustomizerContext value={{ openCustomizer }}>
         <PreferencesProvider>
           <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-            <MemoryRouter initialEntries={[path]}>
+            <DataSourceProvider source={source}>
               {withDirector ? (
                 <DirectorProvider director={source.director}>{page}</DirectorProvider>
               ) : (
                 page
               )}
-            </MemoryRouter>
+            </DataSourceProvider>
           </ConfigOverridesProvider>
         </PreferencesProvider>
       </CustomizerContext>
@@ -104,6 +144,9 @@ function Harness({
 function show(role: Role = 'admin', path = '/settings?tab=configuration', withDirector = true) {
   return render(<Harness initial={role} path={path} withDirector={withDirector} />);
 }
+
+const field = (name: string) => screen.getByRole('textbox', { name });
+const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 
 const openCustomizer = vi.fn();
 
@@ -233,69 +276,114 @@ describe('the Settings page', () => {
     expect(screen.queryByRole('textbox', { name: 'Cluster name' })).not.toBeInTheDocument();
   });
 
-  it('shows the demo banner to an admin', () => {
-    show('admin');
-    expect(screen.getByText(/Demo · Saved in this browser only/)).toBeInTheDocument();
+  it('a viewer sees the lock and no form', () => {
+    show('viewer');
+    expect(screen.getByText(LOCK)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download config.json' })).not.toBeInTheDocument();
   });
 
-  it('an admin edit of the cluster name reaches a useConfig consumer', () => {
+  it('shows the demo banner to an admin', () => {
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Cluster name' }), {
-      target: { value: 'orion' },
-    });
+    expect(screen.getByText(/Changes are saved in this browser only/)).toBeInTheDocument();
+  });
+
+  it('the sections are rows in the frame of Preferences, with their own list', () => {
+    show('admin');
+    const names = ['Cluster', 'Slurm', 'Links', 'Data sources', 'config.json'];
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent)
+    ).toEqual(names);
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+    ).toEqual(names);
+  });
+
+  it('the footer shows only while the draft differs', () => {
+    show('admin');
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    type('Cluster name', 'orion');
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    type('Cluster name', DEFAULT_CONFIG.clusterName);
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+  });
+
+  it('an edit changes the draft, and Save applies it', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByTestId('cluster')).toHaveTextContent('orion');
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       clusterName: 'orion',
     });
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
   });
 
-  it('an invalid link shows an error and is not applied', () => {
+  it('Discard restores the applied values', () => {
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Grafana' }), {
-      target: { value: 'ftp://nope' },
-    });
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(field('Cluster name')).toHaveValue(DEFAULT_CONFIG.clusterName);
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+  });
+
+  it('an invalid link shows its error, disables Save, and is not applied', () => {
+    show('admin');
+    type('Grafana', 'ftp://nope');
     expect(screen.getByText('Enter an http or https URL')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByTestId('grafana')).toHaveTextContent(DEFAULT_CONFIG.links.grafana);
   });
 
-  it('trims a URL before it is applied', () => {
+  it('trims a URL when it is saved', () => {
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Alertmanager' }), {
-      target: { value: ' http://am:9093 ' },
-    });
+    type('Alertmanager', ' http://am:9093 ');
+    type('Prometheus API', '  http://p:9090  ');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       links: { alertmanager: 'http://am:9093' },
-    });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Prometheus API' }), {
-      target: { value: '  http://p:9090  ' },
     });
     expect(JSON.parse(localStorage.getItem('bbui.sources') ?? '{}')).toMatchObject({
       prometheus: 'http://p:9090',
     });
   });
 
-  it('refuses a Cards limit above 999 and applies one of 999', () => {
+  it('refuses a Cards limit above 999 and saves one of 999', () => {
     show('admin');
-    const field = screen.getByRole('textbox', { name: 'Cards limit' });
-    fireEvent.change(field, { target: { value: '1000' } });
+    type('Cards limit', '1000');
     expect(screen.getByText('Enter a whole number from 1 to 999')).toBeInTheDocument();
-    expect(localStorage.getItem('bbui.config')).toBeNull();
-    fireEvent.change(field, { target: { value: '999' } });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    type('Cards limit', '999');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       slurm: { partitionsCardsMax: 999 },
     });
   });
 
-  it('Back to the deployed config drops an invalid draft still typed in a field', () => {
+  it('another tab saving updates a clean form, and keeps what is typed in a dirty one', () => {
     show('admin');
-    const field = screen.getByRole('textbox', { name: 'Grafana' });
-    fireEvent.change(field, { target: { value: 'ftp://nope' } });
-    expect(screen.getByText('Enter an http or https URL')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
-    expect(screen.queryByText('Enter an http or https URL')).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Grafana' })).toHaveValue(
-      DEFAULT_CONFIG.links.grafana
-    );
+    const outside = (key: string, value: unknown) => {
+      localStorage.setItem(key, JSON.stringify(value));
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key }));
+      });
+    };
+    outside('bbui.config', { clusterName: 'elsewhere' });
+    expect(field('Cluster name')).toHaveValue('elsewhere');
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    type('Cluster name', 'orion');
+    outside('bbui.config', { clusterName: 'again', links: { grafana: 'http://g:3000' } });
+    expect(field('Cluster name')).toHaveValue('orion');
+    expect(field('Grafana')).toHaveValue('http://g:3000');
   });
 
   it('announces a source latency in a status that is there before the test runs', () => {
@@ -304,41 +392,66 @@ describe('the Settings page', () => {
     const status = within(row).getByRole('status');
     expect(status).toBeEmptyDOMElement();
     fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
-    expect(status).toHaveTextContent(/\d+ ms · simulated/);
+    expect(status).toHaveTextContent(/\d+ ms, simulated/);
   });
 
-  it('Back to the deployed config clears the overrides', () => {
+  it('Test checks the value in the field, saved or not', () => {
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Cluster name' }), {
-      target: { value: 'orion' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
-    expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
-    expect(screen.getByRole('textbox', { name: 'Cluster name' })).toHaveValue(
-      DEFAULT_CONFIG.clusterName
-    );
-    expect(localStorage.getItem('bbui.config')).toBeNull();
+    const test = screen.getByRole('button', { name: 'Test Prometheus API' });
+    const status = within(test.parentElement!).getByRole('status');
+    fireEvent.click(test);
+    const before = status.textContent;
+    type('Prometheus API', 'http://other-host:9090');
+    expect(test).toBeEnabled();
+    fireEvent.click(test);
+    expect(status.textContent).not.toBe(before);
+    expect(localStorage.getItem('bbui.sources')).toBeNull();
+    type('Prometheus API', 'nope');
+    expect(test).toBeDisabled();
   });
 
-  it('Download config.json produces the merged config', async () => {
+  it('Back to the deployed config asks first, clears the overrides and keeps the sources', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    type('Loki API', 'http://loki:3100');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Back to the deployed config?' });
+    expect(
+      within(dialog).getByText(
+        'This clears every change saved in this browser. The data sources stay.'
+      )
+    ).toBeInTheDocument();
+    expect(localStorage.getItem('bbui.config')).not.toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(localStorage.getItem('bbui.config')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Back to the deployed config',
+      })
+    );
+    expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
+    expect(field('Cluster name')).toHaveValue(DEFAULT_CONFIG.clusterName);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(field('Loki API')).toHaveValue('http://loki:3100');
+    expect(JSON.parse(localStorage.getItem('bbui.sources') ?? '{}')).toMatchObject({
+      loki: 'http://loki:3100',
+    });
+  });
+
+  it('Download config.json produces the saved config', async () => {
     const create = vi.fn(() => 'blob:config');
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Cluster name' }), {
-      target: { value: 'orion' },
-    });
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
     expect(click).toHaveBeenCalledOnce();
     const calls = create.mock.calls as unknown as [Blob][];
     const file = JSON.parse(await calls[0][0].text()) as { clusterName: string };
     expect(file.clusterName).toBe('orion');
-  });
-
-  it('a source Test shows the simulated latency', () => {
-    show('admin');
-    fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
-    expect(screen.getByText(/\d+ ms · simulated/)).toBeInTheDocument();
   });
 
   it('has no Test button when the data does not come from the simulator', () => {
@@ -352,6 +465,92 @@ describe('the Settings page', () => {
     expect(screen.getByText('Phase 2')).toBeInTheDocument();
     expect(screen.getByText(/Simulated/)).toBeInTheDocument();
     expect(screen.getByText(/stay when you go back to the deployed config/)).toBeInTheDocument();
+  });
+});
+
+describe('leaving the Configuration tab with unsaved changes', () => {
+  const where = () => screen.getByTestId('where').textContent;
+  const asked = () => screen.queryByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  const palette = (query: string, option: RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name: 'open palette' }));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: query } });
+    fireEvent.click(screen.getByRole('option', { name: option }));
+  };
+
+  beforeEach(() => {
+    // The tab list and cmdk scroll their pick into view; jsdom has no layout.
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it('through the palette asks first, and Keep editing keeps the draft', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    palette('alerts', /Alerts/);
+    const dialog = asked()!;
+    expect(dialog).toBeInTheDocument();
+    expect(where()).toBe('/settings?tab=configuration');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    expect(asked()).toBeNull();
+    expect(where()).toBe('/settings?tab=configuration');
+    expect(field('Cluster name')).toHaveValue('orion');
+    palette('alerts', /Alerts/);
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    expect(where()).toBe('/alerts');
+  });
+
+  it('through g a asks first, and Discard leaves', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.keyDown(document.body, { key: 'g' });
+    fireEvent.keyDown(document.body, { key: 'a' });
+    expect(asked()).toBeInTheDocument();
+    expect(where()).toBe('/settings?tab=configuration');
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    expect(where()).toBe('/alerts');
+  });
+
+  it('switching to Preferences while dirty asks first', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
+    expect(asked()).toBeInTheDocument();
+    expect(selected('Configuration')).toBe(true);
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Keep editing' }));
+    expect(selected('Configuration')).toBe(true);
+    expect(field('Cluster name')).toHaveValue('orion');
+    fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    expect(selected('Preferences')).toBe(true);
+  });
+
+  it('a clean form leaves without a question', () => {
+    show('admin');
+    palette('alerts', /Alerts/);
+    expect(asked()).toBeNull();
+    expect(where()).toBe('/alerts');
+  });
+
+  it('a hash change on the same page is not a leave', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', {
+        name: 'Links',
+      })
+    );
+    expect(asked()).toBeNull();
+    expect(field('Cluster name')).toHaveValue('orion');
+  });
+
+  it('a reload or a closed tab asks through the browser', () => {
+    show('admin');
+    const quiet = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(quiet);
+    expect(quiet.defaultPrevented).toBe(false);
+    type('Cluster name', 'orion');
+    const asking = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(asking);
+    expect(asking.defaultPrevented).toBe(true);
   });
 });
 

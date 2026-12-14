@@ -3,18 +3,39 @@ import {
   Badge,
   Button,
   EmptyState,
+  FormRow,
   Input,
+  Modal,
   SegmentedControl,
+  UnsavedIndicator,
 } from '@sckyzo/cosmos-react';
 import { Download, Lock, RotateCcw } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { configFile } from '../../app/configOverrides';
-import { useConfigOverrides } from '../../app/configOverridesContext';
 import { useDirector } from '../../app/directorContext';
 import { useRole } from '../../app/role';
-import { SOURCES, loadSources, saveSources, type SourceKey } from '../../app/sources';
-import { isHttpUrl, useConfig, type Config, type PartitionsLayoutSetting } from '../../config';
+import { SOURCES, type SourceKey } from '../../app/sources';
+import { useConfig, type Config, type PartitionsLayoutSetting } from '../../config';
+import { LeaveGuard } from './LeaveGuard';
+import { SettingsLayout } from './SettingsLayout';
 import { SettingsSection } from './SettingsSection';
+import {
+  CARDS_MAX,
+  CLUSTER_NAME,
+  PARTITIONS_LAYOUT,
+  linkField,
+  sourceField,
+  useConfigDraft,
+} from './useConfigDraft';
+
+// The ids are the ones the sections give themselves.
+const SECTIONS = [
+  { id: 'cluster', label: 'Cluster' },
+  { id: 'slurm', label: 'Slurm' },
+  { id: 'links', label: 'Links' },
+  { id: 'data-sources', label: 'Data sources' },
+  { id: 'config-file', label: 'config.json' },
+];
 
 const LINKS: { key: keyof Config['links']; label: string }[] = [
   { key: 'grafana', label: 'Grafana' },
@@ -29,56 +50,6 @@ const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
   { value: 'cards', label: 'Cards' },
   { value: 'table', label: 'Table' },
 ];
-
-const urlError = (text: string) => (isHttpUrl(text) ? null : 'Enter an http or https URL');
-const nameError = (text: string) => (text.trim() === '' ? 'Enter a name' : null);
-const maxError = (text: string) =>
-  /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 999
-    ? null
-    : 'Enter a whole number from 1 to 999';
-
-// A value that passes `check` is applied at once, trimmed when `trim` says so. One that does not stays in the field as typed,
-// with its error, and the applied value is untouched until the text is valid again.
-function Field({
-  label,
-  applied,
-  check,
-  onApply,
-  action,
-  trim = false,
-}: {
-  label: string;
-  applied: string;
-  check: (text: string) => string | null;
-  onApply: (text: string) => void;
-  action?: ReactNode;
-  trim?: boolean;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const error = draft === null ? null : check(draft);
-  return (
-    <div className="flex items-end gap-2">
-      <div className="min-w-0 flex-1">
-        <Input
-          label={label}
-          value={draft ?? applied}
-          error={error ?? undefined}
-          onChange={(e) => {
-            const typed = e.target.value;
-            const text = trim ? typed.trim() : typed;
-            if (check(text) === null) {
-              setDraft(null);
-              onApply(text);
-            } else {
-              setDraft(typed);
-            }
-          }}
-        />
-      </div>
-      {action}
-    </div>
-  );
-}
 
 function download(content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
@@ -107,150 +78,157 @@ export function ConfigurationTab() {
 
 function ConfigurationForm() {
   const config = useConfig();
-  const { overrides, setOverrides, clear } = useConfigOverrides();
   const director = useDirector();
-  const [sources, setSources] = useState(loadSources);
+  const { draft, set, errors, dirty, save, discard, backToDeployed } = useConfigDraft();
   const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number>>>({});
-  // A new key remounts the fields, which drops the invalid text still typed in them.
-  const [epoch, setEpoch] = useState(0);
-  const layoutLabel = useId();
+  const [askBack, setAskBack] = useState(false);
+
+  // One text row: the field's label is the input's name, as FormRow asks of a control it does not
+  // know.
+  const text = (field: string, label: string) => (
+    <Input
+      aria-label={label}
+      className="w-full sm:w-80"
+      value={draft[field]}
+      error={errors[field]}
+      onChange={(e) => set(field, e.target.value)}
+    />
+  );
 
   return (
-    <div className="flex flex-col gap-6">
+    <SettingsLayout sections={SECTIONS}>
       <AlertBanner intent="warning">
-        Demo · Saved in this browser only. A real deployment reads <code>config.json</code>:
-        download it when you are done.
+        Demo. Changes are saved in this browser only. A real deployment reads{' '}
+        <code>config.json</code>, so download it when you are done.
       </AlertBanner>
-      <div key={epoch} className="flex flex-col gap-6">
-        <SettingsSection id="cluster" title="Cluster">
-          <Field
-            label="Cluster name"
-            applied={config.clusterName}
-            check={nameError}
-            onApply={(clusterName) => setOverrides({ ...overrides, clusterName })}
+      <LeaveGuard dirty={dirty} onDiscard={discard} />
+      <SettingsSection id="cluster" title="Cluster">
+        <FormRow label="Cluster name" description="Shown in the sidebar">
+          {text(CLUSTER_NAME, 'Cluster name')}
+        </FormRow>
+      </SettingsSection>
+      <SettingsSection
+        id="slurm"
+        title="Slurm"
+        description="How the partitions of the Slurm page are laid out"
+      >
+        <FormRow label="Partitions layout">
+          <SegmentedControl
+            options={LAYOUTS}
+            value={draft[PARTITIONS_LAYOUT] as PartitionsLayoutSetting}
+            onChange={(layout) => set(PARTITIONS_LAYOUT, layout)}
           />
-        </SettingsSection>
-        <SettingsSection
-          id="slurm"
-          title="Slurm"
-          description="How the partitions of the Slurm page are laid out"
+        </FormRow>
+        <FormRow
+          label="Cards limit"
+          description="With Auto, the most partitions shown as cards. More than that, a table"
         >
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <span id={layoutLabel} className="text-sm font-medium">
-                Partitions layout
-              </span>
-              <SegmentedControl
-                aria-labelledby={layoutLabel}
-                options={LAYOUTS}
-                value={config.slurm.partitionsLayout}
-                onChange={(partitionsLayout) =>
-                  setOverrides({
-                    ...overrides,
-                    slurm: { ...overrides.slurm, partitionsLayout },
-                  })
-                }
-              />
-            </div>
-            <Field
-              label="Cards limit"
-              applied={String(config.slurm.partitionsCardsMax)}
-              check={maxError}
-              onApply={(text) =>
-                setOverrides({
-                  ...overrides,
-                  slurm: { ...overrides.slurm, partitionsCardsMax: Number(text) },
-                })
-              }
-            />
+          {text(CARDS_MAX, 'Cards limit')}
+        </FormRow>
+      </SettingsSection>
+      <SettingsSection
+        id="links"
+        title="Links"
+        description="Where the tool links of the sidebar and the pages lead"
+      >
+        {LINKS.map(({ key, label }) => (
+          <FormRow key={key} label={label}>
+            {text(linkField(key), label)}
+          </FormRow>
+        ))}
+      </SettingsSection>
+      <SettingsSection
+        id="data-sources"
+        title="Data sources"
+        description="Simulated: this is what phase 2 will configure. Nothing reads these values yet. The sources stay when you go back to the deployed config."
+        badge={
+          <Badge intent="info" size="sm">
+            Phase 2
+          </Badge>
+        }
+      >
+        {SOURCES.map(({ key, label }) => {
+          const field = sourceField(key);
+          return (
+            <FormRow key={key} label={label}>
+              <div className="flex w-full flex-wrap items-start gap-2 sm:w-auto">
+                {text(field, label)}
+                {director !== null && (
+                  <div className="h-ctrl-36 flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`Test ${label}`}
+                      disabled={errors[field] !== undefined}
+                      onClick={() => {
+                        // The value in the field, saved or not: an admin checks a URL before saving it.
+                        const { latencyMs } = director.testSource(draft[field].trim());
+                        setLatencies((current) => ({ ...current, [key]: latencyMs }));
+                      }}
+                    >
+                      Test
+                    </Button>
+                    <span
+                      className="text-sm whitespace-nowrap text-(--color-text-secondary)"
+                      role="status"
+                    >
+                      {latencies[key] !== undefined && `${latencies[key]} ms, simulated`}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </FormRow>
+          );
+        })}
+      </SettingsSection>
+      <SettingsSection
+        id="config-file"
+        title="config.json"
+        description="The file a real deployment reads"
+      >
+        <FormRow
+          label="Download config.json"
+          description="The values saved here, in the shape of the deployed file"
+        >
+          <Button icon={Download} variant="secondary" onClick={() => download(configFile(config))}>
+            Download config.json
+          </Button>
+        </FormRow>
+        <FormRow
+          label="Back to the deployed config"
+          description="Clears every change saved in this browser. The data sources stay"
+        >
+          <Button icon={RotateCcw} variant="secondary" onClick={() => setAskBack(true)}>
+            Back to the deployed config
+          </Button>
+        </FormRow>
+      </SettingsSection>
+      {dirty && (
+        <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--color-border) bg-(--color-bg-elevated) px-4 py-3 shadow-lg">
+          <UnsavedIndicator visible />
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={discard}>
+              Discard
+            </Button>
+            <Button onClick={save} disabled={Object.keys(errors).length > 0}>
+              Save
+            </Button>
           </div>
-        </SettingsSection>
-        <SettingsSection
-          id="links"
-          title="Links"
-          description="Where the tool links of the sidebar and the pages lead"
-        >
-          <div className="flex flex-col gap-4">
-            {LINKS.map(({ key, label }) => (
-              <Field
-                key={key}
-                label={label}
-                applied={config.links[key]}
-                check={urlError}
-                trim
-                onApply={(url) =>
-                  setOverrides({ ...overrides, links: { ...overrides.links, [key]: url } })
-                }
-              />
-            ))}
-          </div>
-        </SettingsSection>
-        <SettingsSection
-          id="data-sources"
-          title="Data sources"
-          description="Simulated: this is what phase 2 will configure. Nothing reads these values yet. The sources stay when you go back to the deployed config."
-          badge={
-            <Badge intent="info" size="sm">
-              Phase 2
-            </Badge>
-          }
-        >
-          <div className="flex flex-col gap-4">
-            {SOURCES.map(({ key, label }) => (
-              <Field
-                key={key}
-                label={label}
-                applied={sources[key]}
-                check={urlError}
-                trim
-                onApply={(url) => {
-                  const next = { ...sources, [key]: url };
-                  setSources(next);
-                  saveSources(next);
-                }}
-                action={
-                  director !== null && (
-                    <div className="h-ctrl-36 flex items-center gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        aria-label={`Test ${label}`}
-                        onClick={() => {
-                          const { latencyMs } = director.testSource(key);
-                          setLatencies((current) => ({ ...current, [key]: latencyMs }));
-                        }}
-                      >
-                        Test
-                      </Button>
-                      <span
-                        className="text-sm whitespace-nowrap text-(--color-text-secondary)"
-                        role="status"
-                      >
-                        {latencies[key] !== undefined && `${latencies[key]} ms · simulated`}
-                      </span>
-                    </div>
-                  )
-                }
-              />
-            ))}
-          </div>
-        </SettingsSection>
-      </div>
-      <div className="flex flex-wrap gap-3">
-        <Button icon={Download} onClick={() => download(configFile(config))}>
-          Download config.json
-        </Button>
-        <Button
-          variant="secondary"
-          icon={RotateCcw}
-          onClick={() => {
-            clear();
-            setEpoch((n) => n + 1);
-          }}
-        >
-          Back to the deployed config
-        </Button>
-      </div>
-    </div>
+        </div>
+      )}
+      <Modal.Alert
+        open={askBack}
+        intent="warning"
+        title="Back to the deployed config?"
+        message="This clears every change saved in this browser. The data sources stay."
+        cancelLabel="Cancel"
+        labels={{ confirm: 'Back to the deployed config' }}
+        onClose={() => setAskBack(false)}
+        onConfirm={() => {
+          backToDeployed();
+          setAskBack(false);
+        }}
+      />
+    </SettingsLayout>
   );
 }

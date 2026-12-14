@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ConfigContext, type LoadedConfig } from '../config';
 import { clearOverrides, applyOverrides, loadOverrides, saveOverrides } from './configOverrides';
 import { ConfigOverridesContext, type ConfigOverridesContextValue } from './configOverridesContext';
@@ -13,6 +13,15 @@ export function ConfigOverridesProvider({
   children: ReactNode;
 }) {
   const [overrides, setState] = useState(loadOverrides);
+
+  // Another tab saved or cleared the overrides: take its record.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'bbui.config') setState(loadOverrides());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const effective = useMemo<LoadedConfig>(
     () => ({ config: applyOverrides(loaded.config, overrides), warning: loaded.warning }),

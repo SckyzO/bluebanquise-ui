@@ -51,7 +51,7 @@ One image for every environment. At start, `/config.json` is rendered from these
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
 ```
 
-In the demo, an admin can change these values in Settings, Configuration. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" clears them. "Download config.json" writes the values in use. The image does not read an edited file back: copy its values into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start.
+In the demo, an admin can change these values in Settings, Configuration. The fields edit a draft: nothing is applied until Save, and a footer with "Unsaved changes", Discard and Save shows while the draft differs from what is applied. Leaving the tab, the page or the browser with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use. The image does not read an edited file back: copy its values into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start.
 
 Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key.
 
@@ -181,6 +181,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `DataTable` clamps its page when `searchValue` changes from outside (a saved filter, Back) instead of going back to page 1: a filter opened from the Saved menu can land on the last page;
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
   - `SectionCard` takes no `id`, so `SettingsSection` wraps it in a `div` that carries the id the section list jumps to. the list of sections on the left is `VerticalNavigation` with anchor links and a home-built scroll, with no active state: Cosmos has no scroll-spy list down the side (`StickyScrollNav` is a row). Both are Cosmos candidates;
+  - no sticky save bar for a form: the Configuration tab's footer (`UnsavedIndicator`, Discard and Save) is a home-built sticky bar, and a Cosmos candidate. `Modal.Alert` takes the leave and reset questions;
   - `TooltipHelp` draws a `?`, not an info mark: that is the icon of `HistoryNote`;
   - no relative time-range control (a range `Select` with a pause, shared by several pages): `TimeRangeControls` composes `Select` and `Button`, and is a Cosmos candidate.
 

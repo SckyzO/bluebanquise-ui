@@ -43,7 +43,7 @@ export interface Director {
    * sample its ring still holds. Before it, the history of a range query is generated.
    */
   measuredSince(metric: RangeMetric, host?: string): number;
-  /** The simulated "Test connection": a latency, the same for the same source every time. */
+  /** The simulated "Test connection": a latency, the same for the same source (a key or a URL) every time. */
   testSource(key: string): { latencyMs: number };
 }
 

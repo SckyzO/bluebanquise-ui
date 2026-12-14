@@ -35,7 +35,7 @@ export function Settings() {
         <Tabs.Panel value="preferences" className="pt-4">
           <PreferencesTab />
         </Tabs.Panel>
-        <Tabs.Panel value="configuration" className="flex max-w-3xl flex-col gap-6 pt-4">
+        <Tabs.Panel value="configuration" className="pt-4">
           <ConfigurationTab />
         </Tabs.Panel>
       </Tabs>

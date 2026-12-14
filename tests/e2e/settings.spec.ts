@@ -7,6 +7,7 @@ test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page 
   await page.getByRole('menuitem', { name: /^Admin:/ }).click();
 
   await page.getByRole('textbox', { name: 'Grafana' }).fill('http://grafana.example:3000/d/x/node');
+  await page.getByRole('button', { name: 'Save' }).click();
 
   // The override is saved in the browser; a load resets the role to operator, enough for the host page.
   await page.goto('/hosts/c017');
@@ -14,6 +15,37 @@ test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page 
   await expect(
     page.getByText('Would open http://grafana.example:3000/d/x/node?var-host=c017')
   ).toBeVisible();
+});
+
+test('an admin saves a new cluster name, and the sidebar shows it', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  // Nothing is applied until Save.
+  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  const brand = page.getByRole('link', { name: /^B BlueBanquise/ });
+  await expect(brand).not.toContainText('orion');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+  await expect(brand).toContainText('orion');
+});
+
+test('leaving Settings with unsaved changes asks first', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  await page.getByRole('tab', { name: 'Preferences' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page.getByRole('textbox', { name: 'Cluster name' })).toHaveValue('orion');
+  await page.getByRole('tab', { name: 'Preferences' }).click();
+  await ask.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByRole('heading', { name: 'Time', level: 2 })).toBeVisible();
 });
 
 test('Open Customize opens the drawer, and the section list jumps to a section', async ({
