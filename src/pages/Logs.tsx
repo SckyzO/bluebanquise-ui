@@ -3,6 +3,7 @@ import {
   LoadingState,
   LogViewer,
   PageHeader,
+  TooltipHelp,
   type LogLine,
 } from '@sckyzo/cosmos-react';
 import { ScrollText } from 'lucide-react';
@@ -72,6 +73,7 @@ export function Logs() {
   );
 
   const rangeLabel = rangePhrase(range);
+  const limitNote = `Loki is asked for at most ${LOG_QUERY_LIMIT} lines per query`;
   // Every level is no filter on levels.
   const levels = LOKI_LEVELS.every((l) => filters.levels.has(l))
     ? []
@@ -142,11 +144,8 @@ export function Logs() {
           />
           <p className="text-sm text-(--color-text-secondary)">
             <span className="sr-only">LogQL query: </span>
-            <code className="font-mono break-all text-(--color-text-primary)">{logql}</code>
-            <span>
-              {' '}
-              · over the {rangeLabel}, {LOG_QUERY_LIMIT} lines at most per query
-            </span>
+            <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for the{' '}
+            {rangeLabel} <TooltipHelp text={limitNote} labels={{ label: limitNote }} />
           </p>
           {error !== null ? (
             <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
@@ -185,15 +184,14 @@ export function Logs() {
               <span>
                 {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
                 {MAX_LINES} at most
-                {startsLate && ` · back to ${formatClock(oldest, timeZone)}`}
-                {' · '}
+                {startsLate && `, back to ${formatClock(oldest, timeZone)}`}.{' '}
                 {paused
-                  ? `stopped, ${fresh} new line${fresh === 1 ? '' : 's'} since`
-                  : 'following: new lines come in as Loki gets them'}
+                  ? `Stopped, ${fresh} new line${fresh === 1 ? '' : 's'} since.`
+                  : 'Following: new lines come in as Loki gets them.'}
               </span>
             )}
             <span>
-              Newest at the bottom · expand a line and open its details to filter on its host
+              Newest at the bottom. Expand a line and open its details to filter on its host.
             </span>
           </div>
         </div>

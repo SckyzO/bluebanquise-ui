@@ -21,7 +21,7 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
         label: 'Action',
         render: (j) => (
           <>
-            <span className="text-(--color-text-secondary)">{cap(j.pack)} · </span>
+            <span className="text-(--color-text-secondary)">{cap(j.pack)}: </span>
             {j.action}
           </>
         ),

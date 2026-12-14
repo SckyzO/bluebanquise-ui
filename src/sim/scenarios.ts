@@ -55,7 +55,7 @@ const gpuAlerts = (w: World) =>
   w.alerts.filter((a) => a.host === GPU_HOST && a.name.startsWith('GPU'));
 
 const GPU_FAULTS = {
-  ssh_check_gpu_nvidia: 'GPU count 3/4: 0000:c1:00.0 missing · Xid 79 in the kernel log',
+  ssh_check_gpu_nvidia: 'GPU count 3/4: 0000:c1:00.0 missing, Xid 79 in the kernel log',
   drift: 'gpu: expected 4 × NVIDIA H100 80GB HBM3, found 3',
 };
 
@@ -197,7 +197,7 @@ const rack: Scenario = {
           })
         ),
     },
-    { label: 'Alertmanager groups 32 alerts into one', view: '/alerts' },
+    { label: 'Alertmanager sends one notification for the 32 alerts of the rack', view: '/alerts' },
     {
       label: 'Power is back, the nodes boot',
       view: '/',

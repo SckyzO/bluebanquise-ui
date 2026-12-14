@@ -57,7 +57,7 @@ function PartitionCard({ name, nodes, states }: PartitionRow) {
         <Card.Body>
           <p className="mb-2 text-sm">
             <b className="font-mono">{name}</b>{' '}
-            <span className="text-(--color-text-secondary)">· {nodes} nodes</span>
+            <span className="text-(--color-text-secondary)">{nodes} nodes</span>
           </p>
           <StateBar states={states} />
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
@@ -76,7 +76,7 @@ function PartitionCard({ name, nodes, states }: PartitionRow) {
   );
 }
 
-const count = (n: number) => (n === 0 ? '–' : n);
+const count = (n: number) => (n === 0 ? '—' : n);
 
 /** One state of the table: a sortable column of counts, a zero shown as a dash. */
 function stateColumn(key: string, label: string): ColumnDef<PartitionRow> {

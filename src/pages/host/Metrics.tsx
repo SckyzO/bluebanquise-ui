@@ -110,7 +110,7 @@ export function Metrics({ host, paused }: { host: string; paused: boolean }) {
   return (
     <Panel
       title="Metrics"
-      sub={`Prometheus · ${phrase}`}
+      sub={`Prometheus, ${phrase}`}
       action={
         <div className="flex items-center gap-3">
           <HistoryNote start={cpu.start} since={cpu.since} />

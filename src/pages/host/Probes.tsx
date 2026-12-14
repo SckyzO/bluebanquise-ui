@@ -36,9 +36,9 @@ export function Probes({
           'Never probed'
         ) : (
           <>
-            Last pass <RelativeTime value={lastProbe} now={now} /> · {probes.length} checks for{' '}
+            Last pass <RelativeTime value={lastProbe} now={now} />, {probes.length} checks for{' '}
             {group}
-            {maintenance !== null && ' · not probed by the loop during maintenance'}
+            {maintenance !== null && '. Not probed by the loop during maintenance.'}
           </>
         )
       }

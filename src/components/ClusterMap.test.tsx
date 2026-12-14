@@ -115,7 +115,7 @@ describe('ClusterMap', () => {
     for (const source of ['Supervision', 'Operation', 'Slurm', 'Alerts']) {
       expect(tip.getByText(source)).toBeInTheDocument();
     }
-    expect(tip.getByText(/click to open/)).toBeInTheDocument();
+    expect(tip.getByText(/Click to open/)).toBeInTheDocument();
     fireEvent.mouseOver(screen.getByRole('button', { name: /^mg1,/ }));
     expect(screen.getAllByRole('tooltip')).toHaveLength(1);
     expect(within(screen.getByRole('tooltip')).getByText('mg1')).toBeInTheDocument();
@@ -127,8 +127,8 @@ describe('ClusterMap', () => {
     renderMap('viewer', <ClusterMap layer="fed" />);
     fireEvent.mouseOver(screen.getByRole('button', { name: /^c017,/ }));
     const tip = within(screen.getByRole('tooltip'));
-    expect(tip.getByText(/host pages need the operator level/)).toBeInTheDocument();
-    expect(tip.queryByText(/click to open/)).not.toBeInTheDocument();
+    expect(tip.getByText(/Host pages need the operator level/)).toBeInTheDocument();
+    expect(tip.queryByText(/Click to open/)).not.toBeInTheDocument();
   });
 
   it('has a single tab stop, which the arrow keys move', () => {

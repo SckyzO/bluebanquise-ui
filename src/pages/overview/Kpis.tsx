@@ -85,7 +85,7 @@ function AlertsKpi() {
       icon={Bell}
       value={firing.length}
       intent={critical > 0 ? 'danger' : firing.length > 0 ? 'warning' : 'neutral'}
-      sub={`${countAlerts(alerts, 'pending')} pending · ${countAlerts(alerts, 'silenced')} silenced`}
+      sub={`${countAlerts(alerts, 'pending')} pending, ${countAlerts(alerts, 'silenced')} silenced`}
       chart={
         <KpiVisual>
           <ProgressBar
@@ -214,7 +214,7 @@ function CpuKpi({ paused }: { paused: boolean }) {
       icon={Cpu}
       kpi="cpuAllocated"
       tile={tile}
-      sub={`${jobs.running.length} running · ${jobs.pending.length} pending jobs`}
+      sub={`${jobs.running.length} running, ${jobs.pending.length} pending jobs`}
     />
   );
 }
@@ -247,7 +247,7 @@ function PowerKpi({ paused }: { paused: boolean }) {
             ? 'Operation data is stale'
             : tile.failed
               ? 'The power query failed'
-              : `${off} off · ${bmc} BMC not answering`
+              : `${off} off, ${bmc} BMC not answering`
       }
       chart={
         <TileVisual

@@ -273,7 +273,7 @@ export function AlertGroups({
                       <Badge size="sm">{g.alerts.length}</Badge>
                       <span className="min-w-0 flex-1 truncate text-sm text-(--color-text-secondary)">
                         {g.alerts.length > 1
-                          ? `${g.firing} firing${g.hosts === '' ? '' : ` · ${g.hosts}`}`
+                          ? `${g.firing} firing${g.hosts === '' ? '' : ` on ${g.hosts}`}`
                           : g.alerts[0]!.summary}
                       </span>
                       {g.racks.map((rack) => (

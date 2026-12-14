@@ -188,14 +188,14 @@ describe('Overview', () => {
     }
     expect(screen.getByRole('progressbar', { name: 'Hosts by state' })).toBeInTheDocument();
     expect(screen.getAllByText(/\d+ \/ 488/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/\d+ running · \d+ pending jobs/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\d+ running, \d+ pending jobs/).length).toBeGreaterThan(0);
   });
 
   it('gives every KPI card a sub line', () => {
     renderOverview();
     expect(within(kpiCard('Hosts OK')).getByText(/^\d+ need a look$/)).toBeInTheDocument();
     expect(
-      within(kpiCard('Firing alerts')).getByText(/^\d+ pending · \d+ silenced$/)
+      within(kpiCard('Firing alerts')).getByText(/^\d+ pending, \d+ silenced$/)
     ).toBeInTheDocument();
   });
 

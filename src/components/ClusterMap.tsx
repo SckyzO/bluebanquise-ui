@@ -55,8 +55,10 @@ function HostTip({ host, snapshot }: { host: Host; snapshot: Snapshot }) {
         ))}
       </span>
       <span className="mt-1 block">
-        {host.group} · rack {host.rack}
-        {canAct ? ' · click to open' : ' · host pages need the operator level'}
+        {host.group}, rack {host.rack}
+      </span>
+      <span className="block">
+        {canAct ? 'Click to open.' : 'Host pages need the operator level.'}
       </span>
     </>
   );

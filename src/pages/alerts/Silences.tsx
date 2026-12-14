@@ -30,7 +30,7 @@ export function Silences({
                   {s.matchers.map(matcherText).join(', ')}
                 </p>
                 <p className="text-xs text-(--color-text-secondary)">
-                  {s.comment} · {s.createdBy} ·{' '}
+                  {s.comment} (by {s.createdBy}),{' '}
                   {s.state === 'pending' ? (
                     <>
                       starts <RelativeTime value={s.startsAt} now={now} />

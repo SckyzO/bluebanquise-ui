@@ -128,7 +128,7 @@ describe('the host page', () => {
       />
     );
     const metrics = within(screen.getByRole('region', { name: 'Metrics' }));
-    expect(metrics.getByText('Prometheus · last 6 hours')).toBeInTheDocument();
+    expect(metrics.getByText('Prometheus, last 6 hours')).toBeInTheDocument();
     expect((await metrics.findAllByText('6 h ago')).length).toBeGreaterThan(0);
     // Each card asks for the range, and for the last 30 s that its value is read from.
     const asked = queryRange.mock.calls.map(([q]) => q);

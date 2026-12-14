@@ -19,7 +19,7 @@ export function Inventory({ inventory: h }: { inventory: InventoryHost }) {
           </DescriptionList.Item>
         )}
         <DescriptionList.Item label="BMC" mono>
-          {h.name}-bmc · {h.bmcIp}
+          {h.name}-bmc at {h.bmcIp}
         </DescriptionList.Item>
         <DescriptionList.Item label="Rack">{h.rack}</DescriptionList.Item>
       </DescriptionList>

@@ -31,7 +31,7 @@ export function Overview() {
       <PageHeader
         as="h1"
         title="Cluster overview"
-        description={`${clusterName} · ${hostCount} hosts · BlueBanquise packs, Alertmanager, Prometheus and Loki in one view`}
+        description={`${clusterName}, ${hostCount} hosts. BlueBanquise packs, Alertmanager, Prometheus and Loki in one view.`}
         actions={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       />
       <Kpis paused={paused} />

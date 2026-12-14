@@ -107,10 +107,10 @@ describe('the Director', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Collapse the Director' }));
     expect(panel()).toBeNull();
     const pill = screen.getByRole('button', { name: /Next step/ });
-    expect(pill).toHaveTextContent('Step 0/5 · Next');
+    expect(pill).toHaveTextContent('Step 0/5: Next');
     fireEvent.click(pill);
     expect(source.director.getState().step).toBe(0);
-    expect(screen.getByRole('button', { name: /Next step/ })).toHaveTextContent('Step 1/5 · Next');
+    expect(screen.getByRole('button', { name: /Next step/ })).toHaveTextContent('Step 1/5: Next');
     fireEvent.click(screen.getByRole('button', { name: 'Expand the Director' }));
     expect(panel()).toBeInTheDocument();
   });

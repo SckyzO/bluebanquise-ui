@@ -4,9 +4,24 @@ One pane over a BlueBanquise cluster. It puts what the packs know (Supervision, 
 
 It does not replace Grafana, Alertmanager or Loki. It shows what matters now and links to those tools, host prefilled, for the deep dive.
 
-This is a proof of concept. It runs on a **simulated 488-host cluster**, in the browser, with no backend. Reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator later (see [Phase 2](#phase-2)).
+This is a proof of concept. It runs on a simulated 488-host cluster, in the browser, with no backend. Reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator later (see [Phase 2](#phase-2)).
 
-Screens: Overview (cluster map and KPIs; the CPU allocated, GPU allocated and Power state tiles follow the time range and the Pause of the page, and the GPU tile is hidden on a cluster with no GPU; a tile, the Cluster power chart or a Slurm tile whose expression in Settings is not the default says "Simulated", and its help shows the expression; the firing alerts with the most severe and then the newest first, each a link to its detail on Alerts, an event feed that links its host for an operator, and one tile per source whose small dot shows only whether its data still comes in: green when fresh, amber once older than three refresh intervals, gray when the source never answered; it is about the data of the source, not the state of the hosts; hover or focus the dot for the time of the data, the refresh period and the pack version), Hosts (every host, by state, group, rack and pack), Host page, Slurm (the KPIs include CPUs and GPUs allocated, the GPU one hidden on a cluster with no GPU), Alerts (the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires; a click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name; the panel is in the URL as `?alert=`, and "Show all" next to each group of related alerts opens the list filtered on that label), Logs, and Settings (user menu or command palette): one column of sections, with a list on the left (wide screens) whose links jump to each; for everyone, Time (the time zone and the default range of the charts), Notifications, Keyboard, Saved filters, and Appearance, which is a button that opens the Customize drawer of the top bar, the one place to change the theme and the rest (notifications are a browser notification and a sound for new firing alerts, one per burst, both off until you turn them on; browser notifications need HTTPS or localhost); for the admin, the cluster name, the Slurm layout, the tool links, the PromQL expression behind each Prometheus tile and the simulated data sources, with a download of the resulting `config.json`.
+Screens:
+
+- **Overview**: the cluster map and the KPIs, the firing alerts, an event feed and one tile per source.
+  - The CPU allocated, GPU allocated and Power state tiles follow the time range and the Pause of the page. The GPU tile is hidden on a cluster with no GPU.
+  - A tile, the Cluster power chart or a Slurm tile whose expression in Settings is not the default says "Simulated", and its help shows the expression.
+  - The firing alerts are listed most severe first, then newest. Each links to its detail on Alerts.
+  - For an operator, each feed event links to its host.
+  - Each source tile has a small dot that shows only whether its data still comes in: green when fresh, amber once older than three refresh intervals, gray when the source never answered. It says nothing about the state of the hosts. Hover or focus the dot for the time of the data, the refresh period and the pack version.
+- **Hosts**: every host, by state, group, rack and pack.
+- **Host page**: one host, with its probes, metrics, logs, console and actions.
+- **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.
+- **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label.
+- **Logs**: Loki, with filters and a live view.
+- **Settings** (user menu or command palette): one column of sections, with a list on the left on wide screens whose links jump to each.
+  - For everyone: Time (the time zone and the default range of the charts), Notifications, Keyboard, Saved filters, and Appearance, a button that opens the Customize drawer of the top bar, the one place to change the theme and the rest. Notifications are a browser notification and a sound for new firing alerts, one per burst, both off until you turn them on. Browser notifications need HTTPS or localhost.
+  - For the admin: the cluster name, the Slurm layout, the tool links, the PromQL expression behind each Prometheus tile and the simulated data sources, with a download of the resulting `config.json`.
 
 ## Quick start
 
@@ -94,7 +109,7 @@ The Director also opens at load with `http://localhost:8080/?director=1`. The sh
 
 The filters of Alerts (severity, state, search and the rack, group, hardware group and partition), Hosts (states and search) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
 
-Each of these pages has a **Save filter** button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a **Saved** menu that opens one again. The saved filters are also in the command palette (Ctrl + K) and in Settings, Preferences, Saved filters, with Open and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Settings still lists it, so it can be deleted.
+Each of these pages has a Save filter button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a Saved menu that opens one again. The saved filters are also in the command palette (Ctrl + K) and in Settings, Preferences, Saved filters, with Open and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Settings still lists it, so it can be deleted.
 
 The time range is one value shared by Overview, Host and Logs, from 5 minutes to 7 days. The page header picks it, and it stays in the URL (`?range=`): a reload or a shared link keeps it, a page you reach after picking one opens at it, and a range that arrives in a link becomes the range of the session. The default (30 minutes, or the default chart range of Settings, Preferences, Time) never goes into the URL. Logs opens at that default range too. A saved Logs filter always keeps the range in effect.
 
@@ -117,8 +132,8 @@ A notification for several alerts that share a rack, a group, a hardware group o
 
 Two scenarios, each run step by step or on autoplay:
 
-1. **GPU failure on g042**: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, then the presenter acknowledges, starts maintenance, swaps the GPU, power resets it, probes, ends maintenance and resumes it in Slurm.
-2. **Rack r05 power loss**: 32 compute nodes (`c[129-160]`) go dark at once, BMC errors and Slurm nodes down, Alertmanager groups the alerts, then power returns, the rack is probed, acknowledged and resumed.
+1. GPU failure on g042: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, then the presenter acknowledges, starts maintenance, swaps the GPU, power resets it, probes, ends maintenance and resumes it in Slurm.
+2. Rack r05 power loss: 32 compute nodes (`c[129-160]`) go dark at once, BMC errors and Slurm nodes down, Alertmanager groups the alerts, then power returns, the rack is probed, acknowledged and resumed.
 
 The Director also has Follow (the UI follows each step to its page), Freeze Operation data, and Reset cluster, which returns to the baseline.
 
@@ -192,29 +207,16 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 ## Known limitations
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
-- Gaps in Cosmos 0.12.0:
-  - `StaleBadgeLabels` is exported without `StaleBadge`;
-  - `LineAreaChart` has no prop for the y-axis domain;
-  - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).
-  - `Toggle` puts its description inside the `<label>`, so a switch's accessible name includes it ("Sound Two short tones for…");
-  - `HelpOverlay` draws a letter key in capitals (`s` shows as "S", `g` then `o` as "G" then "O"), so the help cannot tell `s` from Shift + S except by the Shift key it draws;
-  - `SearchInput` and `DataTable` do not forward `data-*` attributes, hence the wrapper divs that carry `data-shortcut-filter` and the row markers;
-  - Cosmos has no single-key shortcut hook: `useShortcut` and the roving focus of the alert list (`j`, `k`, `x`, `s`) are home-built, and Cosmos candidates. Cosmos's own `matchesHotkey` and `isTypingTarget` exist but are not exported;
-  - `Menu.Trigger` is an unstyled button, so the Saved and Power menus copy the look of the secondary `Button` (`src/components/menuTrigger.ts`): a `Menu` trigger that takes a `Button`'s variant is a Cosmos candidate;
-  - `Modal` has no initial-focus prop, and its focus trap overrides `autoFocus` by focusing the first control: the Save filter and reason dialogs focus their field from an effect, and return the focus to the button that opened them (or, when it is gone, to the page heading);
-  - `CommandPalette` gives the focus back to the input it removes, so the page falls to `<body>` when it closes: the palette records what had the focus when it opened and restores it on a close, and again when the dialog an action opened closes (a jump keeps it only if it is still on the page). Cosmos should do that itself;
-  - `NodeGridFill` has no partial fill, so on the Slurm map Idle, Mixed and Allocated still differ by color alone; a real fix needs one in Cosmos. Danger states are diamonds and unknown ones circles;
-  - `Shell` has no skip link: the Shell adds a "Skip to content" link as its first tab stop, which focuses a wrapper of the content. A skip link is a Cosmos candidate;
-  - `DataTable` clamps its page when `searchValue` changes from outside (a saved filter, Back) instead of going back to page 1: a filter opened from the Saved menu can land on the last page;
-  - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
-  - `SectionCard` takes no `id`, so `SettingsSection` wraps it in a `div` that carries the id the section list jumps to. The list of sections on the left is `VerticalNavigation` with anchor links and a home-built scroll, with no active state: Cosmos has no scroll-spy list down the side (`StickyScrollNav` is a row). Both are Cosmos candidates;
-  - `FormFooter` is not sticky and its submit button takes no `aria-describedby`: the Configuration tab passes its own Discard and Save as children, so that Save points at the reason it is disabled, and makes the footer sticky through `className`. A sticky footer that links its submit button to a reason is a Cosmos candidate. `Modal.Alert` takes the leave and reset questions;
-  - `FormRow` links a description only to its own Cosmos controls, not to a plain `Input`: the Configuration tab repeats the description, hidden, and points the input at it with `aria-describedby`;
-  - `Modal.Alert` does not link its message to the dialog as `aria-describedby`, so a screen reader reads the title only;
-  - `KpiCard.label` is a string only, so the "Simulated" badge sits beside the value instead of the label; a ReactNode label is a Cosmos candidate;
-  - Cosmos has no grid for a row of four or five KPI cards: `KpiRow` is home-built, and a Cosmos candidate;
-  - `TooltipHelp` draws a `?`, not an info mark: that is the icon of `HistoryNote`;
-  - no relative time-range control (a range `Select` with a pause, shared by several pages): `TimeRangeControls` composes `Select` and `Button`, and is a Cosmos candidate.
+- Cosmos 0.12.0 lacks some pieces the UI needed, so it builds them or works around them. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists each one with its file, the API I would propose and whether the workaround can go. The ones a user can notice:
+  - `NodeGrid` draws group names in capitals (`FN_COMPUTE`), where everywhere else it is `fn_compute`;
+  - `NodeGridFill` has no partial fill, so on the Slurm map Idle, Mixed and Allocated differ by color alone. Danger states are diamonds and unknown ones circles;
+  - `HelpOverlay` draws a letter key in capitals and shows `PageDown` as typed, so the help cannot tell `s` from Shift + S except by the Shift key it draws;
+  - `Toggle` puts its description inside the label, so a switch's accessible name includes it ("Sound Two short tones for…");
+  - `Modal.Alert` does not link its message to the dialog with `aria-describedby`, so a screen reader reads the title only;
+  - `DataTable` keeps its page number, clamped to the last page, when `searchValue` changes from outside, so a filter opened from the Saved menu can land on a later page;
+  - `LineAreaChart` has no prop for the y-axis domain, and `LogViewer` has no callback for a click on a line (details open only from an expanded line);
+  - `KpiCard.label` is a string only, so the "Simulated" badge sits beside the value, not in the label.
+- The UI builds these itself, each a Cosmos candidate: a skip link, the top-bar icon button, a styled `Menu.Trigger`, a `KpiRow` for four or five cards, a time-range control, single-key shortcuts, and a sticky footer whose Save points at the reason it is disabled.
 
 ## Documentation
 

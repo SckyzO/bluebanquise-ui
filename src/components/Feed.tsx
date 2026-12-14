@@ -50,11 +50,11 @@ const ROWS = 30;
 function Row({ ev, now, hostLinks }: { ev: GroupedEvent; now: number; hostLinks: boolean }) {
   const { icon, intent } = LOOKS[ev.kind];
   const many = ev.hosts.length > 1;
-  const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` · ${ev.user}`}`;
+  const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` by ${ev.user}`}`;
   const kind = ev.kind.replace(/([a-z])([A-Z])/g, '$1 $2');
-  // The text names the first host: for a group, say how many hosts rather than name one of them.
-  const text =
-    many && ev.host !== null ? ev.text.replaceAll(ev.host, `${ev.hosts.length} hosts`) : ev.text;
+  // The text names the first host: for a group, it names the node set of the group instead, so the
+  // sentence stays whole ("BMC of c[001-003] does not answer"); the badge counts the hosts.
+  const text = many && ev.host !== null ? ev.text.replaceAll(ev.host, fold(ev.hosts)) : ev.text;
   return (
     <ActivityFeed.Item
       icon={icon}
@@ -71,10 +71,11 @@ function Row({ ev, now, hostLinks }: { ev: GroupedEvent; now: number; hostLinks:
           ) : (
             <span className="font-mono text-sm">{fold(ev.hosts)}</span>
           ))}
-        {many && <Badge size="sm">{ev.hosts.length} hosts</Badge>}
+        {many && <Badge size="sm">{ev.hosts.length} hosts</Badge>}{' '}
+        <span className="text-xs text-(--color-text-secondary)">{who}</span>
       </span>
       <span className="line-clamp-2 text-xs break-words text-(--color-text-secondary)" title={text}>
-        {who} — {text}
+        {text}
       </span>
     </ActivityFeed.Item>
   );

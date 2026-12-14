@@ -7,12 +7,12 @@ export function Routing() {
     <Panel title="Routing">
       <div className="flex flex-col gap-2 text-sm text-(--color-text-secondary)">
         <p>
-          Grouped by <span className="font-mono">alertname, rack</span> · group_wait 30 s
+          Grouped by <span className="font-mono">alertname, rack</span>; waits 30 s (group_wait)
         </p>
         <p className="flex items-center gap-2">
           <User aria-hidden className="size-4" />
           <span>
-            Receiver <b className="text-(--color-text-primary)">hpc-oncall</b> · e-mail + chat
+            Receiver <b className="text-(--color-text-primary)">hpc-oncall</b>, by email and chat
           </span>
         </p>
         <p>

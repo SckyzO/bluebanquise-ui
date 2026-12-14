@@ -67,7 +67,7 @@ describe('createFeed notifications', () => {
       ts: T0 + 5000,
       kind: 'alert',
       tone: 'err',
-      title: 'NodeDown · 32 alerts, one notification',
+      title: 'NodeDown: 32 alerts, one notification',
       href: '/alerts',
     });
     expect(feed.observe(snap(30, downs(32))).notifications).toHaveLength(1);
@@ -102,7 +102,7 @@ describe('createFeed notifications', () => {
     feed.observe(snap(0, []));
     feed.observe(snap(1, downs(3)));
     const out = feed.observe(snap(5, [...downs(2), alert('NodeDown', 'c003', 'silenced')]));
-    expect(out.notifications[0].title).toBe('NodeDown · 2 alerts, one notification');
+    expect(out.notifications[0].title).toBe('NodeDown: 2 alerts, one notification');
   });
 
   it('notifies again when a silence ends', () => {
@@ -125,8 +125,8 @@ describe('createFeed notifications', () => {
     expect(out.notifications[0]).toMatchObject({
       kind: 'job',
       tone: 'ok',
-      title: 'Operation · power off done',
-      body: 'c[001-002] · job b2',
+      title: 'Operation: power off done',
+      body: 'c[001-002], job b2',
     });
     expect(
       feed.observe(snap(2, [], { actions: [job('a1', 'success'), job('b2', 'success')] }))
@@ -135,8 +135,8 @@ describe('createFeed notifications', () => {
     const failed = feed.observe(snap(3, [], { actions: [job('c3', 'failed', false)] }));
     expect(failed.notifications[0]).toMatchObject({
       tone: 'err',
-      title: 'Operation · power off failed',
-      body: 'failed on c001 · job c3',
+      title: 'Operation: power off failed',
+      body: 'failed on c001, job c3',
     });
   });
 });

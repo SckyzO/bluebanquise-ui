@@ -66,7 +66,7 @@ export function Kpis() {
         label="In production"
         icon={CircleCheck}
         value={`${production} / ${total}`}
-        sub={`${counts.idle} idle · ${counts.mix} mixed · ${counts.alloc} allocated`}
+        sub={`${counts.idle} idle, ${counts.mix} mixed, ${counts.alloc} allocated`}
       />
       <KpiCard
         label="Out of production"
@@ -105,7 +105,7 @@ export function Kpis() {
         label="Jobs"
         icon={Activity}
         value={`${jobs.running.length} running`}
-        sub={`${jobs.pending.length} pending · ${requeued} requeued`}
+        sub={`${jobs.pending.length} pending, ${requeued} requeued`}
       />
     </KpiRow>
   );

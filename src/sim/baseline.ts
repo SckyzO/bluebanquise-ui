@@ -184,7 +184,7 @@ export function baseline(w: World, now: number): void {
     'io07',
     {
       ssh_check_disk_smart:
-        '/dev/sdk: SMART overall-health FAILED · 8 currently unreadable (pending) sectors',
+        '/dev/sdk: SMART overall-health FAILED, 8 currently unreadable (pending) sectors',
     },
     now - 52 * MINUTE
   );
@@ -192,7 +192,7 @@ export function baseline(w: World, now: number): void {
   latch(
     w,
     'c145',
-    { ssh_check_services: 'slurmd inactive (failed) · sshd active' },
+    { ssh_check_services: 'slurmd inactive (failed), sshd active' },
     now - 41 * MINUTE
   );
   Object.assign(host(w, 'c145').slurm!, {

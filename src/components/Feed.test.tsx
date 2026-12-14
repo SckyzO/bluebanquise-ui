@@ -14,10 +14,56 @@ const event = (id: number, host: string): ClusterEvent => ({
 });
 
 describe('Feed', () => {
-  it('says how many hosts a grouped row covers, and prints no placeholder', () => {
+  it('counts the hosts of a grouped row in its badge and names them in the text', () => {
     render(<Feed events={[event(1, 'c001'), event(2, 'c002'), event(3, 'c003')]} now={100_000} />);
-    expect(screen.getByText(/NodeDown firing on 3 hosts/)).toBeInTheDocument();
+    expect(screen.getByText('3 hosts')).toBeInTheDocument();
+    expect(screen.getByText(/NodeDown firing on c\[001-003\]/)).toBeInTheDocument();
     expect(screen.queryByText(/<host>/)).toBeNull();
+  });
+
+  // The texts the simulator emits, with the host where it puts it (src/data/feed.ts, src/sim/alerts.ts).
+  it.each([
+    ['NodeDown: c001 is not answering (node_exporter down)', /c\[001-002\] is not answering/],
+    ['BMC of c001 does not answer', /BMC of c\[001-002\] does not answer/],
+    ['NodeDown resolved on c001', /NodeDown resolved on c\[001-002\]/],
+  ])('keeps a grouped text a sentence: %s', (text, expected) => {
+    const two = [event(1, 'c001'), event(2, 'c002')].map((e) => ({
+      ...e,
+      text: text.replaceAll('c001', e.host!),
+    }));
+    render(<Feed events={two} now={100_000} />);
+    expect(screen.getByText(expected)).toBeInTheDocument();
+    expect(screen.queryByText(/2 hosts (is|does|resolved)/)).toBeNull();
+  });
+
+  it('names the source and the person in the header, and keeps the text line to the text alone', () => {
+    const real = {
+      ...event(1, 'c001'),
+      text: 'NodeDown: c001 is not answering (node_exporter down)',
+    };
+    render(<Feed events={[{ ...real, src: 'operation', user: 'alice' }]} now={100_000} />);
+    const line = screen.getByTitle(real.text);
+    expect(line).toHaveTextContent(/^NodeDown: c001 is not answering \(node_exporter down\)$/);
+    expect(screen.getByText('Operation by alice')).toBeInTheDocument();
+  });
+
+  it('shows no chain of colons for an automatic source, single or grouped', () => {
+    const texts = ['NodeDown: c001 is not answering (node_exporter down)'];
+    render(
+      <Feed
+        events={[
+          { ...event(1, 'c001'), text: texts[0] },
+          { ...event(2, 'c002'), text: texts[0].replaceAll('c001', 'c002') },
+          { ...event(3, 'c009'), kind: 'Resolved', text: 'NodeDown resolved on c009' },
+        ]}
+        now={100_000}
+      />
+    );
+    expect(
+      screen.getByText('NodeDown: c[001-002] is not answering (node_exporter down)')
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Alertmanager')).toHaveLength(2);
+    expect(screen.queryByText(/Alertmanager:/)).toBeNull();
   });
 
   it('keeps the host name in the text of a single event', () => {

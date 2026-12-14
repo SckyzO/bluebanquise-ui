@@ -23,7 +23,7 @@ export function ActionsTable({
         label: 'Action',
         render: (j) => (
           <>
-            <span className="text-(--color-text-secondary)">{cap(j.pack)} · </span>
+            <span className="text-(--color-text-secondary)">{cap(j.pack)}: </span>
             {j.action}
           </>
         ),

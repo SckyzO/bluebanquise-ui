@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expand } from '../data/nodeset';
 import { createSimulatorSource } from './index';
 import { createDirector } from './director';
+import { SCENARIOS } from './scenarios';
 import { advance, createWorld, host as simHost } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -34,6 +35,14 @@ function demo(id: 'gpu' | 'rack') {
   };
   return { source, host, step, unsubscribe };
 }
+
+describe('the rack scenario text', () => {
+  it('names the grouped notification, not a group of the Alerts list (which groups by alertname alone)', () => {
+    const rack = SCENARIOS.find((s) => s.id === 'rack')!;
+    const step = rack.steps.find((s) => s.view === '/alerts')!;
+    expect(step.label).toBe('Alertmanager sends one notification for the 32 alerts of the rack');
+  });
+});
 
 describe('the GPU scenario', () => {
   it('ends with g042 ok, resumed, and no GPU alert', () => {
@@ -158,7 +167,7 @@ describe('the rack scenario', () => {
       .getSnapshot()
       .notifications.filter((n) => n.title.startsWith('NodeDown'));
     expect(notifications).toHaveLength(1);
-    expect(notifications[0].title).toBe('NodeDown · 32 alerts, one notification');
+    expect(notifications[0].title).toBe('NodeDown: 32 alerts, one notification');
     unsubscribe();
   });
 

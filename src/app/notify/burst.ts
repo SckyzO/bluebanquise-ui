@@ -54,7 +54,7 @@ export function describeBurst(alerts: Alert[], hosts: ReadonlyMap<string, Host>)
 
   const only = alerts.length === 1 ? alerts[0] : undefined;
   if (only !== undefined) {
-    const title = only.host === null ? only.name : `${only.name} · ${only.host}`;
+    const title = only.host === null ? only.name : `${only.name} on ${only.host}`;
     return { title, body, worst, tag, label: null };
   }
 
@@ -70,12 +70,17 @@ export function describeBurst(alerts: Alert[], hosts: ReadonlyMap<string, Host>)
     };
   });
   const names = ['rack', 'group', 'hw', 'partition'] as const;
-  const WORDS = { rack: 'rack', group: 'group', hw: 'hardware group', partition: 'partition' };
+  const WORDS = {
+    rack: 'on rack',
+    group: 'in group',
+    hw: 'in hardware group',
+    partition: 'in partition',
+  };
   for (const name of names) {
     const value = shared(perAlert.map((p) => p[name]));
     if (value !== null) {
       return {
-        title: `${alerts.length} alerts · ${WORDS[name]} ${value}`,
+        title: `${alerts.length} alerts ${WORDS[name]} ${value}`,
         body,
         worst,
         tag,
