@@ -1,6 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
@@ -77,7 +77,11 @@ function controlled(initial: Snapshot['logs'] = []) {
   };
 }
 
-function mountLogs(source: DataSource, times: 'local' | 'utc' = 'local') {
+function Where() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
+
+function mountLogs(source: DataSource, times: 'local' | 'utc' = 'local', url = '/') {
   return render(
     <DataSourceProvider source={source}>
       <PreferencesContext
@@ -89,8 +93,9 @@ function mountLogs(source: DataSource, times: 'local' | 'utc' = 'local') {
         }}
       >
         <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-          <MemoryRouter>
+          <MemoryRouter initialEntries={[url]}>
             <Logs />
+            <Where />
           </MemoryRouter>
         </RoleContext>
       </PreferencesContext>
@@ -101,8 +106,8 @@ function mountLogs(source: DataSource, times: 'local' | 'utc' = 'local') {
 const loadingLines = () => screen.queryByText('Loading lines…');
 
 // Mounts the page and waits for its first query to answer.
-async function renderLogs(source: DataSource, times: 'local' | 'utc' = 'local') {
-  const view = mountLogs(source, times);
+async function renderLogs(source: DataSource, times: 'local' | 'utc' = 'local', url = '/') {
+  const view = mountLogs(source, times, url);
   await waitFor(() => expect(loadingLines()).not.toBeInTheDocument());
   return view;
 }
@@ -123,6 +128,42 @@ describe('the filter the / key reaches', () => {
     const { source } = controlled();
     await renderLogs(source);
     expect(filterInput()).toBe(screen.getByLabelText('Line contains'));
+  });
+});
+
+describe('the filters in the URL', () => {
+  const where = () => screen.getByTestId('search').textContent;
+
+  it('a filter change updates the URL, and a reload keeps it', async () => {
+    const { source } = controlled();
+    const view = await renderLogs(source);
+    fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
+    fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
+      target: { value: '6h' },
+    });
+    fireEvent.change(screen.getByLabelText('Line contains'), { target: { value: 'sshd' } });
+    const url = where()!;
+    const p = new URLSearchParams(url);
+    expect([p.get('host'), p.get('level'), p.get('range'), p.get('contains')]).toEqual([
+      'g04',
+      'error,warning',
+      '6h',
+      'sshd',
+    ]);
+    view.unmount();
+    await renderLogs(controlled().source, 'local', `/${url}`);
+    expect(screen.getByLabelText('Hosts')).toHaveValue('g04');
+    expect(screen.getByRole('button', { name: 'info', pressed: false })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Time range' })).toHaveValue('6h');
+    expect(screen.getByLabelText('Line contains')).toHaveValue('sshd');
+  });
+
+  it('an unknown level or range falls back to the default', async () => {
+    const { source } = controlled();
+    await renderLogs(source, 'local', '/?level=bogus&range=3w');
+    expect(screen.getByRole('button', { name: 'info', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Time range' })).toHaveValue('15m');
   });
 });
 

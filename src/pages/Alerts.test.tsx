@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -716,5 +716,68 @@ describe('the alert list keys', () => {
     const active = document.activeElement as HTMLElement;
     expect(active).not.toBe(document.body);
     expect(active.hasAttribute('data-alert-fp') || active.hasAttribute('data-group')).toBe(true);
+  });
+});
+
+describe('the filters in the URL', () => {
+  it('a filter change updates the URL, and a reload keeps it', () => {
+    renderAlerts();
+    fireEvent.click(screen.getByRole('button', { name: 'Critical', pressed: true }));
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', { name: 'State' })).getByRole('radio', {
+        name: 'Firing',
+      })
+    );
+    fireEvent.change(screen.getByLabelText('Filter alerts'), { target: { value: 'disk' } });
+    const url = search()!;
+    expect(new URLSearchParams(url).get('severity')).toBe('warning,info');
+    expect(new URLSearchParams(url).get('state')).toBe('firing');
+    expect(new URLSearchParams(url).get('q')).toBe('disk');
+    cleanup();
+    renderAlerts('operator', createSimulatorSource(), `/${url}`);
+    expect(screen.getByRole('button', { name: 'Critical', pressed: false })).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter alerts')).toHaveValue('disk');
+    expect(screen.getByRole('radio', { name: 'Firing' })).toBeChecked();
+  });
+
+  it('changing a filter keeps ?alert= and the drawer marker', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source);
+    openGroups();
+    fireEvent.click(rowButton(alert.name, alert.host));
+    fireEvent.change(screen.getByLabelText('Filter alerts'), { target: { value: alert.name } });
+    expect(new URLSearchParams(search()!).get('alert')).toBe(alert.fp);
+    expect(new URLSearchParams(search()!).get('q')).toBe(alert.name);
+    // The marker is kept: Close still goes back, to the entry before the drawer.
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(new URLSearchParams(search()!).get('alert')).toBeNull();
+  });
+
+  it('?rack= shows only that rack, as a tag, and removing the tag clears it', () => {
+    const source = createSimulatorSource();
+    const { alerts, hosts } = source.getSnapshot();
+    const rackOf = (a: Alert) => a.rack ?? hosts.find((h) => h.name === a.host)?.rack;
+    const racks = [...new Set(alerts.flatMap((a) => rackOf(a) ?? []))].sort();
+    const rack = racks[0]!;
+    const inRack = alerts.filter((a) => rackOf(a) === rack);
+    expect(inRack.length).toBeLessThan(alerts.length);
+    renderAlerts('operator', source, `/?rack=${rack}`);
+    expect(screen.getByText(`Rack ${rack}`)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^${inRack.length} alerts?\\b`))).toBeInTheDocument();
+    expect(groupButtons()).toHaveLength(new Set(inRack.map((a) => a.name)).size);
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    expect(screen.queryByText(`Rack ${rack}`)).not.toBeInTheDocument();
+    expect(search()).toBe('');
+    expect(groupButtons()).toHaveLength(new Set(alerts.map((a) => a.name)).size);
+  });
+
+  it('an unknown severity or state in the URL falls back to the default', () => {
+    renderAlerts('operator', createSimulatorSource(), '/?severity=bogus&state=nope');
+    expect(screen.getByRole('button', { name: 'Critical', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
   });
 });

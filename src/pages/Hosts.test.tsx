@@ -71,6 +71,23 @@ describe('Hosts', () => {
     );
   });
 
+  it('the search goes to ?q=, and ?q= fills the search', () => {
+    renderHosts();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'c001' } });
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/hosts?q=c001');
+    fireEvent.click(chip('Error'));
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(
+      '/hosts?q=c001&state=error'
+    );
+  });
+
+  it('opens on the search of the URL', () => {
+    renderHosts('/hosts?q=c001');
+    expect(screen.getByRole('searchbox')).toHaveValue('c001');
+    expect(bodyRows().length).toBeLessThan(50);
+    expect(within(bodyRows()[0] as HTMLElement).getByText('c001')).toBeInTheDocument();
+  });
+
   it('links each host to its page for an operator', () => {
     renderHosts('/hosts?state=error');
     const link = within(bodyRows()[0] as HTMLElement).getByRole('link');

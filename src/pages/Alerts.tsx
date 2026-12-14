@@ -9,28 +9,31 @@ import { useSnapshot } from '../data/source';
 import { AlertDetail } from './alerts/AlertDetail';
 import { AlertFilters } from './alerts/AlertFilters';
 import { AlertGroups } from './alerts/AlertGroups';
-import { filterAlerts, groupAlerts, SEVERITIES, type AlertFilter } from './alerts/groups';
+import {
+  ALERT_FILTER_KEYS,
+  alertFilterFromParams,
+  alertFilterToParams,
+} from './alerts/filterParams';
+import { filterAlerts, groupAlerts, type AlertFilter } from './alerts/groups';
 import { Routing } from './alerts/Routing';
 import { Silences } from './alerts/Silences';
 import { useAlertActions } from './alerts/useAlertActions';
 import { alertmanagerUrl } from '../app/links';
+import { withParams } from './withParams';
 
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectSilences = (s: Snapshot) => s.silences;
+const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
 
 export function Alerts() {
   const alerts = useSnapshot(selectAlerts);
   const silences = useSnapshot(selectSilences);
+  const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
   const { links } = useConfig();
   const { canAct } = useRole();
   const actions = useAlertActions();
-  const [filter, setFilter] = useState<AlertFilter>({
-    severities: new Set(SEVERITIES),
-    state: 'all',
-    query: '',
-  });
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { state } = useLocation() as { state: { alertDrawer?: boolean } | null };
@@ -39,6 +42,18 @@ export function Alerts() {
   // The entry that opened the drawer from the list carries a marker, so that Close can go back
   // to the list; an entry from a link (?alert= on load) has none and Close replaces it.
   const marked = state?.alertDrawer === true;
+  // The filters live in the URL, next to ?alert=: a reload or a shared link keeps them. A change
+  // replaces the entry (typing is not a step to go back through) and keeps its marker.
+  const paramsKey = params.toString();
+  const filter = useMemo(() => alertFilterFromParams(new URLSearchParams(paramsKey)), [paramsKey]);
+  const setFilter = useCallback(
+    (next: AlertFilter) =>
+      setParams((current) => withParams(current, ALERT_FILTER_KEYS, alertFilterToParams(next)), {
+        replace: true,
+        state,
+      }),
+    [setParams, state]
+  );
   // Sets or clears ?alert=; the other parameters stay as they are.
   const setAlert = useCallback(
     (fp: string | null, options: { replace: boolean; state?: unknown }) =>
@@ -87,7 +102,8 @@ export function Alerts() {
     document.querySelector<HTMLElement>(`[data-alert-fp="${CSS.escape(lastFp.current)}"]`)?.focus();
     lastFp.current = null;
   }, [openFp]);
-  const shown = useMemo(() => filterAlerts(alerts, filter), [alerts, filter]);
+  const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
+  const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);
   const groups = useMemo(() => groupAlerts(shown), [shown]);
   return (
     <div className="flex flex-col gap-6">
