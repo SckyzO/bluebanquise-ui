@@ -21,6 +21,14 @@ const GO: { key: string; to: string }[] = [
   { key: 'l', to: '/logs' },
 ];
 
+// The `g` sequence is shared by every shortcut: while it waits for its second key, no other
+// single-key shortcut runs, and the key that completes or cancels it belongs to it alone. The
+// listeners are independent, so the key is also marked, whichever one sees it first.
+let goAt: number | null = null;
+let consumed: KeyboardEvent | null = null;
+const goPending = () => goAt !== null && Date.now() - goAt <= GO_WINDOW_MS;
+const takenByGo = (e: KeyboardEvent) => e === consumed || goPending();
+
 /** Every shortcut the app has, for the help dialog and the Keyboard settings. */
 export const SHORTCUT_GROUPS: {
   title: string;
@@ -102,6 +110,7 @@ export function useShortcut(
   const isLetter = key.length === 1 && key.toLowerCase() !== key.toUpperCase();
   useGuardedKeys(
     (e) => {
+      if (takenByGo(e)) return;
       if (e.key.toLowerCase() !== key.toLowerCase()) return;
       // Shift is part of a symbol like `?`, and a choice for a letter.
       if (isLetter && e.shiftKey !== shift) return;
@@ -122,7 +131,6 @@ export function filterInput(): HTMLElement | null {
 export function useGlobalShortcuts(openHelp: () => void): void {
   const navigate = useNavigate();
   const { canAct } = useRole();
-  const goAt = useRef<number | null>(null);
 
   useShortcut('?', openHelp);
   useShortcut('/', (e) => {
@@ -132,20 +140,25 @@ export function useGlobalShortcuts(openHelp: () => void): void {
     e.preventDefault();
     input.focus();
   });
+  useEffect(
+    () => () => {
+      goAt = null;
+    },
+    []
+  );
   const go = useCallback(
     (e: KeyboardEvent) => {
-      if (e.shiftKey) return;
-      if (e.key === 'g') {
-        goAt.current = Date.now();
+      if (goPending()) {
+        // The key completes the sequence, or cancels it: either way it is consumed here.
+        goAt = null;
+        consumed = e;
+        const target = e.shiftKey ? undefined : GO.find(({ key }) => key === e.key);
+        const page = target && PAGES.find((p) => p.to === target.to);
+        if (page === undefined || (page.operatorOnly && !canAct)) return;
+        void navigate(target!.to);
         return;
       }
-      const waiting = goAt.current !== null && Date.now() - goAt.current <= GO_WINDOW_MS;
-      goAt.current = null;
-      const target = GO.find(({ key }) => key === e.key);
-      if (!waiting || target === undefined) return;
-      const page = PAGES.find((p) => p.to === target.to);
-      if (page === undefined || (page.operatorOnly && !canAct)) return;
-      void navigate(target.to);
+      if (e.key === 'g' && !e.shiftKey) goAt = Date.now();
     },
     [canAct, navigate]
   );

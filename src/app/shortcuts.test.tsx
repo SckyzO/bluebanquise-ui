@@ -123,6 +123,26 @@ describe('the global shortcuts', () => {
     expect(where()).toBe(path);
   });
 
+  it('the key that completes g then s is not also seen by another s shortcut', () => {
+    const seen = vi.fn();
+    function Other() {
+      useShortcut('s', seen);
+      return null;
+    }
+    show('operator', <Other />);
+    press('s');
+    expect(seen).toHaveBeenCalledTimes(1);
+    press('g');
+    press('s');
+    expect(where()).toBe('/slurm');
+    expect(seen).toHaveBeenCalledTimes(1);
+    // A key that cancels the sequence is consumed too; then s works again.
+    press('g');
+    press('q');
+    press('s');
+    expect(seen).toHaveBeenCalledTimes(2);
+  });
+
   it('a lone o does nothing, and g keeps its turn only once', () => {
     show();
     press('o');

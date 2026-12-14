@@ -8,7 +8,7 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
-import { filterInput } from '../app/shortcuts';
+import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import { Alerts } from './Alerts';
 import type { Alert } from '../data/model';
@@ -29,6 +29,12 @@ function Where() {
       <output data-testid="path">{pathname}</output>
     </>
   );
+}
+
+// What the Shell mounts: the page keys, next to the page's own.
+function GlobalKeys() {
+  useGlobalShortcuts(() => {});
+  return null;
 }
 
 function Back() {
@@ -61,6 +67,7 @@ function renderAlerts(
             <Alerts />
             <Where />
             <Back />
+            <GlobalKeys />
           </MemoryRouter>
         </RoleContext>
       </PreferencesContext>
@@ -633,6 +640,15 @@ describe('the alert list keys', () => {
     expect(header).toHaveFocus();
     press('x');
     expect(header).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('g then s goes to Slurm without silencing the focused alert', () => {
+    const { silence } = renderAlerts();
+    press('j');
+    press('g');
+    press('s');
+    expect(screen.getByTestId('path')).toHaveTextContent('/slurm');
+    expect(silence).not.toHaveBeenCalled();
   });
 
   it('the keys do nothing while the drawer is open', () => {
