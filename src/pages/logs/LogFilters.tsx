@@ -65,13 +65,15 @@ export function LogFilters({
           />
         ))}
       </div>
-      <SearchInput
-        aria-label="Line contains"
-        className="w-full sm:w-60"
-        placeholder="Line contains…"
-        value={filters.contains}
-        onChange={(contains) => onChange({ ...filters, contains })}
-      />
+      {/* The marker sits on a wrapper: SearchInput does not pass a data attribute to its input. */}
+      <div data-shortcut-filter="" className="w-full sm:w-60">
+        <SearchInput
+          aria-label="Line contains"
+          placeholder="Line contains…"
+          value={filters.contains}
+          onChange={(contains) => onChange({ ...filters, contains })}
+        />
+      </div>
     </div>
   );
 }

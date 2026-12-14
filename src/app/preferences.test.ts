@@ -48,8 +48,9 @@ describe('preferences', () => {
 
   it('round-trips a saved value', () => {
     const notifications = { browser: true, sound: true, from: 'warning', group: false } as const;
-    savePreferences({ version: 1, times: 'utc', notifications });
-    expect(loadPreferences()).toEqual({ version: 1, times: 'utc', notifications });
+    const keyboard = { single: false };
+    savePreferences({ version: 1, times: 'utc', notifications, keyboard });
+    expect(loadPreferences()).toEqual({ version: 1, times: 'utc', notifications, keyboard });
   });
 
   it('notifications are off by default, from critical, grouped', () => {
@@ -102,6 +103,24 @@ describe('preferences', () => {
     }
   });
 
+  it('single-key shortcuts are on by default', () => {
+    expect(DEFAULT_PREFERENCES.keyboard).toEqual({ single: true });
+  });
+
+  it('a record saved before the keyboard slice gets its defaults', () => {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, times: 'utc' }));
+    expect(loadPreferences().keyboard).toEqual({ single: true });
+  });
+
+  it('keeps a valid keyboard switch, and defaults an invalid one', () => {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, keyboard: { single: false } }));
+    expect(loadPreferences().keyboard).toEqual({ single: false });
+    for (const keyboard of [{ single: 'no' }, { single: 0 }, 'off', null, [false]]) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, keyboard }));
+      expect(loadPreferences().keyboard).toEqual({ single: true });
+    }
+  });
+
   it('the defaults cannot be changed by a caller', () => {
     expect(() => {
       (loadPreferences() as { times: string }).times = 'utc';
@@ -111,5 +130,9 @@ describe('preferences', () => {
       (loadPreferences().notifications as { sound: boolean }).sound = true;
     }).toThrow();
     expect(DEFAULT_PREFERENCES.notifications.sound).toBe(false);
+    expect(() => {
+      (loadPreferences().keyboard as { single: boolean }).single = false;
+    }).toThrow();
+    expect(DEFAULT_PREFERENCES.keyboard.single).toBe(true);
   });
 });

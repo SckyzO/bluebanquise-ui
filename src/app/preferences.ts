@@ -14,12 +14,18 @@ export interface NotificationPrefs {
   group: boolean;
 }
 
+export interface KeyboardPrefs {
+  /** Single-key shortcuts (WCAG 2.1.4): off turns every one of them off. */
+  single: boolean;
+}
+
 // Later slices join this record one by one; `version` stays 1 while a missing field only means
 // "use its default".
 export interface Preferences {
   version: 1;
   times: TimeZonePref;
   notifications: NotificationPrefs;
+  keyboard: KeyboardPrefs;
 }
 
 export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
@@ -27,6 +33,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   times: 'local',
   // Frozen too: the defaults are shared by every reader, a nested write would change them for all.
   notifications: Object.freeze({ browser: false, sound: false, from: 'critical', group: true }),
+  keyboard: Object.freeze({ single: true }),
 });
 
 const TIME_ZONES: readonly TimeZonePref[] = ['local', 'utc'];
@@ -48,6 +55,12 @@ function loadNotifications(stored: unknown): NotificationPrefs {
   };
 }
 
+function loadKeyboard(stored: unknown): KeyboardPrefs {
+  const defaults = DEFAULT_PREFERENCES.keyboard;
+  if (!isRecord(stored)) return defaults;
+  return { single: flag(stored.single, defaults.single) };
+}
+
 // Each field is read on its own: a stored value that is invalid costs that field its default,
 // not the whole record.
 export function loadPreferences(): Preferences {
@@ -65,6 +78,7 @@ export function loadPreferences(): Preferences {
     version: 1,
     times: TIME_ZONES.find((zone) => zone === stored.times) ?? DEFAULT_PREFERENCES.times,
     notifications: loadNotifications(stored.notifications),
+    keyboard: loadKeyboard(stored.keyboard),
   };
 }
 

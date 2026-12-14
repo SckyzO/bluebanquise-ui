@@ -48,6 +48,7 @@ function Probe() {
       <p data-testid="notif">{JSON.stringify(preferences.notifications)}</p>
       <p data-testid="cluster">{clusterName}</p>
       <p data-testid="grafana">{links.grafana}</p>
+      <p data-testid="keyboard">{JSON.stringify(preferences.keyboard)}</p>
       <p data-testid="times">{preferences.times}</p>
       <p data-testid="accent">{appearance.accent}</p>
     </>
@@ -132,6 +133,20 @@ describe('the Settings page', () => {
     expect(screen.getByTestId('times')).toHaveTextContent('utc');
     fireEvent.click(screen.getByRole('radio', { name: 'Local' }));
     expect(screen.getByTestId('times')).toHaveTextContent('local');
+  });
+
+  it('Keyboard switches the single-key shortcuts, and Show all opens the list', () => {
+    show('admin', '/settings');
+    expect(screen.getByTestId('keyboard')).toHaveTextContent('{"single":true}');
+    const toggle = screen.getByRole('switch', { name: /^Single-key shortcuts/ });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('keyboard')).toHaveTextContent('{"single":false}');
+    expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}')).toMatchObject({
+      keyboard: { single: false },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
   });
 
   it.each<Role>(['viewer', 'operator'])('a %s sees the admin lock on Configuration', (role) => {

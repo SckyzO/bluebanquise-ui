@@ -1,5 +1,5 @@
 import { CommandPalette, Modal } from '@sckyzo/cosmos-react';
-import { CirclePause, RefreshCw, RotateCw, Server, Settings, Wrench } from 'lucide-react';
+import { CirclePause, Keyboard, RefreshCw, RotateCw, Server, Settings, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ReasonDialog } from '../components/ReasonDialog';
@@ -25,9 +25,11 @@ type Ask = { kind: 'drain' | 'maintStart'; hosts: string[] } | { kind: 'reset'; 
 export function Palette({
   open,
   onOpenChange,
+  onShowShortcuts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onShowShortcuts: () => void;
 }) {
   const hosts = useSnapshot(selectHosts);
   const { canAct } = useRole();
@@ -44,6 +46,7 @@ export function Palette({
   );
   // Settings is not in PAGES: the sidebar stays as it is, the palette and the user menu reach it.
   const showSettings = 'settings'.includes(text);
+  const showShortcuts = 'keyboard shortcuts'.includes(text);
   const matching =
     !canAct || text === '' ? [] : hosts.filter((h) => h.name.includes(text)).slice(0, HOST_LIMIT);
   const parsed = canAct
@@ -122,7 +125,7 @@ export function Palette({
               </CommandPalette.Item>
             </CommandPalette.Group>
           )}
-          {(pages.length > 0 || showSettings) && (
+          {(pages.length > 0 || showSettings || showShortcuts) && (
             <CommandPalette.Group heading="Pages">
               {pages.map(({ label, to, icon }) => (
                 <CommandPalette.Item
@@ -143,6 +146,18 @@ export function Palette({
                   onSelect={() => go('/settings')}
                 >
                   Settings
+                </CommandPalette.Item>
+              )}
+              {showShortcuts && (
+                <CommandPalette.Item
+                  icon={Keyboard}
+                  value="page Keyboard shortcuts"
+                  onSelect={() => {
+                    close();
+                    onShowShortcuts();
+                  }}
+                >
+                  Keyboard shortcuts
                 </CommandPalette.Item>
               )}
             </CommandPalette.Group>

@@ -19,11 +19,11 @@ beforeAll(() => {
 });
 afterEach(() => vi.clearAllMocks());
 
-function Host() {
+function Host({ onShortcuts }: { onShortcuts: () => void }) {
   const [open, setOpen] = useState(true);
   return (
     <>
-      <Palette open={open} onOpenChange={setOpen} />
+      <Palette open={open} onOpenChange={setOpen} onShowShortcuts={onShortcuts} />
       <p data-testid="path">{useLocation().pathname}</p>
     </>
   );
@@ -37,17 +37,18 @@ function open(role: Role = 'operator') {
     drain: vi.fn(source.act.drain),
     power: vi.fn(source.act.power),
   };
+  const onShortcuts = vi.fn();
   const spied: DataSource = { ...source, act: acts };
   render(
     <DataSourceProvider source={spied}>
       <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter>
-          <Host />
+          <Host onShortcuts={onShortcuts} />
         </MemoryRouter>
       </RoleContext>
     </DataSourceProvider>
   );
-  return { acts };
+  return { acts, onShortcuts };
 }
 
 const type = (text: string) =>
@@ -60,6 +61,14 @@ describe('the command palette', () => {
     type('settings');
     fireEvent.click(item(/Settings/));
     expect(screen.getByTestId('path')).toHaveTextContent('/settings');
+  });
+
+  it('lists Keyboard shortcuts, and opens the help with it', () => {
+    const { onShortcuts } = open('viewer');
+    type('shortcuts');
+    fireEvent.click(item(/Keyboard shortcuts/));
+    expect(onShortcuts).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 
   it('lists the pages, and the hosts that match what is typed', () => {

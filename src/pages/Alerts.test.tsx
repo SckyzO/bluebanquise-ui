@@ -8,6 +8,7 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
+import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import { Alerts } from './Alerts';
 import type { Alert } from '../data/model';
@@ -239,6 +240,13 @@ function controllable(base: DataSource) {
 function openGroups() {
   for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
 }
+
+describe('the filter the / key reaches', () => {
+  it('is the alert search', () => {
+    renderAlerts();
+    expect(filterInput()).toBe(screen.getByLabelText('Filter alerts'));
+  });
+});
 
 describe('the alert detail drawer', () => {
   it('a row click opens the drawer and puts ?alert=<fp> in the URL', () => {

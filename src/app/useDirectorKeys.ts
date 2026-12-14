@@ -1,34 +1,6 @@
 import { useEffect } from 'react';
 import type { Director } from '../sim/director';
-
-/** True when the key goes to a field the user is typing in. */
-function isTyping(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  );
-}
-
-// Widgets that own the arrow keys: a key on one of them is theirs, not the Director's.
-const COMPOSITE = [
-  'tab',
-  'tablist',
-  'radio',
-  'radiogroup',
-  'menu',
-  'menuitem',
-  'listbox',
-  'option',
-  'slider',
-  'switch',
-  'combobox',
-  'grid',
-]
-  .map((role) => `[role="${role}"]`)
-  .join(',');
-
-const inWidget = (target: EventTarget | null) =>
-  target instanceof Element && target.closest(COMPOSITE) !== null;
+import { inWidget, isTyping } from './keys';
 
 /**
  * The presenter's keys: Shift + D shows or hides the card, → and Page Down run the next step of
