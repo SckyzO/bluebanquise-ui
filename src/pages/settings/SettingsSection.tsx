@@ -1,21 +1,29 @@
 import { SectionCard } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
 
-/** One card of the page. Later features add theirs next to what they control. */
+/**
+ * One section of a Settings tab: a card with its title, and an `id` for the section list to jump
+ * to. Its rows are Cosmos `FormRow`s, which this frame separates with a line. Cosmos 0.12.0's
+ * `SectionCard` takes no `id`, hence the wrapper.
+ */
 export function SettingsSection({
+  id,
   title,
-  hint,
+  description,
   badge,
   children,
 }: {
+  id: string;
   title: string;
-  hint?: string;
+  description?: string;
   badge?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <SectionCard as="h2" title={title} desc={hint} badge={badge}>
-      {children}
-    </SectionCard>
+    <div id={id} className="scroll-mt-20">
+      <SectionCard as="h2" title={title} desc={description} badge={badge}>
+        <div className="divide-y divide-(--color-border-subtle)">{children}</div>
+      </SectionCard>
+    </div>
   );
 }

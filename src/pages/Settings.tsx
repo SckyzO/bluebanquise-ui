@@ -17,17 +17,25 @@ export function Settings() {
       <PageHeader
         as="h1"
         title="Settings"
-        description="Preferences for you, configuration for the admin"
+        description="Your preferences, and the cluster configuration for an admin"
       />
-      <Tabs value={tab} onChange={(next) => setParams({ tab: next })}>
+      <Tabs
+        value={tab}
+        onChange={(next) => {
+          // The tab is a view of the page, not a place to come back to: the other parameters stay.
+          const merged = new URLSearchParams(params);
+          merged.set('tab', next);
+          setParams(merged, { replace: true });
+        }}
+      >
         <Tabs.List>
           <Tabs.Trigger value="preferences">Preferences</Tabs.Trigger>
           <Tabs.Trigger value="configuration">Configuration</Tabs.Trigger>
         </Tabs.List>
-        <Tabs.Panel value="preferences" className="pt-4">
+        <Tabs.Panel value="preferences" className="flex max-w-3xl flex-col gap-6 pt-4">
           <PreferencesTab />
         </Tabs.Panel>
-        <Tabs.Panel value="configuration" className="pt-4">
+        <Tabs.Panel value="configuration" className="flex max-w-3xl flex-col gap-6 pt-4">
           <ConfigurationTab />
         </Tabs.Panel>
       </Tabs>

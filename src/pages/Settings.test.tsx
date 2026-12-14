@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
 import { DirectorProvider } from '../app/directorContext';
+import { CustomizerContext } from '../app/customizerContext';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { usePreferences } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
@@ -44,8 +45,10 @@ function Probe() {
   const { clusterName, links } = useConfig();
   const { preferences, appearance } = usePreferences();
   const { pathname, search } = useLocation();
+  const navigationType = useNavigationType();
   return (
     <>
+      <p data-testid="navtype">{navigationType}</p>
       <p data-testid="where">{pathname + search}</p>
       <p data-testid="saved">{JSON.stringify(preferences.savedFilters.map((f) => f.name))}</p>
       <p data-testid="notif">{JSON.stringify(preferences.notifications)}</p>
@@ -81,17 +84,19 @@ function Harness({
   );
   return (
     <RoleContext value={{ role, setRole, canAct: role !== 'viewer' }}>
-      <PreferencesProvider>
-        <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-          <MemoryRouter initialEntries={[path]}>
-            {withDirector ? (
-              <DirectorProvider director={source.director}>{page}</DirectorProvider>
-            ) : (
-              page
-            )}
-          </MemoryRouter>
-        </ConfigOverridesProvider>
-      </PreferencesProvider>
+      <CustomizerContext value={{ openCustomizer }}>
+        <PreferencesProvider>
+          <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
+            <MemoryRouter initialEntries={[path]}>
+              {withDirector ? (
+                <DirectorProvider director={source.director}>{page}</DirectorProvider>
+              ) : (
+                page
+              )}
+            </MemoryRouter>
+          </ConfigOverridesProvider>
+        </PreferencesProvider>
+      </CustomizerContext>
     </RoleContext>
   );
 }
@@ -99,6 +104,8 @@ function Harness({
 function show(role: Role = 'admin', path = '/settings?tab=configuration', withDirector = true) {
   return render(<Harness initial={role} path={path} withDirector={withDirector} />);
 }
+
+const openCustomizer = vi.fn();
 
 const LOCK = 'Configuration needs the admin level';
 const selected = (name: string) =>
@@ -108,7 +115,7 @@ describe('the Settings page', () => {
   it('opens on Preferences, and on Configuration with ?tab=configuration', () => {
     const first = show('admin', '/settings');
     expect(selected('Preferences')).toBe(true);
-    expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Time' })).toBeInTheDocument();
     first.unmount();
     show('admin', '/settings?tab=configuration');
     expect(selected('Configuration')).toBe(true);
@@ -120,14 +127,61 @@ describe('the Settings page', () => {
     expect(selected('Preferences')).toBe(true);
   });
 
-  it('Appearance edits the same value as the Customizer', () => {
+  it('switching tabs replaces the history entry and keeps the other parameters', () => {
+    // The tab list scrolls the picked tab into view; jsdom has no such method.
+    Element.prototype.scrollIntoView = vi.fn();
+    show('admin', '/settings?alert=a1&range=6h');
+    fireEvent.click(screen.getByRole('tab', { name: 'Configuration' }));
+    const where = screen.getByTestId('where').textContent ?? '';
+    expect(where).toContain('tab=configuration');
+    expect(where).toContain('alert=a1');
+    expect(where).toContain('range=6h');
+    expect(screen.getByTestId('navtype')).toHaveTextContent('REPLACE');
+  });
+
+  it('the Preferences tab lists Time, Notifications, Keyboard, Saved filters, Appearance, in that order', () => {
     show('admin', '/settings');
-    expect(screen.getByTestId('accent')).toHaveTextContent('blue');
-    fireEvent.click(screen.getByRole('radio', { name: /Teal/ }));
-    expect(screen.getByTestId('accent')).toHaveTextContent('teal');
-    expect(JSON.parse(localStorage.getItem('bbui.appearance') ?? '{}')).toMatchObject({
-      accent: 'teal',
-    });
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']);
+  });
+
+  it('Time holds the times and the default chart range', () => {
+    show('admin', '/settings');
+    const card = screen.getByRole('heading', { name: 'Time' }).closest('section')!;
+    expect(within(card).getByRole('radio', { name: 'UTC' })).toBeInTheDocument();
+    expect(within(card).getByRole('combobox', { name: /Default chart range/ })).toBeInTheDocument();
+  });
+
+  it('Open Customize opens the Customize drawer', () => {
+    openCustomizer.mockClear();
+    show('admin', '/settings');
+    expect(
+      screen.getByText('Theme, colors, font, density and layout are in Customize, in the top bar.')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Customize' }));
+    expect(openCustomizer).toHaveBeenCalledOnce();
+  });
+
+  it('the section list jumps to a section', () => {
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    show('admin', '/settings');
+    const nav = screen.getByRole('navigation');
+    for (const name of ['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']) {
+      expect(within(nav).getByRole('button', { name })).toBeInTheDocument();
+    }
+    fireEvent.click(within(nav).getByRole('button', { name: 'Keyboard' }));
+    expect(document.getElementById('keyboard')).toContainElement(
+      screen.getByRole('heading', { name: 'Keyboard' })
+    );
+    expect(scrollBy).toHaveBeenCalledOnce();
+  });
+
+  it('there is no appearance control on the Settings page', () => {
+    show('admin', '/settings');
+    expect(screen.queryByRole('radio', { name: /Teal/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: /theme|accent|density|motion/i })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /font|text size|density/i })).toBeNull();
   });
 
   it('Times switches the zone', () => {
@@ -142,7 +196,7 @@ describe('the Settings page', () => {
   it('Charts sets the default range', () => {
     show('admin', '/settings');
     expect(screen.getByTestId('charts')).toHaveTextContent('{"defaultRange":"30m"}');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Default range' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: /Default chart range/ }), {
       target: { value: '6h' },
     });
     expect(screen.getByTestId('charts')).toHaveTextContent('{"defaultRange":"6h"}');

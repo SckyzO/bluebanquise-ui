@@ -16,6 +16,21 @@ test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page 
   ).toBeVisible();
 });
 
+test('Open Customize opens the drawer, and the section list scrolls to a section', async ({
+  page,
+}) => {
+  await page.goto('/settings');
+  await page
+    .getByRole('navigation')
+    .filter({ has: page.getByRole('button', { name: 'Appearance' }) })
+    .getByRole('button', { name: 'Appearance' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Appearance' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Open Customize' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Accent color')).toBeVisible();
+});
+
 // The runner reaches the dev server over plain HTTP on a container host name, which is not a secure
 // context, and notifications exist only in one. Chromium counts `localhost` as secure, so the page
 // is opened there, and the name is mapped to the dev server's container.

@@ -42,8 +42,9 @@ export function SavedFiltersSection() {
   };
   return (
     <SettingsSection
+      id="saved-filters"
       title="Saved filters"
-      hint="Saved from the Save filter button of Alerts, Hosts and Logs, and opened from their Saved menu or the command palette"
+      description="Saved from the Save filter button of Alerts, Hosts and Logs, and opened from their Saved menu or the command palette"
     >
       {savedFilters.length === 0 ? (
         <p ref={empty} tabIndex={-1} className="text-sm text-(--color-text-secondary)">

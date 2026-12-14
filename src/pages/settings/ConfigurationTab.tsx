@@ -121,8 +121,8 @@ function ConfigurationForm() {
         Demo · Saved in this browser only. A real deployment reads <code>config.json</code>:
         download it when you are done.
       </AlertBanner>
-      <div key={epoch} className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <SettingsSection title="Cluster">
+      <div key={epoch} className="flex flex-col gap-6">
+        <SettingsSection id="cluster" title="Cluster">
           <Field
             label="Cluster name"
             applied={config.clusterName}
@@ -130,7 +130,11 @@ function ConfigurationForm() {
             onApply={(clusterName) => setOverrides({ ...overrides, clusterName })}
           />
         </SettingsSection>
-        <SettingsSection title="Slurm" hint="How the partitions of the Slurm page are laid out">
+        <SettingsSection
+          id="slurm"
+          title="Slurm"
+          description="How the partitions of the Slurm page are laid out"
+        >
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <span id={layoutLabel} className="text-sm font-medium">
@@ -162,8 +166,9 @@ function ConfigurationForm() {
           </div>
         </SettingsSection>
         <SettingsSection
+          id="links"
           title="Links"
-          hint="Where the tool links of the sidebar and the pages lead"
+          description="Where the tool links of the sidebar and the pages lead"
         >
           <div className="flex flex-col gap-4">
             {LINKS.map(({ key, label }) => (
@@ -181,8 +186,9 @@ function ConfigurationForm() {
           </div>
         </SettingsSection>
         <SettingsSection
+          id="data-sources"
           title="Data sources"
-          hint="Simulated: this is what phase 2 will configure. Nothing reads these values yet. The sources stay when you go back to the deployed config."
+          description="Simulated: this is what phase 2 will configure. Nothing reads these values yet. The sources stay when you go back to the deployed config."
           badge={
             <Badge intent="info" size="sm">
               Phase 2

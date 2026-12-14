@@ -1,4 +1,4 @@
-import { Button, HelpOverlay, Toggle } from '@sckyzo/cosmos-react';
+import { Button, FormRow, HelpOverlay, Toggle } from '@sckyzo/cosmos-react';
 import { useState } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 import { ShortcutsHelp } from '../../app/ShortcutsHelp';
@@ -13,27 +13,29 @@ export function KeyboardSection() {
   const [help, setHelp] = useState(false);
   return (
     <SettingsSection
+      id="keyboard"
       title="Keyboard"
-      hint="Ctrl + K for the command palette and the presenter keys always work."
+      description="Ctrl + K for the command palette and the presenter keys always work."
     >
-      <div className="flex flex-col gap-4">
+      <FormRow
+        label="Single-key shortcuts"
+        description="Off turns every one-key shortcut off, for the keyboard and for speech input"
+      >
         <Toggle
-          label="Single-key shortcuts"
-          description="Off turns every one-key shortcut off, for the keyboard and for speech input"
           checked={preferences.keyboard.single}
           onChange={(single) => setPreference('keyboard', (current) => ({ ...current, single }))}
         />
-        <ul>
-          {SHORT_LIST.map(({ keys, label }) => (
-            <HelpOverlay.Shortcut key={label} keys={keys} description={label} />
-          ))}
-        </ul>
-        <div>
-          <Button variant="secondary" onClick={() => setHelp(true)}>
-            Show all
-          </Button>
-        </div>
-      </div>
+      </FormRow>
+      <ul className="py-3">
+        {SHORT_LIST.map(({ keys, label }) => (
+          <HelpOverlay.Shortcut key={label} keys={keys} description={label} />
+        ))}
+      </ul>
+      <FormRow label="All shortcuts" description="The full list for your role">
+        <Button variant="secondary" onClick={() => setHelp(true)}>
+          Show all
+        </Button>
+      </FormRow>
       <ShortcutsHelp open={help} onOpenChange={setHelp} />
     </SettingsSection>
   );
