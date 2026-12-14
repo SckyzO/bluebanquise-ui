@@ -3,6 +3,17 @@ import { createContext, useContext } from 'react';
 const PARTITIONS_LAYOUTS = ['auto', 'cards', 'table'] as const;
 export type PartitionsLayoutSetting = (typeof PARTITIONS_LAYOUTS)[number];
 
+export type KpiKey = 'cpuAllocated' | 'gpuAllocated' | 'clusterPower';
+
+// The PromQL behind each Prometheus-backed tile of the Overview.
+export const DEFAULT_KPI_EXPRESSIONS: Record<KpiKey, string> = {
+  cpuAllocated: 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)',
+  gpuAllocated: 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)',
+  clusterPower: 'sum(ipmi_dcmi_power_consumption_watts)',
+};
+
+export const KPI_EXPRESSION_MAX_LENGTH = 1000;
+
 export type Config = {
   clusterName: string;
   links: {
@@ -16,6 +27,7 @@ export type Config = {
     partitionsLayout: PartitionsLayoutSetting;
     partitionsCardsMax: number;
   };
+  kpis: Record<KpiKey, string>;
 };
 
 export type LoadedConfig = { config: Config; warning: string | null };
@@ -31,6 +43,7 @@ export const DEFAULT_CONFIG: Config = {
     thanos: 'http://mg1:10902',
   },
   slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4 },
+  kpis: DEFAULT_KPI_EXPRESSIONS,
 };
 
 const CONFIG_URL = '/config.json';
@@ -67,6 +80,13 @@ const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
 const toPositiveInt = (value: unknown): number | null => {
   const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : null;
+};
+
+// An expression: a string, trimmed, non-empty and at most 1000 characters. Null otherwise.
+export const toExpression = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed !== '' && trimmed.length <= KPI_EXPRESSION_MAX_LENGTH ? trimmed : null;
 };
 
 // Keeps every valid field and falls back to the default of each invalid one.
@@ -115,10 +135,28 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     }
   }
 
+  const rawKpis = parsed.kpis ?? {};
+  if (!isRecord(rawKpis)) {
+    problems.push('kpis must be an object');
+  }
+  const kpis = { ...DEFAULT_KPI_EXPRESSIONS };
+  if (isRecord(rawKpis)) {
+    for (const key of Object.keys(kpis) as KpiKey[]) {
+      if (rawKpis[key] === undefined) continue;
+      const expression = toExpression(rawKpis[key]);
+      if (expression !== null) kpis[key] = expression;
+      else {
+        problems.push(
+          `kpis.${key} must be a non-empty string of at most ${KPI_EXPRESSION_MAX_LENGTH} characters`
+        );
+      }
+    }
+  }
+
   const warning = problems.length
     ? `config.json has invalid values (${problems.join('; ')}): the defaults are used for them.`
     : null;
-  return { config: { clusterName, links, slurm }, warning };
+  return { config: { clusterName, links, slurm, kpis }, warning };
 }
 
 // A 404, or a page that is not JSON (the Vite dev server answers unknown paths with

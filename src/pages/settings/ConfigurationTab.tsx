@@ -17,7 +17,13 @@ import { configFile } from '../../app/configOverrides';
 import { useDirector } from '../../app/directorContext';
 import { useRole } from '../../app/role';
 import { SOURCES, type SourceKey } from '../../app/sources';
-import { useConfig, type Config, type PartitionsLayoutSetting } from '../../config';
+import {
+  DEFAULT_KPI_EXPRESSIONS,
+  useConfig,
+  type Config,
+  type KpiKey,
+  type PartitionsLayoutSetting,
+} from '../../config';
 import { LeaveGuard } from './LeaveGuard';
 import { SettingsLayout } from './SettingsLayout';
 import { defineSections } from './sections';
@@ -26,6 +32,7 @@ import {
   CARDS_MAX,
   CLUSTER_NAME,
   PARTITIONS_LAYOUT,
+  kpiField,
   linkField,
   sourceField,
   useConfigDraft,
@@ -35,6 +42,7 @@ const SECTIONS = defineSections({
   cluster: 'Cluster',
   slurm: 'Slurm',
   links: 'Links',
+  'tile-expressions': 'Tile expressions',
   'data-sources': 'Data sources',
   'config-file': 'config.json',
 });
@@ -45,6 +53,12 @@ const LINKS: { key: keyof Config['links']; label: string }[] = [
   { key: 'alertmanager', label: 'Alertmanager' },
   { key: 'prometheus', label: 'Prometheus' },
   { key: 'thanos', label: 'Thanos' },
+];
+
+const KPIS: { key: KpiKey; label: string }[] = [
+  { key: 'cpuAllocated', label: 'CPU allocated' },
+  { key: 'gpuAllocated', label: 'GPU allocated' },
+  { key: 'clusterPower', label: 'Cluster power' },
 ];
 
 const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
@@ -122,9 +136,16 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
   // know. FormRow describes only its own Cosmos controls, so the description is repeated, hidden,
   // for the input to point at.
   const rowId = useId();
-  const text = (field: string, label: string, description?: string, width = 'w-full sm:w-80') => (
+  const text = (
+    field: string,
+    label: string,
+    description?: string,
+    width = 'w-full sm:w-80',
+    mono = false
+  ) => (
     <div className={width}>
       <Input
+        className={mono ? 'font-mono' : undefined}
         id={inputId(field)}
         aria-label={label}
         aria-describedby={description === undefined ? undefined : `${rowId}-${field}`}
@@ -188,6 +209,24 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
               {text(linkField(key), label)}
             </FormRow>
           ))}
+        </SettingsSection>
+        <SettingsSection
+          {...SECTIONS.of('tile-expressions')}
+          description="Simulated: the demo draws its own data and answers the default expressions only. A deployment sets these in config.json."
+          badge={
+            <Badge intent="info" size="sm">
+              Phase 2
+            </Badge>
+          }
+        >
+          {KPIS.map(({ key, label }) => {
+            const description = `The default is ${DEFAULT_KPI_EXPRESSIONS[key]}`;
+            return (
+              <FormRow key={key} label={label} description={description}>
+                {text(kpiField(key), label, description, 'w-full sm:w-96', true)}
+              </FormRow>
+            );
+          })}
         </SettingsSection>
         <SettingsSection
           {...SECTIONS.of('data-sources')}

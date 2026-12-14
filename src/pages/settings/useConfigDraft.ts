@@ -2,24 +2,34 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ConfigOverrides } from '../../app/configOverrides';
 import { useConfigOverrides } from '../../app/configOverridesContext';
 import { SOURCES, loadSources, saveSources, type SourceKey } from '../../app/sources';
-import { isHttpUrl, useConfig, type Config, type PartitionsLayoutSetting } from '../../config';
+import {
+  KPI_EXPRESSION_MAX_LENGTH,
+  isHttpUrl,
+  toExpression,
+  useConfig,
+  type Config,
+  type KpiKey,
+  type PartitionsLayoutSetting,
+} from '../../config';
 
 // The draft is a flat record of the text of each field, under these names.
 export const CLUSTER_NAME = 'clusterName';
 export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const linkField = (key: keyof Config['links']) => `links.${key}`;
+export const kpiField = (key: KpiKey) => `kpis.${key}`;
 export const sourceField = (key: SourceKey) => `sources.${key}`;
 
 const LINK_PREFIX = 'links.';
 const SOURCE_PREFIX = 'sources.';
+const KPI_PREFIX = 'kpis.';
 
 const isUrlField = (field: string) =>
   field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
 
-// A URL is trimmed when it is applied. A limit is read as a number.
+// A URL or an expression is trimmed when it is applied. A limit is read as a number.
 const normalize = (field: string, text: string) =>
-  isUrlField(field)
+  isUrlField(field) || field.startsWith(KPI_PREFIX)
     ? text.trim()
     : field === CARDS_MAX && check(field, text) === null
       ? String(Number(text))
@@ -27,6 +37,11 @@ const normalize = (field: string, text: string) =>
 
 function check(field: string, text: string): string | null {
   if (isUrlField(field)) return isHttpUrl(text.trim()) ? null : 'Enter an http or https URL';
+  if (field.startsWith(KPI_PREFIX)) {
+    return toExpression(text) === null
+      ? `Enter an expression of at most ${KPI_EXPRESSION_MAX_LENGTH} characters`
+      : null;
+  }
   if (field === CLUSTER_NAME) return text.trim() === '' ? 'Enter a name' : null;
   if (field === CARDS_MAX) {
     return /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 999
@@ -45,12 +60,15 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
   for (const key of Object.keys(config.links) as (keyof Config['links'])[]) {
     values[linkField(key)] = config.links[key];
   }
+  for (const key of Object.keys(config.kpis) as KpiKey[]) {
+    values[kpiField(key)] = config.kpis[key];
+  }
   for (const { key } of SOURCES) values[sourceField(key)] = sources[key];
   return values;
 }
 
 /**
- * The admin configuration as a draft: the cluster, Slurm and link overrides of `bbui.config` and
+ * The admin configuration as a draft: the cluster, Slurm, link and tile expression overrides of `bbui.config` and
  * the data sources of `bbui.sources`, edited as text and applied together by `save`. A field the
  * admin has not touched follows what is applied, also when another tab saves; one typed in
  * keeps its text.
@@ -124,6 +142,11 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           slurm: { ...nextOverrides.slurm, partitionsCardsMax: Number(value) },
+        };
+      } else if (field.startsWith(KPI_PREFIX)) {
+        nextOverrides = {
+          ...nextOverrides,
+          kpis: { ...nextOverrides.kpis, [field.slice(KPI_PREFIX.length)]: value },
         };
       } else {
         nextOverrides = {

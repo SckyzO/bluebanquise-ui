@@ -6,7 +6,7 @@ It does not replace Grafana, Alertmanager or Loki. It shows what matters now and
 
 This is a proof of concept. It runs on a **simulated 488-host cluster**, in the browser, with no backend. Reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator later (see [Phase 2](#phase-2)).
 
-Screens: Overview (cluster map, KPIs, the firing alerts with the most severe and then the newest first, each a link to its detail on Alerts, an event feed that links its host for an operator, and one tile per source whose small dot shows only whether its data still comes in: green when fresh, amber once older than three refresh intervals, gray when the source never answered; it is about the data of the source, not the state of the hosts; hover or focus the dot for the time of the data, the refresh period and the pack version), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts (the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires; a click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name; the panel is in the URL as `?alert=`, and "Show all" next to each group of related alerts opens the list filtered on that label), Logs, and Settings (user menu or command palette): one column of sections, with a list on the left (wide screens) whose links jump to each; for everyone, Time (the time zone and the default range of the charts), Notifications, Keyboard, Saved filters, and Appearance, which is a button that opens the Customize drawer of the top bar, the one place to change the theme and the rest (notifications are a browser notification and a sound for new firing alerts, one per burst, both off until you turn them on; browser notifications need HTTPS or localhost); for the admin, the cluster name, the Slurm layout, the tool links and the simulated data sources, with a download of the resulting `config.json`.
+Screens: Overview (cluster map, KPIs, the firing alerts with the most severe and then the newest first, each a link to its detail on Alerts, an event feed that links its host for an operator, and one tile per source whose small dot shows only whether its data still comes in: green when fresh, amber once older than three refresh intervals, gray when the source never answered; it is about the data of the source, not the state of the hosts; hover or focus the dot for the time of the data, the refresh period and the pack version), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts (the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires; a click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name; the panel is in the URL as `?alert=`, and "Show all" next to each group of related alerts opens the list filtered on that label), Logs, and Settings (user menu or command palette): one column of sections, with a list on the left (wide screens) whose links jump to each; for everyone, Time (the time zone and the default range of the charts), Notifications, Keyboard, Saved filters, and Appearance, which is a button that opens the Customize drawer of the top bar, the one place to change the theme and the rest (notifications are a browser notification and a sound for new firing alerts, one per burst, both off until you turn them on; browser notifications need HTTPS or localhost); for the admin, the cluster name, the Slurm layout, the tool links, the PromQL expression behind each Prometheus tile and the simulated data sources, with a download of the resulting `config.json`.
 
 ## Quick start
 
@@ -54,6 +54,30 @@ docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-
 In the demo, an admin can change these values in Settings, Configuration. The fields edit a draft: nothing is applied until Save, and a footer with "Unsaved changes", Discard and Save shows while the draft differs from what is applied. Leaving the tab, the page or the browser with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use, and waits while a draft is open. The image does not read an edited file back: copy its values into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start.
 
 Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key.
+
+### Tile expressions
+
+`config.json` also takes a `kpis` object: the PromQL behind the Overview tiles that come from Prometheus. Each is a string of 1 to 1000 characters, trimmed; a blank, a non-string or a longer one shows the warning banner and falls back to the default for that key.
+
+| Key            | Default                                         |
+| -------------- | ----------------------------------------------- |
+| `cpuAllocated` | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
+| `gpuAllocated` | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
+| `clusterPower` | `sum(ipmi_dcmi_power_consumption_watts)`        |
+
+There is no `BBUI_*` variable for them: a PromQL label matcher carries double quotes, and the image substitutes variables into the JSON as they are. A deployment sets `kpis` by mounting its own template over `/etc/nginx/templates/config.json.template`, with the quotes escaped as `\"`. The start script renders it into `/tmp/config.json`, which nginx serves, and it still substitutes the `BBUI_*` variables you write in it:
+
+```json
+{ "clusterName": "${BBUI_CLUSTER_NAME}", "kpis": { "gpuAllocated": "avg(gpu_util{job=\"dcgm\"})" } }
+```
+
+```bash
+docker run --read-only --tmpfs /tmp -p 8080:8080 \
+  -v "$PWD/config.json.template:/etc/nginx/templates/config.json.template:ro" \
+  ghcr.io/sckyzo/bluebanquise-ui
+```
+
+Your template replaces the whole file, so copy the other keys from `docker/config.json.template` into it. Do not mount a file on `/tmp/config.json` itself: the start script renders to that path, so a read-only mount stops the container, and a writable one is overwritten. The demo answers the default expressions only; Settings shows them for an admin, and "Download config.json" writes them.
 
 ## Presenter keys and the Director
 
