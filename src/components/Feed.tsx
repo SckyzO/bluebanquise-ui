@@ -52,8 +52,9 @@ function Row({ ev, now, hostLinks }: { ev: GroupedEvent; now: number; hostLinks:
   const many = ev.hosts.length > 1;
   const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` · ${ev.user}`}`;
   const kind = ev.kind.replace(/([a-z])([A-Z])/g, '$1 $2');
-  // The text names the first host: for a group, say "<host>" rather than one of them.
-  const text = many && ev.host !== null ? ev.text.replaceAll(ev.host, '<host>') : ev.text;
+  // The text names the first host: for a group, say how many hosts rather than name one of them.
+  const text =
+    many && ev.host !== null ? ev.text.replaceAll(ev.host, `${ev.hosts.length} hosts`) : ev.text;
   return (
     <ActivityFeed.Item
       icon={icon}
