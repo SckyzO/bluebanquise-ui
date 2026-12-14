@@ -40,7 +40,14 @@ test('the keyboard alone opens and silences an alert', async ({ page }) => {
   await expect(row).toBeFocused();
 
   // s silences the focused alert.
-  const name = (await row.locator('.sr-only').first().textContent())!.split(' on ')[0]!;
+  const [name, host] = (await row.locator('.sr-only').first().textContent())!
+    .replace(/:\s*$/, '')
+    .split(' on ');
   await page.keyboard.press('s');
-  await expect(page.getByText(`Silence ${name}`).first()).toBeVisible();
+  // The toast names the focused alert and its host: the silence hit that alert.
+  const toast = page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: `Silence ${name}` })
+    .filter({ hasText: host === 'all hosts' ? 'All hosts' : host! });
+  await expect(toast).toBeVisible();
 });

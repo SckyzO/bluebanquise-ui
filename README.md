@@ -161,6 +161,9 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `LineAreaChart` has no prop for the y-axis domain;
   - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).
   - `Toggle` puts its description inside the `<label>`, so a switch's accessible name includes it ("Sound Two short tones for…");
+  - `HelpOverlay` draws a letter key in capitals (`s` shows as "S", `g` then `o` as "G" then "O"), so the help cannot tell `s` from Shift + S except by the Shift key it draws;
+  - `SearchInput` and `DataTable` do not forward `data-*` attributes, hence the wrapper divs that carry `data-shortcut-filter` and the row markers;
+  - Cosmos has no single-key shortcut hook: `useShortcut` and the roving focus of the alert list (`j`, `k`, `x`, `s`) are home-built, and Cosmos candidates. Cosmos's own `matchesHotkey` and `isTypingTarget` exist but are not exported;
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
 
 ## Documentation

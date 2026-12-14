@@ -71,6 +71,20 @@ describe('the command palette', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 
+  it.each(['help', '?', 'keys'])('finds Keyboard shortcuts when %s is typed', (text) => {
+    open('viewer');
+    type(text);
+    expect(item(/Keyboard shortcuts/)).toBeInTheDocument();
+  });
+
+  it('files Keyboard shortcuts under Help, not under Pages', () => {
+    open('viewer');
+    type('shortcuts');
+    const group = item(/Keyboard shortcuts/).closest('[cmdk-group]')!;
+    expect(group).toHaveTextContent('Help');
+    expect(group).not.toHaveTextContent('Pages');
+  });
+
   it('lists the pages, and the hosts that match what is typed', () => {
     open();
     expect(item(/Overview/)).toBeInTheDocument();
