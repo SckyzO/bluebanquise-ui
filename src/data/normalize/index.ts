@@ -42,6 +42,8 @@ export function fromWire(
       name: h.name,
       group: h.group,
       rack: h.rack,
+      hw: h.hw,
+      os: h.os,
       packs,
       fed,
       hiddenError: hasHiddenError(fed, values, latched.has(h.name)),

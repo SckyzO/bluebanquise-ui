@@ -125,6 +125,10 @@ describe('fromWire', () => {
     expect(at('d').partitions).toEqual([]);
   });
 
+  it('carries the hardware and OS groups of the inventory', () => {
+    expect(at('a')).toMatchObject({ hw: 'hw_x', os: 'os_y' });
+  });
+
   it('flags a latched error under maintenance', () => {
     expect(at('c')).toMatchObject({ latched: true, fed: 'maintenance', hiddenError: true });
   });

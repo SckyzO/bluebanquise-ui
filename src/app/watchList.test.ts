@@ -7,6 +7,8 @@ const host = (name: string, fed: PackState): Host => ({
   name,
   group: 'fn_compute',
   rack: 'r1',
+  hw: 'hw_x',
+  os: 'os_y',
   packs: {},
   fed,
   hiddenError: false,
