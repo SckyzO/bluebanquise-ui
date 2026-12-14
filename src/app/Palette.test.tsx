@@ -76,7 +76,7 @@ const SAVED: SavedFilter[] = [
 ];
 
 describe('the command palette', () => {
-  it('gives the focus back to what had it, on Escape and on a probe, not on a jump', () => {
+  it('gives the focus back to what had it, on Escape and on a probe', () => {
     open('operator', [], false);
     const opener = screen.getByRole('button', { name: 'Open the palette' });
     act(() => opener.focus());
@@ -90,12 +90,6 @@ describe('the command palette', () => {
     type('c001');
     fireEvent.click(item('Probe'));
     expect(opener).toHaveFocus();
-
-    act(() => opener.focus());
-    fireEvent.click(opener);
-    fireEvent.click(item(/Hosts/));
-    expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
-    expect(opener).not.toHaveFocus();
   });
 
   it('lists the saved filters, and opens one on its page', () => {
@@ -192,6 +186,29 @@ describe('the command palette', () => {
     expect(acts.power).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
     expect(acts.power).toHaveBeenCalledWith(['c001', 'c002'], 'reset', 'jdoe');
+  });
+
+  it('gives the focus back to the opener when Power reset is cancelled', () => {
+    open('operator', [], false);
+    const opener = screen.getByRole('button', { name: 'Open the palette' });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    type('c[001-002]');
+    fireEvent.click(item('Power reset…'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
+  it('gives the focus back to the opener when a jump stays on the same page', () => {
+    open('operator', [], false);
+    const opener = screen.getByRole('button', { name: 'Open the palette' });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    // The tests start on "/": Overview is the page we are on.
+    fireEvent.click(item(/Overview/));
+    expect(screen.getByTestId('path')).toHaveTextContent('/');
+    expect(opener).toHaveFocus();
   });
 
   it('offers no Drain on a set that holds a host Slurm does not run', () => {

@@ -214,6 +214,22 @@ describe('the tables', () => {
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
   });
 
+  it('moves the focus to the heading of the panel when the last Resume empties the table', () => {
+    vi.useFakeTimers();
+    try {
+      renderSlurm();
+      const table = () => within(screen.getByRole('table', { name: 'Out of production' }));
+      const buttons = table().getAllByRole('button', { name: /^Resume / });
+      act(() => buttons.at(-1)!.focus());
+      for (const button of buttons) fireEvent.click(button);
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(screen.getByText('Every node is in production')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Out of production' })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('moves the focus to the next row when a Resume removes its own row', () => {
     vi.useFakeTimers();
     try {

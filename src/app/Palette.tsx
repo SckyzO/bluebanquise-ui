@@ -73,8 +73,9 @@ export function Palette({
   const slurmSet = set !== null && set.every((name) => byName.get(name)?.slurm !== null);
 
   // The palette's own trap gives the focus back to the input it just removed, so the page falls to
-  // `<body>`: what had the focus when it opened gets it back on a close that stays on the page. A
-  // jump, and an action that opens a dialog or the help, go on elsewhere and place the focus there.
+  // `<body>`: what had the focus when it opened gets it back on a close, and again when the dialog
+  // an action opened closes. A jump goes on to another page, and gets the opener back only if it is
+  // still there (a jump to the page we are on).
   const opener = useRef<Element | null>(null);
   const leaves = useRef(false);
   const wasOpen = useRef(false);
@@ -85,13 +86,22 @@ export function Palette({
     }
   }, [open]);
   useEffect(() => {
-    if (wasOpen.current && !open && !leaves.current) {
+    if (wasOpen.current && !open) {
       const was = opener.current;
       // Nothing had the focus: there is nothing to give back.
-      if (was !== null && was !== document.body) restoreFocus(was);
+      if (was !== null && was !== document.body) {
+        if (!leaves.current) restoreFocus(was);
+        else if (was.isConnected && was instanceof HTMLElement) was.focus();
+      }
     }
     wasOpen.current = open;
   }, [open]);
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    const asking = ask !== null;
+    if (wasAsking.current && !asking) restoreFocus(opener.current);
+    wasAsking.current = asking;
+  }, [ask]);
 
   const close = () => {
     onOpenChange(false);
@@ -103,7 +113,6 @@ export function Palette({
     void navigate(to);
   };
   const choose = (next: Ask) => {
-    leaves.current = true;
     close();
     setAsk(next);
   };
@@ -211,7 +220,6 @@ export function Palette({
                 icon={Keyboard}
                 value="help Keyboard shortcuts keys ?"
                 onSelect={() => {
-                  leaves.current = true;
                   close();
                   onShowShortcuts();
                 }}

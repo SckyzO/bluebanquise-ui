@@ -34,7 +34,7 @@ test('the skip link is the first tab stop and moves the focus to the content', a
   await expect(skip).toBeFocused();
   await expect(skip).toBeInViewport();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('main')).toBeFocused();
+  await expect(page.locator('#content')).toBeFocused();
 });
 
 test('the focus stays in the list when silencing takes the focused row out of it', async ({
@@ -60,4 +60,46 @@ test('the focus stays in the list when silencing takes the focused row out of it
       )
     )
     .toBe(true);
+});
+
+test('Acknowledge hands the focus to the page heading once it has nothing left to do', async ({
+  page,
+}) => {
+  await page.goto('/hosts/c017');
+  const ack = page.getByRole('button', { name: 'Acknowledge' });
+  await ack.focus();
+  await page.keyboard.press('Enter');
+  await page
+    .getByRole('dialog')
+    .getByLabel(/^Reason/)
+    .fill('fixed');
+  await page.getByRole('dialog').getByRole('button', { name: 'Acknowledge' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(ack).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeFocused();
+});
+
+test('Power reset from the palette and the help give the focus back to the opener', async ({
+  page,
+}) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  const customize = page.getByRole('button', { name: 'Customize' });
+  await customize.focus();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('c[001-002]');
+  await page.getByRole('option', { name: 'Power reset…' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('alertdialog')).toBeHidden();
+  await expect(customize).toBeFocused();
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('shortcuts');
+  await page.getByRole('option', { name: /Keyboard shortcuts/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  // The help takes the focus once it is open: Escape before that has nothing to close.
+  await expect(page.getByRole('button', { name: 'Close keyboard shortcuts' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeHidden();
+  await expect(customize).toBeFocused();
 });

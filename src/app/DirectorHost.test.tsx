@@ -148,4 +148,37 @@ describe('the Director', () => {
     expect(nextStep()).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reset cluster' })).toHaveFocus();
   });
+
+  it('moves the focus to Reset cluster when autoplay reaches the end', () => {
+    const { source } = show('/?director=1');
+    const { scenarios, next } = source.director;
+    fireEvent.click(screen.getByRole('button', { name: scenarios[0].title }));
+    const autoplay = screen.getByRole('button', { name: 'Autoplay' });
+    act(() => autoplay.focus());
+    fireEvent.click(autoplay);
+    // Autoplay stays on while it takes the steps, and goes off one beat after the last: the
+    // timer that does it is the step past the end.
+    for (let i = 1; i < scenarios[0].steps.length; i++) act(() => next());
+    expect(source.director.getState().auto).toBe(true);
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled();
+    act(() => next());
+    expect(source.director.getState().auto).toBe(false);
+    expect(screen.getByRole('button', { name: 'Autoplay' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reset cluster' })).toHaveFocus();
+  });
+
+  it('moves the focus to the Expand button when the pill takes the last step', () => {
+    const { source } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: source.director.scenarios[0].title }));
+    const steps = source.director.scenarios[0].steps.length;
+    for (let i = 0; i < steps - 1; i++) {
+      fireEvent.click(screen.getByRole('button', { name: /^(Start|Next step)$/ }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the Director' }));
+    const pill = screen.getByRole('button', { name: /Next step/ });
+    act(() => pill.focus());
+    fireEvent.click(pill);
+    expect(screen.getByRole('button', { name: /Next step/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Expand the Director' })).toHaveFocus();
+  });
 });

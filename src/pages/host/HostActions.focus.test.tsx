@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { RoleContext } from '../../app/role';
 import type { HostDetail } from '../../data/model';
-import { DataSourceProvider } from '../../data/source';
+import { DataSourceProvider, useHostDetail } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { HostActions } from './HostActions';
 
@@ -19,7 +19,40 @@ function renderActions(name: string) {
   );
 }
 
+// The detail follows the source, as on the page: an acknowledge clears the latch at once.
+function Live({ name }: { name: string }) {
+  const detail = useHostDetail(name) as HostDetail;
+  return (
+    <>
+      <h1>Host {name}</h1>
+      <HostActions detail={detail} />
+    </>
+  );
+}
+
 describe('HostActions', () => {
+  it('moves the focus to the page heading once Acknowledge has disabled itself', () => {
+    render(
+      <DataSourceProvider source={createSimulatorSource()}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <Live name="c017" />
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    const ack = screen.getByRole('button', { name: 'Acknowledge' });
+    act(() => ack.focus());
+    fireEvent.click(ack);
+    fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'fixed' },
+    });
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Acknowledge' })
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeDisabled();
+    expect(screen.getByRole('heading', { name: 'Host c017' })).toHaveFocus();
+  });
+
   it('says why Acknowledge is disabled in text the button points at, not in a title', () => {
     renderActions('c001');
     const ack = screen.getByRole('button', { name: 'Acknowledge' });

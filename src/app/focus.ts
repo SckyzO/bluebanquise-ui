@@ -18,7 +18,8 @@ export function focusHeading(heading: HTMLElement | null | undefined) {
 export function restoreFocus(element: Element | null) {
   if (element instanceof HTMLElement && element.isConnected && element !== document.body) {
     element.focus();
-  } else {
-    focusPageHeading();
+    // A disabled, hidden or inert element takes no focus (an acknowledged host's Acknowledge).
+    if (document.activeElement === element) return;
   }
+  focusPageHeading();
 }

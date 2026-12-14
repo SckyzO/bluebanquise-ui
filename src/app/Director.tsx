@@ -42,14 +42,17 @@ export function Director({
   // it: the focus goes to Reset cluster, or to the button that opens the card when it is a pill.
   const reset = useRef<HTMLButtonElement>(null);
   const expand = useRef<HTMLButtonElement>(null);
-  const wasDone = useRef(done);
+  // Autoplay keeps running on the last step and stops a moment later: only then does its button
+  // disable itself.
+  const over = done && !auto;
+  const wasOver = useRef(over);
   useEffect(() => {
     const focused = document.activeElement;
     const lost =
       focused === document.body || (focused instanceof HTMLButtonElement && focused.disabled);
-    if (done && !wasDone.current && lost) (collapsed ? expand : reset).current?.focus();
-    wasDone.current = done;
-  }, [done, collapsed]);
+    if (over && !wasOver.current && lost) (collapsed ? expand : reset).current?.focus();
+    wasOver.current = over;
+  }, [over, collapsed]);
 
   if (collapsed) {
     return (
