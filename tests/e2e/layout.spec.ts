@@ -293,3 +293,26 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   await expect(metrics.getByRole('button', { name: /generated history/ })).toBeVisible();
   await expect(metrics.getByText('6 h ago').first()).toBeVisible();
 });
+
+test.describe('alerts at phone width', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('no card reaches past the screen', async ({ page }) => {
+    await page.goto('/alerts');
+    await expect(page.getByRole('heading', { name: 'Alerts', level: 1 })).toBeVisible();
+    // Every element of main whose right edge is past the viewport, outside a scroll box.
+    const past = await page.locator('main').evaluate((main) => {
+      const scrolls = (el: Element) => /(auto|scroll)/.test(getComputedStyle(el).overflowX);
+      return [...main.querySelectorAll('*')]
+        .filter((el) => {
+          for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
+            if (scrolls(p)) return false;
+          }
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.right > window.innerWidth + 1;
+        })
+        .map((el) => el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 40));
+    });
+    expect(past).toEqual([]);
+  });
+});
