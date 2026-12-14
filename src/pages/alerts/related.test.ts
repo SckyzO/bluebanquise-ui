@@ -87,6 +87,15 @@ describe('relatedAlerts', () => {
     expect(out[0]?.total).toBe(1);
   });
 
+  it('counts the alert itself when it checks whether a name is noise', () => {
+    // Nine of ten firing alerts are named N, itself included: the name says nothing.
+    const hosts = Array.from({ length: 10 }, (_, i) =>
+      host(`h${i}`, { rack: `r${i}`, group: `fn_${i}`, hw: `hw_${i}` })
+    );
+    const all = hosts.map((h, i) => alert(i, { host: h.name, name: i < 9 ? 'N' : 'Other' }));
+    expect(relatedAlerts(all[0] as Alert, all, hostsOf(hosts))).toEqual([]);
+  });
+
   it('skips a value carried by 90 % of the firing alerts', () => {
     // Nine of ten firing alerts sit in r1: the rack says nothing.
     const hosts = Array.from({ length: 10 }, (_, i) =>

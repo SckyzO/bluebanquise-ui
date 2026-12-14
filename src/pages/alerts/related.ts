@@ -33,10 +33,17 @@ export function relatedAlerts(
     firing.length > 0 && firing.filter(carries).length >= NOISE_SHARE * firing.length;
 
   const sections: RelatedSection[] = [];
-  const add = (label: RelatedLabel, value: string | undefined, carries: (a: Alert) => boolean) => {
+  // `carries` says who shares the value (the noise check counts the alert itself); `listed`
+  // narrows what the section shows.
+  const add = (
+    label: RelatedLabel,
+    value: string | undefined,
+    carries: (a: Alert) => boolean,
+    listed: (a: Alert) => boolean = carries
+  ) => {
     if (value === undefined || noisy(carries)) return;
     const found = alerts
-      .filter((a) => a.fp !== alert.fp && carries(a))
+      .filter((a) => a.fp !== alert.fp && listed(a))
       .sort((a, b) => b.since - a.since);
     if (found.length === 0) return;
     sections.push({ label, value, alerts: found.slice(0, SHOWN), total: found.length });
@@ -49,6 +56,11 @@ export function relatedAlerts(
   for (const p of own?.partitions ?? []) {
     add('partition', p, (a) => hostOf(a)?.partitions.includes(p) === true);
   }
-  add('name', alert.name, (a) => a.name === alert.name && a.host !== alert.host);
+  add(
+    'name',
+    alert.name,
+    (a) => a.name === alert.name,
+    (a) => a.name === alert.name && a.host !== alert.host
+  );
   return sections;
 }
