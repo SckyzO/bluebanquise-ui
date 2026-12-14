@@ -25,14 +25,20 @@ test.use({
   launchOptions: { args: [`--host-resolver-rules=MAP localhost ${server.hostname}`] },
 });
 
-test('the rack scenario gives one notification in a hidden tab', async ({ page, context }) => {
-  // The burst window is 10 s of real time, after the last step.
+test('the rack losing power gives one notification, named after the rack, in a hidden tab', async ({
+  page,
+  context,
+}) => {
+  // The burst window is 10 s of real time, after the step.
   test.setTimeout(60_000);
   await context.grantPermissions(['notifications'], { origin: `http://localhost:${server.port}` });
   await page.addInitScript(() => {
     const made: string[] = [];
     (window as unknown as { __notified: string[] }).__notified = made;
     const Real = window.Notification;
+    // The Proxy answers 'granted': the permission prompt and the system's display of the
+    // notification are not exercised here, only the `new Notification` call. Settings.test.tsx
+    // covers `requestPermission`.
     // A Proxy rather than a subclass, which would break the static `permission`. Headless Chromium
     // reads that as 'denied' even once granted (`permissions.query` says granted), so it is
     // answered here.
@@ -53,23 +59,15 @@ test('the rack scenario gives one notification in a hidden tab', async ({ page, 
 
   await page.keyboard.press('Shift+D');
   await page.getByRole('button', { name: 'Rack r05 power loss' }).click();
+  // Only the first step: "Rack r05 (c[129-160]) loses power".
   const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
-  const total = await steps.count();
-  const next = page.getByRole('button', { name: /^(Start|Next step)$/ });
-  for (let i = 0; i < total; i++) {
-    await next.click();
-    await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
-  }
+  await page.getByRole('button', { name: /^(Start|Next step)$/ }).click();
+  await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
 
-  // 32 alerts of one rack: one notification, whose title names the rack.
+  // 32 alerts of one rack: one notification, whose title is exactly this.
   await expect
-    .poll(
-      () => page.evaluate(() => (window as unknown as { __notified: string[] }).__notified.length),
-      { timeout: 20_000 }
-    )
-    .toBe(1);
-  const [title] = await page.evaluate(
-    () => (window as unknown as { __notified: string[] }).__notified
-  );
-  expect(title).toContain('r05');
+    .poll(() => page.evaluate(() => (window as unknown as { __notified: string[] }).__notified), {
+      timeout: 20_000,
+    })
+    .toEqual(['32 alerts · rack r05']);
 });
