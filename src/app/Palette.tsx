@@ -131,7 +131,7 @@ export function Palette({
         hotkey={HOTKEY}
       >
         <CommandPalette.Input
-          placeholder={canAct ? 'Go to a page or host, or type a node set…' : 'Go to a page…'}
+          placeholder={canAct ? 'Go to a page or host, or type a node set' : 'Go to a page'}
           value={query}
           onValueChange={setQuery}
           onClose={close}

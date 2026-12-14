@@ -69,7 +69,7 @@ export function LogFilters({
       <div data-shortcut-filter="" className="w-full sm:w-60">
         <SearchInput
           aria-label="Line contains"
-          placeholder="Line contains…"
+          placeholder="Line contains"
           value={filters.contains}
           onChange={(contains) => onChange({ ...filters, contains })}
         />

@@ -57,7 +57,7 @@ function PartitionCard({ name, nodes, states }: PartitionRow) {
         <Card.Body>
           <p className="mb-2 text-sm">
             <b className="font-mono">{name}</b>{' '}
-            <span className="text-(--color-text-secondary)">· {nodes} nodes</span>
+            <span className="text-(--color-text-secondary)">{nodes} nodes</span>
           </p>
           <StateBar states={states} />
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
