@@ -129,6 +129,38 @@ describe('saving filters', () => {
   });
 });
 
+describe('saving a Logs filter keeps the range in effect', () => {
+  const saveLogs = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+  };
+  const withDefault = (defaultRange: string) =>
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, charts: { defaultRange } }));
+
+  it('the Charts default, when the URL has none', () => {
+    withDefault('6h');
+    show('/logs');
+    saveLogs();
+    expect(stored().map((f) => f.search)).toEqual(['range=6h']);
+  });
+
+  it('an explicit 30m, under a 6h default', () => {
+    withDefault('6h');
+    show('/logs?range=30m');
+    saveLogs();
+    expect(stored().map((f) => f.search)).toEqual(['range=30m']);
+  });
+
+  it('the range picked in the session, on a Logs page opened without one', () => {
+    show('/logs');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
+      target: { value: '6h' },
+    });
+    saveLogs();
+    expect(stored().map((f) => f.search)).toEqual(['range=6h']);
+  });
+});
+
 describe('opening saved filters', () => {
   it('the Saved menu opens one, and the page shows its filters', () => {
     seed({ name: 'Disk', search: 'state=firing&q=disk' }, { name: 'Other', page: 'hosts' });

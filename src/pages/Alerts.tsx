@@ -20,7 +20,7 @@ import { Routing } from './alerts/Routing';
 import { Silences } from './alerts/Silences';
 import { useAlertActions } from './alerts/useAlertActions';
 import { alertmanagerUrl } from '../app/links';
-import { withParams } from './withParams';
+import { withParams } from '../app/withParams';
 
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectSilences = (s: Snapshot) => s.silences;

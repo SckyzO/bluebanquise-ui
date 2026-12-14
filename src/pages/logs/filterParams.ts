@@ -18,10 +18,13 @@ export function logFilterParams(f: LogFilters): URLSearchParams {
   return p;
 }
 
-/** The filters and the time range, as a saved filter keeps them; the default range is left out. */
+/**
+ * The filters and the time range, as a saved filter keeps them. The range is always written, the
+ * default one too: the default is the Charts preference, which the filter must not depend on.
+ */
 export function logFiltersToParams(f: LogFilters, range: string): URLSearchParams {
   const p = logFilterParams(f);
-  if (range !== DEFAULT_RANGE) p.set('range', range);
+  p.set('range', range);
   return p;
 }
 

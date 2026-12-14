@@ -6,12 +6,13 @@ import { logFiltersFromParams, logFiltersToParams } from './logs/filterParams';
 /**
  * The filters of `current` that belong to `page`, written as the page writes them: the page's own
  * parameters only, in their canonical form. An open `?alert=` or a parameter that is not a filter
- * never gets in.
+ * never gets in. A Logs filter keeps `range`, the range in effect (the URL's, the session's or the
+ * Charts default), since the URL may carry none.
  */
-export function pageSearch(page: FilterPage, current: URLSearchParams): string {
+export function pageSearch(page: FilterPage, current: URLSearchParams, range: string): string {
   if (page === 'alerts') return alertFilterToParams(alertFilterFromParams(current)).toString();
   if (page === 'logs') {
-    const { filters, range } = logFiltersFromParams(current);
+    const { filters } = logFiltersFromParams(current);
     return logFiltersToParams(filters, range).toString();
   }
   const p = new URLSearchParams();

@@ -13,7 +13,7 @@ import type { Host, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import type { PackState } from '../data/wire';
 import { hostsInStates, parseStates, statesParam } from './hosts/hostRows';
-import { withParams } from './withParams';
+import { withParams } from '../app/withParams';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
   error: { label: 'Error', icon: CircleX },

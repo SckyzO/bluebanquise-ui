@@ -25,7 +25,7 @@ import { useLogs } from './logs/useLogs';
 import { useSettled } from './logs/useSettled';
 import { LOKI_LEVELS } from './logs/levels';
 import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
-import { withParams } from './withParams';
+import { withParams } from '../app/withParams';
 import { exploreUrl } from '../app/links';
 import { toLogQL } from './logql';
 import { formatClock, useTimeZone } from '../app/time';

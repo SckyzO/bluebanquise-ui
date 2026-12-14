@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -75,9 +75,35 @@ describe('the shared time range', () => {
     fireEvent.change(select(), { target: { value: '7d' } });
     expect(screen.getByTestId('search')).toHaveTextContent('?range=7d');
     fireEvent.click(screen.getByText('go'));
-    expect(screen.getByTestId('search')).toHaveTextContent('');
     expect(screen.getByRole('region', { name: 'b' })).toBeInTheDocument();
     expect(select()).toHaveValue('7d');
+  });
+
+  it('a range that arrives in the URL becomes the range of the session', () => {
+    mount('/a?range=1h');
+    expect(select()).toHaveValue('1h');
+    fireEvent.click(screen.getByText('go'));
+    expect(screen.getByRole('region', { name: 'b' })).toBeInTheDocument();
+    expect(select()).toHaveValue('1h');
+  });
+
+  it('writes the pick into the URL of a page reached without one', () => {
+    mount('/a');
+    fireEvent.change(select(), { target: { value: '6h' } });
+    fireEvent.click(screen.getByText('go'));
+    expect(screen.getByRole('region', { name: 'b' })).toBeInTheDocument();
+    expect(screen.getByTestId('search')).toHaveTextContent('?range=6h');
+    // A fresh mount of that URL shows the same range.
+    cleanup();
+    mount('/b?range=6h');
+    expect(select()).toHaveValue('6h');
+  });
+
+  it('never writes the default into the URL', () => {
+    mount('/a', '6h');
+    expect(screen.getByTestId('search')).toHaveTextContent('');
+    fireEvent.click(screen.getByText('go'));
+    expect(screen.getByTestId('search')).toHaveTextContent('');
   });
 
   it('keeps the other parameters of the page when it writes the range', () => {
