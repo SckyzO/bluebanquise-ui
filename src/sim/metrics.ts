@@ -153,8 +153,16 @@ function hostSample(
 const allocDrift = (t: number) =>
   0.012 * sine(t, 13 * MIN, 0.9) + 0.004 * (hash(5, 5, Math.floor(t / 30_000)) * 2 - 1);
 
-// Takes the sample at `t`: every host, then the cluster sums. `shift` is the backfill's drift.
-function sample(w: World, t: number, shift = 0): void {
+// The same for the GPUs of the GPU nodes, on its own slow sines and its own hash: the GPU jobs are
+// fewer and longer, and the GPU curve is not the CPU one moved.
+const gpuDrift = (t: number) =>
+  0.02 * sine(t, 9 * MIN, 2.1) +
+  0.012 * sine(t, 23 * MIN, 0.4) +
+  0.005 * (hash(6, 7, Math.floor(t / 30_000)) * 2 - 1);
+
+// Takes the sample at `t`: every host, then the cluster sums. `shift` is the backfill's drift of the
+// CPUs, `gpuShift` the one of the GPUs.
+function sample(w: World, t: number, shift = 0, gpuShift = 0): void {
   const m = w.metrics;
   const s = m.samples++;
   const slot = s % CLUSTER_POINTS;
@@ -175,16 +183,16 @@ function sample(w: World, t: number, shift = 0): void {
     if (h.slurm !== null) {
       alloc += Math.min(h.slurm.cpus, Math.max(0, h.slurm.alloc + shift * h.slurm.cpus));
       cpus += h.slurm.cpus;
-      // The same drift as the CPUs: the GPUs of a job follow its CPUs.
-      gpuAlloc += Math.min(h.slurm.gpus, Math.max(0, h.slurm.gpuAlloc + shift * h.slurm.gpus));
+      gpuAlloc += Math.min(h.slurm.gpus, Math.max(0, h.slurm.gpuAlloc + gpuShift * h.slurm.gpus));
       gpus += h.slurm.gpus;
     }
   });
   m.times[slot] = t;
   m.cluster.clusterPowerW[slot] = watts;
   m.cluster.cpuAllocRatio[slot] = cpus === 0 ? 0 : alloc / cpus;
-  // sum(slurm_gpus_alloc) / sum(slurm_gpus_total) divides by nothing on a cluster with no GPU, and
-  // Prometheus has no sample for it.
+  // sum(slurm_gpus_alloc) / sum(slurm_gpus_total) divides 0 by 0 on a cluster with no GPU: the
+  // exporter still emits slurm_gpus_total 0, so Prometheus answers NaN samples, which the
+  // normalizer drops (an exporter that emits no such series answers an empty result).
   m.cluster.gpuAllocRatio[slot] = gpus === 0 ? NaN : gpuAlloc / gpus;
   m.cluster.poweredOn[slot] = on;
 }
@@ -196,7 +204,7 @@ function sample(w: World, t: number, shift = 0): void {
 export function backfillMetrics(w: World): void {
   for (let k = CLUSTER_POINTS - 1; k >= 0; k--) {
     const t = w.now - k * SAMPLE_MS;
-    sample(w, t, allocDrift(t) - allocDrift(w.now));
+    sample(w, t, allocDrift(t) - allocDrift(w.now), gpuDrift(t) - gpuDrift(w.now));
   }
   // The scale of every series is fixed here, from the ring as it is backfilled: the generated past
   // does not follow the ring as it slides.

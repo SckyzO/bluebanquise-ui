@@ -54,6 +54,23 @@ describe('allocation history', () => {
   });
 });
 
+describe('the GPU allocation history', () => {
+  it('is not the CPU history shifted: the two curves differ in shape over the 30 minutes', () => {
+    const w = createWorld(NOW);
+    const cpu = clusterSeries(w, 'cpuAllocRatio').map(([, v]) => v);
+    const gpu = clusterSeries(w, 'gpuAllocRatio').map(([, v]) => v);
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const [mc, mg] = [mean(cpu), mean(gpu)];
+    const cov = cpu.reduce((n, c, i) => n + (c - mc) * (gpu[i] - mg), 0);
+    const norm = (xs: number[], m: number) => Math.sqrt(xs.reduce((n, x) => n + (x - m) ** 2, 0));
+    const correlation = cov / (norm(cpu, mc) * norm(gpu, mg));
+    expect(Math.abs(correlation)).toBeLessThan(0.9);
+    // And it still moves, and joins the present without a jump.
+    expect(Math.max(...gpu) - Math.min(...gpu)).toBeGreaterThan(0.008);
+    expect(Math.abs(gpu[359] - gpu[358])).toBeLessThan(0.01);
+  });
+});
+
 describe('cluster series', () => {
   it('are sampled every 5 s and keep at most 360 points', () => {
     const w = createWorld(NOW);
