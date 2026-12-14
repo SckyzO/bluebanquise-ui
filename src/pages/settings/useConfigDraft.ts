@@ -68,8 +68,8 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
 }
 
 /**
- * The admin configuration as a draft: the cluster, Slurm, link and tile expression overrides of `bbui.config` and
- * the data sources of `bbui.sources`, edited as text and applied together by `save`. A field the
+ * The admin configuration as a draft: the cluster, Slurm, link and tile expression overrides of
+ * `bbui.config` and the data sources of `bbui.sources`, edited as text and applied together by `save`. A field the
  * admin has not touched follows what is applied, also when another tab saves; one typed in
  * keeps its text.
  */

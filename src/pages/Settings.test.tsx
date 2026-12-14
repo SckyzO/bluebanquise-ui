@@ -18,6 +18,7 @@ import { CustomizerContext } from '../app/customizerContext';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { usePreferences } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
+import { applyOverrides, loadOverrides } from '../app/configOverrides';
 import { DEFAULT_CONFIG, useConfig } from '../config';
 import { playAlertSound, soundState, unlockSound } from '../app/notify/sound';
 import { createSimulatorSource } from '../sim';
@@ -791,6 +792,21 @@ describe('the Tile expressions section', () => {
     const calls = create.mock.calls as unknown as [Blob][];
     const file = JSON.parse(await calls[0][0].text()) as { kpis: Record<string, string> };
     expect(file.kpis.gpuAllocated).toBe('avg(gpu_util)');
+  });
+
+  it.each([
+    ['a non-string', 7, false],
+    ['whitespace only', '   ', false],
+    ['1000 characters', 'x'.repeat(1000), true],
+    ['1001 characters', 'x'.repeat(1001), false],
+  ])('a stored expression of %s, kept: %s', (_name, stored, kept) => {
+    localStorage.setItem('bbui.config', JSON.stringify({ kpis: { gpuAllocated: stored } }));
+    const expected = kept ? (stored as string) : DEFAULT_CONFIG.kpis.gpuAllocated;
+    expect(applyOverrides(DEFAULT_CONFIG, loadOverrides()).kpis.gpuAllocated).toBe(expected);
+    show('admin');
+    expect(field('GPU allocated')).toHaveValue(expected);
+    expect(screen.queryByText(/^Enter an expression/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
   it.each<Role>(['viewer', 'operator'])('a %s does not see the section', (role) => {

@@ -212,7 +212,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
         </SettingsSection>
         <SettingsSection
           {...SECTIONS.of('tile-expressions')}
-          description="Simulated: the demo draws its own data and answers the default expressions only. A deployment sets these in config.json."
+          description="Simulated: the demo draws its own data and answers the default expressions only. A deployment sets these in its config.json template (see the README)."
           badge={
             <Badge intent="info" size="sm">
               Phase 2

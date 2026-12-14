@@ -147,6 +147,13 @@ describe('loadConfig', () => {
       expect((await loadConfig()).config.kpis.cpuAllocated).toHaveLength(1000);
     });
 
+    it('a kpis of null is read as absent, like slurm and links: the defaults, no warning', async () => {
+      respond(JSON.stringify({ kpis: null, slurm: null, links: null }));
+      const { config, warning } = await loadConfig();
+      expect(config).toEqual(DEFAULT_CONFIG);
+      expect(warning).toBeNull();
+    });
+
     it('a kpis value that is not an object gives the defaults and a warning', async () => {
       respond(JSON.stringify({ kpis: 'sum(x)' }));
       const { config, warning } = await loadConfig();
