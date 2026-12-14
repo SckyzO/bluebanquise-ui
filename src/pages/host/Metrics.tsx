@@ -1,8 +1,8 @@
 import { Sparkline } from '@sckyzo/cosmos-charts';
+import { ErrorState } from '@sckyzo/cosmos-react';
 import { SparkAxis } from '../../components/SparkAxis';
 import type { HostMetric } from '../../data/range';
-import type { Series } from '../../data/model';
-import { useRangeQuery } from '../../data/useRangeQuery';
+import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
@@ -46,41 +46,55 @@ const METRICS: Metric[] = [
   },
 ];
 
+type Answer = ReturnType<typeof useRangeQuery>;
+
 function MetricCard({
   metric,
-  series,
+  host,
+  chart,
+  paused,
   phrase,
 }: {
   metric: Metric;
-  series: Series | null;
+  host: string;
+  chart: Answer;
+  paused: boolean;
   phrase: string;
 }) {
-  const points = series?.points ?? [];
+  // The value is the newest sample, whatever the range: a long range steps over the last minutes.
+  const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused);
+  const points = chart.series?.points ?? [];
   const data = points.map((p) => p.v);
-  const last = data.at(-1);
+  const last = current.series?.points.at(-1)?.v;
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="text-(--color-text-secondary)">{metric.title}</span>
         <b className="font-mono">{last === undefined ? '—' : metric.format(last)}</b>
       </div>
-      {last === undefined ? (
+      {chart.error !== null ? (
+        <ErrorState compact title="Could not read this series" description={chart.error} />
+      ) : last === undefined ? (
         // No answer yet: say nothing, rather than that the series is empty.
-        series !== null && (
+        current.series !== null && (
           <p className="mt-2 text-xs text-(--color-text-secondary)">{metric.empty}</p>
         )
       ) : (
-        <Sparkline
-          data={data}
-          height={70}
-          min={metric.min}
-          max={metric.max}
-          label={metric.title}
-          formatValue={metric.format}
-          ariaLabel={`${metric.title}, ${phrase}`}
-        />
+        data.length > 0 && (
+          <Sparkline
+            data={data}
+            height={70}
+            min={metric.min}
+            max={metric.max}
+            label={metric.title}
+            formatValue={metric.format}
+            ariaLabel={`${metric.title}, ${phrase}`}
+          />
+        )
       )}
-      {last !== undefined && <SparkAxis points={points} />}
+      {chart.error === null && last !== undefined && (
+        <SparkAxis points={points} pausedAt={paused ? chart.end : null} />
+      )}
     </div>
   );
 }
@@ -111,7 +125,9 @@ export function Metrics({ host, paused }: { host: string; paused: boolean }) {
           <MetricCard
             key={metric.key}
             metric={metric}
-            series={answers[metric.key].series}
+            host={host}
+            chart={answers[metric.key]}
+            paused={paused}
             phrase={phrase}
           />
         ))}

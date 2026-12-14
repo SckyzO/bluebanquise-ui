@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../app/directorContext';
+import type { Director } from '../sim/director';
 import type { Series, Snapshot } from './model';
 import type { RangeQuery } from './range';
 import { DataSourceProvider, type DataSource } from './source';
@@ -49,10 +51,17 @@ const ok = (q: RangeQuery) => Promise.resolve({ name: q.metric, points: [{ t: q.
 function render(
   source: DataSource,
   initial: { rangeMs: number; paused: boolean },
-  host: string | undefined = undefined
+  host: string | undefined = undefined,
+  director: Pick<Director, 'runStart' | 'subscribe'> | null = null
 ) {
   const wrapper = ({ children }: { children?: ReactNode }) => (
-    <DataSourceProvider source={source}>{children}</DataSourceProvider>
+    <DataSourceProvider source={source}>
+      {director === null ? (
+        children
+      ) : (
+        <DirectorProvider director={director as Director}>{children}</DirectorProvider>
+      )}
+    </DataSourceProvider>
   );
   return renderHook(
     (p: { rangeMs: number; paused: boolean }) =>
@@ -128,11 +137,61 @@ describe('useRangeQuery', () => {
     expect(queryRange.mock.calls[0][0].end).toBe(10_000_000);
   });
 
-  it('reports a failed query and keeps no series from another range', async () => {
+  it('freezes at the end of the answer on screen, not at the time of the click', async () => {
+    const { source, queryRange, advance } = fakeSource(ok);
+    const { rerender, result } = render(source, { rangeMs: 6 * HOUR, paused: false });
+    await act(async () => {});
+    // The clock moves on, but the next live question is minutes away: the chart still ends at
+    // 10_000_000.
+    advance(60_000);
+    queryRange.mockClear();
+    rerender({ rangeMs: 6 * HOUR, paused: true });
+    await act(async () => {});
+    expect(queryRange.mock.calls[0][0].end).toBe(10_000_000);
+    expect(result.current.end).toBe(10_000_000);
+  });
+
+  it('asks again when the Director starts a new run', async () => {
+    const { source, queryRange } = fakeSource(ok);
+    let run = 1;
+    const listeners = new Set<() => void>();
+    const director = {
+      runStart: () => run,
+      subscribe: (l: () => void) => {
+        listeners.add(l);
+        return () => listeners.delete(l);
+      },
+    };
+    render(source, { rangeMs: HOUR, paused: false }, undefined, director);
+    await act(async () => {});
+    expect(queryRange).toHaveBeenCalledTimes(1);
+    run = 2;
+    await act(async () => listeners.forEach((l) => l()));
+    expect(queryRange).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports a failed query and no series', async () => {
     const { source } = fakeSource(() => Promise.reject(new Error('unknown host zz9')));
     const { result } = render(source, { rangeMs: HOUR, paused: false }, 'zz9');
     await act(async () => {});
     expect(result.current.error).toBe('unknown host zz9');
     expect(result.current.series).toBeNull();
+  });
+
+  it('does not show the answer to an older range once the range has changed', async () => {
+    let resolveOld!: (s: Series) => void;
+    const { source } = fakeSource((q) =>
+      q.end - q.start === HOUR
+        ? new Promise<Series>((r) => (resolveOld = r))
+        : Promise.resolve({ name: 'new', points: [{ t: q.end, v: 2 }] })
+    );
+    const { rerender, result } = render(source, { rangeMs: HOUR, paused: false });
+    await act(async () => {});
+    rerender({ rangeMs: 6 * HOUR, paused: false });
+    await act(async () => {});
+    expect(result.current.series?.name).toBe('new');
+    // The first answer arrives late: it is not this chart's data.
+    await act(async () => resolveOld({ name: 'old', points: [{ t: 1, v: 1 }] }));
+    expect(result.current.series?.name).toBe('new');
   });
 });

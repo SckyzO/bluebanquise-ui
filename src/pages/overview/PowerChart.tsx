@@ -1,18 +1,20 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
-import { Card } from '@sckyzo/cosmos-react';
+import { Card, ErrorState } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
 import { formatAxis, useTimeZone } from '../../app/time';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
-import { useRangeQuery } from '../../data/useRangeQuery';
+import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
 
 const kw = (v: number) => v.toFixed(1);
 const axisKw = (v: number) => v.toFixed(0);
 
 export function PowerChart({ paused }: { paused: boolean }) {
   const { range, rangeMs } = useTimeRange();
-  const { series, start } = useRangeQuery('clusterPowerW', undefined, rangeMs, paused);
+  const { series, start, error } = useRangeQuery('clusterPowerW', undefined, rangeMs, paused);
+  // The headline is the newest sample, whatever the range.
+  const current = useRangeQuery('clusterPowerW', undefined, CURRENT_RANGE_MS, paused);
   const timeZone = useTimeZone();
   const { categories, data } = useMemo(() => {
     const points = series?.points ?? [];
@@ -22,7 +24,7 @@ export function PowerChart({ paused }: { paused: boolean }) {
     };
   }, [series, rangeMs, timeZone]);
   const phrase = rangePhrase(range);
-  const last = data.at(-1);
+  const last = current.series?.points.at(-1)?.v;
   return (
     <Card padding="none">
       <Card.Header>
@@ -37,20 +39,25 @@ export function PowerChart({ paused }: { paused: boolean }) {
             </p>
           </div>
           <p className="text-2xl font-semibold tabular-nums">
-            {last === undefined ? '—' : kw(last)} <span className="text-base font-normal">kW</span>
+            {last === undefined ? '—' : kw(last / 1000)}{' '}
+            <span className="text-base font-normal">kW</span>
           </p>
         </div>
       </Card.Header>
       <Card.Body>
-        <LineAreaChart
-          series={[{ name: 'Cluster power (kW)', data }]}
-          categories={categories}
-          variant="line"
-          height={200}
-          yTitle="kW"
-          formatValue={axisKw}
-          ariaLabel={`Cluster power over the ${phrase}, in kilowatts`}
-        />
+        {error !== null ? (
+          <ErrorState compact title="Could not read the cluster power" description={error} />
+        ) : (
+          <LineAreaChart
+            series={[{ name: 'Cluster power (kW)', data }]}
+            categories={categories}
+            variant="line"
+            height={200}
+            yTitle="kW"
+            formatValue={axisKw}
+            ariaLabel={`Cluster power over the ${phrase}, in kilowatts`}
+          />
+        )}
       </Card.Body>
     </Card>
   );

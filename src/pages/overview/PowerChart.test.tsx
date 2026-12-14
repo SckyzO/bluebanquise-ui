@@ -5,6 +5,8 @@ import { DirectorProvider } from '../../app/directorContext';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import type { Director } from '../../sim/director';
 import { createSimulatorSource } from '../../sim';
+import { clusterSeries } from '../../sim/metrics';
+import { createWorld } from '../../sim/world';
 import { PowerChart } from './PowerChart';
 
 // The simulator, with the range queries spied on.
@@ -97,5 +99,28 @@ describe('the power chart', () => {
     await vi.waitFor(() => expect(queryRange).toHaveBeenCalled());
     await screen.findByText(/last 30 minutes/);
     expect(screen.queryByRole('button', { name: note })).toBeNull();
+  });
+
+  it('shows the newest sample as the headline at every range', async () => {
+    // On the 5 s grid, off the 7-day grid: a 7-day step ends well before the newest sample.
+    const world = createWorld(Date.UTC(2026, 11, 14, 9) + 600_000);
+    const newest = clusterSeries(world, 'clusterPowerW').at(-1)![1] / 1000;
+    mount(createSimulatorSource(world), '/?range=7d', null);
+    expect(
+      await screen.findByText(
+        (_, el) => el?.tagName === 'P' && el.textContent === `${newest.toFixed(1)} kW`
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('says why the chart could not be read', async () => {
+    const source = createSimulatorSource();
+    const failing = {
+      ...source,
+      queryRange: () => Promise.reject(new Error('Prometheus is down')),
+    };
+    mount(failing as DataSource, '/?range=30m', null);
+    expect(await screen.findByText('Prometheus is down')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 });
