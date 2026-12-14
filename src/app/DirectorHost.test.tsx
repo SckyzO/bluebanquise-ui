@@ -1,5 +1,5 @@
 import { SegmentedControl } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -135,5 +135,17 @@ describe('the Director', () => {
     fireEvent.click(screen.getByRole('switch', { name: /Follow/ }));
     press('PageDown');
     expect(screen.getByTestId('where')).toHaveTextContent('/alerts');
+  });
+
+  it('moves the focus to Reset cluster when the last step disables Next step', () => {
+    const { source } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: source.director.scenarios[0].title }));
+    const steps = source.director.scenarios[0].steps.length;
+    const nextStep = () => screen.getByRole('button', { name: /^(Start|Next step)$/ });
+    for (let i = 0; i < steps - 1; i++) fireEvent.click(nextStep());
+    act(() => nextStep().focus());
+    fireEvent.click(nextStep());
+    expect(nextStep()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reset cluster' })).toHaveFocus();
   });
 });
