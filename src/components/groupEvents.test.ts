@@ -62,4 +62,29 @@ describe('groupEvents', () => {
     const events = [event(1, 30_000, 'c001', 'Error'), event(2, 19_000, 'c002', 'Error')];
     expect(groupEvents(events, 12_000)).toHaveLength(1);
   });
+
+  it('does not merge two events of one kind and source on the same host', () => {
+    const rows = groupEvents([
+      event(1, 2000, 'g042', 'Resolved', 'alertmanager'),
+      event(2, 1000, 'g042', 'Resolved', 'alertmanager'),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.hosts)).toEqual([['g042'], ['g042']]);
+  });
+
+  it('does not merge events of one kind and source whose texts differ', () => {
+    const rows = groupEvents([
+      { ...event(1, 2000, 'x', 'Resolved', 'alertmanager'), text: 'Resolved: A on x' },
+      { ...event(2, 1000, 'y', 'Resolved', 'alertmanager'), text: 'Resolved: B on y' },
+    ]);
+    expect(rows).toHaveLength(2);
+  });
+
+  it('merges events whose texts are equal once the host is replaced', () => {
+    const rows = groupEvents([
+      { ...event(1, 2000, 'x', 'Resolved', 'alertmanager'), text: 'Resolved: A on x' },
+      { ...event(2, 1000, 'y', 'Resolved', 'alertmanager'), text: 'Resolved: A on y' },
+    ]);
+    expect(rows.map((r) => r.hosts)).toEqual([['x', 'y']]);
+  });
 });
