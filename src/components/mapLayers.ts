@@ -2,7 +2,8 @@
 // states NodeGrid draws, the legend and the rows of the tooltip. Pure functions of the snapshot.
 //
 // Status is never color alone: maintenance and drained are hatched, a powered-off host, a host with
-// no alert and one that is not a Slurm node are hollow, an error under maintenance is a red dot.
+// no alert and one that is not a Slurm node are hollow, an error under maintenance is a red dot, a
+// danger state (error, down, critical) is a diamond and an unknown one a circle, among squares.
 import type {
   HealthStatus,
   NodeGridMarker,
@@ -59,9 +60,9 @@ type LayerState = NodeGridState & { id: StateKey };
 
 const PACK_STATES = (unknown: string): LayerState[] => [
   { id: 'ok', label: 'OK', intent: 'success' },
-  { id: 'error', label: 'Error', intent: 'danger' },
+  { id: 'error', label: 'Error', intent: 'danger', shape: 'diamond' },
   { id: 'maintenance', label: 'Maintenance', intent: 'info', fill: 'hatched' },
-  { id: 'unknown', label: unknown, intent: 'neutral' },
+  { id: 'unknown', label: unknown, intent: 'neutral', shape: 'circle' },
 ];
 
 /** The states each layer can show, in legend order, as NodeGrid draws them. */
@@ -71,20 +72,20 @@ export const LAYER_STATES: Record<Layer, readonly LayerState[]> = {
   power: [
     { id: 'ok', label: 'On', intent: 'success' },
     { id: 'off', label: 'Off', intent: 'neutral', fill: 'hollow' },
-    { id: 'error', label: 'BMC error', intent: 'danger' },
-    { id: 'unknown', label: 'Unknown or old data', intent: 'neutral' },
+    { id: 'error', label: 'BMC error', intent: 'danger', shape: 'diamond' },
+    { id: 'unknown', label: 'Unknown or old data', intent: 'neutral', shape: 'circle' },
   ],
   slurm: [
     { id: 'idle', label: 'Idle', intent: 'success' },
     { id: 'mix', label: 'Mixed', intent: 'teal' },
     { id: 'alloc', label: 'Allocated', intent: 'violet' },
     { id: 'drain', label: 'Drained', intent: 'warning', fill: 'hatched' },
-    { id: 'down', label: 'Down', intent: 'danger' },
-    { id: 'unknown', label: 'Unknown or old data', intent: 'neutral' },
+    { id: 'down', label: 'Down', intent: 'danger', shape: 'diamond' },
+    { id: 'unknown', label: 'Unknown or old data', intent: 'neutral', shape: 'circle' },
     { id: 'none', label: 'Not a Slurm node', intent: 'neutral', fill: 'hollow' },
   ],
   alerts: [
-    { id: 'error', label: 'Critical', intent: 'danger' },
+    { id: 'error', label: 'Critical', intent: 'danger', shape: 'diamond' },
     { id: 'warning', label: 'Warning', intent: 'warning' },
     { id: 'none', label: 'No alert', intent: 'neutral', fill: 'hollow' },
   ],

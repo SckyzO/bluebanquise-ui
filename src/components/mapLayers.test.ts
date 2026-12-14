@@ -63,6 +63,19 @@ describe('LAYER_STATES', () => {
     ]);
   });
 
+  it('tells danger and unknown states from the OK state by fill or shape, not by intent alone', () => {
+    for (const layer of LAYERS) {
+      const states = LAYER_STATES[layer];
+      const ok = states.find((s) => STATE_STATUS[s.id] === 'OK');
+      expect(ok, layer).toBeDefined();
+      for (const s of states) {
+        if (s.intent !== 'danger' && STATE_STATUS[s.id] !== 'UNKNOWN') continue;
+        const differs = (s.fill ?? 'solid') !== (ok?.fill ?? 'solid') || s.shape !== ok?.shape;
+        expect(differs, `${layer}: ${s.label}`).toBe(true);
+      }
+    }
+  });
+
   it('counts as OK the states nobody has to look at, and only those', () => {
     const quiet = Object.entries(STATE_STATUS).filter(([, status]) => status === 'OK');
     expect(new Set(quiet.map(([key]) => key))).toEqual(
