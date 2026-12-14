@@ -1,0 +1,126 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+type FakeOscillator = {
+  frequency: { value: number };
+  start: (at: number) => void;
+  stop: (at: number) => void;
+  startedAt: number;
+  stoppedAt: number;
+};
+
+// Web Audio as far as the sound uses it. `resume` starts the context unless `stuck` says the
+// browser keeps it suspended (no gesture).
+class FakeAudioContext {
+  static made: FakeAudioContext[] = [];
+  static stuck = false;
+  state: AudioContextState = 'suspended';
+  currentTime = 5;
+  destination = {};
+  oscillators: FakeOscillator[] = [];
+  resume = vi.fn(() => {
+    if (!FakeAudioContext.stuck) this.state = 'running';
+    return Promise.resolve();
+  });
+
+  constructor() {
+    FakeAudioContext.made.push(this);
+  }
+
+  createGain() {
+    const param = { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() };
+    return { gain: param, connect: (node: unknown) => node };
+  }
+
+  createOscillator() {
+    const osc: FakeOscillator = {
+      frequency: { value: 0 },
+      startedAt: NaN,
+      stoppedAt: NaN,
+      start: (at) => {
+        osc.startedAt = at;
+      },
+      stop: (at) => {
+        osc.stoppedAt = at;
+      },
+    };
+    this.oscillators.push(osc);
+    return { ...osc, connect: (node: unknown) => node, type: 'sine' };
+  }
+}
+
+// The shared context lives in the module: each test starts from a fresh copy of it.
+async function freshSound() {
+  vi.resetModules();
+  return import('./sound');
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  FakeAudioContext.made = [];
+  FakeAudioContext.stuck = false;
+});
+
+describe('the alert sound', () => {
+  it('is unsupported without Web Audio, and then does nothing', async () => {
+    const sound = await freshSound();
+    expect(sound.soundState()).toBe('unsupported');
+    expect(() => {
+      sound.unlockSound();
+      sound.playAlertSound('critical');
+    }).not.toThrow();
+  });
+
+  it('waits for a gesture, then shares one running context', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    const sound = await freshSound();
+    expect(sound.soundState()).toBe('suspended');
+    sound.playAlertSound('critical');
+    // Nothing is created outside a gesture: a context made there would start suspended.
+    expect(FakeAudioContext.made).toHaveLength(0);
+
+    sound.unlockSound();
+    expect(FakeAudioContext.made).toHaveLength(1);
+    expect(FakeAudioContext.made[0].resume).toHaveBeenCalledTimes(1);
+    expect(sound.soundState()).toBe('running');
+
+    sound.unlockSound();
+    expect(FakeAudioContext.made).toHaveLength(1);
+    expect(FakeAudioContext.made[0].resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('plays nothing while the browser keeps the context suspended', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    FakeAudioContext.stuck = true;
+    const sound = await freshSound();
+    sound.unlockSound();
+    expect(sound.soundState()).toBe('suspended');
+    sound.playAlertSound('critical');
+    expect(FakeAudioContext.made[0].oscillators).toHaveLength(0);
+    // The next gesture tries again.
+    sound.unlockSound();
+    expect(FakeAudioContext.made[0].resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('critical is two short high tones, warning one lower tone', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    const sound = await freshSound();
+    sound.unlockSound();
+    const context = FakeAudioContext.made[0];
+
+    sound.playAlertSound('critical');
+    const [first, second] = context.oscillators;
+    expect(context.oscillators).toHaveLength(2);
+    expect(first.startedAt).toBe(context.currentTime);
+    expect(second.frequency.value).toBe(first.frequency.value);
+    for (const tone of [first, second]) {
+      expect(tone.stoppedAt - tone.startedAt).toBeGreaterThan(0);
+      expect(tone.stoppedAt - tone.startedAt).toBeLessThanOrEqual(0.2);
+    }
+    // Two tones, not one long one: a silence between them.
+    expect(second.startedAt).toBeGreaterThan(first.stoppedAt);
+
+    sound.playAlertSound('warning');
+    expect(context.oscillators).toHaveLength(3);
+    expect(context.oscillators[2].frequency.value).toBeLessThan(first.frequency.value);
+  });
+});

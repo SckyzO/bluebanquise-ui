@@ -32,6 +32,7 @@ import { ConfigBanner } from './ConfigBanner';
 import { useDirector } from './directorContext';
 import { DirectorHost } from './DirectorHost';
 import { Notifications } from './Notifications';
+import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
 import { PAGES } from './pages';
 import { THEMES } from './themes';
@@ -77,6 +78,13 @@ const SECTIONS = CUSTOMIZER_SECTIONS.filter((section) => section !== 'layout');
 
 const isActive = (to: string, pathname: string) =>
   to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
+
+// A component of its own: the alerts and hosts the hook reads change on every tick, and that
+// re-renders this empty component, not the shell.
+function AlertNotifier() {
+  useAlertNotifier();
+  return null;
+}
 
 export function Shell() {
   const { pathname } = useLocation();
@@ -127,6 +135,7 @@ export function Shell() {
                   <SlidersHorizontal aria-hidden className="size-5" />
                 </button>
                 <Notifications />
+                <AlertNotifier />
                 <UserMenu>
                   <UserMenu.Trigger name={USER} hideName />
                   <UserMenu.Content width="w-72">

@@ -39,13 +39,67 @@ describe('preferences', () => {
   });
 
   it('ignores unknown fields and a wrong version', () => {
-    localStorage.setItem(KEY, JSON.stringify({ version: 7, times: 'utc', extra: true }));
-    expect(loadPreferences()).toEqual({ version: 1, times: 'utc' });
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ version: 7, times: 'utc', extra: true, notifications: { extra: 1 } })
+    );
+    expect(loadPreferences()).toEqual({ ...DEFAULT_PREFERENCES, times: 'utc' });
   });
 
   it('round-trips a saved value', () => {
-    savePreferences({ version: 1, times: 'utc' });
-    expect(loadPreferences().times).toBe('utc');
+    const notifications = { browser: true, sound: true, from: 'warning', group: false } as const;
+    savePreferences({ version: 1, times: 'utc', notifications });
+    expect(loadPreferences()).toEqual({ version: 1, times: 'utc', notifications });
+  });
+
+  it('notifications are off by default, from critical, grouped', () => {
+    expect(DEFAULT_PREFERENCES.notifications).toEqual({
+      browser: false,
+      sound: false,
+      from: 'critical',
+      group: true,
+    });
+  });
+
+  it('a record saved before the notifications slice gets its defaults', () => {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, times: 'utc' }));
+    expect(loadPreferences().notifications).toEqual(DEFAULT_PREFERENCES.notifications);
+  });
+
+  it('each invalid notifications field falls back on its own', () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        version: 1,
+        notifications: { browser: true, sound: 'yes', from: 'info', group: false },
+      })
+    );
+    expect(loadPreferences().notifications).toEqual({
+      browser: true,
+      sound: false,
+      from: 'critical',
+      group: false,
+    });
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        version: 1,
+        notifications: { browser: 1, sound: true, from: 'warning', group: null },
+      })
+    );
+    expect(loadPreferences().notifications).toEqual({
+      browser: false,
+      sound: true,
+      from: 'warning',
+      group: true,
+    });
+  });
+
+  it('a notifications slice that is not an object loads the defaults', () => {
+    for (const notifications of ['on', [true], null, 3]) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, times: 'utc', notifications }));
+      expect(loadPreferences()).toEqual({ ...DEFAULT_PREFERENCES, times: 'utc' });
+    }
   });
 
   it('the defaults cannot be changed by a caller', () => {
@@ -53,5 +107,9 @@ describe('preferences', () => {
       (loadPreferences() as { times: string }).times = 'utc';
     }).toThrow();
     expect(DEFAULT_PREFERENCES.times).toBe('local');
+    expect(() => {
+      (loadPreferences().notifications as { sound: boolean }).sound = true;
+    }).toThrow();
+    expect(DEFAULT_PREFERENCES.notifications.sound).toBe(false);
   });
 });

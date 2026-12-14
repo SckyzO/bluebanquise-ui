@@ -1,20 +1,52 @@
+import type { NotifyFrom } from './notify/burst';
+
 const STORAGE_KEY = 'bbui.preferences';
 
 export type TimeZonePref = 'local' | 'utc';
+
+export interface NotificationPrefs {
+  /** System notifications, while the tab is hidden. */
+  browser: boolean;
+  sound: boolean;
+  /** The lowest severity that notifies. */
+  from: NotifyFrom;
+  /** One notification per 10-second burst, rather than one per alert. */
+  group: boolean;
+}
 
 // Later slices join this record one by one; `version` stays 1 while a missing field only means
 // "use its default".
 export interface Preferences {
   version: 1;
   times: TimeZonePref;
+  notifications: NotificationPrefs;
 }
 
 export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   version: 1,
   times: 'local',
+  // Frozen too: the defaults are shared by every reader, a nested write would change them for all.
+  notifications: Object.freeze({ browser: false, sound: false, from: 'critical', group: true }),
 });
 
 const TIME_ZONES: readonly TimeZonePref[] = ['local', 'utc'];
+const NOTIFY_FROM: readonly NotifyFrom[] = ['critical', 'warning'];
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const flag = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
+
+function loadNotifications(stored: unknown): NotificationPrefs {
+  const defaults = DEFAULT_PREFERENCES.notifications;
+  if (!isRecord(stored)) return defaults;
+  return {
+    browser: flag(stored.browser, defaults.browser),
+    sound: flag(stored.sound, defaults.sound),
+    from: NOTIFY_FROM.find((from) => from === stored.from) ?? defaults.from,
+    group: flag(stored.group, defaults.group),
+  };
+}
 
 // Each field is read on its own: a stored value that is invalid costs that field its default,
 // not the whole record.
@@ -28,13 +60,11 @@ export function loadPreferences(): Preferences {
     // Unreadable storage or corrupt JSON: preferences are not worth a crash, start from the defaults.
     return DEFAULT_PREFERENCES;
   }
-  if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) {
-    return DEFAULT_PREFERENCES;
-  }
-  const record = stored as Record<string, unknown>;
+  if (!isRecord(stored)) return DEFAULT_PREFERENCES;
   return {
     version: 1,
-    times: TIME_ZONES.find((zone) => zone === record.times) ?? DEFAULT_PREFERENCES.times,
+    times: TIME_ZONES.find((zone) => zone === stored.times) ?? DEFAULT_PREFERENCES.times,
+    notifications: loadNotifications(stored.notifications),
   };
 }
 

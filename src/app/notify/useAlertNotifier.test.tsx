@@ -1,0 +1,415 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Alert, Snapshot } from '../../data/model';
+import { DataSourceProvider, type DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { DEFAULT_APPEARANCE } from '../appearance';
+import { DEFAULT_PREFERENCES, type NotificationPrefs } from '../preferences';
+import { PreferencesContext } from '../preferencesContext';
+import { describeBurst, notifiedKey } from './burst';
+import { loadNotified, rememberNotified } from './memory';
+import { playAlertSound, unlockSound } from './sound';
+import { notificationSupport, useAlertNotifier } from './useAlertNotifier';
+
+vi.mock('./sound', () => ({ playAlertSound: vi.fn(), unlockSound: vi.fn() }));
+
+// The browser's Notification, as far as the hook uses it: what each one was built with, its click
+// and its close.
+class FakeNotification {
+  static permission: NotificationPermission = 'granted';
+  static sent: FakeNotification[] = [];
+  title: string;
+  options: NotificationOptions;
+  onclick: (() => void) | null = null;
+  close = vi.fn();
+
+  constructor(title: string, options: NotificationOptions = {}) {
+    this.title = title;
+    this.options = options;
+    FakeNotification.sent.push(this);
+  }
+}
+
+const sent = () => FakeNotification.sent;
+
+// The simulator gives the hosts; the tests give the alerts. Alerts on hosts of one rack, so a
+// burst of them is named after it.
+const SIM = createSimulatorSource();
+const BASE = SIM.getSnapshot();
+const RACK = BASE.hosts[0].rack;
+const RACKED = BASE.hosts.filter((h) => h.rack === RACK);
+const HOSTS = new Map(BASE.hosts.map((h) => [h.name, h]));
+
+const alert = (i: number, over: Partial<Alert> = {}): Alert => ({
+  fp: `fp${i}`,
+  name: 'NodeDown',
+  severity: 'critical',
+  host: RACKED[i].name,
+  summary: '',
+  since: 1_000 + i,
+  state: 'firing',
+  ...over,
+});
+
+let visibility: DocumentVisibilityState;
+
+function Notifier() {
+  useAlertNotifier();
+  return null;
+}
+
+function Where() {
+  return <output aria-label="location">{useLocation().pathname}</output>;
+}
+
+/**
+ * The hook on a snapshot whose alerts the test sets, with both switches on unless `prefs` says
+ * otherwise. `tabs` mounts that many notifiers on the same alerts and storage, as open tabs are.
+ */
+function setup({
+  prefs = {},
+  initial = [],
+  tabs = 1,
+}: { prefs?: Partial<NotificationPrefs>; initial?: Alert[]; tabs?: number } = {}) {
+  const listeners = new Set<() => void>();
+  let snapshot: Snapshot = { ...BASE, alerts: initial };
+  const source: DataSource = {
+    ...SIM,
+    getSnapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const tree = (over: Partial<NotificationPrefs>) => (
+    <DataSourceProvider source={source}>
+      <PreferencesContext
+        value={{
+          preferences: {
+            ...DEFAULT_PREFERENCES,
+            notifications: {
+              ...DEFAULT_PREFERENCES.notifications,
+              browser: true,
+              sound: true,
+              ...over,
+            },
+          },
+          setPreference: () => {},
+          appearance: DEFAULT_APPEARANCE,
+          setAppearance: () => {},
+        }}
+      >
+        <MemoryRouter>
+          {Array.from({ length: tabs }, (_, i) => (
+            <Notifier key={i} />
+          ))}
+          <Where />
+        </MemoryRouter>
+      </PreferencesContext>
+    </DataSourceProvider>
+  );
+  const view = render(tree(prefs));
+  return {
+    /** The snapshot now holds `alerts` as well. */
+    fire: (...alerts: Alert[]) =>
+      act(() => {
+        snapshot = { ...snapshot, alerts: [...alerts, ...snapshot.alerts] };
+        listeners.forEach((l) => l());
+      }),
+    /** The alerts of the snapshot are replaced by `alerts`. */
+    become: (...alerts: Alert[]) =>
+      act(() => {
+        snapshot = { ...snapshot, alerts };
+        listeners.forEach((l) => l());
+      }),
+    wait: (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      }),
+    setPrefs: (over: Partial<NotificationPrefs>) => view.rerender(tree(over)),
+    unmount: view.unmount,
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  FakeNotification.sent = [];
+  FakeNotification.permission = 'granted';
+  vi.stubGlobal('Notification', FakeNotification);
+  vi.stubGlobal('isSecureContext', true);
+  visibility = 'hidden';
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibility,
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(document, 'visibilityState');
+  localStorage.clear();
+});
+
+describe('useAlertNotifier', () => {
+  it('alerts present at mount notify nothing', () => {
+    const { become, wait } = setup({ initial: [alert(0), alert(1)] });
+    // A later snapshot with the same alerts: still nothing new.
+    become(alert(0), alert(1));
+    wait(20_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+  });
+
+  it('new alerts within 10 s give one notification when the window closes', () => {
+    const { fire, wait } = setup();
+    fire(alert(0));
+    wait(4_000);
+    fire(alert(1), alert(2));
+    wait(5_999);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+
+    wait(1);
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].title).toBe(`3 alerts · rack ${RACK}`);
+    expect(sent()[0].options.body).toBe('3 critical');
+    expect(playAlertSound).toHaveBeenCalledTimes(1);
+    expect(playAlertSound).toHaveBeenCalledWith('critical');
+    expect(loadNotified(Date.now())).toEqual(
+      new Set([alert(0), alert(1), alert(2)].map(notifiedKey))
+    );
+
+    // The window is closed: the next alert opens a new one.
+    fire(alert(3, { severity: 'warning' }), alert(4));
+    wait(9_999);
+    expect(sent()).toHaveLength(1);
+    wait(1);
+    expect(sent()).toHaveLength(2);
+    expect(sent()[1].title).toBe(`NodeDown · ${RACKED[4].name}`);
+  });
+
+  it('with group off each alert notifies at once', () => {
+    const { fire } = setup({ prefs: { group: false } });
+    fire(alert(0), alert(1, { severity: 'warning' }), alert(2));
+    expect(sent().map((n) => n.title)).toEqual([
+      `NodeDown · ${RACKED[0].name}`,
+      `NodeDown · ${RACKED[2].name}`,
+    ]);
+    expect(playAlertSound).toHaveBeenCalledTimes(2);
+    fire(alert(3));
+    expect(sent()).toHaveLength(3);
+    expect(loadNotified(Date.now())).toEqual(
+      new Set([alert(0), alert(2), alert(3)].map(notifiedKey))
+    );
+  });
+
+  it('a visible tab gets the sound but no notification', () => {
+    visibility = 'visible';
+    const { fire, wait } = setup();
+    fire(alert(0));
+    wait(10_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).toHaveBeenCalledTimes(1);
+    // Heard is notified: a reload or another tab does not say it again.
+    expect(loadNotified(Date.now())).toEqual(new Set([notifiedKey(alert(0))]));
+  });
+
+  it('a tab that turns visible before the window closes gets no notification', () => {
+    const { fire, wait } = setup();
+    fire(alert(0));
+    wait(5_000);
+    visibility = 'visible';
+    wait(5_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tab hidden only when the window closes gets the notification', () => {
+    visibility = 'visible';
+    const { fire, wait } = setup();
+    fire(alert(0));
+    wait(5_000);
+    visibility = 'hidden';
+    wait(5_000);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('the notification carries the burst tag', () => {
+    const burst = [alert(0), alert(1), alert(2)];
+    const { fire, wait } = setup();
+    fire(...burst);
+    wait(10_000);
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].options.tag).toBe(describeBurst(burst, HOSTS).tag);
+  });
+
+  it('two tabs send the same tag, so the browser shows one notification', () => {
+    const { fire, wait } = setup({ tabs: 2 });
+    fire(alert(1), alert(0));
+    wait(10_000);
+    expect(sent()).toHaveLength(2);
+    expect(sent()[0].options.tag).toBe(sent()[1].options.tag);
+  });
+
+  it('below the threshold nothing happens', () => {
+    const { fire, wait } = setup();
+    fire(
+      alert(0, { severity: 'warning' }),
+      alert(1, { severity: 'info' }),
+      alert(2, { state: 'pending' }),
+      alert(3, { state: 'silenced' }),
+      alert(4, { state: 'inhibited' })
+    );
+    wait(10_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+    expect(localStorage.getItem('bbui.notified')).toBeNull();
+  });
+
+  it('from warning, a warning notifies', () => {
+    const { fire, wait } = setup({ prefs: { from: 'warning' } });
+    fire(alert(0, { severity: 'warning' }));
+    wait(10_000);
+    expect(sent()).toHaveLength(1);
+    expect(playAlertSound).toHaveBeenCalledWith('warning');
+  });
+
+  it('an alert already in bbui.notified does not notify again', () => {
+    rememberNotified([notifiedKey(alert(0))], Date.now());
+    const { fire, wait } = setup();
+    fire(alert(0));
+    wait(10_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+  });
+
+  it('a click focuses the window and opens /alerts', () => {
+    const focus = vi.spyOn(window, 'focus').mockImplementation(() => {});
+    const { fire, wait } = setup();
+    fire(alert(0));
+    wait(10_000);
+    expect(screen.getByLabelText('location')).toHaveTextContent(/^\/$/);
+    act(() => sent()[0].onclick?.());
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('location')).toHaveTextContent('/alerts');
+    expect(sent()[0].close).toHaveBeenCalledTimes(1);
+  });
+
+  it('without the permission only the sound goes out', () => {
+    FakeNotification.permission = 'denied';
+    const { fire, wait } = setup();
+    fire(alert(0));
+    wait(10_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).toHaveBeenCalledTimes(1);
+  });
+
+  it('a browser that refuses to build a notification still plays every sound', () => {
+    // Chrome on Android grants the permission but builds notifications from a service worker only.
+    vi.stubGlobal(
+      'Notification',
+      class {
+        static permission = 'granted';
+        constructor() {
+          throw new TypeError('Illegal constructor');
+        }
+      }
+    );
+    const { fire } = setup({ prefs: { group: false } });
+    fire(alert(0), alert(1));
+    expect(playAlertSound).toHaveBeenCalledTimes(2);
+  });
+
+  it('with both switches off nothing runs', () => {
+    const { fire, wait } = setup({ prefs: { browser: false, sound: false } });
+    fire(alert(0));
+    wait(10_000);
+    fireEvent.pointerDown(document.body);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+    expect(unlockSound).not.toHaveBeenCalled();
+    expect(localStorage.getItem('bbui.notified')).toBeNull();
+  });
+
+  it('turning a switch on does not notify what already fires', () => {
+    const { fire, wait, setPrefs } = setup({ prefs: { browser: false, sound: false } });
+    fire(alert(0));
+    setPrefs({ browser: true, sound: false });
+    fire(alert(1));
+    wait(10_000);
+    expect(sent().map((n) => n.title)).toEqual([`NodeDown · ${RACKED[1].name}`]);
+  });
+
+  it('turning both switches off drops the open window', () => {
+    const { fire, wait, setPrefs } = setup();
+    fire(alert(0));
+    setPrefs({ browser: false, sound: false });
+    // On again before the window would have closed: the alert is old news by now.
+    setPrefs({});
+    wait(10_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+  });
+
+  it('a warning that fired below the threshold stays quiet when the threshold widens', () => {
+    const { fire, wait, setPrefs } = setup();
+    fire(alert(0, { severity: 'warning' }));
+    setPrefs({ from: 'warning' });
+    fire(alert(1, { severity: 'warning' }));
+    wait(10_000);
+    expect(sent().map((n) => n.title)).toEqual([`NodeDown · ${RACKED[1].name}`]);
+  });
+
+  it('a silenced alert notifies when its silence ends', () => {
+    const { become, wait } = setup({ initial: [alert(0, { state: 'silenced' })] });
+    become(alert(0));
+    wait(10_000);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('the timers are cleared on unmount', () => {
+    const { fire, wait, unmount } = setup();
+    fire(alert(0));
+    unmount();
+    wait(10_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+  });
+
+  it('the first click on the page unlocks the sound, once', () => {
+    setup();
+    fireEvent.pointerDown(document.body);
+    fireEvent.pointerDown(document.body);
+    expect(unlockSound).toHaveBeenCalledTimes(1);
+  });
+
+  it('with the sound off a click does not touch it', () => {
+    setup({ prefs: { sound: false } });
+    fireEvent.pointerDown(document.body);
+    expect(unlockSound).not.toHaveBeenCalled();
+  });
+});
+
+describe('notificationSupport', () => {
+  it('passes the permission through in a secure context', () => {
+    for (const permission of ['granted', 'denied', 'default'] as const) {
+      FakeNotification.permission = permission;
+      expect(notificationSupport()).toBe(permission);
+    }
+  });
+
+  it('says HTTPS is needed outside a secure context', () => {
+    vi.stubGlobal('isSecureContext', false);
+    expect(notificationSupport()).toBe('needs-https');
+  });
+
+  it('is unsupported without the Notification API', () => {
+    vi.stubGlobal('Notification', undefined);
+    expect(notificationSupport()).toBe('unsupported');
+  });
+});

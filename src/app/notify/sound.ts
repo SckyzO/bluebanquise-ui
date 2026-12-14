@@ -1,0 +1,55 @@
+// The alert sound, made with Web Audio: no file to ship or load.
+
+const VOLUME = 0.2;
+// A tone that starts or stops at full volume clicks: it fades in and out over this many seconds.
+const FADE_S = 0.01;
+
+/** One context for the page; null until the first gesture creates it. */
+let context: AudioContext | null = null;
+
+const supported = () => typeof AudioContext !== 'undefined';
+
+/**
+ * Creates or resumes the shared AudioContext. Call it in a gesture (a click, a pointerdown): one
+ * created or resumed outside of it stays suspended.
+ */
+export function unlockSound(): void {
+  if (!supported()) return;
+  context ??= new AudioContext();
+  if (context.state !== 'running') void context.resume();
+}
+
+/** `suspended` until a gesture has started the sound, including before any context exists. */
+export function soundState(): 'running' | 'suspended' | 'unsupported' {
+  if (!supported()) return 'unsupported';
+  return context?.state === 'running' ? 'running' : 'suspended';
+}
+
+function tone(ctx: AudioContext, frequency: number, start: number, duration: number) {
+  const oscillator = ctx.createOscillator();
+  const gain = ctx.createGain();
+  oscillator.type = 'sine';
+  oscillator.frequency.value = frequency;
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(VOLUME, start + FADE_S);
+  gain.gain.setValueAtTime(VOLUME, start + duration - FADE_S);
+  gain.gain.linearRampToValueAtTime(0, start + duration);
+  oscillator.connect(gain).connect(ctx.destination);
+  oscillator.start(start);
+  oscillator.stop(start + duration);
+}
+
+/**
+ * Critical: two short high tones. Warning: one lower, longer tone. Silent until a gesture has
+ * started the sound: tones queued on a suspended context would all play late, at the next click.
+ */
+export function playAlertSound(worst: 'critical' | 'warning'): void {
+  if (context === null || context.state !== 'running') return;
+  const now = context.currentTime;
+  if (worst === 'critical') {
+    tone(context, 880, now, 0.12);
+    tone(context, 880, now + 0.2, 0.12);
+  } else {
+    tone(context, 440, now, 0.3);
+  }
+}

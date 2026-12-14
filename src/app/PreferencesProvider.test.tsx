@@ -45,7 +45,7 @@ describe('PreferencesProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'utc' }));
     expect(screen.getByText('times:utc')).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}')).toEqual({
-      version: 1,
+      ...DEFAULT_PREFERENCES,
       times: 'utc',
     });
   });
@@ -113,14 +113,14 @@ describe('PreferencesProvider', () => {
       </PreferencesProvider>
     );
     const set = vi.spyOn(Storage.prototype, 'setItem');
-    localStorage.setItem('bbui.preferences', JSON.stringify({ version: 1, times: 'utc' }));
+    const record = { ...DEFAULT_PREFERENCES, times: 'utc' };
+    localStorage.setItem('bbui.preferences', JSON.stringify(record));
     set.mockClear();
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', { key: 'bbui.preferences' }));
     });
     for (const [key, value] of set.mock.calls) {
-      if (key === 'bbui.preferences')
-        expect(JSON.parse(value)).toEqual({ version: 1, times: 'utc' });
+      if (key === 'bbui.preferences') expect(JSON.parse(value)).toEqual(record);
     }
     set.mockRestore();
   });
