@@ -91,12 +91,14 @@ describe('the host page', () => {
     const metrics = within(screen.getByRole('region', { name: 'Metrics' }));
     expect(metrics.getByText('Prometheus · last 6 hours')).toBeInTheDocument();
     expect((await metrics.findAllByText('6 h ago')).length).toBeGreaterThan(0);
+    // Each card asks for the range, and for the last 30 s that its value is read from.
     const asked = queryRange.mock.calls.map(([q]) => q);
-    expect(asked.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
-    for (const q of asked) {
-      expect(q).toMatchObject({ host: 'c017', stepMs: 60_000 });
-      expect(q.end - q.start).toBe(6 * 3_600_000);
-    }
+    const charts = asked.filter((q) => q.end - q.start === 6 * 3_600_000);
+    expect(charts.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
+    for (const q of charts) expect(q).toMatchObject({ host: 'c017', stepMs: 60_000 });
+    const values = asked.filter((q) => q.end - q.start === 30_000);
+    expect(values.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
+    for (const q of values) expect(q).toMatchObject({ host: 'c017', stepMs: 5000 });
   });
 
   it('shows the host events in a feed named apart from its panel', () => {
