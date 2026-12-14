@@ -5,12 +5,7 @@ import { isHttpUrl } from '../config';
 const STORAGE_KEY = 'bbui.sources';
 
 export type SourceKey =
-  | 'prometheus'
-  | 'alertmanager'
-  | 'loki'
-  | 'supervision'
-  | 'operation'
-  | 'slurm';
+  'prometheus' | 'alertmanager' | 'loki' | 'supervision' | 'operation' | 'slurm';
 
 export const SOURCES: readonly { key: SourceKey; label: string; defaultUrl: string }[] = [
   { key: 'prometheus', label: 'Prometheus API', defaultUrl: 'http://mg1:9090' },

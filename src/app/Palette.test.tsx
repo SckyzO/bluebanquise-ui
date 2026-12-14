@@ -1,7 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -21,7 +21,12 @@ afterEach(() => vi.clearAllMocks());
 
 function Host() {
   const [open, setOpen] = useState(true);
-  return <Palette open={open} onOpenChange={setOpen} />;
+  return (
+    <>
+      <Palette open={open} onOpenChange={setOpen} />
+      <p data-testid="path">{useLocation().pathname}</p>
+    </>
+  );
 }
 
 function open(role: Role = 'operator') {
@@ -50,6 +55,13 @@ const type = (text: string) =>
 const item = (name: string | RegExp) => screen.getByRole('option', { name });
 
 describe('the command palette', () => {
+  it('lists Settings, and opens /settings with it', () => {
+    open();
+    type('settings');
+    fireEvent.click(item(/Settings/));
+    expect(screen.getByTestId('path')).toHaveTextContent('/settings');
+  });
+
   it('lists the pages, and the hosts that match what is typed', () => {
     open();
     expect(item(/Overview/)).toBeInTheDocument();

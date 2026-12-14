@@ -47,4 +47,11 @@ describe('preferences', () => {
     savePreferences({ version: 1, times: 'utc' });
     expect(loadPreferences().times).toBe('utc');
   });
+
+  it('the defaults cannot be changed by a caller', () => {
+    expect(() => {
+      (loadPreferences() as { times: string }).times = 'utc';
+    }).toThrow();
+    expect(DEFAULT_PREFERENCES.times).toBe('local');
+  });
 });

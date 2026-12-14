@@ -15,7 +15,10 @@ export function PreferencesTab() {
   const change = (patch: Partial<typeof appearance>) => setAppearance({ ...appearance, ...patch });
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <SettingsSection title="Appearance" hint="The same choices as Customize in the top bar">
+      <SettingsSection
+        title="Appearance"
+        hint="Theme, colour, font, size, density and motion. Customize in the top bar also sets the layout."
+      >
         <AppearanceSettings
           theme={appearance.theme}
           accent={appearance.accent}

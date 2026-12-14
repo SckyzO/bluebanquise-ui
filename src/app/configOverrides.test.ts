@@ -25,9 +25,44 @@ describe('config overrides', () => {
   });
 
   it('an invalid override keeps the deployed value', () => {
-    const deployed = { ...DEFAULT_CONFIG, links: { ...DEFAULT_CONFIG.links, grafana: 'http://g/' } };
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      links: { ...DEFAULT_CONFIG.links, grafana: 'http://g/' },
+    };
     const merged = applyOverrides(deployed, { links: { grafana: 'ftp://x' } });
     expect(merged.links.grafana).toBe('http://g/');
+  });
+
+  it.each([
+    ['clusterName', { clusterName: '  ' }, (c: typeof DEFAULT_CONFIG) => c.clusterName, 'atlas-2'],
+    [
+      'partitionsLayout',
+      { slurm: { partitionsLayout: 'grid' } },
+      (c: typeof DEFAULT_CONFIG) => c.slurm.partitionsLayout,
+      'table',
+    ],
+    [
+      'partitionsCardsMax',
+      { slurm: { partitionsCardsMax: 0 } },
+      (c: typeof DEFAULT_CONFIG) => c.slurm.partitionsCardsMax,
+      9,
+    ],
+  ])('an invalid %s override keeps the deployed value', (_name, override, read, expected) => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      clusterName: 'atlas-2',
+      slurm: { partitionsLayout: 'table' as const, partitionsCardsMax: 9 },
+    };
+    expect(read(applyOverrides(deployed, override as never))).toBe(expected);
+  });
+
+  it('a valid override equal to the built-in default wins over a different deployed value', () => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      links: { ...DEFAULT_CONFIG.links, grafana: 'http://g/' },
+    };
+    const merged = applyOverrides(deployed, { links: { grafana: DEFAULT_CONFIG.links.grafana } });
+    expect(merged.links.grafana).toBe('http://mg1:3000/d/bb-node/node');
   });
 
   it('configFile round-trips through validateConfig with no warning', () => {

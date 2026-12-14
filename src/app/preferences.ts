@@ -9,7 +9,10 @@ export interface Preferences {
   times: TimeZonePref;
 }
 
-export const DEFAULT_PREFERENCES: Preferences = { version: 1, times: 'local' };
+export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
+  version: 1,
+  times: 'local',
+});
 
 const TIME_ZONES: readonly TimeZonePref[] = ['local', 'utc'];
 

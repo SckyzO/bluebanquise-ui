@@ -1,6 +1,13 @@
-import { AlertBanner, Badge, Button, EmptyState, Input, SegmentedControl } from '@sckyzo/cosmos-react';
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  EmptyState,
+  Input,
+  SegmentedControl,
+} from '@sckyzo/cosmos-react';
 import { Download, Lock, RotateCcw } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { configFile } from '../../app/configOverrides';
 import { useConfigOverrides } from '../../app/configOverridesContext';
 import { useDirector } from '../../app/directorContext';
@@ -26,9 +33,11 @@ const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
 const urlError = (text: string) => (isHttpUrl(text) ? null : 'Enter an http or https URL');
 const nameError = (text: string) => (text.trim() === '' ? 'Enter a name' : null);
 const maxError = (text: string) =>
-  /^\d+$/.test(text) && Number(text) > 0 ? null : 'Enter a whole number above 0';
+  /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 999
+    ? null
+    : 'Enter a whole number from 1 to 999';
 
-// A value that passes `check` is applied at once. One that does not stays in the field as typed,
+// A value that passes `check` is applied at once, trimmed when `trim` says so. One that does not stays in the field as typed,
 // with its error, and the applied value is untouched until the text is valid again.
 function Field({
   label,
@@ -36,12 +45,14 @@ function Field({
   check,
   onApply,
   action,
+  trim = false,
 }: {
   label: string;
   applied: string;
   check: (text: string) => string | null;
   onApply: (text: string) => void;
-  action?: React.ReactNode;
+  action?: ReactNode;
+  trim?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const error = draft === null ? null : check(draft);
@@ -53,12 +64,13 @@ function Field({
           value={draft ?? applied}
           error={error ?? undefined}
           onChange={(e) => {
-            const text = e.target.value;
+            const typed = e.target.value;
+            const text = trim ? typed.trim() : typed;
             if (check(text) === null) {
               setDraft(null);
               onApply(text);
             } else {
-              setDraft(text);
+              setDraft(typed);
             }
           }}
         />
@@ -74,7 +86,8 @@ function download(content: string) {
   link.href = url;
   link.download = 'config.json';
   link.click();
-  URL.revokeObjectURL(url);
+  // The browser starts the download after the click returns: revoke once it has.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export function ConfigurationTab() {
@@ -148,7 +161,10 @@ function ConfigurationForm() {
             />
           </div>
         </SettingsSection>
-        <SettingsSection title="Links" hint="Where the tool links of the sidebar and the pages lead">
+        <SettingsSection
+          title="Links"
+          hint="Where the tool links of the sidebar and the pages lead"
+        >
           <div className="flex flex-col gap-4">
             {LINKS.map(({ key, label }) => (
               <Field
@@ -156,6 +172,7 @@ function ConfigurationForm() {
                 label={label}
                 applied={config.links[key]}
                 check={urlError}
+                trim
                 onApply={(url) =>
                   setOverrides({ ...overrides, links: { ...overrides.links, [key]: url } })
                 }
@@ -165,8 +182,12 @@ function ConfigurationForm() {
         </SettingsSection>
         <SettingsSection
           title="Data sources"
-          hint="Simulated: this is what phase 2 will configure. Nothing reads these values yet."
-          badge={<Badge intent="info" size="sm">Phase 2</Badge>}
+          hint="Simulated: this is what phase 2 will configure. Nothing reads these values yet. The sources stay when you go back to the deployed config."
+          badge={
+            <Badge intent="info" size="sm">
+              Phase 2
+            </Badge>
+          }
         >
           <div className="flex flex-col gap-4">
             {SOURCES.map(({ key, label }) => (
@@ -175,6 +196,7 @@ function ConfigurationForm() {
                 label={label}
                 applied={sources[key]}
                 check={urlError}
+                trim
                 onApply={(url) => {
                   const next = { ...sources, [key]: url };
                   setSources(next);
@@ -182,7 +204,7 @@ function ConfigurationForm() {
                 }}
                 action={
                   director !== null && (
-                    <div className="flex h-ctrl-36 items-center gap-2">
+                    <div className="h-ctrl-36 flex items-center gap-2">
                       <Button
                         variant="secondary"
                         size="sm"
@@ -194,11 +216,12 @@ function ConfigurationForm() {
                       >
                         Test
                       </Button>
-                      {latencies[key] !== undefined && (
-                        <span className="text-sm whitespace-nowrap text-gray-500" role="status">
-                          {latencies[key]} ms · simulated
-                        </span>
-                      )}
+                      <span
+                        className="text-sm whitespace-nowrap text-(--color-text-secondary)"
+                        role="status"
+                      >
+                        {latencies[key] !== undefined && `${latencies[key]} ms · simulated`}
+                      </span>
                     </div>
                   )
                 }

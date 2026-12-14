@@ -38,11 +38,7 @@ const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
 });
 
 // The simulator's snapshot, with the notifications of the test, which it can add to.
-function bell(
-  initial: Notification[],
-  role: Role = 'operator',
-  times: 'local' | 'utc' = 'local'
-) {
+function bell(initial: Notification[], role: Role = 'operator', times: 'local' | 'utc' = 'local') {
   const base = createSimulatorSource();
   const listeners = new Set<() => void>();
   let snapshot = { ...base.getSnapshot(), notifications: initial };

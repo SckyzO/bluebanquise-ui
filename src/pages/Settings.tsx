@@ -9,14 +9,16 @@ type TabKey = (typeof TABS)[number];
 // Anything else, missing included, is the first tab.
 const tabOf = (param: string | null): TabKey => TABS.find((tab) => tab === param) ?? 'preferences';
 
-export { SettingsSection } from './settings/SettingsSection';
-
 export function Settings() {
   const [params, setParams] = useSearchParams();
   const tab = tabOf(params.get('tab'));
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader as="h1" title="Settings" description="Preferences for you, configuration for the admin" />
+      <PageHeader
+        as="h1"
+        title="Settings"
+        description="Preferences for you, configuration for the admin"
+      />
       <Tabs value={tab} onChange={(next) => setParams({ tab: next })}>
         <Tabs.List>
           <Tabs.Trigger value="preferences">Preferences</Tabs.Trigger>

@@ -1,10 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ConfigContext, type LoadedConfig } from '../config';
 import { clearOverrides, applyOverrides, loadOverrides, saveOverrides } from './configOverrides';
-import {
-  ConfigOverridesContext,
-  type ConfigOverridesContextValue,
-} from './configOverridesContext';
+import { ConfigOverridesContext, type ConfigOverridesContextValue } from './configOverridesContext';
 
 // The deployed config with the admin's overrides on top: the demo's stand-in for editing
 // config.json. Saved in this browser only.
@@ -23,7 +20,6 @@ export function ConfigOverridesProvider({
   );
   const value = useMemo<ConfigOverridesContextValue>(
     () => ({
-      deployed: loaded.config,
       overrides,
       setOverrides: (o) => {
         saveOverrides(o);
@@ -34,7 +30,7 @@ export function ConfigOverridesProvider({
         setState({});
       },
     }),
-    [loaded, overrides]
+    [overrides]
   );
   return (
     <ConfigOverridesContext value={value}>
