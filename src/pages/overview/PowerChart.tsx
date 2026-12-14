@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { formatAxis, useTimeZone } from '../../app/time';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
+import { ExpressionNote } from '../../components/ExpressionNote';
 import { HistoryNote } from '../../components/HistoryNote';
 import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
 
@@ -38,6 +39,7 @@ export function PowerChart({ paused }: { paused: boolean }) {
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold">Cluster power</h2>
               <HistoryNote start={start} since={since} />
+              <ExpressionNote kpi="clusterPower" />
             </div>
             <p className="text-sm text-(--color-text-secondary)">
               Sum of the BMC readings in Prometheus, {phrase}

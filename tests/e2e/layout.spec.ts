@@ -282,7 +282,10 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   await page.goto('/');
   await page.getByLabel('Time range').selectOption('6h');
   await expect(page.getByText(/Sum of the BMC readings in Prometheus, last 6 hours/)).toBeVisible();
-  const note = page.getByRole('button', { name: /^Before \d\d:\d\d: generated history \(demo\)$/ });
+  // The three tiles carry the note too: the chart's is the last one on the page.
+  const note = page
+    .getByRole('button', { name: /^Before \d\d:\d\d: generated history \(demo\)$/ })
+    .last();
   await expect(note).toBeVisible();
   // The map leads to the host page in the same session: the pick comes along, and the page writes it into its URL.
   await page.getByRole('button', { name: /^c017,/ }).click();
@@ -315,4 +318,69 @@ test.describe('alerts at phone width', () => {
     });
     expect(past).toEqual([]);
   });
+});
+
+// The KPI row: the cards of the Overview and of the Slurm page. A card is the nearest `rounded-2xl`
+// ancestor of its label; the row is the grid that holds them.
+const KPI_PAGES = [
+  { path: '/', label: 'GPU allocated', first: 'Hosts OK' },
+  { path: '/slurm', label: 'GPUs allocated', first: 'In production' },
+] as const;
+
+async function kpiCards(page: Page, path: string, label: string, first: string) {
+  await page.goto(path);
+  await expect(page.getByText(label, { exact: true })).toBeVisible();
+  const row = page
+    .getByText(first, { exact: true })
+    .first()
+    .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " grid ")][1]');
+  const cards = row.locator(':scope > *');
+  expect(await cards.count()).toBe(5);
+  return cards;
+}
+
+test.describe('the KPI row at 1 600 px', () => {
+  test.use({ viewport: { width: 1600, height: 1000 } });
+  for (const { path, label, first } of KPI_PAGES) {
+    test(`${path} keeps its five cards on one line`, async ({ page }) => {
+      const cards = await kpiCards(page, path, label, first);
+      const tops = await cards.evaluateAll((els) =>
+        els.map((el) => Math.round(el.getBoundingClientRect().top))
+      );
+      expect(new Set(tops).size, `tops: ${tops.join(', ')}`).toBe(1);
+    });
+  }
+});
+
+test.describe('the KPI row at 1 280 px', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  for (const { path, label, first } of KPI_PAGES) {
+    test(`${path}: no card overlaps another, and none clips its content`, async ({ page }) => {
+      const cards = await kpiCards(page, path, label, first);
+      const boxes = await cards.evaluateAll((els) =>
+        els.map((el) => {
+          const b = el.getBoundingClientRect();
+          // Text or a child that leaves the card on the right or at the bottom.
+          let over = 0;
+          for (const child of el.querySelectorAll('*')) {
+            const c = child.getBoundingClientRect();
+            if (c.width === 0 || c.height === 0) continue;
+            over = Math.max(over, c.right - b.right, c.bottom - b.bottom);
+          }
+          return { x: b.x, y: b.y, width: b.width, height: b.height, over };
+        })
+      );
+      for (const [i, a] of boxes.entries()) {
+        expect(a.over, `card ${i}: px outside the card`).toBeLessThanOrEqual(1);
+        for (const b of boxes.slice(i + 1)) {
+          const apart =
+            a.y + a.height <= b.y + 1 ||
+            b.y + b.height <= a.y + 1 ||
+            a.x + a.width <= b.x + 1 ||
+            b.x + b.width <= a.x + 1;
+          expect(apart, 'two KPI cards overlap').toBe(true);
+        }
+      }
+    });
+  }
 });
