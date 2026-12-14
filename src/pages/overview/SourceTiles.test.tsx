@@ -79,6 +79,18 @@ describe('the source tiles', () => {
     expect(dot('Operation', 'Operation: data stale').className).toContain(STATUS_DOT.WARN);
   });
 
+  it('makes a source that never answered unknown, not stale', () => {
+    mount(
+      withTiles(() => ({
+        operation: { state: 'unknown', text: 'no answer', version: null, asOf: 0, refresh: 0 },
+      }))
+    );
+    const dot = within(tile('Operation')).getByRole('img', { name: 'Operation: no data' });
+    expect(dot.firstElementChild?.className).toContain(STATUS_DOT.UNKNOWN);
+    expect(dot.parentElement).toHaveAccessibleDescription('No data from this source.');
+    expect(within(tile('Operation')).queryByText('Stale')).toBeNull();
+  });
+
   it('shows the tooltip when the dot is reached with the keyboard', () => {
     mount();
     const dot = within(tile('Slurm')).getByRole('img', { name: 'Slurm: data up to date' });

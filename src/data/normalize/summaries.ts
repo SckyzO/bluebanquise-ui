@@ -55,7 +55,7 @@ export function slurmOf(text: string): SlurmState {
 }
 
 export function packTile(summary: SummaryV1 | undefined): SourceTile {
-  // A pack that did not answer: grey, and old at once.
+  // A pack that did not answer: gray, and old at once.
   if (summary === undefined) {
     return { state: 'unknown', text: 'no answer', version: null, asOf: 0, refresh: 0 };
   }
