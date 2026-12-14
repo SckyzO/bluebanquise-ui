@@ -197,7 +197,7 @@ const rack: Scenario = {
           })
         ),
     },
-    { label: 'Alertmanager groups 32 alerts into one', view: '/alerts' },
+    { label: 'Alertmanager sends one notification for the 32 alerts of the rack', view: '/alerts' },
     {
       label: 'Power is back, the nodes boot',
       view: '/',
