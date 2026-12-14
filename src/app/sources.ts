@@ -1,3 +1,5 @@
+import { isHttpUrl } from '../config';
+
 // The simulated data sources of the demo's Settings page. They are not part of `Config`: they
 // never reach config.json, and live apart under their own storage key.
 const STORAGE_KEY = 'bbui.sources';
@@ -18,16 +20,6 @@ export const SOURCES: readonly { key: SourceKey; label: string; defaultUrl: stri
   { key: 'operation', label: 'Operation pack', defaultUrl: 'http://mg1/webui/operation' },
   { key: 'slurm', label: 'Slurm (slurmrestd)', defaultUrl: 'http://mg1:6820' },
 ];
-
-const isHttpUrl = (value: unknown): value is string => {
-  if (typeof value !== 'string') return false;
-  try {
-    const { protocol } = new URL(value);
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
 
 const defaults = (): Record<SourceKey, string> =>
   Object.fromEntries(SOURCES.map((s) => [s.key, s.defaultUrl])) as Record<SourceKey, string>;

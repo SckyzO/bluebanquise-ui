@@ -6,7 +6,7 @@ It does not replace Grafana, Alertmanager or Loki. It shows what matters now and
 
 This is a proof of concept. It runs on a **simulated 488-host cluster**, in the browser, with no backend. Reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator later (see [Phase 2](#phase-2)).
 
-Screens: Overview (cluster map, KPIs, alerts, event feed), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts, Logs.
+Screens: Overview (cluster map, KPIs, alerts, event feed), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts, Logs, and Settings (user menu or command palette): appearance and time zone for everyone; for the admin, the cluster name, the Slurm layout, the tool links and the simulated data sources, with a download of the resulting `config.json`.
 
 ## Quick start
 

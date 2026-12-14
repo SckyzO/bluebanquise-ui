@@ -49,7 +49,7 @@ const defaults = (warning: string | null): LoadedConfig => ({ config: DEFAULT_CO
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isHttpUrl = (value: unknown): value is string => {
+export const isHttpUrl = (value: unknown): value is string => {
   if (typeof value !== 'string') return false;
   try {
     const { protocol } = new URL(value);

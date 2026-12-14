@@ -1,7 +1,5 @@
 import {
   Badge,
-  COSMOS_SYSTEM_THEME,
-  COSMOS_THEMES,
   CUSTOMIZER_SECTIONS,
   CommandPaletteTrigger,
   Customizer,
@@ -20,13 +18,14 @@ import {
   Flame,
   Search,
   ShieldCheck,
+  Settings,
   SlidersHorizontal,
   User,
   BellRing,
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Outlet, useLocation, useMatches } from 'react-router';
+import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { useConfig, type Config } from '../config';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
@@ -35,6 +34,7 @@ import { DirectorHost } from './DirectorHost';
 import { Notifications } from './Notifications';
 import { Palette } from './Palette';
 import { PAGES } from './pages';
+import { THEMES } from './themes';
 import { usePreferences } from './preferencesContext';
 import { USER, useRole, type Role } from './role';
 import { WatchList } from './WatchList';
@@ -75,14 +75,12 @@ const TOPBAR_ICON_BUTTON =
 // The Customizer's `layout` section stays out: the app has no top-navigation layout.
 const SECTIONS = CUSTOMIZER_SECTIONS.filter((section) => section !== 'layout');
 
-// System first: under the sliders variant it is the switch on the Theme row, the cards are the rest.
-const THEMES = [COSMOS_SYSTEM_THEME, ...COSMOS_THEMES];
-
 const isActive = (to: string, pathname: string) =>
   to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
 
 export function Shell() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const matches = useMatches();
   const config = useConfig();
   const { role, setRole, canAct } = useRole();
@@ -144,6 +142,10 @@ export function Shell() {
                           {label}: {hint}
                         </UserMenu.Item>
                       ))}
+                      <UserMenu.Separator />
+                      <UserMenu.Item icon={Settings} onClick={() => void navigate('/settings')}>
+                        Settings
+                      </UserMenu.Item>
                     </UserMenu.Items>
                   </UserMenu.Content>
                 </UserMenu>
