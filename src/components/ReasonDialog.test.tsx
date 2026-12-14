@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { drainReasonMax } from '../data/validate';
 import { ReasonDialog } from './ReasonDialog';
@@ -78,5 +79,72 @@ describe('ReasonDialog', () => {
     expect(onConfirm).toHaveBeenCalledWith('disk replaced');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  describe('focus', () => {
+    function Opener({ removeOpener = false }: { removeOpener?: boolean }) {
+      const [open, setOpen] = useState(false);
+      const [gone, setGone] = useState(false);
+      return (
+        <>
+          <h1>Host c017</h1>
+          {!gone && <button onClick={() => setOpen(true)}>Start maintenance</button>}
+          {open && (
+            <ReasonDialog
+              title="Start maintenance"
+              text="No probes."
+              max={100}
+              confirmLabel="Start"
+              onConfirm={() => {
+                setOpen(false);
+                if (removeOpener) setGone(true);
+              }}
+              onClose={() => setOpen(false)}
+            />
+          )}
+        </>
+      );
+    }
+    const openFrom = () => {
+      const opener = screen.getByRole('button', { name: 'Start maintenance' });
+      act(() => opener.focus());
+      fireEvent.click(opener);
+      return opener;
+    };
+
+    it('puts the focus on the Reason field when it opens', () => {
+      render(<Opener />);
+      openFrom();
+      expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveFocus();
+    });
+
+    it('gives the focus back to the button that opened it, on Cancel, Escape and confirm', () => {
+      render(<Opener />);
+      const opener = openFrom();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(opener).toHaveFocus();
+
+      openFrom();
+      fireEvent.keyDown(screen.getByRole('textbox', { name: /Reason/ }), { key: 'Escape' });
+      expect(opener).toHaveFocus();
+
+      openFrom();
+      fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), {
+        target: { value: 'fans' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+      expect(opener).toHaveFocus();
+    });
+
+    it('falls back to the page heading when the opener is gone', () => {
+      render(<Opener removeOpener />);
+      openFrom();
+      fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), {
+        target: { value: 'fans' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+      expect(screen.queryByRole('button', { name: 'Start maintenance' })).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Host c017' })).toHaveFocus();
+    });
   });
 });

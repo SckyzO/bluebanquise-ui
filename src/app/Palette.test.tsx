@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -23,10 +23,11 @@ beforeAll(() => {
 });
 afterEach(() => vi.clearAllMocks());
 
-function Host({ onShortcuts }: { onShortcuts: () => void }) {
-  const [open, setOpen] = useState(true);
+function Host({ onShortcuts, startOpen }: { onShortcuts: () => void; startOpen: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   return (
     <>
+      <button onClick={() => setOpen(true)}>Open the palette</button>
       <Palette open={open} onOpenChange={setOpen} onShowShortcuts={onShortcuts} />
       <p data-testid="path">{useLocation().pathname}</p>
       <p data-testid="search">{useLocation().search}</p>
@@ -34,7 +35,7 @@ function Host({ onShortcuts }: { onShortcuts: () => void }) {
   );
 }
 
-function open(role: Role = 'operator', savedFilters: SavedFilter[] = []) {
+function open(role: Role = 'operator', savedFilters: SavedFilter[] = [], startOpen = true) {
   const source = createSimulatorSource();
   const acts = {
     ...source.act,
@@ -56,7 +57,7 @@ function open(role: Role = 'operator', savedFilters: SavedFilter[] = []) {
       >
         <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter>
-            <Host onShortcuts={onShortcuts} />
+            <Host onShortcuts={onShortcuts} startOpen={startOpen} />
           </MemoryRouter>
         </RoleContext>
       </PreferencesContext>
@@ -75,6 +76,28 @@ const SAVED: SavedFilter[] = [
 ];
 
 describe('the command palette', () => {
+  it('gives the focus back to what had it, on Escape and on a probe, not on a jump', () => {
+    open('operator', [], false);
+    const opener = screen.getByRole('button', { name: 'Open the palette' });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(opener).toHaveFocus();
+
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    type('c001');
+    fireEvent.click(item('Probe'));
+    expect(opener).toHaveFocus();
+
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    fireEvent.click(item(/Hosts/));
+    expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
+    expect(opener).not.toHaveFocus();
+  });
+
   it('lists the saved filters, and opens one on its page', () => {
     open('operator', SAVED);
     type('saved');

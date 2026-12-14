@@ -9,7 +9,7 @@ import {
   Settings,
   Wrench,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ReasonDialog } from '../components/ReasonDialog';
 import { useRunAction } from '../components/useRunAction';
@@ -17,6 +17,7 @@ import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useActions, useSnapshot } from '../data/source';
 import { SUPERVISION_MAX, drainReasonMax, parseNodeset } from '../data/validate';
+import { restoreFocus } from './focus';
 import { PAGES, operatorOnly } from './pages';
 import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
@@ -71,15 +72,38 @@ export function Palette({
   const set = 'hosts' in parsed ? parsed.hosts : null;
   const slurmSet = set !== null && set.every((name) => byName.get(name)?.slurm !== null);
 
+  // The palette's own trap gives the focus back to the input it just removed, so the page falls to
+  // `<body>`: what had the focus when it opened gets it back on a close that stays on the page. A
+  // jump, and an action that opens a dialog or the help, go on elsewhere and place the focus there.
+  const opener = useRef<Element | null>(null);
+  const leaves = useRef(false);
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (open && !wasOpen.current) {
+      opener.current = document.activeElement;
+      leaves.current = false;
+    }
+  }, [open]);
+  useEffect(() => {
+    if (wasOpen.current && !open && !leaves.current) {
+      const was = opener.current;
+      // Nothing had the focus: there is nothing to give back.
+      if (was !== null && was !== document.body) restoreFocus(was);
+    }
+    wasOpen.current = open;
+  }, [open]);
+
   const close = () => {
     onOpenChange(false);
     setQuery('');
   };
   const go = (to: string) => {
+    leaves.current = true;
     close();
     void navigate(to);
   };
   const choose = (next: Ask) => {
+    leaves.current = true;
     close();
     setAsk(next);
   };
@@ -187,6 +211,7 @@ export function Palette({
                 icon={Keyboard}
                 value="help Keyboard shortcuts keys ?"
                 onSelect={() => {
+                  leaves.current = true;
                   close();
                   onShowShortcuts();
                 }}
