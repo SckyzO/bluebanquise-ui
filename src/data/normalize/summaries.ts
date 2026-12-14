@@ -1,6 +1,6 @@
 // Pack summaries: the state of each host in each pack, and the texts Operation and Slurm give a
 // host.
-import type { PowerState, SlurmState, Snapshot } from '../model';
+import type { PowerState, SlurmState, SourceTile } from '../model';
 import { isStale } from '../rules';
 import type { PackState, SummaryV1 } from '../wire';
 
@@ -54,9 +54,7 @@ export function slurmOf(text: string): SlurmState {
   return 'idle';
 }
 
-export type Tile = Snapshot['sources'][keyof Snapshot['sources']];
-
-export function packTile(summary: SummaryV1 | undefined): Tile {
+export function packTile(summary: SummaryV1 | undefined): SourceTile {
   // A pack that did not answer: grey, and old at once.
   if (summary === undefined) {
     return { state: 'unknown', text: 'no answer', version: null, asOf: 0, refresh: 0 };

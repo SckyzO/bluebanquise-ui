@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceTile } from '../../data/model';
-import { freshness, freshnessText } from './freshness';
+import { freshness, freshnessName, freshnessText } from './freshness';
 
 const tile = (over: Partial<SourceTile> = {}): SourceTile => ({
   state: 'ok',
@@ -50,6 +50,18 @@ describe('freshnessText', () => {
     );
   });
 
+  it('says "just now" under a second, and refreshes in minutes from 60 s', () => {
+    const t = tile({ refresh: 60 });
+    expect(freshnessText(t, t.asOf + 400, 'UTC', 'Slurm')).toContain('14:32:05, just now. ');
+    expect(freshnessText(t, t.asOf, 'UTC', 'Slurm')).toContain('Refreshes every minute.');
+    expect(freshnessText(tile({ refresh: 1800 }), t.asOf, 'UTC', 'Slurm')).toContain(
+      'Refreshes every 30 minutes.'
+    );
+    expect(freshnessText(tile({ refresh: 59 }), t.asOf, 'UTC', 'Slurm')).toContain(
+      'Refreshes every 59 s.'
+    );
+  });
+
   it('counts the time since in the unit that fits', () => {
     const t = tile({ refresh: 1800 });
     expect(freshnessText(t, at(t, 1), 'UTC', 'Slurm')).toContain('1 second ago');
@@ -61,5 +73,13 @@ describe('freshnessText', () => {
     const t = tile();
     expect(freshnessText(t, at(t, 9), 'UTC', 'Slurm')).toContain('Data from 14:32:05');
     expect(freshnessText(t, at(t, 9), 'Asia/Tokyo', 'Slurm')).toContain('Data from 23:32:05');
+  });
+});
+
+describe('freshnessName', () => {
+  it('names the status, short', () => {
+    expect(freshnessName('ok', 'Slurm')).toBe('Slurm: data up to date');
+    expect(freshnessName('stale', 'Slurm')).toBe('Slurm: data stale');
+    expect(freshnessName('none', 'Slurm')).toBe('Slurm: no data');
   });
 });

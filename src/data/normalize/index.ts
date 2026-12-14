@@ -1,6 +1,6 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
-import type { InventoryHost, Snapshot } from '../model';
+import type { InventoryHost, SourceTile, Snapshot } from '../model';
 import { fedState, hasHiddenError } from '../rules';
 import type { WireBundle } from '../wire';
 import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
@@ -10,7 +10,7 @@ import { fromLoki } from './loki';
 import { fromClusterMetrics, fromPromRange } from './metrics';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts } from './slurmNodes';
-import { fromSummaries, packTile, powerOf, slurmOf, type Tile } from './summaries';
+import { fromSummaries, packTile, powerOf, slurmOf } from './summaries';
 import { byNewest, fromSupervisionEvents, fromSupervisionHost } from './supervision';
 
 export { fromPromRange, fromSupervisionHost };
@@ -59,7 +59,7 @@ export function fromWire(
   const am = fromAmAlerts(wire.alerts);
   const pending = fromPromAlerts(wire.pending);
   const logs = fromLoki(wire.logs);
-  const tool = (text: string): Tile => ({
+  const tool = (text: string): SourceTile => ({
     state: 'ok',
     text,
     version: null,

@@ -1,3 +1,4 @@
+import { STATUS_DOT } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -51,33 +52,36 @@ describe('the source tiles', () => {
     }
   });
 
-  it('gives the dot a name that holds the freshness text', () => {
+  it('names the dot by its status and describes it with the freshness text', () => {
     mount();
-    expect(
-      within(tile('Slurm')).getByRole('img', {
-        name: /^Data from \d\d:\d\d:\d\d, .+ ago\. Refreshes every \d+ s\. Slurm pack \d+\.\d+\.\d+\.$/,
-      })
-    ).toBeInTheDocument();
-    expect(
-      within(tile('Loki')).getByRole('img', { name: /^Last answer at \d\d:\d\d:\d\d\.$/ })
-    ).toBeInTheDocument();
+    const slurm = within(tile('Slurm')).getByRole('img', { name: 'Slurm: data up to date' });
+    // Cosmos's Tooltip points the focusable trigger, the span around the dot, at its text.
+    expect(slurm.parentElement).toHaveAccessibleDescription(
+      /^Data from \d\d:\d\d:\d\d, .+ ago\. Refreshes every 30 s\. Slurm pack \d+\.\d+\.\d+\.$/
+    );
+    const loki = within(tile('Loki')).getByRole('img', { name: 'Loki: data up to date' });
+    expect(loki.parentElement).toHaveAccessibleDescription(/^Last answer at \d\d:\d\d:\d\d\.$/);
   });
 
-  it('makes a source that never answered unknown, not stale', () => {
+  it('colors the dot by freshness, and never pulses', () => {
     mount(
-      withTiles(() => ({
-        operation: { state: 'unknown', text: 'no answer', version: null, asOf: 0, refresh: 0 },
+      withTiles((from) => ({
+        operation: { ...from.sources.operation, asOf: from.now - 10 * 60_000 },
       }))
     );
-    expect(
-      within(tile('Operation')).getByRole('img', { name: 'No data from this source.' })
-    ).toBeInTheDocument();
-    expect(within(tile('Operation')).queryByText('Stale')).toBeNull();
+    const dot = (name: string, label: string) => {
+      const el = within(tile(name)).getByRole('img', { name: label });
+      expect(el.children).toHaveLength(1);
+      return el.firstElementChild as HTMLElement;
+    };
+    expect(dot('Slurm', 'Slurm: data up to date').firstElementChild).toBeNull();
+    expect(dot('Slurm', 'Slurm: data up to date').className).toContain(STATUS_DOT.OK);
+    expect(dot('Operation', 'Operation: data stale').className).toContain(STATUS_DOT.WARN);
   });
 
   it('shows the tooltip when the dot is reached with the keyboard', () => {
     mount();
-    const dot = within(tile('Slurm')).getByRole('img', { name: /^Data from / });
+    const dot = within(tile('Slurm')).getByRole('img', { name: 'Slurm: data up to date' });
     const trigger = dot.parentElement as HTMLElement;
     expect(trigger.tabIndex).toBe(0);
     // The tooltip stays mounted while hidden: the trigger points at it, and `opacity-100` is open.
@@ -86,7 +90,7 @@ describe('the source tiles', () => {
     expect(tip).not.toHaveClass('opacity-100');
     act(() => trigger.focus());
     expect(tip).toHaveClass('opacity-100');
-    expect(tip?.textContent).toBe(dot.getAttribute('aria-label'));
+    expect(tip?.textContent).toMatch(/^Data from /);
     fireEvent.keyDown(document, { key: 'Escape' });
   });
 });
