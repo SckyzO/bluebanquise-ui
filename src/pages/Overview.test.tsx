@@ -311,6 +311,35 @@ describe('Overview', () => {
     expect(panel).toContainElement(list);
   });
 
+  it('links each firing alert to its detail on the Alerts page', () => {
+    const source = createSimulatorSource();
+    renderOverview('operator', source);
+    const [first] = firingAlerts(source.getSnapshot().alerts);
+    const rows = within(screen.getByRole('list', { name: 'Firing alerts' })).getAllByRole(
+      'listitem'
+    );
+    const link = within(rows[0] as HTMLElement).getByRole('link', { name: first!.name });
+    expect(link).toHaveAttribute('href', `/alerts?alert=${first!.fp}`);
+  });
+
+  it('links each firing alert for a viewer too', () => {
+    renderOverview('viewer');
+    const list = screen.getByRole('list', { name: 'Firing alerts' });
+    for (const row of within(list).getAllByRole('listitem')) {
+      expect(within(row).getByRole('link').getAttribute('href')).toMatch(/^\/alerts\?alert=./);
+    }
+  });
+
+  it('links the host of an Activity row to its page, for an operator', () => {
+    renderOverview();
+    const feed = screen.getByRole('list', { name: 'Activity' });
+    const links = within(feed)
+      .getAllByRole('link')
+      .map((l) => l.getAttribute('href'));
+    expect(links.length).toBeGreaterThan(0);
+    for (const href of links) expect(href).toMatch(/^\/hosts\/[a-z0-9]+$/);
+  });
+
   it('puts Activity in a scroll region', () => {
     renderOverview();
     const panel = screen.getByRole('region', { name: 'Activity, scrollable' });
