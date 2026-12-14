@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   EmptyState,
+  FormFooter,
   FormRow,
   Input,
   Modal,
@@ -67,6 +68,8 @@ function download(content: string) {
 
 export function ConfigurationTab() {
   const { role } = useRole();
+  // Above the role gate: a switch to operator and back keeps what was typed.
+  const configDraft = useConfigDraft();
   if (role !== 'admin') {
     return (
       <EmptyState
@@ -77,13 +80,13 @@ export function ConfigurationTab() {
       />
     );
   }
-  return <ConfigurationForm />;
+  return <ConfigurationForm configDraft={configDraft} />;
 }
 
-function ConfigurationForm() {
+function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof useConfigDraft> }) {
   const config = useConfig();
   const director = useDirector();
-  const { draft, set, errors, dirty, save, discard, backToDeployed } = useConfigDraft();
+  const { draft, set, errors, dirty, save, discard, backToDeployed } = configDraft;
   const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number>>>({});
   const invalid = Object.keys(errors).length > 0;
   const [askBack, setAskBack] = useState(false);
@@ -104,6 +107,13 @@ function ConfigurationForm() {
 
   // One text row: the field's label is the input's name, as FormRow asks of a control it does not
   // know.
+  // Enter in a field saves, as the Save button does.
+  const submit = () => {
+    if (!save()) return;
+    settleFocus();
+    toast.success('Configuration saved');
+  };
+
   const text = (field: string, label: string, width = 'w-full sm:w-80') => (
     <div className={`${width}`}>
       <Input
@@ -120,12 +130,18 @@ function ConfigurationForm() {
     <SettingsLayout sections={SECTIONS}>
       {/* The sticky footer covers the last rows: whatever takes the focus, or is scrolled to, keeps
           room below it (WCAG 2.2, 2.4.11). */}
-      <div className="flex flex-col gap-6 [&_:is(input,button,a,select,[tabindex])]:scroll-mb-24">
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+        className="flex flex-col gap-6 [&_:is(input,button,a,select,[tabindex])]:scroll-mb-24"
+      >
         <AlertBanner intent="warning">
           Demo. Changes are saved in this browser only. A real deployment reads{' '}
           <code>config.json</code>, so download it when you are done.
         </AlertBanner>
-        <LeaveGuard dirty={dirty} onDiscard={discard} />
         <SettingsSection id="cluster" title="Cluster" headingRef={firstHeading}>
           <FormRow label="Cluster name" description="Shown in the sidebar">
             {text(CLUSTER_NAME, 'Cluster name')}
@@ -238,38 +254,46 @@ function ConfigurationForm() {
           </FormRow>
         </SettingsSection>
         {dirty && (
-          <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--color-border) bg-(--color-bg-elevated) px-4 py-3 shadow-lg">
-            <UnsavedIndicator visible />
-            <div className="flex flex-wrap items-center gap-2">
-              {invalid && (
-                <span id="save-reason" className="text-sm text-(--color-text-secondary)">
-                  Fix the fields in red to save
-                </span>
-              )}
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  settleFocus();
-                  discard();
-                }}
-              >
-                Discard
-              </Button>
-              <Button
-                onClick={() => {
-                  if (!save()) return;
-                  settleFocus();
-                  toast.success('Configuration saved');
-                }}
-                disabled={invalid}
-                aria-describedby={invalid ? 'save-reason' : undefined}
-              >
-                Save
-              </Button>
-            </div>
-          </div>
+          // The frame is Cosmos's `FormFooter`; its own submit button cannot carry the link to the
+          // reason, so the two buttons are passed as children.
+          <FormFooter
+            align="between"
+            bordered={false}
+            className="sticky bottom-4 z-10 flex-wrap rounded-lg border border-(--color-border) bg-(--color-bg-elevated) px-4 pt-3! pb-3 shadow-lg"
+            extra={
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <UnsavedIndicator visible />
+                {invalid && (
+                  <span
+                    id="save-reason"
+                    className="basis-full text-sm text-(--color-text-secondary) sm:basis-auto"
+                  >
+                    Fix the fields in red to save
+                  </span>
+                )}
+              </div>
+            }
+          >
+            <Button
+              variant="secondary"
+              onClick={() => {
+                settleFocus();
+                discard();
+              }}
+            >
+              Discard
+            </Button>
+            <Button
+              type="submit"
+              disabled={invalid}
+              aria-describedby={invalid ? 'save-reason' : undefined}
+            >
+              Save
+            </Button>
+          </FormFooter>
         )}
-      </div>
+      </form>
+      <LeaveGuard dirty={dirty} onDiscard={discard} />
       <Modal.Alert
         open={askBack}
         intent="warning"

@@ -109,6 +109,12 @@ function Harness({
               <button type="button" onClick={() => setRole('viewer')}>
                 become viewer
               </button>
+              <button type="button" onClick={() => setRole('operator')}>
+                become operator
+              </button>
+              <button type="button" onClick={() => setRole('admin')}>
+                become admin
+              </button>
               <Navigation />
               <Outlet />
               <Probe />
@@ -365,6 +371,32 @@ describe('the Settings page', () => {
     discard.focus();
     fireEvent.click(discard);
     expect(document.activeElement).toBe(field('Loki API'));
+  });
+
+  it('Enter in a field saves, as the form is a form', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.submit(field('Cluster name').closest('form')!);
+    expect(screen.getByTestId('cluster')).toHaveTextContent('orion');
+    expect(toast.success).toHaveBeenCalledWith('Configuration saved');
+  });
+
+  it('Enter does nothing while a field is in error', () => {
+    show('admin');
+    type('Grafana', 'ftp://nope');
+    fireEvent.submit(field('Grafana').closest('form')!);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
+  it('a role switch away from admin and back keeps the draft', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'become operator' }));
+    expect(screen.getByText(LOCK)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'become admin' }));
+    expect(field('Cluster name')).toHaveValue('orion');
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });
 
   it('Discard restores the applied values', () => {

@@ -181,7 +181,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `DataTable` clamps its page when `searchValue` changes from outside (a saved filter, Back) instead of going back to page 1: a filter opened from the Saved menu can land on the last page;
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
   - `SectionCard` takes no `id`, so `SettingsSection` wraps it in a `div` that carries the id the section list jumps to. the list of sections on the left is `VerticalNavigation` with anchor links and a home-built scroll, with no active state: Cosmos has no scroll-spy list down the side (`StickyScrollNav` is a row). Both are Cosmos candidates;
-  - no sticky save bar for a form: the Configuration tab's footer (`UnsavedIndicator`, Discard and Save) is a home-built sticky bar, and a Cosmos candidate. `Modal.Alert` takes the leave and reset questions;
+  - `FormFooter` is not sticky and its submit button takes no `aria-describedby`: the Configuration tab passes its own Discard and Save as children, so that Save points at the reason it is disabled, and makes the footer sticky through `className`. A sticky footer that links its submit button to a reason is a Cosmos candidate. `Modal.Alert` takes the leave and reset questions;
   - `TooltipHelp` draws a `?`, not an info mark: that is the icon of `HistoryNote`;
   - no relative time-range control (a range `Select` with a pause, shared by several pages): `TimeRangeControls` composes `Select` and `Button`, and is a Cosmos candidate.
 

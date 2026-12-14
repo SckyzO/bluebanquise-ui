@@ -38,7 +38,8 @@ test('the save bar never covers what takes the focus', async ({ page }) => {
   await page.getByRole('menuitem', { name: /^Admin:/ }).click();
 
   await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
-  const footer = page.getByText('Unsaved changes').locator('..');
+  // The footer: the parent of the row that holds Discard and Save.
+  const footer = page.getByRole('button', { name: 'Discard' }).locator('xpath=../..');
   await expect(footer).toBeVisible();
   // The control is on screen, at the bottom edge, under the bar: focusing it must lift it clear.
   // A field, and a button, for the margin is on every control of the form.
