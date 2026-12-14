@@ -64,6 +64,8 @@ export function useAlertNotifier(): void {
   // The open window: the alerts it gathered, and the timer that closes it.
   const gathered = useRef<Alert[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The firing alerts of the latest snapshot, for the window that closes later.
+  const firingKeys = useRef<Set<string>>(new Set());
 
   // Reads the switches, the hosts and the tab's visibility when the burst goes out, not when its
   // window opened.
@@ -95,6 +97,7 @@ export function useAlertNotifier(): void {
   useEffect(() => {
     if (!enabled) return;
     const firing = alerts.filter((a) => a.state === 'firing');
+    firingKeys.current = new Set(firing.map(notifiedKey));
     if (seen.current === null) {
       seen.current = new Set(firing.map(notifiedKey));
       return;
@@ -115,10 +118,14 @@ export function useAlertNotifier(): void {
     // A fixed window: the alerts that come while it is open join it, and do not extend it.
     gathered.current.push(...due);
     timer.current ??= setTimeout(() => {
-      const burst = gathered.current;
+      const closed = gathered.current;
       gathered.current = [];
       timer.current = undefined;
-      send([burst]);
+      // An alert that resolved while the window was open is left out. Its key stays remembered,
+      // and a window with nothing left sends nothing.
+      const burst = closed.filter((a) => firingKeys.current.has(notifiedKey(a)));
+      rememberNotified(closed.map(notifiedKey), Date.now());
+      if (burst.length > 0) send([burst]);
     }, WINDOW_MS);
   }, [alerts, enabled, from, group]);
 

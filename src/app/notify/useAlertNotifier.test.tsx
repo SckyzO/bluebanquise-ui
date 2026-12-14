@@ -196,6 +196,29 @@ describe('useAlertNotifier', () => {
     expect(sent()[1].title).toBe(`NodeDown · ${RACKED[4].name}`);
   });
 
+  it('an alert that resolves before the window closes is left out; a window whose alerts all resolved sends nothing', () => {
+    const { fire, become, wait } = setup();
+    fire(alert(0), alert(1), alert(2));
+    wait(4_000);
+    // One no longer firing (silenced): the window names the third only.
+    become(alert(1, { state: 'silenced' }), alert(2));
+    wait(6_000);
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].title).toBe(`NodeDown · ${RACKED[2].name}`);
+    expect(vi.mocked(playAlertSound).mock.calls).toEqual([['critical', 0]]);
+
+    // A second window whose alerts are all gone: no notification, no sound, but they are remembered.
+    fire(alert(3), alert(4));
+    wait(2_000);
+    become();
+    wait(8_000);
+    expect(sent()).toHaveLength(1);
+    expect(playAlertSound).toHaveBeenCalledTimes(1);
+    expect(loadNotified(Date.now())).toEqual(
+      new Set([0, 1, 2, 3, 4].map((i) => notifiedKey(alert(i))))
+    );
+  });
+
   it('with group off each alert notifies at once', () => {
     const { fire } = setup({ prefs: { group: false } });
     fire(alert(0), alert(1, { severity: 'warning' }), alert(2));
