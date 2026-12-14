@@ -182,8 +182,7 @@ describe('useAlertNotifier', () => {
     expect(sent()).toHaveLength(1);
     expect(sent()[0].title).toBe(`3 alerts · rack ${RACK}`);
     expect(sent()[0].options.body).toBe('3 critical');
-    expect(playAlertSound).toHaveBeenCalledTimes(1);
-    expect(playAlertSound).toHaveBeenCalledWith('critical');
+    expect(vi.mocked(playAlertSound).mock.calls).toEqual([['critical', 0]]);
     expect(loadNotified(Date.now())).toEqual(
       new Set([alert(0), alert(1), alert(2)].map(notifiedKey))
     );
@@ -204,12 +203,50 @@ describe('useAlertNotifier', () => {
       `NodeDown · ${RACKED[0].name}`,
       `NodeDown · ${RACKED[2].name}`,
     ]);
-    expect(playAlertSound).toHaveBeenCalledTimes(2);
+    // One sound after the other, not stacked into one loud tone.
+    expect(vi.mocked(playAlertSound).mock.calls).toEqual([
+      ['critical', 0],
+      ['critical', 0.6],
+    ]);
     fire(alert(3));
     expect(sent()).toHaveLength(3);
+    // A new send starts its sounds from now again.
+    expect(vi.mocked(playAlertSound).mock.calls[2]).toEqual(['critical', 0]);
     expect(loadNotified(Date.now())).toEqual(
       new Set([alert(0), alert(2), alert(3)].map(notifiedKey))
     );
+  });
+
+  it('with group off one send plays five sounds at most, each with its own severity', () => {
+    const { fire } = setup({ prefs: { group: false, from: 'warning' } });
+    const alerts = Array.from({ length: 7 }, (_, i) =>
+      alert(i, { severity: i === 1 ? 'warning' : 'critical' })
+    );
+    fire(...alerts);
+    expect(sent()).toHaveLength(7);
+    expect(vi.mocked(playAlertSound).mock.calls).toEqual([
+      ['critical', 0],
+      ['warning', 0.6],
+      ['critical', 1.2],
+      ['critical', 1.8],
+      ['critical', 2.4],
+    ]);
+  });
+
+  it('with the browser switch off only the sound goes out', () => {
+    const { fire, wait } = setup({ prefs: { browser: false } });
+    fire(alert(0));
+    wait(10_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).toHaveBeenCalledTimes(1);
+  });
+
+  it('with the sound switch off only the notification goes out', () => {
+    const { fire, wait } = setup({ prefs: { sound: false } });
+    fire(alert(0));
+    wait(10_000);
+    expect(sent()).toHaveLength(1);
+    expect(playAlertSound).not.toHaveBeenCalled();
   });
 
   it('a visible tab gets the sound but no notification', () => {
@@ -280,7 +317,7 @@ describe('useAlertNotifier', () => {
     fire(alert(0, { severity: 'warning' }));
     wait(10_000);
     expect(sent()).toHaveLength(1);
-    expect(playAlertSound).toHaveBeenCalledWith('warning');
+    expect(playAlertSound).toHaveBeenCalledWith('warning', 0);
   });
 
   it('an alert already in bbui.notified does not notify again', () => {

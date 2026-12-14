@@ -124,6 +124,21 @@ describe('the alert sound', () => {
     expect(context.oscillators).toHaveLength(3);
     expect(context.oscillators[2].frequency.value).toBeLessThan(first.frequency.value);
   });
+  it('a sound given an offset starts that many seconds later', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    const sound = await freshSound();
+    sound.unlockSound();
+    const context = FakeAudioContext.made[0];
+    sound.playAlertSound('critical', 0);
+    sound.playAlertSound('critical', 0.6);
+    const [a1, a2, b1, b2] = context.oscillators;
+    expect(context.oscillators).toHaveLength(4);
+    expect(a1.startedAt).toBe(context.currentTime);
+    expect(b1.startedAt - a1.startedAt).toBeCloseTo(0.6);
+    expect(b2.startedAt - a2.startedAt).toBeCloseTo(0.6);
+    // The first sound is over before the second starts.
+    expect(b1.startedAt).toBeGreaterThan(a2.stoppedAt);
+  });
 });
 
 const gesture = (type: string) => document.body.dispatchEvent(new Event(type, { bubbles: true }));

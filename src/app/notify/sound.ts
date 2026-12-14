@@ -63,12 +63,14 @@ function tone(ctx: AudioContext, frequency: number, start: number, duration: num
 }
 
 /**
- * Critical: two short high tones. Warning: one lower, longer tone. Silent until a gesture has
- * started the sound: tones queued on a suspended context would all play late, at the next click.
+ * Critical: two short high tones. Warning: one lower, longer tone. `offset` delays the start by that
+ * many seconds, so that sounds played together come one after the other instead of adding up into
+ * one loud tone. Silent until a gesture has started the sound: tones queued on a suspended context
+ * would all play late, at the next click.
  */
-export function playAlertSound(worst: 'critical' | 'warning'): void {
+export function playAlertSound(worst: 'critical' | 'warning', offset = 0): void {
   if (context === null || context.state !== 'running') return;
-  const now = context.currentTime;
+  const now = context.currentTime + offset;
   if (worst === 'critical') {
     tone(context, 880, now, 0.12);
     tone(context, 880, now + 0.2, 0.12);

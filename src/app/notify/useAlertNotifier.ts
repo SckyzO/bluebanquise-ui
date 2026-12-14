@@ -9,6 +9,11 @@ import { playAlertSound, unlockSoundOnGesture } from './sound';
 
 /** A burst gathers alerts for this long, from its first one; then one notification goes out. */
 const WINDOW_MS = 10_000;
+// With grouping off, the sounds of one send come one after the other, this far apart (a sound lasts
+// about 0.3 s). Sounds started together add up into one loud, clipped tone. A few are enough to say
+// "several": past MAX_SOUNDS the rest are notified without a sound.
+const SOUND_GAP_MS = 600;
+const MAX_SOUNDS = 5;
 
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -65,13 +70,13 @@ export function useAlertNotifier(): void {
     // Remembered whatever the visibility: a burst heard in a visible tab counts as notified.
     rememberNotified(bursts.flat().map(notifiedKey), Date.now());
     const byName = new Map(hosts.map((h) => [h.name, h]));
-    for (const burst of bursts) {
+    bursts.forEach((burst, i) => {
       const { title, body, tag, worst } = describeBurst(burst, byName);
-      if (sound) playAlertSound(worst);
+      if (sound && i < MAX_SOUNDS) playAlertSound(worst, (i * SOUND_GAP_MS) / 1000);
       if (browser && document.visibilityState === 'hidden' && notificationSupport() === 'granted') {
         showNotification(title, body, tag, () => void navigate('/alerts'));
       }
-    }
+    });
   });
 
   // Both switches off, or the shell gone: the open window is dropped, and the next start seeds
