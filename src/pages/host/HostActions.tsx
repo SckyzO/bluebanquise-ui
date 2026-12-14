@@ -101,15 +101,22 @@ export function HostActions({ detail }: { detail: HostDetail }) {
         >
           Probe now
         </Button>
-        <Button
-          variant="secondary"
-          icon={Check}
-          disabled={!host.latched}
-          title={host.latched ? undefined : 'Nothing to acknowledge'}
-          onClick={() => setDialog({ kind: 'ack' })}
-        >
-          Acknowledge
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            icon={Check}
+            disabled={!host.latched}
+            aria-describedby={host.latched ? undefined : 'acknowledge-reason'}
+            onClick={() => setDialog({ kind: 'ack' })}
+          >
+            Acknowledge
+          </Button>
+          {!host.latched && (
+            <span id="acknowledge-reason" className="text-xs text-(--color-text-secondary)">
+              Nothing to acknowledge
+            </span>
+          )}
+        </div>
         <Button
           variant="secondary"
           icon={Wrench}
