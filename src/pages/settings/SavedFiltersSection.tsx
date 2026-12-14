@@ -11,13 +11,13 @@ import {
   removeFilter,
   type FilterPage,
 } from '../../app/savedFilters';
-import { SettingsSection } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from './SettingsSection';
 
 /**
  * Every saved filter of Alerts, Hosts and Logs, with Open and Delete. A filter of a page the role
  * cannot open stays in the list, so that it can still be deleted; its Open is disabled.
  */
-export function SavedFiltersSection() {
+export function SavedFiltersSection(identity: SectionIdentity) {
   const { preferences, setPreference } = usePreferences();
   const { canAct } = useRole();
   const navigate = useNavigate();
@@ -42,15 +42,15 @@ export function SavedFiltersSection() {
   };
   return (
     <SettingsSection
-      title="Saved filters"
-      hint="Saved from the Save filter button of Alerts, Hosts and Logs, and opened from their Saved menu or the command palette"
+      {...identity}
+      description="Saved from the Save filter button of Alerts, Hosts and Logs, and opened from their Saved menu or the command palette"
     >
       {savedFilters.length === 0 ? (
         <p ref={empty} tabIndex={-1} className="text-sm text-(--color-text-secondary)">
           Nothing saved yet. Set filters on Alerts, Hosts or Logs, then use Save filter.
         </p>
       ) : (
-        <ul ref={list} className="flex flex-col divide-y divide-(--color-border-subtle)">
+        <ul ref={list} className="flex flex-col divide-y divide-(--color-border)">
           {savedFilters.map((f, at) => (
             <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <Badge size="sm">{FILTER_PAGE_LABELS[f.page]}</Badge>

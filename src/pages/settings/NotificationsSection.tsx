@@ -1,10 +1,10 @@
-import { Button, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
+import { Button, FormRow, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import type { NotifyFrom } from '../../app/notify/burst';
 import { playAlertSound, soundState, subscribeSound, unlockSound } from '../../app/notify/sound';
 import { notificationSupport, showNotification } from '../../app/notify/useAlertNotifier';
 import { usePreferences } from '../../app/preferencesContext';
-import { SettingsSection } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from './SettingsSection';
 
 const FROM: { value: NotifyFrom; label: string }[] = [
   { value: 'critical', label: 'Critical' },
@@ -19,7 +19,7 @@ const BROWSER_ROW = {
   unsupported: 'Not supported by this browser',
 } as const;
 
-export function NotificationsSection() {
+export function NotificationsSection(identity: SectionIdentity) {
   const { preferences, setPreference } = usePreferences();
   const notifications = preferences.notifications;
   // The updater form: it patches what is saved when it runs, not what this render held.
@@ -74,13 +74,11 @@ export function NotificationsSection() {
 
   return (
     <SettingsSection
-      title="Notifications"
-      hint="For new firing alerts. Both are off until you turn them on."
+      {...identity}
+      description="For new firing alerts. Both are off until you turn them on."
     >
-      <div className="flex flex-col gap-4">
+      <FormRow label="Browser notifications" description={BROWSER_ROW[support]}>
         <Toggle
-          label="Browser notifications"
-          description={BROWSER_ROW[support]}
           checked={notifications.browser}
           // Disabled only where no click can change anything. A blocked browser stays focusable, so the
           // switch the keyboard focus is on does not vanish when the answer is Block.
@@ -89,34 +87,32 @@ export function NotificationsSection() {
           }
           onChange={turnBrowser}
         />
+      </FormRow>
+      <FormRow label="Sound" description={soundRow}>
         <Toggle
-          label="Sound"
-          description={soundRow}
           checked={notifications.sound}
           disabled={sound === 'unsupported' && !notifications.sound}
           onChange={turnSound}
         />
-        <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">From</span>
-          <SegmentedControl
-            aria-label="From"
-            options={FROM}
-            value={notifications.from}
-            onChange={(from) => change({ from })}
-          />
-        </div>
-        <Toggle
-          label="Group bursts"
-          description="One notification and one sound for the alerts of 10 seconds"
-          checked={notifications.group}
-          onChange={(group) => change({ group })}
+      </FormRow>
+      <FormRow label="From">
+        <SegmentedControl
+          options={FROM}
+          value={notifications.from}
+          onChange={(from) => change({ from })}
         />
-        <div>
-          <Button variant="secondary" onClick={sendTest}>
-            Send a test
-          </Button>
-        </div>
-      </div>
+      </FormRow>
+      <FormRow
+        label="Group bursts"
+        description="One notification and one sound for the alerts of 10 seconds"
+      >
+        <Toggle checked={notifications.group} onChange={(group) => change({ group })} />
+      </FormRow>
+      <FormRow label="Try it" description="Sends a test notification and plays the sound">
+        <Button variant="secondary" onClick={sendTest}>
+          Send a test
+        </Button>
+      </FormRow>
     </SettingsSection>
   );
 }

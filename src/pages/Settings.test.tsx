@@ -1,9 +1,20 @@
+import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryRouter,
+  useLocation,
+  useNavigationType,
+} from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
 import { DirectorProvider } from '../app/directorContext';
+import { Palette } from '../app/Palette';
+import { useGlobalShortcuts } from '../app/shortcuts';
+import { DataSourceProvider } from '../data/source';
+import { CustomizerContext } from '../app/customizerContext';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { usePreferences } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
@@ -26,6 +37,7 @@ vi.mock('../app/notify/sound', async (importOriginal) => {
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
   applyAppearance: vi.fn(),
+  toast: Object.assign(vi.fn(), { success: vi.fn() }),
 }));
 
 beforeEach(() => {
@@ -44,8 +56,10 @@ function Probe() {
   const { clusterName, links } = useConfig();
   const { preferences, appearance } = usePreferences();
   const { pathname, search } = useLocation();
+  const navigationType = useNavigationType();
   return (
     <>
+      <p data-testid="navtype">{navigationType}</p>
       <p data-testid="where">{pathname + search}</p>
       <p data-testid="saved">{JSON.stringify(preferences.savedFilters.map((f) => f.name))}</p>
       <p data-testid="notif">{JSON.stringify(preferences.notifications)}</p>
@@ -59,48 +73,119 @@ function Probe() {
   );
 }
 
+// What the Shell mounts: the palette, which a test opens with its button, and the global keys.
+function Navigation() {
+  const [open, setOpen] = useState(false);
+  useGlobalShortcuts(() => {});
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        open palette
+      </button>
+      <Palette open={open} onOpenChange={setOpen} onShowShortcuts={() => {}} />
+    </>
+  );
+}
+
 function Harness({
   initial,
   path,
   withDirector,
+  previous,
 }: {
   initial: Role;
   path: string;
   withDirector: boolean;
+  /** A page visited before: Back from the form leads to it. */
+  previous?: string;
 }) {
   const [role, setRole] = useState<Role>(initial);
   const source = useState(() => createSimulatorSource())[0];
-  const page = (
-    <>
-      <button type="button" onClick={() => setRole('viewer')}>
-        become viewer
-      </button>
-      <Settings />
-      <Probe />
-    </>
-  );
+  // `useBlocker`, which the leave guard uses, needs a data router.
+  const router = useState(() =>
+    createMemoryRouter(
+      [
+        {
+          path: '/',
+          element: (
+            <>
+              <button type="button" onClick={() => setRole('viewer')}>
+                become viewer
+              </button>
+              <button type="button" onClick={() => void router.navigate(-1)}>
+                go back
+              </button>
+              <button
+                type="button"
+                onClick={() => void router.navigate('/settings?tab=configuration#links')}
+              >
+                go to #links
+              </button>
+              <button
+                type="button"
+                onClick={() => void router.navigate('/settings?tab=configuration&x=1')}
+              >
+                go to x=1
+              </button>
+              <button type="button" onClick={() => setRole('operator')}>
+                become operator
+              </button>
+              <button type="button" onClick={() => setRole('admin')}>
+                become admin
+              </button>
+              <Navigation />
+              <Outlet />
+              <Probe />
+            </>
+          ),
+          children: [
+            { path: 'settings', element: <Settings /> },
+            { path: '*', element: null },
+          ],
+        },
+      ],
+      previous === undefined
+        ? { initialEntries: [path] }
+        : { initialEntries: [previous, path], initialIndex: 1 }
+    )
+  )[0];
+  const page = <RouterProvider router={router} useTransitions={false} />;
   return (
     <RoleContext value={{ role, setRole, canAct: role !== 'viewer' }}>
-      <PreferencesProvider>
-        <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-          <MemoryRouter initialEntries={[path]}>
-            {withDirector ? (
-              <DirectorProvider director={source.director}>{page}</DirectorProvider>
-            ) : (
-              page
-            )}
-          </MemoryRouter>
-        </ConfigOverridesProvider>
-      </PreferencesProvider>
+      <CustomizerContext value={{ openCustomizer }}>
+        <PreferencesProvider>
+          <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
+            <DataSourceProvider source={source}>
+              {withDirector ? (
+                <DirectorProvider director={source.director}>{page}</DirectorProvider>
+              ) : (
+                page
+              )}
+            </DataSourceProvider>
+          </ConfigOverridesProvider>
+        </PreferencesProvider>
+      </CustomizerContext>
     </RoleContext>
   );
 }
 
-function show(role: Role = 'admin', path = '/settings?tab=configuration', withDirector = true) {
-  return render(<Harness initial={role} path={path} withDirector={withDirector} />);
+function show(
+  role: Role = 'admin',
+  path = '/settings?tab=configuration',
+  withDirector = true,
+  previous?: string
+) {
+  return render(
+    <Harness initial={role} path={path} withDirector={withDirector} previous={previous} />
+  );
 }
 
-const LOCK = 'Configuration needs the admin level';
+const field = (name: string) => screen.getByRole('textbox', { name });
+const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
+
+const openCustomizer = vi.fn();
+
+const LOCK = 'Only an admin can change the configuration';
 const selected = (name: string) =>
   screen.getByRole('tab', { name }).getAttribute('aria-selected') === 'true';
 
@@ -108,7 +193,7 @@ describe('the Settings page', () => {
   it('opens on Preferences, and on Configuration with ?tab=configuration', () => {
     const first = show('admin', '/settings');
     expect(selected('Preferences')).toBe(true);
-    expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Time' })).toBeInTheDocument();
     first.unmount();
     show('admin', '/settings?tab=configuration');
     expect(selected('Configuration')).toBe(true);
@@ -120,14 +205,62 @@ describe('the Settings page', () => {
     expect(selected('Preferences')).toBe(true);
   });
 
-  it('Appearance edits the same value as the Customizer', () => {
+  it('switching tabs replaces the history entry and keeps the other parameters', () => {
+    // The tab list scrolls the picked tab into view; jsdom has no such method.
+    Element.prototype.scrollIntoView = vi.fn();
+    show('admin', '/settings?alert=a1&range=6h');
+    fireEvent.click(screen.getByRole('tab', { name: 'Configuration' }));
+    const where = screen.getByTestId('where').textContent ?? '';
+    expect(where).toContain('tab=configuration');
+    expect(where).toContain('alert=a1');
+    expect(where).toContain('range=6h');
+    expect(screen.getByTestId('navtype')).toHaveTextContent('REPLACE');
+  });
+
+  it('the Preferences tab lists Time, Notifications, Keyboard, Saved filters, Appearance, in that order', () => {
     show('admin', '/settings');
-    expect(screen.getByTestId('accent')).toHaveTextContent('blue');
-    fireEvent.click(screen.getByRole('radio', { name: /Teal/ }));
-    expect(screen.getByTestId('accent')).toHaveTextContent('teal');
-    expect(JSON.parse(localStorage.getItem('bbui.appearance') ?? '{}')).toMatchObject({
-      accent: 'teal',
-    });
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']);
+  });
+
+  it('Time holds the times and the default chart range', () => {
+    show('admin', '/settings');
+    const card = screen.getByRole('heading', { name: 'Time' }).closest('section')!;
+    expect(within(card).getByRole('radio', { name: 'UTC' })).toBeInTheDocument();
+    expect(within(card).getByRole('combobox', { name: /Default chart range/ })).toBeInTheDocument();
+  });
+
+  it('Open Customize opens the Customize drawer', () => {
+    openCustomizer.mockClear();
+    show('admin', '/settings');
+    expect(
+      screen.getByText('Theme, colors, font, density and layout are in Customize, in the top bar')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Customize' }));
+    expect(openCustomizer).toHaveBeenCalledOnce();
+  });
+
+  it('the section list lists the sections, and a link jumps to its section', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    show('admin', '/settings');
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    const names = within(nav)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(names).toEqual(['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']);
+    fireEvent.click(within(nav).getByRole('link', { name: 'Keyboard' }));
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById('keyboard'));
+    // The link only scrolls: the focus follows it to the section, for a keyboard or a screen reader.
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Keyboard' }));
+  });
+
+  it('there is no appearance control on the Settings page', () => {
+    show('admin', '/settings');
+    expect(screen.queryByRole('radio', { name: /Teal/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: /theme|accent|density|motion/i })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /font|text size|density/i })).toBeNull();
   });
 
   it('Times switches the zone', () => {
@@ -142,7 +275,7 @@ describe('the Settings page', () => {
   it('Charts sets the default range', () => {
     show('admin', '/settings');
     expect(screen.getByTestId('charts')).toHaveTextContent('{"defaultRange":"30m"}');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Default range' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: /Default chart range/ }), {
       target: { value: '6h' },
     });
     expect(screen.getByTestId('charts')).toHaveTextContent('{"defaultRange":"6h"}');
@@ -168,7 +301,9 @@ describe('the Settings page', () => {
   it.each<Role>(['viewer', 'operator'])('a %s sees the admin lock on Configuration', (role) => {
     show(role);
     expect(screen.getByText(LOCK)).toBeInTheDocument();
-    expect(screen.getByText('Switch to the admin role from the user menu.')).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Switch to the admin role in the user menu to change the cluster name/)
+    ).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Cluster name' })).not.toBeInTheDocument();
   });
 
@@ -180,112 +315,390 @@ describe('the Settings page', () => {
     expect(screen.queryByRole('textbox', { name: 'Cluster name' })).not.toBeInTheDocument();
   });
 
-  it('shows the demo banner to an admin', () => {
-    show('admin');
-    expect(screen.getByText(/Demo · Saved in this browser only/)).toBeInTheDocument();
+  it('a viewer sees the lock and no form', () => {
+    show('viewer');
+    expect(screen.getByText(LOCK)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download config.json' })).not.toBeInTheDocument();
   });
 
-  it('an admin edit of the cluster name reaches a useConfig consumer', () => {
+  it('shows the demo banner to an admin', () => {
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Cluster name' }), {
-      target: { value: 'orion' },
-    });
+    expect(screen.getByText(/Changes are saved in this browser only/)).toBeInTheDocument();
+  });
+
+  it('the sections are rows in the frame of Preferences, with their own list', () => {
+    show('admin');
+    const names = ['Cluster', 'Slurm', 'Links', 'Data sources', 'config.json'];
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent)
+    ).toEqual(names);
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+    ).toEqual(names);
+  });
+
+  it('the footer shows only while the draft differs', () => {
+    show('admin');
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    type('Cluster name', 'orion');
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    type('Cluster name', DEFAULT_CONFIG.clusterName);
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+  });
+
+  it('an edit changes the draft, and Save applies it', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByTestId('cluster')).toHaveTextContent('orion');
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       clusterName: 'orion',
     });
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
   });
 
-  it('an invalid link shows an error and is not applied', () => {
+  it('Save keeps the focus on the field last edited, and announces the save', () => {
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Grafana' }), {
-      target: { value: 'ftp://nope' },
-    });
+    type('Cluster name', 'orion');
+    field('Cluster name').focus();
+    const save = screen.getByRole('button', { name: 'Save' });
+    save.focus();
+    fireEvent.click(save);
+    expect(document.activeElement).toBe(field('Cluster name'));
+    expect(toast.success).toHaveBeenCalledWith('Configuration saved');
+  });
+
+  it('Save and Discard move the focus to the first section when no field was edited', () => {
+    show('admin');
+    fireEvent.click(screen.getByRole('radio', { name: 'Table' }));
+    const save = screen.getByRole('button', { name: 'Save' });
+    save.focus();
+    fireEvent.click(save);
+    const first = screen.getByRole('heading', { name: 'Cluster' });
+    expect(document.activeElement).toBe(first);
+    fireEvent.click(screen.getByRole('radio', { name: 'Cards' }));
+    const discard = screen.getByRole('button', { name: 'Discard' });
+    discard.focus();
+    fireEvent.click(discard);
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('Discard keeps the focus on the field last edited', () => {
+    show('admin');
+    type('Loki API', 'http://loki:3100');
+    const discard = screen.getByRole('button', { name: 'Discard' });
+    discard.focus();
+    fireEvent.click(discard);
+    expect(document.activeElement).toBe(field('Loki API'));
+  });
+
+  it('Enter in a field saves, as the form is a form', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.submit(field('Cluster name').closest('form')!);
+    expect(screen.getByTestId('cluster')).toHaveTextContent('orion');
+    expect(toast.success).toHaveBeenCalledWith('Configuration saved');
+  });
+
+  it('Enter does nothing while a field is in error', () => {
+    show('admin');
+    type('Grafana', 'ftp://nope');
+    fireEvent.submit(field('Grafana').closest('form')!);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
+  it('a role switch away from admin and back keeps the draft', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'become operator' }));
+    expect(screen.getByText(LOCK)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'become admin' }));
+    expect(field('Cluster name')).toHaveValue('orion');
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
+  it('Discard restores the applied values', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(field('Cluster name')).toHaveValue(DEFAULT_CONFIG.clusterName);
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+  });
+
+  it('an invalid link shows its error, disables Save, and is not applied', () => {
+    show('admin');
+    type('Grafana', 'ftp://nope');
     expect(screen.getByText('Enter an http or https URL')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByTestId('grafana')).toHaveTextContent(DEFAULT_CONFIG.links.grafana);
   });
 
-  it('trims a URL before it is applied', () => {
+  it('a disabled Save says why, and Save is described by it', () => {
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Alertmanager' }), {
-      target: { value: ' http://am:9093 ' },
-    });
+    type('Cluster name', 'orion');
+    expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAccessibleDescription();
+    type('Grafana', 'ftp://nope');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
+      'Fix the fields in red to save'
+    );
+    type('Grafana', 'http://g:3000');
+    expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+  });
+
+  it('trims a URL when it is saved', () => {
+    show('admin');
+    type('Alertmanager', ' http://am:9093 ');
+    type('Prometheus API', '  http://p:9090  ');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       links: { alertmanager: 'http://am:9093' },
-    });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Prometheus API' }), {
-      target: { value: '  http://p:9090  ' },
     });
     expect(JSON.parse(localStorage.getItem('bbui.sources') ?? '{}')).toMatchObject({
       prometheus: 'http://p:9090',
     });
   });
 
-  it('refuses a Cards limit above 999 and applies one of 999', () => {
+  it('refuses a Cards limit above 999 and saves one of 999', () => {
     show('admin');
-    const field = screen.getByRole('textbox', { name: 'Cards limit' });
-    fireEvent.change(field, { target: { value: '1000' } });
+    type('Cards limit', '1000');
     expect(screen.getByText('Enter a whole number from 1 to 999')).toBeInTheDocument();
-    expect(localStorage.getItem('bbui.config')).toBeNull();
-    fireEvent.change(field, { target: { value: '999' } });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    type('Cards limit', '999');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       slurm: { partitionsCardsMax: 999 },
     });
   });
 
-  it('Back to the deployed config drops an invalid draft still typed in a field', () => {
+  it('never blocks the form on a deployed value it did not edit', () => {
+    // config.json takes any positive integer: the form's own 999 limit applies to what is typed.
+    localStorage.setItem('bbui.config', JSON.stringify({ slurm: { partitionsCardsMax: 1000 } }));
     show('admin');
-    const field = screen.getByRole('textbox', { name: 'Grafana' });
-    fireEvent.change(field, { target: { value: 'ftp://nope' } });
-    expect(screen.getByText('Enter an http or https URL')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
-    expect(screen.queryByText('Enter an http or https URL')).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Grafana' })).toHaveValue(
-      DEFAULT_CONFIG.links.grafana
-    );
+    expect(field('Cards limit')).toHaveValue('1000');
+    expect(screen.queryByText('Enter a whole number from 1 to 999')).not.toBeInTheDocument();
+    type('Cluster name', 'orion');
+    expect(screen.queryByText('Enter a whole number from 1 to 999')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
+      clusterName: 'orion',
+      slurm: { partitionsCardsMax: 1000 },
+    });
   });
+
+  it('another tab saving updates a clean form, and keeps what is typed in a dirty one', () => {
+    show('admin');
+    const outside = (key: string, value: unknown) => {
+      localStorage.setItem(key, JSON.stringify(value));
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key }));
+      });
+    };
+    outside('bbui.config', { clusterName: 'elsewhere' });
+    expect(field('Cluster name')).toHaveValue('elsewhere');
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    type('Cluster name', 'orion');
+    outside('bbui.config', { clusterName: 'again', links: { grafana: 'http://g:3000' } });
+    expect(field('Cluster name')).toHaveValue('orion');
+    expect(field('Grafana')).toHaveValue('http://g:3000');
+  });
+
+  // The row of a data source: its field, Test and the result of Test.
+  const sourceRow = (label: string) =>
+    screen.getByRole('textbox', { name: label }).closest<HTMLElement>('[data-source]')!;
 
   it('announces a source latency in a status that is there before the test runs', () => {
     show('admin');
-    const row = screen.getByRole('button', { name: 'Test Prometheus API' }).parentElement!;
-    const status = within(row).getByRole('status');
+    const status = within(sourceRow('Prometheus API')).getByRole('status');
     expect(status).toBeEmptyDOMElement();
     fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
-    expect(status).toHaveTextContent(/\d+ ms · simulated/);
+    expect(status).toHaveTextContent(/\d+ ms, simulated/);
   });
 
-  it('Back to the deployed config clears the overrides', () => {
+  it('puts the Test result under the field, so that the row keeps its width', () => {
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Cluster name' }), {
-      target: { value: 'orion' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
-    expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
-    expect(screen.getByRole('textbox', { name: 'Cluster name' })).toHaveValue(
-      DEFAULT_CONFIG.clusterName
-    );
-    expect(localStorage.getItem('bbui.config')).toBeNull();
+    const test = screen.getByRole('button', { name: 'Test Prometheus API' });
+    const status = within(sourceRow('Prometheus API')).getByRole('status');
+    // The field and Test share a line: the result is on a line of its own.
+    expect(test.parentElement).not.toContainElement(status);
   });
 
-  it('Download config.json produces the merged config', async () => {
+  it('Test checks the value in the field, saved or not', () => {
+    show('admin');
+    const test = screen.getByRole('button', { name: 'Test Prometheus API' });
+    const status = within(sourceRow('Prometheus API')).getByRole('status');
+    fireEvent.click(test);
+    const before = status.textContent;
+    type('Prometheus API', 'http://other-host:9090');
+    expect(test).toBeEnabled();
+    fireEvent.click(test);
+    expect(status.textContent).not.toBe(before);
+    expect(localStorage.getItem('bbui.sources')).toBeNull();
+    type('Prometheus API', 'nope');
+    expect(test).toBeDisabled();
+  });
+
+  it('clears a Test result once the field is edited', () => {
+    show('admin');
+    const status = within(sourceRow('Prometheus API')).getByRole('status');
+    fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
+    expect(status).toHaveTextContent(/ms, simulated/);
+    type('Prometheus API', 'http://other-host:9090');
+    expect(status).toBeEmptyDOMElement();
+    // Another source keeps its own result.
+    fireEvent.click(screen.getByRole('button', { name: 'Test Loki API' }));
+    type('Prometheus API', 'http://again:9090');
+    expect(within(sourceRow('Loki API')).getByRole('status')).toHaveTextContent(/ms, simulated/);
+  });
+
+  it('describes the text inputs by their row, for a screen reader', () => {
+    show('admin');
+    expect(field('Cluster name')).toHaveAccessibleDescription('Shown in the sidebar');
+    expect(field('Cards limit')).toHaveAccessibleDescription(
+      'With Auto, the most partitions shown as cards. More than that, a table.'
+    );
+  });
+
+  it('Download config.json waits for a save, and says so', () => {
+    show('admin');
+    const download = screen.getByRole('button', { name: 'Download config.json' });
+    expect(download).toBeEnabled();
+    type('Cluster name', 'orion');
+    expect(download).toBeDisabled();
+    expect(download).toHaveAccessibleDescription(
+      'Save first: the file holds the saved configuration'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(download).toBeEnabled();
+    expect(download).not.toHaveAccessibleDescription();
+  });
+
+  it('Back to the deployed config says that the unsaved changes go too, and looks like it', () => {
+    show('admin');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    const clean = screen.getByRole('alertdialog', { name: 'Back to the deployed config?' });
+    expect(
+      within(clean).getByText(/^This clears every change saved in this browser\./)
+    ).toBeTruthy();
+    expect(clean).not.toHaveTextContent('not saved yet');
+    expect(
+      within(clean).getAllByRole('button', { name: 'Back to the deployed config' })[0].className
+    ).toContain('bg-red-600');
+    fireEvent.click(within(clean).getByRole('button', { name: 'Cancel' }));
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'This clears every change saved in this browser, and the changes not saved yet. The data sources stay.'
+    );
+  });
+
+  it('every section link of both tabs leads to a section', () => {
+    const first = show('admin', '/settings');
+    const check = () => {
+      const links = within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole(
+        'link'
+      );
+      expect(links.length).toBeGreaterThan(0);
+      for (const link of links) {
+        const target = document.getElementById(link.getAttribute('href')!.slice(1));
+        expect(target).not.toBeNull();
+        expect(within(target!).getByRole('heading', { name: link.textContent! })).toBeTruthy();
+      }
+    };
+    check();
+    first.unmount();
+    show('admin');
+    check();
+  });
+
+  it('writes a description of two sentences with its periods, and a phrase without', () => {
+    const rule = (text: string) => {
+      const sentences = text.split(/(?<=\.) /);
+      if (sentences.length > 1) expect(text.endsWith('.'), text).toBe(true);
+      else expect(text.endsWith('.'), text).toBe(false);
+    };
+    for (const path of ['/settings', '/settings?tab=configuration']) {
+      const view = show('admin', path);
+      const sections = screen
+        .getAllByRole('heading', { level: 2 })
+        .map((h) => h.closest('section')!);
+      const descriptions = sections.flatMap((section) => [
+        section.querySelector('h2')!.parentElement!.nextElementSibling?.textContent,
+        ...[...section.querySelectorAll('[id$="-desc"]')].map((p) => p.textContent),
+      ]);
+      expect(descriptions.filter((d) => d).length).toBeGreaterThan(5);
+      for (const d of descriptions) if (d) rule(d);
+      view.unmount();
+    }
+  });
+
+  it('Time says how times are shown and which range charts open with', () => {
+    show('admin', '/settings');
+    expect(
+      screen.getByText('How times are shown, and the range charts open with')
+    ).toBeInTheDocument();
+  });
+
+  it('Most used is a readable caption that names its list', () => {
+    show('admin', '/settings');
+    const list = screen.getByRole('list', { name: 'Most used' });
+    expect(list).toBeInTheDocument();
+    expect(screen.getByText('Most used').className).toContain('text-(--color-text-secondary)');
+  });
+
+  it('Back to the deployed config asks first, clears the overrides and keeps the sources', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    type('Loki API', 'http://loki:3100');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Back to the deployed config?' });
+    expect(
+      within(dialog).getByText(
+        'This clears every change saved in this browser. The data sources stay.'
+      )
+    ).toBeInTheDocument();
+    expect(localStorage.getItem('bbui.config')).not.toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(localStorage.getItem('bbui.config')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Back to the deployed config',
+      })
+    );
+    expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
+    expect(field('Cluster name')).toHaveValue(DEFAULT_CONFIG.clusterName);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(field('Loki API')).toHaveValue('http://loki:3100');
+    expect(JSON.parse(localStorage.getItem('bbui.sources') ?? '{}')).toMatchObject({
+      loki: 'http://loki:3100',
+    });
+  });
+
+  it('Download config.json produces the saved config', async () => {
     const create = vi.fn(() => 'blob:config');
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Cluster name' }), {
-      target: { value: 'orion' },
-    });
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
     expect(click).toHaveBeenCalledOnce();
     const calls = create.mock.calls as unknown as [Blob][];
     const file = JSON.parse(await calls[0][0].text()) as { clusterName: string };
     expect(file.clusterName).toBe('orion');
-  });
-
-  it('a source Test shows the simulated latency', () => {
-    show('admin');
-    fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
-    expect(screen.getByText(/\d+ ms · simulated/)).toBeInTheDocument();
   });
 
   it('has no Test button when the data does not come from the simulator', () => {
@@ -299,6 +712,135 @@ describe('the Settings page', () => {
     expect(screen.getByText('Phase 2')).toBeInTheDocument();
     expect(screen.getByText(/Simulated/)).toBeInTheDocument();
     expect(screen.getByText(/stay when you go back to the deployed config/)).toBeInTheDocument();
+  });
+});
+
+describe('leaving the Configuration tab with unsaved changes', () => {
+  const where = () => screen.getByTestId('where').textContent;
+  const asked = () => screen.queryByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  const palette = (query: string, option: RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name: 'open palette' }));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: query } });
+    fireEvent.click(screen.getByRole('option', { name: option }));
+  };
+
+  beforeEach(() => {
+    // The tab list and cmdk scroll their pick into view; jsdom has no layout.
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it('through the palette asks first, and Keep editing keeps the draft', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    palette('alerts', /Alerts/);
+    const dialog = asked()!;
+    expect(dialog).toBeInTheDocument();
+    expect(where()).toBe('/settings?tab=configuration');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    expect(asked()).toBeNull();
+    expect(where()).toBe('/settings?tab=configuration');
+    expect(field('Cluster name')).toHaveValue('orion');
+    // The palette, where the focus was, is gone: it falls back to the tab, not to the page.
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Configuration' }));
+    palette('alerts', /Alerts/);
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    expect(where()).toBe('/alerts');
+  });
+
+  it('through g a asks first, and Discard leaves', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.keyDown(document.body, { key: 'g' });
+    fireEvent.keyDown(document.body, { key: 'a' });
+    expect(asked()).toBeInTheDocument();
+    expect(where()).toBe('/settings?tab=configuration');
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    expect(where()).toBe('/alerts');
+  });
+
+  it('switching to Preferences while dirty asks first', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
+    expect(asked()).toBeInTheDocument();
+    expect(selected('Configuration')).toBe(true);
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Keep editing' }));
+    expect(selected('Configuration')).toBe(true);
+    expect(field('Cluster name')).toHaveValue('orion');
+    fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    expect(selected('Preferences')).toBe(true);
+  });
+
+  it('a clean form leaves without a question', () => {
+    show('admin');
+    palette('alerts', /Alerts/);
+    expect(asked()).toBeNull();
+    expect(where()).toBe('/alerts');
+  });
+
+  it('a hash change on the same page is not a leave', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', {
+        name: 'Links',
+      })
+    );
+    expect(asked()).toBeNull();
+    expect(field('Cluster name')).toHaveValue('orion');
+  });
+
+  it('a hash on the same page is not a leave, when it is the router that goes there', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'go to #links' }));
+    expect(asked()).toBeNull();
+    expect(where()).toBe('/settings?tab=configuration');
+    expect(field('Cluster name')).toHaveValue('orion');
+  });
+
+  it('another parameter on the same page is not a leave', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'go to x=1' }));
+    expect(asked()).toBeNull();
+    expect(where()).toBe('/settings?tab=configuration&x=1');
+    expect(field('Cluster name')).toHaveValue('orion');
+  });
+
+  it('Back asks first, and Keep editing stays', async () => {
+    show('admin', '/settings?tab=configuration', true, '/alerts');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'go back' }));
+    expect(asked()).toBeInTheDocument();
+    expect(where()).toBe('/settings?tab=configuration');
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Keep editing' }));
+    expect(field('Cluster name')).toHaveValue('orion');
+    fireEvent.click(screen.getByRole('button', { name: 'go back' }));
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    // The router puts the history back first, then goes on: it takes a tick.
+    await waitFor(() => expect(where()).toBe('/alerts'));
+    expect(screen.getByTestId('navtype')).toHaveTextContent('POP');
+  });
+
+  it('the question looks like the risk it is: Discard is a danger button', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
+    const confirm = within(asked()!).getByRole('button', { name: 'Discard' });
+    expect(confirm.className).toContain('bg-red-600');
+  });
+
+  it('a reload or a closed tab asks through the browser', () => {
+    show('admin');
+    const quiet = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(quiet);
+    expect(quiet.defaultPrevented).toBe(false);
+    type('Cluster name', 'orion');
+    const asking = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(asking);
+    expect(asking.defaultPrevented).toBe(true);
   });
 });
 

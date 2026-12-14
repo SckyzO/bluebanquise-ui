@@ -7,6 +7,7 @@ test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page 
   await page.getByRole('menuitem', { name: /^Admin:/ }).click();
 
   await page.getByRole('textbox', { name: 'Grafana' }).fill('http://grafana.example:3000/d/x/node');
+  await page.getByRole('button', { name: 'Save' }).click();
 
   // The override is saved in the browser; a load resets the role to operator, enough for the host page.
   await page.goto('/hosts/c017');
@@ -14,6 +15,112 @@ test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page 
   await expect(
     page.getByText('Would open http://grafana.example:3000/d/x/node?var-host=c017')
   ).toBeVisible();
+});
+
+test('an admin saves a new cluster name, and the sidebar shows it', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  // Nothing is applied until Save.
+  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  const brand = page.getByRole('link', { name: /^B BlueBanquise/ });
+  await expect(brand).not.toContainText('orion');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+  await expect(brand).toContainText('orion');
+});
+
+test('Enter in a field saves, says so, and the focus stays on the field', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  const name = page.getByRole('textbox', { name: 'Cluster name' });
+  await name.fill('orion');
+  await name.press('Enter');
+  await expect(page.getByText('Configuration saved')).toBeVisible();
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+  await expect(name).toBeFocused();
+});
+
+test('Keep editing after the palette puts the focus on the Configuration tab', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('alerts');
+  await page
+    .getByRole('option', { name: /Alerts/ })
+    .first()
+    .click();
+  await page
+    .getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Keep editing' })
+    .click();
+  await expect(page.getByRole('tab', { name: 'Configuration' })).toBeFocused();
+});
+
+test('the save bar never covers what takes the focus', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  // The footer: the parent of the row that holds Discard and Save.
+  const footer = page.getByRole('button', { name: 'Discard' }).locator('xpath=../..');
+  await expect(footer).toBeVisible();
+  // The control is on screen, at the bottom edge, under the bar: focusing it must lift it clear.
+  // A field, and a button, for the margin is on every control of the form.
+  for (const control of [
+    page.getByRole('textbox', { name: 'Loki API' }),
+    page.getByRole('button', { name: 'Back to the deployed config' }),
+  ]) {
+    await control.evaluate((el) => {
+      let box = el.parentElement;
+      while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      box?.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 40));
+    });
+    await control.focus();
+    await expect(async () => {
+      const at = await control.boundingBox();
+      const bar = await footer.boundingBox();
+      expect(at!.y + at!.height).toBeLessThanOrEqual(bar!.y);
+    }).toPass();
+  }
+});
+
+test('leaving Settings with unsaved changes asks first', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  await page.getByRole('tab', { name: 'Preferences' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page.getByRole('textbox', { name: 'Cluster name' })).toHaveValue('orion');
+  await page.getByRole('tab', { name: 'Preferences' }).click();
+  await ask.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByRole('heading', { name: 'Time', level: 2 })).toBeVisible();
+});
+
+test('Open Customize opens the drawer, and the section list jumps to a section', async ({
+  page,
+}) => {
+  await page.goto('/settings');
+  await page
+    .getByRole('navigation', { name: 'Sections' })
+    .getByRole('link', { name: 'Appearance' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Appearance' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Open Customize' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Accent color')).toBeVisible();
 });
 
 // The runner reaches the dev server over plain HTTP on a container host name, which is not a secure

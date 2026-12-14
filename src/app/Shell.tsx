@@ -24,11 +24,12 @@ import {
   BellRing,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { useConfig, type Config } from '../config';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
+import { CustomizerContext } from './customizerContext';
 import { useDirector } from './directorContext';
 import { DirectorHost } from './DirectorHost';
 import { Notifications } from './Notifications';
@@ -96,6 +97,7 @@ export function Shell() {
   const { role, setRole, canAct } = useRole();
   const { appearance, setAppearance } = usePreferences();
   const [customizerOpen, setCustomizerOpen] = useState(false);
+  const customizer = useMemo(() => ({ openCustomizer: () => setCustomizerOpen(true) }), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const director = useDirector();
@@ -204,7 +206,9 @@ export function Shell() {
       >
         <PageContainer width="full">
           <ConfigBanner />
-          <Outlet />
+          <CustomizerContext value={customizer}>
+            <Outlet />
+          </CustomizerContext>
         </PageContainer>
       </CosmosShell>
       <Customizer
