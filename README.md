@@ -11,8 +11,8 @@ Screens:
 - **Overview**: the cluster map and the KPIs, the firing alerts, an event feed and one tile per source.
   - The CPU allocated, GPU allocated and Power state tiles follow the time range and the Pause of the page. The GPU tile is hidden on a cluster with no GPU.
   - A tile, the Cluster power chart or a Slurm tile whose expression in Settings is not the default says "Simulated", and its help shows the expression.
-  - The firing alerts come with the most severe first, then the newest. Each links to its detail on Alerts.
-  - The feed links its host for an operator.
+  - The firing alerts are listed most severe first, then newest. Each links to its detail on Alerts.
+  - For an operator, each feed event links to its host.
   - Each source tile has a small dot that shows only whether its data still comes in: green when fresh, amber once older than three refresh intervals, gray when the source never answered. It says nothing about the state of the hosts. Hover or focus the dot for the time of the data, the refresh period and the pack version.
 - **Hosts**: every host, by state, group, rack and pack.
 - **Host page**: one host, with its probes, metrics, logs, console and actions.
@@ -213,10 +213,10 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `HelpOverlay` draws a letter key in capitals and shows `PageDown` as typed, so the help cannot tell `s` from Shift + S except by the Shift key it draws;
   - `Toggle` puts its description inside the label, so a switch's accessible name includes it ("Sound Two short tones for…");
   - `Modal.Alert` does not link its message to the dialog with `aria-describedby`, so a screen reader reads the title only;
-  - `DataTable` keeps its page when `searchValue` changes from outside, so a filter opened from the Saved menu can land on the last page;
+  - `DataTable` keeps its page number, clamped to the last page, when `searchValue` changes from outside, so a filter opened from the Saved menu can land on a later page;
   - `LineAreaChart` has no prop for the y-axis domain, and `LogViewer` has no callback for a click on a line (details open only from an expanded line);
-  - `StaleBadgeLabels` is exported without `StaleBadge`.
-- The components the UI built itself, and the Cosmos candidates among them: a skip link, the top-bar icon button, a styled `Menu.Trigger`, a `KpiRow` for four or five cards, a time-range control, single-key shortcuts, and a sticky `FormFooter` that links its submit button to a reason.
+  - `KpiCard.label` is a string only, so the "Simulated" badge sits beside the value, not in the label.
+- The UI builds these itself, each a Cosmos candidate: a skip link, the top-bar icon button, a styled `Menu.Trigger`, a `KpiRow` for four or five cards, a time-range control, single-key shortcuts, and a sticky footer whose Save points at the reason it is disabled.
 
 ## Documentation
 
