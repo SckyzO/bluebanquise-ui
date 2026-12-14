@@ -190,9 +190,10 @@ describe('the logs page', () => {
     const { source } = controlled();
     await renderLogs(source);
     expect(screen.getByText('{job="systemd-journal"}')).toBeInTheDocument();
-    expect(
-      screen.getByText(/· over the last 30 minutes, 1000 lines at most per query$/)
-    ).toBeInTheDocument();
+    // One limit on screen, the viewer's: the query's own sits in a tooltip.
+    const range = screen.getByText('for the last 30 minutes');
+    expect(range).toHaveAttribute('title', 'Loki is asked for at most 1000 lines per query');
+    expect(screen.queryByText(/1000 lines/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
     fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
     const query = screen.getByText(
@@ -226,7 +227,7 @@ describe('the logs page', () => {
     const c = controlled([line(1), line(2)]);
     await renderLogs(c.source, 'local', '/?range=15m');
     expect(status()).toHaveTextContent(/^2 newest lines of the last 15 minutes shown, 400 at most/);
-    expect(status()).toHaveTextContent('following: new lines come in as Loki gets them');
+    expect(status()).toHaveTextContent('Following: new lines come in as Loki gets them');
     c.feed([line(3)]);
     expect(status()).toHaveTextContent(/^3 newest lines of the last 15 minutes shown/);
     expect(screen.getByText(/test line 3/)).toBeInTheDocument();
@@ -237,11 +238,11 @@ describe('the logs page', () => {
     await renderLogs(c.source);
     const log = () => screen.getByRole('log', { name: 'Host logs' });
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
-    expect(status()).toHaveTextContent(/stopped, 0 new lines since/);
+    expect(status()).toHaveTextContent(/Stopped, 0 new lines since/);
     c.feed([line(3)]);
-    expect(status()).toHaveTextContent(/stopped, 1 new line since/);
+    expect(status()).toHaveTextContent(/Stopped, 1 new line since/);
     c.feed([line(4), line(5)]);
-    expect(status()).toHaveTextContent(/stopped, 3 new lines since/);
+    expect(status()).toHaveTextContent(/Stopped, 3 new lines since/);
     expect(within(log()).queryByText(/test line 5/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(within(log()).getByText(/test line 5/)).toBeInTheDocument());
@@ -253,11 +254,11 @@ describe('the logs page', () => {
     await renderLogs(c.source);
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     c.feed([line(3), line(4)]);
-    expect(status()).toHaveTextContent(/stopped, 2 new lines since/);
+    expect(status()).toHaveTextContent(/Stopped, 2 new lines since/);
     fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
       target: { value: '1h' },
     });
-    await waitFor(() => expect(status()).toHaveTextContent(/stopped, 0 new lines since/));
+    await waitFor(() => expect(status()).toHaveTextContent(/Stopped, 0 new lines since/));
     expect(await screen.findByText(/test line 4/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Jump to latest/ })).toHaveTextContent(
       /^Jump to latest$/
@@ -272,7 +273,7 @@ describe('the logs page', () => {
     Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 5_000 });
     fireEvent.scroll(log);
     expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
-    expect(status()).toHaveTextContent(/stopped, 0 new lines since/);
+    expect(status()).toHaveTextContent(/Stopped, 0 new lines since/);
   });
 
   it('asks again for the window the user picks', async () => {
@@ -283,9 +284,7 @@ describe('the logs page', () => {
       target: { value: '6h' },
     });
     expect(await screen.findByText(/test line 1/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/· over the last 6 hours, 1000 lines at most per query$/)
-    ).toBeInTheDocument();
+    expect(screen.getByText('for the last 6 hours')).toBeInTheDocument();
     expect(status()).toHaveTextContent(/^2 newest lines of the last 6 hours shown/);
   });
 
@@ -296,7 +295,7 @@ describe('the logs page', () => {
       target: { value: '24h' },
     });
     await waitFor(() => expect(status()).toHaveTextContent(/of the last 24 hours shown/));
-    expect(status()).toHaveTextContent(/back to \d{2}:\d{2}:\d{2}/);
+    expect(status()).toHaveTextContent(/, back to \d{2}:\d{2}:\d{2}\./);
   });
 
   it('does not claim a start it does not know when the lines reach the window', async () => {
@@ -318,11 +317,11 @@ describe('the logs page', () => {
     // 15 minutes: the oldest line is 5 minutes after the start of the window the query had.
     const c = controlled([line(1, { ts: NOW - 600_000 }), line(2)]);
     await renderLogs(c.source, 'local', '/?range=15m');
-    expect(status()).toHaveTextContent(/back to \d{2}:\d{2}:\d{2}/);
+    expect(status()).toHaveTextContent(/, back to \d{2}:\d{2}:\d{2}\./);
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     c.advance(600_000);
-    expect(status()).toHaveTextContent(/stopped, 0 new lines since/);
-    expect(status()).toHaveTextContent(/back to \d{2}:\d{2}:\d{2}/);
+    expect(status()).toHaveTextContent(/Stopped, 0 new lines since/);
+    expect(status()).toHaveTextContent(/, back to \d{2}:\d{2}:\d{2}\./);
   });
 
   it('says the lines are loading, not that none match, while a query is in flight', async () => {
