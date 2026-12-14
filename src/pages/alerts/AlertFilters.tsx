@@ -1,4 +1,5 @@
 import { SearchInput, SegmentedControl, Tag } from '@sckyzo/cosmos-react';
+import { useRef } from 'react';
 import { ToggleChip } from '../../components/ToggleChip';
 import { SEVERITY } from '../../components/severity';
 import type { Alert } from '../../data/model';
@@ -36,6 +37,17 @@ export function AlertFilters({
     if (!next.delete(severity)) next.add(severity);
     onChange({ ...filter, severities: next });
   };
+  // Removing a tag takes away the button that has the focus: it goes to the next tag, else the
+  // previous one, else the search.
+  const tags = useRef(new Map<HostLabel, HTMLElement>());
+  const search = useRef<HTMLInputElement>(null);
+  const remove = (label: HostLabel) => {
+    const set = FILTER_LABELS.filter((l) => filter[l] !== undefined);
+    const at = set.indexOf(label);
+    const neighbour = set[at + 1] ?? set[at - 1];
+    (neighbour === undefined ? search.current : tags.current.get(neighbour))?.focus();
+    onChange({ ...filter, [label]: undefined });
+  };
   return (
     <div className="flex flex-wrap items-center gap-3">
       <div role="group" aria-label="Severity" className="flex flex-wrap gap-2">
@@ -63,7 +75,14 @@ export function AlertFilters({
         const value = filter[label];
         if (value === undefined) return null;
         return (
-          <Tag key={label} onRemove={() => onChange({ ...filter, [label]: undefined })}>
+          <Tag
+            key={label}
+            ref={(el) => {
+              if (el === null) tags.current.delete(label);
+              else tags.current.set(label, el);
+            }}
+            onRemove={() => remove(label)}
+          >
             {LABEL_NAME[label]} {value}
           </Tag>
         );
@@ -71,6 +90,7 @@ export function AlertFilters({
       {/* The marker sits on a wrapper: SearchInput does not pass a data attribute to its input. */}
       <div data-shortcut-filter="" className="ms-auto w-full sm:w-72">
         <SearchInput
+          ref={search}
           aria-label="Filter alerts"
           placeholder="Filter by host, alert name or text"
           value={filter.query}

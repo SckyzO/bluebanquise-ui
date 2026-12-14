@@ -792,6 +792,30 @@ describe('the filters in the URL', () => {
     expect(groupButtons()).toHaveLength(new Set(alerts.map((a) => a.name)).size);
   });
 
+  describe('the focus after removing a label tag', () => {
+    const removeButtons = () => screen.getAllByRole('button', { name: /remove/i });
+
+    it('goes to the next tag', () => {
+      renderAlerts('operator', createSimulatorSource(), '/?rack=r1&group=compute');
+      fireEvent.click(removeButtons()[0]!);
+      expect(screen.queryByText('Rack r1')).not.toBeInTheDocument();
+      expect(removeButtons()[0]).toHaveFocus();
+    });
+
+    it('goes to the previous tag when it was the last', () => {
+      renderAlerts('operator', createSimulatorSource(), '/?rack=r1&group=compute');
+      fireEvent.click(removeButtons()[1]!);
+      expect(screen.queryByText('Group compute')).not.toBeInTheDocument();
+      expect(removeButtons()[0]).toHaveFocus();
+    });
+
+    it('goes to the search field when it was the only one', () => {
+      renderAlerts('operator', createSimulatorSource(), '/?rack=r1');
+      fireEvent.click(removeButtons()[0]!);
+      expect(screen.getByLabelText('Filter alerts')).toHaveFocus();
+    });
+  });
+
   it('an unknown severity or state in the URL falls back to the default', () => {
     renderAlerts('operator', createSimulatorSource(), '/?severity=bogus&state=nope');
     expect(screen.getByRole('button', { name: 'Critical', pressed: true })).toBeInTheDocument();

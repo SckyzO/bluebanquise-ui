@@ -1,4 +1,5 @@
 import { Badge, Button } from '@sckyzo/cosmos-react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { PAGES } from '../../app/pages';
 import { usePreferences } from '../../app/preferencesContext';
@@ -17,18 +18,35 @@ export function SavedFiltersSection() {
   const { canAct } = useRole();
   const navigate = useNavigate();
   const { savedFilters } = preferences;
+  // Deleting a row takes away the button that has the focus: it goes to the next row, else the
+  // previous one, else the text that says nothing is saved.
+  const list = useRef<HTMLUListElement>(null);
+  const empty = useRef<HTMLParagraphElement>(null);
+  const emptied = useRef(false);
+  useEffect(() => {
+    if (emptied.current && savedFilters.length === 0) empty.current?.focus();
+    emptied.current = false;
+  }, [savedFilters]);
+  const remove = (id: string, at: number) => {
+    const rows = list.current?.children;
+    const neighbour = rows?.[at + 1] ?? rows?.[at - 1];
+    if (neighbour === undefined) emptied.current = true;
+    // A disabled Open cannot take the focus: the row's Delete then does.
+    else neighbour.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    setPreference('savedFilters', (current) => removeFilter(current, id));
+  };
   return (
     <SettingsSection
       title="Saved filters"
       hint="Saved from the Save filter button of Alerts, Hosts and Logs, and opened from their Saved menu or the command palette"
     >
       {savedFilters.length === 0 ? (
-        <p className="text-sm text-(--color-text-secondary)">
+        <p ref={empty} tabIndex={-1} className="text-sm text-(--color-text-secondary)">
           Nothing saved yet. Set filters on Alerts, Hosts or Logs, then use Save filter.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-(--color-border-subtle)">
-          {savedFilters.map((f) => (
+        <ul ref={list} className="flex flex-col divide-y divide-(--color-border-subtle)">
+          {savedFilters.map((f, at) => (
             <li
               key={f.id}
               aria-label={f.name}
@@ -50,9 +68,7 @@ export function SavedFiltersSection() {
                 size="sm"
                 intent="danger"
                 aria-label={`Delete ${f.name}`}
-                onClick={() =>
-                  setPreference('savedFilters', (current) => removeFilter(current, f.id))
-                }
+                onClick={() => remove(f.id, at)}
               >
                 Delete
               </Button>

@@ -557,6 +557,29 @@ describe('the Saved filters section', () => {
     );
   });
 
+  it('Delete moves the focus to the next row, else the previous one, else the empty text', () => {
+    seed();
+    show('operator', '/settings');
+    fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
+    expect(within(row('Boot errors')).getByRole('button', { name: /^Open/ })).toHaveFocus();
+    fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
+    expect(screen.getByText(/Nothing saved yet/)).toHaveFocus();
+  });
+
+  it('Delete of the last row focuses the previous one', () => {
+    seed();
+    show('operator', '/settings');
+    fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
+    expect(within(row('Disk')).getByRole('button', { name: /^Open/ })).toHaveFocus();
+  });
+
+  it('Delete focuses Delete of the next row when its Open is disabled', () => {
+    seed();
+    show('viewer', '/settings');
+    fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
+    expect(within(row('Boot errors')).getByRole('button', { name: /^Delete/ })).toHaveFocus();
+  });
+
   it('a viewer sees a Logs filter, cannot open it, and can delete it', () => {
     seed();
     show('viewer', '/settings');
