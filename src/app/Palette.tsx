@@ -10,7 +10,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { ReasonDialog } from '../components/ReasonDialog';
 import { useRunAction } from '../components/useRunAction';
 import type { Snapshot } from '../data/model';
@@ -49,6 +49,7 @@ export function Palette({
   const act = useActions();
   const run = useRunAction();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [query, setQuery] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
 
@@ -74,8 +75,8 @@ export function Palette({
 
   // The palette's own trap gives the focus back to the input it just removed, so the page falls to
   // `<body>`: what had the focus when it opened gets it back on a close, and again when the dialog
-  // an action opened closes. A jump goes on to another page, and gets the opener back only if it is
-  // still there (a jump to the page we are on).
+  // an action opened closes. A jump to another page leaves the focus as it is; one to the page we
+  // are on gives the opener back.
   const opener = useRef<Element | null>(null);
   const leaves = useRef(false);
   const wasOpen = useRef(false);
@@ -91,7 +92,6 @@ export function Palette({
       // Nothing had the focus: there is nothing to give back.
       if (was !== null && was !== document.body) {
         if (!leaves.current) restoreFocus(was);
-        else if (was.isConnected && was instanceof HTMLElement) was.focus();
       }
     }
     wasOpen.current = open;
@@ -108,11 +108,14 @@ export function Palette({
     setQuery('');
   };
   const go = (to: string) => {
-    leaves.current = true;
+    // Decided here: the navigation may not have committed when the close effect runs.
+    leaves.current = new URL(to, window.location.href).pathname !== pathname;
     close();
     void navigate(to);
   };
   const choose = (next: Ask) => {
+    // The dialog takes the focus: the opener gets it back when that dialog closes.
+    leaves.current = true;
     close();
     setAsk(next);
   };

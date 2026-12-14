@@ -211,6 +211,27 @@ describe('the command palette', () => {
     expect(opener).toHaveFocus();
   });
 
+  it('leaves the focus alone when a jump goes to another page', () => {
+    open('operator', [], false);
+    const opener = screen.getByRole('button', { name: 'Open the palette' });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    fireEvent.click(item(/Hosts/));
+    expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
+    expect(opener).not.toHaveFocus();
+  });
+
+  it.each(['Power reset…', 'Drain…'])('keeps the focus in the dialog %s opens', (name) => {
+    open('operator', [], false);
+    const opener = screen.getByRole('button', { name: 'Open the palette' });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    type('c[001-002]');
+    fireEvent.click(item(name));
+    const dialog = screen.getByRole(name === 'Drain…' ? 'dialog' : 'alertdialog');
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  });
+
   it('offers no Drain on a set that holds a host Slurm does not run', () => {
     open();
     type('io[01-02]');

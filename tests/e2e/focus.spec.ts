@@ -89,6 +89,8 @@ test('Power reset from the palette and the help give the focus back to the opene
   await page.keyboard.press('Control+k');
   await page.getByRole('combobox').fill('c[001-002]');
   await page.getByRole('option', { name: 'Power reset…' }).click();
+  // The opener must not take the focus back from the dialog the palette opened.
+  await expect(page.getByRole('alertdialog').locator(':focus')).toHaveCount(1);
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('alertdialog')).toBeHidden();
   await expect(customize).toBeFocused();
@@ -102,4 +104,26 @@ test('Power reset from the palette and the help give the focus back to the opene
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeHidden();
   await expect(customize).toBeFocused();
+});
+
+test('Drain from the palette opens on its field, and a jump to another page leaves the focus', async ({
+  page,
+}) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  const customize = page.getByRole('button', { name: 'Customize' });
+  await customize.focus();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('c[001-002]');
+  await page.getByRole('option', { name: 'Drain…' }).click();
+  await expect(page.getByRole('dialog', { name: /^Drain/ }).getByLabel(/^Reason/)).toBeFocused();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('dialog', { name: /^Drain/ })).toBeHidden();
+  await expect(customize).toBeFocused();
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('Hosts');
+  await page.getByRole('option', { name: /Hosts/ }).first().click();
+  await expect(page).toHaveURL(/\/hosts$/);
+  await expect(customize).not.toBeFocused();
 });
