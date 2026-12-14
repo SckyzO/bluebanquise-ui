@@ -24,7 +24,6 @@ import { useLogs } from './logs/useLogs';
 import { useSettled } from './logs/useSettled';
 import { LOKI_LEVELS } from './logs/levels';
 import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
-import { useUrlDraft } from './useUrlDraft';
 import { withParams } from './withParams';
 import { exploreUrl } from '../app/links';
 import { toLogQL } from './logql';
@@ -50,7 +49,7 @@ export function Logs() {
   // typing replaces the entry.
   const [params, setParams] = useSearchParams();
   const paramsKey = params.toString();
-  const { filters: inUrl, range } = useMemo(
+  const { filters, range } = useMemo(
     () => logFiltersFromParams(new URLSearchParams(paramsKey)),
     [paramsKey]
   );
@@ -62,27 +61,7 @@ export function Logs() {
       ),
     [setParams]
   );
-  // The two text fields keep a draft, so that the keys typed never wait for the router.
-  const writeText = (field: 'host' | 'contains') => (value: string) =>
-    setParams(
-      (current) => {
-        const now = logFiltersFromParams(current);
-        return withParams(
-          current,
-          LOG_FILTER_KEYS,
-          logFiltersToParams({ ...now.filters, [field]: value }, now.range)
-        );
-      },
-      { replace: true }
-    );
-  const [host, setHost] = useUrlDraft(inUrl.host, writeText('host'));
-  const [contains, setContains] = useUrlDraft(inUrl.contains, writeText('contains'));
-  const filters = useMemo(() => ({ ...inUrl, host, contains }), [inUrl, host, contains]);
-  const setFilters = (next: Filters) => {
-    if (next.host !== filters.host) setHost(next.host);
-    else if (next.contains !== filters.contains) setContains(next.contains);
-    else update(next, range);
-  };
+  const setFilters = (next: Filters) => update(next, range);
   const setRange = (next: string) => update(filters, next);
   const [paused, setPaused] = useState(false);
   const [opened, setOpened] = useState<LogLine | null>(null);

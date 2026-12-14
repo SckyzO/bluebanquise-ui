@@ -8,6 +8,9 @@ import { RoleProvider } from './RoleProvider';
 // Hands on every prop (`ref`, `className`, `onClick`, `aria-*`), as the Cosmos routing guide asks.
 const AppLink = ({ href, ...props }: LinkComponentProps) => <Link to={href} {...props} />;
 
+// The router applies its state at once (`useTransitions={false}`): in a transition the commit comes
+// late, and `setSearchParams(fn)` would hand `fn` the params of the last commit, losing a change made
+// just before. The app has no lazy routes or loaders that a transition would help.
 export function App({
   router,
   loaded,
@@ -20,7 +23,7 @@ export function App({
       <RoleProvider>
         <PreferencesProvider>
           <LinkProvider component={AppLink}>
-            <RouterProvider router={router} />
+            <RouterProvider router={router} useTransitions={false} />
           </LinkProvider>
         </PreferencesProvider>
       </RoleProvider>

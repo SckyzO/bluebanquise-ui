@@ -47,3 +47,30 @@ test('a saved Alerts filter survives a reload and opens from the Saved menu', as
   await expect(page).toHaveURL(/\/alerts\?state=firing&q=disk$/);
   await expect(page.getByLabel('Filter alerts')).toHaveValue('disk');
 });
+
+// A slow machine commits the router's state late. Two changes made one after the other must both
+// reach the URL, whatever the commit has caught up with.
+async function throttleCpu(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+}
+
+test('two Alerts filter changes in a row both reach the URL on a slow machine', async ({
+  page,
+}) => {
+  await page.goto('/alerts');
+  await throttleCpu(page);
+  await page.getByRole('group', { name: 'Severity' }).getByRole('button').first().click();
+  await page.getByRole('radio', { name: 'Firing' }).click();
+  await expect(page).toHaveURL(/[?&]state=firing(&|$)/);
+  await expect(page).toHaveURL(/[?&]severity=/);
+});
+
+test('two Logs filter changes in a row both reach the URL on a slow machine', async ({ page }) => {
+  await page.goto('/logs');
+  await throttleCpu(page);
+  await page.getByRole('group', { name: 'Level' }).getByRole('button').first().click();
+  await page.getByLabel('Time range').selectOption('1h');
+  await expect(page).toHaveURL(/[?&]range=1h(&|$)/);
+  await expect(page).toHaveURL(/[?&]level=/);
+});
