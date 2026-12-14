@@ -4,7 +4,7 @@ import type { NotifyFrom } from '../../app/notify/burst';
 import { playAlertSound, soundState, subscribeSound, unlockSound } from '../../app/notify/sound';
 import { notificationSupport, showNotification } from '../../app/notify/useAlertNotifier';
 import { usePreferences } from '../../app/preferencesContext';
-import { SettingsSection } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from './SettingsSection';
 
 const FROM: { value: NotifyFrom; label: string }[] = [
   { value: 'critical', label: 'Critical' },
@@ -19,7 +19,7 @@ const BROWSER_ROW = {
   unsupported: 'Not supported by this browser',
 } as const;
 
-export function NotificationsSection() {
+export function NotificationsSection(identity: SectionIdentity) {
   const { preferences, setPreference } = usePreferences();
   const notifications = preferences.notifications;
   // The updater form: it patches what is saved when it runs, not what this render held.
@@ -74,8 +74,7 @@ export function NotificationsSection() {
 
   return (
     <SettingsSection
-      id="notifications"
-      title="Notifications"
+      {...identity}
       description="For new firing alerts. Both are off until you turn them on."
     >
       <FormRow label="Browser notifications" description={BROWSER_ROW[support]}>

@@ -2,20 +2,19 @@ import { FormRow, SegmentedControl, Select } from '@sckyzo/cosmos-react';
 import type { TimeZonePref } from '../../app/preferences';
 import { usePreferences } from '../../app/preferencesContext';
 import { RANGES } from '../../app/timeRange';
-import { SettingsSection } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from './SettingsSection';
 
 const ZONES: { value: TimeZonePref; label: string }[] = [
   { value: 'local', label: 'Local' },
   { value: 'utc', label: 'UTC' },
 ];
 
-export function TimeSection() {
+export function TimeSection(identity: SectionIdentity) {
   const { preferences, setPreference } = usePreferences();
   return (
     <SettingsSection
-      id="time"
-      title="Time"
-      description="How times read across the app, and the window charts open on"
+      {...identity}
+      description="How times are shown, and the range charts open with"
     >
       <FormRow
         label="Show times in"

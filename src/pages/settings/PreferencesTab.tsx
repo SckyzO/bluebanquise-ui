@@ -3,25 +3,25 @@ import { KeyboardSection } from './KeyboardSection';
 import { NotificationsSection } from './NotificationsSection';
 import { SavedFiltersSection } from './SavedFiltersSection';
 import { SettingsLayout } from './SettingsLayout';
+import { defineSections } from './sections';
 import { TimeSection } from './TimeSection';
 
-// The ids are the ones the sections give themselves.
-const SECTIONS = [
-  { id: 'time', label: 'Time' },
-  { id: 'notifications', label: 'Notifications' },
-  { id: 'keyboard', label: 'Keyboard' },
-  { id: 'saved-filters', label: 'Saved filters' },
-  { id: 'appearance', label: 'Appearance' },
-];
+const SECTIONS = defineSections({
+  time: 'Time',
+  notifications: 'Notifications',
+  keyboard: 'Keyboard',
+  'saved-filters': 'Saved filters',
+  appearance: 'Appearance',
+});
 
 export function PreferencesTab() {
   return (
-    <SettingsLayout sections={SECTIONS}>
-      <TimeSection />
-      <NotificationsSection />
-      <KeyboardSection />
-      <SavedFiltersSection />
-      <AppearanceSection />
+    <SettingsLayout sections={SECTIONS.list}>
+      <TimeSection {...SECTIONS.of('time')} />
+      <NotificationsSection {...SECTIONS.of('notifications')} />
+      <KeyboardSection {...SECTIONS.of('keyboard')} />
+      <SavedFiltersSection {...SECTIONS.of('saved-filters')} />
+      <AppearanceSection {...SECTIONS.of('appearance')} />
     </SettingsLayout>
   );
 }

@@ -1,5 +1,12 @@
 import { SectionCard } from '@sckyzo/cosmos-react';
-import { useCallback, type ReactNode, type Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
+
+// A ref is what makes Cosmos give the heading its tabIndex: the section list focuses the heading
+// of every section, with or without a ref of the caller's.
+const NO_REF = () => {};
+
+/** What a tab says once about a section: the list on the left and the section itself take it. */
+export type SectionIdentity = { id: string; title: string };
 
 /**
  * One section of a Settings tab: a card with its title, and an `id` for the section list to jump
@@ -22,18 +29,15 @@ export function SettingsSection({
   headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
-  // A ref is what makes Cosmos give the heading its tabIndex: the section list focuses it, with or
-  // without a ref of the caller's.
-  const setHeading = useCallback(
-    (el: HTMLHeadingElement | null) => {
-      if (typeof headingRef === 'function') headingRef(el);
-      else if (headingRef) headingRef.current = el;
-    },
-    [headingRef]
-  );
   return (
     <div id={id} className="scroll-mt-20">
-      <SectionCard as="h2" title={title} titleRef={setHeading} desc={description} badge={badge}>
+      <SectionCard
+        as="h2"
+        title={title}
+        titleRef={headingRef ?? NO_REF}
+        desc={description}
+        badge={badge}
+      >
         <div className="divide-y divide-(--color-border) [&>*]:py-3 [&>:first-child]:pt-0 [&>:last-child]:pb-0">
           {children}
         </div>

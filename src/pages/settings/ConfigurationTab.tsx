@@ -12,7 +12,7 @@ import {
   toast,
 } from '@sckyzo/cosmos-react';
 import { Download, Lock, RotateCcw } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { configFile } from '../../app/configOverrides';
 import { useDirector } from '../../app/directorContext';
 import { useRole } from '../../app/role';
@@ -20,6 +20,7 @@ import { SOURCES, type SourceKey } from '../../app/sources';
 import { useConfig, type Config, type PartitionsLayoutSetting } from '../../config';
 import { LeaveGuard } from './LeaveGuard';
 import { SettingsLayout } from './SettingsLayout';
+import { defineSections } from './sections';
 import { SettingsSection } from './SettingsSection';
 import {
   CARDS_MAX,
@@ -30,14 +31,13 @@ import {
   useConfigDraft,
 } from './useConfigDraft';
 
-// The ids are the ones the sections give themselves.
-const SECTIONS = [
-  { id: 'cluster', label: 'Cluster' },
-  { id: 'slurm', label: 'Slurm' },
-  { id: 'links', label: 'Links' },
-  { id: 'data-sources', label: 'Data sources' },
-  { id: 'config-file', label: 'config.json' },
-];
+const SECTIONS = defineSections({
+  cluster: 'Cluster',
+  slurm: 'Slurm',
+  links: 'Links',
+  'data-sources': 'Data sources',
+  'config-file': 'config.json',
+});
 
 const LINKS: { key: keyof Config['links']; label: string }[] = [
   { key: 'grafana', label: 'Grafana' },
@@ -52,6 +52,9 @@ const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
   { value: 'cards', label: 'Cards' },
   { value: 'table', label: 'Table' },
 ];
+
+const CLUSTER_DESCRIPTION = 'Shown in the sidebar';
+const CARDS_DESCRIPTION = 'With Auto, the most partitions shown as cards. More than that, a table.';
 
 // The id of a field's input, for the focus to come back to.
 const inputId = (field: string) => `config-${field}`;
@@ -75,8 +78,8 @@ export function ConfigurationTab() {
       <EmptyState
         icon={Lock}
         intent="warning"
-        title="Configuration needs the admin level"
-        description="Switch to the admin role from the user menu."
+        title="Only an admin can change the configuration"
+        description="Switch to the admin role in the user menu to change the cluster name, the Slurm layout, the links and the data sources, and to download config.json."
       />
     );
   }
@@ -97,6 +100,9 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
   const firstHeading = useRef<HTMLHeadingElement>(null);
   const edit = (field: string, value: string) => {
     lastEdited.current = field;
+    // A result is the answer for the value it was asked of.
+    const source = SOURCES.find(({ key }) => sourceField(key) === field);
+    if (source) setLatencies((current) => ({ ...current, [source.key]: undefined }));
     set(field, value);
   };
   const settleFocus = () => {
@@ -105,8 +111,6 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
     (field ?? firstHeading.current)?.focus();
   };
 
-  // One text row: the field's label is the input's name, as FormRow asks of a control it does not
-  // know.
   // Enter in a field saves, as the Save button does.
   const submit = () => {
     if (!save()) return;
@@ -114,20 +118,30 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
     toast.success('Configuration saved');
   };
 
-  const text = (field: string, label: string, width = 'w-full sm:w-80') => (
-    <div className={`${width}`}>
+  // One text row: the field's label is the input's name, as FormRow asks of a control it does not
+  // know. FormRow describes only its own Cosmos controls, so the description is repeated, hidden,
+  // for the input to point at.
+  const rowId = useId();
+  const text = (field: string, label: string, description?: string, width = 'w-full sm:w-80') => (
+    <div className={width}>
       <Input
         id={inputId(field)}
         aria-label={label}
+        aria-describedby={description === undefined ? undefined : `${rowId}-${field}`}
         value={draft[field]}
         error={errors[field]}
         onChange={(e) => edit(field, e.target.value)}
       />
+      {description !== undefined && (
+        <span id={`${rowId}-${field}`} hidden>
+          {description}
+        </span>
+      )}
     </div>
   );
 
   return (
-    <SettingsLayout sections={SECTIONS}>
+    <SettingsLayout sections={SECTIONS.list}>
       {/* The sticky footer covers the last rows: whatever takes the focus, or is scrolled to, keeps
           room below it (WCAG 2.2, 2.4.11). */}
       <form
@@ -142,14 +156,13 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           Demo. Changes are saved in this browser only. A real deployment reads{' '}
           <code>config.json</code>, so download it when you are done.
         </AlertBanner>
-        <SettingsSection id="cluster" title="Cluster" headingRef={firstHeading}>
-          <FormRow label="Cluster name" description="Shown in the sidebar">
-            {text(CLUSTER_NAME, 'Cluster name')}
+        <SettingsSection {...SECTIONS.of('cluster')} headingRef={firstHeading}>
+          <FormRow label="Cluster name" description={CLUSTER_DESCRIPTION}>
+            {text(CLUSTER_NAME, 'Cluster name', CLUSTER_DESCRIPTION)}
           </FormRow>
         </SettingsSection>
         <SettingsSection
-          id="slurm"
-          title="Slurm"
+          {...SECTIONS.of('slurm')}
           description="How the partitions of the Slurm page are laid out"
         >
           <FormRow label="Partitions layout">
@@ -162,16 +175,12 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
               }}
             />
           </FormRow>
-          <FormRow
-            label="Cards limit"
-            description="With Auto, the most partitions shown as cards. More than that, a table"
-          >
-            {text(CARDS_MAX, 'Cards limit')}
+          <FormRow label="Cards limit" description={CARDS_DESCRIPTION}>
+            {text(CARDS_MAX, 'Cards limit', CARDS_DESCRIPTION)}
           </FormRow>
         </SettingsSection>
         <SettingsSection
-          id="links"
-          title="Links"
+          {...SECTIONS.of('links')}
           description="Where the tool links of the sidebar and the pages lead"
         >
           {LINKS.map(({ key, label }) => (
@@ -181,8 +190,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           ))}
         </SettingsSection>
         <SettingsSection
-          id="data-sources"
-          title="Data sources"
+          {...SECTIONS.of('data-sources')}
           description="Simulated: this is what phase 2 will configure. Nothing reads these values yet. The sources stay when you go back to the deployed config."
           badge={
             <Badge intent="info" size="sm">
@@ -197,7 +205,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
                 {/* The width of the other rows: the field and Test on a line, the result under them. */}
                 <div className="w-full sm:w-80" data-source={key}>
                   <div className="flex items-start gap-2">
-                    {text(field, label, 'min-w-0 flex-1')}
+                    {text(field, label, undefined, 'min-w-0 flex-1')}
                     {director !== null && (
                       <div className="h-ctrl-36 flex items-center">
                         <Button
@@ -228,25 +236,34 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           })}
         </SettingsSection>
         <SettingsSection
-          id="config-file"
-          title="config.json"
+          {...SECTIONS.of('config-file')}
           description="The file a real deployment reads"
         >
           <FormRow
             label="Download config.json"
             description="The values saved here, in the shape of the deployed file"
           >
-            <Button
-              icon={Download}
-              variant="secondary"
-              onClick={() => download(configFile(config))}
-            >
-              Download config.json
-            </Button>
+            <div className="flex flex-col items-start gap-1 sm:items-end">
+              {/* The file holds what is saved: with a draft open, it would not be what is on screen. */}
+              <Button
+                icon={Download}
+                variant="secondary"
+                disabled={dirty}
+                aria-describedby={dirty ? 'download-reason' : undefined}
+                onClick={() => download(configFile(config))}
+              >
+                Download config.json
+              </Button>
+              {dirty && (
+                <p id="download-reason" className="text-xs text-(--color-text-secondary)">
+                  Save first: the file holds the saved configuration
+                </p>
+              )}
+            </div>
           </FormRow>
           <FormRow
             label="Back to the deployed config"
-            description="Clears every change saved in this browser. The data sources stay"
+            description="Clears every change saved in this browser. The data sources stay."
           >
             <Button icon={RotateCcw} variant="secondary" onClick={() => setAskBack(true)}>
               Back to the deployed config
@@ -296,9 +313,13 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
       <LeaveGuard dirty={dirty} onDiscard={discard} />
       <Modal.Alert
         open={askBack}
-        intent="warning"
+        intent="danger"
         title="Back to the deployed config?"
-        message="This clears every change saved in this browser. The data sources stay."
+        message={
+          dirty
+            ? 'This clears every change saved in this browser, and the changes not saved yet. The data sources stay.'
+            : 'This clears every change saved in this browser. The data sources stay.'
+        }
         cancelLabel="Cancel"
         labels={{ confirm: 'Back to the deployed config' }}
         onClose={() => setAskBack(false)}

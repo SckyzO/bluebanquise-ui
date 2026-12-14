@@ -3,19 +3,18 @@ import { useState } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 import { ShortcutsHelp } from '../../app/ShortcutsHelp';
 import { SHORTCUT_GROUPS } from '../../app/shortcuts';
-import { SettingsSection } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from './SettingsSection';
 
 // The few a user meets first (marked `short` in the list); the help lists the rest.
 const SHORT_LIST = SHORTCUT_GROUPS.flatMap((group) => group.items.filter((item) => item.short));
 
-export function KeyboardSection() {
+export function KeyboardSection(identity: SectionIdentity) {
   const { preferences, setPreference } = usePreferences();
   const [help, setHelp] = useState(false);
   return (
     <SettingsSection
-      id="keyboard"
-      title="Keyboard"
-      description="Ctrl + K for the command palette and the presenter keys always work."
+      {...identity}
+      description="Ctrl + K for the command palette and the presenter keys always work"
     >
       <FormRow
         label="Single-key shortcuts"
@@ -27,8 +26,10 @@ export function KeyboardSection() {
         />
       </FormRow>
       <div>
-        <p className="mb-1 text-xs font-medium text-gray-500 dark:text-gray-400">Most used</p>
-        <ul>
+        <p id="most-used" className="mb-1 text-xs font-medium text-(--color-text-secondary)">
+          Most used
+        </p>
+        <ul aria-labelledby="most-used">
           {SHORT_LIST.map(({ keys, label }) => (
             <HelpOverlay.Shortcut key={label} keys={keys} description={label} />
           ))}

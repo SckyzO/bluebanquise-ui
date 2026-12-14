@@ -32,6 +32,38 @@ test('an admin saves a new cluster name, and the sidebar shows it', async ({ pag
   await expect(brand).toContainText('orion');
 });
 
+test('Enter in a field saves, says so, and the focus stays on the field', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  const name = page.getByRole('textbox', { name: 'Cluster name' });
+  await name.fill('orion');
+  await name.press('Enter');
+  await expect(page.getByText('Configuration saved')).toBeVisible();
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+  await expect(name).toBeFocused();
+});
+
+test('Keep editing after the palette puts the focus on the Configuration tab', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('alerts');
+  await page
+    .getByRole('option', { name: /Alerts/ })
+    .first()
+    .click();
+  await page
+    .getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Keep editing' })
+    .click();
+  await expect(page.getByRole('tab', { name: 'Configuration' })).toBeFocused();
+});
+
 test('the save bar never covers what takes the focus', async ({ page }) => {
   await page.goto('/settings?tab=configuration');
   await page.getByRole('button', { name: 'jdoe' }).click();

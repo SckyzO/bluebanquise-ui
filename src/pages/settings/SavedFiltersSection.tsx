@@ -11,13 +11,13 @@ import {
   removeFilter,
   type FilterPage,
 } from '../../app/savedFilters';
-import { SettingsSection } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from './SettingsSection';
 
 /**
  * Every saved filter of Alerts, Hosts and Logs, with Open and Delete. A filter of a page the role
  * cannot open stays in the list, so that it can still be deleted; its Open is disabled.
  */
-export function SavedFiltersSection() {
+export function SavedFiltersSection(identity: SectionIdentity) {
   const { preferences, setPreference } = usePreferences();
   const { canAct } = useRole();
   const navigate = useNavigate();
@@ -42,8 +42,7 @@ export function SavedFiltersSection() {
   };
   return (
     <SettingsSection
-      id="saved-filters"
-      title="Saved filters"
+      {...identity}
       description="Saved from the Save filter button of Alerts, Hosts and Logs, and opened from their Saved menu or the command palette"
     >
       {savedFilters.length === 0 ? (

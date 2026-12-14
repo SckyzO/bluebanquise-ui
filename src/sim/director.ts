@@ -43,8 +43,8 @@ export interface Director {
    * sample its ring still holds. Before it, the history of a range query is generated.
    */
   measuredSince(metric: RangeMetric, host?: string): number;
-  /** The simulated "Test connection": a latency, the same for the same source (a key or a URL) every time. */
-  testSource(key: string): { latencyMs: number };
+  /** The simulated "Test connection": a latency, the same for the same URL every time. */
+  testSource(url: string): { latencyMs: number };
 }
 
 /** What the Director needs of the simulator. */
@@ -169,11 +169,11 @@ export function createDirector(env: DirectorEnv): Director {
       set({ frozen: on });
       env.publish();
     },
-    testSource(key) {
-      // A hash of the seed and the key, not a draw from the world: testing a source must not
+    testSource(url) {
+      // A hash of the seed and the URL, not a draw from the world: testing a source must not
       // move the world's random sequence.
       let h = DEFAULT_SEED;
-      for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+      for (const ch of url) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
       return { latencyMs: int(mulberry32(h), 5, 40) };
     },
     runStart: () => env.world().runStart,

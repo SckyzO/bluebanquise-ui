@@ -91,10 +91,13 @@ function Harness({
   initial,
   path,
   withDirector,
+  previous,
 }: {
   initial: Role;
   path: string;
   withDirector: boolean;
+  /** A page visited before: Back from the form leads to it. */
+  previous?: string;
 }) {
   const [role, setRole] = useState<Role>(initial);
   const source = useState(() => createSimulatorSource())[0];
@@ -108,6 +111,21 @@ function Harness({
             <>
               <button type="button" onClick={() => setRole('viewer')}>
                 become viewer
+              </button>
+              <button type="button" onClick={() => void router.navigate(-1)}>
+                go back
+              </button>
+              <button
+                type="button"
+                onClick={() => void router.navigate('/settings?tab=configuration#links')}
+              >
+                go to #links
+              </button>
+              <button
+                type="button"
+                onClick={() => void router.navigate('/settings?tab=configuration&x=1')}
+              >
+                go to x=1
               </button>
               <button type="button" onClick={() => setRole('operator')}>
                 become operator
@@ -126,7 +144,9 @@ function Harness({
           ],
         },
       ],
-      { initialEntries: [path] }
+      previous === undefined
+        ? { initialEntries: [path] }
+        : { initialEntries: [previous, path], initialIndex: 1 }
     )
   )[0];
   const page = <RouterProvider router={router} useTransitions={false} />;
@@ -149,8 +169,15 @@ function Harness({
   );
 }
 
-function show(role: Role = 'admin', path = '/settings?tab=configuration', withDirector = true) {
-  return render(<Harness initial={role} path={path} withDirector={withDirector} />);
+function show(
+  role: Role = 'admin',
+  path = '/settings?tab=configuration',
+  withDirector = true,
+  previous?: string
+) {
+  return render(
+    <Harness initial={role} path={path} withDirector={withDirector} previous={previous} />
+  );
 }
 
 const field = (name: string) => screen.getByRole('textbox', { name });
@@ -158,7 +185,7 @@ const type = (name: string, value: string) => fireEvent.change(field(name), { ta
 
 const openCustomizer = vi.fn();
 
-const LOCK = 'Configuration needs the admin level';
+const LOCK = 'Only an admin can change the configuration';
 const selected = (name: string) =>
   screen.getByRole('tab', { name }).getAttribute('aria-selected') === 'true';
 
@@ -207,7 +234,7 @@ describe('the Settings page', () => {
     openCustomizer.mockClear();
     show('admin', '/settings');
     expect(
-      screen.getByText('Theme, colors, font, density and layout are in Customize, in the top bar.')
+      screen.getByText('Theme, colors, font, density and layout are in Customize, in the top bar')
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open Customize' }));
     expect(openCustomizer).toHaveBeenCalledOnce();
@@ -274,7 +301,9 @@ describe('the Settings page', () => {
   it.each<Role>(['viewer', 'operator'])('a %s sees the admin lock on Configuration', (role) => {
     show(role);
     expect(screen.getByText(LOCK)).toBeInTheDocument();
-    expect(screen.getByText('Switch to the admin role from the user menu.')).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Switch to the admin role in the user menu to change the cluster name/)
+    ).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Cluster name' })).not.toBeInTheDocument();
   });
 
@@ -520,6 +549,114 @@ describe('the Settings page', () => {
     expect(test).toBeDisabled();
   });
 
+  it('clears a Test result once the field is edited', () => {
+    show('admin');
+    const status = within(sourceRow('Prometheus API')).getByRole('status');
+    fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
+    expect(status).toHaveTextContent(/ms, simulated/);
+    type('Prometheus API', 'http://other-host:9090');
+    expect(status).toBeEmptyDOMElement();
+    // Another source keeps its own result.
+    fireEvent.click(screen.getByRole('button', { name: 'Test Loki API' }));
+    type('Prometheus API', 'http://again:9090');
+    expect(within(sourceRow('Loki API')).getByRole('status')).toHaveTextContent(/ms, simulated/);
+  });
+
+  it('describes the text inputs by their row, for a screen reader', () => {
+    show('admin');
+    expect(field('Cluster name')).toHaveAccessibleDescription('Shown in the sidebar');
+    expect(field('Cards limit')).toHaveAccessibleDescription(
+      'With Auto, the most partitions shown as cards. More than that, a table.'
+    );
+  });
+
+  it('Download config.json waits for a save, and says so', () => {
+    show('admin');
+    const download = screen.getByRole('button', { name: 'Download config.json' });
+    expect(download).toBeEnabled();
+    type('Cluster name', 'orion');
+    expect(download).toBeDisabled();
+    expect(download).toHaveAccessibleDescription(
+      'Save first: the file holds the saved configuration'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(download).toBeEnabled();
+    expect(download).not.toHaveAccessibleDescription();
+  });
+
+  it('Back to the deployed config says that the unsaved changes go too, and looks like it', () => {
+    show('admin');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    const clean = screen.getByRole('alertdialog', { name: 'Back to the deployed config?' });
+    expect(
+      within(clean).getByText(/^This clears every change saved in this browser\./)
+    ).toBeTruthy();
+    expect(clean).not.toHaveTextContent('not saved yet');
+    expect(
+      within(clean).getAllByRole('button', { name: 'Back to the deployed config' })[0].className
+    ).toContain('bg-red-600');
+    fireEvent.click(within(clean).getByRole('button', { name: 'Cancel' }));
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'This clears every change saved in this browser, and the changes not saved yet. The data sources stay.'
+    );
+  });
+
+  it('every section link of both tabs leads to a section', () => {
+    const first = show('admin', '/settings');
+    const check = () => {
+      const links = within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole(
+        'link'
+      );
+      expect(links.length).toBeGreaterThan(0);
+      for (const link of links) {
+        const target = document.getElementById(link.getAttribute('href')!.slice(1));
+        expect(target).not.toBeNull();
+        expect(within(target!).getByRole('heading', { name: link.textContent! })).toBeTruthy();
+      }
+    };
+    check();
+    first.unmount();
+    show('admin');
+    check();
+  });
+
+  it('writes a description of two sentences with its periods, and a phrase without', () => {
+    const rule = (text: string) => {
+      const sentences = text.split(/(?<=\.) /);
+      if (sentences.length > 1) expect(text.endsWith('.'), text).toBe(true);
+      else expect(text.endsWith('.'), text).toBe(false);
+    };
+    for (const path of ['/settings', '/settings?tab=configuration']) {
+      const view = show('admin', path);
+      const sections = screen
+        .getAllByRole('heading', { level: 2 })
+        .map((h) => h.closest('section')!);
+      const descriptions = sections.flatMap((section) => [
+        section.querySelector('h2')!.parentElement!.nextElementSibling?.textContent,
+        ...[...section.querySelectorAll('[id$="-desc"]')].map((p) => p.textContent),
+      ]);
+      expect(descriptions.filter((d) => d).length).toBeGreaterThan(5);
+      for (const d of descriptions) if (d) rule(d);
+      view.unmount();
+    }
+  });
+
+  it('Time says how times are shown and which range charts open with', () => {
+    show('admin', '/settings');
+    expect(
+      screen.getByText('How times are shown, and the range charts open with')
+    ).toBeInTheDocument();
+  });
+
+  it('Most used is a readable caption that names its list', () => {
+    show('admin', '/settings');
+    const list = screen.getByRole('list', { name: 'Most used' });
+    expect(list).toBeInTheDocument();
+    expect(screen.getByText('Most used').className).toContain('text-(--color-text-secondary)');
+  });
+
   it('Back to the deployed config asks first, clears the overrides and keeps the sources', () => {
     show('admin');
     type('Cluster name', 'orion');
@@ -603,6 +740,8 @@ describe('leaving the Configuration tab with unsaved changes', () => {
     expect(asked()).toBeNull();
     expect(where()).toBe('/settings?tab=configuration');
     expect(field('Cluster name')).toHaveValue('orion');
+    // The palette, where the focus was, is gone: it falls back to the tab, not to the page.
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Configuration' }));
     palette('alerts', /Alerts/);
     fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
     expect(where()).toBe('/alerts');
@@ -650,6 +789,47 @@ describe('leaving the Configuration tab with unsaved changes', () => {
     );
     expect(asked()).toBeNull();
     expect(field('Cluster name')).toHaveValue('orion');
+  });
+
+  it('a hash on the same page is not a leave, when it is the router that goes there', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'go to #links' }));
+    expect(asked()).toBeNull();
+    expect(where()).toBe('/settings?tab=configuration');
+    expect(field('Cluster name')).toHaveValue('orion');
+  });
+
+  it('another parameter on the same page is not a leave', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'go to x=1' }));
+    expect(asked()).toBeNull();
+    expect(where()).toBe('/settings?tab=configuration&x=1');
+    expect(field('Cluster name')).toHaveValue('orion');
+  });
+
+  it('Back asks first, and Keep editing stays', async () => {
+    show('admin', '/settings?tab=configuration', true, '/alerts');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('button', { name: 'go back' }));
+    expect(asked()).toBeInTheDocument();
+    expect(where()).toBe('/settings?tab=configuration');
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Keep editing' }));
+    expect(field('Cluster name')).toHaveValue('orion');
+    fireEvent.click(screen.getByRole('button', { name: 'go back' }));
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    // The router puts the history back first, then goes on: it takes a tick.
+    await waitFor(() => expect(where()).toBe('/alerts'));
+    expect(screen.getByTestId('navtype')).toHaveTextContent('POP');
+  });
+
+  it('the question looks like the risk it is: Discard is a danger button', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
+    const confirm = within(asked()!).getByRole('button', { name: 'Discard' });
+    expect(confirm.className).toContain('bg-red-600');
   });
 
   it('a reload or a closed tab asks through the browser', () => {
