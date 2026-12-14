@@ -28,9 +28,8 @@ const detailOf = (w: World, name: string) => {
     powerW: of('powerW'),
   };
 };
-// The rings the range queries read, as plain points: the power and the powered-on count are not in
-// the snapshot, nothing reads them there.
-const ringOf = (w: World, metric: 'clusterPowerW' | 'poweredOn') =>
+// The power ring the range queries read, as plain points: the snapshot does not hold it.
+const ringOf = (w: World, metric: 'clusterPowerW') =>
   clusterSeries(w, metric).map(([t, v]) => ({ t, v }));
 const last = <T>(items: T[]): T => items[items.length - 1];
 
@@ -76,7 +75,7 @@ describe('cluster series', () => {
     const w = createWorld(NOW);
     run(w, 3000);
     const { cpuAllocRatio } = snapshotOf(w);
-    const series = [ringOf(w, 'clusterPowerW'), cpuAllocRatio.points, ringOf(w, 'poweredOn')];
+    const series = [ringOf(w, 'clusterPowerW'), cpuAllocRatio.points];
     for (const points of series) {
       expect(points).toHaveLength(360);
       const gaps = points.slice(1).map((p, i) => p.t - points[i].t);
@@ -89,13 +88,11 @@ describe('cluster series', () => {
     const w = createWorld(NOW);
     run(w, 10);
     const before = last(ringOf(w, 'clusterPowerW')).v;
-    const on = last(ringOf(w, 'poweredOn')).v;
     for (const h of w.hosts.filter((x) => x.inv.group === 'fn_compute').slice(0, 32)) {
       h.power = { state: 'off', detail: '' };
     }
     run(w, 5);
     expect(last(ringOf(w, 'clusterPowerW')).v).toBeLessThan(before - 32 * 250);
-    expect(last(ringOf(w, 'poweredOn')).v).toBe(on - 32);
   });
 
   it("match the scheduler's allocation at sample time", () => {

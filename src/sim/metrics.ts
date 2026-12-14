@@ -3,7 +3,7 @@
 // is a hash of (host, metric, time), so reading or sampling them never draws from `w.rand`.
 //
 // Memory is bounded by the rings below, allocated once with the world:
-//   cluster: 5 × 360 doubles (time and four series)                       ≈ 14 KB
+//   cluster: 4 × 360 doubles (time and three series)                      ≈ 12 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
 import type { PowerState } from '../data/model';
 import type { HostMetric } from '../data/range';
@@ -16,7 +16,7 @@ const CLUSTER_POINTS = 360;
 /** 15 minutes of samples per host. */
 const HOST_POINTS = 180;
 
-type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio' | 'poweredOn';
+type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio';
 // In the order of a host's rings.
 const HOST_METRICS: readonly HostMetric[] = ['cpu', 'memory', 'temperature', 'powerW'];
 
@@ -66,7 +66,6 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
       clusterPowerW: new Float64Array(CLUSTER_POINTS),
       cpuAllocRatio: new Float64Array(CLUSTER_POINTS),
       gpuAllocRatio: new Float64Array(CLUSTER_POINTS),
-      poweredOn: new Float64Array(CLUSTER_POINTS),
     },
     hosts: new Float32Array(hosts.length * HOST_METRICS.length * HOST_POINTS),
     index: new Map(hosts.map((h, i) => [h.inv.name, i])),
@@ -167,7 +166,6 @@ function sample(w: World, t: number, shift = 0, gpuShift = 0): void {
   const s = m.samples++;
   const slot = s % CLUSTER_POINTS;
   let watts = 0;
-  let on = 0;
   let alloc = 0;
   let cpus = 0;
   let gpuAlloc = 0;
@@ -179,7 +177,6 @@ function sample(w: World, t: number, shift = 0, gpuShift = 0): void {
     });
     // The IPMI sum has nothing for a BMC that does not answer.
     watts += Number.isNaN(values[3]) ? 0 : values[3];
-    if (h.power.state === 'on') on++;
     if (h.slurm !== null) {
       alloc += Math.min(h.slurm.cpus, Math.max(0, h.slurm.alloc + shift * h.slurm.cpus));
       cpus += h.slurm.cpus;
@@ -194,7 +191,6 @@ function sample(w: World, t: number, shift = 0, gpuShift = 0): void {
   // exporter still emits slurm_gpus_total 0, so Prometheus answers NaN samples, which the
   // normalizer drops (an exporter that emits no such series answers an empty result).
   m.cluster.gpuAllocRatio[slot] = gpus === 0 ? NaN : gpuAlloc / gpus;
-  m.cluster.poweredOn[slot] = on;
 }
 
 /**
