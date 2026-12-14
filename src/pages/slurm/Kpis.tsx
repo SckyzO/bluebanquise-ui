@@ -1,6 +1,6 @@
 import { Badge, KpiCard } from '@sckyzo/cosmos-react';
 import { Activity, CircleCheck, CircleX, Cpu, CirclePause, Gpu, TriangleAlert } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type ElementType, type ReactNode } from 'react';
 import { ExpressionHelp, SimulatedBadge } from '../../components/ExpressionNote';
 import { KpiRow } from '../../components/KpiRow';
 import type { KpiKey } from '../../config';
@@ -13,23 +13,37 @@ const selectJobs = (s: Snapshot) => s.jobs;
 const selectCpu = (s: Snapshot) => s.metrics.cpuAllocRatio;
 const selectGpu = (s: Snapshot) => s.metrics.gpuAllocRatio;
 
-// A figure with its "Simulated" badge beside it.
-function WithBadge({ kpi, children }: { kpi: KpiKey; children: ReactNode }) {
+// A tile of a Prometheus figure: the badge beside the value, the help after the sub line.
+function ExpressionKpi({
+  label,
+  icon,
+  kpi,
+  ratio,
+  sub,
+}: {
+  label: string;
+  icon: ElementType;
+  kpi: KpiKey;
+  ratio: number;
+  sub: ReactNode;
+}) {
   return (
-    <span className="inline-flex items-center gap-2">
-      {children}
-      <SimulatedBadge kpi={kpi} />
-    </span>
-  );
-}
-
-// A sub line with the expression behind the figure after it.
-function WithExpression({ kpi, children }: { kpi: KpiKey; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-2">
-      {children}
-      <ExpressionHelp kpi={kpi} />
-    </span>
+    <KpiCard
+      label={label}
+      icon={icon}
+      value={
+        <span className="inline-flex items-center gap-2">
+          {`${(ratio * 100).toFixed(1)} %`}
+          <SimulatedBadge kpi={kpi} />
+        </span>
+      }
+      sub={
+        <span className="flex items-center gap-2">
+          {sub}
+          <ExpressionHelp kpi={kpi} />
+        </span>
+      }
+    />
   );
 }
 
@@ -70,18 +84,20 @@ export function Kpis() {
         }
         sub="Drained and down nodes"
       />
-      <KpiCard
+      <ExpressionKpi
         label="CPUs allocated"
         icon={Cpu}
-        value={<WithBadge kpi="cpuAllocated">{`${(ratio * 100).toFixed(1)} %`}</WithBadge>}
-        sub={<WithExpression kpi="cpuAllocated">of the CPUs of {total} Slurm nodes</WithExpression>}
+        kpi="cpuAllocated"
+        ratio={ratio}
+        sub={`of the CPUs of ${total} Slurm nodes`}
       />
       {gpuRatio !== undefined && (
-        <KpiCard
+        <ExpressionKpi
           label="GPUs allocated"
           icon={Gpu}
-          value={<WithBadge kpi="gpuAllocated">{`${(gpuRatio * 100).toFixed(1)} %`}</WithBadge>}
-          sub={<WithExpression kpi="gpuAllocated">of the GPUs of the Slurm nodes</WithExpression>}
+          kpi="gpuAllocated"
+          ratio={gpuRatio}
+          sub="of the Slurm GPUs"
         />
       )}
       <KpiCard

@@ -403,20 +403,51 @@ describe('Overview', () => {
   });
 
   it('keeps the GPU tile while the answer to a new range loads', async () => {
-    // The range queries never answer: only the headline, over 30 s, does.
-    const source = withRangeAnswer('gpuAllocRatio', (q) =>
-      q.end - q.start === 30_000
-        ? createSimulatorSource().queryRange(q)
-        : new Promise<Series>(() => {})
-    );
+    // The range queries wait for the gate; the headline, over 30 s, answers at once.
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const real = createSimulatorSource();
+    const source = withRangeAnswer('gpuAllocRatio', async (q) => {
+      if (q.end - q.start !== 30_000) await gate;
+      return real.queryRange(q);
+    });
     renderTiles({ source });
-    await screen.findByText('GPU allocated');
+    // The CPU and the GPU tiles have read their headline.
+    await waitFor(() => expect(screen.getAllByText(/^\d+\.\d %$/)).toHaveLength(2));
     fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
       target: { value: '6h' },
     });
     expect(screen.getByText('GPU allocated')).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 50));
+    open();
+    await waitFor(() => expect(within(tile('GPU allocated')).getByText('6 h ago')).toBeVisible());
     expect(screen.getByText('GPU allocated')).toBeInTheDocument();
+  });
+
+  it('shows the GPU tile while its first answer is pending', () => {
+    renderTiles({ source: withRangeAnswer('gpuAllocRatio', () => new Promise<Series>(() => {})) });
+    expect(screen.getByText('GPU allocated')).toBeInTheDocument();
+  });
+
+  it('keeps the GPU tile when its query fails, and says so', async () => {
+    renderTiles({
+      source: withRangeAnswer('gpuAllocRatio', () =>
+        Promise.reject(new Error('Prometheus said no'))
+      ),
+    });
+    await waitFor(() => expect(screen.getByText('The query failed')).toBeInTheDocument());
+    expect(screen.getByText('GPU allocated')).toBeInTheDocument();
+    expect(screen.getByText('No data')).toBeInTheDocument();
+  });
+
+  it('asks for the headline of the GPU tile once', async () => {
+    const real = createSimulatorSource();
+    const asked = vi.fn(real.queryRange);
+    renderTiles({ source: { ...real, queryRange: asked } as DataSource });
+    await waitFor(() => expect(within(tile('GPU allocated')).getByText('now')).toBeVisible());
+    const headlines = asked.mock.calls.filter(
+      ([q]) => q.metric === 'gpuAllocRatio' && q.end - q.start === 30_000
+    );
+    expect(headlines).toHaveLength(1);
   });
 
   it('says so when the range query of a tile fails', async () => {
@@ -462,11 +493,38 @@ describe('Overview', () => {
     expect(screen.queryByText('Simulated')).toBeNull();
   });
 
-  it('badges the Cluster power chart when the power expression changed', async () => {
+  it('badges the Cluster power chart when the power expression changed', () => {
     renderTiles({ kpis: { clusterPower: 'sum(my_power)' } });
-    const chart = screen.getByRole('heading', { name: 'Cluster power', level: 2 }).parentElement!
-      .parentElement!;
-    expect(within(chart).getByText('Simulated')).toBeInTheDocument();
+    // The heading and the badge sit side by side in the title of the chart.
+    const title = screen.getByRole('heading', { name: 'Cluster power', level: 2 }).parentElement!;
+    expect(within(title).getByText('Simulated')).toBeInTheDocument();
+  });
+
+  it('badges the Power state tile too, beside its sparkline and not its count', async () => {
+    renderTiles({ kpis: { clusterPower: 'sum(my_power)' } });
+    await waitFor(() =>
+      expect(within(tile('Power state', 'Cluster power')).getByText('now')).toBeVisible()
+    );
+    const power = within(tile('Power state', 'Cluster power'));
+    expect(power.getByText('Simulated')).toBeInTheDocument();
+    expect(power.getByRole('button', { name: /would run: sum\(my_power\)/ })).toBeInTheDocument();
+    expect(power.getByText(/\d+ on$/).textContent).not.toContain('Simulated');
+  });
+
+  it('gives each tile one help, with the expression and the generated history', async () => {
+    renderTiles({ url: '/?range=6h' });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('6 h ago')).toBeVisible());
+    for (const [label, spark] of [
+      ['CPU allocated', undefined],
+      ['GPU allocated', undefined],
+      ['Power state', 'Cluster power'],
+    ] as const) {
+      const help = within(tile(label, spark)).getAllByRole('button');
+      expect(help).toHaveLength(1);
+      expect(help[0]).toHaveAccessibleName(
+        /^Prometheus expression: sum\(.*\)( \/ sum\(.*\))?\. Before \d\d:\d\d: generated history \(demo\)$/
+      );
+    }
   });
 
   it('draws the map with a layer switch', () => {

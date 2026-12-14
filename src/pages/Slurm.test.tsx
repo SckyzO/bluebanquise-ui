@@ -448,7 +448,7 @@ describe('the KPI row', () => {
       'GPUs allocated',
       'Jobs',
     ]);
-    expect(screen.getByText('of the GPUs of the Slurm nodes')).toBeInTheDocument();
+    expect(screen.getByText('of the Slurm GPUs')).toBeInTheDocument();
   });
 
   it('hides GPUs allocated when the series is empty, and keeps four tiles', () => {

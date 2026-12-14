@@ -284,7 +284,7 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   await expect(page.getByText(/Sum of the BMC readings in Prometheus, last 6 hours/)).toBeVisible();
   // The three tiles carry the note too: the chart's is the last one on the page.
   const note = page
-    .getByRole('button', { name: /^Before \d\d:\d\d: generated history \(demo\)$/ })
+    .getByRole('button', { name: /Before \d\d:\d\d: generated history \(demo\)$/ })
     .last();
   await expect(note).toBeVisible();
   // The map leads to the host page in the same session: the pick comes along, and the page writes it into its URL.

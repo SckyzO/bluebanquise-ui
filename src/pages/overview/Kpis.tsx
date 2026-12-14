@@ -8,8 +8,7 @@ import type { KpiKey } from '../../config';
 import type { RangeMetric } from '../../data/range';
 import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
 import { useSnapshot } from '../../data/source';
-import { ExpressionHelp, SimulatedBadge } from '../../components/ExpressionNote';
-import { HistoryNote } from '../../components/HistoryNote';
+import { ExpressionNote } from '../../components/ExpressionNote';
 import { KpiRow } from '../../components/KpiRow';
 import type { Snapshot } from '../../data/model';
 import { freshness } from '../../components/freshness';
@@ -22,9 +21,17 @@ const selectJobs = (s: Snapshot) => s.jobs;
 const selectOperation = (s: Snapshot) => s.sources.operation;
 const selectNow = (s: Snapshot) => s.now;
 
-// The visual of a KPI card sits at the top of a band of one height, so the four cards line up.
-function KpiVisual({ children }: { children: ReactNode }) {
-  return <div className="h-14">{children}</div>;
+// The visual of a KPI card sits at the top of a band of one height, so the cards line up. A note
+// goes in the middle of the line of the time axis, over its free space.
+function KpiVisual({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="relative h-14">
+      {children}
+      {note !== undefined && (
+        <div className="absolute inset-x-0 bottom-0 flex justify-center">{note}</div>
+      )}
+    </div>
+  );
 }
 
 function HostsKpi() {
@@ -91,6 +98,8 @@ function AlertsKpi() {
   );
 }
 
+type Tile = ReturnType<typeof useTile>;
+
 /**
  * A Prometheus series over the range of the page, as a tile reads it: the sparkline's points, and a
  * headline from a second query of the last 30 s, frozen where the first one ends (as `PowerChart`
@@ -115,27 +124,43 @@ function useTile(metric: RangeMetric, paused: boolean, scale: number) {
     since: chart.since,
     // The query that failed: the sparkline's, or the headline's.
     failed: chart.error !== null || current.error !== null,
+    // The headline answered, and there is no point: the series does not exist (no GPU).
+    absent: current.series !== null && current.series.points.length === 0,
     last: last === undefined ? undefined : last * scale,
   };
 }
 
-function TileSub({
-  children,
+// The sparkline of a tile with its time axis, and under them the help of its expression, which
+// holds the badge when the demo does not run that expression. Nothing but the note while the
+// series has no point (loading, failed).
+function TileVisual({
+  tile,
   kpi,
-  start,
-  since,
+  label,
+  unit,
+  ariaLabel,
 }: {
-  children: ReactNode;
-  kpi?: KpiKey;
-  start: number | null;
-  since: number | null;
+  tile: Tile;
+  kpi: KpiKey;
+  label: string;
+  unit: string;
+  ariaLabel: string;
 }) {
   return (
-    <span className="flex items-center gap-2">
-      {children}
-      <HistoryNote start={start} since={since} />
-      {kpi !== undefined && <ExpressionHelp kpi={kpi} />}
-    </span>
+    <KpiVisual note={<ExpressionNote kpi={kpi} start={tile.start} since={tile.since} />}>
+      {tile.data.length > 0 && (
+        <>
+          <Sparkline
+            data={tile.data}
+            height={40}
+            label={label}
+            formatValue={(v) => `${v.toFixed(1)} ${unit}`}
+            ariaLabel={ariaLabel}
+          />
+          <SparkAxis points={tile.points} pausedAt={tile.pausedAt} />
+        </>
+      )}
+    </KpiVisual>
   );
 }
 
@@ -143,53 +168,30 @@ function TileSub({
 function AllocKpi({
   label,
   icon,
-  metric,
   kpi,
-  paused,
+  tile,
   sub,
 }: {
   label: string;
   icon: ElementType;
-  metric: 'cpuAllocRatio' | 'gpuAllocRatio';
   kpi: KpiKey;
-  paused: boolean;
+  tile: Tile;
   sub: string;
 }) {
-  const tile = useTile(metric, paused, 100);
   return (
     <KpiCard
       label={label}
       icon={icon}
-      value={
-        tile.failed ? (
-          'No data'
-        ) : (
-          <span className="inline-flex items-center gap-2">
-            {tile.last === undefined ? '—' : `${tile.last.toFixed(1)} %`}
-            <SimulatedBadge kpi={kpi} />
-          </span>
-        )
-      }
-      sub={
-        <TileSub kpi={kpi} start={tile.start} since={tile.since}>
-          {tile.failed ? 'The query failed' : sub}
-        </TileSub>
-      }
+      value={tile.failed ? 'No data' : tile.last === undefined ? '—' : `${tile.last.toFixed(1)} %`}
+      sub={tile.failed ? 'The query failed' : sub}
       chart={
-        <KpiVisual>
-          {tile.data.length > 0 && (
-            <>
-              <Sparkline
-                data={tile.data}
-                height={40}
-                label={label}
-                formatValue={(v) => `${v.toFixed(1)} %`}
-                ariaLabel={`${label}, ${tile.phrase}`}
-              />
-              <SparkAxis points={tile.points} pausedAt={tile.pausedAt} />
-            </>
-          )}
-        </KpiVisual>
+        <TileVisual
+          tile={tile}
+          kpi={kpi}
+          label={label}
+          unit="%"
+          ariaLabel={`${label}, ${tile.phrase}`}
+        />
       }
     />
   );
@@ -197,27 +199,14 @@ function AllocKpi({
 
 function CpuKpi({ paused }: { paused: boolean }) {
   const jobs = useSnapshot(selectJobs);
+  const tile = useTile('cpuAllocRatio', paused, 100);
   return (
     <AllocKpi
       label="CPU allocated"
       icon={Cpu}
-      metric="cpuAllocRatio"
       kpi="cpuAllocated"
-      paused={paused}
+      tile={tile}
       sub={`${jobs.running.length} running · ${jobs.pending.length} pending jobs`}
-    />
-  );
-}
-
-function GpuKpi({ paused }: { paused: boolean }) {
-  return (
-    <AllocKpi
-      label="GPU allocated"
-      icon={Gpu}
-      metric="gpuAllocRatio"
-      kpi="gpuAllocated"
-      paused={paused}
-      sub="of the Slurm GPUs"
     />
   );
 }
@@ -243,47 +232,46 @@ function PowerKpi({ paused }: { paused: boolean }) {
       // No data reads gray like the UNKNOWN dot; amber is for a source that answered and went quiet.
       intent={!none && (stale || bmc > 0) ? 'warning' : 'neutral'}
       sub={
-        <TileSub start={tile.start} since={tile.since}>
-          {none
-            ? 'Operation has not answered'
-            : stale
-              ? 'Operation data is stale'
-              : tile.failed
-                ? 'The power query failed'
-                : `${off} off · ${bmc} BMC not answering`}
-        </TileSub>
+        none
+          ? 'Operation has not answered'
+          : stale
+            ? 'Operation data is stale'
+            : tile.failed
+              ? 'The power query failed'
+              : `${off} off · ${bmc} BMC not answering`
       }
       chart={
-        <KpiVisual>
-          {tile.data.length > 0 && (
-            <>
-              <Sparkline
-                data={tile.data}
-                height={40}
-                label="Cluster power"
-                formatValue={(v) => `${v.toFixed(1)} kW`}
-                ariaLabel={`Cluster power, ${tile.phrase}`}
-              />
-              <SparkAxis points={tile.points} pausedAt={tile.pausedAt} />
-            </>
-          )}
-        </KpiVisual>
+        <TileVisual
+          tile={tile}
+          kpi="clusterPower"
+          label="Cluster power"
+          unit="kW"
+          ariaLabel={`Cluster power, ${tile.phrase}`}
+        />
       }
     />
   );
 }
 
 export function Kpis({ paused }: { paused: boolean }) {
-  // The GPU tile is there while the headline answers with a point: a cluster with no GPU has no
-  // series, and a new range does not change that question.
-  const gpu = useRangeQuery('gpuAllocRatio', undefined, CURRENT_RANGE_MS, paused);
-  const hasGpu = (gpu.series?.points.length ?? 0) > 0;
+  // Hidden once the headline of the GPU tile has answered with no point: a cluster with no GPU
+  // has no series. Shown while that first answer is pending and after a failure, so the row does
+  // not shift on load, and a range change does not touch it: the headline's question is the same.
+  const gpu = useTile('gpuAllocRatio', paused, 100);
   return (
-    <KpiRow count={hasGpu ? 5 : 4}>
+    <KpiRow count={gpu.absent ? 4 : 5}>
       <HostsKpi />
       <AlertsKpi />
       <CpuKpi paused={paused} />
-      {hasGpu && <GpuKpi paused={paused} />}
+      {!gpu.absent && (
+        <AllocKpi
+          label="GPU allocated"
+          icon={Gpu}
+          kpi="gpuAllocated"
+          tile={gpu}
+          sub="of the Slurm GPUs"
+        />
+      )}
       <PowerKpi paused={paused} />
     </KpiRow>
   );

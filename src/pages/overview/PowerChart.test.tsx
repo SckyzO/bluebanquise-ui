@@ -60,7 +60,8 @@ describe('the power chart', () => {
       runStart: () => 0,
       subscribe: () => () => {},
     });
-    const note = /^Before \d\d:\d\d: generated history \(demo\)$/;
+    // The history line is the end of the help of the expression.
+    const note = /Before \d\d:\d\d: generated history \(demo\)$/;
 
     // 5 minutes starts after the run began: no note.
     const short = mount(source, '/?range=5m', fake(now - 10 * 60_000));
@@ -83,7 +84,9 @@ describe('the power chart', () => {
       hourCycle: 'h23',
     }).format(now - 20 * 60_000);
     expect(
-      await screen.findByRole('button', { name: `Before ${since}: generated history (demo)` })
+      await screen.findByRole('button', {
+        name: new RegExp(`Before ${since}: generated history \\(demo\\)$`),
+      })
     ).toBeInTheDocument();
     aged.unmount();
 
