@@ -6,7 +6,7 @@ It does not replace Grafana, Alertmanager or Loki. It shows what matters now and
 
 This is a proof of concept. It runs on a **simulated 488-host cluster**, in the browser, with no backend. Reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator later (see [Phase 2](#phase-2)).
 
-Screens: Overview (cluster map, KPIs, alerts, event feed), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts, Logs, and Settings (user menu or command palette): appearance and time zone for everyone; for the admin, the cluster name, the Slurm layout, the tool links and the simulated data sources, with a download of the resulting `config.json`.
+Screens: Overview (cluster map, KPIs, alerts, event feed), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts, Logs, and Settings (user menu or command palette): appearance, time zone and notifications for everyone (browser notifications and a sound for new firing alerts, one per burst, both off until you turn them on; browser notifications need HTTPS or localhost); for the admin, the cluster name, the Slurm layout, the tool links and the simulated data sources, with a download of the resulting `config.json`.
 
 ## Quick start
 
@@ -142,11 +142,12 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 ## Known limitations
 
-- Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
+- Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
 - Gaps in Cosmos 0.12.0:
   - `StaleBadgeLabels` is exported without `StaleBadge`;
   - `LineAreaChart` has no prop for the y-axis domain;
   - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).
+  - `Toggle` puts its description inside the `<label>`, so a switch's accessible name includes it ("Sound Two short tones for…");
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
 
 ## Documentation

@@ -38,7 +38,13 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const value = useMemo<PreferencesContextValue>(
     () => ({
       preferences,
-      setPreference: (key, next) => setPreferences((current) => ({ ...current, [key]: next })),
+      // The updater form reads the value as it is when it runs, for a change that comes after an
+      // await (the permission prompt) and must not put back what was changed meanwhile.
+      setPreference: (key, next) =>
+        setPreferences((current) => ({
+          ...current,
+          [key]: typeof next === 'function' ? next(current[key]) : next,
+        })),
       appearance,
       setAppearance,
     }),

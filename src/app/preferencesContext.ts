@@ -7,7 +7,7 @@ export type PreferencesContextValue = {
   preferences: Preferences;
   setPreference: <K extends Exclude<keyof Preferences, 'version'>>(
     key: K,
-    value: Preferences[K]
+    value: Preferences[K] | ((current: Preferences[K]) => Preferences[K])
   ) => void;
   appearance: CustomizerValue;
   setAppearance: (value: CustomizerValue) => void;

@@ -16,6 +16,10 @@ export interface Host {
   /** Function group (`fn_compute`…): the map groups hosts by it. */
   group: string;
   rack: string;
+  /** Hardware group (`hw_…`). */
+  hw: string;
+  /** OS group (`os_…`). */
+  os: string;
   /** What each pack says, keyed by pack name; a pack with no opinion on the host has no key. */
   packs: Record<string, PackState>;
   /** Federated state of `packs` (rules.fedState). */

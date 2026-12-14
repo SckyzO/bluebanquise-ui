@@ -21,6 +21,18 @@ function Reader() {
       <button type="button" onClick={() => setPreference('times', 'utc')}>
         utc
       </button>
+      <p>group:{String(preferences.notifications.group)}</p>
+      <button
+        type="button"
+        onClick={() => {
+          // Three updaters in one event: each one reads what the one before left.
+          for (let i = 0; i < 3; i++) {
+            setPreference('notifications', (n) => ({ ...n, group: !n.group }));
+          }
+        }}
+      >
+        flip group three times
+      </button>
       <button
         type="button"
         onClick={() => setAppearance({ ...DEFAULT_APPEARANCE, accent: 'teal' })}
@@ -45,8 +57,21 @@ describe('PreferencesProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'utc' }));
     expect(screen.getByText('times:utc')).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}')).toEqual({
-      version: 1,
+      ...DEFAULT_PREFERENCES,
       times: 'utc',
+    });
+  });
+
+  it('setPreference takes an updater, which gets the value at the time it runs', () => {
+    render(
+      <PreferencesProvider>
+        <Reader />
+      </PreferencesProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'flip group three times' }));
+    expect(screen.getByText('group:false')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}')).toMatchObject({
+      notifications: { group: false },
     });
   });
 
@@ -113,14 +138,14 @@ describe('PreferencesProvider', () => {
       </PreferencesProvider>
     );
     const set = vi.spyOn(Storage.prototype, 'setItem');
-    localStorage.setItem('bbui.preferences', JSON.stringify({ version: 1, times: 'utc' }));
+    const record = { ...DEFAULT_PREFERENCES, times: 'utc' };
+    localStorage.setItem('bbui.preferences', JSON.stringify(record));
     set.mockClear();
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', { key: 'bbui.preferences' }));
     });
     for (const [key, value] of set.mock.calls) {
-      if (key === 'bbui.preferences')
-        expect(JSON.parse(value)).toEqual({ version: 1, times: 'utc' });
+      if (key === 'bbui.preferences') expect(JSON.parse(value)).toEqual(record);
     }
     set.mockRestore();
   });

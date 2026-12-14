@@ -2,6 +2,7 @@ import { AppearanceSettings, SegmentedControl } from '@sckyzo/cosmos-react';
 import { THEMES } from '../../app/themes';
 import { usePreferences } from '../../app/preferencesContext';
 import type { TimeZonePref } from '../../app/preferences';
+import { NotificationsSection } from './NotificationsSection';
 import { SettingsSection } from './SettingsSection';
 
 const ZONES: { value: TimeZonePref; label: string }[] = [
@@ -44,6 +45,7 @@ export function PreferencesTab() {
           onChange={(times) => setPreference('times', times)}
         />
       </SettingsSection>
+      <NotificationsSection />
     </div>
   );
 }
