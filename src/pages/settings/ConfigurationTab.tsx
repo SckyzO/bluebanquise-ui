@@ -86,9 +86,9 @@ function ConfigurationForm() {
 
   // One text row: the field's label is the input's name, as FormRow asks of a control it does not
   // know.
-  const text = (field: string, label: string) => (
+  const text = (field: string, label: string, width = 'w-full sm:w-80') => (
     // The sticky footer covers the last rows: focus and scrollIntoView leave room below the field.
-    <div className="w-full sm:w-80 [&_input]:scroll-mb-24">
+    <div className={`${width} [&_input]:scroll-mb-24`}>
       <Input
         aria-label={label}
         value={draft[field]}
@@ -154,30 +154,33 @@ function ConfigurationForm() {
           const field = sourceField(key);
           return (
             <FormRow key={key} label={label}>
-              <div className="flex w-full flex-wrap items-start gap-2 sm:w-auto">
-                {text(field, label)}
+              {/* The width of the other rows: the field and Test on a line, the result under them. */}
+              <div className="w-full sm:w-80" data-source={key}>
+                <div className="flex items-start gap-2">
+                  {text(field, label, 'min-w-0 flex-1')}
+                  {director !== null && (
+                    <div className="h-ctrl-36 flex items-center">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label={`Test ${label}`}
+                        disabled={errors[field] !== undefined}
+                        onClick={() => {
+                          // The value in the field, saved or not: an admin checks a URL before saving it.
+                          const { latencyMs } = director.testSource(draft[field].trim());
+                          setLatencies((current) => ({ ...current, [key]: latencyMs }));
+                        }}
+                      >
+                        Test
+                      </Button>
+                    </div>
+                  )}
+                </div>
                 {director !== null && (
-                  <div className="h-ctrl-36 flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      aria-label={`Test ${label}`}
-                      disabled={errors[field] !== undefined}
-                      onClick={() => {
-                        // The value in the field, saved or not: an admin checks a URL before saving it.
-                        const { latencyMs } = director.testSource(draft[field].trim());
-                        setLatencies((current) => ({ ...current, [key]: latencyMs }));
-                      }}
-                    >
-                      Test
-                    </Button>
-                    <span
-                      className="text-sm whitespace-nowrap text-(--color-text-secondary)"
-                      role="status"
-                    >
-                      {latencies[key] !== undefined && `${latencies[key]} ms, simulated`}
-                    </span>
-                  </div>
+                  // The line is kept when empty, so that a result shifts nothing.
+                  <p className="mt-1 min-h-5 text-sm text-(--color-text-secondary)" role="status">
+                    {latencies[key] !== undefined && `${latencies[key]} ms, simulated`}
+                  </p>
                 )}
               </div>
             </FormRow>

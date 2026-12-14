@@ -399,19 +399,30 @@ describe('the Settings page', () => {
     expect(field('Grafana')).toHaveValue('http://g:3000');
   });
 
+  // The row of a data source: its field, Test and the result of Test.
+  const sourceRow = (label: string) =>
+    screen.getByRole('textbox', { name: label }).closest<HTMLElement>('[data-source]')!;
+
   it('announces a source latency in a status that is there before the test runs', () => {
     show('admin');
-    const row = screen.getByRole('button', { name: 'Test Prometheus API' }).parentElement!;
-    const status = within(row).getByRole('status');
+    const status = within(sourceRow('Prometheus API')).getByRole('status');
     expect(status).toBeEmptyDOMElement();
     fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
     expect(status).toHaveTextContent(/\d+ ms, simulated/);
   });
 
+  it('puts the Test result under the field, so that the row keeps its width', () => {
+    show('admin');
+    const test = screen.getByRole('button', { name: 'Test Prometheus API' });
+    const status = within(sourceRow('Prometheus API')).getByRole('status');
+    // The field and Test share a line: the result is on a line of its own.
+    expect(test.parentElement).not.toContainElement(status);
+  });
+
   it('Test checks the value in the field, saved or not', () => {
     show('admin');
     const test = screen.getByRole('button', { name: 'Test Prometheus API' });
-    const status = within(test.parentElement!).getByRole('status');
+    const status = within(sourceRow('Prometheus API')).getByRole('status');
     fireEvent.click(test);
     const before = status.textContent;
     type('Prometheus API', 'http://other-host:9090');
