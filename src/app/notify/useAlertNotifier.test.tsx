@@ -181,7 +181,7 @@ describe('useAlertNotifier', () => {
 
     wait(1);
     expect(sent()).toHaveLength(1);
-    expect(sent()[0].title).toBe(`3 alerts · rack ${RACK}`);
+    expect(sent()[0].title).toBe(`3 alerts on rack ${RACK}`);
     expect(sent()[0].options.body).toBe('3 critical');
     expect(vi.mocked(playAlertSound).mock.calls).toEqual([['critical', 0]]);
     expect(loadNotified(Date.now())).toEqual(
@@ -194,7 +194,7 @@ describe('useAlertNotifier', () => {
     expect(sent()).toHaveLength(1);
     wait(1);
     expect(sent()).toHaveLength(2);
-    expect(sent()[1].title).toBe(`NodeDown · ${RACKED[4].name}`);
+    expect(sent()[1].title).toBe(`NodeDown on ${RACKED[4].name}`);
   });
 
   it('an alert that resolves before the window closes is left out; a window whose alerts all resolved sends nothing', () => {
@@ -205,7 +205,7 @@ describe('useAlertNotifier', () => {
     become(alert(1, { state: 'silenced' }), alert(2));
     wait(6_000);
     expect(sent()).toHaveLength(1);
-    expect(sent()[0].title).toBe(`NodeDown · ${RACKED[2].name}`);
+    expect(sent()[0].title).toBe(`NodeDown on ${RACKED[2].name}`);
     expect(vi.mocked(playAlertSound).mock.calls).toEqual([['critical', 0]]);
 
     // A second window whose alerts are all gone: no notification, no sound, but they are remembered.
@@ -224,8 +224,8 @@ describe('useAlertNotifier', () => {
     const { fire } = setup({ prefs: { group: false } });
     fire(alert(0), alert(1, { severity: 'warning' }), alert(2));
     expect(sent().map((n) => n.title)).toEqual([
-      `NodeDown · ${RACKED[0].name}`,
-      `NodeDown · ${RACKED[2].name}`,
+      `NodeDown on ${RACKED[0].name}`,
+      `NodeDown on ${RACKED[2].name}`,
     ]);
     // One sound after the other, not stacked into one loud tone.
     expect(vi.mocked(playAlertSound).mock.calls).toEqual([
@@ -379,7 +379,7 @@ describe('useAlertNotifier', () => {
     const { fire, wait } = setup();
     fire(alert(0), alert(1), alert(2));
     wait(10_000);
-    expect(sent()[0].title).toBe(`3 alerts · rack ${RACK}`);
+    expect(sent()[0].title).toBe(`3 alerts on rack ${RACK}`);
     act(() => sent()[0].onclick?.());
     expect(screen.getByLabelText('location').textContent).toBe(`/alerts?rack=${RACK}`);
   });
@@ -442,7 +442,7 @@ describe('useAlertNotifier', () => {
     setPrefs({ browser: true, sound: false });
     fire(alert(1));
     wait(10_000);
-    expect(sent().map((n) => n.title)).toEqual([`NodeDown · ${RACKED[1].name}`]);
+    expect(sent().map((n) => n.title)).toEqual([`NodeDown on ${RACKED[1].name}`]);
   });
 
   it('turning both switches off drops the open window', () => {
@@ -462,7 +462,7 @@ describe('useAlertNotifier', () => {
     setPrefs({ from: 'warning' });
     fire(alert(1, { severity: 'warning' }));
     wait(10_000);
-    expect(sent().map((n) => n.title)).toEqual([`NodeDown · ${RACKED[1].name}`]);
+    expect(sent().map((n) => n.title)).toEqual([`NodeDown on ${RACKED[1].name}`]);
   });
 
   it('a silenced alert notifies when its silence ends', () => {

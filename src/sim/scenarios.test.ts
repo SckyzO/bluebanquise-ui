@@ -167,7 +167,7 @@ describe('the rack scenario', () => {
       .getSnapshot()
       .notifications.filter((n) => n.title.startsWith('NodeDown'));
     expect(notifications).toHaveLength(1);
-    expect(notifications[0].title).toBe('NodeDown · 32 alerts, one notification');
+    expect(notifications[0].title).toBe('NodeDown: 32 alerts, one notification');
     unsubscribe();
   });
 

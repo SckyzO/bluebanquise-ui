@@ -31,7 +31,7 @@ const BANNER = ['Rocky Linux 9.6 (Blue Onyx)', 'Kernel 5.14.0-570.17.1.el9_6.x86
 /** The console of a host that has been up for a while: the conman note, the banner, the prompt. */
 export function initialConsole(name: string): string[] {
   return [
-    `[conman] console of ${name} (${name}-bmc, IPMI SOL) — read only, following`,
+    `[conman] console of ${name} (${name}-bmc, IPMI SOL), read only, following`,
     ...BANNER,
     `${name} login: `,
   ];
@@ -57,7 +57,7 @@ function bootLines(h: SimHost, reason: 'on' | 'reset'): string[] {
   return [
     '',
     `[conman] power ${reason} through bluebanquise-power`,
-    `${vendor} — BIOS initialization`,
+    `${vendor}: BIOS initialization`,
     'Initializing system memory: 256 GB ... OK',
     gpus
       ? 'PCIe: 4 × NVIDIA H100 80GB HBM3, 2 × Mellanox ConnectX-7 (NDR)'

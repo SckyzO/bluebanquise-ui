@@ -62,17 +62,17 @@ describe('notifiedKey', () => {
 });
 
 describe('describeBurst', () => {
-  it('40 alerts on rack r12 give "40 alerts · rack r12"', () => {
+  it('40 alerts on rack r12 give "40 alerts on rack r12"', () => {
     const b = describeBurst(many(40), hostsOf([]));
-    expect(b.title).toBe('40 alerts · rack r12');
+    expect(b.title).toBe('40 alerts on rack r12');
     expect(b.label).toEqual({ name: 'rack', value: 'r12' });
   });
 
-  it('no shared rack but a shared group gives "N alerts · group fn_compute"', () => {
+  it('no shared rack but a shared group gives "N alerts in group fn_compute"', () => {
     const alerts = many(4, (i) => ({ rack: undefined, host: `c${i}` }));
     const hosts = hostsOf(alerts.map((a, i) => host(a.host!, { rack: `r${i}` })));
     const b = describeBurst(alerts, hosts);
-    expect(b.title).toBe('4 alerts · group fn_compute');
+    expect(b.title).toBe('4 alerts in group fn_compute');
     expect(b.label).toEqual({ name: 'group', value: 'fn_compute' });
   });
 
@@ -85,25 +85,25 @@ describe('describeBurst', () => {
         alerts,
         mk(() => ({}))
       ).title
-    ).toBe('3 alerts · rack r12');
+    ).toBe('3 alerts on rack r12');
     expect(
       describeBurst(
         alerts,
         mk((i) => ({ rack: `r${i}` }))
       ).title
-    ).toBe('3 alerts · group fn_compute');
+    ).toBe('3 alerts in group fn_compute');
     expect(
       describeBurst(
         alerts,
         mk((i) => ({ rack: `r${i}`, group: `fn_${i}` }))
       ).title
-    ).toBe('3 alerts · hardware group hw_x');
+    ).toBe('3 alerts in hardware group hw_x');
     expect(
       describeBurst(
         alerts,
         mk((i) => ({ rack: `r${i}`, group: `fn_${i}`, hw: `hw_${i}` }))
       ).title
-    ).toBe('3 alerts · partition cpu');
+    ).toBe('3 alerts in partition cpu');
   });
 
   it('nothing shared counts racks: "40 alerts on 3 racks"', () => {
@@ -118,9 +118,9 @@ describe('describeBurst', () => {
     expect(b.label).toBeNull();
   });
 
-  it('one alert gives "<name> · <host>"', () => {
+  it('one alert gives "<name> on <host>"', () => {
     const b = describeBurst([alert(7)], hostsOf([]));
-    expect(b.title).toBe('NodeDown · c7');
+    expect(b.title).toBe('NodeDown on c7');
     expect(b.label).toBeNull();
     expect(describeBurst([alert(7, { host: null })], hostsOf([])).title).toBe('NodeDown');
   });

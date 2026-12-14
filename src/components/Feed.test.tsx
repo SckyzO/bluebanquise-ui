@@ -23,7 +23,7 @@ describe('Feed', () => {
 
   // The texts the simulator emits, with the host where it puts it (src/data/feed.ts, src/sim/alerts.ts).
   it.each([
-    ['NodeDown — c001 is not answering (node_exporter down)', /c\[001-002\] is not answering/],
+    ['NodeDown: c001 is not answering (node_exporter down)', /c\[001-002\] is not answering/],
     ['BMC of c001 does not answer', /BMC of c\[001-002\] does not answer/],
     ['NodeDown resolved on c001', /NodeDown resolved on c\[001-002\]/],
   ])('keeps a grouped text a sentence: %s', (text, expected) => {

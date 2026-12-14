@@ -176,5 +176,5 @@ test('the rack losing power gives one notification, named after the rack, in a h
     .poll(() => page.evaluate(() => (window as unknown as { __notified: string[] }).__notified), {
       timeout: 20_000,
     })
-    .toEqual(['32 alerts · rack r05']);
+    .toEqual(['32 alerts on rack r05']);
 });

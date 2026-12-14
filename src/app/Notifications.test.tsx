@@ -117,7 +117,7 @@ describe('the notifications bell', () => {
     const job: Notification = {
       ...note(2, 'ok'),
       kind: 'job',
-      title: 'Operation · power off done',
+      title: 'Operation: power off done',
     };
     const { push } = bell([note(1)], 'viewer');
     push(job);
@@ -127,7 +127,7 @@ describe('the notifications bell', () => {
     expect(trigger()).toHaveTextContent('2');
     fireEvent.click(trigger());
     expect(screen.getByText('NodeDown 1')).toBeInTheDocument();
-    expect(screen.queryByText('Operation · power off done')).toBeNull();
+    expect(screen.queryByText('Operation: power off done')).toBeNull();
   });
 
   it('says an empty panel is empty', () => {

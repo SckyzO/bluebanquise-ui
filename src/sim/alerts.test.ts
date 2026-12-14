@@ -256,7 +256,7 @@ describe('alerts through the source', () => {
     expect(nodeDown(source)).toEqual([]);
     vi.advanceTimersByTime(10_000);
     expect(nodeDown(source)).toHaveLength(1);
-    expect(nodeDown(source)[0].title).toBe('NodeDown · 32 alerts, one notification');
+    expect(nodeDown(source)[0].title).toBe('NodeDown: 32 alerts, one notification');
     expect(source.getSnapshot().events.filter((e) => e.kind === 'Firing')).toHaveLength(1);
   });
 

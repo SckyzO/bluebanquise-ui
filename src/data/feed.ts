@@ -33,8 +33,8 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
     ts: now,
     kind: 'job',
     tone: ok ? 'ok' : 'err',
-    title: `${job.pack.charAt(0).toUpperCase()}${job.pack.slice(1)} · ${job.action} ${ok ? 'done' : 'failed'}`,
-    body: ok ? `${fold(job.hosts)} · job ${job.id}` : `failed on ${fold(failed)} · job ${job.id}`,
+    title: `${job.pack.charAt(0).toUpperCase()}${job.pack.slice(1)}: ${job.action} ${ok ? 'done' : 'failed'}`,
+    body: ok ? `${fold(job.hosts)}, job ${job.id}` : `failed on ${fold(failed)}, job ${job.id}`,
     href: null,
   };
 }
@@ -100,7 +100,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
         kind: 'Firing',
         text: many
           ? `${name} × ${firing.length}${hosts.length > 0 ? ` on ${fold(hosts)}` : ''}, one notification`
-          : `${name} — ${a.summary}`,
+          : `${name}: ${a.summary}`,
         user: 'alertmanager',
       },
       caps.events
@@ -112,7 +112,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
         ts: now,
         kind: 'alert',
         tone: TONES[a.severity],
-        title: many ? `${name} · ${firing.length} alerts, one notification` : `${name} firing`,
+        title: many ? `${name}: ${firing.length} alerts, one notification` : `${name} firing`,
         body: many
           ? `Grouped by Alertmanager${a.rack !== undefined ? ` (rack="${a.rack}")` : ''}: ${fold(hosts)}`
           : a.summary,
