@@ -96,6 +96,27 @@ describe('relatedAlerts', () => {
     expect(relatedAlerts(all[0] as Alert, all, hostsOf(hosts))).toEqual([]);
   });
 
+  it('skips a section whose alerts are those of an earlier one', () => {
+    const f = filler();
+    // b shares the rack, the function group, the hardware group and the partition with a.
+    const hosts = [
+      host('a', { partitions: ['p1'] }),
+      host('b', { partitions: ['p1'] }),
+      host('c', { rack: 'r2', group: 'fn_c', hw: 'hw_c' }),
+    ];
+    const self = alert(1, { host: 'a', name: 'N' });
+    const out = relatedAlerts(
+      self,
+      [self, alert(2, { host: 'b', name: 'X' }), alert(3, { host: 'c', name: 'N' }), ...f.alerts],
+      hostsOf([...hosts, ...f.hosts])
+    );
+    // The same alert (fp2) under rack, group, hw and partition: listed once, under the rack.
+    expect(out.map((s) => [s.label, s.alerts.map((a) => a.fp)])).toEqual([
+      ['rack', ['fp2']],
+      ['name', ['fp3']],
+    ]);
+  });
+
   it('skips a value carried by 90 % of the firing alerts', () => {
     // Nine of ten firing alerts sit in r1: the rack says nothing.
     const hosts = Array.from({ length: 10 }, (_, i) =>
