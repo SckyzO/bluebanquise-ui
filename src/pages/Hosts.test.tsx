@@ -81,6 +81,11 @@ describe('Hosts', () => {
     );
   });
 
+  it('says no host matches the filters when a search empties the table', () => {
+    renderHosts('/hosts?q=nosuchhost');
+    expect(screen.getByText('No host matches these filters')).toBeInTheDocument();
+  });
+
   it('opens on the search of the URL', () => {
     renderHosts('/hosts?q=c001');
     expect(screen.getByRole('searchbox')).toHaveValue('c001');

@@ -161,7 +161,7 @@ export function Hosts() {
           searchValue={search}
           onSearchChange={setSearch}
           pageSize={50}
-          emptyTitle="No host in these states"
+          emptyTitle="No host matches these filters"
         />
       </div>
     </div>
