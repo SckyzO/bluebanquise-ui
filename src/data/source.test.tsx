@@ -25,6 +25,7 @@ function fakeSource(first: Snapshot) {
     hostDetail: () => null,
     queryLogs: () => Promise.resolve([]),
     tailLogs: () => () => {},
+    queryRange: () => Promise.resolve({ name: '', points: [] }),
     act: {
       ack: unused,
       maintStart: unused,

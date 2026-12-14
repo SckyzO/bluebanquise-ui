@@ -146,6 +146,8 @@ interface PackRead {
 export interface World {
   /** World clock, ms since 1970. */
   now: number;
+  /** The world clock when the run started: what comes before has no recorded history. */
+  runStart: number;
   rand: Rng;
   /** Memory caps: a demo left running for hours stays bounded. */
   caps: { logs: number; events: number; actions: number; console: number; notifications: number };
@@ -300,6 +302,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
   });
   const w: World = {
     now,
+    runStart: now,
     rand,
     caps: { logs: 2000, events: 400, actions: 60, console: 400, notifications: 40 },
     hosts,

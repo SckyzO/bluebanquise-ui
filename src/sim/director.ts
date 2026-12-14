@@ -34,6 +34,8 @@ export interface Director {
   freezeOperation(on: boolean): void;
   /** The cluster back to its baseline: a new world from the same seed. */
   reset(): void;
+  /** When the run started on the world clock, ms since 1970: before it, the history is generated. */
+  runStart(): number;
   /** The simulated "Test connection": a latency, the same for the same source every time. */
   testSource(key: string): { latencyMs: number };
 }
@@ -167,6 +169,7 @@ export function createDirector(env: DirectorEnv): Director {
       for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
       return { latencyMs: int(mulberry32(h), 5, 40) };
     },
+    runStart: () => env.world().runStart,
     reset() {
       generation++;
       cancel();

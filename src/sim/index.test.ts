@@ -314,6 +314,39 @@ describe('createSimulatorSource actions', () => {
       return { source, unsubscribe };
     };
 
+    it('answers a Prometheus matrix through normalize', async () => {
+      const { source, unsubscribe } = minutes(2);
+      const now = source.getSnapshot().now;
+      const hour = 3_600_000;
+      const series = await source.queryRange({
+        metric: 'clusterPowerW',
+        start: now - hour,
+        end: now,
+        stepMs: 60_000,
+      });
+      expect(series.name).toBe('cluster:ipmi_dcmi_power_consumption_watts:sum');
+      expect(series.points).toHaveLength(60);
+      expect(series.points.every((p) => p.t > now - hour && p.t <= now && p.v > 0)).toBe(true);
+      const host = await source.queryRange({
+        metric: 'temperature',
+        host: 'c001',
+        start: now - hour,
+        end: now,
+        stepMs: 60_000,
+      });
+      expect(host.name).toBe('node_hwmon_temp_celsius');
+      await expect(
+        source.queryRange({
+          metric: 'cpu',
+          host: 'nope',
+          start: now - hour,
+          end: now,
+          stepMs: 60_000,
+        })
+      ).rejects.toThrow('nope');
+      unsubscribe();
+    });
+
     it('queries the last minute of lines, oldest first', async () => {
       const { source, unsubscribe } = minutes(3);
       const now = source.getSnapshot().now;

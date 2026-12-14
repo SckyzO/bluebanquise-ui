@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { LogQuery } from './logQuery';
-import type { HostDetail, LogLine, PowerAction, Snapshot } from './model';
+import type { HostDetail, LogLine, PowerAction, Series, Snapshot } from './model';
+import type { RangeQuery } from './range';
 
 /**
  * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
@@ -76,6 +77,12 @@ export interface DataSource {
    * running until stopped; gives back the function that stops it.
    */
   tailLogs(q: LogQuery, onLines: (lines: LogLine[]) => void): () => void;
+  /**
+   * Prometheus `query_range` for one series: the cluster power, or a metric of one host, over
+   * `(start, end]` on the multiples of `stepMs`. A source with less history than asked for gives
+   * what it has, or a generated past, as the simulator does. Rejects an unknown host.
+   */
+  queryRange(q: RangeQuery): Promise<Series>;
   act: Actions;
 }
 

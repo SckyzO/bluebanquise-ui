@@ -1,7 +1,9 @@
 // The time series of the world as Prometheus answers the range queries of the screens
 // (GET /api/v1/query_range, a step of 5 s).
 import type { ClusterMetricsWire, HostMetricsWire, PromQueryRangeResponse } from '../../data/wire';
-import { clusterSeries, hostSeries, type HostMetric, type MetricStore } from '../metrics';
+import type { HostMetric, RangeQuery } from '../../data/range';
+import { clusterSeries, hostSeries, type MetricStore } from '../metrics';
+import { rangeSeries } from '../history';
 import type { World } from '../world';
 
 // A sample is a string; a value with no sample is "NaN". Rounded as a scrape would not be, to keep
@@ -53,14 +55,30 @@ function clusterAnswers(w: World): ClusterMetricsWire {
   };
 }
 
-/** The queries of a host page, each with `instance="<name>"`. */
+// The queries of a host page, each with `instance="<name>"`.
+const HOST_QUERIES: Record<HostMetric, string> = {
+  cpu: 'node_load1',
+  memory: 'instance:node_memory_used:percent',
+  temperature: 'node_hwmon_temp_celsius',
+  powerW: 'ipmi_dcmi_power_consumption_watts',
+};
+
 export function hostMetrics(w: World, name: string): HostMetricsWire {
-  const of = (__name__: string, metric: HostMetric) =>
-    matrix({ __name__, instance: name }, hostSeries(w, name, metric));
+  const of = (metric: HostMetric) =>
+    matrix({ __name__: HOST_QUERIES[metric], instance: name }, hostSeries(w, name, metric));
   return {
-    cpu: of('node_load1', 'cpu'),
-    memory: of('instance:node_memory_used:percent', 'memory'),
-    temperature: of('node_hwmon_temp_celsius', 'temperature'),
-    powerW: of('ipmi_dcmi_power_consumption_watts', 'powerW'),
+    cpu: of('cpu'),
+    memory: of('memory'),
+    temperature: of('temperature'),
+    powerW: of('powerW'),
   };
+}
+
+/** A range query (query_range with the step of the query), answered as a one-series matrix. */
+export function rangeMatrix(w: World, q: RangeQuery): PromQueryRangeResponse {
+  const labels: Record<string, string> =
+    q.metric === 'clusterPowerW'
+      ? { __name__: 'cluster:ipmi_dcmi_power_consumption_watts:sum' }
+      : { __name__: HOST_QUERIES[q.metric], instance: q.host ?? '' };
+  return matrix(labels, rangeSeries(w, q));
 }

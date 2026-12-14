@@ -6,6 +6,7 @@
 //   cluster: 4 × 360 doubles (time and three series)                      ≈ 11 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
 import type { PowerState } from '../data/model';
+import type { HostMetric } from '../data/range';
 import type { SimHost, Step, World } from './world';
 
 /** Seconds between two samples, as the scrape-and-record interval of the demo. */
@@ -17,8 +18,7 @@ const HOST_POINTS = 180;
 
 type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'poweredOn';
 // In the order of a host's rings.
-const HOST_METRICS = ['cpu', 'memory', 'temperature', 'powerW'] as const;
-export type HostMetric = (typeof HOST_METRICS)[number];
+const HOST_METRICS: readonly HostMetric[] = ['cpu', 'memory', 'temperature', 'powerW'];
 
 /** The rings of the world's metrics. Sample `n` is at slot `n % capacity`. */
 export interface MetricStore {
@@ -49,7 +49,7 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
 
 // A number in [0, 1) from three integers (a murmur-style finalizer): the same inputs give the same
 // number whenever and however often it is asked.
-function hash(a: number, b: number, c: number): number {
+export function hash(a: number, b: number, c: number): number {
   let h =
     Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b) ^ Math.imul(c | 0, 0xc2b2ae35);
   h ^= h >>> 15;

@@ -3,12 +3,12 @@
 import { createFeed } from '../data/feed';
 import { compileLogQuery } from '../data/logQuery';
 import type { LogLine, Snapshot } from '../data/model';
-import { fromHostMetrics, fromSupervisionHost, fromWire } from '../data/normalize';
+import { fromHostMetrics, fromPromRange, fromSupervisionHost, fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { expireSilence, silence } from './alerts';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { hostMetrics } from './serialize/metrics';
+import { hostMetrics, rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
 import { queryLines, tailLines } from './query';
@@ -203,6 +203,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
         if (listeners.size + tails.size === 0) stop();
       };
     },
+    // An unknown host rejects, as Prometheus would answer an error, rather than throwing here.
+    queryRange: (q) => new Promise((resolve) => resolve(fromPromRange(rangeMatrix(world, q))[0])),
     // An action changes the world at once: the snapshot follows without waiting for the tick.
     act,
   };

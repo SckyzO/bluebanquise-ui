@@ -54,6 +54,7 @@ function controlled(initial: Snapshot['logs'] = []) {
       tails.add(tail);
       return () => tails.delete(tail);
     },
+    queryRange: () => Promise.resolve({ name: '', points: [] }),
   };
   return {
     source,
