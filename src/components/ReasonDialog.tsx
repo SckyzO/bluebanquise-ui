@@ -1,5 +1,6 @@
 import { Button, Modal, Textarea, type ButtonProps } from '@sckyzo/cosmos-react';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { restoreFocus } from '../app/focus';
 import { validateReason } from '../data/validate';
 
 type Props = {
@@ -35,6 +36,19 @@ export function ReasonDialog({
   onClose,
 }: Props) {
   const [value, setValue] = useState('');
+  // Cosmos 0.12's Modal moves the focus to its first control, over `autoFocus` (see SavedFilters):
+  // this effect runs after that and puts it on the field. The opener is read first, by a layout
+  // effect, and gets the focus back on close: the Modal's own trap would give it to a field that
+  // is gone. From the palette the opener is gone too, and the page heading takes it.
+  const field = useRef<HTMLTextAreaElement>(null);
+  const opener = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    opener.current = document.activeElement;
+  }, []);
+  useEffect(() => {
+    field.current?.focus();
+    return () => restoreFocus(opener.current);
+  }, []);
   const error = validateReason(value, max, { noLeadingDash });
   // An empty field is not an error yet: Confirm is disabled, and the label says what is expected.
   const shown = value.trim() === '' ? undefined : (error ?? undefined);
@@ -52,7 +66,7 @@ export function ReasonDialog({
           rows={3}
           value={value}
           error={shown}
-          autoFocus
+          ref={field}
           onChange={(e) => setValue(e.target.value)}
         />
       </Modal.Body>

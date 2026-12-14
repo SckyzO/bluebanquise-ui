@@ -3,6 +3,7 @@ import { BellOff, ChevronRight, VolumeX } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { AlertStateBadge } from '../../components/AlertStateBadge';
+import { focusHeading } from '../../app/focus';
 import { useShortcut } from '../../app/shortcuts';
 import { Panel } from '../../components/Panel';
 import { SeverityBadge } from '../../components/SeverityBadge';
@@ -125,6 +126,7 @@ export function AlertGroups({
 
   // The row the focus is on, and the order the groups had: a focused row can leave the page (its
   // group folds, a filter drops it) or be moved by a reorder, which drops the focus on <body>.
+  const panel = useRef<HTMLDivElement>(null);
   const lastRow = useRef<{ el: HTMLElement; group: string } | null>(null);
   const lastOrder = useRef('');
   useLayoutEffect(() => {
@@ -137,7 +139,14 @@ export function AlertGroups({
     const target = last.el.isConnected
       ? last.el
       : list.current?.querySelector<HTMLElement>(`[data-group="${CSS.escape(last.group)}"]`);
-    target?.focus();
+    if (target) {
+      target.focus();
+    } else {
+      // A filter dropped the row and its group header: the heading of the list takes the focus
+      // rather than the page.
+      lastRow.current = null;
+      focusHeading(panel.current?.querySelector<HTMLElement>('h2'));
+    }
   });
 
   // The visible row buttons, in document order: a folded group renders none.
@@ -210,67 +219,79 @@ export function AlertGroups({
     { shift: true, enabled: silence !== null }
   );
   return (
-    <Panel
-      title="Alerts"
-      sub={`${total} alert${total === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'}, grouped by alertname`}
-      flush
-    >
-      {groups.length === 0 ? (
-        <EmptyState
-          compact
-          icon={BellOff}
-          title="No alert matches"
-          description="Change the filters above."
-        />
-      ) : (
-        <div
-          ref={list}
-          onFocus={(e) => {
-            const row = e.target.closest<HTMLElement>(ROW);
-            const group = groups.find((g) => g.alerts.some((a) => a.fp === row?.dataset.alertFp));
-            lastRow.current =
-              row !== null && group !== undefined ? { el: row, group: group.name } : null;
-          }}
-        >
-          <ul>
-            {groups.map((g) => {
-              const open = isOpen(g);
-              return (
-                <li key={g.name} className="border-t border-(--color-border) first:border-t-0">
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    data-group={g.name}
-                    onClick={() => setChosen((now) => ({ ...now, [g.name]: !open }))}
-                    className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-start hover:bg-(--color-bg-elevated)"
-                  >
-                    <ChevronRight
-                      aria-hidden
-                      className={`size-4 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
-                    />
-                    <SeverityBadge severity={g.severity} />
-                    <span className="font-semibold">{g.name}</span>
-                    <Badge size="sm">{g.alerts.length}</Badge>
-                    <span className="min-w-0 flex-1 truncate text-sm text-(--color-text-secondary)">
-                      {g.alerts.length > 1
-                        ? `${g.firing} firing${g.hosts === '' ? '' : ` · ${g.hosts}`}`
-                        : g.alerts[0]!.summary}
-                    </span>
-                    {g.racks.map((rack) => (
-                      <Badge key={rack} size="sm" className="font-mono">
-                        rack={rack}
-                      </Badge>
-                    ))}
-                  </button>
-                  {open && (
-                    <GroupRows alerts={g.alerts} now={now} silence={silence} onOpen={onOpen} />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-    </Panel>
+    <div ref={panel}>
+      <Panel
+        title="Alerts"
+        sub={`${total} alert${total === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'}, grouped by alertname`}
+        flush
+      >
+        {groups.length === 0 ? (
+          <EmptyState
+            compact
+            icon={BellOff}
+            title="No alert matches"
+            description="Change the filters above."
+          />
+        ) : (
+          <div
+            ref={list}
+            // The list was left for the page (a click on a blank part, another control): the row
+            // is not the one to give the focus back to. Checked once the render that may have
+            // moved the row is over, which refocuses it and so keeps the list.
+            onBlur={(e) => {
+              const to = e.relatedTarget;
+              if (to instanceof Node && e.currentTarget.contains(to)) return;
+              queueMicrotask(() => {
+                if (!list.current?.contains(document.activeElement)) lastRow.current = null;
+              });
+            }}
+            onFocus={(e) => {
+              const row = e.target.closest<HTMLElement>(ROW);
+              const group = groups.find((g) => g.alerts.some((a) => a.fp === row?.dataset.alertFp));
+              lastRow.current =
+                row !== null && group !== undefined ? { el: row, group: group.name } : null;
+            }}
+          >
+            <ul>
+              {groups.map((g) => {
+                const open = isOpen(g);
+                return (
+                  <li key={g.name} className="border-t border-(--color-border) first:border-t-0">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      data-group={g.name}
+                      onClick={() => setChosen((now) => ({ ...now, [g.name]: !open }))}
+                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-start hover:bg-(--color-bg-elevated)"
+                    >
+                      <ChevronRight
+                        aria-hidden
+                        className={`size-4 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
+                      />
+                      <SeverityBadge severity={g.severity} />
+                      <span className="font-semibold">{g.name}</span>
+                      <Badge size="sm">{g.alerts.length}</Badge>
+                      <span className="min-w-0 flex-1 truncate text-sm text-(--color-text-secondary)">
+                        {g.alerts.length > 1
+                          ? `${g.firing} firing${g.hosts === '' ? '' : ` · ${g.hosts}`}`
+                          : g.alerts[0]!.summary}
+                      </span>
+                      {g.racks.map((rack) => (
+                        <Badge key={rack} size="sm" className="font-mono">
+                          rack={rack}
+                        </Badge>
+                      ))}
+                    </button>
+                    {open && (
+                      <GroupRows alerts={g.alerts} now={now} silence={silence} onOpen={onOpen} />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }

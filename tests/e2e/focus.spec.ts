@@ -1,0 +1,137 @@
+import { expect, test } from '@playwright/test';
+
+// What the unit tests cannot say: where the focus goes in a real browser, whose dialog trap and
+// blur events differ from jsdom's.
+
+test('the palette gives the focus back to what had it, on Escape', async ({ page }) => {
+  await page.goto('/alerts');
+  const save = page.getByRole('button', { name: 'Save filter' });
+  await save.focus();
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('combobox')).toBeVisible();
+  // A dialog hooks up its Escape listener a moment after it opens: press until it is heard.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('combobox')).toBeHidden({ timeout: 500 });
+  }).toPass();
+  await expect(save).toBeFocused();
+});
+
+test('a reason dialog opens on its field and gives the focus back to its button', async ({
+  page,
+}) => {
+  await page.goto('/hosts/c017');
+  const note = page.getByRole('button', { name: 'Add note' });
+  await note.click();
+  await expect(page.getByRole('dialog').getByLabel(/^Note/)).toBeFocused();
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden({ timeout: 500 });
+  }).toPass();
+  await expect(note).toBeFocused();
+});
+
+test('the skip link is the first tab stop and moves the focus to the content', async ({ page }) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#content')).toBeFocused();
+});
+
+test('the focus stays in the list when silencing takes the focused row out of it', async ({
+  page,
+}) => {
+  await page.goto('/alerts?state=firing');
+  await expect(page.getByRole('heading', { name: 'Alerts', level: 1 })).toBeVisible();
+  await page.keyboard.press('j');
+  const row = page.locator('[data-alert-fp]').first();
+  await expect(row).toBeFocused();
+  const fp = await row.getAttribute('data-alert-fp');
+  await page.keyboard.press('s');
+  // The silenced alert is no longer firing: its row leaves the list, and the focus goes to the
+  // group header or to a row, not to <body> (Chromium blurs a removed element: the list must
+  // still know where to put the focus back).
+  await expect(page.locator(`[data-alert-fp="${fp}"]`)).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.activeElement?.hasAttribute('data-alert-fp') === true ||
+          document.activeElement?.hasAttribute('data-group') === true
+      )
+    )
+    .toBe(true);
+});
+
+test('Acknowledge hands the focus to the page heading once it has nothing left to do', async ({
+  page,
+}) => {
+  await page.goto('/hosts/c017');
+  const ack = page.getByRole('button', { name: 'Acknowledge' });
+  await ack.focus();
+  await page.keyboard.press('Enter');
+  await page
+    .getByRole('dialog')
+    .getByLabel(/^Reason/)
+    .fill('fixed');
+  await page.getByRole('dialog').getByRole('button', { name: 'Acknowledge' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(ack).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeFocused();
+});
+
+test('Power reset from the palette and the help give the focus back to the opener', async ({
+  page,
+}) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  const customize = page.getByRole('button', { name: 'Customize' });
+  await customize.focus();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('c[001-002]');
+  await page.getByRole('option', { name: 'Power reset…' }).click();
+  // The opener must not take the focus back from the dialog the palette opened.
+  await expect(page.getByRole('alertdialog').locator(':focus')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('alertdialog')).toBeHidden();
+  await expect(customize).toBeFocused();
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('shortcuts');
+  await page.getByRole('option', { name: /Keyboard shortcuts/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close keyboard shortcuts' })).toBeFocused();
+  // The help hooks up its Escape listener a moment after it opens: press until it is heard.
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(help).toBeHidden({ timeout: 500 });
+  }).toPass();
+  await expect(customize).toBeFocused();
+});
+
+test('Drain from the palette opens on its field, and a jump to another page leaves the focus', async ({
+  page,
+}) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  const customize = page.getByRole('button', { name: 'Customize' });
+  await customize.focus();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('c[001-002]');
+  await page.getByRole('option', { name: 'Drain…' }).click();
+  await expect(page.getByRole('dialog', { name: /^Drain/ }).getByLabel(/^Reason/)).toBeFocused();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('dialog', { name: /^Drain/ })).toBeHidden();
+  await expect(customize).toBeFocused();
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('Hosts');
+  await page.getByRole('option', { name: /Hosts/ }).first().click();
+  await expect(page).toHaveURL(/\/hosts$/);
+  await expect(customize).not.toBeFocused();
+});

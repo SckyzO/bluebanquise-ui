@@ -12,6 +12,7 @@ import {
   Snowflake,
   X,
 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import type { Director as DirectorModel } from '../sim/director';
 import { useDirectorState } from './directorContext';
 
@@ -37,6 +38,22 @@ export function Director({
   const last = scenario === null ? -1 : scenario.steps.length - 1;
   const done = scenario === null || step >= last;
 
+  // The last step disables Next step (and Autoplay, when it was the one running), with the focus on
+  // it: the focus goes to Reset cluster, or to the button that opens the card when it is a pill.
+  const reset = useRef<HTMLButtonElement>(null);
+  const expand = useRef<HTMLButtonElement>(null);
+  // Autoplay keeps running on the last step and stops a moment later: only then does its button
+  // disable itself.
+  const over = done && !auto;
+  const wasOver = useRef(over);
+  useEffect(() => {
+    const focused = document.activeElement;
+    const lost =
+      focused === document.body || (focused instanceof HTMLButtonElement && focused.disabled);
+    if (over && !wasOver.current && lost) (collapsed ? expand : reset).current?.focus();
+    wasOver.current = over;
+  }, [over, collapsed]);
+
   if (collapsed) {
     return (
       <div role="group" aria-label="Director controls" className={`${FLOAT} flex gap-1.5`}>
@@ -51,6 +68,7 @@ export function Director({
           </Button>
         )}
         <Button
+          ref={expand}
           variant="secondary"
           icon={Clapperboard}
           aria-label="Expand the Director"
@@ -164,6 +182,7 @@ export function Director({
                   {frozen ? 'Unfreeze Operation' : 'Freeze Operation data'}
                 </Button>
                 <Button
+                  ref={reset}
                   size="sm"
                   variant="secondary"
                   icon={RotateCcw}

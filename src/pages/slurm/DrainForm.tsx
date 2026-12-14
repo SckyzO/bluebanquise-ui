@@ -1,6 +1,6 @@
 import { Button, Input, Textarea } from '@sckyzo/cosmos-react';
 import { CirclePause, CirclePlay } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { USER } from '../../app/role';
 import { Panel } from '../../components/Panel';
 import { useRunAction } from '../../components/useRunAction';
@@ -23,6 +23,7 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
   const act = useActions();
   const run = useRunAction();
   const [reason, setReason] = useState('');
+  const nodesField = useRef<HTMLInputElement>(null);
   const accept = useMemo(() => acceptSlurmNode(new Map(hosts.map((h) => [h.name, h]))), [hosts]);
   const parsed = useMemo(() => parseNodeset(nodes, accept), [nodes, accept]);
   const set = 'hosts' in parsed ? parsed.hosts : null;
@@ -49,6 +50,7 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
               ? 'Slurm nodes only'
               : `${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`
           }
+          ref={nodesField}
           error={nodesError}
           errorIcon
           value={nodes}
@@ -77,6 +79,9 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
               if (set === null || reasonError !== null) return;
               if (run(`Drain ${fold(set)}`, () => act.drain(set, reason.trim(), USER))) {
                 setReason('');
+                // The Drain button disables itself with the reason, and the focus would fall to
+                // the page: it goes to the field of the next drain.
+                nodesField.current?.focus();
               }
             }}
           >

@@ -549,6 +549,30 @@ describe('the alert detail drawer', () => {
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
   });
 
+  it('gives the focus back to the row of the related alert last shown, once closed', () => {
+    const source = createSimulatorSource();
+    const { alert, sections } = pick(source);
+    renderAlerts('operator', source);
+    openGroups();
+    const row = rowButton(alert.name, alert.host);
+    row.focus();
+    fireEvent.click(row);
+    const other = sections[0]!.alerts[0]!;
+    const related = within(screen.getByRole('dialog')).getByRole('button', {
+      name: namedLike(other.name, other.host),
+    });
+    related.focus();
+    fireEvent.click(related);
+    expect(within(screen.getByRole('dialog')).getByText(other.summary)).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // The row of the alert the drawer showed last, which is the one it was opened from only when
+    // no related alert was followed.
+    expect(rowButton(other.name, other.host)).toHaveFocus();
+  });
+
   it('shows the since date in UTC when the preference says so', () => {
     // The runner's own zone is UTC: move the browser's zone so that local and UTC differ.
     vi.stubEnv('TZ', 'Asia/Tokyo');
@@ -740,6 +764,55 @@ describe('the alert list keys', () => {
     const active = document.activeElement as HTMLElement;
     expect(active).not.toBe(document.body);
     expect(active.hasAttribute('data-alert-fp') || active.hasAttribute('data-group')).toBe(true);
+  });
+
+  describe('the focus once the list is left or loses what had it', () => {
+    const alpha = (fp: string, host: string): Alert => ({
+      fp,
+      name: 'Alpha',
+      severity: 'warning',
+      host,
+      summary: `Alpha on ${host}`,
+      since: 0,
+      state: 'firing',
+    });
+    const beta: Alert = { ...alpha('b1', 'h3'), name: 'Beta', summary: 'Beta on h3' };
+
+    it('does not pull the focus back into the list after it was left for the page', async () => {
+      const { source, change } = controllable(createSimulatorSource());
+      change(() => [alpha('a1', 'h1'), alpha('a2', 'h2'), beta]);
+      renderAlerts('operator', source);
+      press('j');
+      expect(document.activeElement).toHaveAttribute('data-alert-fp', 'a1');
+      // A click on a blank part of the page: the focus goes to <body>.
+      act(() => (document.activeElement as HTMLElement).blur());
+      await Promise.resolve();
+      // Silencing both moves Beta to the top: a reorder, which used to pull the focus back.
+      change((all) =>
+        all.map((a) => (a.name === 'Alpha' ? { ...a, state: 'silenced' as const } : a))
+      );
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('moves the focus to the heading of the list when a filter drops the row and its group', () => {
+      const { source, change } = controllable(createSimulatorSource());
+      change(() => [alpha('a1', 'h1'), beta]);
+      renderAlerts('operator', source);
+      press('j');
+      expect(document.activeElement).toHaveAttribute('data-alert-fp', 'a1');
+      change((all) => all.filter((a) => a.name !== 'Alpha'));
+      expect(screen.getByRole('heading', { name: 'Alerts', level: 2 })).toHaveFocus();
+    });
+
+    it('does the same when nothing is left in the list', () => {
+      const { source, change } = controllable(createSimulatorSource());
+      change(() => [alpha('a1', 'h1')]);
+      renderAlerts('operator', source);
+      press('j');
+      expect(document.activeElement).toHaveAttribute('data-alert-fp', 'a1');
+      change(() => []);
+      expect(screen.getByRole('heading', { name: 'Alerts', level: 2 })).toHaveFocus();
+    });
   });
 });
 

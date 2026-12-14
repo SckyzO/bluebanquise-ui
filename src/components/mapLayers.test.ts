@@ -13,6 +13,8 @@ import {
   type Layer,
 } from './mapLayers';
 
+type LayerState = (typeof LAYER_STATES)[Layer][number];
+
 // The seeded world: 488 hosts, c017 in maintenance under an unacknowledged error.
 const snapshot = createSimulatorSource().getSnapshot();
 const host = (name: string): Host => {
@@ -61,6 +63,20 @@ describe('LAYER_STATES', () => {
       ['Warning', 'WARN', 'warning', 'solid'],
       ['No alert', 'OK', 'neutral', 'hollow'],
     ]);
+  });
+
+  it('tells danger and unknown states from every other state by fill or shape, not by intent', () => {
+    const differs = (a: LayerState, b: LayerState) =>
+      (a.fill ?? 'solid') !== (b.fill ?? 'solid') || a.shape !== b.shape;
+    for (const layer of LAYERS) {
+      const states = LAYER_STATES[layer];
+      for (const s of states) {
+        if (s.intent !== 'danger' && STATE_STATUS[s.id] !== 'UNKNOWN') continue;
+        for (const other of states.filter((o) => o !== s)) {
+          expect(differs(s, other), `${layer}: ${s.label} and ${other.label}`).toBe(true);
+        }
+      }
+    }
   });
 
   it('counts as OK the states nobody has to look at, and only those', () => {

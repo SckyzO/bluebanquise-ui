@@ -1,7 +1,8 @@
 import { Button, DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CirclePlay } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
+import { focusHeading } from '../../app/focus';
 import { USER } from '../../app/role';
 import { Panel } from '../../components/Panel';
 import { SlurmBadge } from '../../components/SlurmBadge';
@@ -27,6 +28,27 @@ export function OutOfProduction() {
         ),
     [hosts]
   );
+  // A Resume takes its node out of the table, and the button it was pressed with goes with it: the
+  // focus moves to the Resume of the row that takes its place, or to the heading of the panel if there is none.
+  const panel = useRef<HTMLDivElement>(null);
+  const resumed = useRef<{ at: number; button: HTMLElement } | null>(null);
+  useEffect(() => {
+    const pending = resumed.current;
+    if (pending === null || panel.current === null) return;
+    if (pending.button.isConnected) {
+      // Its row is still there: wait for it to go, unless the focus has moved on.
+      if (document.activeElement !== pending.button) resumed.current = null;
+      return;
+    }
+    resumed.current = null;
+    if (document.activeElement !== document.body) return;
+    const next = rows[Math.min(pending.at, rows.length - 1)];
+    const button = [...panel.current.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === `Resume ${next?.name}`
+    );
+    if (button) button.focus();
+    else focusHeading(panel.current.querySelector('h2'));
+  }, [rows]);
   const columns = useMemo<ColumnDef<Host>[]>(
     () => [
       {
@@ -65,28 +87,34 @@ export function OutOfProduction() {
             variant="secondary"
             icon={CirclePlay}
             aria-label={`Resume ${h.name}`}
-            onClick={() => run(`Resume ${h.name}`, () => act.resume([h.name], USER))}
+            onClick={(e) => {
+              if (run(`Resume ${h.name}`, () => act.resume([h.name], USER))) {
+                resumed.current = { at: rows.indexOf(h), button: e.currentTarget };
+              }
+            }}
           >
             Resume
           </Button>
         ),
       },
     ],
-    [now, act, run]
+    [now, act, run, rows]
   );
   return (
-    <Panel
-      title="Out of production"
-      sub="Drained and down nodes, with the reason Slurm keeps and when it set it."
-      flush
-    >
-      <DataTable
-        aria-label="Out of production"
-        rows={rows}
-        columns={columns}
-        rowKey={(h) => h.name}
-        emptyTitle="Every node is in production"
-      />
-    </Panel>
+    <div ref={panel}>
+      <Panel
+        title="Out of production"
+        sub="Drained and down nodes, with the reason Slurm keeps and when it set it."
+        flush
+      >
+        <DataTable
+          aria-label="Out of production"
+          rows={rows}
+          columns={columns}
+          rowKey={(h) => h.name}
+          emptyTitle="Every node is in production"
+        />
+      </Panel>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext } from '../app/role';
@@ -118,6 +118,16 @@ describe('the drain and resume form', () => {
     expect(drainButton()).toBeDisabled();
   });
 
+  it('moves the focus to the Nodes field when the Drain button disables itself', () => {
+    renderSlurm();
+    type(nodes(), 'c001');
+    type(reason(), 'disk swap');
+    act(() => drainButton().focus());
+    fireEvent.click(drainButton());
+    expect(drainButton()).toBeDisabled();
+    expect(nodes()).toHaveFocus();
+  });
+
   it('drains the node set with the reason as typed, once, then clears the reason', () => {
     const { drain } = renderSlurm();
     type(nodes(), 'c[001-002],c001');
@@ -202,6 +212,41 @@ describe('the tables', () => {
     expect(within(row).getByText('2 hours ago')).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Resume c211' }));
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
+  });
+
+  it('moves the focus to the heading of the panel when the last Resume empties the table', () => {
+    vi.useFakeTimers();
+    try {
+      renderSlurm();
+      const table = () => within(screen.getByRole('table', { name: 'Out of production' }));
+      const buttons = table().getAllByRole('button', { name: /^Resume / });
+      act(() => buttons.at(-1)!.focus());
+      for (const button of buttons) fireEvent.click(button);
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(screen.getByText('Every node is in production')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Out of production' })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('moves the focus to the next row when a Resume removes its own row', () => {
+    vi.useFakeTimers();
+    try {
+      renderSlurm();
+      const table = () => within(screen.getByRole('table', { name: 'Out of production' }));
+      const resumes = () => table().getAllByRole('button', { name: /^Resume / });
+      const [first, second] = resumes();
+      const gone = first.getAttribute('aria-label')!;
+      const next = second.getAttribute('aria-label')!;
+      act(() => first.focus());
+      fireEvent.click(first);
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(table().queryByRole('button', { name: gone })).toBeNull();
+      expect(table().getByRole('button', { name: next })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
