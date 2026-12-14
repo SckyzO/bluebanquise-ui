@@ -2,6 +2,9 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../app/appearance';
+import { DEFAULT_PREFERENCES } from '../app/preferences';
+import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { compileLogQuery, type LogQuery } from '../data/logQuery';
@@ -15,7 +18,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
 }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
 
 const NOW = 1_000_100;
 
@@ -70,14 +76,23 @@ function controlled(initial: Snapshot['logs'] = []) {
   };
 }
 
-function mountLogs(source: DataSource) {
+function mountLogs(source: DataSource, times: 'local' | 'utc' = 'local') {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-        <MemoryRouter>
-          <Logs />
-        </MemoryRouter>
-      </RoleContext>
+      <PreferencesContext
+        value={{
+          preferences: { ...DEFAULT_PREFERENCES, times },
+          setPreference: () => {},
+          appearance: DEFAULT_APPEARANCE,
+          setAppearance: () => {},
+        }}
+      >
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <MemoryRouter>
+            <Logs />
+          </MemoryRouter>
+        </RoleContext>
+      </PreferencesContext>
     </DataSourceProvider>
   );
 }
@@ -85,8 +100,8 @@ function mountLogs(source: DataSource) {
 const loadingLines = () => screen.queryByText('Loading lines…');
 
 // Mounts the page and waits for its first query to answer.
-async function renderLogs(source: DataSource) {
-  const view = mountLogs(source);
+async function renderLogs(source: DataSource, times: 'local' | 'utc' = 'local') {
+  const view = mountLogs(source, times);
   await waitFor(() => expect(loadingLines()).not.toBeInTheDocument());
   return view;
 }
@@ -306,6 +321,22 @@ describe('the logs page', () => {
     expect(screen.getByText(/loki answered 502/)).toBeInTheDocument();
     expect(status()).not.toHaveTextContent('following');
     expect(status()).not.toHaveTextContent('newest line');
+  });
+
+  it('shows the times in UTC in the viewer, the opened line and the footer when the preference says so', async () => {
+    // The runner's own zone is UTC: move the browser's zone so that local and UTC differ.
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    // 400.1 s after the epoch: 00:06:40 in UTC, 09:06:40 in Tokyo. The lines start late in the window.
+    const c = controlled([line(1, { ts: NOW - 600_000 }), line(2)]);
+    await renderLogs(c.source, 'utc');
+    const log = screen.getByRole('log', { name: 'Host logs' });
+    expect(log).toHaveTextContent('00:06:40');
+    expect(status()).toHaveTextContent('back to 00:06:40');
+    fireEvent.click(within(log).getAllByRole('button', { name: 'Show details' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: /open details/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('00:06:40');
+    expect(dialog).not.toHaveTextContent('09:06:40');
   });
 
   it('filters on the host of a line from its details', async () => {
