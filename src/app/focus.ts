@@ -1,7 +1,11 @@
-/** Focuses the page's main heading, which takes `tabIndex={-1}` so that script can focus it. */
+/** Focuses the page's main heading. */
 export function focusPageHeading() {
-  const heading = document.querySelector<HTMLElement>('main h1') ?? document.querySelector('h1');
-  if (heading === null) return;
+  focusHeading(document.querySelector<HTMLElement>('main h1') ?? document.querySelector('h1'));
+}
+
+/** Focuses a heading, which takes `tabIndex={-1}` so that script can focus it. */
+export function focusHeading(heading: HTMLElement | null | undefined) {
+  if (heading == null) return;
   if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
   heading.focus();
 }
