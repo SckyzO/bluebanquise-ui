@@ -19,6 +19,7 @@ import { Routing } from './alerts/Routing';
 import { Silences } from './alerts/Silences';
 import { useAlertActions } from './alerts/useAlertActions';
 import { alertmanagerUrl } from '../app/links';
+import { useUrlDraft } from './useUrlDraft';
 import { withParams } from './withParams';
 
 const selectAlerts = (s: Snapshot) => s.alerts;
@@ -45,7 +46,7 @@ export function Alerts() {
   // The filters live in the URL, next to ?alert=: a reload or a shared link keeps them. A change
   // replaces the entry (typing is not a step to go back through) and keeps its marker.
   const paramsKey = params.toString();
-  const filter = useMemo(() => alertFilterFromParams(new URLSearchParams(paramsKey)), [paramsKey]);
+  const inUrl = useMemo(() => alertFilterFromParams(new URLSearchParams(paramsKey)), [paramsKey]);
   const setFilter = useCallback(
     (next: AlertFilter) =>
       setParams((current) => withParams(current, ALERT_FILTER_KEYS, alertFilterToParams(next)), {
@@ -54,6 +55,23 @@ export function Alerts() {
       }),
     [setParams, state]
   );
+  // The search keeps a draft, so that the keys typed never wait for the router.
+  const [query, setQuery] = useUrlDraft(inUrl.query, (q) =>
+    setParams(
+      (current) =>
+        withParams(
+          current,
+          ALERT_FILTER_KEYS,
+          alertFilterToParams({ ...alertFilterFromParams(current), query: q })
+        ),
+      { replace: true, state }
+    )
+  );
+  const filter = useMemo(() => ({ ...inUrl, query }), [inUrl, query]);
+  const change = (next: AlertFilter) => {
+    if (next.query !== query) setQuery(next.query);
+    else setFilter(next);
+  };
   // Sets or clears ?alert=; the other parameters stay as they are.
   const setAlert = useCallback(
     (fp: string | null, options: { replace: boolean; state?: unknown }) =>
@@ -113,7 +131,7 @@ export function Alerts() {
         description="Alertmanager, with the Prometheus rules and the BlueBanquise Supervision exporter"
         actions={<ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links)} />}
       />
-      <AlertFilters filter={filter} onChange={setFilter} />
+      <AlertFilters filter={filter} onChange={change} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <AlertGroups
           groups={groups}

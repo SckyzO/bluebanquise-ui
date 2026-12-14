@@ -12,6 +12,7 @@ import type { Host, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import type { PackState } from '../data/wire';
 import { hostsInStates, parseStates, statesParam } from './hosts/hostRows';
+import { useUrlDraft } from './useUrlDraft';
 import { withParams } from './withParams';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
@@ -106,6 +107,12 @@ export function Hosts() {
     [hosts]
   );
 
+  const [search, setSearch] = useUrlDraft(params.get('q') ?? '', (q) =>
+    setParams((current) => withParams(current, ['q'], new URLSearchParams(q === '' ? {} : { q })), {
+      replace: true,
+    })
+  );
+
   const toggle = (state: PackState) => {
     const next = new Set(states);
     if (!next.delete(state)) next.add(state);
@@ -146,15 +153,8 @@ export function Hosts() {
           columns={columns}
           rowKey={(h) => h.name}
           rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
-          searchValue={params.get('q') ?? ''}
-          onSearchChange={(q) =>
-            setParams(
-              (current) => withParams(current, ['q'], new URLSearchParams(q === '' ? {} : { q })),
-              {
-                replace: true,
-              }
-            )
-          }
+          searchValue={search}
+          onSearchChange={setSearch}
           pageSize={50}
           emptyTitle="No host in these states"
         />
