@@ -1,7 +1,7 @@
 // The history a range query reads: the measured samples where the rings have them, and a generated
 // past before them. The demo has no recorded past, so a 7-day chart shows a daily rhythm on the
 // scale of the series, and joins the measured samples without a jump.
-import type { RangeMetric, RangeQuery } from '../data/range';
+import { isClusterMetric, type RangeMetric, type RangeQuery } from '../data/range';
 import { clusterSeries, hash, hostSeries, seriesKey } from './metrics';
 import type { World } from './world';
 
@@ -30,7 +30,7 @@ export function measuredSince(w: World, metric: RangeMetric, host?: string): num
 }
 
 function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, number][] {
-  if (q.metric === 'clusterPowerW') return clusterSeries(w, 'clusterPowerW');
+  if (isClusterMetric(q.metric)) return clusterSeries(w, q.metric);
   if (q.host === undefined) throw new Error(`${q.metric} is a host metric: it needs a host`);
   return hostSeries(w, q.host, q.metric);
 }
@@ -40,7 +40,7 @@ function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, nu
  * `(start, end]`: at most `ceil((end - start) / stepMs)` points.
  *
  * A time inside the ring takes the last sample at or before it, NaN included. A time before the
- * ring is generated: a daily sine and some noise on the series' own scale (the mean and range of
+ * ring is generated: a daily sine and noise as wide as the ring on the series' own scale (the mean and range of
  * its ring when the world was made, so the past does not move as the ring slides; a series with no
  * sample then has none, and its points are NaN). Over the 10 minutes before the ring, the
  * generated values slide to the ring's oldest sample and the noise fades, so the two parts meet
@@ -55,13 +55,23 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
   const scale = w.metrics.scales.get(seriesKey(q.metric, q.host)) ?? null;
   const { min, max, mean } = scale ?? { min: 0, max: 0, mean: 0 };
   const range = max - min;
+  const isRatio = q.metric === 'cpuAllocRatio' || q.metric === 'gpuAllocRatio';
   const phase = hash(id, 2, 0) * 2 * Math.PI;
+  const slowPhases = [hash(id, 3, 0), hash(id, 4, 0)].map((h) => h * 2 * Math.PI);
+
+  // What lifts the generated past off the daily sine. The ratios wander as their ring does: slow
+  // sines, hash phases, about as wide as the ring's spread. Any other series gets white noise.
+  const wander = (t: number, noise: number): number =>
+    isRatio
+      ? range *
+        (0.3 * Math.sin((2 * Math.PI * t) / (13 * MIN) + slowPhases[0]) +
+          0.2 * Math.sin((2 * Math.PI * t) / (31 * MIN) + slowPhases[1]) +
+          0.04 * noise * (hash(id, 1, Math.floor(t / (6 * NOISE_MS))) - 0.5))
+      : 0.5 * range * noise * (hash(id, 1, Math.floor(t / NOISE_MS)) - 0.5);
 
   const generated = (t: number, noise: number): number => {
-    const v =
-      mean +
-      0.3 * range * Math.sin((2 * Math.PI * t) / DAY + phase) +
-      0.02 * range * noise * (hash(id, 1, Math.floor(t / NOISE_MS)) - 0.5);
+    const v = mean + 0.3 * range * Math.sin((2 * Math.PI * t) / DAY + phase) + wander(t, noise);
+    if (isRatio) return Math.min(1, Math.max(0, v));
     return min >= 0 ? Math.max(0, v) : v;
   };
 

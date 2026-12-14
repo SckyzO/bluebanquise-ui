@@ -10,9 +10,12 @@ run_id="bbui-e2e-$$"
 network="$run_id"
 good="$run_id-good"
 bad="$run_id-bad"
+kpi="$run_id-kpi"
+template_dir=$(mktemp -d)
 
 cleanup() {
-  docker rm -f "$good" "$bad" > /dev/null 2>&1 || true
+  docker rm -f "$good" "$bad" "$kpi" > /dev/null 2>&1 || true
+  rm -rf "$template_dir"
   docker network rm "$network" > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -41,6 +44,20 @@ fi
 docker network create "$network" > /dev/null
 start "$good" -e BBUI_CLUSTER_NAME=zephyr
 start "$bad" -e BBUI_CLUSTER_NAME='a"b'
+
+# The README recipe for `kpis`: a template mounted over the image's own, quotes escaped as \".
+# The expression must come back intact from /config.json.
+expression='avg(gpu_util{job="dcgm"})'
+printf '%s' '{"clusterName":"${BBUI_CLUSTER_NAME}","kpis":{"gpuAllocated":"avg(gpu_util{job=\"dcgm\"})"}}' \
+  > "$template_dir/config.json.template"
+chmod 644 "$template_dir/config.json.template"
+start "$kpi" -v "$template_dir/config.json.template:/etc/nginx/templates/config.json.template:ro"
+served=$(docker exec "$kpi" wget -q -O- http://127.0.0.1:8080/config.json)
+got=$(printf '%s' "$served" | sed -n 's/.*"gpuAllocated":"\(.*\)"}}$/\1/p' | sed 's/\\"/"/g')
+if [ "$got" != "$expression" ]; then
+  echo "a mounted template did not give back the expression: $served" >&2
+  exit 1
+fi
 
 docker run --rm --network "$network" \
   -u "$(id -u):$(id -g)" -e HOME=/tmp \

@@ -11,3 +11,9 @@
 @import '@sckyzo/cosmos-theme/tailwind';
 @import '@sckyzo/cosmos-theme/vars';
 @import '@sckyzo/cosmos-theme/fonts';
+
+/* The width from which a row of five KPI cards fits on one line (KpiRow): at 1 536 px the card
+   "Out of production" of the Slurm page wraps its title. */
+@theme {
+  --breakpoint-kpi: 97.5rem; /* 1 560 px, in rem like the built-in ones, so the variants sort after xl */
+}

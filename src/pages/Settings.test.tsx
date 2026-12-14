@@ -18,6 +18,7 @@ import { CustomizerContext } from '../app/customizerContext';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { usePreferences } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
+import { applyOverrides, loadOverrides } from '../app/configOverrides';
 import { DEFAULT_CONFIG, useConfig } from '../config';
 import { playAlertSound, soundState, unlockSound } from '../app/notify/sound';
 import { createSimulatorSource } from '../sim';
@@ -330,7 +331,7 @@ describe('the Settings page', () => {
 
   it('the sections are rows in the frame of Preferences, with their own list', () => {
     show('admin');
-    const names = ['Cluster', 'Slurm', 'Links', 'Data sources', 'config.json'];
+    const names = ['Cluster', 'Slurm', 'Links', 'Tile expressions', 'Data sources', 'config.json'];
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       within(nav)
@@ -708,10 +709,122 @@ describe('the Settings page', () => {
 
   it('the data sources card says phase 2 and simulated', () => {
     show('admin');
-    expect(screen.getByRole('heading', { name: 'Data sources' })).toBeInTheDocument();
-    expect(screen.getByText('Phase 2')).toBeInTheDocument();
-    expect(screen.getByText(/Simulated/)).toBeInTheDocument();
-    expect(screen.getByText(/stay when you go back to the deployed config/)).toBeInTheDocument();
+    const card = screen.getByRole('heading', { name: 'Data sources' }).closest('section')!;
+    expect(within(card).getByText('Phase 2')).toBeInTheDocument();
+    expect(within(card).getByText(/Simulated/)).toBeInTheDocument();
+    expect(
+      within(card).getByText(/stay when you go back to the deployed config/)
+    ).toBeInTheDocument();
+  });
+});
+
+describe('the Tile expressions section', () => {
+  const ROWS = [
+    ['CPU allocated', 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)'],
+    ['GPU allocated', 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)'],
+    ['Cluster power', 'sum(ipmi_dcmi_power_consumption_watts)'],
+  ] as const;
+  const stored = () => JSON.parse(localStorage.getItem('bbui.config') ?? '{}');
+
+  it('lists three rows, each described by its default expression', () => {
+    show('admin');
+    const section = screen.getByRole('heading', { name: 'Tile expressions' }).closest('section')!;
+    expect(within(section).getAllByRole('textbox')).toHaveLength(3);
+    for (const [label, expression] of ROWS) {
+      expect(within(section).getByRole('textbox', { name: label })).toHaveValue(expression);
+      expect(within(section).getByRole('textbox', { name: label })).toHaveAccessibleDescription(
+        `The default is ${expression}`
+      );
+    }
+  });
+
+  it('edits each expression in a monospace textarea of two rows', () => {
+    show('admin');
+    for (const label of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
+      const box = field(label);
+      expect(box.tagName).toBe('TEXTAREA');
+      expect(box).toHaveClass('font-mono');
+      expect(box).toHaveAttribute('rows', '2');
+    }
+    // The name fields stay one line.
+    expect(field('Cluster name').tagName).toBe('INPUT');
+  });
+
+  it('says that it is for phase 2, and that the demo answers the defaults only', () => {
+    show('admin');
+    const section = screen.getByRole('heading', { name: 'Tile expressions' }).closest('section')!;
+    expect(within(section).getByText('Phase 2')).toBeInTheDocument();
+    expect(
+      within(section).getByText(/draws its own data and answers the default expressions only/)
+    ).toBeInTheDocument();
+  });
+
+  it('a blank row shows an error and blocks Save', () => {
+    show('admin');
+    type('GPU allocated', '   ');
+    expect(screen.getByText('Enter an expression of at most 1000 characters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    type('GPU allocated', 'x'.repeat(1001));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    type('GPU allocated', 'avg(gpu_util)');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('Save stores the override, trimmed, and the others stay unset', () => {
+    show('admin');
+    type('Cluster power', '  sum(my_watts{rack="r1"})  ');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(stored()).toEqual({ kpis: { clusterPower: 'sum(my_watts{rack="r1"})' } });
+    expect(field('Cluster power')).toHaveValue('sum(my_watts{rack="r1"})');
+  });
+
+  it('Back to the deployed config clears it', () => {
+    show('admin');
+    type('CPU allocated', 'avg(cpu_busy)');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(stored().kpis.cpuAllocated).toBe('avg(cpu_busy)');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Back to the deployed config',
+      })
+    );
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(field('CPU allocated')).toHaveValue(ROWS[0][1]);
+  });
+
+  it('Download config.json carries the saved expressions', async () => {
+    const create = vi.fn(() => 'blob:config');
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    show('admin');
+    type('GPU allocated', 'avg(gpu_util)');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
+    const calls = create.mock.calls as unknown as [Blob][];
+    const file = JSON.parse(await calls[0][0].text()) as { kpis: Record<string, string> };
+    expect(file.kpis.gpuAllocated).toBe('avg(gpu_util)');
+  });
+
+  it.each([
+    ['a non-string', 7, false],
+    ['whitespace only', '   ', false],
+    ['1000 characters', 'x'.repeat(1000), true],
+    ['1001 characters', 'x'.repeat(1001), false],
+  ])('a stored expression of %s, kept: %s', (_name, stored, kept) => {
+    localStorage.setItem('bbui.config', JSON.stringify({ kpis: { gpuAllocated: stored } }));
+    const expected = kept ? (stored as string) : DEFAULT_CONFIG.kpis.gpuAllocated;
+    expect(applyOverrides(DEFAULT_CONFIG, loadOverrides()).kpis.gpuAllocated).toBe(expected);
+    show('admin');
+    expect(field('GPU allocated')).toHaveValue(expected);
+    expect(screen.queryByText(/^Enter an expression/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  it.each<Role>(['viewer', 'operator'])('a %s does not see the section', (role) => {
+    show(role);
+    expect(screen.queryByRole('heading', { name: 'Tile expressions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'GPU allocated' })).not.toBeInTheDocument();
   });
 });
 

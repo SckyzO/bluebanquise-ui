@@ -94,9 +94,8 @@ describe('fromWire', () => {
     pending: { status: 'success', data: { alerts: [] } },
     logs: { status: 'success', data: { resultType: 'streams', result: [] } },
     metrics: {
-      clusterPowerW: matrix('cluster:ipmi_dcmi_power_consumption_watts:sum', [[T, '1500']]),
-      cpuAllocRatio: matrix('cluster:slurm_cpus_alloc:ratio', []),
-      poweredOn: matrix('cluster:ipmi_chassis_power_state:count', []),
+      cpuAllocRatio: matrix('cluster:slurm_cpus_alloc:ratio', [[T, '0.5']]),
+      gpuAllocRatio: matrix('cluster:slurm_gpus_alloc:ratio', []),
     },
     jobs: { jobs: [] },
     audit: { status: 'success', data: { resultType: 'streams', result: [] } },
@@ -169,10 +168,39 @@ describe('fromWire', () => {
 
   it('reads the cluster metrics, an empty series for a query that found nothing', () => {
     const { metrics } = fromWire(wire, inventory, T * 1000, 1);
-    expect(metrics.clusterPowerW).toEqual({
-      name: 'cluster:ipmi_dcmi_power_consumption_watts:sum',
-      points: [{ t: T * 1000, v: 1500 }],
+    expect(metrics.cpuAllocRatio).toEqual({
+      name: 'cluster:slurm_cpus_alloc:ratio',
+      points: [{ t: T * 1000, v: 0.5 }],
     });
-    expect(metrics.poweredOn.points).toEqual([]);
+    expect(metrics.gpuAllocRatio).toEqual({ name: 'cluster:slurm_gpus_alloc:ratio', points: [] });
+  });
+
+  it('drops the NaN samples of a GPU ratio on a cluster with no GPU, as an empty series', () => {
+    // slurm_gpus_total is 0: the ratio is 0 / 0, and Prometheus answers "NaN" samples.
+    const nan = matrix('', [
+      [T, 'NaN'],
+      [T + 5, 'NaN'],
+    ]);
+    const { metrics } = fromWire(
+      { ...wire, metrics: { ...wire.metrics, gpuAllocRatio: nan } },
+      inventory,
+      T * 1000,
+      1
+    );
+    expect(metrics.gpuAllocRatio.points).toEqual([]);
+  });
+
+  it('reads a series whose result carries no __name__, as an expression answers', () => {
+    const bare: PromQueryRangeResponse = {
+      status: 'success',
+      data: { resultType: 'matrix', result: [{ metric: {}, values: [[T, '0.5']] }] },
+    };
+    const { metrics } = fromWire(
+      { ...wire, metrics: { ...wire.metrics, gpuAllocRatio: bare } },
+      inventory,
+      T * 1000,
+      1
+    );
+    expect(metrics.gpuAllocRatio).toEqual({ name: '', points: [{ t: T * 1000, v: 0.5 }] });
   });
 });

@@ -82,6 +82,38 @@ describe('rangeSeries', () => {
     }
   });
 
+  it.each(['clusterPowerW', 'cpuAllocRatio'] as const)(
+    'over 6 h the generated past of %s is as lively as the measured ring, not a flat line before it',
+    (metric) => {
+      const w = createWorld(NOW);
+      const oldest = clusterSeries(w, metric)[0][0];
+      const got = rangeSeries(w, { metric, start: NOW - 6 * HOUR, end: NOW, stepMs: 60_000 });
+      // The 10 minutes before the ring slide to it: the free part is before them.
+      const past = got.filter(([t]) => t < oldest - 10 * MIN).map(([, v]) => v);
+      const ring = got.filter(([t]) => t >= oldest).map(([, v]) => v);
+      const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+      expect(past.length).toBeGreaterThan(200);
+      expect(spread(past)).toBeGreaterThanOrEqual(spread(ring) / 2);
+      const mean = past.reduce((a, b) => a + b, 0) / past.length;
+      expect(mean).toBeGreaterThanOrEqual(Math.min(...ring));
+      expect(mean).toBeLessThanOrEqual(Math.max(...ring));
+    }
+  );
+
+  it.each(['cpuAllocRatio', 'gpuAllocRatio'] as const)(
+    'the generated past of %s wanders slowly, as the ring does: no step beyond the ring largest',
+    (metric) => {
+      const w = createWorld(NOW);
+      const oldest = clusterSeries(w, metric)[0][0];
+      const got = rangeSeries(w, { metric, start: NOW - 6 * HOUR, end: NOW, stepMs: 60_000 });
+      const steps = (pairs: [number, number][]) =>
+        pairs.slice(1).map(([, v], i) => Math.abs(v - pairs[i][1]));
+      const past = got.filter(([t]) => t < oldest - 10 * MIN);
+      const ring = got.filter(([t]) => t >= oldest);
+      expect(Math.max(...steps(past))).toBeLessThanOrEqual(Math.max(...steps(ring)));
+    }
+  );
+
   it('a 7-day host query returns at most 360 points', () => {
     const w = createWorld(NOW);
     const range = 7 * 24 * HOUR;
@@ -171,6 +203,21 @@ describe('rangeSeries', () => {
       rangeSeries(w, { metric: 'clusterPowerW', start: NOW - HOUR, end: NOW, stepMs })
     ).toThrow(new RangeError('The step must be more than 0 ms'));
   });
+
+  it.each(['cpuAllocRatio', 'gpuAllocRatio'] as const)(
+    'a 7-day %s answer has no NaN and stays in [0, 1]',
+    (metric) => {
+      const w = createWorld(NOW);
+      const range = 7 * 24 * HOUR;
+      const got = rangeSeries(w, { metric, start: NOW - range, end: NOW, stepMs: stepFor(range) });
+      expect(got.length).toBeGreaterThan(300);
+      for (const [, v] of got) {
+        expect(Number.isNaN(v)).toBe(false);
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+      }
+    }
+  );
 
   it('is fed by no real clock or random source', () => {
     const text = readFileSync('src/sim/history.ts', 'utf8');

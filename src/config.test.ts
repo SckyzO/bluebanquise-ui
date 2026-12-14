@@ -103,4 +103,62 @@ describe('loadConfig', () => {
       expect(warning).toMatch(/slurm/);
     });
   });
+
+  describe('kpis', () => {
+    it('are the three default expressions when the key is absent, with no warning', async () => {
+      expect(DEFAULT_CONFIG.kpis).toEqual({
+        cpuAllocated: 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)',
+        gpuAllocated: 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)',
+        clusterPower: 'sum(ipmi_dcmi_power_consumption_watts)',
+      });
+      respond(JSON.stringify({ clusterName: 'hpc' }));
+      const { config, warning } = await loadConfig();
+      expect(config.kpis).toEqual(DEFAULT_CONFIG.kpis);
+      expect(warning).toBeNull();
+    });
+
+    it('keeps a valid expression, trimmed, and the defaults of the others', async () => {
+      respond(JSON.stringify({ kpis: { gpuAllocated: '  avg(gpu_util{job="dcgm"})  ' } }));
+      const { config, warning } = await loadConfig();
+      expect(config.kpis).toEqual({
+        ...DEFAULT_CONFIG.kpis,
+        gpuAllocated: 'avg(gpu_util{job="dcgm"})',
+      });
+      expect(warning).toBeNull();
+    });
+
+    it.each([
+      ['""', ''],
+      ['spaces', '   '],
+      ['a number', 7],
+      ['1001 characters', 'x'.repeat(1001)],
+    ])(
+      'an expression that is %s gives the default and a warning naming the key',
+      async (_name, bad) => {
+        respond(JSON.stringify({ kpis: { gpuAllocated: bad, clusterPower: 'sum(p)' } }));
+        const { config, warning } = await loadConfig();
+        expect(config.kpis).toEqual({ ...DEFAULT_CONFIG.kpis, clusterPower: 'sum(p)' });
+        expect(warning).toMatch(/kpis\.gpuAllocated/);
+      }
+    );
+
+    it('keeps an expression of 1000 characters', async () => {
+      respond(JSON.stringify({ kpis: { cpuAllocated: 'x'.repeat(1000) } }));
+      expect((await loadConfig()).config.kpis.cpuAllocated).toHaveLength(1000);
+    });
+
+    it('a kpis of null is read as absent, like slurm and links: the defaults, no warning', async () => {
+      respond(JSON.stringify({ kpis: null, slurm: null, links: null }));
+      const { config, warning } = await loadConfig();
+      expect(config).toEqual(DEFAULT_CONFIG);
+      expect(warning).toBeNull();
+    });
+
+    it('a kpis value that is not an object gives the defaults and a warning', async () => {
+      respond(JSON.stringify({ kpis: 'sum(x)' }));
+      const { config, warning } = await loadConfig();
+      expect(config.kpis).toEqual(DEFAULT_CONFIG.kpis);
+      expect(warning).toMatch(/kpis/);
+    });
+  });
 });

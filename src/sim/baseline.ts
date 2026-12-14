@@ -248,6 +248,7 @@ export function baseline(w: World, now: number): void {
     pinned: true,
   });
   g042.alloc = g042.cpus;
+  g042.gpuAlloc = g042.gpus;
   g042.jobs.push(48107);
 
   // Just added to the inventory, never probed.

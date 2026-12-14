@@ -96,4 +96,43 @@ describe('config overrides', () => {
     expect(() => saveOverrides({ clusterName: 'x' })).not.toThrow();
     expect(() => clearOverrides()).not.toThrow();
   });
+
+  it('a stored config without kpis applies as before', () => {
+    localStorage.setItem('bbui.config', JSON.stringify({ clusterName: 'orion' }));
+    const stored = loadOverrides();
+    expect(stored).toEqual({ clusterName: 'orion' });
+    expect(applyOverrides(DEFAULT_CONFIG, stored).kpis).toEqual(DEFAULT_CONFIG.kpis);
+  });
+
+  it('a stored kpis expression overrides the deployed one, and the others stay', () => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      kpis: { ...DEFAULT_CONFIG.kpis, clusterPower: 'sum(deployed_watts)' },
+    };
+    saveOverrides({ kpis: { cpuAllocated: 'avg(cpu_busy)' } });
+    const merged = applyOverrides(deployed, loadOverrides());
+    expect(merged.kpis).toEqual({
+      cpuAllocated: 'avg(cpu_busy)',
+      gpuAllocated: DEFAULT_CONFIG.kpis.gpuAllocated,
+      clusterPower: 'sum(deployed_watts)',
+    });
+  });
+
+  it('an invalid stored expression keeps the deployed one', () => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      kpis: { ...DEFAULT_CONFIG.kpis, gpuAllocated: 'sum(deployed_gpu)' },
+    };
+    const merged = applyOverrides(deployed, {
+      kpis: { gpuAllocated: '  ', cpuAllocated: 'x'.repeat(1001) },
+    });
+    expect(merged.kpis).toEqual(deployed.kpis);
+  });
+
+  it('configFile writes kpis, and round-trips with no warning', () => {
+    const config = applyOverrides(DEFAULT_CONFIG, { kpis: { clusterPower: 'sum(p{a="b"})' } });
+    const text = configFile(config);
+    expect(JSON.parse(text).kpis).toEqual(config.kpis);
+    expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
+  });
 });

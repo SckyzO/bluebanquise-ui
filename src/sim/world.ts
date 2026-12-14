@@ -17,6 +17,10 @@ export interface SlurmNode {
   cpus: number;
   /** CPUs allocated to jobs. */
   alloc: number;
+  /** GPUs of the node: 0 on a CPU node. */
+  gpus: number;
+  /** GPUs allocated to jobs, derived from `alloc` (see `syncGpus` in slurm.ts). */
+  gpuAlloc: number;
   /** Ids of the running jobs on the node. */
   jobs: number[];
   drain: boolean;
@@ -294,6 +298,8 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
           : {
               cpus: group.cpus,
               alloc: 0,
+              gpus: group.gpus,
+              gpuAlloc: 0,
               jobs: [],
               drain: false,
               down: false,

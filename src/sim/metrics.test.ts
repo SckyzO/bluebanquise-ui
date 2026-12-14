@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fromWire } from '../data/normalize';
 import type { HostMetric } from '../data/range';
 import { INVENTORY } from './inventory';
-import { hostSeries } from './metrics';
+import { clusterSeries, hostSeries } from './metrics';
+import { slurmState } from './slurm';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
 import { createWorld, host, tick, type World } from './world';
@@ -27,11 +28,14 @@ const detailOf = (w: World, name: string) => {
     powerW: of('powerW'),
   };
 };
+// The power ring the range queries read, as plain points: the snapshot does not hold it.
+const ringOf = (w: World, metric: 'clusterPowerW') =>
+  clusterSeries(w, metric).map(([t, v]) => ({ t, v }));
 const last = <T>(items: T[]): T => items[items.length - 1];
 
 describe('cluster power', () => {
   it('moves visibly over the 30 minutes: at least 6 % between its lowest and highest point', () => {
-    const power = snapshotOf(createWorld(NOW)).clusterPowerW.points.map((p) => p.v);
+    const power = ringOf(createWorld(NOW), 'clusterPowerW').map((p) => p.v);
     expect(power).toHaveLength(360);
     const mean = power.reduce((a, b) => a + b, 0) / power.length;
     expect((Math.max(...power) - Math.min(...power)) / mean).toBeGreaterThan(0.06);
@@ -49,31 +53,46 @@ describe('allocation history', () => {
   });
 });
 
+describe('the GPU allocation history', () => {
+  it('is not the CPU history shifted: the two curves differ in shape over the 30 minutes', () => {
+    const w = createWorld(NOW);
+    const cpu = clusterSeries(w, 'cpuAllocRatio').map(([, v]) => v);
+    const gpu = clusterSeries(w, 'gpuAllocRatio').map(([, v]) => v);
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const [mc, mg] = [mean(cpu), mean(gpu)];
+    const cov = cpu.reduce((n, c, i) => n + (c - mc) * (gpu[i] - mg), 0);
+    const norm = (xs: number[], m: number) => Math.sqrt(xs.reduce((n, x) => n + (x - m) ** 2, 0));
+    const correlation = cov / (norm(cpu, mc) * norm(gpu, mg));
+    expect(Math.abs(correlation)).toBeLessThan(0.9);
+    // And it still moves, and joins the present without a jump.
+    expect(Math.max(...gpu) - Math.min(...gpu)).toBeGreaterThan(0.008);
+    expect(Math.abs(gpu[359] - gpu[358])).toBeLessThan(0.01);
+  });
+});
+
 describe('cluster series', () => {
   it('are sampled every 5 s and keep at most 360 points', () => {
     const w = createWorld(NOW);
     run(w, 3000);
-    const { clusterPowerW, cpuAllocRatio, poweredOn } = snapshotOf(w);
-    for (const series of [clusterPowerW, cpuAllocRatio, poweredOn]) {
-      expect(series.points).toHaveLength(360);
-      const gaps = series.points.slice(1).map((p, i) => p.t - series.points[i].t);
+    const { cpuAllocRatio } = snapshotOf(w);
+    const series = [ringOf(w, 'clusterPowerW'), cpuAllocRatio.points];
+    for (const points of series) {
+      expect(points).toHaveLength(360);
+      const gaps = points.slice(1).map((p, i) => p.t - points[i].t);
       expect(new Set(gaps)).toEqual(new Set([5000]));
-      expect(last(series.points).t).toBe(w.now);
+      expect(last(points).t).toBe(w.now);
     }
   });
 
   it('follow the power state: powering 32 nodes off lowers the next sample', () => {
     const w = createWorld(NOW);
     run(w, 10);
-    const before = last(snapshotOf(w).clusterPowerW.points).v;
-    const on = last(snapshotOf(w).poweredOn.points).v;
+    const before = last(ringOf(w, 'clusterPowerW')).v;
     for (const h of w.hosts.filter((x) => x.inv.group === 'fn_compute').slice(0, 32)) {
       h.power = { state: 'off', detail: '' };
     }
     run(w, 5);
-    const { clusterPowerW, poweredOn } = snapshotOf(w);
-    expect(last(clusterPowerW.points).v).toBeLessThan(before - 32 * 250);
-    expect(last(poweredOn.points).v).toBe(on - 32);
+    expect(last(ringOf(w, 'clusterPowerW')).v).toBeLessThan(before - 32 * 250);
   });
 
   it("match the scheduler's allocation at sample time", () => {
@@ -166,7 +185,7 @@ describe('host series', () => {
     const hour = 3_600_000;
     tick(w, w.now + hour, STEPS);
     expect(detailOf(w, 'c001').cpu.points).toHaveLength(1);
-    expect(snapshotOf(w).clusterPowerW.points).toHaveLength(1);
+    expect(snapshotOf(w).cpuAllocRatio.points).toHaveLength(1);
     run(w, 10);
     expect(detailOf(w, 'c001').cpu.points).toHaveLength(3);
   });
@@ -182,6 +201,47 @@ describe('snapshot metrics', () => {
     run(w, 1);
     const next = snapshotOf(w);
     expect(next).not.toBe(first);
-    expect(next.clusterPowerW.points).toHaveLength(360);
+    expect(next.cpuAllocRatio.points).toHaveLength(360);
+  });
+});
+
+describe('the seeded cluster', () => {
+  it('keeps its figures', () => {
+    const w = createWorld(NOW);
+    run(w, 600);
+    const states: Record<string, number> = {};
+    for (const h of w.hosts) {
+      if (h.slurm === null) continue;
+      const s = slurmState(h.slurm);
+      states[s] = (states[s] ?? 0) + 1;
+    }
+    expect(last(clusterSeries(w, 'cpuAllocRatio'))[1]).toBe(0.8187210648148148);
+    expect(states).toEqual({ alloc: 361, idle: 71, drain: 5, mix: 10, down: 1 });
+    expect(w.running.size).toBe(132);
+    expect(w.pending).toHaveLength(30);
+    // No new draw: the generator is where the code before the GPUs left it.
+    expect(w.rand()).toBe(0.1994325816631317);
+  });
+});
+
+describe('GPU allocation ratio', () => {
+  it('is the GPUs allocated over the GPUs of the GPU nodes, drained and down included, in [0, 1]', () => {
+    const w = createWorld(NOW);
+    run(w, 600);
+    host(w, 'g001').slurm!.drain = true;
+    host(w, 'g002').slurm!.down = true;
+    run(w, 5);
+    const gpuNodes = w.hosts.filter((h) => h.slurm !== null && h.slurm.gpus > 0);
+    expect(gpuNodes).toHaveLength(64);
+    const alloc = gpuNodes.reduce((n, h) => n + h.slurm!.gpuAlloc, 0);
+    const total = gpuNodes.reduce((n, h) => n + h.slurm!.gpus, 0);
+    expect(total).toBe(256);
+    const ratio = last(clusterSeries(w, 'gpuAllocRatio'))[1];
+    expect(ratio).toBeCloseTo(alloc / total, 12);
+    expect(last(snapshotOf(w).gpuAllocRatio.points).v).toBeCloseTo(alloc / total, 3);
+    for (const [, v] of clusterSeries(w, 'gpuAllocRatio')) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
   });
 });

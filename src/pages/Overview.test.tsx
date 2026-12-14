@@ -1,11 +1,16 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, type Role } from '../app/role';
-import type { Snapshot } from '../data/model';
+import { ConfigContext, DEFAULT_CONFIG, type KpiKey } from '../config';
+import type { Series, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
+import { formatAxis } from '../app/time';
+import { fromPromRange } from '../data/normalize';
+import type { PromQueryRangeResponse } from '../data/wire';
 import { createSimulatorSource } from '../sim';
 import { Overview } from './Overview';
 import { firingAlerts } from './overview/stats';
@@ -38,6 +43,69 @@ function renderOverview(role: Role = 'operator', source: DataSource = createSimu
     </DataSourceProvider>
   );
 }
+
+type Simulator = ReturnType<typeof createSimulatorSource>;
+
+// The Overview on the simulator, with a URL, a Director or not, and expressions of the tiles.
+function renderTiles({
+  url = '/',
+  source = createSimulatorSource(),
+  director = true,
+  kpis = {},
+}: {
+  url?: string;
+  source?: Simulator;
+  director?: boolean;
+  kpis?: Partial<Record<KpiKey, string>>;
+} = {}) {
+  const config = { ...DEFAULT_CONFIG, kpis: { ...DEFAULT_CONFIG.kpis, ...kpis } };
+  const page = (
+    <ConfigContext value={{ config, warning: null }}>
+      <DataSourceProvider source={source}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <MemoryRouter initialEntries={[url]}>
+            <Overview />
+          </MemoryRouter>
+        </RoleContext>
+      </DataSourceProvider>
+    </ConfigContext>
+  );
+  return render(
+    director ? <DirectorProvider director={source.director}>{page}</DirectorProvider> : page
+  );
+}
+
+// The simulator, with `answer` for the questions of one metric: the rest is asked of the world.
+// The Director stays the one of that world.
+function withRangeAnswer(
+  metric: string,
+  answer: (q: Parameters<DataSource['queryRange']>[0]) => Promise<Series>
+): Simulator {
+  const source = createSimulatorSource();
+  return {
+    ...source,
+    queryRange: (q) => (q.metric === metric ? answer(q) : source.queryRange(q)),
+  };
+}
+
+const empty = (): Promise<Series> => Promise.resolve({ name: '', points: [] });
+
+// The tile of a sparkline card: the closest ancestor of its label that holds its sparkline.
+function tile(label: string, spark = label): HTMLElement {
+  for (const text of screen.getAllByText(label)) {
+    for (let node = text.parentElement; node; node = node.parentElement) {
+      if (within(node).queryAllByRole('img', { name: new RegExp(`^${spark}, `) }).length === 1)
+        return node;
+    }
+  }
+  throw new Error(`No tile labelled "${label}"`);
+}
+
+const SPARK: Record<string, string> = { 'Power state': 'Cluster power' };
+const KPI_LABELS = /^(Hosts OK|Firing alerts|CPU allocated|GPU allocated|Power state)$/;
+const kpiOrder = () => [
+  ...new Set(screen.getAllByText(KPI_LABELS).map((el) => el.textContent ?? '')),
+];
 
 // Renders once and returns the function that changes the role without remounting.
 function renderSwitchable(initial: Role) {
@@ -290,9 +358,216 @@ describe('Overview', () => {
     }
   });
 
-  it('puts a time axis under the KPI sparklines: how far back they go, to now', () => {
-    renderOverview();
-    expect(screen.getAllByText('7 min ago')).toHaveLength(2);
+  it('puts a time axis under the three KPI sparklines: how far back they go, to now', async () => {
+    renderTiles();
+    await waitFor(() => expect(screen.getAllByText('30 min ago')).toHaveLength(3));
+  });
+
+  it('shows five KPIs, with GPU allocated after CPU allocated', async () => {
+    renderTiles();
+    await screen.findByText('GPU allocated');
+    expect(kpiOrder()).toEqual([
+      'Hosts OK',
+      'Firing alerts',
+      'CPU allocated',
+      'GPU allocated',
+      'Power state',
+    ]);
+  });
+
+  it('draws the CPU, GPU and power tiles over the range, and says it in words', async () => {
+    renderTiles({ url: '/?range=6h' });
+    await screen.findByText('GPU allocated');
+    for (const label of ['CPU allocated', 'GPU allocated', 'Power state']) {
+      await waitFor(() =>
+        expect(within(tile(label, SPARK[label])).getByText('6 h ago')).toBeInTheDocument()
+      );
+    }
+    for (const name of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
+      expect(screen.getByRole('img', { name: `${name}, last 6 hours` })).toBeInTheDocument();
+    }
+  });
+
+  it('freezes the axis of a tile at the instant the Cluster power chart freezes at', async () => {
+    const real = createSimulatorSource();
+    const asked = vi.fn(real.queryRange);
+    renderTiles({ source: { ...real, queryRange: asked } });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument());
+    const before = asked.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    for (const label of ['CPU allocated', 'GPU allocated', 'Power state']) {
+      await waitFor(() => expect(within(tile(label, SPARK[label])).queryByText('now')).toBeNull());
+    }
+    // Every question asked since the pause, the chart's and the tiles', ends at one instant.
+    const ends = new Set(asked.mock.calls.slice(before).map(([q]) => q.end));
+    expect(ends.size).toBe(1);
+    const [end] = ends;
+    const frozen = formatAxis(end, 0, undefined);
+    for (const label of ['CPU allocated', 'GPU allocated', 'Power state']) {
+      expect(within(tile(label, SPARK[label])).getByText(frozen)).toBeInTheDocument();
+    }
+  });
+
+  it('hides the GPU tile when the exporter answers NaN, as it does with slurm_gpus_total 0', async () => {
+    // 0 / 0: Prometheus answers samples of "NaN", which normalize drops.
+    const nan: PromQueryRangeResponse = {
+      status: 'success',
+      data: {
+        resultType: 'matrix',
+        result: [
+          {
+            metric: {},
+            values: [
+              [1_800_000_000, 'NaN'],
+              [1_800_000_005, 'NaN'],
+            ],
+          },
+        ],
+      },
+    };
+    const source = withRangeAnswer('gpuAllocRatio', () =>
+      Promise.resolve(fromPromRange(nan)[0] ?? { name: '', points: [] })
+    );
+    renderTiles({ source });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument());
+    expect(screen.queryByText('GPU allocated')).toBeNull();
+  });
+
+  it('shows a tile as loading while its first answer is pending', () => {
+    renderTiles({ source: withRangeAnswer('gpuAllocRatio', () => new Promise<Series>(() => {})) });
+    expect(screen.getByText('GPU allocated').closest('[aria-busy="true"]')).not.toBeNull();
+  });
+
+  it('shows four KPIs and no GPU tile when the cluster has no GPU', async () => {
+    renderTiles({ source: withRangeAnswer('gpuAllocRatio', empty) });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument());
+    expect(screen.queryByText('GPU allocated')).toBeNull();
+    expect(kpiOrder()).toEqual(['Hosts OK', 'Firing alerts', 'CPU allocated', 'Power state']);
+  });
+
+  it('keeps the GPU tile while the answer to a new range loads', async () => {
+    // The range queries wait for the gate; the headline, over 30 s, answers at once.
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const real = createSimulatorSource();
+    const source = withRangeAnswer('gpuAllocRatio', async (q) => {
+      if (q.end - q.start !== 30_000) await gate;
+      return real.queryRange(q);
+    });
+    renderTiles({ source });
+    // The CPU and the GPU tiles have read their headline.
+    await waitFor(() => expect(screen.getAllByText(/^\d+\.\d %$/)).toHaveLength(2));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
+      target: { value: '6h' },
+    });
+    expect(screen.getByText('GPU allocated')).toBeInTheDocument();
+    open();
+    await waitFor(() => expect(within(tile('GPU allocated')).getByText('6 h ago')).toBeVisible());
+    expect(screen.getByText('GPU allocated')).toBeInTheDocument();
+  });
+
+  it('shows the GPU tile while its first answer is pending', () => {
+    renderTiles({ source: withRangeAnswer('gpuAllocRatio', () => new Promise<Series>(() => {})) });
+    expect(screen.getByText('GPU allocated')).toBeInTheDocument();
+  });
+
+  it('keeps the GPU tile when its query fails, and says so', async () => {
+    renderTiles({
+      source: withRangeAnswer('gpuAllocRatio', () =>
+        Promise.reject(new Error('Prometheus said no'))
+      ),
+    });
+    await waitFor(() => expect(screen.getByText('The query failed')).toBeInTheDocument());
+    expect(screen.getByText('GPU allocated')).toBeInTheDocument();
+    expect(screen.getByText('No data')).toBeInTheDocument();
+  });
+
+  it('asks for the headline of the GPU tile once', async () => {
+    const real = createSimulatorSource();
+    const asked = vi.fn(real.queryRange);
+    renderTiles({ source: { ...real, queryRange: asked } });
+    await waitFor(() => expect(within(tile('GPU allocated')).getByText('now')).toBeVisible());
+    const headlines = asked.mock.calls.filter(
+      ([q]) => q.metric === 'gpuAllocRatio' && q.end - q.start === 30_000
+    );
+    expect(headlines).toHaveLength(1);
+  });
+
+  it('says so when the range query of a tile fails', async () => {
+    const source = withRangeAnswer('cpuAllocRatio', (q) =>
+      q.end - q.start === 30_000
+        ? createSimulatorSource().queryRange(q)
+        : Promise.reject(new Error('Prometheus said no'))
+    );
+    renderTiles({ source });
+    await waitFor(() => {
+      expect(screen.getByText('No data')).toBeInTheDocument();
+      expect(screen.getByText('The query failed')).toBeInTheDocument();
+    });
+  });
+
+  it('badges a tile whose expression is not the default, with the expression in its tooltip', async () => {
+    const expr = 'sum(gpu_alloc) / sum(gpu_total)';
+    renderTiles({ kpis: { gpuAllocated: expr } });
+    await screen.findByText('GPU allocated');
+    const gpu = within(tile('GPU allocated'));
+    expect(gpu.getByText('Simulated')).toBeInTheDocument();
+    expect(
+      gpu.getByRole('button', { name: new RegExp(`would run: ${expr.replace(/[()/]/g, '\\$&')}`) })
+    ).toBeInTheDocument();
+    // The others are on their defaults.
+    expect(within(tile('CPU allocated')).queryByText('Simulated')).toBeNull();
+    expect(screen.getAllByText('Simulated')).toHaveLength(1);
+  });
+
+  it('shows the default expression in the help tooltip, with no badge', async () => {
+    renderTiles();
+    await screen.findByText('GPU allocated');
+    expect(screen.queryByText('Simulated')).toBeNull();
+    const gpu = within(tile('GPU allocated'));
+    expect(
+      gpu.getByRole('button', { name: /sum\(slurm_gpus_alloc\) \/ sum\(slurm_gpus_total\)/ })
+    ).toBeInTheDocument();
+  });
+
+  it('shows no badge without a Director: the data would be real', async () => {
+    renderTiles({ director: false, kpis: { gpuAllocated: 'x' } });
+    await screen.findByText('GPU allocated');
+    expect(screen.queryByText('Simulated')).toBeNull();
+  });
+
+  it('badges the Cluster power chart when the power expression changed', () => {
+    renderTiles({ kpis: { clusterPower: 'sum(my_power)' } });
+    // The heading and the badge sit side by side in the title of the chart.
+    const title = screen.getByRole('heading', { name: 'Cluster power', level: 2 }).parentElement!;
+    expect(within(title).getByText('Simulated')).toBeInTheDocument();
+  });
+
+  it('badges the Power state tile too, beside its sparkline and not its count', async () => {
+    renderTiles({ kpis: { clusterPower: 'sum(my_power)' } });
+    await waitFor(() =>
+      expect(within(tile('Power state', 'Cluster power')).getByText('now')).toBeVisible()
+    );
+    const power = within(tile('Power state', 'Cluster power'));
+    expect(power.getByText('Simulated')).toBeInTheDocument();
+    expect(power.getByRole('button', { name: /would run: sum\(my_power\)/ })).toBeInTheDocument();
+    expect(power.getByText(/\d+ on$/).textContent).not.toContain('Simulated');
+  });
+
+  it('gives each tile one help, with the expression and the generated history', async () => {
+    renderTiles({ url: '/?range=6h' });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('6 h ago')).toBeVisible());
+    for (const [label, spark] of [
+      ['CPU allocated', undefined],
+      ['GPU allocated', undefined],
+      ['Power state', 'Cluster power'],
+    ] as const) {
+      const help = within(tile(label, spark)).getAllByRole('button');
+      expect(help).toHaveLength(1);
+      expect(help[0]).toHaveAccessibleName(
+        /^Prometheus expression: sum\(.*\)( \/ sum\(.*\))?\. Before \d\d:\d\d: generated history \(demo\)$/
+      );
+    }
   });
 
   it('draws the map with a layer switch', () => {

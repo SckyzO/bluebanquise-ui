@@ -34,7 +34,7 @@ export function Overview() {
         description={`${clusterName} · ${hostCount} hosts · BlueBanquise packs, Alertmanager, Prometheus and Loki in one view`}
         actions={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       />
-      <Kpis />
+      <Kpis paused={paused} />
       <SourceTiles />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-6">

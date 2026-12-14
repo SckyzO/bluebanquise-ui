@@ -1,6 +1,9 @@
 import { Badge, KpiCard } from '@sckyzo/cosmos-react';
-import { Activity, CircleCheck, CircleX, Cpu, CirclePause, TriangleAlert } from 'lucide-react';
-import { useMemo } from 'react';
+import { Activity, CircleCheck, CircleX, Cpu, CirclePause, Gpu, TriangleAlert } from 'lucide-react';
+import { useMemo, type ElementType, type ReactNode } from 'react';
+import { ExpressionHelp, SimulatedBadge } from '../../components/ExpressionNote';
+import { KpiRow } from '../../components/KpiRow';
+import type { KpiKey } from '../../config';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { countSlurm } from './stats';
@@ -8,18 +11,57 @@ import { countSlurm } from './stats';
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectJobs = (s: Snapshot) => s.jobs;
 const selectCpu = (s: Snapshot) => s.metrics.cpuAllocRatio;
+const selectGpu = (s: Snapshot) => s.metrics.gpuAllocRatio;
+
+// A tile of a Prometheus figure: the badge beside the value, the help after the sub line.
+function ExpressionKpi({
+  label,
+  icon,
+  kpi,
+  ratio,
+  sub,
+}: {
+  label: string;
+  icon: ElementType;
+  kpi: KpiKey;
+  ratio: number | undefined;
+  sub: ReactNode;
+}) {
+  return (
+    <KpiCard
+      label={label}
+      icon={icon}
+      value={
+        <span className="inline-flex items-center gap-2">
+          {ratio === undefined ? '—' : `${(ratio * 100).toFixed(1)} %`}
+          <SimulatedBadge kpi={kpi} />
+        </span>
+      }
+      sub={
+        <span className="flex items-center gap-2">
+          {sub}
+          <ExpressionHelp kpi={kpi} />
+        </span>
+      }
+    />
+  );
+}
 
 export function Kpis() {
   const hosts = useSnapshot(selectHosts);
   const jobs = useSnapshot(selectJobs);
   const cpu = useSnapshot(selectCpu);
+  const gpu = useSnapshot(selectGpu);
   const counts = useMemo(() => countSlurm(hosts), [hosts]);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const production = counts.idle + counts.mix + counts.alloc;
   const requeued = jobs.pending.filter((j) => j.reason === 'Requeued').length;
-  const ratio = cpu.points.at(-1)?.v ?? 0;
+  // An empty series is no figure: a tile of 0 % would say the CPUs are idle.
+  const ratio = cpu.points.at(-1)?.v;
+  // No series is a cluster with no GPU: a tile of 0 % would say the GPUs are idle.
+  const gpuRatio = gpu.points.at(-1)?.v;
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <KpiRow count={gpuRatio === undefined ? 4 : 5}>
       <KpiCard
         label="In production"
         icon={CircleCheck}
@@ -43,18 +85,28 @@ export function Kpis() {
         }
         sub="Drained and down nodes"
       />
-      <KpiCard
+      <ExpressionKpi
         label="CPUs allocated"
         icon={Cpu}
-        value={`${(ratio * 100).toFixed(1)} %`}
+        kpi="cpuAllocated"
+        ratio={ratio}
         sub={`of the CPUs of ${total} Slurm nodes`}
       />
+      {gpuRatio !== undefined && (
+        <ExpressionKpi
+          label="GPUs allocated"
+          icon={Gpu}
+          kpi="gpuAllocated"
+          ratio={gpuRatio}
+          sub="of the Slurm GPUs"
+        />
+      )}
       <KpiCard
         label="Jobs"
         icon={Activity}
         value={`${jobs.running.length} running`}
         sub={`${jobs.pending.length} pending · ${requeued} requeued`}
       />
-    </div>
+    </KpiRow>
   );
 }

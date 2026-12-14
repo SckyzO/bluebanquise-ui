@@ -3,7 +3,7 @@
 // is a hash of (host, metric, time), so reading or sampling them never draws from `w.rand`.
 //
 // Memory is bounded by the rings below, allocated once with the world:
-//   cluster: 4 × 360 doubles (time and three series)                      ≈ 11 KB
+//   cluster: 4 × 360 doubles (time and three series)                      ≈ 12 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
 import type { PowerState } from '../data/model';
 import type { HostMetric } from '../data/range';
@@ -16,7 +16,7 @@ const CLUSTER_POINTS = 360;
 /** 15 minutes of samples per host. */
 const HOST_POINTS = 180;
 
-type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'poweredOn';
+type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio';
 // In the order of a host's rings.
 const HOST_METRICS: readonly HostMetric[] = ['cpu', 'memory', 'temperature', 'powerW'];
 
@@ -65,7 +65,7 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
     cluster: {
       clusterPowerW: new Float64Array(CLUSTER_POINTS),
       cpuAllocRatio: new Float64Array(CLUSTER_POINTS),
-      poweredOn: new Float64Array(CLUSTER_POINTS),
+      gpuAllocRatio: new Float64Array(CLUSTER_POINTS),
     },
     hosts: new Float32Array(hosts.length * HOST_METRICS.length * HOST_POINTS),
     index: new Map(hosts.map((h, i) => [h.inv.name, i])),
@@ -152,15 +152,24 @@ function hostSample(
 const allocDrift = (t: number) =>
   0.012 * sine(t, 13 * MIN, 0.9) + 0.004 * (hash(5, 5, Math.floor(t / 30_000)) * 2 - 1);
 
-// Takes the sample at `t`: every host, then the cluster sums. `shift` is the backfill's drift.
-function sample(w: World, t: number, shift = 0): void {
+// The same for the GPUs of the GPU nodes, on its own slow sines and its own hash: the GPU jobs are
+// fewer and longer, and the GPU curve is not the CPU one moved.
+const gpuDrift = (t: number) =>
+  0.02 * sine(t, 9 * MIN, 2.1) +
+  0.012 * sine(t, 23 * MIN, 0.4) +
+  0.005 * (hash(6, 7, Math.floor(t / 30_000)) * 2 - 1);
+
+// Takes the sample at `t`: every host, then the cluster sums. `shift` is the backfill's drift of the
+// CPUs, `gpuShift` the one of the GPUs.
+function sample(w: World, t: number, shift = 0, gpuShift = 0): void {
   const m = w.metrics;
   const s = m.samples++;
   const slot = s % CLUSTER_POINTS;
   let watts = 0;
-  let on = 0;
   let alloc = 0;
   let cpus = 0;
+  let gpuAlloc = 0;
+  let gpus = 0;
   w.hosts.forEach((h, i) => {
     const values = hostSample(h, i, t, shift);
     values.forEach((v, k) => {
@@ -168,16 +177,20 @@ function sample(w: World, t: number, shift = 0): void {
     });
     // The IPMI sum has nothing for a BMC that does not answer.
     watts += Number.isNaN(values[3]) ? 0 : values[3];
-    if (h.power.state === 'on') on++;
     if (h.slurm !== null) {
       alloc += Math.min(h.slurm.cpus, Math.max(0, h.slurm.alloc + shift * h.slurm.cpus));
       cpus += h.slurm.cpus;
+      gpuAlloc += Math.min(h.slurm.gpus, Math.max(0, h.slurm.gpuAlloc + gpuShift * h.slurm.gpus));
+      gpus += h.slurm.gpus;
     }
   });
   m.times[slot] = t;
   m.cluster.clusterPowerW[slot] = watts;
   m.cluster.cpuAllocRatio[slot] = cpus === 0 ? 0 : alloc / cpus;
-  m.cluster.poweredOn[slot] = on;
+  // sum(slurm_gpus_alloc) / sum(slurm_gpus_total) divides 0 by 0 on a cluster with no GPU: the
+  // exporter still emits slurm_gpus_total 0, so Prometheus answers NaN samples, which the
+  // normalizer drops (an exporter that emits no such series answers an empty result).
+  m.cluster.gpuAllocRatio[slot] = gpus === 0 ? NaN : gpuAlloc / gpus;
 }
 
 /**
@@ -187,7 +200,7 @@ function sample(w: World, t: number, shift = 0): void {
 export function backfillMetrics(w: World): void {
   for (let k = CLUSTER_POINTS - 1; k >= 0; k--) {
     const t = w.now - k * SAMPLE_MS;
-    sample(w, t, allocDrift(t) - allocDrift(w.now));
+    sample(w, t, allocDrift(t) - allocDrift(w.now), gpuDrift(t) - gpuDrift(w.now));
   }
   // The scale of every series is fixed here, from the ring as it is backfilled: the generated past
   // does not follow the ring as it slides.
@@ -196,6 +209,9 @@ export function backfillMetrics(w: World): void {
     seriesKey('clusterPowerW', undefined),
     scaleOf(clusterSeries(w, 'clusterPowerW').map(([, v]) => v))
   );
+  for (const metric of ['cpuAllocRatio', 'gpuAllocRatio'] as const) {
+    scales.set(seriesKey(metric, undefined), scaleOf(clusterSeries(w, metric).map(([, v]) => v)));
+  }
   for (const h of w.hosts) {
     for (const metric of HOST_METRICS) {
       const values = hostSeries(w, h.inv.name, metric).map(([, v]) => v);

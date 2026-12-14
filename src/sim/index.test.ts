@@ -123,7 +123,7 @@ describe('createSimulatorSource', () => {
     const power = await ask('powerW', 'c001');
     expect(power.name).toBe('ipmi_dcmi_power_consumption_watts');
     expect((await ask('cpu', 'c001')).points).toHaveLength(180);
-    expect(source.getSnapshot().metrics.clusterPowerW.points).toHaveLength(360);
+    expect(source.getSnapshot().metrics.cpuAllocRatio.points).toHaveLength(360);
     // c330 has a BMC that does not answer: no power sample, the node exporter still answers.
     expect((await ask('powerW', 'c330')).points).toEqual([]);
     expect((await ask('cpu', 'c330')).points).toHaveLength(180);
@@ -327,7 +327,7 @@ describe('createSimulatorSource actions', () => {
         end: now,
         stepMs: 60_000,
       });
-      expect(series.name).toBe('cluster:ipmi_dcmi_power_consumption_watts:sum');
+      expect(series.name).toBe('');
       expect(series.points).toHaveLength(60);
       expect(series.points.every((p) => p.t > now - hour && p.t <= now && p.v > 0)).toBe(true);
       const host = await source.queryRange({

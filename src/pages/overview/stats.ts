@@ -1,4 +1,4 @@
-import type { Alert, Host, Snapshot } from '../../data/model';
+import type { Alert, Host } from '../../data/model';
 import type { PackState } from '../../data/wire';
 
 export const countStates = (hosts: Host[]): Record<PackState, number> => {
@@ -17,7 +17,3 @@ export const firingAlerts = (alerts: Alert[]): Alert[] =>
 
 export const countAlerts = (alerts: Alert[], state: Alert['state']): number =>
   alerts.filter((a) => a.state === state).length;
-
-/** The last `n` values of a series, as the sparklines and the chart read them. */
-export const tail = (series: Snapshot['metrics']['cpuAllocRatio'], n: number): number[] =>
-  series.points.slice(-n).map((p) => p.v);
