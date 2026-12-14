@@ -36,6 +36,15 @@ describe('Feed', () => {
     expect(screen.queryByText(/2 hosts (is|does|resolved)/)).toBeNull();
   });
 
+  it('separates the source and the person from the text in the plain text of the row', () => {
+    render(
+      <Feed events={[{ ...event(1, 'c001'), src: 'operation', user: 'alice' }]} now={100_000} />
+    );
+    expect(screen.getByTitle('NodeDown firing on c001')).toHaveTextContent(
+      'Operation by alice: NodeDown firing on c001'
+    );
+  });
+
   it('keeps the host name in the text of a single event', () => {
     render(<Feed events={[event(1, 'c001')]} now={100_000} />);
     expect(screen.getByText(/NodeDown firing on c001/)).toBeInTheDocument();

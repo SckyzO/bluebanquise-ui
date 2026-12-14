@@ -97,7 +97,7 @@ function supervisionText({ host, supervision }: HostDetail): ReactNode {
   if (maintenance !== null) {
     return (
       <>
-        {maintenance.reason}, by {maintenance.by}
+        {maintenance.reason} (by {maintenance.by})
         {host.latched && '. Error latched until acknowledged'}
       </>
     );
