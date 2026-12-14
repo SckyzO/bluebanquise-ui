@@ -45,10 +45,12 @@ function GroupRows({
           <button
             type="button"
             data-alert-fp={a.fp}
-            aria-label={`${a.name} on ${a.host ?? 'all hosts'}`}
             onClick={() => onOpen(a.fp)}
-            className="flex min-w-48 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-start hover:underline"
+            className="focus-visible:focus-indicator flex min-w-48 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-start hover:underline"
           >
+            <span className="sr-only">
+              {a.name} on {a.host ?? 'all hosts'}:{' '}
+            </span>
             <span className="min-w-48 flex-1 break-words">{a.summary}</span>
             <AlertStateBadge state={a.state} />
             <span className="w-24 shrink-0 text-xs text-(--color-text-secondary)">

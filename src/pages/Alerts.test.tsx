@@ -1,12 +1,16 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../app/appearance';
+import { DEFAULT_PREFERENCES } from '../app/preferences';
+import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Alerts } from './Alerts';
+import type { Alert } from '../data/model';
 import { relatedAlerts } from './alerts/related';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -17,26 +21,48 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 afterEach(() => vi.clearAllMocks());
 
 function Where() {
-  const { search } = useLocation();
-  return <output data-testid="search">{search}</output>;
+  const { search, pathname } = useLocation();
+  return (
+    <>
+      <output data-testid="search">{search}</output>
+      <output data-testid="path">{pathname}</output>
+    </>
+  );
+}
+
+function Back() {
+  const navigate = useNavigate();
+  return <button onClick={() => void navigate(-1)}>Back in history</button>;
 }
 
 function renderAlerts(
   role: Role = 'operator',
   source: DataSource = createSimulatorSource(),
-  url = '/'
+  url: string | string[] = '/',
+  times: 'local' | 'utc' = 'local'
 ) {
   const silence = vi.fn(source.act.silence);
   const expireSilence = vi.fn(source.act.expireSilence);
   const spied = { ...source, act: { ...source.act, silence, expireSilence } } as DataSource;
+  const entries = Array.isArray(url) ? url : [url];
   render(
     <DataSourceProvider source={spied}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-        <MemoryRouter initialEntries={[url]}>
-          <Alerts />
-          <Where />
-        </MemoryRouter>
-      </RoleContext>
+      <PreferencesContext
+        value={{
+          preferences: { ...DEFAULT_PREFERENCES, times },
+          setPreference: () => {},
+          appearance: DEFAULT_APPEARANCE,
+          setAppearance: () => {},
+        }}
+      >
+        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+            <Alerts />
+            <Where />
+            <Back />
+          </MemoryRouter>
+        </RoleContext>
+      </PreferencesContext>
     </DataSourceProvider>
   );
   return { silence, expireSilence, alerts: spied.getSnapshot().alerts };
@@ -182,8 +208,33 @@ function pick(source: DataSource) {
 }
 
 const search = () => screen.getByTestId('search').textContent;
+// The row and related buttons are named "<name> on <host>: " then the visible text.
+const namedLike = (name: string, host: string | null) =>
+  new RegExp(`^${name} on ${host ?? 'all hosts'}:`);
 const rowButton = (name: string, host: string | null) =>
-  screen.getByRole('button', { name: `${name} on ${host ?? 'all hosts'}` });
+  screen.getByRole('button', { name: namedLike(name, host) });
+
+// A snapshot the test can replace, for an alert that changes while its drawer is open.
+function controllable(base: DataSource) {
+  let snap = base.getSnapshot();
+  const listeners = new Set<() => void>();
+  const source = {
+    ...base,
+    getSnapshot: () => snap,
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  } as DataSource;
+  return {
+    source,
+    change: (edit: (alerts: Alert[]) => Alert[]) =>
+      act(() => {
+        snap = { ...snap, alerts: edit(snap.alerts) };
+        for (const l of listeners) l();
+      }),
+  };
+}
 
 function openGroups() {
   for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
@@ -222,27 +273,55 @@ describe('the alert detail drawer', () => {
     expect(search()).toBe('');
   });
 
-  it('an open alert that resolves shows the same state', () => {
+  it('an open alert that resolves shows the same state, with the focus on Close', () => {
     const base = createSimulatorSource();
-    let snap = base.getSnapshot();
-    const listeners = new Set<() => void>();
-    const source = {
-      ...base,
-      getSnapshot: () => snap,
-      subscribe: (l: () => void) => {
-        listeners.add(l);
-        return () => listeners.delete(l);
-      },
-    } as DataSource;
-    const { alert } = pick(base);
+    const { source, change } = controllable(base);
+    const { alert, sections } = pick(base);
     renderAlerts('operator', source, `/?alert=${alert.fp}`);
     expect(screen.queryByText(GONE)).not.toBeInTheDocument();
-    act(() => {
-      snap = { ...snap, alerts: snap.alerts.filter((a) => a.fp !== alert.fp) };
-      for (const l of listeners) l();
-    });
+    // The focus is on a related alert, which goes away with the rest of the drawer's body.
+    const related = sections[0]!.alerts[0]!;
+    within(screen.getByRole('dialog'))
+      .getByRole('button', { name: namedLike(related.name, related.host) })
+      .focus();
+    change((all) => all.filter((a) => a.fp !== alert.fp));
     expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+  });
+
+  it('keeps the drawer open when a pending alert starts firing under a new fingerprint', () => {
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    const { alert } = pick(base);
+    change((all) => all.map((a) => (a.fp === alert.fp ? { ...a, state: 'pending' } : a)));
+    renderAlerts('operator', source, `/?x=1&alert=${alert.fp}`);
+    expect(within(screen.getByRole('dialog')).getByText('Pending')).toBeInTheDocument();
+    // What the sources do: the same alertname and host, a new fingerprint, firing.
+    change((all) =>
+      all.map((a) =>
+        a.fp === alert.fp ? { ...a, fp: 'fingerprint-from-alertmanager', state: 'firing' } : a
+      )
+    );
+    const drawer = screen.getByRole('dialog');
+    expect(within(drawer).queryByText(GONE)).not.toBeInTheDocument();
+    expect(within(drawer).getByText(alert.summary)).toBeInTheDocument();
+    expect(within(drawer).getByText('Firing')).toBeInTheDocument();
+    expect(new URLSearchParams(search()!).get('alert')).toBe('fingerprint-from-alertmanager');
+    expect(new URLSearchParams(search()!).get('x')).toBe('1');
+  });
+
+  it('shows the gone state when neither the fingerprint nor the alertname and host are left', () => {
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    const { alert } = pick(base);
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    change((all) => all.filter((a) => a.name !== alert.name || a.host !== alert.host));
+    expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
+  });
+
+  it('treats an empty ?alert= as closed', () => {
+    renderAlerts('operator', createSimulatorSource(), '/?alert=');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('lists the labels and the related sections; a related alert opens in the same drawer', () => {
@@ -259,7 +338,7 @@ describe('the alert detail drawer', () => {
     expect(region).toHaveTextContent(String(section.total));
     const other = section.alerts[0]!;
     fireEvent.click(
-      within(region).getByRole('button', { name: `${other.name} on ${other.host ?? 'all hosts'}` })
+      within(region).getByRole('button', { name: namedLike(other.name, other.host) })
     );
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(new URLSearchParams(search()!).get('alert')).toBe(other.fp);
@@ -271,11 +350,9 @@ describe('the alert detail drawer', () => {
     renderAlerts('operator', source, `/?alert=${alert.fp}`);
     const drawer = screen.getByRole('dialog');
     expect(
-      within(drawer).getByRole('button', { name: /^Silence this alert for 2 h$/ })
+      within(drawer).getByRole('button', { name: /^Silence this alert 2 h$/ })
     ).toBeInTheDocument();
-    expect(
-      within(drawer).getByRole('button', { name: `Silence ${alert.host} for 2 h` })
-    ).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Silence host 2 h' })).toBeInTheDocument();
     expect(within(drawer).getByRole('link', { name: alert.host! })).toBeInTheDocument();
     expect(within(drawer).getByRole('button', { name: /Alertmanager/ })).toBeInTheDocument();
   });
@@ -295,7 +372,7 @@ describe('the alert detail drawer', () => {
     const { alert } = pick(source);
     const { silence } = renderAlerts('operator', source, `/?alert=${alert.fp}`);
     fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Silence this alert for 2 h' })
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Silence this alert 2 h' })
     );
     expect(silence).toHaveBeenCalledWith({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
   });
@@ -319,7 +396,7 @@ describe('the alert detail drawer', () => {
     render(<Harness />);
     const drawer = screen.getByRole('dialog');
     expect(
-      within(drawer).getByRole('button', { name: 'Silence this alert for 2 h' })
+      within(drawer).getByRole('button', { name: 'Silence this alert 2 h' })
     ).toBeInTheDocument();
     fireEvent.click(screen.getByText('Be a viewer'));
     expect(
@@ -342,5 +419,110 @@ describe('the alert detail drawer', () => {
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(row).toHaveFocus();
+  });
+
+  it('Escape closes the drawer, clears ?alert= and gives the focus back to the row', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source);
+    openGroups();
+    const row = rowButton(alert.name, alert.host);
+    fireEvent.click(row);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(search()).toBe('');
+    expect(row).toHaveFocus();
+  });
+
+  it('a deep link gives the focus to the row of the alert it showed, once closed', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    // The drawer holds the page inert: open the groups without the accessibility tree.
+    for (const b of document.querySelectorAll<HTMLElement>('button[aria-expanded="false"]')) {
+      fireEvent.click(b);
+    }
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(rowButton(alert.name, alert.host)).toHaveFocus();
+  });
+
+  it('opening, closing then going back does not reopen the drawer', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source, ['/other', '/']);
+    openGroups();
+    fireEvent.click(rowButton(alert.name, alert.host));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('path')).toHaveTextContent('/');
+    fireEvent.click(screen.getByText('Back in history'));
+    expect(screen.getByTestId('path')).toHaveTextContent('/other');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a related alert replaces the entry: one Back leaves the drawer for the list', () => {
+    const source = createSimulatorSource();
+    const { alert, sections } = pick(source);
+    renderAlerts('operator', source, ['/other', '/?x=1']);
+    openGroups();
+    fireEvent.click(rowButton(alert.name, alert.host));
+    const other = sections[0]!.alerts[0]!;
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: namedLike(other.name, other.host),
+      })
+    );
+    expect(new URLSearchParams(search()!).get('alert')).toBe(other.fp);
+    fireEvent.click(screen.getByText('Back in history'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('path')).toHaveTextContent('/');
+    expect(search()).toBe('?x=1');
+  });
+
+  it('closing a deep link adds no history entry', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source, ['/other', `/?x=1&alert=${alert.fp}`]);
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
+    );
+    expect(search()).toBe('?x=1');
+    fireEvent.click(screen.getByText('Back in history'));
+    expect(screen.getByTestId('path')).toHaveTextContent('/other');
+  });
+
+  it('keeps the focus in the drawer when a related alert is clicked', () => {
+    const source = createSimulatorSource();
+    const { alert, sections } = pick(source);
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    const other = sections[0]!.alerts[0]!;
+    const button = within(screen.getByRole('dialog')).getByRole('button', {
+      name: namedLike(other.name, other.host),
+    });
+    button.focus();
+    fireEvent.click(button);
+    expect(within(screen.getByRole('dialog')).getByText(other.summary)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('shows the since date in UTC when the preference says so', () => {
+    // The runner's own zone is UTC: move the browser's zone so that local and UTC differ.
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    const { alert } = pick(base);
+    // 19:51 in UTC, 04:51 the next day in Tokyo.
+    change((all) =>
+      all.map((a) => (a.fp === alert.fp ? { ...a, since: Date.UTC(2026, 11, 13, 19, 51) } : a))
+    );
+    renderAlerts('operator', source, `/?alert=${alert.fp}`, 'utc');
+    const since = within(screen.getByRole('dialog')).getByText(/^Since /);
+    expect(since).toHaveTextContent('7:51 PM');
+    expect(since).not.toHaveTextContent('4:51 AM');
   });
 });

@@ -1,6 +1,6 @@
 import { Badge, Button, DateTime, Drawer, RelativeTime } from '@sckyzo/cosmos-react';
 import { VolumeX } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { useRole } from '../../app/role';
@@ -11,6 +11,7 @@ import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig } from '../../config';
 import type { Alert, Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { alertKey } from './groups';
 import { relatedAlerts, type RelatedLabel } from './related';
 import { SILENCE_HOURS, useAlertActions } from './useAlertActions';
 
@@ -54,6 +55,20 @@ function Labels({ alert, host }: { alert: Alert; host: Host | undefined }) {
   );
 }
 
+// The focus lands on Close: what had it (a related alert) went away with the alert.
+function Gone({ onClose }: { onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => close.current?.focus(), []);
+  return (
+    <div className="flex flex-col items-start gap-4">
+      <p>This alert is no longer active</p>
+      <Button ref={close} variant="secondary" onClick={onClose}>
+        Close
+      </Button>
+    </div>
+  );
+}
+
 /**
  * One alert in a drawer: what it says, its labels, the actions (operator only), the links and the
  * alerts that share a label with it. An alert that no longer exists, or that resolves while the
@@ -63,10 +78,14 @@ export function AlertDetail({
   fp,
   onClose,
   onOpen,
+  onRename,
 }: {
   fp: string;
   onClose: () => void;
+  /** A related alert was clicked. */
   onOpen: (fp: string) => void;
+  /** The open alert came back under another fingerprint (pending turned to firing). */
+  onRename: (fp: string) => void;
 }) {
   const alerts = useSnapshot(selectAlerts);
   const hosts = useSnapshot(selectHosts);
@@ -76,7 +95,17 @@ export function AlertDetail({
   const actions = useAlertActions();
   const timeZone = useTimeZone();
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
-  const alert = alerts.find((a) => a.fp === fp);
+  // A pending alert has its labels as `fp`, a firing one the Alertmanager fingerprint: when the
+  // `fp` is gone, the alert is the one with the same name and host as the last one shown.
+  const [lastKey, setLastKey] = useState<string | null>(null);
+  const byFp = alerts.find((a) => a.fp === fp);
+  if (byFp !== undefined && alertKey(byFp) !== lastKey) setLastKey(alertKey(byFp));
+  const alert =
+    byFp ?? (lastKey === null ? undefined : alerts.find((a) => alertKey(a) === lastKey));
+  const renamed = alert !== undefined && alert.fp !== fp ? alert.fp : null;
+  useEffect(() => {
+    if (renamed !== null) onRename(renamed);
+  }, [renamed, onRename]);
   const sections = useMemo(
     () => (alert === undefined ? [] : relatedAlerts(alert, alerts, byName)),
     [alert, alerts, byName]
@@ -87,12 +116,7 @@ export function AlertDetail({
       <Drawer open onClose={onClose} ariaLabel="Alert">
         <Drawer.Header title="Alert" onClose={onClose} />
         <Drawer.Body>
-          <div className="flex flex-col items-start gap-4">
-            <p>This alert is no longer active</p>
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
-          </div>
+          <Gone onClose={onClose} />
         </Drawer.Body>
       </Drawer>
     );
@@ -126,7 +150,6 @@ export function AlertDetail({
                   variant="secondary"
                   icon={VolumeX}
                   disabled={alert.state === 'silenced'}
-                  aria-label={`Silence this alert for ${SILENCE_HOURS} h`}
                   onClick={() => actions.silence(alert)}
                 >
                   Silence this alert {SILENCE_HOURS} h
@@ -136,7 +159,6 @@ export function AlertDetail({
                     size="sm"
                     variant="secondary"
                     icon={VolumeX}
-                    aria-label={`Silence ${alert.host} for ${SILENCE_HOURS} h`}
                     onClick={() => actions.silenceHost(alert.host!)}
                   >
                     Silence host {SILENCE_HOURS} h
@@ -171,10 +193,12 @@ export function AlertDetail({
                   <li key={a.fp}>
                     <button
                       type="button"
-                      aria-label={`${a.name} on ${a.host ?? 'all hosts'}`}
                       onClick={() => onOpen(a.fp)}
-                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded px-2 py-1 text-start text-sm hover:bg-(--color-bg-elevated)"
+                      className="focus-visible:focus-indicator flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded px-2 py-1 text-start text-sm hover:bg-(--color-bg-elevated)"
                     >
+                      <span className="sr-only">
+                        {a.name} on {a.host ?? 'all hosts'}:{' '}
+                      </span>
                       <span className="font-mono">{a.host ?? '—'}</span>
                       <span className="min-w-0 flex-1 truncate">{a.name}</span>
                       <span className="text-xs text-(--color-text-secondary)">
