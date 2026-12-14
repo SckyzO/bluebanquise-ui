@@ -190,10 +190,12 @@ describe('the logs page', () => {
     const { source } = controlled();
     await renderLogs(source);
     expect(screen.getByText('{job="systemd-journal"}')).toBeInTheDocument();
-    // One limit on screen, the viewer's: the query's own sits in a tooltip.
-    const range = screen.getByText('for the last 30 minutes');
-    expect(range).toHaveAttribute('title', 'Loki is asked for at most 1000 lines per query');
-    expect(screen.queryByText(/1000 lines/)).not.toBeInTheDocument();
+    // One limit on screen, the viewer's: the query's own sits behind a help button.
+    expect(screen.getByText(/for the last 30 minutes/)).toBeInTheDocument();
+    // A button, so the keyboard and touch reach it; a title on a span would not be.
+    expect(
+      screen.getByRole('button', { name: 'Loki is asked for at most 1000 lines per query' })
+    ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
     fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
     const query = screen.getByText(
@@ -246,7 +248,7 @@ describe('the logs page', () => {
     expect(within(log()).queryByText(/test line 5/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(within(log()).getByText(/test line 5/)).toBeInTheDocument());
-    expect(status()).not.toHaveTextContent('stopped');
+    expect(status()).not.toHaveTextContent(/stopped/i);
   });
 
   it('does not count lines already drawn as new when a paused view asks again', async () => {
@@ -386,7 +388,7 @@ describe('the logs page', () => {
     };
     await renderLogs(source);
     expect(screen.getByText(/loki answered 502/)).toBeInTheDocument();
-    expect(status()).not.toHaveTextContent('following');
+    expect(status()).not.toHaveTextContent(/following/i);
     expect(status()).not.toHaveTextContent('newest line');
   });
 

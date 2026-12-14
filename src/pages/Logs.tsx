@@ -3,6 +3,7 @@ import {
   LoadingState,
   LogViewer,
   PageHeader,
+  TooltipHelp,
   type LogLine,
 } from '@sckyzo/cosmos-react';
 import { ScrollText } from 'lucide-react';
@@ -72,6 +73,7 @@ export function Logs() {
   );
 
   const rangeLabel = rangePhrase(range);
+  const limitNote = `Loki is asked for at most ${LOG_QUERY_LIMIT} lines per query`;
   // Every level is no filter on levels.
   const levels = LOKI_LEVELS.every((l) => filters.levels.has(l))
     ? []
@@ -142,10 +144,8 @@ export function Logs() {
           />
           <p className="text-sm text-(--color-text-secondary)">
             <span className="sr-only">LogQL query: </span>
-            <code className="font-mono break-all text-(--color-text-primary)">{logql}</code>{' '}
-            <span title={`Loki is asked for at most ${LOG_QUERY_LIMIT} lines per query`}>
-              for the {rangeLabel}
-            </span>
+            <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for the{' '}
+            {rangeLabel} <TooltipHelp text={limitNote} labels={{ label: limitNote }} />
           </p>
           {error !== null ? (
             <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
