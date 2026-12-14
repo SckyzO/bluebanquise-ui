@@ -110,7 +110,7 @@ export function Director({
                     key={s.label}
                     aria-current={i === step ? 'step' : undefined}
                     className={`flex items-start gap-2 rounded-md px-2 py-1 text-sm ${
-                      i === step ? 'bg-(--color-bg-panel) font-medium' : ''
+                      i === step ? 'bg-(--color-bg-base) font-medium' : ''
                     }`}
                   >
                     {i < step ? (
