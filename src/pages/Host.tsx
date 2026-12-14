@@ -98,5 +98,6 @@ export function Host() {
       />
     );
   }
-  return <HostPage detail={detail} />;
+  // A key per host: the pause of one host does not carry to the next.
+  return <HostPage key={name} detail={detail} />;
 }

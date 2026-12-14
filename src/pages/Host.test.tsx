@@ -1,7 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RequireOperator } from '../app/RoleProvider';
 import { RoleContext, type Role } from '../app/role';
@@ -288,5 +288,29 @@ describe('the host page', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
     expect(acts.drain).not.toHaveBeenCalled();
+  });
+
+  it('lifts the pause when another host is opened', () => {
+    function Go() {
+      const navigate = useNavigate();
+      return <button onClick={() => void navigate('/hosts/c018')}>next host</button>;
+    }
+    render(
+      <DataSourceProvider source={createSimulatorSource()}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <MemoryRouter initialEntries={['/hosts/c017']}>
+            <Go />
+            <Routes>
+              <Route path="/hosts/:name" element={<Host />} />
+            </Routes>
+          </MemoryRouter>
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    fireEvent.click(screen.getByText('next host'));
+    expect(screen.getByRole('heading', { name: 'c018', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 });

@@ -8,7 +8,7 @@ import {
 import { ScrollText } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { findRange } from '../app/timeRange';
+import { rangePhrase } from '../app/timeRange';
 import { useTimeRange } from '../app/timeRangeContext';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { Panel } from '../components/Panel';
@@ -71,7 +71,7 @@ export function Logs() {
     [logs]
   );
 
-  const rangeLabel = findRange(range)!.label.toLowerCase();
+  const rangeLabel = rangePhrase(range);
   // Every level is no filter on levels.
   const levels = LOKI_LEVELS.every((l) => filters.levels.has(l))
     ? []
