@@ -2,7 +2,7 @@ import { Sparkline } from '@sckyzo/cosmos-charts';
 import { ErrorState } from '@sckyzo/cosmos-react';
 import { SparkAxis } from '../../components/SparkAxis';
 import type { HostMetric } from '../../data/range';
-import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
+import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
@@ -46,8 +46,6 @@ const METRICS: Metric[] = [
   },
 ];
 
-type Answer = ReturnType<typeof useRangeQuery>;
-
 function MetricCard({
   metric,
   host,
@@ -57,12 +55,12 @@ function MetricCard({
 }: {
   metric: Metric;
   host: string;
-  chart: Answer;
+  chart: RangeAnswer;
   paused: boolean;
   phrase: string;
 }) {
   // The value is the newest sample, whatever the range: a long range steps over the last minutes.
-  const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused);
+  const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
   const points = chart.series?.points ?? [];
   const data = points.map((p) => p.v);
   const last = current.series?.points.at(-1)?.v;
@@ -115,7 +113,7 @@ export function Metrics({ host, paused }: { host: string; paused: boolean }) {
       sub={`Prometheus · ${phrase}`}
       action={
         <div className="flex items-center gap-3">
-          <HistoryNote metric="cpu" host={host} start={cpu.start} />
+          <HistoryNote start={cpu.start} since={cpu.since} />
           <ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />
         </div>
       }

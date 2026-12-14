@@ -50,9 +50,9 @@ const ok = (q: RangeQuery) => Promise.resolve({ name: q.metric, points: [{ t: q.
 
 function render(
   source: DataSource,
-  initial: { rangeMs: number; paused: boolean },
+  initial: { rangeMs: number; paused: boolean; pausedEnd?: number | null },
   host: string | undefined = undefined,
-  director: Pick<Director, 'runStart' | 'subscribe'> | null = null
+  director: Pick<Director, 'runStart' | 'subscribe' | 'measuredSince'> | null = null
 ) {
   const wrapper = ({ children }: { children?: ReactNode }) => (
     <DataSourceProvider source={source}>
@@ -64,8 +64,14 @@ function render(
     </DataSourceProvider>
   );
   return renderHook(
-    (p: { rangeMs: number; paused: boolean }) =>
-      useRangeQuery(host === undefined ? 'clusterPowerW' : 'cpu', host, p.rangeMs, p.paused),
+    (p: { rangeMs: number; paused: boolean; pausedEnd?: number | null }) =>
+      useRangeQuery(
+        host === undefined ? 'clusterPowerW' : 'cpu',
+        host,
+        p.rangeMs,
+        p.paused,
+        p.pausedEnd
+      ),
     { wrapper, initialProps: initial }
   );
 }
@@ -156,6 +162,7 @@ describe('useRangeQuery', () => {
     let run = 1;
     const listeners = new Set<() => void>();
     const director = {
+      measuredSince: () => 0,
       runStart: () => run,
       subscribe: (l: () => void) => {
         listeners.add(l);
@@ -193,5 +200,68 @@ describe('useRangeQuery', () => {
     // The first answer arrives late: it is not this chart's data.
     await act(async () => resolveOld({ name: 'old', points: [{ t: 1, v: 1 }] }));
     expect(result.current.series?.name).toBe('new');
+  });
+
+  it('while paused, ends where it is told to rather than at its own last answer', async () => {
+    const { source, queryRange } = fakeSource(ok);
+    const { rerender } = render(source, { rangeMs: 30_000, paused: false });
+    await act(async () => {});
+    queryRange.mockClear();
+    // The chart behind it froze 20 minutes earlier: so does this query.
+    rerender({ rangeMs: 30_000, paused: true, pausedEnd: 8_800_000 });
+    await act(async () => {});
+    expect(queryRange.mock.calls.at(-1)![0].end).toBe(8_800_000);
+    // Live again, the end is the clock's, whatever it was told.
+    queryRange.mockClear();
+    rerender({ rangeMs: 30_000, paused: false, pausedEnd: 8_800_000 });
+    await act(async () => {});
+    expect(queryRange.mock.calls.at(-1)![0].end).toBe(10_000_000);
+  });
+
+  it('a Director reset lifts the frozen end: the new world is asked at its own time', async () => {
+    const { source, queryRange, advance } = fakeSource(ok);
+    let run = 1;
+    const listeners = new Set<() => void>();
+    const director = {
+      measuredSince: () => 0,
+      runStart: () => run,
+      subscribe: (l: () => void) => {
+        listeners.add(l);
+        return () => listeners.delete(l);
+      },
+    };
+    const { rerender } = render(source, { rangeMs: HOUR, paused: false }, undefined, director);
+    await act(async () => {});
+    rerender({ rangeMs: HOUR, paused: true });
+    await act(async () => {});
+    expect(queryRange.mock.calls.at(-1)![0].end).toBe(10_000_000);
+    // The reset makes a new world, at a later time.
+    advance(3_600_000);
+    run = 2;
+    await act(async () => listeners.forEach((l) => l()));
+    expect(queryRange.mock.calls.at(-1)![0].end).toBe(13_600_000);
+  });
+
+  it('takes where measured history starts with each answer, so a paused chart keeps its own', async () => {
+    const { source } = fakeSource(ok);
+    let since = 5000;
+    const director = {
+      measuredSince: () => since,
+      runStart: () => 1,
+      subscribe: () => () => {},
+    };
+    const { result, rerender } = render(
+      source,
+      { rangeMs: HOUR, paused: true },
+      undefined,
+      director
+    );
+    await act(async () => {});
+    expect(result.current.since).toBe(5000);
+    // The ring moves on; the frozen chart does not.
+    since = 9000;
+    rerender({ rangeMs: HOUR, paused: true });
+    await act(async () => {});
+    expect(result.current.since).toBe(5000);
   });
 });

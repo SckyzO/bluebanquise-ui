@@ -12,9 +12,14 @@ const axisKw = (v: number) => v.toFixed(0);
 
 export function PowerChart({ paused }: { paused: boolean }) {
   const { range, rangeMs } = useTimeRange();
-  const { series, start, error } = useRangeQuery('clusterPowerW', undefined, rangeMs, paused);
+  const { series, start, end, since, error } = useRangeQuery(
+    'clusterPowerW',
+    undefined,
+    rangeMs,
+    paused
+  );
   // The headline is the newest sample, whatever the range.
-  const current = useRangeQuery('clusterPowerW', undefined, CURRENT_RANGE_MS, paused);
+  const current = useRangeQuery('clusterPowerW', undefined, CURRENT_RANGE_MS, paused, end);
   const timeZone = useTimeZone();
   const { categories, data } = useMemo(() => {
     const points = series?.points ?? [];
@@ -32,7 +37,7 @@ export function PowerChart({ paused }: { paused: boolean }) {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold">Cluster power</h2>
-              <HistoryNote metric="clusterPowerW" start={start} />
+              <HistoryNote start={start} since={since} />
             </div>
             <p className="text-sm text-(--color-text-secondary)">
               Sum of the BMC readings in Prometheus, {phrase}

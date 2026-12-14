@@ -284,7 +284,7 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   await expect(page.getByText(/Sum of the BMC readings in Prometheus, last 6 hours/)).toBeVisible();
   const note = page.getByRole('button', { name: /^Before \d\d:\d\d: generated history \(demo\)$/ });
   await expect(note).toBeVisible();
-  // The map leads to the host page in the same session: the pick comes along, not the URL.
+  // The map leads to the host page in the same session: the pick comes along, and the page writes it into its URL.
   await page.getByRole('button', { name: /^c017,/ }).click();
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   await expect(page.getByLabel('Time range')).toHaveValue('6h');
