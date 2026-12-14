@@ -23,12 +23,11 @@ import { LOKI_LEVELS } from './logs/levels';
 import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
 import { exploreUrl } from '../app/links';
 import { toLogQL } from './logql';
+import { formatClock, useTimeZone } from '../app/time';
 
 const selectLogs = (s: Snapshot) => s.logs;
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
-
-const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
 
 /** How long the text fields wait for the typing to stop before they ask the source again. */
 const TYPING_DELAY_MS = 300;
@@ -49,6 +48,7 @@ export function Logs() {
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
   const { links } = useConfig();
+  const timeZone = useTimeZone();
   const [filters, setFilters] = useState(INITIAL);
   const [range, setRange] = useState('15m');
   const [paused, setPaused] = useState(false);
@@ -153,6 +153,7 @@ export function Logs() {
               <LogViewer
                 key={`${paused ? run - followedRun : 0}${paused && loading ? 'loading' : ''}`}
                 aria-label="Host logs"
+                timeZone={timeZone}
                 lines={viewerLines}
                 height="32rem"
                 follow={!paused}
@@ -171,7 +172,7 @@ export function Logs() {
               <span>
                 {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
                 {MAX_LINES} at most
-                {startsLate && ` · back to ${clock.format(oldest)}`}
+                {startsLate && ` · back to ${formatClock(oldest, timeZone)}`}
                 {' · '}
                 {paused
                   ? `stopped, ${fresh} new line${fresh === 1 ? '' : 's'} since`

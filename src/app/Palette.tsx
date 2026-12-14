@@ -1,5 +1,5 @@
 import { CommandPalette, Modal } from '@sckyzo/cosmos-react';
-import { CirclePause, RefreshCw, RotateCw, Server, Wrench } from 'lucide-react';
+import { CirclePause, RefreshCw, RotateCw, Server, Settings, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ReasonDialog } from '../components/ReasonDialog';
@@ -42,6 +42,8 @@ export function Palette({
   const pages = PAGES.filter(
     (p) => (canAct || !p.operatorOnly) && p.label.toLowerCase().includes(text)
   );
+  // Settings is not in PAGES: the sidebar stays as it is, the palette and the user menu reach it.
+  const showSettings = 'settings'.includes(text);
   const matching =
     !canAct || text === '' ? [] : hosts.filter((h) => h.name.includes(text)).slice(0, HOST_LIMIT);
   const parsed = canAct
@@ -120,7 +122,7 @@ export function Palette({
               </CommandPalette.Item>
             </CommandPalette.Group>
           )}
-          {pages.length > 0 && (
+          {(pages.length > 0 || showSettings) && (
             <CommandPalette.Group heading="Pages">
               {pages.map(({ label, to, icon }) => (
                 <CommandPalette.Item
@@ -133,6 +135,16 @@ export function Palette({
                   {label}
                 </CommandPalette.Item>
               ))}
+              {showSettings && (
+                <CommandPalette.Item
+                  icon={Settings}
+                  value="page Settings"
+                  meta="/settings"
+                  onSelect={() => go('/settings')}
+                >
+                  Settings
+                </CommandPalette.Item>
+              )}
             </CommandPalette.Group>
           )}
           {matching.length > 0 && (

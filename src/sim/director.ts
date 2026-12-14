@@ -2,7 +2,8 @@
 // world of the simulator. It is not part of the DataSource: phase 2 has no Director.
 import type { Actions } from '../data/source';
 import { SCENARIOS, type Scenario } from './scenarios';
-import { after, freezeOperation, type World } from './world';
+import { int, mulberry32 } from './rng';
+import { DEFAULT_SEED, after, freezeOperation, type World } from './world';
 
 /** The time between two steps on autoplay, on the world clock. */
 const AUTOPLAY_MS = 7000;
@@ -33,6 +34,8 @@ export interface Director {
   freezeOperation(on: boolean): void;
   /** The cluster back to its baseline: a new world from the same seed. */
   reset(): void;
+  /** The simulated "Test connection": a latency, the same for the same source every time. */
+  testSource(key: string): { latencyMs: number };
 }
 
 /** What the Director needs of the simulator. */
@@ -156,6 +159,13 @@ export function createDirector(env: DirectorEnv): Director {
       freezeOperation(env.world(), on);
       set({ frozen: on });
       env.publish();
+    },
+    testSource(key) {
+      // A hash of the seed and the key, not a draw from the world: testing a source must not
+      // move the world's random sequence.
+      let h = DEFAULT_SEED;
+      for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+      return { latencyMs: int(mulberry32(h), 5, 40) };
     },
     reset() {
       generation++;

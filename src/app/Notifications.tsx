@@ -4,11 +4,11 @@ import { useNavigate } from 'react-router';
 import type { Notification, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { useRole } from './role';
+import { formatClock, useTimeZone } from './time';
 
 const selectNotifications = (s: Snapshot) => s.notifications;
 
 const INTENTS = { ok: 'success', warn: 'warning', err: 'danger', brand: 'info' } as const;
-const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
 
 // A reset starts a new feed, which numbers its notifications from 1 again: the time of the
 // snapshot tells the ones of the old feed apart.
@@ -23,6 +23,7 @@ const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
 export function Notifications() {
   const all = useSnapshot(selectNotifications);
   const { canAct } = useRole();
+  const timeZone = useTimeZone();
   const notifications = useMemo(
     () => (canAct ? all : all.filter((n) => n.kind === 'alert')),
     [all, canAct]
@@ -81,7 +82,7 @@ export function Notifications() {
                 intent={INTENTS[n.tone]}
                 title={n.title}
                 subtitle={n.body}
-                time={clock.format(n.ts)}
+                time={formatClock(n.ts, timeZone)}
                 unread={fresh.has(keyOf(n))}
                 onClick={n.href === null ? undefined : () => void navigate(n.href!)}
               />

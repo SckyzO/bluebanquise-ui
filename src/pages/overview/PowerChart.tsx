@@ -2,22 +2,23 @@ import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { Card } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
 import type { Snapshot } from '../../data/model';
+import { formatClock, useTimeZone } from '../../app/time';
 import { useSnapshot } from '../../data/source';
 
 const selectPower = (s: Snapshot) => s.metrics.clusterPowerW;
 
-const clock = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
 const kw = (v: number) => v.toFixed(1);
 const axisKw = (v: number) => v.toFixed(0);
 
 export function PowerChart() {
   const power = useSnapshot(selectPower);
+  const timeZone = useTimeZone();
   const { categories, data } = useMemo(
     () => ({
-      categories: power.points.map((p) => clock.format(p.t)),
+      categories: power.points.map((p) => formatClock(p.t, timeZone)),
       data: power.points.map((p) => p.v / 1000),
     }),
-    [power]
+    [power, timeZone]
   );
   return (
     <Card padding="none">

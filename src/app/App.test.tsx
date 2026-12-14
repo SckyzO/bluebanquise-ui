@@ -44,6 +44,13 @@ describe('App', () => {
     expect(screen.getByText('Slurm pages need the operator level')).toBeInTheDocument();
   });
 
+  it('opens Settings from the user menu', () => {
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Settings/ }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+  });
+
   it('orders the topbar: search, simulated cluster, customize, notifications, profile', () => {
     renderAt('/');
     const controls = [

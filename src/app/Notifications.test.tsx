@@ -6,7 +6,11 @@ import type { Notification } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Notifications } from './Notifications';
+import { DEFAULT_PREFERENCES } from './preferences';
+import { DEFAULT_APPEARANCE } from './appearance';
+import { PreferencesContext } from './preferencesContext';
 import { RoleContext, type Role } from './role';
+import { formatClock } from './time';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -18,7 +22,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   }),
 }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
 
 const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
   id: `notification/${n}`,
@@ -31,7 +38,7 @@ const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
 });
 
 // The simulator's snapshot, with the notifications of the test, which it can add to.
-function bell(initial: Notification[], role: Role = 'operator') {
+function bell(initial: Notification[], role: Role = 'operator', times: 'local' | 'utc' = 'local') {
   const base = createSimulatorSource();
   const listeners = new Set<() => void>();
   let snapshot = { ...base.getSnapshot(), notifications: initial };
@@ -45,11 +52,20 @@ function bell(initial: Notification[], role: Role = 'operator') {
   };
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-        <MemoryRouter>
-          <Notifications />
-        </MemoryRouter>
-      </RoleContext>
+      <PreferencesContext
+        value={{
+          preferences: { ...DEFAULT_PREFERENCES, times },
+          setPreference: () => {},
+          appearance: DEFAULT_APPEARANCE,
+          setAppearance: () => {},
+        }}
+      >
+        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <MemoryRouter>
+            <Notifications />
+          </MemoryRouter>
+        </RoleContext>
+      </PreferencesContext>
     </DataSourceProvider>
   );
   return {
@@ -71,6 +87,16 @@ describe('the notifications bell', () => {
     expect(screen.getByText('NodeDown 2')).toBeInTheDocument();
     expect(screen.getByText('NodeDown 1')).toBeInTheDocument();
     expect(trigger()).not.toHaveTextContent('2');
+  });
+
+  it('shows the times in UTC when the preference says so', () => {
+    // The runner's own zone is UTC: move the browser's zone so that local and UTC differ.
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    const n = note(7);
+    bell([n], 'operator', 'utc');
+    fireEvent.click(trigger());
+    expect(screen.getByText(formatClock(n.ts, 'UTC'))).toBeInTheDocument();
+    expect(formatClock(n.ts, 'UTC')).toBe('09:00:07');
   });
 
   it('counts again what arrives after the panel was read, and toasts it once', () => {

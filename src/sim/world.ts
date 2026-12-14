@@ -263,7 +263,9 @@ export function freezeOperation(w: World, frozen: boolean): void {
 }
 
 /** A new world at `now`: the inventory in the baseline state. The same seed gives the same world. */
-export function createWorld(now: number, seed = 20261211): World {
+export const DEFAULT_SEED = 20261211;
+
+export function createWorld(now: number, seed = DEFAULT_SEED): World {
   const rand = mulberry32(seed);
   const groups = new Map(GROUPS.map((g) => [g.id, g]));
   const hosts = INVENTORY.map((inv): SimHost => {
