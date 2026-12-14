@@ -14,6 +14,12 @@ describe('windowLabel', () => {
     expect(windowLabel(points(7, 5000))).toBe('30 s ago');
   });
 
+  it('says it in hours and in days for the long ranges', () => {
+    expect(windowLabel(points(360, 60_000))).toBe('6 h ago');
+    expect(windowLabel(points(361, 240_000))).toBe('24 h ago');
+    expect(windowLabel(points(361, 1_680_000))).toBe('7 days ago');
+  });
+
   it('has nothing to say with fewer than two points', () => {
     expect(windowLabel(points(1, 5000))).toBeNull();
     expect(windowLabel([])).toBeNull();

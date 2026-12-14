@@ -1,3 +1,5 @@
+import { rangePhrase } from './timeRange';
+
 export type FilterPage = 'alerts' | 'hosts' | 'logs';
 
 export const FILTER_PAGES: readonly FilterPage[] = ['alerts', 'hosts', 'logs'];
@@ -58,15 +60,22 @@ export const filterUrl = (f: Pick<SavedFilter, 'page' | 'search'>) =>
 export const removeFilter = (list: readonly SavedFilter[], id: string): SavedFilter[] =>
   list.filter((s) => s.id !== id);
 
-/** A name for the filters of `search`: "critical + warning, firing", "host cn01, last 1h". */
+/** A name for the filters of `search`: "Critical + warning, firing", "Host cn01, last hour". */
 export function defaultFilterName(page: FilterPage, search: string): string {
-  const parts = [...new URLSearchParams(search)].map(([key, value]) => {
-    if (key === 'q' || key === 'contains') return `"${value}"`;
+  let range: string | null = null;
+  const parts: string[] = [];
+  for (const [key, value] of new URLSearchParams(search)) {
+    if (key === 'range') range = rangePhrase(value);
+    else if (key === 'q' || key === 'contains') parts.push(`"${value}"`);
     // No severity picked is written `severity=`.
-    if (key === 'severity' && value === '') return 'No severity';
-    if (key === 'severity' || key === 'state' || key === 'level') return value.replace(/,/g, ' + ');
-    if (key === 'range') return `last ${value}`;
-    return `${key} ${value}`;
-  });
-  return (parts.length === 0 ? `All ${page}` : parts.join(', ')).slice(0, NAME_MAX);
+    else if (key === 'severity' && value === '') parts.push('No severity');
+    else if (key === 'severity' || key === 'state' || key === 'level') {
+      parts.push(value.replace(/,/g, ' + '));
+    } else parts.push(`${key} ${value}`);
+  }
+  // The range alone is not a name: "All logs, last 30 minutes".
+  if (parts.length === 0) parts.push(`All ${page}`);
+  if (range !== null) parts.push(range);
+  const name = parts.join(', ');
+  return (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, NAME_MAX);
 }

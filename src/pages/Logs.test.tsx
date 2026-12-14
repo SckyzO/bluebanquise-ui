@@ -54,6 +54,7 @@ function controlled(initial: Snapshot['logs'] = []) {
       tails.add(tail);
       return () => tails.delete(tail);
     },
+    queryRange: () => Promise.resolve({ name: '', points: [] }),
   };
   return {
     source,
@@ -163,7 +164,24 @@ describe('the filters in the URL', () => {
     const { source } = controlled();
     await renderLogs(source, 'local', '/?level=bogus&range=3w');
     expect(screen.getByRole('button', { name: 'info', pressed: true })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Time range' })).toHaveValue('15m');
+    expect(screen.getByRole('combobox', { name: 'Time range' })).toHaveValue('30m');
+  });
+
+  it('Logs keeps 5m and gains 30m', async () => {
+    const { source } = controlled();
+    await renderLogs(source);
+    const values = within(screen.getByRole('combobox', { name: 'Time range' }))
+      .getAllByRole('option')
+      .map((o) => o.getAttribute('value'));
+    expect(values).toEqual(['5m', '15m', '30m', '1h', '6h', '24h', '7d']);
+  });
+
+  it('a filter change keeps the range of the URL', async () => {
+    const { source } = controlled();
+    await renderLogs(source, 'local', '/?range=1h&alert=a1');
+    fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
+    const p = new URLSearchParams(where()!);
+    expect([p.get('range'), p.get('host'), p.get('alert')]).toEqual(['1h', 'g04', 'a1']);
   });
 });
 
@@ -173,7 +191,7 @@ describe('the logs page', () => {
     await renderLogs(source);
     expect(screen.getByText('{job="systemd-journal"}')).toBeInTheDocument();
     expect(
-      screen.getByText(/· over the last 15 minutes, 1000 lines at most per query$/)
+      screen.getByText(/· over the last 30 minutes, 1000 lines at most per query$/)
     ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
     fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
@@ -189,7 +207,7 @@ describe('the logs page', () => {
     const { source } = controlled();
     await renderLogs(source);
     const range = screen.getByRole('combobox', { name: 'Time range' });
-    expect(range).toHaveDisplayValue('Last 15 minutes');
+    expect(range).toHaveDisplayValue('Last 30 minutes');
     const pause = screen.getByRole('button', { name: 'Pause' });
     expect(screen.getAllByRole('button', { name: 'Pause' })).toHaveLength(1);
     expect(pause.parentElement).toContainElement(range);
@@ -206,7 +224,7 @@ describe('the logs page', () => {
 
   it('says what it shows while it follows', async () => {
     const c = controlled([line(1), line(2)]);
-    await renderLogs(c.source);
+    await renderLogs(c.source, 'local', '/?range=15m');
     expect(status()).toHaveTextContent(/^2 newest lines of the last 15 minutes shown, 400 at most/);
     expect(status()).toHaveTextContent('following: new lines come in as Loki gets them');
     c.feed([line(3)]);
@@ -283,7 +301,7 @@ describe('the logs page', () => {
 
   it('does not claim a start it does not know when the lines reach the window', async () => {
     const c = controlled([line(1, { ts: NOW - 900_000 }), line(2)]);
-    await renderLogs(c.source);
+    await renderLogs(c.source, 'local', '/?range=15m');
     expect(status()).toHaveTextContent(/^2 newest lines of the last 15 minutes shown/);
     expect(status()).not.toHaveTextContent('back to');
   });
@@ -291,7 +309,7 @@ describe('the logs page', () => {
   it('does not say how far back the lines go when they leave out less than a tenth of the window', async () => {
     // 15 minutes: the oldest line is 60 s after the start, a tenth is 90 s.
     const c = controlled([line(1, { ts: NOW - 840_000 }), line(2)]);
-    await renderLogs(c.source);
+    await renderLogs(c.source, 'local', '/?range=15m');
     expect(status()).toHaveTextContent(/^2 newest lines of the last 15 minutes shown/);
     expect(status()).not.toHaveTextContent('back to');
   });
@@ -299,7 +317,7 @@ describe('the logs page', () => {
   it('measures how far back the lines go against the window of the query, while paused too', async () => {
     // 15 minutes: the oldest line is 5 minutes after the start of the window the query had.
     const c = controlled([line(1, { ts: NOW - 600_000 }), line(2)]);
-    await renderLogs(c.source);
+    await renderLogs(c.source, 'local', '/?range=15m');
     expect(status()).toHaveTextContent(/back to \d{2}:\d{2}:\d{2}/);
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     c.advance(600_000);

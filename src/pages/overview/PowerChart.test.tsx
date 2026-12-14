@@ -1,0 +1,126 @@
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../../app/directorContext';
+import { DataSourceProvider, type DataSource } from '../../data/source';
+import type { Director } from '../../sim/director';
+import { createSimulatorSource } from '../../sim';
+import { clusterSeries } from '../../sim/metrics';
+import { createWorld } from '../../sim/world';
+import { PowerChart } from './PowerChart';
+
+// The simulator, with the range queries spied on.
+function spied() {
+  const source = createSimulatorSource();
+  const queryRange = vi.fn(source.queryRange);
+  return { source: { ...source, queryRange } as DataSource, queryRange };
+}
+
+function mount(
+  source: DataSource,
+  url: string,
+  director: Pick<Director, 'measuredSince' | 'runStart' | 'subscribe'> | null
+) {
+  const chart = (
+    <DataSourceProvider source={source}>
+      <MemoryRouter initialEntries={[url]}>
+        <PowerChart paused={false} />
+      </MemoryRouter>
+    </DataSourceProvider>
+  );
+  return render(
+    director === null ? (
+      chart
+    ) : (
+      <DirectorProvider director={director as Director}>{chart}</DirectorProvider>
+    )
+  );
+}
+
+describe('the power chart', () => {
+  it('follows the range', async () => {
+    const { source, queryRange } = spied();
+    mount(source, '/?range=6h', null);
+    expect(
+      await screen.findByText(/Sum of the BMC readings in Prometheus, last 6 hours/)
+    ).toBeInTheDocument();
+    expect(queryRange).toHaveBeenCalledWith(
+      expect.objectContaining({ metric: 'clusterPowerW', stepMs: 60_000 })
+    );
+    const [{ start, end }] = queryRange.mock.calls[0];
+    expect(end - start).toBe(6 * 3_600_000);
+    expect(await screen.findByLabelText(/Cluster power over the last 6 hours/)).toBeInTheDocument();
+  });
+
+  it('shows the note only when the range reaches before the run, and only with a Director', async () => {
+    const { source, queryRange } = spied();
+    const { now } = source.getSnapshot();
+    const fake = (since: number) => ({
+      measuredSince: () => since,
+      runStart: () => 0,
+      subscribe: () => () => {},
+    });
+    const note = /^Before \d\d:\d\d: generated history \(demo\)$/;
+
+    // 5 minutes starts after the run began: no note.
+    const short = mount(source, '/?range=5m', fake(now - 10 * 60_000));
+    await vi.waitFor(() => expect(queryRange).toHaveBeenCalled());
+    await screen.findByText(/last 5 minutes/);
+    expect(screen.queryByRole('button', { name: note })).toBeNull();
+    short.unmount();
+
+    // 30 minutes starts before it.
+    const long = mount(source, '/?range=30m', fake(now - 10 * 60_000));
+    expect(await screen.findByRole('button', { name: note })).toBeInTheDocument();
+    long.unmount();
+
+    // The note says where the measured history of the series starts, wherever that is: the
+    // clock is past the end of the ring when it is not the run start.
+    const aged = mount(source, '/?range=30m', fake(now - 20 * 60_000));
+    const since = new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(now - 20 * 60_000);
+    expect(
+      await screen.findByRole('button', { name: `Before ${since}: generated history (demo)` })
+    ).toBeInTheDocument();
+    aged.unmount();
+
+    // The window starts at the start of the measured history, not before it: no note.
+    const edge = mount(source, '/?range=15m', fake(now - 15 * 60_000));
+    await screen.findByText(/last 15 minutes/);
+    expect(screen.queryByRole('button', { name: note })).toBeNull();
+    edge.unmount();
+
+    // The same range without the simulator's Director: no note.
+    queryRange.mockClear();
+    mount(source, '/?range=30m', null);
+    await vi.waitFor(() => expect(queryRange).toHaveBeenCalled());
+    await screen.findByText(/last 30 minutes/);
+    expect(screen.queryByRole('button', { name: note })).toBeNull();
+  });
+
+  it('shows the newest sample as the headline at every range', async () => {
+    // On the 5 s grid, off the 7-day grid: a 7-day step ends well before the newest sample.
+    const world = createWorld(Date.UTC(2026, 11, 14, 9) + 600_000);
+    const newest = clusterSeries(world, 'clusterPowerW').at(-1)![1] / 1000;
+    mount(createSimulatorSource(world), '/?range=7d', null);
+    expect(
+      await screen.findByText(
+        (_, el) => el?.tagName === 'P' && el.textContent === `${newest.toFixed(1)} kW`
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('says why the chart could not be read', async () => {
+    const source = createSimulatorSource();
+    const failing = {
+      ...source,
+      queryRange: () => Promise.reject(new Error('Prometheus is down')),
+    };
+    mount(failing as DataSource, '/?range=30m', null);
+    expect(await screen.findByText('Prometheus is down')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+});

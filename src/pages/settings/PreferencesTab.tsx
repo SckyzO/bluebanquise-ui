@@ -2,6 +2,7 @@ import { AppearanceSettings, SegmentedControl } from '@sckyzo/cosmos-react';
 import { THEMES } from '../../app/themes';
 import { usePreferences } from '../../app/preferencesContext';
 import type { TimeZonePref } from '../../app/preferences';
+import { ChartsSection } from './ChartsSection';
 import { KeyboardSection } from './KeyboardSection';
 import { NotificationsSection } from './NotificationsSection';
 import { SavedFiltersSection } from './SavedFiltersSection';
@@ -47,6 +48,7 @@ export function PreferencesTab() {
           onChange={(times) => setPreference('times', times)}
         />
       </SettingsSection>
+      <ChartsSection />
       <NotificationsSection />
       <KeyboardSection />
       <SavedFiltersSection />

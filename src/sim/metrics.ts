@@ -6,6 +6,7 @@
 //   cluster: 4 × 360 doubles (time and three series)                      ≈ 11 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
 import type { PowerState } from '../data/model';
+import type { HostMetric } from '../data/range';
 import type { SimHost, Step, World } from './world';
 
 /** Seconds between two samples, as the scrape-and-record interval of the demo. */
@@ -17,8 +18,7 @@ const HOST_POINTS = 180;
 
 type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'poweredOn';
 // In the order of a host's rings.
-const HOST_METRICS = ['cpu', 'memory', 'temperature', 'powerW'] as const;
-export type HostMetric = (typeof HOST_METRICS)[number];
+const HOST_METRICS: readonly HostMetric[] = ['cpu', 'memory', 'temperature', 'powerW'];
 
 /** The rings of the world's metrics. Sample `n` is at slot `n % capacity`. */
 export interface MetricStore {
@@ -31,6 +31,31 @@ export interface MetricStore {
   hosts: Float32Array;
   /** Host index by name. */
   index: Map<string, number>;
+  /**
+   * The scale of each series as backfilled when the world was made, by `seriesKey`: what its
+   * generated past is drawn on. Null for a series with no sample, which has no past to generate.
+   */
+  scales: Map<string, SeriesScale | null>;
+}
+
+export interface SeriesScale {
+  min: number;
+  max: number;
+  mean: number;
+}
+
+/** The key of a series in `MetricStore.scales`. */
+export const seriesKey = (metric: string, host: string | undefined): string =>
+  `${metric}/${host ?? ''}`;
+
+function scaleOf(values: number[]): SeriesScale | null {
+  const finite = values.filter(Number.isFinite);
+  if (finite.length === 0) return null;
+  return {
+    min: Math.min(...finite),
+    max: Math.max(...finite),
+    mean: finite.reduce((a, b) => a + b, 0) / finite.length,
+  };
 }
 
 export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
@@ -44,12 +69,13 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
     },
     hosts: new Float32Array(hosts.length * HOST_METRICS.length * HOST_POINTS),
     index: new Map(hosts.map((h, i) => [h.inv.name, i])),
+    scales: new Map(),
   };
 }
 
 // A number in [0, 1) from three integers (a murmur-style finalizer): the same inputs give the same
 // number whenever and however often it is asked.
-function hash(a: number, b: number, c: number): number {
+export function hash(a: number, b: number, c: number): number {
   let h =
     Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b) ^ Math.imul(c | 0, 0xc2b2ae35);
   h ^= h >>> 15;
@@ -162,6 +188,19 @@ export function backfillMetrics(w: World): void {
   for (let k = CLUSTER_POINTS - 1; k >= 0; k--) {
     const t = w.now - k * SAMPLE_MS;
     sample(w, t, allocDrift(t) - allocDrift(w.now));
+  }
+  // The scale of every series is fixed here, from the ring as it is backfilled: the generated past
+  // does not follow the ring as it slides.
+  const { scales } = w.metrics;
+  scales.set(
+    seriesKey('clusterPowerW', undefined),
+    scaleOf(clusterSeries(w, 'clusterPowerW').map(([, v]) => v))
+  );
+  for (const h of w.hosts) {
+    for (const metric of HOST_METRICS) {
+      const values = hostSeries(w, h.inv.name, metric).map(([, v]) => v);
+      scales.set(seriesKey(metric, h.inv.name), scaleOf(values));
+    }
   }
 }
 

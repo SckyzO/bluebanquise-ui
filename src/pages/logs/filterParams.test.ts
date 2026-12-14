@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logFiltersFromParams, logFiltersToParams } from './filterParams';
+import { logFilterParams, logFiltersFromParams, logFiltersToParams } from './filterParams';
 import { LOKI_LEVELS } from './levels';
 import type { LogFilters } from './lines';
 
@@ -28,15 +28,19 @@ describe('the log filters in the URL', () => {
     });
   });
 
+  it('writes the range of a saved filter even when it is the default', () => {
+    expect(logFiltersToParams(DEFAULT, '30m').toString()).toBe('range=30m');
+  });
+
   it('leaves defaults out of the URL', () => {
-    expect(logFiltersToParams(DEFAULT, '15m').toString()).toBe('');
-    expect(logFiltersFromParams(new URLSearchParams())).toEqual({ filters: DEFAULT, range: '15m' });
+    expect(logFilterParams(DEFAULT).toString()).toBe('');
+    expect(logFiltersFromParams(new URLSearchParams())).toEqual({ filters: DEFAULT, range: '30m' });
   });
 
   it('an unknown level or range falls back to the default', () => {
     const { filters, range } = logFiltersFromParams(new URLSearchParams('level=bogus&range=3w'));
     expect(filters.levels).toEqual(new Set(LOKI_LEVELS));
-    expect(range).toBe('15m');
+    expect(range).toBe('30m');
     expect(logFiltersFromParams(new URLSearchParams('level=bogus,info')).filters.levels).toEqual(
       new Set(['info'])
     );

@@ -8,23 +8,24 @@ import {
 import { ScrollText } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { rangePhrase } from '../app/timeRange';
+import { useTimeRange } from '../app/timeRangeContext';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { Panel } from '../components/Panel';
+import { TimeRangeControls } from '../components/TimeRangeControls';
 import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
 import { hostFilter, LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { LogDetail } from './logs/LogDetail';
-import { LOG_FILTER_KEYS, logFiltersFromParams, logFiltersToParams } from './logs/filterParams';
+import { LOG_FILTER_KEYS, logFilterParams, logFiltersFromParams } from './logs/filterParams';
 import { LogFilters } from './logs/LogFilters';
-import { RANGES } from './logs/ranges';
-import { TimeControls } from './logs/TimeControls';
 import { useLogs } from './logs/useLogs';
 import { useSettled } from './logs/useSettled';
 import { LOKI_LEVELS } from './logs/levels';
 import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
-import { withParams } from './withParams';
+import { withParams } from '../app/withParams';
 import { exploreUrl } from '../app/links';
 import { toLogQL } from './logql';
 import { formatClock, useTimeZone } from '../app/time';
@@ -45,24 +46,22 @@ export function Logs() {
   const now = useSnapshot(selectNow);
   const { links } = useConfig();
   const timeZone = useTimeZone();
-  // The filters and the time range live in the URL: a reload or a shared link keeps them, and
-  // typing replaces the entry.
+  // The filters live in the URL: a reload or a shared link keeps them, and typing replaces the
+  // entry. The range is the shared one (`?range=` too), and writing a filter leaves it as it is.
   const [params, setParams] = useSearchParams();
   const paramsKey = params.toString();
-  const { filters, range } = useMemo(
+  const { filters } = useMemo(
     () => logFiltersFromParams(new URLSearchParams(paramsKey)),
     [paramsKey]
   );
-  const update = useCallback(
-    (next: Filters, nextRange: string) =>
-      setParams(
-        (current) => withParams(current, LOG_FILTER_KEYS, logFiltersToParams(next, nextRange)),
-        { replace: true }
-      ),
+  const { range, rangeMs } = useTimeRange();
+  const setFilters = useCallback(
+    (next: Filters) =>
+      setParams((current) => withParams(current, LOG_FILTER_KEYS, logFilterParams(next)), {
+        replace: true,
+      }),
     [setParams]
   );
-  const setFilters = (next: Filters) => update(next, range);
-  const setRange = (next: string) => update(filters, next);
   const [paused, setPaused] = useState(false);
   const [opened, setOpened] = useState<LogLine | null>(null);
 
@@ -72,8 +71,7 @@ export function Logs() {
     [logs]
   );
 
-  const span = RANGES.find((r) => r.value === range) ?? RANGES[1]!;
-  const rangeLabel = span.label.toLowerCase();
+  const rangeLabel = rangePhrase(range);
   // Every level is no filter on levels.
   const levels = LOKI_LEVELS.every((l) => filters.levels.has(l))
     ? []
@@ -84,7 +82,7 @@ export function Logs() {
     unit: filters.unit,
     contains: filters.contains,
     levels,
-    windowMs: span.ms,
+    windowMs: rangeMs,
     limit: LOG_QUERY_LIMIT,
   };
   // The text fields ask the source once the typing in either settles, with one query for both;
@@ -102,11 +100,11 @@ export function Logs() {
   const logql = toLogQL(query);
   // Where the window of the run starts. The query ran once, so its lines are measured against
   // that start, not against one that moves with the clock.
-  const [runStart, setRunStart] = useState({ run, at: now - span.ms });
-  if (runStart.run !== run) setRunStart({ run, at: now - span.ms });
+  const [runStart, setRunStart] = useState({ run, at: now - rangeMs });
+  if (runStart.run !== run) setRunStart({ run, at: now - rangeMs });
   // The lines shown start well after the window does, and are not cut to the view's size.
   const startsLate =
-    oldest !== null && lines.length < MAX_LINES && oldest - runStart.at > span.ms * LATE_SHARE;
+    oldest !== null && lines.length < MAX_LINES && oldest - runStart.at > rangeMs * LATE_SHARE;
 
   const filterOn = (field: string, value: string) => {
     if (field === 'host') setFilters({ ...filters, host: value });
@@ -132,9 +130,7 @@ export function Logs() {
       <Panel
         title="Host logs"
         sub="Filters apply to the lines below and to the LogQL query"
-        action={
-          <TimeControls range={range} onRange={setRange} paused={paused} onPaused={setPaused} />
-        }
+        action={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       >
         <div className="flex flex-col gap-4">
           <LogFilters

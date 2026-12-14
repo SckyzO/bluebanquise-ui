@@ -99,17 +99,6 @@ export interface HostDetail {
   };
   /** The conman console log of the host, the oldest line first. */
   console: ConsoleLine[];
-  /** The last 15 minutes of the host, as Prometheus answers them. */
-  metrics: {
-    /** node_exporter load average, in cores. */
-    cpu: Series;
-    /** Memory in use, percent. */
-    memory: Series;
-    /** Celsius. */
-    temperature: Series;
-    /** IPMI exporter, watts; no point while the BMC does not answer. */
-    powerW: Series;
-  };
 }
 
 export interface Alert {

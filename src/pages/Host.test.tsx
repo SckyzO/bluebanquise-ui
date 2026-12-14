@@ -1,7 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RequireOperator } from '../app/RoleProvider';
 import { RoleContext, type Role } from '../app/role';
@@ -28,11 +28,21 @@ function spied(source: DataSource = createSimulatorSource()) {
   return { source: { ...source, act: acts } as DataSource, acts };
 }
 
-function Page({ role, source, name }: { role: Role; source: DataSource; name: string }) {
+function Page({
+  role,
+  source,
+  name,
+  url = `/hosts/${name}`,
+}: {
+  role: Role;
+  source: DataSource;
+  name: string;
+  url?: string;
+}) {
   return (
     <DataSourceProvider source={source}>
       <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-        <MemoryRouter initialEntries={[`/hosts/${name}`]}>
+        <MemoryRouter initialEntries={[url]}>
           <Routes>
             <Route path="/hosts/:name" element={<Host />} />
           </Routes>
@@ -65,9 +75,30 @@ describe('the host page', () => {
     expect(screen.getAllByText('ssh_check_dmesg_errors')).toHaveLength(2);
     expect(screen.getByRole('tab', { name: /Logs/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
-    // Each metric sparkline has its time axis.
+  });
+
+  it('draws the host cards over the chosen range, each with its time axis', async () => {
+    const source = createSimulatorSource();
+    const queryRange = vi.fn(source.queryRange);
+    render(
+      <Page
+        role="operator"
+        source={{ ...source, queryRange } as DataSource}
+        name="c017"
+        url="/hosts/c017?range=6h"
+      />
+    );
     const metrics = within(screen.getByRole('region', { name: 'Metrics' }));
-    expect(metrics.getAllByText('15 min ago').length).toBeGreaterThan(0);
+    expect(metrics.getByText('Prometheus · last 6 hours')).toBeInTheDocument();
+    expect((await metrics.findAllByText('6 h ago')).length).toBeGreaterThan(0);
+    // Each card asks for the range, and for the last 30 s that its value is read from.
+    const asked = queryRange.mock.calls.map(([q]) => q);
+    const charts = asked.filter((q) => q.end - q.start === 6 * 3_600_000);
+    expect(charts.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
+    for (const q of charts) expect(q).toMatchObject({ host: 'c017', stepMs: 60_000 });
+    const values = asked.filter((q) => q.end - q.start === 30_000);
+    expect(values.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
+    for (const q of values) expect(q).toMatchObject({ host: 'c017', stepMs: 5000 });
   });
 
   it('shows the host events in a feed named apart from its panel', () => {
@@ -259,5 +290,29 @@ describe('the host page', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
     expect(acts.drain).not.toHaveBeenCalled();
+  });
+
+  it('lifts the pause when another host is opened', () => {
+    function Go() {
+      const navigate = useNavigate();
+      return <button onClick={() => void navigate('/hosts/c018')}>next host</button>;
+    }
+    render(
+      <DataSourceProvider source={createSimulatorSource()}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <MemoryRouter initialEntries={['/hosts/c017']}>
+            <Go />
+            <Routes>
+              <Route path="/hosts/:name" element={<Host />} />
+            </Routes>
+          </MemoryRouter>
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    fireEvent.click(screen.getByText('next host'));
+    expect(screen.getByRole('heading', { name: 'c018', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 });

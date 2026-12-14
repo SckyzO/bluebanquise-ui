@@ -49,11 +49,18 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
-  it('heats the host, logs the Xid, and fires GPUXidError', () => {
+  it('heats the host, logs the Xid, and fires GPUXidError', async () => {
     const { source, step, unsubscribe } = demo('gpu');
     step(1, 20);
-    const detail = source.hostDetail('g042')!;
-    const temps = detail.metrics.temperature.points.map((p) => p.v);
+    const { now } = source.getSnapshot();
+    const temperature = await source.queryRange({
+      metric: 'temperature',
+      host: 'g042',
+      start: now - 900_000,
+      end: now,
+      stepMs: 5000,
+    });
+    const temps = temperature.points.map((p) => p.v);
     expect(Math.max(...temps.slice(-3))).toBeGreaterThan(Math.min(...temps.slice(-30, -10)) + 10);
     step(1, 1);
     expect(source.getSnapshot().alerts.find((a) => a.name === 'GPUXidError')).toMatchObject({

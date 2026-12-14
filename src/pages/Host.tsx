@@ -1,6 +1,6 @@
 import { EmptyState, Link } from '@sckyzo/cosmos-react';
 import { CircleHelp } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams } from 'react-router';
 import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot } from '../data/source';
@@ -22,6 +22,8 @@ const selectSources = (s: Snapshot) => s.sources;
 function HostPage({ detail }: { detail: HostDetail }) {
   const { name } = detail.host;
   const now = useSnapshot(selectNow);
+  // The pause belongs to this page: the range is the only thing that carries to another.
+  const [paused, setPaused] = useState(false);
   const sources = useSnapshot(selectSources);
   const alerts = useSnapshot(
     useCallback((s: Snapshot) => s.alerts.filter((a) => a.host === name), [name])
@@ -37,7 +39,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   );
   return (
     <div className="space-y-4">
-      <HostHeader detail={detail} />
+      <HostHeader detail={detail} paused={paused} onPaused={setPaused} />
       <HostActions detail={detail} />
       <HostStates
         detail={detail}
@@ -64,7 +66,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
           </div>
         </div>
         <div className="xl:col-span-2">
-          <Metrics detail={detail} />
+          <Metrics host={name} paused={paused} />
         </div>
         <div className="relative">
           <div className="flex flex-col xl:absolute xl:inset-0">
@@ -96,5 +98,6 @@ export function Host() {
       />
     );
   }
-  return <HostPage detail={detail} />;
+  // A key per host: the pause of one host does not carry to the next.
+  return <HostPage key={name} detail={detail} />;
 }

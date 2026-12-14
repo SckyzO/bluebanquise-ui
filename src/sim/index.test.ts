@@ -115,15 +115,18 @@ describe('createSimulatorSource', () => {
     expect(source.hostDetail('zz9')).toBeNull();
   });
 
-  it('gives the series of a host with its detail, and the cluster series with the snapshot', () => {
+  it('answers a range query for a host series, and the cluster series come with the snapshot', async () => {
     const source = createSimulatorSource();
-    const { metrics } = source.hostDetail('c001')!;
-    expect(metrics.powerW.name).toBe('ipmi_dcmi_power_consumption_watts');
-    expect(metrics.cpu.points).toHaveLength(180);
+    const { now } = source.getSnapshot();
+    const ask = (metric: 'cpu' | 'powerW', host: string) =>
+      source.queryRange({ metric, host, start: now - 900_000, end: now, stepMs: 5000 });
+    const power = await ask('powerW', 'c001');
+    expect(power.name).toBe('ipmi_dcmi_power_consumption_watts');
+    expect((await ask('cpu', 'c001')).points).toHaveLength(180);
     expect(source.getSnapshot().metrics.clusterPowerW.points).toHaveLength(360);
     // c330 has a BMC that does not answer: no power sample, the node exporter still answers.
-    expect(source.hostDetail('c330')!.metrics.powerW.points).toEqual([]);
-    expect(source.hostDetail('c330')!.metrics.cpu.points).toHaveLength(180);
+    expect((await ask('powerW', 'c330')).points).toEqual([]);
+    expect((await ask('cpu', 'c330')).points).toHaveLength(180);
   });
 
   it('gives the last probe pass of a host with its detail, and its maintenance', () => {
@@ -313,6 +316,63 @@ describe('createSimulatorSource actions', () => {
       vi.advanceTimersByTime(n * 60_000);
       return { source, unsubscribe };
     };
+
+    it('answers a Prometheus matrix through normalize', async () => {
+      const { source, unsubscribe } = minutes(2);
+      const now = source.getSnapshot().now;
+      const hour = 3_600_000;
+      const series = await source.queryRange({
+        metric: 'clusterPowerW',
+        start: now - hour,
+        end: now,
+        stepMs: 60_000,
+      });
+      expect(series.name).toBe('cluster:ipmi_dcmi_power_consumption_watts:sum');
+      expect(series.points).toHaveLength(60);
+      expect(series.points.every((p) => p.t > now - hour && p.t <= now && p.v > 0)).toBe(true);
+      const host = await source.queryRange({
+        metric: 'temperature',
+        host: 'c001',
+        start: now - hour,
+        end: now,
+        stepMs: 60_000,
+      });
+      expect(host.name).toBe('node_hwmon_temp_celsius');
+      await expect(
+        source.queryRange({
+          metric: 'cpu',
+          host: 'nope',
+          start: now - hour,
+          end: now,
+          stepMs: 60_000,
+        })
+      ).rejects.toThrow('nope');
+      unsubscribe();
+    });
+
+    it('answers no point for a BMC that does not answer, at any range', async () => {
+      // An unaligned clock puts the first step point before the ring.
+      const source = createSimulatorSource(createWorld(Date.UTC(2026, 11, 14, 9) + 1234));
+      const now = source.getSnapshot().now;
+      for (const range of [15 * 60_000, 30 * 60_000]) {
+        const series = await source.queryRange({
+          metric: 'powerW',
+          host: 'c330',
+          start: now - range,
+          end: now,
+          stepMs: 5000,
+        });
+        expect(series.points).toEqual([]);
+      }
+    });
+
+    it('rejects a step that is not above 0', async () => {
+      const source = createSimulatorSource(createWorld(Date.UTC(2026, 11, 14, 9)));
+      const now = source.getSnapshot().now;
+      await expect(
+        source.queryRange({ metric: 'clusterPowerW', start: now - 60_000, end: now, stepMs: 0 })
+      ).rejects.toThrow(RangeError);
+    });
 
     it('queries the last minute of lines, oldest first', async () => {
       const { source, unsubscribe } = minutes(3);

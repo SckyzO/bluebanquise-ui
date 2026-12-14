@@ -3,6 +3,7 @@ import { Bookmark, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { usePreferences } from '../app/preferencesContext';
+import { useTimeRange } from '../app/timeRangeContext';
 import {
   addFilter,
   defaultFilterName,
@@ -93,6 +94,7 @@ function SaveDialog({
 export function SavedFilters({ page }: { page: FilterPage }) {
   const { preferences } = usePreferences();
   const [params] = useSearchParams();
+  const { range } = useTimeRange();
   const [saving, setSaving] = useState(false);
   // The dialog's own trap would restore the focus to the name field, which closing removes: the
   // focus goes back to the button that opened it.
@@ -129,7 +131,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
       {saving && (
         <SaveDialog
           page={page}
-          search={pageSearch(page, params)}
+          search={pageSearch(page, params, range)}
           onClose={() => setSaving(false)}
         />
       )}

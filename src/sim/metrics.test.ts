@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { fromWire } from '../data/normalize';
+import type { HostMetric } from '../data/range';
 import { INVENTORY } from './inventory';
-import { hostMetrics } from './serialize/metrics';
+import { hostSeries } from './metrics';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
 import { createWorld, host, tick, type World } from './world';
-import { fromHostMetrics } from '../data/normalize/metrics';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
@@ -13,7 +13,20 @@ const run = (w: World, seconds: number) => {
   for (let i = 0; i < seconds; i++) tick(w, w.now + 1000, STEPS);
 };
 const snapshotOf = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1).metrics;
-const detailOf = (w: World, name: string) => fromHostMetrics(hostMetrics(w, name));
+// The ring of each series of a host as a chart reads it: a sample with no value is no point.
+const detailOf = (w: World, name: string) => {
+  const of = (metric: HostMetric) => ({
+    points: hostSeries(w, name, metric)
+      .filter(([, v]) => Number.isFinite(v))
+      .map(([t, v]) => ({ t, v })),
+  });
+  return {
+    cpu: of('cpu'),
+    memory: of('memory'),
+    temperature: of('temperature'),
+    powerW: of('powerW'),
+  };
+};
 const last = <T>(items: T[]): T => items[items.length - 1];
 
 describe('cluster power', () => {
