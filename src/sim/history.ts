@@ -47,8 +47,7 @@ function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, nu
  * without a jump. A step of 0 or less, or NaN, is a RangeError.
  */
 export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
-  if (!(q.stepMs > 0))
-    throw new RangeError(`The step of a range query is above 0, not ${q.stepMs}`);
+  if (!(q.stepMs > 0)) throw new RangeError('The step must be more than 0 ms');
   const ring = measured(w, q);
   if (ring.length === 0) return [];
   const id = idOf(`${w.seed}/${seriesKey(q.metric, q.host)}`);

@@ -75,7 +75,7 @@ describe('saving filters', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
     const dialog = screen.getByRole('dialog');
     const name = within(dialog).getByLabelText('Name');
-    expect(name).toHaveValue('firing, "disk"');
+    expect(name).toHaveValue('Firing, "disk"');
     fireEvent.change(name, { target: { value: 'Disk problems' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

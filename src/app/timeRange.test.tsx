@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { useTimeRange } from './timeRangeContext';
 import { TimeRangeControls } from '../components/TimeRangeControls';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { DEFAULT_PREFERENCES } from './preferences';
@@ -17,6 +18,18 @@ function Page({ name }: { name: string }) {
       <TimeRangeControls paused={paused} onPaused={setPaused} />
       <button onClick={() => void navigate(name === 'a' ? '/b' : '/a')}>go</button>
       <button onClick={() => void navigate('/b?range=5m')}>link</button>
+      <button onClick={() => void navigate('/c?state=firing')}>reader</button>
+      <output data-testid="search">{useLocation().search}</output>
+    </section>
+  );
+}
+
+// A page that only reads the range, as the Alerts and Hosts pages do through SavedFilters.
+function Reader() {
+  const { range } = useTimeRange();
+  return (
+    <section aria-label="c">
+      <output data-testid="range">{range}</output>
       <output data-testid="search">{useLocation().search}</output>
     </section>
   );
@@ -38,6 +51,7 @@ function mount(url: string, defaultRange = '30m', wrap = (n: ReactNode) => n) {
             <Routes>
               <Route path="/a" element={<Page key="a" name="a" />} />
               <Route path="/b" element={<Page key="b" name="b" />} />
+              <Route path="/c" element={<Reader />} />
             </Routes>
           )}
         </MemoryRouter>
@@ -97,6 +111,14 @@ describe('the shared time range', () => {
     cleanup();
     mount('/b?range=6h');
     expect(select()).toHaveValue('6h');
+  });
+
+  it('reading the range on a page without the controls never writes the URL', () => {
+    mount('/a');
+    fireEvent.change(select(), { target: { value: '6h' } });
+    fireEvent.click(screen.getByText('reader'));
+    expect(screen.getByTestId('range')).toHaveTextContent('6h');
+    expect(screen.getByTestId('search')).toHaveTextContent(/^\?state=firing$/);
   });
 
   it('never writes the default into the URL', () => {

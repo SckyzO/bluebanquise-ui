@@ -149,6 +149,8 @@ describe('rangeSeries', () => {
   });
 
   it('is a function of the world seed too', () => {
+    // The same world, ring and scale as they are: only the seed changes.
+    const w = createWorld(NOW);
     const q = {
       metric: 'temperature' as const,
       host: HOST,
@@ -156,16 +158,18 @@ describe('rangeSeries', () => {
       end: NOW,
       stepMs: 240_000,
     };
-    const a = rangeSeries(createWorld(NOW, 1), q);
-    const b = rangeSeries(createWorld(NOW, 2), q);
-    expect(a).not.toEqual(b);
+    const a = rangeSeries(w, q);
+    w.seed += 1;
+    const b = rangeSeries(w, q);
+    const far = (series: [number, number][]) => series.filter(([t]) => t < NOW - HOUR);
+    expect(far(b)).not.toEqual(far(a));
   });
 
   it.each([0, -5000, Number.NaN])('rejects a step of %s rather than looping', (stepMs) => {
     const w = createWorld(NOW);
     expect(() =>
       rangeSeries(w, { metric: 'clusterPowerW', start: NOW - HOUR, end: NOW, stepMs })
-    ).toThrow(RangeError);
+    ).toThrow(new RangeError('The step must be more than 0 ms'));
   });
 
   it('is fed by no real clock or random source', () => {

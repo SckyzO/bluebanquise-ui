@@ -51,13 +51,15 @@ describe('saved filters', () => {
 
   it('defaultFilterName names the filters set', () => {
     expect(defaultFilterName('alerts', 'severity=critical%2Cwarning&state=firing')).toBe(
-      'critical + warning, firing'
+      'Critical + warning, firing'
     );
     expect(defaultFilterName('alerts', 'q=nvme&rack=r01')).toBe('"nvme", rack r01');
     expect(defaultFilterName('logs', 'host=cn01&level=error&range=1h')).toBe(
-      'host cn01, error, last 1h'
+      'Host cn01, error, last hour'
     );
-    expect(defaultFilterName('hosts', 'state=error')).toBe('error');
+    expect(defaultFilterName('logs', 'range=30m')).toBe('All logs, last 30 minutes');
+    expect(defaultFilterName('logs', 'range=7d')).toBe('All logs, last 7 days');
+    expect(defaultFilterName('hosts', 'state=error')).toBe('Error');
     expect(defaultFilterName('hosts', '')).toBe('All hosts');
     expect(defaultFilterName('alerts', '')).toBe('All alerts');
     // No severity picked is written `severity=`.
