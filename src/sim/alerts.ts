@@ -48,7 +48,7 @@ function derivedAlerts(w: World, now: number): SimAlert[] {
         name: 'NodeDown',
         severity: 'critical',
         rack: h.inv.rack,
-        summary: `${name} is not answering (node_exporter down, BMC unreachable)`,
+        summary: `${name} is not answering (node_exporter down${gone ? ', BMC unreachable' : ''})`,
       });
     }
     if (supervisionState(h) === 'error') {

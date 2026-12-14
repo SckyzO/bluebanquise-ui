@@ -92,6 +92,25 @@ describe('computeAlerts', () => {
     expect(find(w, 'BlueBanquiseHostError', 'c017')?.state).toBe('inhibited');
   });
 
+  it('does not inhibit the NodeDown of a host in maintenance', () => {
+    const w = createWorld(NOW);
+    expect(host(w, 'c212').sup.maintenance).not.toBeNull();
+    expect(find(w, 'NodeDown', 'c212')?.state).toBe('firing');
+  });
+
+  it('names the BMC in NodeDown only when the BMC is gone', () => {
+    const w = createWorld(NOW);
+    // c212: switched off, the BMC answers.
+    expect(find(w, 'NodeDown', 'c212')?.summary).toBe('c212 is not answering (node_exporter down)');
+    // c001 loses its BMC and Slurm marks it down.
+    host(w, 'c001').power = { state: 'bmc', detail: '' };
+    host(w, 'c001').slurm!.down = true;
+    run(w, 1);
+    expect(find(w, 'NodeDown', 'c001')?.summary).toBe(
+      'c001 is not answering (node_exporter down, BMC unreachable)'
+    );
+  });
+
   it('is deterministic', () => {
     const a = createWorld(NOW);
     const b = createWorld(NOW);
