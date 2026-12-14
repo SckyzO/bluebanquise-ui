@@ -77,6 +77,14 @@ describe('the host page', () => {
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
   });
 
+  it('lists the failed probe first', () => {
+    renderHost('c017');
+    const probes = screen.getByRole('region', { name: 'Probes' });
+    const names = [...probes.querySelectorAll('li')].map((li) => li.textContent ?? '');
+    expect(names.length).toBeGreaterThan(1);
+    expect(names[0]).toContain('ssh_check_dmesg_errors');
+  });
+
   it('puts Hosts in the breadcrumb, and no link that goes nowhere', () => {
     renderHost('c017');
     const trail = screen.getByRole('navigation', { name: /breadcrumb/i });
