@@ -84,6 +84,14 @@ const totalCpus = (w: World) => slurmNodes(w).reduce((n, h) => n + h.slurm!.cpus
 /** The CPUs allocated over the CPUs of every node, drained or not. */
 const utilisation = (w: World) => allocated(w) / totalCpus(w);
 
+/**
+ * The GPUs a job takes on a node: its CPUs per node over the CPUs of one GPU, rounded up. The job
+ * does not ask for GPUs, so they follow the CPUs and no random draw is made: 1 for 24 CPUs and 2
+ * for 48 on a GPU node of 96 CPUs and 4 GPUs, all 4 for a whole node. 0 on a CPU node.
+ */
+const gpusOf = (node: SlurmNode, per: number): number =>
+  node.gpus === 0 ? 0 : Math.ceil(per / (node.cpus / node.gpus));
+
 // A node takes a new job when it is in production: not drained, not down, powered on, and not in
 // maintenance.
 const takesJobs = (h: SimHost, partition: string) =>
@@ -130,6 +138,7 @@ export function spawnJob(w: World, p: PendingJob, start: number): SimJob | null 
   };
   for (const h of nodes) {
     h.slurm!.alloc += per;
+    h.slurm!.gpuAlloc += gpusOf(h.slurm!, per);
     h.slurm!.jobs.push(job.id);
   }
   w.running.set(job.id, job);
@@ -141,6 +150,7 @@ export function endJob(w: World, job: SimJob): void {
   for (const name of job.nodes) {
     const node = host(w, name).slurm!;
     node.alloc -= job.per;
+    node.gpuAlloc -= gpusOf(node, job.per);
     node.jobs = node.jobs.filter((id) => id !== job.id);
   }
   w.running.delete(job.id);

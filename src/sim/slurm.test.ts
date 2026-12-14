@@ -3,7 +3,7 @@ import { fromWire } from '../data/normalize';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
 import { slurmSummary } from './serialize/slurm';
-import { endJob, spawnJob, slurmState } from './slurm';
+import { drainAndRequeue, endJob, spawnJob, slurmState } from './slurm';
 import { power } from './operation';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
@@ -398,5 +398,71 @@ describe('the time of the reason', () => {
     expect(nodes.find((n) => n.host === 'c211')!.reason_time).toMatch(
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/
     );
+  });
+});
+
+describe('GPU allocation', () => {
+  const request = (partition: 'cpu' | 'gpu', perNode: number, shared: boolean) => ({
+    id: 9001,
+    name: 'gpu_run',
+    user: 'jdoe',
+    account: 'ai-lab',
+    partition,
+    nodeCount: 1,
+    perNode,
+    shared,
+    submit: NOW,
+    reason: 'None',
+    pinned: false,
+  });
+  const emptyAll = (w: World) => {
+    for (const h of slurmNodes(w)) empty(w, h.inv.name);
+  };
+
+  it.each([
+    [24, 1],
+    [48, 2],
+    [96, 4],
+  ])('a job of %i CPUs on a GPU node takes %i GPUs', (per, gpus) => {
+    const w = createWorld(NOW);
+    emptyAll(w);
+    const job = spawnJob(w, request('gpu', per, per < 96), NOW)!;
+    const node = host(w, job.nodes[0]).slurm!;
+    expect(node.gpus).toBe(4);
+    expect(node.gpuAlloc).toBe(gpus);
+  });
+
+  it('gives the GPUs back when the job ends, and when it is requeued', () => {
+    const w = createWorld(NOW);
+    emptyAll(w);
+    const a = spawnJob(w, request('gpu', 24, true), NOW)!;
+    const node = host(w, a.nodes[0]).slurm!;
+    const b = spawnJob(w, { ...request('gpu', 48, true), id: 9002 }, NOW)!;
+    expect(b.nodes[0]).toBe(a.nodes[0]);
+    expect(node.gpuAlloc).toBe(3);
+    endJob(w, a);
+    expect(node.gpuAlloc).toBe(2);
+    drainAndRequeue(w, host(w, b.nodes[0]), 'test');
+    expect(node.gpuAlloc).toBe(0);
+    expect(node.alloc).toBe(0);
+  });
+
+  it('keeps gpuAlloc at 0 once every job of the cluster has ended', () => {
+    const w = createWorld(NOW);
+    for (const h of slurmNodes(w)) expect(h.slurm!.gpuAlloc).toBeLessThanOrEqual(h.slurm!.gpus);
+    emptyAll(w);
+    expect(slurmNodes(w).every((h) => h.slurm!.gpuAlloc === 0)).toBe(true);
+  });
+
+  it('leaves a CPU node with no GPU', () => {
+    const w = createWorld(NOW);
+    emptyAll(w);
+    const job = spawnJob(w, request('cpu', 64, true), NOW)!;
+    expect(host(w, job.nodes[0]).slurm).toMatchObject({ gpus: 0, gpuAlloc: 0 });
+    expect(
+      slurmNodes(w)
+        .filter((h) => h.group.partition === 'cpu')
+        .every((h) => h.slurm!.gpus === 0 && h.slurm!.gpuAlloc === 0)
+    ).toBe(true);
   });
 });

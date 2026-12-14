@@ -281,6 +281,7 @@ export interface PromQueryRangeResponse {
 export interface ClusterMetricsWire {
   clusterPowerW: PromQueryRangeResponse;
   cpuAllocRatio: PromQueryRangeResponse;
+  gpuAllocRatio: PromQueryRangeResponse;
   poweredOn: PromQueryRangeResponse;
 }
 

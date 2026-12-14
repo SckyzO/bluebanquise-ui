@@ -31,6 +31,7 @@ export function fromClusterMetrics(wire: ClusterMetricsWire): Snapshot['metrics'
     metrics = {
       clusterPowerW: single(wire.clusterPowerW),
       cpuAllocRatio: single(wire.cpuAllocRatio),
+      gpuAllocRatio: single(wire.gpuAllocRatio),
       poweredOn: single(wire.poweredOn),
     };
     normalized.set(wire, metrics);

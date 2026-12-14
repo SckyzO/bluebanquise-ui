@@ -2,10 +2,16 @@
 /** The series of a host page: load, memory, temperature (°C) and BMC power. */
 export type HostMetric = 'cpu' | 'memory' | 'temperature' | 'powerW';
 
-/** The series a range query can ask for: the cluster power, or one of a host's series. */
-export type RangeMetric = 'clusterPowerW' | HostMetric;
+/** The series of the cluster: its power, and the share of its CPUs and of its GPUs allocated. */
+export type ClusterRangeMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio';
 
-/** Times are in ms. `host` is required for a host metric and absent for `clusterPowerW`. */
+/** The series a range query can ask for: one of the cluster, or one of a host's series. */
+export type RangeMetric = ClusterRangeMetric | HostMetric;
+
+export const isClusterMetric = (metric: RangeMetric): metric is ClusterRangeMetric =>
+  metric === 'clusterPowerW' || metric === 'cpuAllocRatio' || metric === 'gpuAllocRatio';
+
+/** Times are in ms. `host` is required for a host metric and absent for the three cluster metrics. */
 export interface RangeQuery {
   metric: RangeMetric;
   host?: string;

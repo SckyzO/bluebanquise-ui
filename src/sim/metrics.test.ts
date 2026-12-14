@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fromWire } from '../data/normalize';
 import type { HostMetric } from '../data/range';
 import { INVENTORY } from './inventory';
-import { hostSeries } from './metrics';
+import { clusterSeries, hostSeries } from './metrics';
+import { slurmState } from './slurm';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
 import { createWorld, host, tick, type World } from './world';
@@ -183,5 +184,44 @@ describe('snapshot metrics', () => {
     const next = snapshotOf(w);
     expect(next).not.toBe(first);
     expect(next.clusterPowerW.points).toHaveLength(360);
+  });
+});
+
+describe('the seeded cluster', () => {
+  it('keeps its figures', () => {
+    const w = createWorld(NOW);
+    run(w, 600);
+    const states: Record<string, number> = {};
+    for (const h of w.hosts) {
+      if (h.slurm === null) continue;
+      const s = slurmState(h.slurm);
+      states[s] = (states[s] ?? 0) + 1;
+    }
+    expect(last(clusterSeries(w, 'cpuAllocRatio'))[1]).toBe(0.8187210648148148);
+    expect(states).toEqual({ alloc: 361, idle: 71, drain: 5, mix: 10, down: 1 });
+    expect(w.running.size).toBe(132);
+    expect(w.pending).toHaveLength(30);
+  });
+});
+
+describe('GPU allocation ratio', () => {
+  it('is the GPUs allocated over the GPUs of the GPU nodes, drained and down included, in [0, 1]', () => {
+    const w = createWorld(NOW);
+    run(w, 600);
+    host(w, 'g001').slurm!.drain = true;
+    host(w, 'g002').slurm!.down = true;
+    run(w, 5);
+    const gpuNodes = w.hosts.filter((h) => h.slurm !== null && h.slurm.gpus > 0);
+    expect(gpuNodes).toHaveLength(64);
+    const alloc = gpuNodes.reduce((n, h) => n + h.slurm!.gpuAlloc, 0);
+    const total = gpuNodes.reduce((n, h) => n + h.slurm!.gpus, 0);
+    expect(total).toBe(256);
+    const ratio = last(clusterSeries(w, 'gpuAllocRatio'))[1];
+    expect(ratio).toBeCloseTo(alloc / total, 12);
+    expect(last(snapshotOf(w).gpuAllocRatio.points).v).toBeCloseTo(alloc / total, 3);
+    for (const [, v] of clusterSeries(w, 'gpuAllocRatio')) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
   });
 });

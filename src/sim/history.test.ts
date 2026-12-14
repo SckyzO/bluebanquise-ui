@@ -172,6 +172,21 @@ describe('rangeSeries', () => {
     ).toThrow(new RangeError('The step must be more than 0 ms'));
   });
 
+  it.each(['cpuAllocRatio', 'gpuAllocRatio'] as const)(
+    'a 7-day %s answer has no NaN and stays in [0, 1]',
+    (metric) => {
+      const w = createWorld(NOW);
+      const range = 7 * 24 * HOUR;
+      const got = rangeSeries(w, { metric, start: NOW - range, end: NOW, stepMs: stepFor(range) });
+      expect(got.length).toBeGreaterThan(300);
+      for (const [, v] of got) {
+        expect(Number.isNaN(v)).toBe(false);
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+      }
+    }
+  );
+
   it('is fed by no real clock or random source', () => {
     const text = readFileSync('src/sim/history.ts', 'utf8');
     expect(text).not.toMatch(/Date\.now|Math\.random|setTimeout|setInterval/);

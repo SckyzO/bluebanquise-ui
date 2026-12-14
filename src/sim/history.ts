@@ -1,7 +1,7 @@
 // The history a range query reads: the measured samples where the rings have them, and a generated
 // past before them. The demo has no recorded past, so a 7-day chart shows a daily rhythm on the
 // scale of the series, and joins the measured samples without a jump.
-import type { RangeMetric, RangeQuery } from '../data/range';
+import { isClusterMetric, type RangeMetric, type RangeQuery } from '../data/range';
 import { clusterSeries, hash, hostSeries, seriesKey } from './metrics';
 import type { World } from './world';
 
@@ -30,7 +30,7 @@ export function measuredSince(w: World, metric: RangeMetric, host?: string): num
 }
 
 function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, number][] {
-  if (q.metric === 'clusterPowerW') return clusterSeries(w, 'clusterPowerW');
+  if (isClusterMetric(q.metric)) return clusterSeries(w, q.metric);
   if (q.host === undefined) throw new Error(`${q.metric} is a host metric: it needs a host`);
   return hostSeries(w, q.host, q.metric);
 }
@@ -55,6 +55,7 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
   const scale = w.metrics.scales.get(seriesKey(q.metric, q.host)) ?? null;
   const { min, max, mean } = scale ?? { min: 0, max: 0, mean: 0 };
   const range = max - min;
+  const isRatio = q.metric === 'cpuAllocRatio' || q.metric === 'gpuAllocRatio';
   const phase = hash(id, 2, 0) * 2 * Math.PI;
 
   const generated = (t: number, noise: number): number => {
@@ -62,6 +63,7 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
       mean +
       0.3 * range * Math.sin((2 * Math.PI * t) / DAY + phase) +
       0.02 * range * noise * (hash(id, 1, Math.floor(t / NOISE_MS)) - 0.5);
+    if (isRatio) return Math.min(1, Math.max(0, v));
     return min >= 0 ? Math.max(0, v) : v;
   };
 

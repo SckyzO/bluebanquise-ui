@@ -96,6 +96,7 @@ describe('fromWire', () => {
     metrics: {
       clusterPowerW: matrix('cluster:ipmi_dcmi_power_consumption_watts:sum', [[T, '1500']]),
       cpuAllocRatio: matrix('cluster:slurm_cpus_alloc:ratio', []),
+      gpuAllocRatio: matrix('cluster:slurm_gpus_alloc:ratio', []),
       poweredOn: matrix('cluster:ipmi_chassis_power_state:count', []),
     },
     jobs: { jobs: [] },
@@ -174,5 +175,20 @@ describe('fromWire', () => {
       points: [{ t: T * 1000, v: 1500 }],
     });
     expect(metrics.poweredOn.points).toEqual([]);
+    expect(metrics.gpuAllocRatio).toEqual({ name: 'cluster:slurm_gpus_alloc:ratio', points: [] });
+  });
+
+  it('reads a series whose result carries no __name__, as an expression answers', () => {
+    const bare: PromQueryRangeResponse = {
+      status: 'success',
+      data: { resultType: 'matrix', result: [{ metric: {}, values: [[T, '0.5']] }] },
+    };
+    const { metrics } = fromWire(
+      { ...wire, metrics: { ...wire.metrics, gpuAllocRatio: bare } },
+      inventory,
+      T * 1000,
+      1
+    );
+    expect(metrics.gpuAllocRatio).toEqual({ name: '', points: [{ t: T * 1000, v: 0.5 }] });
   });
 });

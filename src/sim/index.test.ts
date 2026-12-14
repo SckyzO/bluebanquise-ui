@@ -327,7 +327,7 @@ describe('createSimulatorSource actions', () => {
         end: now,
         stepMs: 60_000,
       });
-      expect(series.name).toBe('cluster:ipmi_dcmi_power_consumption_watts:sum');
+      expect(series.name).toBe('');
       expect(series.points).toHaveLength(60);
       expect(series.points.every((p) => p.t > now - hour && p.t <= now && p.v > 0)).toBe(true);
       const host = await source.queryRange({

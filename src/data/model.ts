@@ -80,6 +80,7 @@ export interface ConsoleLine {
 
 /** A time series: `t` in ms since 1970, oldest point first. */
 export interface Series {
+  /** The `__name__` of the result: empty for an expression, whose result has none. */
   name: string;
   points: { t: number; v: number }[];
 }
@@ -236,6 +237,8 @@ export interface Snapshot {
     clusterPowerW: Series;
     /** CPUs allocated over CPUs of the Slurm nodes, 0 to 1. */
     cpuAllocRatio: Series;
+    /** GPUs allocated over GPUs of the Slurm nodes, 0 to 1. Empty on a cluster with no GPU. */
+    gpuAllocRatio: Series;
     /** Hosts the BMC reports powered on. */
     poweredOn: Series;
   };

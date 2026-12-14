@@ -3,7 +3,7 @@
 // is a hash of (host, metric, time), so reading or sampling them never draws from `w.rand`.
 //
 // Memory is bounded by the rings below, allocated once with the world:
-//   cluster: 4 × 360 doubles (time and three series)                      ≈ 11 KB
+//   cluster: 5 × 360 doubles (time and four series)                       ≈ 14 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
 import type { PowerState } from '../data/model';
 import type { HostMetric } from '../data/range';
@@ -16,7 +16,7 @@ const CLUSTER_POINTS = 360;
 /** 15 minutes of samples per host. */
 const HOST_POINTS = 180;
 
-type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'poweredOn';
+type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio' | 'poweredOn';
 // In the order of a host's rings.
 const HOST_METRICS: readonly HostMetric[] = ['cpu', 'memory', 'temperature', 'powerW'];
 
@@ -65,6 +65,7 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
     cluster: {
       clusterPowerW: new Float64Array(CLUSTER_POINTS),
       cpuAllocRatio: new Float64Array(CLUSTER_POINTS),
+      gpuAllocRatio: new Float64Array(CLUSTER_POINTS),
       poweredOn: new Float64Array(CLUSTER_POINTS),
     },
     hosts: new Float32Array(hosts.length * HOST_METRICS.length * HOST_POINTS),
@@ -161,6 +162,8 @@ function sample(w: World, t: number, shift = 0): void {
   let on = 0;
   let alloc = 0;
   let cpus = 0;
+  let gpuAlloc = 0;
+  let gpus = 0;
   w.hosts.forEach((h, i) => {
     const values = hostSample(h, i, t, shift);
     values.forEach((v, k) => {
@@ -172,11 +175,17 @@ function sample(w: World, t: number, shift = 0): void {
     if (h.slurm !== null) {
       alloc += Math.min(h.slurm.cpus, Math.max(0, h.slurm.alloc + shift * h.slurm.cpus));
       cpus += h.slurm.cpus;
+      // The same drift as the CPUs: the GPUs of a job follow its CPUs.
+      gpuAlloc += Math.min(h.slurm.gpus, Math.max(0, h.slurm.gpuAlloc + shift * h.slurm.gpus));
+      gpus += h.slurm.gpus;
     }
   });
   m.times[slot] = t;
   m.cluster.clusterPowerW[slot] = watts;
   m.cluster.cpuAllocRatio[slot] = cpus === 0 ? 0 : alloc / cpus;
+  // sum(slurm_gpus_alloc) / sum(slurm_gpus_total) divides by nothing on a cluster with no GPU, and
+  // Prometheus has no sample for it.
+  m.cluster.gpuAllocRatio[slot] = gpus === 0 ? NaN : gpuAlloc / gpus;
   m.cluster.poweredOn[slot] = on;
 }
 
@@ -196,6 +205,9 @@ export function backfillMetrics(w: World): void {
     seriesKey('clusterPowerW', undefined),
     scaleOf(clusterSeries(w, 'clusterPowerW').map(([, v]) => v))
   );
+  for (const metric of ['cpuAllocRatio', 'gpuAllocRatio'] as const) {
+    scales.set(seriesKey(metric, undefined), scaleOf(clusterSeries(w, metric).map(([, v]) => v)));
+  }
   for (const h of w.hosts) {
     for (const metric of HOST_METRICS) {
       const values = hostSeries(w, h.inv.name, metric).map(([, v]) => v);
