@@ -8,6 +8,17 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(loadPreferences);
   const [appearance, setAppearance] = useState<CustomizerValue>(loadAppearance);
 
+  // Another tab wrote a key: take its record, so this tab's next write starts from it and does not
+  // put back what it held. Writing the same value fires no event, so a reload cannot echo.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'bbui.preferences') setPreferences(loadPreferences());
+      if (e.key === 'bbui.appearance') setAppearance(loadAppearance());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   useEffect(() => {
     savePreferences(preferences);
   }, [preferences]);
