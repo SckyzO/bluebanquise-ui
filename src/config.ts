@@ -70,7 +70,7 @@ const toPositiveInt = (value: unknown): number | null => {
 };
 
 // Keeps every valid field and falls back to the default of each invalid one.
-function validate(parsed: unknown): LoadedConfig {
+export function validateConfig(parsed: unknown): LoadedConfig {
   if (!isRecord(parsed)) return defaults('config.json is not a JSON object: using the defaults.');
   const problems: string[] = [];
 
@@ -143,5 +143,5 @@ export async function loadConfig(): Promise<LoadedConfig> {
   } catch {
     return defaults('config.json is not valid JSON: using the defaults.');
   }
-  return validate(parsed);
+  return validateConfig(parsed);
 }

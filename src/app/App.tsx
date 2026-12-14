@@ -1,6 +1,7 @@
 import { LinkProvider, type LinkComponentProps } from '@sckyzo/cosmos-react';
 import { Link, RouterProvider } from 'react-router';
-import { ConfigContext, type LoadedConfig } from '../config';
+import type { LoadedConfig } from '../config';
+import { ConfigOverridesProvider } from './ConfigOverridesProvider';
 import { PreferencesProvider } from './PreferencesProvider';
 import { RoleProvider } from './RoleProvider';
 
@@ -15,7 +16,7 @@ export function App({
   loaded: LoadedConfig;
 }) {
   return (
-    <ConfigContext value={loaded}>
+    <ConfigOverridesProvider loaded={loaded}>
       <RoleProvider>
         <PreferencesProvider>
           <LinkProvider component={AppLink}>
@@ -23,6 +24,6 @@ export function App({
           </LinkProvider>
         </PreferencesProvider>
       </RoleProvider>
-    </ConfigContext>
+    </ConfigOverridesProvider>
   );
 }
