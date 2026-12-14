@@ -24,12 +24,21 @@ export function subscribeSound(listener: () => void): () => void {
 
 /**
  * Creates or resumes the shared AudioContext. Call it in a gesture (a click, a pointerdown): one
- * created or resumed outside of it stays suspended.
+ * created or resumed outside of it stays suspended. Firefox and Safari start the context in a later
+ * task, so the promise resolves when the sound can play, or when the browser refuses: it never
+ * rejects.
  */
-export function unlockSound(): void {
+export async function unlockSound(): Promise<void> {
   if (!supported()) return;
   context ??= new AudioContext();
-  if (context.state !== 'running') void context.resume().then(notify);
+  const ctx = context;
+  notify();
+  if (ctx.state === 'running') return;
+  try {
+    await ctx.resume();
+  } catch {
+    // Refused (no gesture): the sound stays suspended, and the next gesture tries again.
+  }
   notify();
 }
 
@@ -54,7 +63,7 @@ export function unlockSoundOnGesture(): () => void {
     for (const type of GESTURES) document.removeEventListener(type, onGesture, true);
   };
   const onGesture = () => {
-    unlockSound();
+    void unlockSound();
     if (soundState() === 'running') stop();
   };
   if (soundState() !== 'suspended') return stop;

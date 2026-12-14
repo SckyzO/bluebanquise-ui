@@ -31,7 +31,7 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 beforeEach(() => {
   localStorage.clear();
   vi.mocked(soundState).mockReset().mockReturnValue('running');
-  vi.mocked(unlockSound).mockReset();
+  vi.mocked(unlockSound).mockReset().mockResolvedValue();
   vi.mocked(playAlertSound).mockReset();
 });
 afterEach(() => {
@@ -384,7 +384,7 @@ describe('the Notifications section', () => {
     show('admin', '/settings');
     expect(screen.getByText('Sound starts after your first click on the page')).toBeInTheDocument();
     // What a click anywhere on the page does after a reload: the real unlock.
-    act(() => real.unlockSound());
+    act(() => void real.unlockSound());
     await waitFor(() =>
       expect(
         screen.queryByText('Sound starts after your first click on the page')
@@ -405,7 +405,7 @@ describe('the Notifications section', () => {
     });
   });
 
-  it('Send a test sends a notification and plays the sound', () => {
+  it('Send a test sends a notification and plays the sound', async () => {
     secure(true);
     const { made } = stubNotification('granted', 'granted');
     show('admin', '/settings');
@@ -414,15 +414,28 @@ describe('the Notifications section', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
     expect(made).toHaveLength(1);
     expect(unlockSound).toHaveBeenCalledOnce();
-    expect(playAlertSound).toHaveBeenCalledWith('critical');
+    await waitFor(() => expect(playAlertSound).toHaveBeenCalledWith('critical'));
   });
 
-  it('Send a test sends no notification without the permission', () => {
+  it('Send a test plays the sound only once the audio has started', async () => {
+    secure(true);
+    stubNotification('default', 'default');
+    let start!: () => void;
+    vi.mocked(unlockSound).mockReturnValue(new Promise((resolve) => (start = resolve)));
+    show('admin', '/settings');
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
+    await Promise.resolve();
+    expect(playAlertSound).not.toHaveBeenCalled();
+    start();
+    await waitFor(() => expect(playAlertSound).toHaveBeenCalledWith('critical'));
+  });
+
+  it('Send a test sends no notification without the permission', async () => {
     secure(true);
     const { made } = stubNotification('default', 'default');
     show('admin', '/settings');
     fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
     expect(made).toHaveLength(0);
-    expect(playAlertSound).toHaveBeenCalledOnce();
+    await waitFor(() => expect(playAlertSound).toHaveBeenCalledOnce());
   });
 });

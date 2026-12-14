@@ -13,13 +13,22 @@ type FakeOscillator = {
 class FakeAudioContext {
   static made: FakeAudioContext[] = [];
   static stuck = false;
+  // When set, `resume` starts the context only once this promise resolves: Firefox and Safari start
+  // it in a later task.
+  static gate: Promise<void> | null = null;
   state: AudioContextState = 'suspended';
   currentTime = 5;
   destination = {};
   oscillators: FakeOscillator[] = [];
   resume = vi.fn(() => {
-    if (!FakeAudioContext.stuck) this.state = 'running';
-    return Promise.resolve();
+    const start = () => {
+      if (!FakeAudioContext.stuck) this.state = 'running';
+    };
+    if (FakeAudioContext.gate === null) {
+      start();
+      return Promise.resolve();
+    }
+    return FakeAudioContext.gate.then(start);
   });
 
   constructor() {
@@ -59,6 +68,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   FakeAudioContext.made = [];
   FakeAudioContext.stuck = false;
+  FakeAudioContext.gate = null;
 });
 
 describe('the alert sound', () => {
@@ -87,6 +97,35 @@ describe('the alert sound', () => {
     sound.unlockSound();
     expect(FakeAudioContext.made).toHaveLength(1);
     expect(FakeAudioContext.made[0].resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('unlockSound resolves once the context runs, when the browser starts it in a later task', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    let start!: () => void;
+    FakeAudioContext.gate = new Promise((resolve) => (start = resolve));
+    const sound = await freshSound();
+    const unlocked = vi.fn();
+    void sound.unlockSound().then(unlocked);
+    await Promise.resolve();
+    expect(sound.soundState()).toBe('suspended');
+    expect(unlocked).not.toHaveBeenCalled();
+    // Still suspended: the sound plays nothing yet.
+    sound.playAlertSound('critical');
+    expect(FakeAudioContext.made[0].oscillators).toHaveLength(0);
+
+    start();
+    await vi.waitFor(() => expect(unlocked).toHaveBeenCalled());
+    expect(sound.soundState()).toBe('running');
+    sound.playAlertSound('critical');
+    expect(FakeAudioContext.made[0].oscillators).toHaveLength(2);
+  });
+
+  it('a refused resume does not become an unhandled rejection', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    FakeAudioContext.gate = Promise.reject(new Error('NotAllowedError'));
+    const sound = await freshSound();
+    await expect(sound.unlockSound()).resolves.toBeUndefined();
+    expect(sound.soundState()).toBe('suspended');
   });
 
   it('plays nothing while the browser keeps the context suspended', async () => {

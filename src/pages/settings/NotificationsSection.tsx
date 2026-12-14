@@ -42,12 +42,14 @@ export function NotificationsSection() {
 
   const turnSound = (on: boolean) => {
     // Creates or resumes the audio context in the click: one made later stays suspended.
-    if (on) unlockSound();
+    if (on) void unlockSound();
     change({ sound: on });
   };
 
   const sendTest = () => {
-    unlockSound();
+    // Firefox and Safari start the audio a moment after the click: the sound waits for it. The
+    // notification does not, and goes out in the click.
+    void unlockSound().then(() => playAlertSound('critical'));
     if (notificationSupport() === 'granted') {
       showNotification(
         'Test notification',
@@ -56,7 +58,6 @@ export function NotificationsSection() {
         () => {}
       );
     }
-    playAlertSound('critical');
   };
 
   const soundRow =
