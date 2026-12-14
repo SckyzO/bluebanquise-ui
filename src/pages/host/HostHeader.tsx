@@ -20,9 +20,7 @@ export function HostHeader({
       title={host.name}
       icon={Server}
       breadcrumb={
-        <Breadcrumb
-          items={[{ label: 'Overview', href: '/' }, { label: h.group }, { label: host.name }]}
-        />
+        <Breadcrumb items={[{ label: 'Hosts', href: '/hosts' }, { label: host.name }]} />
       }
       meta={
         <div className="flex flex-wrap gap-x-6 gap-y-1">

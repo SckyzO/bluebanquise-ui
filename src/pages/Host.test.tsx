@@ -77,6 +77,14 @@ describe('the host page', () => {
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
   });
 
+  it('puts Hosts in the breadcrumb, and no link that goes nowhere', () => {
+    renderHost('c017');
+    const trail = screen.getByRole('navigation', { name: /breadcrumb/i });
+    const links = within(trail).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/hosts']);
+    expect(links[0]).toHaveTextContent('Hosts');
+  });
+
   it('draws the host cards over the chosen range, each with its time axis', async () => {
     const source = createSimulatorSource();
     const queryRange = vi.fn(source.queryRange);
