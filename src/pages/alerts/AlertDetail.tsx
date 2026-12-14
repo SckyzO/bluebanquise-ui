@@ -36,29 +36,39 @@ const SECTION_TITLES: Record<RelatedLabel, string> = {
 };
 
 function Labels({ alert, host }: { alert: Alert; host: Host | undefined }) {
-  const rows: [string, string | undefined][] = [
+  // The labels Alertmanager holds, then the inventory facts of the host: two lists, as they are two things.
+  const labels: [string, string | undefined][] = [
     ['alertname', alert.name],
     ['severity', alert.severity],
     ['host', alert.host ?? undefined],
     ['rack', alert.rack ?? host?.rack],
+  ];
+  const facts: [string, string | undefined][] = [
     ['Function group', host?.group],
     ['Hardware group', host?.hw],
     ['OS group', host?.os],
     [
-      'partitions',
+      'Partitions',
       host === undefined || host.partitions.length === 0 ? undefined : host.partitions.join(', '),
     ],
   ];
+  const list = (title: string, rows: [string, string | undefined][]) =>
+    rows.every(([, value]) => value === undefined) ? null : (
+      <DescriptionList title={title} compact>
+        {rows.map(([name, value]) =>
+          value === undefined ? null : (
+            <DescriptionList.Item key={name} label={name} mono>
+              {value}
+            </DescriptionList.Item>
+          )
+        )}
+      </DescriptionList>
+    );
   return (
-    <DescriptionList compact>
-      {rows.map(([name, value]) =>
-        value === undefined ? null : (
-          <DescriptionList.Item key={name} label={name} mono>
-            {value}
-          </DescriptionList.Item>
-        )
-      )}
-    </DescriptionList>
+    <div className="flex flex-col gap-4">
+      {list('Labels', labels)}
+      {list('Host', facts)}
+    </div>
   );
 }
 
