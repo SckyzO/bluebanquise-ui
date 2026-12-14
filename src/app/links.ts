@@ -37,3 +37,14 @@ export function alertmanagerUrl(links: Config['links'], host?: string): string {
   if (host === undefined) return `${base}/#/alerts`;
   return `${base}/#/alerts?filter=${encodeURIComponent(`{host="${host}"}`)}`;
 }
+
+/** The Alertmanager alert list, filtered on one alert: its name, and its host when it has one. */
+export function alertmanagerAlertUrl(
+  links: Config['links'],
+  name: string,
+  host: string | null
+): string {
+  const base = links.alertmanager.replace(/\/+$/, '');
+  const matchers = [`alertname="${name}"`, ...(host === null ? [] : [`host="${host}"`])];
+  return `${base}/#/alerts?filter=${encodeURIComponent(`{${matchers.join(', ')}}`)}`;
+}

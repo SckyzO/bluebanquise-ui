@@ -68,3 +68,22 @@ test('switching to viewer with the Drain dialog open closes it and sends nothing
   await expect(page.getByRole('button', { name: 'Drain' })).toBeVisible();
   expect(await jobIds()).toEqual(before);
 });
+
+test("a viewer opens an alert's detail without actions", async ({ page }) => {
+  await page.goto('/alerts');
+  await setRole(page, 'Viewer');
+  // The first group starts open: its first row opens the drawer.
+  await page
+    .getByRole('button', { name: / on (c\d+|g\d+|\S+)$/ })
+    .first()
+    .click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(/alert=/);
+  await expect(drawer.getByRole('button', { name: 'Alertmanager' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: /^Silence/ })).toHaveCount(0);
+  await expect(drawer.getByRole('link')).toHaveCount(0);
+
+  await setRole(page, 'Operator', { behindDialog: true });
+  await expect(drawer.getByRole('button', { name: 'Silence this alert for 2 h' })).toBeVisible();
+});

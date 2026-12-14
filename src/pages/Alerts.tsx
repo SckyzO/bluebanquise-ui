@@ -1,10 +1,12 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
+import { AlertDetail } from './alerts/AlertDetail';
 import { AlertFilters } from './alerts/AlertFilters';
 import { AlertGroups } from './alerts/AlertGroups';
 import { filterAlerts, groupAlerts, SEVERITIES, type AlertFilter } from './alerts/groups';
@@ -29,6 +31,30 @@ export function Alerts() {
     state: 'all',
     query: '',
   });
+  const [params, setParams] = useSearchParams();
+  const openFp = params.get('alert');
+  // Opens an alert, or closes the drawer with null; the other parameters stay as they are.
+  const setOpen = useCallback(
+    (fp: string | null) =>
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+        if (fp === null) next.delete('alert');
+        else next.set('alert', fp);
+        return next;
+      }),
+    [setParams]
+  );
+  // The drawer gives the focus back to the row it was opened from, when the row is still there.
+  const lastFp = useRef<string | null>(null);
+  useEffect(() => {
+    if (openFp !== null) {
+      lastFp.current = openFp;
+      return;
+    }
+    if (lastFp.current === null) return;
+    document.querySelector<HTMLElement>(`[data-alert-fp="${CSS.escape(lastFp.current)}"]`)?.focus();
+    lastFp.current = null;
+  }, [openFp]);
   const shown = useMemo(() => filterAlerts(alerts, filter), [alerts, filter]);
   const groups = useMemo(() => groupAlerts(shown), [shown]);
   return (
@@ -45,6 +71,7 @@ export function Alerts() {
           groups={groups}
           now={now}
           total={shown.length}
+          onOpen={setOpen}
           silence={canAct ? { alert: actions.silence, host: actions.silenceHost } : null}
         />
         <div className="flex flex-col gap-6">
@@ -52,6 +79,9 @@ export function Alerts() {
           <Routing />
         </div>
       </div>
+      {openFp !== null && (
+        <AlertDetail fp={openFp} onClose={() => setOpen(null)} onOpen={setOpen} />
+      )}
     </div>
   );
 }
