@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Alert, Snapshot } from '../../data/model';
@@ -9,10 +9,14 @@ import { DEFAULT_PREFERENCES, type NotificationPrefs } from '../preferences';
 import { PreferencesContext } from '../preferencesContext';
 import { describeBurst, notifiedKey } from './burst';
 import { loadNotified, rememberNotified } from './memory';
-import { playAlertSound, unlockSound } from './sound';
+import { playAlertSound, unlockSoundOnGesture } from './sound';
 import { notificationSupport, useAlertNotifier } from './useAlertNotifier';
 
-vi.mock('./sound', () => ({ playAlertSound: vi.fn(), unlockSound: vi.fn() }));
+const stopListening = vi.hoisted(() => vi.fn());
+vi.mock('./sound', () => ({
+  playAlertSound: vi.fn(),
+  unlockSoundOnGesture: vi.fn(() => stopListening),
+}));
 
 // The browser's Notification, as far as the hook uses it: what each one was built with, its click
 // and its close.
@@ -329,10 +333,9 @@ describe('useAlertNotifier', () => {
     const { fire, wait } = setup({ prefs: { browser: false, sound: false } });
     fire(alert(0));
     wait(10_000);
-    fireEvent.pointerDown(document.body);
     expect(sent()).toHaveLength(0);
     expect(playAlertSound).not.toHaveBeenCalled();
-    expect(unlockSound).not.toHaveBeenCalled();
+    expect(unlockSoundOnGesture).not.toHaveBeenCalled();
     expect(localStorage.getItem('bbui.notified')).toBeNull();
   });
 
@@ -381,17 +384,20 @@ describe('useAlertNotifier', () => {
     expect(playAlertSound).not.toHaveBeenCalled();
   });
 
-  it('the first click on the page unlocks the sound, once', () => {
-    setup();
-    fireEvent.pointerDown(document.body);
-    fireEvent.pointerDown(document.body);
-    expect(unlockSound).toHaveBeenCalledTimes(1);
+  it('while the sound is on, the page waits for the gesture that starts it', () => {
+    const { setPrefs, unmount } = setup();
+    expect(unlockSoundOnGesture).toHaveBeenCalledTimes(1);
+    setPrefs({ sound: false });
+    expect(stopListening).toHaveBeenCalledTimes(1);
+    setPrefs({ sound: true });
+    unmount();
+    expect(unlockSoundOnGesture).toHaveBeenCalledTimes(2);
+    expect(stopListening).toHaveBeenCalledTimes(2);
   });
 
-  it('with the sound off a click does not touch it', () => {
+  it('with the sound off the page does not wait for a gesture', () => {
     setup({ prefs: { sound: false } });
-    fireEvent.pointerDown(document.body);
-    expect(unlockSound).not.toHaveBeenCalled();
+    expect(unlockSoundOnGesture).not.toHaveBeenCalled();
   });
 });
 

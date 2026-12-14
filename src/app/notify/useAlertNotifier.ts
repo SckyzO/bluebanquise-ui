@@ -5,7 +5,7 @@ import { useSnapshot } from '../../data/source';
 import { usePreferences } from '../preferencesContext';
 import { describeBurst, notifiable, notifiedKey } from './burst';
 import { loadNotified, rememberNotified } from './memory';
-import { playAlertSound, unlockSound } from './sound';
+import { playAlertSound, unlockSoundOnGesture } from './sound';
 
 /** A burst gathers alerts for this long, from its first one; then one notification goes out. */
 const WINDOW_MS = 10_000;
@@ -116,12 +116,10 @@ export function useAlertNotifier(): void {
     }, WINDOW_MS);
   }, [alerts, enabled, from, group]);
 
-  // After a reload the browser lets the sound start only in a gesture: the first click on the page
-  // starts it.
+  // After a reload the browser lets the sound start only in a gesture: a click, a touch or a key
+  // anywhere on the page starts it.
   useEffect(() => {
     if (!sound) return;
-    const unlock = () => unlockSound();
-    document.addEventListener('pointerdown', unlock, { capture: true, once: true });
-    return () => document.removeEventListener('pointerdown', unlock, { capture: true });
+    return unlockSoundOnGesture();
   }, [sound]);
 }

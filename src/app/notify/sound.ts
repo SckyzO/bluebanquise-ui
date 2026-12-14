@@ -25,6 +25,29 @@ export function soundState(): 'running' | 'suspended' | 'unsupported' {
   return context?.state === 'running' ? 'running' : 'suspended';
 }
 
+// The events that count as a gesture (MDN, "User activation"): pointerdown for a mouse only,
+// pointerup for a touch or a pen, keydown for a keyboard.
+const GESTURES = ['pointerdown', 'pointerup', 'keydown'] as const;
+
+/**
+ * Starts the sound at a gesture anywhere on the page, as after a reload. The listeners stay until
+ * the sound runs: a gesture the browser does not count (a touch's pointerdown, Escape) leaves it
+ * suspended, and the context starts asynchronously, so the next gesture is the one that sees it
+ * running. Returns a function that stops listening.
+ */
+export function unlockSoundOnGesture(): () => void {
+  const stop = () => {
+    for (const type of GESTURES) document.removeEventListener(type, onGesture, true);
+  };
+  const onGesture = () => {
+    unlockSound();
+    if (soundState() === 'running') stop();
+  };
+  if (soundState() !== 'suspended') return stop;
+  for (const type of GESTURES) document.addEventListener(type, onGesture, true);
+  return stop;
+}
+
 function tone(ctx: AudioContext, frequency: number, start: number, duration: number) {
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();

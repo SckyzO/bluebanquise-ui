@@ -56,6 +56,7 @@ async function freshSound() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   FakeAudioContext.made = [];
   FakeAudioContext.stuck = false;
 });
@@ -122,5 +123,61 @@ describe('the alert sound', () => {
     sound.playAlertSound('warning');
     expect(context.oscillators).toHaveLength(3);
     expect(context.oscillators[2].frequency.value).toBeLessThan(first.frequency.value);
+  });
+});
+
+const gesture = (type: string) => document.body.dispatchEvent(new Event(type, { bubbles: true }));
+
+describe('unlockSoundOnGesture', () => {
+  it.each(['pointerdown', 'pointerup', 'keydown'])('a %s starts the sound', async (type) => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    const sound = await freshSound();
+    const stop = sound.unlockSoundOnGesture();
+    gesture(type);
+    expect(sound.soundState()).toBe('running');
+    stop();
+  });
+
+  it('the listeners stay until the sound runs, then go', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    FakeAudioContext.stuck = true;
+    const sound = await freshSound();
+    sound.unlockSoundOnGesture();
+    // A gesture the browser does not count (a touch's pointerdown, Escape) leaves it suspended.
+    gesture('pointerdown');
+    const context = FakeAudioContext.made[0];
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    expect(sound.soundState()).toBe('suspended');
+
+    FakeAudioContext.stuck = false;
+    gesture('pointerup');
+    expect(context.resume).toHaveBeenCalledTimes(2);
+    expect(sound.soundState()).toBe('running');
+
+    // Gone: a context suspended again later is not resumed by a gesture.
+    context.state = 'suspended';
+    for (const type of ['pointerdown', 'pointerup', 'keydown']) gesture(type);
+    expect(context.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('the returned function stops listening', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    const sound = await freshSound();
+    sound.unlockSoundOnGesture()();
+    gesture('keydown');
+    expect(FakeAudioContext.made).toHaveLength(0);
+  });
+
+  it('does not listen when the sound already runs, or without Web Audio', async () => {
+    const add = vi.spyOn(document, 'addEventListener');
+    const unsupported = await freshSound();
+    unsupported.unlockSoundOnGesture();
+    expect(add).not.toHaveBeenCalled();
+
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    const sound = await freshSound();
+    sound.unlockSound();
+    sound.unlockSoundOnGesture();
+    expect(add).not.toHaveBeenCalled();
   });
 });
