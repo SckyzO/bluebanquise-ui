@@ -35,6 +35,8 @@ import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
 import { PAGES } from './pages';
+import { ShortcutsHelp } from './ShortcutsHelp';
+import { useGlobalShortcuts } from './shortcuts';
 import { THEMES } from './themes';
 import { usePreferences } from './preferencesContext';
 import { USER, useRole, type Role } from './role';
@@ -95,7 +97,9 @@ export function Shell() {
   const { appearance, setAppearance } = usePreferences();
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const director = useDirector();
+  useGlobalShortcuts(() => setHelpOpen(true));
 
   const { sidebar = 'expanded', container = 'fluid' } = appearance;
   const last = matches.at(-1);
@@ -214,7 +218,12 @@ export function Shell() {
         variant="sliders"
         help
       />
-      <Palette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <Palette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        onShowShortcuts={() => setHelpOpen(true)}
+      />
+      <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
       {director !== null && <DirectorHost director={director} />}
       <Toaster />
     </>

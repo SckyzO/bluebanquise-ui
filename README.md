@@ -66,6 +66,19 @@ Values must not contain `"` or `\`. They are substituted into JSON as they are: 
 
 The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
 
+### Keyboard shortcuts
+
+`?` opens the list of every shortcut; Settings, Preferences, Keyboard has the switch that turns all single-key shortcuts off (Ctrl+K and the presenter keys keep working). The list shows only the keys your role can use.
+
+| Key               | Action                                                                  |
+| ----------------- | ----------------------------------------------------------------------- |
+| `/`               | Focus the filter of the page                                            |
+| `g` then a letter | Go to a page: `o` Overview, `a` Alerts, `h` Hosts, `s` Slurm, `l` Logs  |
+| `j` / `k`         | Alerts: focus the next or previous alert (collapsed groups are skipped) |
+| Enter             | Alerts: open the focused alert                                          |
+| `s` / Shift+S     | Alerts: silence the focused alert, or its host, for 2 h (operator)      |
+| `x`               | Alerts: fold or unfold the group of the focused alert                   |
+
 Two scenarios, each run step by step or on autoplay:
 
 1. **GPU failure on g042**: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, then the presenter acknowledges, starts maintenance, swaps the GPU, power resets it, probes, ends maintenance and resumes it in Slurm.
@@ -148,6 +161,9 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `LineAreaChart` has no prop for the y-axis domain;
   - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).
   - `Toggle` puts its description inside the `<label>`, so a switch's accessible name includes it ("Sound Two short tones for…");
+  - `HelpOverlay` draws a letter key in capitals (`s` shows as "S", `g` then `o` as "G" then "O"), so the help cannot tell `s` from Shift + S except by the Shift key it draws;
+  - `SearchInput` and `DataTable` do not forward `data-*` attributes, hence the wrapper divs that carry `data-shortcut-filter` and the row markers;
+  - Cosmos has no single-key shortcut hook: `useShortcut` and the roving focus of the alert list (`j`, `k`, `x`, `s`) are home-built, and Cosmos candidates. Cosmos's own `matchesHotkey` and `isTypingTarget` exist but are not exported;
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
 
 ## Documentation

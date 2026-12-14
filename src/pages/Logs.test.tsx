@@ -9,6 +9,7 @@ import { RoleContext } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { compileLogQuery, type LogQuery } from '../data/logQuery';
 import type { LogLine, Snapshot } from '../data/model';
+import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import { Logs } from './Logs';
 import { toLogQL } from './logql';
@@ -116,6 +117,14 @@ const line = (n: number, over: Partial<LogLine> = {}): LogLine => ({
   ...over,
 });
 const status = () => screen.getByRole('status', { name: 'Lines shown' });
+
+describe('the filter the / key reaches', () => {
+  it('is the line search', async () => {
+    const { source } = controlled();
+    await renderLogs(source);
+    expect(filterInput()).toBe(screen.getByLabelText('Line contains'));
+  });
+});
 
 describe('the logs page', () => {
   it('shows the LogQL of the filters and of the window, read-only, and updates it with them', async () => {

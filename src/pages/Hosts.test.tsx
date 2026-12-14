@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider } from '../data/source';
+import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import { Hosts } from './Hosts';
 
@@ -30,6 +31,15 @@ function renderHosts(path = '/hosts', role: Role = 'operator') {
 const chip = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
 const bodyRows = () =>
   screen.getAllByRole('row').filter((row) => within(row).queryAllByRole('cell').length > 0);
+
+describe('the filter the / key reaches', () => {
+  it('is the search box of the table', () => {
+    renderHosts();
+    const input = filterInput();
+    expect(input).toBeInstanceOf(HTMLInputElement);
+    expect(input).toBe(screen.getByRole('searchbox'));
+  });
+});
 
 describe('Hosts', () => {
   it('lists every host of the cluster, with no state picked', () => {

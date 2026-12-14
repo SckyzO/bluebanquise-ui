@@ -48,13 +48,15 @@ export function AlertFilters({
         value={filter.state}
         onChange={(state) => onChange({ ...filter, state })}
       />
-      <SearchInput
-        aria-label="Filter alerts"
-        className="ms-auto w-full sm:w-72"
-        placeholder="Filter by host, alert name or text"
-        value={filter.query}
-        onChange={(query) => onChange({ ...filter, query })}
-      />
+      {/* The marker sits on a wrapper: SearchInput does not pass a data attribute to its input. */}
+      <div data-shortcut-filter="" className="ms-auto w-full sm:w-72">
+        <SearchInput
+          aria-label="Filter alerts"
+          placeholder="Filter by host, alert name or text"
+          value={filter.query}
+          onChange={(query) => onChange({ ...filter, query })}
+        />
+      </div>
     </div>
   );
 }

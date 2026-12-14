@@ -8,6 +8,7 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
+import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import { Alerts } from './Alerts';
 import type { Alert } from '../data/model';
@@ -28,6 +29,12 @@ function Where() {
       <output data-testid="path">{pathname}</output>
     </>
   );
+}
+
+// What the Shell mounts: the page keys, next to the page's own.
+function GlobalKeys() {
+  useGlobalShortcuts(() => {});
+  return null;
 }
 
 function Back() {
@@ -60,6 +67,7 @@ function renderAlerts(
             <Alerts />
             <Where />
             <Back />
+            <GlobalKeys />
           </MemoryRouter>
         </RoleContext>
       </PreferencesContext>
@@ -124,7 +132,7 @@ describe('the alerts page', () => {
   it('silences an alert for 2 h as jdoe and says so', () => {
     const { silence, alerts } = renderAlerts();
     const target = alerts.find((a) => a.state === 'firing')!;
-    const label = `Silence ${target.name} on ${target.host ?? 'all hosts'} for 2 h`;
+    const label = `Silence 2 h: ${target.name} on ${target.host ?? 'all hosts'}`;
     // Its group may be folded: open every group.
     for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
     fireEvent.click(screen.getByRole('button', { name: label }));
@@ -144,7 +152,7 @@ describe('the alerts page', () => {
     const target = alerts.find((a) => a.host !== null)!;
     for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
     fireEvent.click(
-      screen.getAllByRole('button', { name: `Silence every alert of ${target.host} for 2 h` })[0]!
+      screen.getAllByRole('button', { name: `Silence host 2 h: ${target.host}` })[0]!
     );
     expect(silence).toHaveBeenCalledWith({ host: target.host }, 2, 'jdoe');
     expect(toast.success).toHaveBeenCalledWith(
@@ -161,7 +169,7 @@ describe('the alerts page', () => {
       throw new Error('no matcher');
     };
     renderAlerts('operator', source);
-    fireEvent.click(screen.getAllByRole('button', { name: /^Silence .* for 2 h$/ })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Silence 2 h: / })[0]!);
     expect(toast.error).toHaveBeenCalled();
   });
 
@@ -239,6 +247,13 @@ function controllable(base: DataSource) {
 function openGroups() {
   for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
 }
+
+describe('the filter the / key reaches', () => {
+  it('is the alert search', () => {
+    renderAlerts();
+    expect(filterInput()).toBe(screen.getByLabelText('Filter alerts'));
+  });
+});
 
 describe('the alert detail drawer', () => {
   it('a row click opens the drawer and puts ?alert=<fp> in the URL', () => {
@@ -524,5 +539,182 @@ describe('the alert detail drawer', () => {
     const since = within(screen.getByRole('dialog')).getByText(/^Since /);
     expect(since).toHaveTextContent('7:51 PM');
     expect(since).not.toHaveTextContent('4:51 AM');
+  });
+});
+
+const press = (key: string, init: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+const rowButtons = () => [...document.querySelectorAll<HTMLElement>('[data-alert-fp]')];
+// The group headers, in page order (groupButtons lists the open ones first).
+const headers = () => [...document.querySelectorAll<HTMLElement>('[data-group]')];
+const groupLi = (index: number) => headers()[index]!.closest('li')!;
+const rowsOf = (li: HTMLElement) => [...li.querySelectorAll<HTMLElement>('[data-alert-fp]')];
+
+describe('the alert list keys', () => {
+  it('j and k move between rows across groups, and stop at the ends', () => {
+    renderAlerts();
+    openGroups();
+    const rows = rowButtons();
+    expect(rows.length).toBeGreaterThan(2);
+    expect(groupButtons().length).toBeGreaterThan(1);
+    // Nothing focused: j takes the first, k the last.
+    press('k');
+    expect(rows.at(-1)).toHaveFocus();
+    (document.activeElement as HTMLElement).blur();
+    rows.forEach((row) => {
+      press('j');
+      expect(row).toHaveFocus();
+    });
+    press('j');
+    expect(rows.at(-1)).toHaveFocus();
+    for (const row of [...rows].reverse()) {
+      expect(row).toHaveFocus();
+      press('k');
+    }
+    expect(rows[0]).toHaveFocus();
+  });
+
+  it('j skips a collapsed group', () => {
+    renderAlerts();
+    expect(headers().length).toBeGreaterThan(2);
+    // The first group is open, the second folded: open the third.
+    fireEvent.click(headers()[2]!);
+    expect(headers()[1]).toHaveAttribute('aria-expanded', 'false');
+    const first = rowsOf(groupLi(0));
+    const third = rowsOf(groupLi(2));
+    first.at(-1)!.focus();
+    press('j');
+    expect(third[0]).toHaveFocus();
+    press('k');
+    expect(first.at(-1)).toHaveFocus();
+  });
+
+  it('Enter opens the detail of the focused row', () => {
+    renderAlerts();
+    press('j');
+    const row = document.activeElement as HTMLElement;
+    // A real button: Enter activates it natively, as the browser does.
+    expect(row.tagName).toBe('BUTTON');
+    fireEvent.click(row);
+    expect(new URLSearchParams(search()!).get('alert')).toBe(row.dataset.alertFp);
+  });
+
+  it('s silences the focused alert, Shift + S its host, for an operator', () => {
+    const { silence, alerts } = renderAlerts();
+    openGroups();
+    const row = rowButtons().find((r) => {
+      const a = alerts.find((x) => x.fp === r.dataset.alertFp)!;
+      return a.state !== 'silenced' && a.host !== null;
+    })!;
+    const target = alerts.find((a) => a.fp === row.dataset.alertFp)!;
+    row.focus();
+    press('s');
+    expect(silence).toHaveBeenCalledTimes(1);
+    expect(silence).toHaveBeenLastCalledWith(
+      { alertname: target.name, host: target.host ?? undefined },
+      2,
+      'jdoe'
+    );
+    row.focus();
+    press('S', { shiftKey: true });
+    expect(silence).toHaveBeenCalledTimes(2);
+    expect(silence).toHaveBeenLastCalledWith({ host: target.host }, 2, 'jdoe');
+  });
+
+  it('s does nothing for a viewer', () => {
+    const { silence } = renderAlerts('viewer');
+    press('j');
+    press('s');
+    press('S', { shiftKey: true });
+    expect(silence).not.toHaveBeenCalled();
+  });
+
+  it("x folds and unfolds the focused row's group", () => {
+    renderAlerts();
+    press('j');
+    const header = headers()[0]!;
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    press('x');
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    // The focus was on a row that is gone: it moves to the group, which x then reopens.
+    expect(header).toHaveFocus();
+    press('x');
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('g then s goes to Slurm without silencing the focused alert', () => {
+    const { silence } = renderAlerts();
+    press('j');
+    press('g');
+    press('s');
+    expect(screen.getByTestId('path')).toHaveTextContent('/slurm');
+    expect(silence).not.toHaveBeenCalled();
+  });
+
+  it('the keys do nothing while the drawer is open', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    const { silence } = renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    // A row behind the drawer has the focus: j must not move it, s must not silence it.
+    openGroups();
+    const row = rowButtons().find((r) => r.dataset.alertFp === alert.fp)!;
+    row.focus();
+    const dialog = screen.getByRole('dialog');
+    const inside = dialog.querySelector<HTMLElement>('button')!;
+    inside.focus();
+    press('j');
+    press('s');
+    press('S', { shiftKey: true });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    expect(silence).not.toHaveBeenCalled();
+  });
+
+  it('the keys do nothing behind a confirmation (alertdialog)', () => {
+    const { silence } = renderAlerts();
+    openGroups();
+    const rows = rowButtons();
+    rows[0]!.focus();
+    render(
+      <div role="alertdialog" aria-modal="true" aria-label="Power reset">
+        <button>Cancel</button>
+      </div>
+    );
+    press('j');
+    press('s');
+    press('g');
+    press('a');
+    press('g');
+    press('h');
+    expect(rows[0]).toHaveFocus();
+    expect(silence).not.toHaveBeenCalled();
+    expect(screen.getByTestId('path')).toHaveTextContent('/');
+  });
+
+  it('keeps the focus in the list when silencing moves another group to the top', () => {
+    const base = createSimulatorSource();
+    const make = (fp: string, name: string, host: string): Alert => ({
+      fp,
+      name,
+      severity: 'warning',
+      host,
+      summary: `${name} on ${host}`,
+      since: 0,
+      state: 'firing',
+    });
+    const { source, change } = controllable(base);
+    change(() => [make('a1', 'Alpha', 'h1'), make('a2', 'Alpha', 'h2'), make('b1', 'Beta', 'h3')]);
+    renderAlerts('operator', source);
+    const silenced = (fp: string) =>
+      change((all) => all.map((a) => (a.fp === fp ? { ...a, state: 'silenced' as const } : a)));
+    // Alpha (2 firing) is first and open. Silence both: Beta (1 firing) takes the top.
+    press('j');
+    expect(document.activeElement).toHaveAttribute('data-alert-fp', 'a1');
+    silenced('a1');
+    press('j');
+    expect(document.activeElement).toHaveAttribute('data-alert-fp', 'a2');
+    silenced('a2');
+    const active = document.activeElement as HTMLElement;
+    expect(active).not.toBe(document.body);
+    expect(active.hasAttribute('data-alert-fp') || active.hasAttribute('data-group')).toBe(true);
   });
 });

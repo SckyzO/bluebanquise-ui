@@ -2,6 +2,7 @@ import { AppearanceSettings, SegmentedControl } from '@sckyzo/cosmos-react';
 import { THEMES } from '../../app/themes';
 import { usePreferences } from '../../app/preferencesContext';
 import type { TimeZonePref } from '../../app/preferences';
+import { KeyboardSection } from './KeyboardSection';
 import { NotificationsSection } from './NotificationsSection';
 import { SettingsSection } from './SettingsSection';
 
@@ -46,6 +47,7 @@ export function PreferencesTab() {
         />
       </SettingsSection>
       <NotificationsSection />
+      <KeyboardSection />
     </div>
   );
 }

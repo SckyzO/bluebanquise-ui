@@ -1,5 +1,5 @@
 import { CommandPalette, Modal } from '@sckyzo/cosmos-react';
-import { CirclePause, RefreshCw, RotateCw, Server, Settings, Wrench } from 'lucide-react';
+import { CirclePause, Keyboard, RefreshCw, RotateCw, Server, Settings, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ReasonDialog } from '../components/ReasonDialog';
@@ -25,9 +25,11 @@ type Ask = { kind: 'drain' | 'maintStart'; hosts: string[] } | { kind: 'reset'; 
 export function Palette({
   open,
   onOpenChange,
+  onShowShortcuts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onShowShortcuts: () => void;
 }) {
   const hosts = useSnapshot(selectHosts);
   const { canAct } = useRole();
@@ -44,6 +46,7 @@ export function Palette({
   );
   // Settings is not in PAGES: the sidebar stays as it is, the palette and the user menu reach it.
   const showSettings = 'settings'.includes(text);
+  const showShortcuts = 'keyboard shortcuts help keys ?'.includes(text);
   const matching =
     !canAct || text === '' ? [] : hosts.filter((h) => h.name.includes(text)).slice(0, HOST_LIMIT);
   const parsed = canAct
@@ -145,6 +148,20 @@ export function Palette({
                   Settings
                 </CommandPalette.Item>
               )}
+            </CommandPalette.Group>
+          )}
+          {showShortcuts && (
+            <CommandPalette.Group heading="Help">
+              <CommandPalette.Item
+                icon={Keyboard}
+                value="help Keyboard shortcuts keys ?"
+                onSelect={() => {
+                  close();
+                  onShowShortcuts();
+                }}
+              >
+                Keyboard shortcuts
+              </CommandPalette.Item>
             </CommandPalette.Group>
           )}
           {matching.length > 0 && (

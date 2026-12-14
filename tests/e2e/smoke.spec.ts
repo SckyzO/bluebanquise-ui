@@ -24,3 +24,30 @@ for (const { path, h1 } of ROUTES) {
     expect(errors).toEqual([]);
   });
 }
+
+test('the keyboard alone opens and silences an alert', async ({ page }) => {
+  await page.goto('/alerts');
+  await expect(page.getByRole('heading', { name: 'Alerts', level: 1 })).toBeVisible();
+  await page.keyboard.press('j');
+  const row = page.locator('[data-alert-fp]').first();
+  await expect(row).toBeFocused();
+
+  // Enter opens the detail, Escape closes it and the focus comes back to the row.
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(row).toBeFocused();
+
+  // s silences the focused alert.
+  const [name, host] = (await row.locator('.sr-only').first().textContent())!
+    .replace(/:\s*$/, '')
+    .split(' on ');
+  await page.keyboard.press('s');
+  // The toast names the focused alert and its host: the silence hit that alert.
+  const toast = page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: `Silence ${name}` })
+    .filter({ hasText: host === 'all hosts' ? 'All hosts' : host! });
+  await expect(toast).toBeVisible();
+});
