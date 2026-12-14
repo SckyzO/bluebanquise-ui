@@ -21,7 +21,7 @@ const FLOAT = 'fixed right-4 bottom-4 z-40';
 
 /**
  * The presenter's panel: pick a scenario, then run it step by step or on autoplay. A compact card
- * that can shrink to a pill ("Step 3/8 · Next"), so the audience watches the cluster react.
+ * that can shrink to a pill ("Step 3/8: Next"), so the audience watches the cluster react.
  */
 export function Director({
   director,
@@ -64,7 +64,7 @@ export function Director({
             onClick={() => director.next()}
             aria-label={`Next step, step ${step + 1} of ${last + 1} done`}
           >
-            Step {step + 1}/{last + 1} · Next
+            Step {step + 1}/{last + 1}: Next
           </Button>
         )}
         <Button

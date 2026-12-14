@@ -76,7 +76,7 @@ function PartitionCard({ name, nodes, states }: PartitionRow) {
   );
 }
 
-const count = (n: number) => (n === 0 ? '–' : n);
+const count = (n: number) => (n === 0 ? '—' : n);
 
 /** One state of the table: a sortable column of counts, a zero shown as a dash. */
 function stateColumn(key: string, label: string): ColumnDef<PartitionRow> {

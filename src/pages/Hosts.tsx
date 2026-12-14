@@ -126,11 +126,9 @@ export function Hosts() {
 
   const total = hosts.length;
   const attention = total - counts.ok;
-  const description = [
-    states.size === 0 ? `${total} hosts` : `${shown.length} of ${total} hosts`,
-    `${attention} need a look`,
-    ...(canAct ? [] : ['Host pages need the operator level, as in the BlueBanquise packs']),
-  ].join(' · ');
+  const description = `${states.size === 0 ? `${total} hosts` : `${shown.length} of ${total} hosts`}, ${attention} need a look${
+    canAct ? '' : '. Host pages need the operator level, as in the BlueBanquise packs'
+  }`;
 
   return (
     <div className="flex flex-col gap-6">

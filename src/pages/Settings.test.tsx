@@ -762,7 +762,7 @@ describe('the Tile expressions section', () => {
   it('a blank row shows an error and blocks Save', () => {
     show('admin');
     type('GPU allocated', '   ');
-    expect(screen.getByText('Enter an expression of at most 1000 characters')).toBeInTheDocument();
+    expect(screen.getByText('Enter an expression')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     type('GPU allocated', 'x'.repeat(1001));
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();

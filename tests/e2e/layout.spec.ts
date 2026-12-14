@@ -292,7 +292,7 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   await expect(page.getByLabel('Time range')).toHaveValue('6h');
   const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
-  await expect(metrics.getByText('Prometheus · last 6 hours')).toBeVisible();
+  await expect(metrics.getByText('Prometheus, last 6 hours')).toBeVisible();
   await expect(metrics.getByRole('button', { name: /generated history/ })).toBeVisible();
   await expect(metrics.getByText('6 h ago').first()).toBeVisible();
 });

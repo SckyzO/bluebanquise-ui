@@ -34,7 +34,7 @@ export function HostAlerts({ host, alerts, now }: { host: string; alerts: Alert[
                   <span className="font-medium">{a.name}</span>
                   <span className="text-xs text-(--color-text-secondary)">
                     {a.severity}
-                    {a.state !== 'firing' && ` · ${a.state}`}
+                    {a.state !== 'firing' && `, ${a.state}`}
                   </span>
                 </span>
                 <span className="line-clamp-2 text-xs break-words text-(--color-text-secondary)">

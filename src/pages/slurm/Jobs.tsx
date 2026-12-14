@@ -69,7 +69,7 @@ export function Jobs() {
   return (
     <Panel
       title="Jobs"
-      sub={`${jobs.running.length} running · ${jobs.pending.length} pending, from slurmrestd`}
+      sub={`${jobs.running.length} running and ${jobs.pending.length} pending, from slurmrestd`}
       action={
         <SegmentedControl
           aria-label="Jobs"

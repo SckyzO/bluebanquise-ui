@@ -38,9 +38,10 @@ const normalize = (field: string, text: string) =>
 function check(field: string, text: string): string | null {
   if (isUrlField(field)) return isHttpUrl(text.trim()) ? null : 'Enter an http or https URL';
   if (field.startsWith(KPI_PREFIX)) {
-    return toExpression(text) === null
-      ? `Enter an expression of at most ${KPI_EXPRESSION_MAX_LENGTH} characters`
-      : null;
+    if (toExpression(text) !== null) return null;
+    return text.trim() === ''
+      ? 'Enter an expression'
+      : `Use an expression of at most ${KPI_EXPRESSION_MAX_LENGTH} characters`;
   }
   if (field === CLUSTER_NAME) return text.trim() === '' ? 'Enter a name' : null;
   if (field === CARDS_MAX) {

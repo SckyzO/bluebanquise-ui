@@ -84,6 +84,16 @@ describe('useConfigDraft', () => {
     );
   });
 
+  it('tells a blank expression to enter one, and a long one to be shorter', () => {
+    const { result } = draft();
+    act(() => result.current.set('kpis.cpuAllocated', '   '));
+    expect(result.current.errors['kpis.cpuAllocated']).toBe('Enter an expression');
+    act(() => result.current.set('kpis.cpuAllocated', 'x'.repeat(1001)));
+    expect(result.current.errors['kpis.cpuAllocated']).toBe(
+      'Use an expression of at most 1000 characters'
+    );
+  });
+
   it('discard restores the applied values', () => {
     const { result } = draft();
     act(() => {

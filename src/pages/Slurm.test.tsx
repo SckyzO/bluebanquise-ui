@@ -259,7 +259,7 @@ describe('the partitions panel', () => {
     expect(screen.getByText('6 partitions, read every 30 s by the Slurm pack')).toBeInTheDocument();
   });
 
-  it('is a table by default, with zero shown as an en dash', () => {
+  it('is a table by default, with zero shown as a dash', () => {
     renderSlurm();
     const table = within(screen.getByRole('table', { name: 'Partitions' }));
     expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
@@ -274,7 +274,7 @@ describe('the partitions panel', () => {
       'Unknown',
     ]);
     expect(table.getAllByRole('row')).toHaveLength(7);
-    expect(table.getAllByText('\u2013').length).toBeGreaterThan(0);
+    expect(table.getAllByText('\u2014').length).toBeGreaterThan(0);
     expect(table.queryByText('0')).not.toBeInTheDocument();
   });
 
@@ -314,7 +314,7 @@ describe('the partitions panel', () => {
         .getAllByRole('row')
         .slice(1)
         .map((r) => within(r).getAllByRole('cell')[3].textContent)
-        .map((t) => (t === '\u2013' ? 0 : Number(t)));
+        .map((t) => (t === '\u2014' ? 0 : Number(t)));
     sortBy('Idle');
     expect(new Set(idle()).size).toBeGreaterThan(1);
     expect(idle()).toEqual([...idle()].sort((a, b) => a - b));

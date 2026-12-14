@@ -23,10 +23,10 @@ export function HostHeader({
       meta={
         <div className="flex flex-wrap gap-x-6 gap-y-1">
           <PageHeader.MetaItem icon={Cpu}>
-            {h.group} · {h.hw} · {h.os}
+            {h.group}, {h.hw}, {h.os}
           </PageHeader.MetaItem>
           <PageHeader.MetaItem icon={Network}>
-            {h.ip} · rack {h.rack}
+            {h.ip}, rack {h.rack}
           </PageHeader.MetaItem>
         </div>
       }
