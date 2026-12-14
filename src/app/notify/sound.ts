@@ -30,7 +30,13 @@ export function subscribeSound(listener: () => void): () => void {
  */
 export async function unlockSound(): Promise<void> {
   if (!supported()) return;
-  context ??= new AudioContext();
+  try {
+    context ??= new AudioContext();
+  } catch {
+    // The browser cannot make one now (too many contexts): the sound stays suspended, and the next
+    // gesture tries again.
+    return;
+  }
   const ctx = context;
   notify();
   if (ctx.state === 'running') return;

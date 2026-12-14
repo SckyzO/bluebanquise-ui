@@ -128,6 +128,21 @@ describe('the alert sound', () => {
     expect(sound.soundState()).toBe('suspended');
   });
 
+  it('stays suspended, and does not reject, when the browser cannot build a context', async () => {
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        constructor() {
+          throw new DOMException('too many contexts', 'NotSupportedError');
+        }
+      }
+    );
+    const sound = await freshSound();
+    await expect(sound.unlockSound()).resolves.toBeUndefined();
+    expect(sound.soundState()).toBe('suspended');
+    expect(() => sound.playAlertSound('critical')).not.toThrow();
+  });
+
   it('plays nothing while the browser keeps the context suspended', async () => {
     vi.stubGlobal('AudioContext', FakeAudioContext);
     FakeAudioContext.stuck = true;
