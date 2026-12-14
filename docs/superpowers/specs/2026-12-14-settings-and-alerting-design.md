@@ -1,6 +1,6 @@
 # Settings, browser notifications, linked alerts, shortcuts, saved filters, a global time range
 
-Date: 2026-12-14. Status: draft for review.
+Date: 2026-12-14. Status: approved.
 
 Mockups (local, git-ignored): `.superpowers/brainstorm/*/content/settings-layout.html` (layout A chosen) and `time-picker.html` (placement A chosen). They fix the structure and the content, not the pixels: the pages use Cosmos components.
 
