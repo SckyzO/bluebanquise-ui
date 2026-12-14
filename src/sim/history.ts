@@ -2,7 +2,7 @@
 // past before them. The demo has no recorded past, so a 7-day chart shows a daily rhythm on the
 // scale of the series, and joins the measured samples without a jump.
 import type { RangeMetric, RangeQuery } from '../data/range';
-import { clusterSeries, hash, hostSeries } from './metrics';
+import { clusterSeries, hash, hostSeries, seriesKey } from './metrics';
 import type { World } from './world';
 
 const MIN = 60_000;
@@ -41,17 +41,20 @@ function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, nu
  *
  * A time inside the ring takes the last sample at or before it, NaN included. A time before the
  * ring is generated: a daily sine and some noise on the series' own scale (the mean and range of
- * its ring). Over the 10 minutes before the ring, the generated values slide to the ring's oldest
- * sample and the noise fades, so the two parts meet without a jump.
+ * its ring when the world was made, so the past does not move as the ring slides; a series with no
+ * sample then has none, and its points are NaN). Over the 10 minutes before the ring, the
+ * generated values slide to the ring's oldest sample and the noise fades, so the two parts meet
+ * without a jump. A step of 0 or less, or NaN, is a RangeError.
  */
 export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
+  if (!(q.stepMs > 0))
+    throw new RangeError(`The step of a range query is above 0, not ${q.stepMs}`);
   const ring = measured(w, q);
   if (ring.length === 0) return [];
-  const id = idOf(`${q.metric}/${q.host ?? ''}`);
-  const finite = ring.map(([, v]) => v).filter(Number.isFinite);
-  const min = finite.length === 0 ? 0 : Math.min(...finite);
-  const max = finite.length === 0 ? 0 : Math.max(...finite);
-  const mean = finite.length === 0 ? 0 : finite.reduce((a, b) => a + b, 0) / finite.length;
+  const id = idOf(`${w.seed}/${seriesKey(q.metric, q.host)}`);
+  // The scale is the one of the world's start, so the past stays where it was drawn.
+  const scale = w.metrics.scales.get(seriesKey(q.metric, q.host)) ?? null;
+  const { min, max, mean } = scale ?? { min: 0, max: 0, mean: 0 };
   const range = max - min;
   const phase = hash(id, 2, 0) * 2 * Math.PI;
 
@@ -72,6 +75,11 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
   const first = Math.floor(q.start / q.stepMs) * q.stepMs + q.stepMs;
   for (let t = first; t <= q.end; t += q.stepMs) {
     if (t < oldestT) {
+      // A series that never had a sample has no past to generate: a gap, as the ring has.
+      if (scale === null) {
+        out.push([t, NaN]);
+        continue;
+      }
       const d = oldestT - t;
       const near = Math.max(0, 1 - d / BLEND_MS);
       out.push([t, generated(t, 1 - near) + offset * near]);

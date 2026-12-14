@@ -31,6 +31,31 @@ export interface MetricStore {
   hosts: Float32Array;
   /** Host index by name. */
   index: Map<string, number>;
+  /**
+   * The scale of each series as backfilled when the world was made, by `seriesKey`: what its
+   * generated past is drawn on. Null for a series with no sample, which has no past to generate.
+   */
+  scales: Map<string, SeriesScale | null>;
+}
+
+export interface SeriesScale {
+  min: number;
+  max: number;
+  mean: number;
+}
+
+/** The key of a series in `MetricStore.scales`. */
+export const seriesKey = (metric: string, host: string | undefined): string =>
+  `${metric}/${host ?? ''}`;
+
+function scaleOf(values: number[]): SeriesScale | null {
+  const finite = values.filter(Number.isFinite);
+  if (finite.length === 0) return null;
+  return {
+    min: Math.min(...finite),
+    max: Math.max(...finite),
+    mean: finite.reduce((a, b) => a + b, 0) / finite.length,
+  };
 }
 
 export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
@@ -44,6 +69,7 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
     },
     hosts: new Float32Array(hosts.length * HOST_METRICS.length * HOST_POINTS),
     index: new Map(hosts.map((h, i) => [h.inv.name, i])),
+    scales: new Map(),
   };
 }
 
@@ -162,6 +188,19 @@ export function backfillMetrics(w: World): void {
   for (let k = CLUSTER_POINTS - 1; k >= 0; k--) {
     const t = w.now - k * SAMPLE_MS;
     sample(w, t, allocDrift(t) - allocDrift(w.now));
+  }
+  // The scale of every series is fixed here, from the ring as it is backfilled: the generated past
+  // does not follow the ring as it slides.
+  const { scales } = w.metrics;
+  scales.set(
+    seriesKey('clusterPowerW', undefined),
+    scaleOf(clusterSeries(w, 'clusterPowerW').map(([, v]) => v))
+  );
+  for (const h of w.hosts) {
+    for (const metric of HOST_METRICS) {
+      const values = hostSeries(w, h.inv.name, metric).map(([, v]) => v);
+      scales.set(seriesKey(metric, h.inv.name), scaleOf(values));
+    }
   }
 }
 

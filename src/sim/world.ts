@@ -149,6 +149,8 @@ export interface World {
   /** The world clock when the run started: what comes before has no recorded history. */
   runStart: number;
   rand: Rng;
+  /** The seed the world was made from. */
+  seed: number;
   /** Memory caps: a demo left running for hours stays bounded. */
   caps: { logs: number; events: number; actions: number; console: number; notifications: number };
   /** In inventory order. */
@@ -304,6 +306,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
     now,
     runStart: now,
     rand,
+    seed,
     caps: { logs: 2000, events: 400, actions: 60, console: 400, notifications: 40 },
     hosts,
     byName: new Map(hosts.map((h) => [h.inv.name, h])),

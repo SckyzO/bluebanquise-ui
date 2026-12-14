@@ -350,6 +350,30 @@ describe('createSimulatorSource actions', () => {
       unsubscribe();
     });
 
+    it('answers no point for a BMC that does not answer, at any range', async () => {
+      // An unaligned clock puts the first step point before the ring.
+      const source = createSimulatorSource(createWorld(Date.UTC(2026, 11, 14, 9) + 1234));
+      const now = source.getSnapshot().now;
+      for (const range of [15 * 60_000, 30 * 60_000]) {
+        const series = await source.queryRange({
+          metric: 'powerW',
+          host: 'c330',
+          start: now - range,
+          end: now,
+          stepMs: 5000,
+        });
+        expect(series.points).toEqual([]);
+      }
+    });
+
+    it('rejects a step that is not above 0', async () => {
+      const source = createSimulatorSource(createWorld(Date.UTC(2026, 11, 14, 9)));
+      const now = source.getSnapshot().now;
+      await expect(
+        source.queryRange({ metric: 'clusterPowerW', start: now - 60_000, end: now, stepMs: 0 })
+      ).rejects.toThrow(RangeError);
+    });
+
     it('queries the last minute of lines, oldest first', async () => {
       const { source, unsubscribe } = minutes(3);
       const now = source.getSnapshot().now;

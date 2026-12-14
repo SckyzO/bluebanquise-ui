@@ -112,6 +112,62 @@ describe('rangeSeries', () => {
     expect(Number.isNaN(got[got.length - 1][1])).toBe(true);
   });
 
+  it('a series with no sample has no generated past: its points are NaN', () => {
+    // The BMC of c330 does not answer, and an unaligned clock puts a step point before the ring.
+    const w = createWorld(NOW + 1234);
+    for (const range of [15 * MIN, 30 * MIN]) {
+      const got = rangeSeries(w, {
+        metric: 'powerW',
+        host: 'c330',
+        start: w.now - range,
+        end: w.now,
+        stepMs: 5000,
+      });
+      expect(got.length).toBeGreaterThan(0);
+      expect(got.every(([, v]) => Number.isNaN(v))).toBe(true);
+    }
+  });
+
+  it('keeps the generated past where it was when the ring moves', () => {
+    const w = createWorld(NOW);
+    const q = (end: number) => ({
+      metric: 'temperature' as const,
+      host: HOST,
+      start: end - 6 * HOUR,
+      end,
+      stepMs: 60_000,
+    });
+    const before = new Map(rangeSeries(w, q(NOW)));
+    const oldest = hostSeries(w, HOST, 'temperature')[0][0];
+    // The world runs a minute: the ring slides, and its mean and range with it.
+    w.now = NOW + MIN;
+    for (let t = NOW + 5000; t <= w.now; t += 5000) sampleMetrics(w, t);
+    const after = rangeSeries(w, q(NOW + MIN));
+    const settled = after.filter(([t]) => t < oldest - 10 * MIN);
+    expect(settled.length).toBeGreaterThan(300);
+    for (const [t, v] of settled) expect(v).toBe(before.get(t));
+  });
+
+  it('is a function of the world seed too', () => {
+    const q = {
+      metric: 'temperature' as const,
+      host: HOST,
+      start: NOW - 24 * HOUR,
+      end: NOW,
+      stepMs: 240_000,
+    };
+    const a = rangeSeries(createWorld(NOW, 1), q);
+    const b = rangeSeries(createWorld(NOW, 2), q);
+    expect(a).not.toEqual(b);
+  });
+
+  it.each([0, -5000, Number.NaN])('rejects a step of %s rather than looping', (stepMs) => {
+    const w = createWorld(NOW);
+    expect(() =>
+      rangeSeries(w, { metric: 'clusterPowerW', start: NOW - HOUR, end: NOW, stepMs })
+    ).toThrow(RangeError);
+  });
+
   it('is fed by no real clock or random source', () => {
     const text = readFileSync('src/sim/history.ts', 'utf8');
     expect(text).not.toMatch(/Date\.now|Math\.random|setTimeout|setInterval/);
