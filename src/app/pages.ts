@@ -15,3 +15,6 @@ export const PAGES: { label: string; to: string; icon: LucideIcon; operatorOnly:
   { label: 'Alerts', to: '/alerts', icon: TriangleAlert, operatorOnly: false },
   { label: 'Logs', to: '/logs', icon: ScrollText, operatorOnly: true },
 ];
+
+/** Whether the page at `to` opens for an operator only. */
+export const operatorOnly = (to: string) => PAGES.find((p) => p.to === to)?.operatorOnly === true;

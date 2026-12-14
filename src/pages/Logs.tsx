@@ -6,14 +6,17 @@ import {
   type LogLine,
 } from '@sckyzo/cosmos-react';
 import { ScrollText } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { Panel } from '../components/Panel';
+import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
 import { hostFilter, LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { LogDetail } from './logs/LogDetail';
+import { LOG_FILTER_KEYS, logFiltersFromParams, logFiltersToParams } from './logs/filterParams';
 import { LogFilters } from './logs/LogFilters';
 import { RANGES } from './logs/ranges';
 import { TimeControls } from './logs/TimeControls';
@@ -21,6 +24,7 @@ import { useLogs } from './logs/useLogs';
 import { useSettled } from './logs/useSettled';
 import { LOKI_LEVELS } from './logs/levels';
 import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
+import { withParams } from './withParams';
 import { exploreUrl } from '../app/links';
 import { toLogQL } from './logql';
 import { formatClock, useTimeZone } from '../app/time';
@@ -35,22 +39,30 @@ const TYPING_DELAY_MS = 300;
 /** The status says how far back the lines go when they leave out more than this share of the window. */
 const LATE_SHARE = 0.1;
 
-const INITIAL: Filters = {
-  host: '',
-  group: '',
-  unit: '',
-  levels: new Set(LOKI_LEVELS),
-  contains: '',
-};
-
 export function Logs() {
   const logs = useSnapshot(selectLogs);
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
   const { links } = useConfig();
   const timeZone = useTimeZone();
-  const [filters, setFilters] = useState(INITIAL);
-  const [range, setRange] = useState('15m');
+  // The filters and the time range live in the URL: a reload or a shared link keeps them, and
+  // typing replaces the entry.
+  const [params, setParams] = useSearchParams();
+  const paramsKey = params.toString();
+  const { filters, range } = useMemo(
+    () => logFiltersFromParams(new URLSearchParams(paramsKey)),
+    [paramsKey]
+  );
+  const update = useCallback(
+    (next: Filters, nextRange: string) =>
+      setParams(
+        (current) => withParams(current, LOG_FILTER_KEYS, logFiltersToParams(next, nextRange)),
+        { replace: true }
+      ),
+    [setParams]
+  );
+  const setFilters = (next: Filters) => update(next, range);
+  const setRange = (next: string) => update(filters, next);
   const [paused, setPaused] = useState(false);
   const [opened, setOpened] = useState<LogLine | null>(null);
 
@@ -110,7 +122,12 @@ export function Logs() {
         as="h1"
         title="Logs"
         description="Loki, with the systemd journal of every host"
-        actions={<ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <SavedFilters page="logs" />
+            <ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />
+          </div>
+        }
       />
       <Panel
         title="Host logs"

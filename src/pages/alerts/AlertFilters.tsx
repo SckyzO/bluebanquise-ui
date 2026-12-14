@@ -1,8 +1,17 @@
-import { SearchInput, SegmentedControl } from '@sckyzo/cosmos-react';
+import { SearchInput, SegmentedControl, Tag } from '@sckyzo/cosmos-react';
+import { useRef } from 'react';
 import { ToggleChip } from '../../components/ToggleChip';
 import { SEVERITY } from '../../components/severity';
 import type { Alert } from '../../data/model';
-import { SEVERITIES, type AlertFilter, type StateFilter } from './groups';
+import { FILTER_LABELS, SEVERITIES, type AlertFilter, type StateFilter } from './groups';
+import type { HostLabel } from './related';
+
+const LABEL_NAME: Record<HostLabel, string> = {
+  rack: 'Rack',
+  group: 'Group',
+  hw: 'Hardware',
+  partition: 'Partition',
+};
 
 const STATES: { value: StateFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -12,7 +21,10 @@ const STATES: { value: StateFilter; label: string }[] = [
   { value: 'inhibited', label: 'Inhibited' },
 ];
 
-/** Severity chips (pressed ones show a check, not only a color), the state, and a search. */
+/**
+ * Severity chips (pressed ones show a check, not only a color), the state, the label filters a
+ * link set (removable tags), and a search.
+ */
 export function AlertFilters({
   filter,
   onChange,
@@ -24,6 +36,17 @@ export function AlertFilters({
     const next = new Set(filter.severities);
     if (!next.delete(severity)) next.add(severity);
     onChange({ ...filter, severities: next });
+  };
+  // Removing a tag takes away the button that has the focus: it goes to the next tag, else the
+  // previous one, else the search.
+  const tags = useRef(new Map<HostLabel, HTMLElement>());
+  const search = useRef<HTMLInputElement>(null);
+  const remove = (label: HostLabel) => {
+    const set = FILTER_LABELS.filter((l) => filter[l] !== undefined);
+    const at = set.indexOf(label);
+    const neighbour = set[at + 1] ?? set[at - 1];
+    (neighbour === undefined ? search.current : tags.current.get(neighbour))?.focus();
+    onChange({ ...filter, [label]: undefined });
   };
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -48,9 +71,26 @@ export function AlertFilters({
         value={filter.state}
         onChange={(state) => onChange({ ...filter, state })}
       />
+      {FILTER_LABELS.map((label) => {
+        const value = filter[label];
+        if (value === undefined) return null;
+        return (
+          <Tag
+            key={label}
+            ref={(el) => {
+              if (el === null) tags.current.delete(label);
+              else tags.current.set(label, el);
+            }}
+            onRemove={() => remove(label)}
+          >
+            {LABEL_NAME[label]} {value}
+          </Tag>
+        );
+      })}
       {/* The marker sits on a wrapper: SearchInput does not pass a data attribute to its input. */}
       <div data-shortcut-filter="" className="ms-auto w-full sm:w-72">
         <SearchInput
+          ref={search}
           aria-label="Filter alerts"
           placeholder="Filter by host, alert name or text"
           value={filter.query}

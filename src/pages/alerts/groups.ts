@@ -1,23 +1,41 @@
-import type { Alert } from '../../data/model';
+import type { Alert, Host } from '../../data/model';
 import { fold } from '../../data/nodeset';
+import { carriesLabel, type HostLabel } from './related';
 
 export type StateFilter = 'all' | Alert['state'];
 
 export const SEVERITIES: readonly Alert['severity'][] = ['critical', 'warning', 'info'];
+
+/** The labels the URL can filter on, in the order the filter bar shows them. */
+export const FILTER_LABELS: readonly HostLabel[] = ['rack', 'group', 'hw', 'partition'];
 
 export interface AlertFilter {
   severities: ReadonlySet<Alert['severity']>;
   state: StateFilter;
   /** Matched, case-insensitively, in the alert name, the host and the summary. */
   query: string;
+  /** Only the alerts of this rack, function group, hardware group or Slurm partition; absent is no filter. */
+  rack?: string;
+  group?: string;
+  hw?: string;
+  partition?: string;
 }
 
-export function filterAlerts(alerts: Alert[], { severities, state, query }: AlertFilter): Alert[] {
+export function filterAlerts(
+  alerts: Alert[],
+  filter: AlertFilter,
+  hosts: ReadonlyMap<string, Host>
+): Alert[] {
+  const { severities, state, query } = filter;
   const q = query.trim().toLowerCase();
   return alerts.filter(
     (a) =>
       severities.has(a.severity) &&
       (state === 'all' || a.state === state) &&
+      FILTER_LABELS.every((l) => {
+        const value = filter[l];
+        return value === undefined || carriesLabel(a, l, value, hosts);
+      }) &&
       (q === '' || `${a.name} ${a.host ?? ''} ${a.summary}`.toLowerCase().includes(q))
   );
 }

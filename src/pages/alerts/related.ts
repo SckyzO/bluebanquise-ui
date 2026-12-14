@@ -1,14 +1,34 @@
 import type { Alert, Host } from '../../data/model';
 
-export type RelatedLabel = 'rack' | 'group' | 'hw' | 'partition' | 'name';
+/** The labels an alert gets from its host, or from itself for the rack. */
+export type HostLabel = 'rack' | 'group' | 'hw' | 'partition';
+
+export type RelatedLabel = HostLabel | 'name';
+
+type Hosts = ReadonlyMap<string, Host>;
+
+const hostOf = (a: Alert, hosts: Hosts) => (a.host === null ? undefined : hosts.get(a.host));
+
+/** The rack of an alert: its own, else its host's. */
+const rackOf = (a: Alert, hosts: Hosts) => a.rack ?? hostOf(a, hosts)?.rack;
+
+/** Whether `alert` carries `value` for `label`, derived the same way for the related sections and the filters. */
+export function carriesLabel(alert: Alert, label: HostLabel, value: string, hosts: Hosts): boolean {
+  if (label === 'rack') return rackOf(alert, hosts) === value;
+  const host = hostOf(alert, hosts);
+  if (label === 'partition') return host?.partitions.includes(value) === true;
+  return host?.[label] === value;
+}
 
 export interface RelatedSection {
   label: RelatedLabel;
   value: string;
   /** The first 5, newest first. */
   alerts: Alert[];
-  /** Every alert that shares the value. */
+  /** The other alerts that share the value. */
   total: number;
+  /** Every alert that carries the value, this one too: what the list behind Show all holds. */
+  all: number;
 }
 
 const SHOWN = 5;
@@ -20,14 +40,7 @@ const NOISE_SHARE = 0.9;
  * (rack, group, hw, partition, name). A host with several partitions gives one partition
  * section each, in the host's order. An empty section is left out.
  */
-export function relatedAlerts(
-  alert: Alert,
-  alerts: Alert[],
-  hosts: ReadonlyMap<string, Host>
-): RelatedSection[] {
-  const hostOf = (a: Alert) => (a.host === null ? undefined : hosts.get(a.host));
-  const rackOf = (a: Alert) => a.rack ?? hostOf(a)?.rack;
-
+export function relatedAlerts(alert: Alert, alerts: Alert[], hosts: Hosts): RelatedSection[] {
   const firing = alerts.filter((a) => a.state === 'firing');
   const noisy = (carries: (a: Alert) => boolean): boolean =>
     firing.length > 0 && firing.filter(carries).length >= NOISE_SHARE * firing.length;
@@ -46,16 +59,22 @@ export function relatedAlerts(
       .filter((a) => a.fp !== alert.fp && listed(a))
       .sort((a, b) => b.since - a.since);
     if (found.length === 0) return;
-    sections.push({ label, value, alerts: found.slice(0, SHOWN), total: found.length });
+    sections.push({
+      label,
+      value,
+      alerts: found.slice(0, SHOWN),
+      total: found.length,
+      all: alerts.filter(carries).length,
+    });
   };
 
-  const own = hostOf(alert);
-  add('rack', rackOf(alert), (a) => rackOf(a) === rackOf(alert));
-  add('group', own?.group, (a) => hostOf(a)?.group === own?.group);
-  add('hw', own?.hw, (a) => hostOf(a)?.hw === own?.hw);
-  for (const p of own?.partitions ?? []) {
-    add('partition', p, (a) => hostOf(a)?.partitions.includes(p) === true);
-  }
+  const own = hostOf(alert, hosts);
+  const share = (label: HostLabel, value: string | undefined) =>
+    add(label, value, (a) => value !== undefined && carriesLabel(a, label, value, hosts));
+  share('rack', rackOf(alert, hosts));
+  share('group', own?.group);
+  share('hw', own?.hw);
+  for (const p of own?.partitions ?? []) share('partition', p);
   add(
     'name',
     alert.name,

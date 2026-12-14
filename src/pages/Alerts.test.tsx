@@ -1,8 +1,9 @@
-import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { LinkProvider, toast } from '@sckyzo/cosmos-react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppLink } from '../app/AppLink';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
@@ -64,10 +65,12 @@ function renderAlerts(
       >
         <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
-            <Alerts />
-            <Where />
-            <Back />
-            <GlobalKeys />
+            <LinkProvider component={AppLink}>
+              <Alerts />
+              <Where />
+              <Back />
+              <GlobalKeys />
+            </LinkProvider>
           </MemoryRouter>
         </RoleContext>
       </PreferencesContext>
@@ -77,10 +80,11 @@ function renderAlerts(
 }
 
 // The group buttons: they say whether they are open.
+// The Saved menu of the header is a popup button, not a group.
+const notPopup = (b: HTMLElement) => !b.hasAttribute('aria-haspopup');
+const collapsed = () => screen.queryAllByRole('button', { expanded: false }).filter(notPopup);
 const groupButtons = () =>
-  screen
-    .getAllByRole('button', { expanded: true })
-    .concat(screen.queryAllByRole('button', { expanded: false }));
+  screen.getAllByRole('button', { expanded: true }).filter(notPopup).concat(collapsed());
 
 describe('the alerts page', () => {
   it('groups the alerts by alertname, one foldable group each', () => {
@@ -134,7 +138,7 @@ describe('the alerts page', () => {
     const target = alerts.find((a) => a.state === 'firing')!;
     const label = `Silence 2 h: ${target.name} on ${target.host ?? 'all hosts'}`;
     // Its group may be folded: open every group.
-    for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
+    for (const b of collapsed()) fireEvent.click(b);
     fireEvent.click(screen.getByRole('button', { name: label }));
     expect(silence).toHaveBeenCalledWith(
       { alertname: target.name, host: target.host ?? undefined },
@@ -150,7 +154,7 @@ describe('the alerts page', () => {
   it('silences a host for 2 h, every alert of it', () => {
     const { silence, alerts } = renderAlerts();
     const target = alerts.find((a) => a.host !== null)!;
-    for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
+    for (const b of collapsed()) fireEvent.click(b);
     fireEvent.click(
       screen.getAllByRole('button', { name: `Silence host 2 h: ${target.host}` })[0]!
     );
@@ -187,7 +191,7 @@ describe('the alerts page', () => {
     const alert = source.getSnapshot().alerts.find((a) => a.state === 'firing')!;
     source.act.silence({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
     renderAlerts('viewer', source);
-    for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
+    for (const b of collapsed()) fireEvent.click(b);
     expect(screen.getByRole('region', { name: 'Silences' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Silence / })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Expire/ })).not.toBeInTheDocument();
@@ -245,7 +249,7 @@ function controllable(base: DataSource) {
 }
 
 function openGroups() {
-  for (const b of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(b);
+  for (const b of collapsed()) fireEvent.click(b);
 }
 
 describe('the filter the / key reaches', () => {
@@ -351,12 +355,30 @@ describe('the alert detail drawer', () => {
     const section = sections[0]!;
     const region = within(drawer).getByRole('region', { name: new RegExp(`${section.value}`) });
     expect(region).toHaveTextContent(String(section.total));
+    // Show all says how many alerts its list has: the alert itself is one of them.
+    expect(within(region).getByRole('link', { name: /^Show all/ })).toHaveTextContent(
+      `${section.all} alerts of ${section.value}`
+    );
     const other = section.alerts[0]!;
     fireEvent.click(
       within(region).getByRole('button', { name: namedLike(other.name, other.host) })
     );
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(new URLSearchParams(search()!).get('alert')).toBe(other.fp);
+  });
+
+  it('Show all opens the alerts that share the label of its section', () => {
+    const source = createSimulatorSource();
+    const { alert, sections } = pick(source);
+    const section = sections[0]!;
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    const region = screen.getByRole('region', { name: new RegExp(section.value) });
+    fireEvent.click(within(region).getByRole('link', { name: /^Show all/ }));
+    const key = section.label === 'name' ? 'q' : section.label;
+    expect(screen.getByTestId('path')).toHaveTextContent('/alerts');
+    expect(search()).toBe(`?${new URLSearchParams({ [key]: section.value }).toString()}`);
+    // The filter replaces the open alert: the drawer is gone.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('an operator gets the silence actions and the host link; a viewer gets neither', () => {
@@ -454,7 +476,9 @@ describe('the alert detail drawer', () => {
     const { alert } = pick(source);
     renderAlerts('operator', source, `/?alert=${alert.fp}`);
     // The drawer holds the page inert: open the groups without the accessibility tree.
-    for (const b of document.querySelectorAll<HTMLElement>('button[aria-expanded="false"]')) {
+    for (const b of document.querySelectorAll<HTMLElement>(
+      'button[aria-expanded="false"]:not([aria-haspopup])'
+    )) {
       fireEvent.click(b);
     }
     fireEvent.click(
@@ -716,5 +740,92 @@ describe('the alert list keys', () => {
     const active = document.activeElement as HTMLElement;
     expect(active).not.toBe(document.body);
     expect(active.hasAttribute('data-alert-fp') || active.hasAttribute('data-group')).toBe(true);
+  });
+});
+
+describe('the filters in the URL', () => {
+  it('a filter change updates the URL, and a reload keeps it', () => {
+    renderAlerts();
+    fireEvent.click(screen.getByRole('button', { name: 'Critical', pressed: true }));
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', { name: 'State' })).getByRole('radio', {
+        name: 'Firing',
+      })
+    );
+    fireEvent.change(screen.getByLabelText('Filter alerts'), { target: { value: 'disk' } });
+    const url = search()!;
+    expect(new URLSearchParams(url).get('severity')).toBe('warning,info');
+    expect(new URLSearchParams(url).get('state')).toBe('firing');
+    expect(new URLSearchParams(url).get('q')).toBe('disk');
+    cleanup();
+    renderAlerts('operator', createSimulatorSource(), `/${url}`);
+    expect(screen.getByRole('button', { name: 'Critical', pressed: false })).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter alerts')).toHaveValue('disk');
+    expect(screen.getByRole('radio', { name: 'Firing' })).toBeChecked();
+  });
+
+  it('changing a filter keeps ?alert= and the drawer marker', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source);
+    openGroups();
+    fireEvent.click(rowButton(alert.name, alert.host));
+    fireEvent.change(screen.getByLabelText('Filter alerts'), { target: { value: alert.name } });
+    expect(new URLSearchParams(search()!).get('alert')).toBe(alert.fp);
+    expect(new URLSearchParams(search()!).get('q')).toBe(alert.name);
+    // The marker is kept: Close still goes back, to the entry before the drawer.
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(new URLSearchParams(search()!).get('alert')).toBeNull();
+  });
+
+  it('?rack= shows only that rack, as a tag, and removing the tag clears it', () => {
+    const source = createSimulatorSource();
+    const { alerts, hosts } = source.getSnapshot();
+    const rackOf = (a: Alert) => a.rack ?? hosts.find((h) => h.name === a.host)?.rack;
+    const racks = [...new Set(alerts.flatMap((a) => rackOf(a) ?? []))].sort();
+    const rack = racks[0]!;
+    const inRack = alerts.filter((a) => rackOf(a) === rack);
+    expect(inRack.length).toBeLessThan(alerts.length);
+    renderAlerts('operator', source, `/?rack=${rack}`);
+    expect(screen.getByText(`Rack ${rack}`)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^${inRack.length} alerts?\\b`))).toBeInTheDocument();
+    expect(groupButtons()).toHaveLength(new Set(inRack.map((a) => a.name)).size);
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    expect(screen.queryByText(`Rack ${rack}`)).not.toBeInTheDocument();
+    expect(search()).toBe('');
+    expect(groupButtons()).toHaveLength(new Set(alerts.map((a) => a.name)).size);
+  });
+
+  describe('the focus after removing a label tag', () => {
+    const removeButtons = () => screen.getAllByRole('button', { name: /remove/i });
+
+    it('goes to the next tag', () => {
+      renderAlerts('operator', createSimulatorSource(), '/?rack=r1&group=compute');
+      fireEvent.click(removeButtons()[0]!);
+      expect(screen.queryByText('Rack r1')).not.toBeInTheDocument();
+      expect(removeButtons()[0]).toHaveFocus();
+    });
+
+    it('goes to the previous tag when it was the last', () => {
+      renderAlerts('operator', createSimulatorSource(), '/?rack=r1&group=compute');
+      fireEvent.click(removeButtons()[1]!);
+      expect(screen.queryByText('Group compute')).not.toBeInTheDocument();
+      expect(removeButtons()[0]).toHaveFocus();
+    });
+
+    it('goes to the search field when it was the only one', () => {
+      renderAlerts('operator', createSimulatorSource(), '/?rack=r1');
+      fireEvent.click(removeButtons()[0]!);
+      expect(screen.getByLabelText('Filter alerts')).toHaveFocus();
+    });
+  });
+
+  it('an unknown severity or state in the URL falls back to the default', () => {
+    renderAlerts('operator', createSimulatorSource(), '/?severity=bogus&state=nope');
+    expect(screen.getByRole('button', { name: 'Critical', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
   });
 });

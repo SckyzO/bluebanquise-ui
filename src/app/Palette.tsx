@@ -1,5 +1,14 @@
 import { CommandPalette, Modal } from '@sckyzo/cosmos-react';
-import { CirclePause, Keyboard, RefreshCw, RotateCw, Server, Settings, Wrench } from 'lucide-react';
+import {
+  Bookmark,
+  CirclePause,
+  Keyboard,
+  RefreshCw,
+  RotateCw,
+  Server,
+  Settings,
+  Wrench,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ReasonDialog } from '../components/ReasonDialog';
@@ -8,7 +17,9 @@ import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useActions, useSnapshot } from '../data/source';
 import { SUPERVISION_MAX, drainReasonMax, parseNodeset } from '../data/validate';
-import { PAGES } from './pages';
+import { PAGES, operatorOnly } from './pages';
+import { usePreferences } from './preferencesContext';
+import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
 import { USER, useRole } from './role';
 
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -33,6 +44,7 @@ export function Palette({
 }) {
   const hosts = useSnapshot(selectHosts);
   const { canAct } = useRole();
+  const { preferences } = usePreferences();
   const act = useActions();
   const run = useRunAction();
   const navigate = useNavigate();
@@ -52,6 +64,10 @@ export function Palette({
   const parsed = canAct
     ? parseNodeset(query, (name) => (byName.has(name) ? null : `Not in the inventory: ${name}`))
     : { error: '' };
+  // A filter of a page this role cannot open is left out.
+  const saved = preferences.savedFilters.filter(
+    (f) => canAct || !operatorOnly(FILTER_PATHS[f.page])
+  );
   const set = 'hosts' in parsed ? parsed.hosts : null;
   const slurmSet = set !== null && set.every((name) => byName.get(name)?.slurm !== null);
 
@@ -148,6 +164,21 @@ export function Palette({
                   Settings
                 </CommandPalette.Item>
               )}
+            </CommandPalette.Group>
+          )}
+          {saved.length > 0 && (
+            <CommandPalette.Group heading="Saved filters">
+              {saved.map((f) => (
+                <CommandPalette.Item
+                  key={f.id}
+                  icon={Bookmark}
+                  value={`saved filter ${f.name} ${FILTER_PAGE_LABELS[f.page]}`}
+                  meta={FILTER_PAGE_LABELS[f.page]}
+                  onSelect={() => go(filterUrl(f))}
+                >
+                  {f.name}
+                </CommandPalette.Item>
+              ))}
             </CommandPalette.Group>
           )}
           {showShortcuts && (

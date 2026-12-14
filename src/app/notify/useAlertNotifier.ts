@@ -88,10 +88,20 @@ export function useAlertNotifier(): void {
     rememberNotified(bursts.flat().map(notifiedKey), Date.now());
     const byName = new Map(hosts.map((h) => [h.name, h]));
     bursts.forEach((burst, i) => {
-      const { title, body, tag, worst } = describeBurst(burst, byName);
+      const { title, body, tag, worst, label } = describeBurst(burst, byName);
       if (sound && i < MAX_SOUNDS) playAlertSound(worst, (i * SOUND_GAP_MS) / 1000);
       if (browser && document.visibilityState === 'hidden' && notificationSupport() === 'granted') {
-        showNotification(title, body, tag, () => void navigate('/alerts'));
+        // One alert opens its detail, with the related alerts; a burst that shares a label opens
+        // the alerts of that label; any other, the list.
+        const params =
+          burst.length === 1
+            ? { alert: burst[0]!.fp }
+            : label === null
+              ? {}
+              : { [label.name]: label.value };
+        const query = new URLSearchParams(params).toString();
+        const to = query === '' ? '/alerts' : `/alerts?${query}`;
+        showNotification(title, body, tag, () => void navigate(to));
       }
     });
   });

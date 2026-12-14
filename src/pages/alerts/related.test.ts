@@ -131,6 +131,8 @@ describe('relatedAlerts', () => {
     );
     expect(out).toHaveLength(1);
     expect(out[0]?.total).toBe(7);
+    // The list that Show all opens has the alert itself too.
+    expect(out[0]?.all).toBe(8);
     expect(out[0]?.alerts.map((a) => a.fp)).toEqual(['fp7', 'fp6', 'fp5', 'fp4', 'fp3']);
   });
 

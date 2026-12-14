@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { WORST_FIRST } from '../app/watchList';
 import { SlurmBadge } from '../components/SlurmBadge';
+import { SavedFilters } from '../components/SavedFilters';
 import { StateBadge } from '../components/StateBadge';
 import { ToggleChip } from '../components/ToggleChip';
 import { POWER_LABEL } from '../components/mapLayers';
@@ -12,6 +13,7 @@ import type { Host, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import type { PackState } from '../data/wire';
 import { hostsInStates, parseStates, statesParam } from './hosts/hostRows';
+import { withParams } from './withParams';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
   error: { label: 'Error', icon: CircleX },
@@ -105,11 +107,21 @@ export function Hosts() {
     [hosts]
   );
 
+  const search = params.get('q') ?? '';
+  const setSearch = (q: string) =>
+    setParams((current) => withParams(current, ['q'], new URLSearchParams(q === '' ? {} : { q })), {
+      replace: true,
+    });
+
   const toggle = (state: PackState) => {
     const next = new Set(states);
     if (!next.delete(state)) next.add(state);
     const param = statesParam(next);
-    setParams(param === '' ? {} : { state: param });
+    setParams(
+      (current) =>
+        withParams(current, ['state'], new URLSearchParams(param === '' ? {} : { state: param })),
+      {}
+    );
   };
 
   const total = hosts.length;
@@ -122,7 +134,12 @@ export function Hosts() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader as="h1" title="Hosts" description={description} />
+      <PageHeader
+        as="h1"
+        title="Hosts"
+        description={description}
+        actions={<SavedFilters page="hosts" />}
+      />
       <div role="group" aria-label="State" className="flex flex-wrap gap-2">
         {WORST_FIRST.map((state) => (
           <ToggleChip
@@ -141,7 +158,8 @@ export function Hosts() {
           columns={columns}
           rowKey={(h) => h.name}
           rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
-          defaultSearchValue=""
+          searchValue={search}
+          onSearchChange={setSearch}
           pageSize={50}
           emptyTitle="No host in these states"
         />

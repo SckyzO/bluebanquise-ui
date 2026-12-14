@@ -1,4 +1,5 @@
 import type { NotifyFrom } from './notify/burst';
+import { FILTER_PAGES, MAX_PER_PAGE, NAME_MAX, type SavedFilter } from './savedFilters';
 
 const STORAGE_KEY = 'bbui.preferences';
 
@@ -26,6 +27,8 @@ export interface Preferences {
   times: TimeZonePref;
   notifications: NotificationPrefs;
   keyboard: KeyboardPrefs;
+  /** Filters of Alerts, Hosts and Logs saved under a name: 50 per page at most. */
+  savedFilters: readonly SavedFilter[];
 }
 
 export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
@@ -34,6 +37,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   // Frozen too: the defaults are shared by every reader, a nested write would change them for all.
   notifications: Object.freeze({ browser: false, sound: false, from: 'critical', group: true }),
   keyboard: Object.freeze({ single: true }),
+  savedFilters: Object.freeze<SavedFilter[]>([]),
 });
 
 const TIME_ZONES: readonly TimeZonePref[] = ['local', 'utc'];
@@ -61,6 +65,35 @@ function loadKeyboard(stored: unknown): KeyboardPrefs {
   return { single: flag(stored.single, defaults.single) };
 }
 
+// Each entry is read on its own too: a stored filter that is invalid, or whose id or name is
+// already taken, or that is past the 50 of its page, is left out; the others stay.
+function loadSavedFilters(stored: unknown): readonly SavedFilter[] {
+  if (!Array.isArray(stored)) return DEFAULT_PREFERENCES.savedFilters;
+  const kept: SavedFilter[] = [];
+  const ids = new Set<string>();
+  for (const entry of stored as unknown[]) {
+    if (!isRecord(entry)) continue;
+    const { id, page, name, search, createdAt } = entry;
+    const valid =
+      typeof id === 'string' &&
+      id !== '' &&
+      FILTER_PAGES.some((p) => p === page) &&
+      typeof name === 'string' &&
+      name.trim() !== '' &&
+      name.length <= NAME_MAX &&
+      typeof search === 'string' &&
+      typeof createdAt === 'number' &&
+      Number.isFinite(createdAt);
+    if (!valid || ids.has(id)) continue;
+    const onPage = kept.filter((f) => f.page === page);
+    const taken = onPage.some((f) => f.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (taken || onPage.length >= MAX_PER_PAGE) continue;
+    ids.add(id);
+    kept.push({ id, page: page as SavedFilter['page'], name, search, createdAt });
+  }
+  return kept;
+}
+
 // Each field is read on its own: a stored value that is invalid costs that field its default,
 // not the whole record.
 export function loadPreferences(): Preferences {
@@ -79,6 +112,7 @@ export function loadPreferences(): Preferences {
     times: TIME_ZONES.find((zone) => zone === stored.times) ?? DEFAULT_PREFERENCES.times,
     notifications: loadNotifications(stored.notifications),
     keyboard: loadKeyboard(stored.keyboard),
+    savedFilters: loadSavedFilters(stored.savedFilters),
   };
 }
 

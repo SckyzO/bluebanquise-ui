@@ -64,7 +64,8 @@ function Notifier() {
 }
 
 function Where() {
-  return <output aria-label="location">{useLocation().pathname}</output>;
+  const { pathname, search } = useLocation();
+  return <output aria-label="location">{pathname + search}</output>;
 }
 
 /**
@@ -352,7 +353,7 @@ describe('useAlertNotifier', () => {
     expect(playAlertSound).not.toHaveBeenCalled();
   });
 
-  it('a click focuses the window and opens /alerts', () => {
+  it('a click focuses the window and opens the detail of a single alert', () => {
     const focus = vi.spyOn(window, 'focus').mockImplementation(() => {});
     const { fire, wait } = setup();
     fire(alert(0));
@@ -360,8 +361,27 @@ describe('useAlertNotifier', () => {
     expect(screen.getByLabelText('location')).toHaveTextContent(/^\/$/);
     act(() => sent()[0].onclick?.());
     expect(focus).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText('location')).toHaveTextContent('/alerts');
+    expect(screen.getByLabelText('location').textContent).toBe('/alerts?alert=fp0');
     expect(sent()[0].close).toHaveBeenCalledTimes(1);
+  });
+
+  it('a click on a burst with no shared label opens the list', () => {
+    vi.spyOn(window, 'focus').mockImplementation(() => {});
+    const { fire, wait } = setup();
+    fire(alert(0, { host: null }), alert(1, { host: null }));
+    wait(10_000);
+    act(() => sent()[0].onclick?.());
+    expect(screen.getByLabelText('location').textContent).toBe('/alerts');
+  });
+
+  it('a click on a burst that shares a rack opens the alerts of that rack', () => {
+    vi.spyOn(window, 'focus').mockImplementation(() => {});
+    const { fire, wait } = setup();
+    fire(alert(0), alert(1), alert(2));
+    wait(10_000);
+    expect(sent()[0].title).toBe(`3 alerts · rack ${RACK}`);
+    act(() => sent()[0].onclick?.());
+    expect(screen.getByLabelText('location').textContent).toBe(`/alerts?rack=${RACK}`);
   });
 
   it('without the permission only the sound goes out', () => {

@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { logFiltersFromParams, logFiltersToParams } from './filterParams';
+import { LOKI_LEVELS } from './levels';
+import type { LogFilters } from './lines';
+
+const DEFAULT: LogFilters = {
+  host: '',
+  group: '',
+  unit: '',
+  levels: new Set(LOKI_LEVELS),
+  contains: '',
+};
+
+describe('the log filters in the URL', () => {
+  it('round-trips every filter', () => {
+    const filters: LogFilters = {
+      host: 'c[001-016]',
+      group: 'fn_compute',
+      unit: 'sshd',
+      levels: new Set(['error', 'info']),
+      contains: 'failed password',
+    };
+    const params = logFiltersToParams(filters, '6h');
+    expect(params.get('level')).toBe('error,info');
+    expect(logFiltersFromParams(new URLSearchParams(params.toString()))).toEqual({
+      filters,
+      range: '6h',
+    });
+  });
+
+  it('leaves defaults out of the URL', () => {
+    expect(logFiltersToParams(DEFAULT, '15m').toString()).toBe('');
+    expect(logFiltersFromParams(new URLSearchParams())).toEqual({ filters: DEFAULT, range: '15m' });
+  });
+
+  it('an unknown level or range falls back to the default', () => {
+    const { filters, range } = logFiltersFromParams(new URLSearchParams('level=bogus&range=3w'));
+    expect(filters.levels).toEqual(new Set(LOKI_LEVELS));
+    expect(range).toBe('15m');
+    expect(logFiltersFromParams(new URLSearchParams('level=bogus,info')).filters.levels).toEqual(
+      new Set(['info'])
+    );
+  });
+});
