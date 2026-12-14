@@ -51,7 +51,7 @@ describe('App', () => {
     renderAt('/');
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
     expect(screen.getByRole('menuitem', { name: /Viewer/ })).toHaveTextContent(
-      'Overview, Hosts and alerts, read only'
+      'Overview, Hosts and Alerts, read only'
     );
     expect(screen.getByRole('menuitem', { name: /Admin/ })).toHaveTextContent(
       'Operator, plus the Configuration tab of Settings'
