@@ -1,4 +1,12 @@
-import { Badge, Button, DateTime, Drawer, Link, RelativeTime } from '@sckyzo/cosmos-react';
+import {
+  Badge,
+  Button,
+  DateTime,
+  DescriptionList,
+  Drawer,
+  Link,
+  RelativeTime,
+} from '@sckyzo/cosmos-react';
 import { VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { alertmanagerAlertUrl } from '../../app/links';
@@ -33,25 +41,24 @@ function Labels({ alert, host }: { alert: Alert; host: Host | undefined }) {
     ['severity', alert.severity],
     ['host', alert.host ?? undefined],
     ['rack', alert.rack ?? host?.rack],
-    ['fn_ group', host?.group],
-    ['hw_ group', host?.hw],
-    ['os_ group', host?.os],
+    ['Function group', host?.group],
+    ['Hardware group', host?.hw],
+    ['OS group', host?.os],
     [
       'partitions',
       host === undefined || host.partitions.length === 0 ? undefined : host.partitions.join(', '),
     ],
   ];
   return (
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+    <DescriptionList compact>
       {rows.map(([name, value]) =>
         value === undefined ? null : (
-          <div key={name} className="contents">
-            <dt className="text-(--color-text-secondary)">{name}</dt>
-            <dd className="font-mono break-all">{value}</dd>
-          </div>
+          <DescriptionList.Item key={name} label={name} mono>
+            {value}
+          </DescriptionList.Item>
         )
       )}
-    </dl>
+    </DescriptionList>
   );
 }
 
@@ -135,7 +142,14 @@ export function AlertDetail({
             </div>
             <p>{alert.summary}</p>
             <p className="text-sm text-(--color-text-secondary)">
-              Since <DateTime value={alert.since} timeZone={timeZone} /> (
+              Since{' '}
+              <DateTime
+                value={alert.since}
+                timeZone={timeZone}
+                hour12={false}
+                showZone={timeZone === 'UTC'}
+              />{' '}
+              (
               <RelativeTime value={alert.since} now={now} />)
             </p>
           </div>
