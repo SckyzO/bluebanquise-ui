@@ -1,7 +1,7 @@
 // The history a range query reads: the measured samples where the rings have them, and a generated
 // past before them. The demo has no recorded past, so a 7-day chart shows a daily rhythm on the
 // scale of the series, and joins the measured samples without a jump.
-import type { RangeQuery } from '../data/range';
+import type { RangeMetric, RangeQuery } from '../data/range';
 import { clusterSeries, hash, hostSeries } from './metrics';
 import type { World } from './world';
 
@@ -19,7 +19,17 @@ function idOf(text: string): number {
   return h;
 }
 
-function measured(w: World, q: RangeQuery): [number, number][] {
+/**
+ * Where the measured history of a series starts: the run start, or the oldest sample its ring
+ * still holds once the run has outlived the ring. Before it, a range query answers with the
+ * generated past.
+ */
+export function measuredSince(w: World, metric: RangeMetric, host?: string): number {
+  const oldest = measured(w, { metric, host })[0];
+  return oldest === undefined ? w.runStart : Math.max(w.runStart, oldest[0]);
+}
+
+function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, number][] {
   if (q.metric === 'clusterPowerW') return clusterSeries(w, 'clusterPowerW');
   if (q.host === undefined) throw new Error(`${q.metric} is a host metric: it needs a host`);
   return hostSeries(w, q.host, q.metric);

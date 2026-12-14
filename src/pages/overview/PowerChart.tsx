@@ -30,7 +30,7 @@ export function PowerChart({ paused }: { paused: boolean }) {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold">Cluster power</h2>
-              <HistoryNote start={start} />
+              <HistoryNote metric="clusterPowerW" start={start} />
             </div>
             <p className="text-sm text-(--color-text-secondary)">
               Sum of the BMC readings in Prometheus, {phrase}

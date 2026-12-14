@@ -101,7 +101,7 @@ export function Metrics({ host, paused }: { host: string; paused: boolean }) {
       sub={`Prometheus · ${phrase}`}
       action={
         <div className="flex items-center gap-3">
-          <HistoryNote start={cpu.start} />
+          <HistoryNote metric="cpu" host={host} start={cpu.start} />
           <ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />
         </div>
       }

@@ -1,6 +1,8 @@
 // The Director: the demo's script. It runs a scenario step by step, or on autoplay, against the
 // world of the simulator. It is not part of the DataSource: phase 2 has no Director.
+import type { RangeMetric } from '../data/range';
 import type { Actions } from '../data/source';
+import { measuredSince } from './history';
 import { SCENARIOS, type Scenario } from './scenarios';
 import { int, mulberry32 } from './rng';
 import { DEFAULT_SEED, after, freezeOperation, type World } from './world';
@@ -36,6 +38,11 @@ export interface Director {
   reset(): void;
   /** When the run started on the world clock, ms since 1970: before it, the history is generated. */
   runStart(): number;
+  /**
+   * Where the measured history of a series starts, ms since 1970: the run start, or the oldest
+   * sample its ring still holds. Before it, the history of a range query is generated.
+   */
+  measuredSince(metric: RangeMetric, host?: string): number;
   /** The simulated "Test connection": a latency, the same for the same source every time. */
   testSource(key: string): { latencyMs: number };
 }
@@ -170,6 +177,7 @@ export function createDirector(env: DirectorEnv): Director {
       return { latencyMs: int(mulberry32(h), 5, 40) };
     },
     runStart: () => env.world().runStart,
+    measuredSince: (metric, host) => measuredSince(env.world(), metric, host),
     reset() {
       generation++;
       cancel();

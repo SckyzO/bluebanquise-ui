@@ -14,7 +14,11 @@ function spied() {
   return { source: { ...source, queryRange } as DataSource, queryRange };
 }
 
-function mount(source: DataSource, url: string, director: Pick<Director, 'runStart'> | null) {
+function mount(
+  source: DataSource,
+  url: string,
+  director: Pick<Director, 'measuredSince' | 'runStart' | 'subscribe'> | null
+) {
   const chart = (
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
@@ -49,26 +53,49 @@ describe('the power chart', () => {
   it('shows the note only when the range reaches before the run, and only with a Director', async () => {
     const { source, queryRange } = spied();
     const { now } = source.getSnapshot();
-    const runStart = () => now - 10 * 60_000;
+    const fake = (since: number) => ({
+      measuredSince: () => since,
+      runStart: () => 0,
+      subscribe: () => () => {},
+    });
     const note = /^Before \d\d:\d\d: generated history \(demo\)$/;
 
     // 5 minutes starts after the run began: no note.
-    const short = mount(source, '/?range=5m', { runStart });
+    const short = mount(source, '/?range=5m', fake(now - 10 * 60_000));
     await vi.waitFor(() => expect(queryRange).toHaveBeenCalled());
     await screen.findByText(/last 5 minutes/);
-    expect(screen.queryByRole('img', { name: note })).toBeNull();
+    expect(screen.queryByRole('button', { name: note })).toBeNull();
     short.unmount();
 
     // 30 minutes starts before it.
-    const long = mount(source, '/?range=30m', { runStart });
-    expect(await screen.findByRole('img', { name: note })).toBeInTheDocument();
+    const long = mount(source, '/?range=30m', fake(now - 10 * 60_000));
+    expect(await screen.findByRole('button', { name: note })).toBeInTheDocument();
     long.unmount();
+
+    // The note says where the measured history of the series starts, wherever that is: the
+    // clock is past the end of the ring when it is not the run start.
+    const aged = mount(source, '/?range=30m', fake(now - 20 * 60_000));
+    const since = new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(now - 20 * 60_000);
+    expect(
+      await screen.findByRole('button', { name: `Before ${since}: generated history (demo)` })
+    ).toBeInTheDocument();
+    aged.unmount();
+
+    // The window starts at the start of the measured history, not before it: no note.
+    const edge = mount(source, '/?range=15m', fake(now - 15 * 60_000));
+    await screen.findByText(/last 15 minutes/);
+    expect(screen.queryByRole('button', { name: note })).toBeNull();
+    edge.unmount();
 
     // The same range without the simulator's Director: no note.
     queryRange.mockClear();
     mount(source, '/?range=30m', null);
     await vi.waitFor(() => expect(queryRange).toHaveBeenCalled());
     await screen.findByText(/last 30 minutes/);
-    expect(screen.queryByRole('img', { name: note })).toBeNull();
+    expect(screen.queryByRole('button', { name: note })).toBeNull();
   });
 });
