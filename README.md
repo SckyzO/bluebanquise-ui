@@ -173,6 +173,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `SearchInput` and `DataTable` do not forward `data-*` attributes, hence the wrapper divs that carry `data-shortcut-filter` and the row markers;
   - Cosmos has no single-key shortcut hook: `useShortcut` and the roving focus of the alert list (`j`, `k`, `x`, `s`) are home-built, and Cosmos candidates. Cosmos's own `matchesHotkey` and `isTypingTarget` exist but are not exported;
   - `Menu.Trigger` is an unstyled button, so the Saved and Power menus copy the look of the secondary `Button` (`src/components/menuTrigger.ts`): a `Menu` trigger that takes a `Button`'s variant is a Cosmos candidate;
+  - `Modal` has no initial-focus prop, and its focus trap overrides `autoFocus` by focusing the first control: the Save filter dialog focuses its name field from an effect, and returns the focus to its button on close;
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
 
 ## Documentation

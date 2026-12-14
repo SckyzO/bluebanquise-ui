@@ -163,3 +163,57 @@ describe('opening saved filters', () => {
     expect(screen.getByRole('searchbox')).toHaveValue('cn');
   });
 });
+
+describe('the Save dialog and the focus', () => {
+  const openDialog = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    return screen.getByRole('dialog');
+  };
+
+  it('opens on the Name field', () => {
+    show('/alerts?q=disk');
+    expect(within(openDialog()).getByLabelText('Name')).toHaveFocus();
+  });
+
+  it('saves on Enter, and the focus goes back to Save filter', () => {
+    show('/alerts?q=disk');
+    const name = within(openDialog()).getByLabelText('Name');
+    fireEvent.change(name, { target: { value: 'Disk' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(stored()).toMatchObject([{ name: 'Disk' }]);
+    expect(screen.getByRole('button', { name: 'Save filter' })).toHaveFocus();
+  });
+
+  it('leaves Enter alone while an input method is composing', () => {
+    show('/alerts?q=disk');
+    const name = within(openDialog()).getByLabelText('Name');
+    fireEvent.keyDown(name, { key: 'Enter', isComposing: true });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(stored()).toEqual([]);
+  });
+
+  it('returns the focus to Save filter on Cancel and on Escape', () => {
+    show('/alerts?q=disk');
+    fireEvent.click(within(openDialog()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Save filter' })).toHaveFocus();
+    openDialog();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save filter' })).toHaveFocus();
+  });
+
+  it('ties the refusal to the field', () => {
+    seed({ name: 'Disk', search: 'q=old' });
+    show('/alerts?q=disk');
+    const name = within(openDialog()).getByLabelText('Name');
+    fireEvent.change(name, { target: { value: 'Disk' } });
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription('This name is already used');
+  });
+
+  it('describes what each page saves', () => {
+    show('/hosts');
+    expect(within(openDialog()).getByText(/states and the search/)).toBeInTheDocument();
+  });
+});

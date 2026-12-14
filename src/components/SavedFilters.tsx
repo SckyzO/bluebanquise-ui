@@ -1,6 +1,6 @@
 import { Button, Input, Menu, Modal } from '@sckyzo/cosmos-react';
 import { Bookmark, ChevronDown } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { usePreferences } from '../app/preferencesContext';
 import {
@@ -12,6 +12,13 @@ import {
   type FilterPage,
 } from '../app/savedFilters';
 import { MENU_TRIGGER } from './menuTrigger';
+
+// What each page keeps in a saved filter: its own parameters, as pageSearch writes them.
+const KEEPS: Record<FilterPage, string> = {
+  alerts: 'the severities, the state, the label filters and the search',
+  hosts: 'the states and the search',
+  logs: 'the filters and the time range',
+};
 
 const ERRORS = {
   duplicate: 'This name is already used',
@@ -29,6 +36,10 @@ function SaveDialog({
 }) {
   const { preferences, setPreference } = usePreferences();
   const [name, setName] = useState(() => defaultFilterName(page, search));
+  // Cosmos 0.12's Modal moves the focus to its first control, over `autoFocus`: this effect runs
+  // after that and puts it on the name.
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
   // Checked as the name is typed, so that the refusal shows before Save is pressed.
   const attempt = addFilter(preferences.savedFilters, { page, name, search }, 0);
   const error = 'error' in attempt ? ERRORS[attempt.error] : undefined;
@@ -44,7 +55,7 @@ function SaveDialog({
     <Modal open onClose={onClose} size="md">
       <Modal.Header
         title="Save filter"
-        description="Keeps the filters now set on this page, to open again from the Saved menu."
+        description={`Keeps ${KEEPS[page]} now set on this page, to open again from the Saved menu.`}
         onClose={onClose}
       />
       <Modal.Body>
@@ -53,10 +64,13 @@ function SaveDialog({
           value={name}
           maxLength={NAME_MAX}
           error={error}
-          autoFocus
+          ref={field}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') save();
+            // Enter while an input method is composing picks a candidate: it is not a save.
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            save();
           }}
         />
       </Modal.Body>
@@ -81,6 +95,14 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
+  // The dialog's own trap would restore the focus to the name field, which closing removes: the
+  // focus goes back to the button that opened it.
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const wasSaving = useRef(false);
+  useEffect(() => {
+    if (wasSaving.current && !saving) saveButton.current?.focus();
+    wasSaving.current = saving;
+  }, [saving]);
   const saved = preferences.savedFilters.filter((f) => f.page === page);
   return (
     <div className="flex items-center gap-2">
@@ -102,7 +124,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
           )}
         </Menu.Content>
       </Menu>
-      <Button variant="secondary" onClick={() => setSaving(true)}>
+      <Button ref={saveButton} variant="secondary" onClick={() => setSaving(true)}>
         Save filter
       </Button>
       {saving && (
