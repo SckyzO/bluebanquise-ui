@@ -22,7 +22,7 @@ export function SettingsSection({
   return (
     <div id={id} className="scroll-mt-20">
       <SectionCard as="h2" title={title} desc={description} badge={badge}>
-        <div className="divide-y divide-(--color-border-subtle) [&>*]:py-3 [&>:first-child]:pt-0 [&>:last-child]:pb-0">
+        <div className="divide-y divide-(--color-border) [&>*]:py-3 [&>:first-child]:pt-0 [&>:last-child]:pb-0">
           {children}
         </div>
       </SectionCard>

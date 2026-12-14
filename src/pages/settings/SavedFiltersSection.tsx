@@ -51,7 +51,7 @@ export function SavedFiltersSection() {
           Nothing saved yet. Set filters on Alerts, Hosts or Logs, then use Save filter.
         </p>
       ) : (
-        <ul ref={list} className="flex flex-col divide-y divide-(--color-border-subtle)">
+        <ul ref={list} className="flex flex-col divide-y divide-(--color-border)">
           {savedFilters.map((f, at) => (
             <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <Badge size="sm">{FILTER_PAGE_LABELS[f.page]}</Badge>
