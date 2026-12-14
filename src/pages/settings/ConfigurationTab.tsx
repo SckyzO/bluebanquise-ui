@@ -81,18 +81,21 @@ function ConfigurationForm() {
   const director = useDirector();
   const { draft, set, errors, dirty, save, discard, backToDeployed } = useConfigDraft();
   const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number>>>({});
+  const invalid = Object.keys(errors).length > 0;
   const [askBack, setAskBack] = useState(false);
 
   // One text row: the field's label is the input's name, as FormRow asks of a control it does not
   // know.
   const text = (field: string, label: string) => (
-    <Input
-      aria-label={label}
-      className="w-full sm:w-80"
-      value={draft[field]}
-      error={errors[field]}
-      onChange={(e) => set(field, e.target.value)}
-    />
+    // The sticky footer covers the last rows: focus and scrollIntoView leave room below the field.
+    <div className="w-full sm:w-80 [&_input]:scroll-mb-24">
+      <Input
+        aria-label={label}
+        value={draft[field]}
+        error={errors[field]}
+        onChange={(e) => set(field, e.target.value)}
+      />
+    </div>
   );
 
   return (
@@ -206,11 +209,20 @@ function ConfigurationForm() {
       {dirty && (
         <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--color-border) bg-(--color-bg-elevated) px-4 py-3 shadow-lg">
           <UnsavedIndicator visible />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {invalid && (
+              <span id="save-reason" className="text-sm text-(--color-text-secondary)">
+                Fix the fields in red to save
+              </span>
+            )}
             <Button variant="secondary" onClick={discard}>
               Discard
             </Button>
-            <Button onClick={save} disabled={Object.keys(errors).length > 0}>
+            <Button
+              onClick={save}
+              disabled={invalid}
+              aria-describedby={invalid ? 'save-reason' : undefined}
+            >
               Save
             </Button>
           </div>

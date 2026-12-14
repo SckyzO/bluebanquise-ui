@@ -344,6 +344,19 @@ describe('the Settings page', () => {
     expect(screen.getByTestId('grafana')).toHaveTextContent(DEFAULT_CONFIG.links.grafana);
   });
 
+  it('a disabled Save says why, and Save is described by it', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAccessibleDescription();
+    type('Grafana', 'ftp://nope');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
+      'Fix the fields in red to save'
+    );
+    type('Grafana', 'http://g:3000');
+    expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+  });
+
   it('trims a URL when it is saved', () => {
     show('admin');
     type('Alertmanager', ' http://am:9093 ');
