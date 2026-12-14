@@ -320,8 +320,8 @@ test.describe('alerts at phone width', () => {
   });
 });
 
-// The KPI row: the cards of the Overview and of the Slurm page. A card is the nearest `rounded-2xl`
-// ancestor of its label; the row is the grid that holds them.
+// The KPI row: the cards of the Overview and of the Slurm page. The row is the nearest `grid`
+// ancestor of the first card's label; its children are the cards.
 const KPI_PAGES = [
   { path: '/', label: 'GPU allocated', first: 'Hosts OK' },
   { path: '/slurm', label: 'GPUs allocated', first: 'In production' },
@@ -351,6 +351,83 @@ test.describe('the KPI row at 1 600 px', () => {
     });
   }
 });
+
+// The top of the value of each card: the text with the largest font in it.
+function valueTops(cards: Locator) {
+  return cards.evaluateAll((els) =>
+    els.map((el) => {
+      let top = 0;
+      let size = 0;
+      for (const child of el.querySelectorAll('*')) {
+        if (![...child.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())) continue;
+        const fontSize = parseFloat(getComputedStyle(child).fontSize);
+        if (fontSize > size) {
+          size = fontSize;
+          top = child.getBoundingClientRect().top;
+        }
+      }
+      return { card: Math.round(el.getBoundingClientRect().top), value: Math.round(top) };
+    })
+  );
+}
+
+// The widest the row is in two lines (1 536 px, below the one-line breakpoint) is where a card of
+// the Slurm page used to wrap its title: the values of a line share one top.
+test.describe('the KPI row at 1 536 px', () => {
+  test.use({ viewport: { width: 1536, height: 1000 } });
+  for (const { path, label, first } of KPI_PAGES) {
+    test(`${path}: the values of a line share one top`, async ({ page }) => {
+      const cards = await kpiCards(page, path, label, first);
+      const tops = await valueTops(cards);
+      for (const line of new Set(tops.map((t) => t.card))) {
+        const values = tops.filter((t) => t.card === line).map((t) => t.value);
+        expect(
+          Math.max(...values) - Math.min(...values),
+          `values of the line at ${line}: ${values.join(', ')}`
+        ).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+});
+
+test.describe('the KPI row at 1 600 px, the values and the notes', () => {
+  test.use({ viewport: { width: 1600, height: 1000 } });
+  for (const { path, label, first } of KPI_PAGES) {
+    test(`${path}: the five values share one top`, async ({ page }) => {
+      const cards = await kpiCards(page, path, label, first);
+      const values = (await valueTops(cards)).map((t) => t.value);
+      expect(
+        Math.max(...values) - Math.min(...values),
+        `values: ${values.join(', ')}`
+      ).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+// The help of a tile has the line under its sparkline to itself: a trough cannot pass under it.
+for (const width of [1536, 1600]) {
+  test(`at ${width} px the help of a tile sits below its sparkline`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto('/');
+    await expect(page.getByText('GPU allocated', { exact: true })).toBeVisible();
+    for (const name of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
+      const spark = page.getByRole('img', { name: new RegExp(`^${name}, `) });
+      await expect(spark).toBeVisible();
+      const sparkBox = await box(spark, `${name} sparkline`);
+      // The card: the widest ancestor of the sparkline that holds one help button.
+      const card = spark.locator(
+        'xpath=ancestor::*[count(.//button[contains(@aria-label, "Prometheus expression")]) = 1][last()]'
+      );
+      const help = await box(
+        card.getByRole('button', { name: /Prometheus expression/ }).first(),
+        `${name} help`
+      );
+      expect(help.y, `${name}: help top against sparkline bottom`).toBeGreaterThanOrEqual(
+        sparkBox.y + sparkBox.height - 1
+      );
+    }
+  });
+}
 
 test.describe('the KPI row at 1 280 px', () => {
   test.use({ viewport: { width: 1280, height: 900 } });

@@ -24,7 +24,7 @@ function ExpressionKpi({
   label: string;
   icon: ElementType;
   kpi: KpiKey;
-  ratio: number;
+  ratio: number | undefined;
   sub: ReactNode;
 }) {
   return (
@@ -33,7 +33,7 @@ function ExpressionKpi({
       icon={icon}
       value={
         <span className="inline-flex items-center gap-2">
-          {`${(ratio * 100).toFixed(1)} %`}
+          {ratio === undefined ? '—' : `${(ratio * 100).toFixed(1)} %`}
           <SimulatedBadge kpi={kpi} />
         </span>
       }
@@ -56,7 +56,8 @@ export function Kpis() {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const production = counts.idle + counts.mix + counts.alloc;
   const requeued = jobs.pending.filter((j) => j.reason === 'Requeued').length;
-  const ratio = cpu.points.at(-1)?.v ?? 0;
+  // An empty series is no figure: a tile of 0 % would say the CPUs are idle.
+  const ratio = cpu.points.at(-1)?.v;
   // No series is a cluster with no GPU: a tile of 0 % would say the GPUs are idle.
   const gpuRatio = gpu.points.at(-1)?.v;
   return (

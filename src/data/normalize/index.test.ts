@@ -175,6 +175,21 @@ describe('fromWire', () => {
     expect(metrics.gpuAllocRatio).toEqual({ name: 'cluster:slurm_gpus_alloc:ratio', points: [] });
   });
 
+  it('drops the NaN samples of a GPU ratio on a cluster with no GPU, as an empty series', () => {
+    // slurm_gpus_total is 0: the ratio is 0 / 0, and Prometheus answers "NaN" samples.
+    const nan = matrix('', [
+      [T, 'NaN'],
+      [T + 5, 'NaN'],
+    ]);
+    const { metrics } = fromWire(
+      { ...wire, metrics: { ...wire.metrics, gpuAllocRatio: nan } },
+      inventory,
+      T * 1000,
+      1
+    );
+    expect(metrics.gpuAllocRatio.points).toEqual([]);
+  });
+
   it('reads a series whose result carries no __name__, as an expression answers', () => {
     const bare: PromQueryRangeResponse = {
       status: 'success',

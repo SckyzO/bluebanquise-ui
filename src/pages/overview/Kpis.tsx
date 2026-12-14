@@ -5,7 +5,7 @@ import { useMemo, type ElementType, type ReactNode } from 'react';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import type { KpiKey } from '../../config';
-import type { RangeMetric } from '../../data/range';
+import { KPI_METRIC } from '../../data/kpiMetric';
 import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
 import { useSnapshot } from '../../data/source';
 import { ExpressionNote } from '../../components/ExpressionNote';
@@ -21,14 +21,17 @@ const selectJobs = (s: Snapshot) => s.jobs;
 const selectOperation = (s: Snapshot) => s.sources.operation;
 const selectNow = (s: Snapshot) => s.now;
 
-// The visual of a KPI card sits at the top of a band of one height, so the cards line up. A note
-// goes in the middle of the line of the time axis, over its free space.
+// The visual of a KPI card sits at the top of a band of one height, so the cards line up. The
+// band is the 40 px sparkline and a 20 px line for its axis. A note has that line to itself, in the
+// middle, over the free space between the two ends of the axis.
 function KpiVisual({ children, note }: { children: ReactNode; note?: ReactNode }) {
   return (
-    <div className="relative h-14">
+    <div className="relative h-16">
       {children}
       {note !== undefined && (
-        <div className="absolute inset-x-0 bottom-0 flex justify-center">{note}</div>
+        <div className="absolute inset-x-0 bottom-0 flex h-5 items-center justify-center">
+          {note}
+        </div>
       )}
     </div>
   );
@@ -105,7 +108,8 @@ type Tile = ReturnType<typeof useTile>;
  * headline from a second query of the last 30 s, frozen where the first one ends (as `PowerChart`
  * does), so a paused tile shows one instant.
  */
-function useTile(metric: RangeMetric, paused: boolean, scale: number) {
+function useTile(kpi: KpiKey, paused: boolean, scale: number) {
+  const metric = KPI_METRIC[kpi];
   const { range, rangeMs } = useTimeRange();
   const chart = useRangeQuery(metric, undefined, rangeMs, paused);
   const current = useRangeQuery(metric, undefined, CURRENT_RANGE_MS, paused, chart.end);
@@ -115,6 +119,7 @@ function useTile(metric: RangeMetric, paused: boolean, scale: number) {
     return { points: kept, data: kept.map((p) => p.v * scale) };
   }, [series, scale]);
   const last = current.series?.points.at(-1)?.v;
+  const failed = chart.error !== null || current.error !== null;
   return {
     phrase: rangePhrase(range),
     points,
@@ -123,7 +128,9 @@ function useTile(metric: RangeMetric, paused: boolean, scale: number) {
     start: chart.start,
     since: chart.since,
     // The query that failed: the sparkline's, or the headline's.
-    failed: chart.error !== null || current.error !== null,
+    failed,
+    // Neither the sparkline nor the headline has answered yet.
+    pending: chart.series === null && current.series === null && !failed,
     // The headline answered, and there is no point: the series does not exist (no GPU).
     absent: current.series !== null && current.series.points.length === 0,
     last: last === undefined ? undefined : last * scale,
@@ -182,6 +189,7 @@ function AllocKpi({
     <KpiCard
       label={label}
       icon={icon}
+      loading={tile.pending}
       value={tile.failed ? 'No data' : tile.last === undefined ? '—' : `${tile.last.toFixed(1)} %`}
       sub={tile.failed ? 'The query failed' : sub}
       chart={
@@ -199,7 +207,7 @@ function AllocKpi({
 
 function CpuKpi({ paused }: { paused: boolean }) {
   const jobs = useSnapshot(selectJobs);
-  const tile = useTile('cpuAllocRatio', paused, 100);
+  const tile = useTile('cpuAllocated', paused, 100);
   return (
     <AllocKpi
       label="CPU allocated"
@@ -213,7 +221,7 @@ function CpuKpi({ paused }: { paused: boolean }) {
 
 function PowerKpi({ paused }: { paused: boolean }) {
   const hosts = useSnapshot(selectHosts);
-  const tile = useTile('clusterPowerW', paused, 1 / 1000);
+  const tile = useTile('clusterPower', paused, 1 / 1000);
   const operation = useSnapshot(selectOperation);
   const now = useSnapshot(selectNow);
   // Old Operation data is not the power state of the cluster: the map greys it, so does the KPI.
@@ -226,6 +234,7 @@ function PowerKpi({ paused }: { paused: boolean }) {
     <KpiCard
       label="Power state"
       icon={Power}
+      loading={tile.pending}
       value={
         none ? 'No data' : stale ? 'Stale' : `${hosts.filter((h) => h.power === 'on').length} on`
       }
@@ -257,7 +266,7 @@ export function Kpis({ paused }: { paused: boolean }) {
   // Hidden once the headline of the GPU tile has answered with no point: a cluster with no GPU
   // has no series. Shown while that first answer is pending and after a failure, so the row does
   // not shift on load, and a range change does not touch it: the headline's question is the same.
-  const gpu = useTile('gpuAllocRatio', paused, 100);
+  const gpu = useTile('gpuAllocated', paused, 100);
   return (
     <KpiRow count={gpu.absent ? 4 : 5}>
       <HostsKpi />

@@ -8,6 +8,9 @@ import { RoleContext, type Role } from '../app/role';
 import { ConfigContext, DEFAULT_CONFIG, type KpiKey } from '../config';
 import type { Series, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
+import { formatAxis } from '../app/time';
+import { fromPromRange } from '../data/normalize';
+import type { PromQueryRangeResponse } from '../data/wire';
 import { createSimulatorSource } from '../sim';
 import { Overview } from './Overview';
 import { firingAlerts } from './overview/stats';
@@ -41,6 +44,8 @@ function renderOverview(role: Role = 'operator', source: DataSource = createSimu
   );
 }
 
+type Simulator = ReturnType<typeof createSimulatorSource>;
+
 // The Overview on the simulator, with a URL, a Director or not, and expressions of the tiles.
 function renderTiles({
   url = '/',
@@ -49,7 +54,7 @@ function renderTiles({
   kpis = {},
 }: {
   url?: string;
-  source?: DataSource;
+  source?: Simulator;
   director?: boolean;
   kpis?: Partial<Record<KpiKey, string>>;
 } = {}) {
@@ -65,17 +70,17 @@ function renderTiles({
       </DataSourceProvider>
     </ConfigContext>
   );
-  const sim = createSimulatorSource();
   return render(
-    director ? <DirectorProvider director={sim.director}>{page}</DirectorProvider> : page
+    director ? <DirectorProvider director={source.director}>{page}</DirectorProvider> : page
   );
 }
 
 // The simulator, with `answer` for the questions of one metric: the rest is asked of the world.
+// The Director stays the one of that world.
 function withRangeAnswer(
   metric: string,
   answer: (q: Parameters<DataSource['queryRange']>[0]) => Promise<Series>
-): DataSource {
+): Simulator {
   const source = createSimulatorSource();
   return {
     ...source,
@@ -383,16 +388,54 @@ describe('Overview', () => {
     }
   });
 
-  it('freezes the axis of a tile at the time it was paused, not at now', async () => {
-    renderTiles();
+  it('freezes the axis of a tile at the instant the Cluster power chart freezes at', async () => {
+    const real = createSimulatorSource();
+    const asked = vi.fn(real.queryRange);
+    renderTiles({ source: { ...real, queryRange: asked } });
     await waitFor(() => expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument());
+    const before = asked.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     for (const label of ['CPU allocated', 'GPU allocated', 'Power state']) {
       await waitFor(() => expect(within(tile(label, SPARK[label])).queryByText('now')).toBeNull());
-      expect(
-        within(tile(label, SPARK[label])).getByText(/^\d{2}:\d{2}:\d{2}$/)
-      ).toBeInTheDocument();
     }
+    // Every question asked since the pause, the chart's and the tiles', ends at one instant.
+    const ends = new Set(asked.mock.calls.slice(before).map(([q]) => q.end));
+    expect(ends.size).toBe(1);
+    const [end] = ends;
+    const frozen = formatAxis(end, 0, undefined);
+    for (const label of ['CPU allocated', 'GPU allocated', 'Power state']) {
+      expect(within(tile(label, SPARK[label])).getByText(frozen)).toBeInTheDocument();
+    }
+  });
+
+  it('hides the GPU tile when the exporter answers NaN, as it does with slurm_gpus_total 0', async () => {
+    // 0 / 0: Prometheus answers samples of "NaN", which normalize drops.
+    const nan: PromQueryRangeResponse = {
+      status: 'success',
+      data: {
+        resultType: 'matrix',
+        result: [
+          {
+            metric: {},
+            values: [
+              [1_800_000_000, 'NaN'],
+              [1_800_000_005, 'NaN'],
+            ],
+          },
+        ],
+      },
+    };
+    const source = withRangeAnswer('gpuAllocRatio', () =>
+      Promise.resolve(fromPromRange(nan)[0] ?? { name: '', points: [] })
+    );
+    renderTiles({ source });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument());
+    expect(screen.queryByText('GPU allocated')).toBeNull();
+  });
+
+  it('shows a tile as loading while its first answer is pending', () => {
+    renderTiles({ source: withRangeAnswer('gpuAllocRatio', () => new Promise<Series>(() => {})) });
+    expect(screen.getByText('GPU allocated').closest('[aria-busy="true"]')).not.toBeNull();
   });
 
   it('shows four KPIs and no GPU tile when the cluster has no GPU', async () => {
@@ -442,7 +485,7 @@ describe('Overview', () => {
   it('asks for the headline of the GPU tile once', async () => {
     const real = createSimulatorSource();
     const asked = vi.fn(real.queryRange);
-    renderTiles({ source: { ...real, queryRange: asked } as DataSource });
+    renderTiles({ source: { ...real, queryRange: asked } });
     await waitFor(() => expect(within(tile('GPU allocated')).getByText('now')).toBeVisible());
     const headlines = asked.mock.calls.filter(
       ([q]) => q.metric === 'gpuAllocRatio' && q.end - q.start === 30_000

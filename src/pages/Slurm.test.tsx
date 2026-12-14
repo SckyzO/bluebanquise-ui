@@ -397,9 +397,10 @@ describe('the partitions panel', () => {
 describe('the KPI row', () => {
   function renderKpis({
     gpu = true,
+    cpu = true,
     kpis = {},
     director = true,
-  }: { gpu?: boolean; kpis?: Partial<Config['kpis']>; director?: boolean } = {}) {
+  }: { gpu?: boolean; cpu?: boolean; kpis?: Partial<Config['kpis']>; director?: boolean } = {}) {
     const sim = createSimulatorSource();
     let last: { from: Snapshot; to: Snapshot } | null = null;
     const source: DataSource = {
@@ -407,9 +408,14 @@ describe('the KPI row', () => {
       getSnapshot: () => {
         const from = sim.getSnapshot();
         if (last?.from !== from) {
-          const metrics = gpu
-            ? from.metrics
-            : { ...from.metrics, gpuAllocRatio: { ...from.metrics.gpuAllocRatio, points: [] } };
+          const empty = (series: Snapshot['metrics']['cpuAllocRatio']) => ({
+            ...series,
+            points: [],
+          });
+          const metrics = {
+            cpuAllocRatio: cpu ? from.metrics.cpuAllocRatio : empty(from.metrics.cpuAllocRatio),
+            gpuAllocRatio: gpu ? from.metrics.gpuAllocRatio : empty(from.metrics.gpuAllocRatio),
+          };
           last = { from, to: { ...from, metrics } };
         }
         return last.to;
@@ -455,6 +461,14 @@ describe('the KPI row', () => {
     renderKpis({ gpu: false });
     expect(screen.queryByText('GPUs allocated')).toBeNull();
     expect(labels()).toEqual(['In production', 'Out of production', 'CPUs allocated', 'Jobs']);
+  });
+
+  it('shows a dash, not 0.0 %, when the CPU series is empty', () => {
+    renderKpis({ cpu: false });
+    const label = screen.getByText('CPUs allocated');
+    const card = label.closest('[class*="rounded"]') as HTMLElement;
+    expect(within(card).getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('0.0 %')).toBeNull();
   });
 
   it('badges both tiles whose expression is not the default', () => {

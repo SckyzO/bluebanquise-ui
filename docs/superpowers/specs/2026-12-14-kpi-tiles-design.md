@@ -98,7 +98,7 @@ The section's description says what the demo does: it draws its own data and ans
   - The axis under the sparkline then says the window the reader picked ("30 min ago", "6 h ago").
   - `HistoryNote` marks the generated past.
   - The accessible names say the range in words (`rangePhrase`), not "last 7 minutes".
-- **No GPU.** The GPU tile is hidden when the answer has no points, which is what Prometheus returns when `slurm_gpus_total` is 0 or absent. Its place is not reserved.
+- **No GPU.** The GPU tile is hidden when the answer has no points after normalize. An exporter that emits no `slurm_gpus_total` gives an empty result, and one that emits `slurm_gpus_total 0` gives `"NaN"` samples (0 / 0), which `fromPromRange` drops: both end empty. Its place is not reserved.
 - **Changed expression.** When a tile's expression differs from the default, the tile shows a "Simulated" badge. The Cluster power chart runs the same `clusterPower` expression, so it gets the same badge (my call, from the anti-goal). Its tooltip reads: "The demo draws its own data. A real Prometheus would run: <expression>". On a tile still on its default, the expression is shown in the tile's help tooltip.
 - **Layout.** The KPI row holds four or five tiles.
   - At 1600 px it stays on one row.
