@@ -51,6 +51,8 @@ One image for every environment. At start, `/config.json` is rendered from these
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
 ```
 
+In the demo, an admin can change these values in Settings, Configuration. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" clears them. "Download config.json" writes the values in use. The image does not read an edited file back: copy its values into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start.
+
 Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key.
 
 ## Presenter keys and the Director
@@ -90,7 +92,7 @@ Roles (switcher in the user menu):
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | viewer   | Overview (summaries, map, firing alerts), Hosts and Alerts, read only. Host pages and actions are locked, and there is no link to Loki Explore. Slurm and Logs are not in the sidebar nor in the palette, and a direct link to either shows the page-level lock |
 | operator | Everything per host and per node, every action                                                                                                                                                                                                                  |
-| admin    | Same as operator, plus an "Edit inventory" button that is disabled ("Coming next")                                                                                                                                                                              |
+| admin    | Same as operator, plus the Configuration tab of Settings (cluster name, links, Slurm layout, data sources) and an "Edit inventory" button that is disabled ("Coming next")                                                                                      |
 
 ## Development
 
@@ -140,7 +142,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 ## Known limitations
 
-- Simulated data only, no authentication, no persistence (appearance choices are kept in `localStorage`).
+- Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
 - Gaps in Cosmos 0.12.0:
   - `StaleBadgeLabels` is exported without `StaleBadge`;
   - `LineAreaChart` has no prop for the y-axis domain;
