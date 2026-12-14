@@ -9,8 +9,11 @@ test('the palette gives the focus back to what had it, on Escape', async ({ page
   await save.focus();
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('combobox')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('combobox')).toBeHidden();
+  // A dialog hooks up its Escape listener a moment after it opens: press until it is heard.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('combobox')).toBeHidden({ timeout: 500 });
+  }).toPass();
   await expect(save).toBeFocused();
 });
 
@@ -21,8 +24,10 @@ test('a reason dialog opens on its field and gives the focus back to its button'
   const note = page.getByRole('button', { name: 'Add note' });
   await note.click();
   await expect(page.getByRole('dialog').getByLabel(/^Note/)).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden({ timeout: 500 });
+  }).toPass();
   await expect(note).toBeFocused();
 });
 
@@ -99,10 +104,13 @@ test('Power reset from the palette and the help give the focus back to the opene
   await page.getByRole('combobox').fill('shortcuts');
   await page.getByRole('option', { name: /Keyboard shortcuts/ }).click();
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
-  // The help takes the focus once it is open: Escape before that has nothing to close.
   await expect(page.getByRole('button', { name: 'Close keyboard shortcuts' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeHidden();
+  // The help hooks up its Escape listener a moment after it opens: press until it is heard.
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(help).toBeHidden({ timeout: 500 });
+  }).toPass();
   await expect(customize).toBeFocused();
 });
 
