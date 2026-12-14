@@ -11,10 +11,7 @@ import {
   Toaster,
   Topbar,
   UserMenu,
-  applyAppearance,
   toast,
-  watchSystemTheme,
-  type CustomizerValue,
 } from '@sckyzo/cosmos-react';
 import {
   ChartLine,
@@ -28,16 +25,17 @@ import {
   BellRing,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Outlet, useLocation, useMatches } from 'react-router';
 import { useConfig, type Config } from '../config';
-import { DEFAULT_APPEARANCE, loadAppearance, saveAppearance } from './appearance';
+import { DEFAULT_APPEARANCE } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
 import { useDirector } from './directorContext';
 import { DirectorHost } from './DirectorHost';
 import { Notifications } from './Notifications';
 import { Palette } from './Palette';
 import { PAGES } from './pages';
+import { usePreferences } from './preferencesContext';
 import { USER, useRole, type Role } from './role';
 import { WatchList } from './WatchList';
 import type { RouteHandle } from './routes';
@@ -88,22 +86,10 @@ export function Shell() {
   const matches = useMatches();
   const config = useConfig();
   const { role, setRole, canAct } = useRole();
-  const [appearance, setAppearance] = useState<CustomizerValue>(loadAppearance);
+  const { appearance, setAppearance } = usePreferences();
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const director = useDirector();
-
-  useEffect(() => {
-    applyAppearance(appearance);
-    saveAppearance(appearance);
-  }, [appearance]);
-
-  // `applyAppearance` resolves System once: while it is chosen, apply it again when the device
-  // turns light or dark.
-  useEffect(() => {
-    if (appearance.theme !== 'system') return;
-    return watchSystemTheme(() => applyAppearance(appearance));
-  }, [appearance]);
 
   const { sidebar = 'expanded', container = 'fluid' } = appearance;
   const last = matches.at(-1);

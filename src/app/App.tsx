@@ -1,6 +1,7 @@
 import { LinkProvider, type LinkComponentProps } from '@sckyzo/cosmos-react';
 import { Link, RouterProvider } from 'react-router';
 import { ConfigContext, type LoadedConfig } from '../config';
+import { PreferencesProvider } from './PreferencesProvider';
 import { RoleProvider } from './RoleProvider';
 
 // Hands on every prop (`ref`, `className`, `onClick`, `aria-*`), as the Cosmos routing guide asks.
@@ -16,9 +17,11 @@ export function App({
   return (
     <ConfigContext value={loaded}>
       <RoleProvider>
-        <LinkProvider component={AppLink}>
-          <RouterProvider router={router} />
-        </LinkProvider>
+        <PreferencesProvider>
+          <LinkProvider component={AppLink}>
+            <RouterProvider router={router} />
+          </LinkProvider>
+        </PreferencesProvider>
       </RoleProvider>
     </ConfigContext>
   );
