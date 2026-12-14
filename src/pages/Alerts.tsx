@@ -1,10 +1,12 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
+import { AlertDetail } from './alerts/AlertDetail';
 import { AlertFilters } from './alerts/AlertFilters';
 import { AlertGroups } from './alerts/AlertGroups';
 import { filterAlerts, groupAlerts, SEVERITIES, type AlertFilter } from './alerts/groups';
@@ -29,6 +31,62 @@ export function Alerts() {
     state: 'all',
     query: '',
   });
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { state } = useLocation() as { state: { alertDrawer?: boolean } | null };
+  // An empty ?alert= is a closed drawer.
+  const openFp = params.get('alert') || null;
+  // The entry that opened the drawer from the list carries a marker, so that Close can go back
+  // to the list; an entry from a link (?alert= on load) has none and Close replaces it.
+  const marked = state?.alertDrawer === true;
+  // Sets or clears ?alert=; the other parameters stay as they are.
+  const setAlert = useCallback(
+    (fp: string | null, options: { replace: boolean; state?: unknown }) =>
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+        if (fp === null) next.delete('alert');
+        else next.set('alert', fp);
+        return next;
+      }, options),
+    [setParams]
+  );
+  // From the list: one new entry, marked. Back from the drawer then returns to the list.
+  const open = useCallback(
+    (fp: string) => setAlert(fp, { replace: false, state: { alertDrawer: true } }),
+    [setAlert]
+  );
+  // From the drawer (a related alert, or the same alert under a new fingerprint): the entry is
+  // replaced and keeps its marker. `instance` remounts the drawer for a related alert, so that
+  // the focus starts again inside it when the clicked button goes away; a rename keeps it.
+  const [instance, setInstance] = useState(0);
+  const replaceWith = useCallback(
+    (fp: string) => setAlert(fp, { replace: true, state }),
+    [setAlert, state]
+  );
+  const openRelated = useCallback(
+    (fp: string) => {
+      setInstance((n) => n + 1);
+      replaceWith(fp);
+    },
+    [replaceWith]
+  );
+  const close = useCallback(() => {
+    if (marked) void navigate(-1);
+    else setAlert(null, { replace: true, state });
+  }, [marked, navigate, setAlert, state]);
+  // When the drawer closes, the focus goes to the row of the alert it showed last (after related
+  // navigation that is not always the row it was opened from), if that row is still there. This
+  // matters most for a deep link, where nothing was focused before the drawer.
+  const lastFp = useRef<string | null>(null);
+  useEffect(() => {
+    if (openFp !== null) {
+      lastFp.current = openFp;
+      return;
+    }
+    if (lastFp.current === null) return;
+    document.querySelector<HTMLElement>(`[data-alert-fp="${CSS.escape(lastFp.current)}"]`)?.focus();
+    lastFp.current = null;
+  }, [openFp]);
   const shown = useMemo(() => filterAlerts(alerts, filter), [alerts, filter]);
   const groups = useMemo(() => groupAlerts(shown), [shown]);
   return (
@@ -45,6 +103,7 @@ export function Alerts() {
           groups={groups}
           now={now}
           total={shown.length}
+          onOpen={open}
           silence={canAct ? { alert: actions.silence, host: actions.silenceHost } : null}
         />
         <div className="flex flex-col gap-6">
@@ -52,6 +111,15 @@ export function Alerts() {
           <Routing />
         </div>
       </div>
+      {openFp !== null && (
+        <AlertDetail
+          key={instance}
+          fp={openFp}
+          onClose={close}
+          onOpen={openRelated}
+          onRename={replaceWith}
+        />
+      )}
     </div>
   );
 }

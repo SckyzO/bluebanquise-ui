@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../config';
-import { alertmanagerUrl, exploreUrl, grafanaUrl } from './links';
+import { alertmanagerAlertUrl, alertmanagerUrl, exploreUrl, grafanaUrl } from './links';
 
 const { links } = DEFAULT_CONFIG;
 
@@ -37,5 +37,13 @@ describe('deep links', () => {
 
   it('opens the whole Alertmanager alert list without a host', () => {
     expect(alertmanagerUrl(links)).toBe('http://mg1:9093/#/alerts');
+  });
+
+  it('filters the Alertmanager alerts on one alert, by name and host', () => {
+    const filter = (f: string) => `http://mg1:9093/#/alerts?filter=${encodeURIComponent(f)}`;
+    expect(alertmanagerAlertUrl(links, 'NodeDown', 'c017')).toBe(
+      filter('{alertname="NodeDown", host="c017"}')
+    );
+    expect(alertmanagerAlertUrl(links, 'NodeDown', null)).toBe(filter('{alertname="NodeDown"}'));
   });
 });

@@ -19,10 +19,12 @@ function GroupRows({
   alerts,
   now,
   silence,
+  onOpen,
 }: {
   alerts: Alert[];
   now: number;
   silence: SilenceHandlers | null;
+  onOpen: (fp: string) => void;
 }) {
   return (
     <ul className="divide-y divide-(--color-border) border-t border-(--color-border)">
@@ -40,11 +42,21 @@ function GroupRows({
               </Link>
             )}
           </span>
-          <span className="min-w-48 flex-1 break-words">{a.summary}</span>
-          <AlertStateBadge state={a.state} />
-          <span className="w-24 shrink-0 text-xs text-(--color-text-secondary)">
-            <RelativeTime value={a.since} now={now} />
-          </span>
+          <button
+            type="button"
+            data-alert-fp={a.fp}
+            onClick={() => onOpen(a.fp)}
+            className="focus-visible:focus-indicator flex min-w-48 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-start hover:underline"
+          >
+            <span className="sr-only">
+              {a.name} on {a.host ?? 'all hosts'}:{' '}
+            </span>
+            <span className="min-w-48 flex-1 break-words">{a.summary}</span>
+            <AlertStateBadge state={a.state} />
+            <span className="w-24 shrink-0 text-xs text-(--color-text-secondary)">
+              <RelativeTime value={a.since} now={now} />
+            </span>
+          </button>
           {silence !== null && (
             <span className="flex gap-2">
               <Button
@@ -79,18 +91,21 @@ function GroupRows({
 /**
  * The alerts by alertname, each group foldable. The first one starts open; a choice of the user
  * (open or folded) is kept for the group while it exists. `silence` is null for a role that
- * cannot act: the rows then have no silence button.
+ * cannot act: the rows then have no silence button. A click on a row calls `onOpen` with its
+ * fingerprint.
  */
 export function AlertGroups({
   groups,
   now,
   total,
   silence,
+  onOpen,
 }: {
   groups: AlertGroup[];
   now: number;
   total: number;
   silence: SilenceHandlers | null;
+  onOpen: (fp: string) => void;
 }) {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   return (
@@ -136,7 +151,9 @@ export function AlertGroups({
                     </Badge>
                   ))}
                 </button>
-                {open && <GroupRows alerts={g.alerts} now={now} silence={silence} />}
+                {open && (
+                  <GroupRows alerts={g.alerts} now={now} silence={silence} onOpen={onOpen} />
+                )}
               </li>
             );
           })}
