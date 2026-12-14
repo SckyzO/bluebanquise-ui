@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSimulatorSource } from '../sim';
 import { DirectorHost } from './DirectorHost';
+import { DirectorProvider } from './directorContext';
 import { PreferencesProvider } from './PreferencesProvider';
 import { RoleContext, type Role } from './role';
 import { ShortcutsHelp } from './ShortcutsHelp';
@@ -23,9 +24,14 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
 }
 
-function show(role: Role = 'operator', extra: React.ReactNode = null, bareFilter = true) {
+function show(
+  role: Role = 'operator',
+  extra: React.ReactNode = null,
+  bareFilter = true,
+  withDirector = true
+) {
   const source = createSimulatorSource();
-  render(
+  const page = (
     <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
       <PreferencesProvider>
         <MemoryRouter initialEntries={['/']}>
@@ -38,6 +44,9 @@ function show(role: Role = 'operator', extra: React.ReactNode = null, bareFilter
         </MemoryRouter>
       </PreferencesProvider>
     </RoleContext>
+  );
+  render(
+    withDirector ? <DirectorProvider director={source.director}>{page}</DirectorProvider> : page
   );
 }
 
@@ -59,18 +68,18 @@ describe('the global shortcuts', () => {
     press('?', { shiftKey: true });
     const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(within(dialog).getByText('Silence the focused alert for 2 h')).toBeInTheDocument();
-    expect(within(dialog).getByText('Slurm')).toBeInTheDocument();
+    expect(within(dialog).getByText('Go to Slurm')).toBeInTheDocument();
     cleanup();
     show('viewer');
     press('?', { shiftKey: true });
     const viewer = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
-    expect(within(viewer).getByText('Next or previous alert')).toBeInTheDocument();
+    expect(within(viewer).getByText('Next alert')).toBeInTheDocument();
     expect(within(viewer).getByText('Fold or unfold its group')).toBeInTheDocument();
     for (const hidden of [
       'Silence the focused alert for 2 h',
       'Silence its host for 2 h',
-      'Slurm',
-      'Logs',
+      'Go to Slurm',
+      'Go to Logs',
     ]) {
       expect(within(viewer).queryByText(hidden)).not.toBeInTheDocument();
     }
@@ -245,6 +254,77 @@ describe('the global shortcuts', () => {
   });
 });
 
+describe('the guards of the global keys', () => {
+  it('does nothing behind a confirmation (alertdialog), g then a does not navigate', () => {
+    show(
+      'operator',
+      <div role="alertdialog" aria-modal="true" aria-label="Power reset">
+        <button>Cancel</button>
+      </div>
+    );
+    press('g');
+    press('a');
+    press('?', { shiftKey: true });
+    expect(where()).toBe('/');
+    expect(help()).toBeNull();
+  });
+
+  it.each(['radio', 'tab', 'switch'])('? and g then a work with the focus on a %s', (role) => {
+    show('operator', <button role={role}>Widget</button>);
+    const widget = screen.getByRole(role);
+    press('?', { shiftKey: true }, widget);
+    expect(help()).toBeInTheDocument();
+    cleanup();
+    show('operator', <button role={role}>Widget</button>);
+    const again = screen.getByRole(role);
+    press('g', {}, again);
+    press('a', {}, again);
+    expect(where()).toBe('/alerts');
+  });
+
+  it.each(['listbox', 'menu', 'option', 'menuitem', 'combobox', 'grid', 'tree'])(
+    '? and g then a do nothing with the focus in a %s',
+    (role) => {
+      show('operator', <div role={role} tabIndex={0} aria-label="Widget" />);
+      const widget = screen.getByRole(role);
+      press('?', { shiftKey: true }, widget);
+      press('g', {}, widget);
+      press('a', {}, widget);
+      expect(help()).toBeNull();
+      expect(where()).toBe('/');
+    }
+  );
+
+  it('g then A (Caps Lock) opens /alerts too', () => {
+    show();
+    press('G', { shiftKey: false });
+    press('A', { shiftKey: false });
+    expect(where()).toBe('/alerts');
+  });
+});
+
+describe('the help', () => {
+  it('names the presenter keys with a Director, and not without one', () => {
+    show();
+    press('?', { shiftKey: true });
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(dialog).getByText('Presenter')).toBeInTheDocument();
+    expect(within(dialog).getByText('Show or hide the Director')).toBeInTheDocument();
+    cleanup();
+    show('operator', null, true, false);
+    press('?', { shiftKey: true });
+    expect(screen.queryByText('Presenter')).not.toBeInTheDocument();
+  });
+
+  it('writes j and k as two rows, and the palette as a chord', () => {
+    show();
+    press('?', { shiftKey: true });
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(dialog).getByText('Next alert')).toBeInTheDocument();
+    expect(within(dialog).getByText('Previous alert')).toBeInTheDocument();
+  });
+});
+
 describe('useShortcut', () => {
   function One({
     onKey,
@@ -290,14 +370,25 @@ describe('useShortcut', () => {
     expect(onKey).not.toHaveBeenCalled();
   });
 
-  it('stays with a composite widget unless allowInWidget', () => {
+  it('stays with a composite widget', () => {
     const onKey = vi.fn();
-    const first = mount(onKey);
+    mount(onKey);
     press('j', {}, screen.getByRole('listbox'));
     expect(onKey).not.toHaveBeenCalled();
-    first.unmount();
-    mount(onKey, { allowInWidget: true });
-    press('j', {}, screen.getByRole('listbox'));
+  });
+
+  it('ignores a held key unless it asks for the repeats', () => {
+    const onKey = vi.fn();
+    const first = mount(onKey);
+    press('j');
+    press('j', { repeat: true });
+    press('j', { repeat: true });
     expect(onKey).toHaveBeenCalledTimes(1);
+    first.unmount();
+    onKey.mockClear();
+    mount(onKey, { repeat: true });
+    press('j', { repeat: true });
+    press('j', { repeat: true });
+    expect(onKey).toHaveBeenCalledTimes(2);
   });
 });

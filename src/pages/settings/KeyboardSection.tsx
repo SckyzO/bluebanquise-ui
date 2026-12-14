@@ -1,15 +1,12 @@
-import { Button, Kbd, Toggle } from '@sckyzo/cosmos-react';
+import { Button, HelpOverlay, Toggle } from '@sckyzo/cosmos-react';
 import { useState } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 import { ShortcutsHelp } from '../../app/ShortcutsHelp';
+import { SHORTCUT_GROUPS } from '../../app/shortcuts';
 import { SettingsSection } from './SettingsSection';
 
-// The few a user meets first; the dialog lists the rest.
-const SHORT_LIST: { keys: string[]; label: string }[] = [
-  { keys: ['?'], label: 'Show the keyboard shortcuts' },
-  { keys: ['/'], label: 'Filter this page' },
-  { keys: ['g', 'a'], label: 'Go to Alerts' },
-];
+// The few a user meets first (marked `short` in the list); the help lists the rest.
+const SHORT_LIST = SHORTCUT_GROUPS.flatMap((group) => group.items.filter((item) => item.short));
 
 export function KeyboardSection() {
   const { preferences, setPreference } = usePreferences();
@@ -26,16 +23,9 @@ export function KeyboardSection() {
           checked={preferences.keyboard.single}
           onChange={(single) => setPreference('keyboard', (current) => ({ ...current, single }))}
         />
-        <ul className="flex flex-col gap-2">
+        <ul>
           {SHORT_LIST.map(({ keys, label }) => (
-            <li key={label} className="flex items-center justify-between gap-4 text-sm">
-              <span>{label}</span>
-              <span className="flex items-center gap-1">
-                {keys.map((key) => (
-                  <Kbd key={key}>{key}</Kbd>
-                ))}
-              </span>
-            </li>
+            <HelpOverlay.Shortcut key={label} keys={keys} description={label} />
           ))}
         </ul>
         <div>

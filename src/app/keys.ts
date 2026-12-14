@@ -6,8 +6,10 @@ export function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+const selector = (roles: string[]) => roles.map((role) => `[role="${role}"]`).join(',');
+
 // Widgets that own the arrow keys: a key on one of them is theirs, not the Director's.
-const COMPOSITE = [
+const COMPOSITE = selector([
   'tab',
   'tablist',
   'radio',
@@ -20,9 +22,23 @@ const COMPOSITE = [
   'switch',
   'combobox',
   'grid',
-]
-  .map((role) => `[role="${role}"]`)
-  .join(',');
+]);
 
-export const inWidget = (target: EventTarget | null) =>
-  target instanceof Element && target.closest(COMPOSITE) !== null;
+// Widgets that also take letters (type-ahead): a letter on one of them is theirs, so the
+// page keys (`?`, `/`, `g`) stay out. Tabs, radios, switches and sliders do not use letters.
+const TYPEAHEAD = selector([
+  'listbox',
+  'option',
+  'menu',
+  'menuitem',
+  'combobox',
+  'grid',
+  'tree',
+  'treegrid',
+]);
+
+const within = (target: EventTarget | null, roles: string) =>
+  target instanceof Element && target.closest(roles) !== null;
+
+export const inWidget = (target: EventTarget | null) => within(target, COMPOSITE);
+export const inTypeahead = (target: EventTarget | null) => within(target, TYPEAHEAD);
