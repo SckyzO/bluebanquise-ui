@@ -1,8 +1,8 @@
-import { StickyScrollNav } from '@sckyzo/cosmos-react';
 import { AppearanceSection } from './AppearanceSection';
 import { KeyboardSection } from './KeyboardSection';
 import { NotificationsSection } from './NotificationsSection';
 import { SavedFiltersSection } from './SavedFiltersSection';
+import { SettingsLayout } from './SettingsLayout';
 import { TimeSection } from './TimeSection';
 
 // The ids are the ones the sections give themselves.
@@ -16,13 +16,12 @@ const SECTIONS = [
 
 export function PreferencesTab() {
   return (
-    <>
-      <StickyScrollNav sections={SECTIONS} />
+    <SettingsLayout sections={SECTIONS}>
       <TimeSection />
       <NotificationsSection />
       <KeyboardSection />
       <SavedFiltersSection />
       <AppearanceSection />
-    </>
+    </SettingsLayout>
   );
 }

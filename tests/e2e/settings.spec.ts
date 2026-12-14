@@ -16,14 +16,13 @@ test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page 
   ).toBeVisible();
 });
 
-test('Open Customize opens the drawer, and the section list scrolls to a section', async ({
+test('Open Customize opens the drawer, and the section list jumps to a section', async ({
   page,
 }) => {
   await page.goto('/settings');
   await page
-    .getByRole('navigation')
-    .filter({ has: page.getByRole('button', { name: 'Appearance' }) })
-    .getByRole('button', { name: 'Appearance' })
+    .getByRole('navigation', { name: 'Sections' })
+    .getByRole('link', { name: 'Appearance' })
     .click();
   await expect(page.getByRole('heading', { name: 'Appearance' })).toBeInViewport();
   await page.getByRole('button', { name: 'Open Customize' }).click();

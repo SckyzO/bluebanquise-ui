@@ -26,11 +26,14 @@ export function KeyboardSection() {
           onChange={(single) => setPreference('keyboard', (current) => ({ ...current, single }))}
         />
       </FormRow>
-      <ul className="py-3">
-        {SHORT_LIST.map(({ keys, label }) => (
-          <HelpOverlay.Shortcut key={label} keys={keys} description={label} />
-        ))}
-      </ul>
+      <div>
+        <p className="mb-1 text-xs font-medium text-gray-500 dark:text-gray-400">Most used</p>
+        <ul>
+          {SHORT_LIST.map(({ keys, label }) => (
+            <HelpOverlay.Shortcut key={label} keys={keys} description={label} />
+          ))}
+        </ul>
+      </div>
       <FormRow label="All shortcuts" description="The full list for your role">
         <Button variant="secondary" onClick={() => setHelp(true)}>
           Show all

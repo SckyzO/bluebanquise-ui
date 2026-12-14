@@ -12,7 +12,11 @@ const ZONES: { value: TimeZonePref; label: string }[] = [
 export function TimeSection() {
   const { preferences, setPreference } = usePreferences();
   return (
-    <SettingsSection id="time" title="Time">
+    <SettingsSection
+      id="time"
+      title="Time"
+      description="How times read across the app, and the window charts open on"
+    >
       <FormRow
         label="Show times in"
         description="Dates and times in the bell, the logs and the charts"

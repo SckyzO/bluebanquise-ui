@@ -162,19 +162,18 @@ describe('the Settings page', () => {
     expect(openCustomizer).toHaveBeenCalledOnce();
   });
 
-  it('the section list jumps to a section', () => {
-    const scrollBy = vi.fn();
-    vi.stubGlobal('scrollBy', scrollBy);
+  it('the section list lists the sections, and a link jumps to its section', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
     show('admin', '/settings');
-    const nav = screen.getByRole('navigation');
-    for (const name of ['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']) {
-      expect(within(nav).getByRole('button', { name })).toBeInTheDocument();
-    }
-    fireEvent.click(within(nav).getByRole('button', { name: 'Keyboard' }));
-    expect(document.getElementById('keyboard')).toContainElement(
-      screen.getByRole('heading', { name: 'Keyboard' })
-    );
-    expect(scrollBy).toHaveBeenCalledOnce();
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    const names = within(nav)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(names).toEqual(['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']);
+    fireEvent.click(within(nav).getByRole('link', { name: 'Keyboard' }));
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById('keyboard'));
   });
 
   it('there is no appearance control on the Settings page', () => {

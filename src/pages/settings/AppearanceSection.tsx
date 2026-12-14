@@ -1,4 +1,4 @@
-import { ActionPanel, Button } from '@sckyzo/cosmos-react';
+import { Button, FormRow } from '@sckyzo/cosmos-react';
 import { useCustomizer } from '../../app/customizerContext';
 import { SettingsSection } from './SettingsSection';
 
@@ -7,16 +7,14 @@ export function AppearanceSection() {
   const { openCustomizer } = useCustomizer();
   return (
     <SettingsSection id="appearance" title="Appearance">
-      <ActionPanel
-        layout="inline"
-        title="Customize"
+      <FormRow
+        label="Customize"
         description="Theme, colors, font, density and layout are in Customize, in the top bar."
-        action={
-          <Button variant="secondary" onClick={openCustomizer}>
-            Open Customize
-          </Button>
-        }
-      />
+      >
+        <Button variant="secondary" onClick={openCustomizer}>
+          Open Customize
+        </Button>
+      </FormRow>
     </SettingsSection>
   );
 }
