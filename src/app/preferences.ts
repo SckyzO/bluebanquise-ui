@@ -1,4 +1,5 @@
 import type { NotifyFrom } from './notify/burst';
+import { DEFAULT_RANGE, findRange } from './timeRange';
 import { FILTER_PAGES, MAX_PER_PAGE, NAME_MAX, type SavedFilter } from './savedFilters';
 
 const STORAGE_KEY = 'bbui.preferences';
@@ -20,6 +21,11 @@ export interface KeyboardPrefs {
   single: boolean;
 }
 
+export interface ChartsPrefs {
+  /** The range Overview, Host and Logs open at; one of `RANGES`. */
+  defaultRange: string;
+}
+
 // Later slices join this record one by one; `version` stays 1 while a missing field only means
 // "use its default".
 export interface Preferences {
@@ -27,6 +33,7 @@ export interface Preferences {
   times: TimeZonePref;
   notifications: NotificationPrefs;
   keyboard: KeyboardPrefs;
+  charts: ChartsPrefs;
   /** Filters of Alerts, Hosts and Logs saved under a name: 50 per page at most. */
   savedFilters: readonly SavedFilter[];
 }
@@ -37,6 +44,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   // Frozen too: the defaults are shared by every reader, a nested write would change them for all.
   notifications: Object.freeze({ browser: false, sound: false, from: 'critical', group: true }),
   keyboard: Object.freeze({ single: true }),
+  charts: Object.freeze({ defaultRange: DEFAULT_RANGE }),
   savedFilters: Object.freeze<SavedFilter[]>([]),
 });
 
@@ -63,6 +71,13 @@ function loadKeyboard(stored: unknown): KeyboardPrefs {
   const defaults = DEFAULT_PREFERENCES.keyboard;
   if (!isRecord(stored)) return defaults;
   return { single: flag(stored.single, defaults.single) };
+}
+
+function loadCharts(stored: unknown): ChartsPrefs {
+  const defaults = DEFAULT_PREFERENCES.charts;
+  if (!isRecord(stored)) return defaults;
+  const range = findRange(typeof stored.defaultRange === 'string' ? stored.defaultRange : null);
+  return { defaultRange: range?.value ?? defaults.defaultRange };
 }
 
 // Each entry is read on its own too: a stored filter that is invalid, or whose id or name is
@@ -112,6 +127,7 @@ export function loadPreferences(): Preferences {
     times: TIME_ZONES.find((zone) => zone === stored.times) ?? DEFAULT_PREFERENCES.times,
     notifications: loadNotifications(stored.notifications),
     keyboard: loadKeyboard(stored.keyboard),
+    charts: loadCharts(stored.charts),
     savedFilters: loadSavedFilters(stored.savedFilters),
   };
 }

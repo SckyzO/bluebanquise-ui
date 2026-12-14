@@ -1,14 +1,12 @@
 import { LOKI_LEVELS } from './levels';
 import type { LogFilters } from './lines';
-import { RANGES } from './ranges';
+import { DEFAULT_RANGE, findRange } from '../../app/timeRange';
 
-/** Every parameter the log filters write, for `withParams`. */
-export const LOG_FILTER_KEYS = ['host', 'group', 'unit', 'level', 'contains', 'range'] as const;
+/** Every parameter the log filters write, for `withParams`; the range is the shared one's. */
+export const LOG_FILTER_KEYS = ['host', 'group', 'unit', 'level', 'contains'] as const;
 
-const DEFAULT_RANGE = '15m';
-
-/** The filters and the time range as URL parameters; a default value is left out. */
-export function logFiltersToParams(f: LogFilters, range: string): URLSearchParams {
+/** The filters as URL parameters, without the range; a default value is left out. */
+export function logFilterParams(f: LogFilters): URLSearchParams {
   const p = new URLSearchParams();
   if (f.host !== '') p.set('host', f.host);
   if (f.group !== '') p.set('group', f.group);
@@ -17,6 +15,12 @@ export function logFiltersToParams(f: LogFilters, range: string): URLSearchParam
     p.set('level', LOKI_LEVELS.filter((l) => f.levels.has(l)).join(','));
   }
   if (f.contains !== '') p.set('contains', f.contains);
+  return p;
+}
+
+/** The filters and the time range, as a saved filter keeps them; the default range is left out. */
+export function logFiltersToParams(f: LogFilters, range: string): URLSearchParams {
+  const p = logFilterParams(f);
   if (range !== DEFAULT_RANGE) p.set('range', range);
   return p;
 }
@@ -34,6 +38,6 @@ export function logFiltersFromParams(p: URLSearchParams): { filters: LogFilters;
       levels: new Set(picked.length === 0 ? LOKI_LEVELS : picked),
       contains: p.get('contains') ?? '',
     },
-    range: RANGES.find((r) => r.value === range)?.value ?? DEFAULT_RANGE,
+    range: findRange(range)?.value ?? DEFAULT_RANGE,
   };
 }

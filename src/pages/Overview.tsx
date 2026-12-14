@@ -1,6 +1,8 @@
 import { Card, PageHeader } from '@sckyzo/cosmos-react';
+import { useState } from 'react';
 import { useRole } from '../app/role';
 import { ScrollRegion } from '../components/ScrollRegion';
+import { TimeRangeControls } from '../components/TimeRangeControls';
 import { Feed } from '../components/Feed';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
@@ -22,12 +24,15 @@ export function Overview() {
   const events = useSnapshot(selectEvents);
   const now = useSnapshot(selectNow);
   const hostCount = useSnapshot(selectHostCount);
+  // The pause belongs to this page: the range is the only thing that carries to another.
+  const [paused, setPaused] = useState(false);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         as="h1"
         title="Cluster overview"
         description={`${clusterName} · ${hostCount} hosts · BlueBanquise packs, Alertmanager, Prometheus and Loki in one view`}
+        actions={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       />
       <Kpis />
       <SourceTiles />

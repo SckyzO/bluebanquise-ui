@@ -49,15 +49,17 @@ describe('preferences', () => {
   it('round-trips a saved value', () => {
     const notifications = { browser: true, sound: true, from: 'warning', group: false } as const;
     const keyboard = { single: false };
+    const charts = { defaultRange: '6h' };
     const savedFilters = [
       { id: '1', page: 'logs', name: 'Errors', search: 'level=error', createdAt: 7 },
     ] as const;
-    savePreferences({ version: 1, times: 'utc', notifications, keyboard, savedFilters });
+    savePreferences({ version: 1, times: 'utc', notifications, keyboard, charts, savedFilters });
     expect(loadPreferences()).toEqual({
       version: 1,
       times: 'utc',
       notifications,
       keyboard,
+      charts,
       savedFilters,
     });
   });
@@ -127,6 +129,21 @@ describe('preferences', () => {
     for (const keyboard of [{ single: 'no' }, { single: 0 }, 'off', null, [false]]) {
       localStorage.setItem(KEY, JSON.stringify({ version: 1, keyboard }));
       expect(loadPreferences().keyboard).toEqual({ single: true });
+    }
+  });
+
+  it('the Charts default range is 30m, and a record saved before the slice gets it', () => {
+    expect(DEFAULT_PREFERENCES.charts).toEqual({ defaultRange: '30m' });
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, times: 'utc' }));
+    expect(loadPreferences().charts).toEqual({ defaultRange: '30m' });
+  });
+
+  it('keeps a known default range, and defaults an unknown one', () => {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, charts: { defaultRange: '7d' } }));
+    expect(loadPreferences().charts).toEqual({ defaultRange: '7d' });
+    for (const charts of [{ defaultRange: '3w' }, { defaultRange: 6 }, 'x', null, []]) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, charts }));
+      expect(loadPreferences().charts).toEqual({ defaultRange: '30m' });
     }
   });
 

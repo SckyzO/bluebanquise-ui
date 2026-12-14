@@ -176,6 +176,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `Modal` has no initial-focus prop, and its focus trap overrides `autoFocus` by focusing the first control: the Save filter dialog focuses its name field from an effect, and returns the focus to its button on close;
   - `DataTable` clamps its page when `searchValue` changes from outside (a saved filter, Back) instead of going back to page 1: a filter opened from the Saved menu can land on the last page;
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
+  - no relative time-range control (a range `Select` with a pause, shared by several pages): `TimeRangeControls` composes `Select` and `Button`, and is a Cosmos candidate.
 
 ## Documentation
 

@@ -5,6 +5,7 @@ import { AppLink } from './AppLink';
 import { ConfigOverridesProvider } from './ConfigOverridesProvider';
 import { PreferencesProvider } from './PreferencesProvider';
 import { RoleProvider } from './RoleProvider';
+import { TimeRangeProvider } from './TimeRangeProvider';
 
 // The router applies its state at once (`useTransitions={false}`): in a transition the commit comes
 // late, and `setSearchParams(fn)` would hand `fn` the params of the last commit, losing a change made
@@ -21,7 +22,9 @@ export function App({
       <RoleProvider>
         <PreferencesProvider>
           <LinkProvider component={AppLink}>
-            <RouterProvider router={router} useTransitions={false} />
+            <TimeRangeProvider>
+              <RouterProvider router={router} useTransitions={false} />
+            </TimeRangeProvider>
           </LinkProvider>
         </PreferencesProvider>
       </RoleProvider>

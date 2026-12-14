@@ -51,6 +51,7 @@ function Probe() {
       <p data-testid="notif">{JSON.stringify(preferences.notifications)}</p>
       <p data-testid="cluster">{clusterName}</p>
       <p data-testid="grafana">{links.grafana}</p>
+      <p data-testid="charts">{JSON.stringify(preferences.charts)}</p>
       <p data-testid="keyboard">{JSON.stringify(preferences.keyboard)}</p>
       <p data-testid="times">{preferences.times}</p>
       <p data-testid="accent">{appearance.accent}</p>
@@ -136,6 +137,18 @@ describe('the Settings page', () => {
     expect(screen.getByTestId('times')).toHaveTextContent('utc');
     fireEvent.click(screen.getByRole('radio', { name: 'Local' }));
     expect(screen.getByTestId('times')).toHaveTextContent('local');
+  });
+
+  it('Charts sets the default range', () => {
+    show('admin', '/settings');
+    expect(screen.getByTestId('charts')).toHaveTextContent('{"defaultRange":"30m"}');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Default range' }), {
+      target: { value: '6h' },
+    });
+    expect(screen.getByTestId('charts')).toHaveTextContent('{"defaultRange":"6h"}');
+    expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}')).toMatchObject({
+      charts: { defaultRange: '6h' },
+    });
   });
 
   it('Keyboard switches the single-key shortcuts, and Show all opens the list', () => {
