@@ -113,6 +113,7 @@ export function OutOfProduction() {
           columns={columns}
           rowKey={(h) => h.name}
           emptyTitle="Every node is in production"
+          pagination="auto"
         />
       </Panel>
     </div>

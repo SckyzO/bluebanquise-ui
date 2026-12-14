@@ -46,6 +46,7 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
         rows={rows}
         columns={columns}
         rowKey={(j) => j.id}
+        pagination="auto"
       />
     </Panel>
   );
