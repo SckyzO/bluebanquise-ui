@@ -1,4 +1,4 @@
-import { ActivityFeed, Badge, RelativeTime, type Intent } from '@sckyzo/cosmos-react';
+import { ActivityFeed, Badge, Link, RelativeTime, type Intent } from '@sckyzo/cosmos-react';
 import {
   Bell,
   CircleCheck,
@@ -47,13 +47,14 @@ const AUTOMATIC = new Set(['alertmanager', 'supervision']);
 const RAW_EVENTS = 120;
 const ROWS = 30;
 
-function Row({ ev, now }: { ev: GroupedEvent; now: number }) {
+function Row({ ev, now, hostLinks }: { ev: GroupedEvent; now: number; hostLinks: boolean }) {
   const { icon, intent } = LOOKS[ev.kind];
   const many = ev.hosts.length > 1;
   const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` · ${ev.user}`}`;
   const kind = ev.kind.replace(/([a-z])([A-Z])/g, '$1 $2');
-  // The text names the first host: for a group, say "<host>" rather than one of them.
-  const text = many && ev.host !== null ? ev.text.replaceAll(ev.host, '<host>') : ev.text;
+  // The text names the first host: for a group, say how many hosts rather than name one of them.
+  const text =
+    many && ev.host !== null ? ev.text.replaceAll(ev.host, `${ev.hosts.length} hosts`) : ev.text;
   return (
     <ActivityFeed.Item
       icon={icon}
@@ -62,7 +63,14 @@ function Row({ ev, now }: { ev: GroupedEvent; now: number }) {
     >
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className="font-medium">{ev.kind === 'AUDIT' ? 'Audit line' : kind}</span>
-        {ev.hosts.length > 0 && <span className="font-mono text-sm">{fold(ev.hosts)}</span>}
+        {ev.hosts.length > 0 &&
+          (hostLinks && !many ? (
+            <Link href={`/hosts/${ev.hosts[0]}`} className="font-mono text-sm">
+              {ev.hosts[0]}
+            </Link>
+          ) : (
+            <span className="font-mono text-sm">{fold(ev.hosts)}</span>
+          ))}
         {many && <Badge size="sm">{ev.hosts.length} hosts</Badge>}
       </span>
       <span className="line-clamp-2 text-xs break-words text-(--color-text-secondary)" title={text}>
@@ -77,16 +85,19 @@ export function Feed({
   events,
   now,
   label = 'Activity',
+  hostLinks = false,
 }: {
   events: ClusterEvent[];
   now: number;
   label?: string;
+  /** Names a single host as a link to its page: for an operator, where the feed is not that host's own. */
+  hostLinks?: boolean;
 }) {
   const rows = useMemo(() => groupEvents(events.slice(0, RAW_EVENTS)).slice(0, ROWS), [events]);
   return (
     <ActivityFeed aria-label={label}>
       {rows.map((ev) => (
-        <Row key={ev.id} ev={ev} now={now} />
+        <Row key={ev.id} ev={ev} now={now} hostLinks={hostLinks} />
       ))}
     </ActivityFeed>
   );

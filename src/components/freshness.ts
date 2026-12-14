@@ -1,6 +1,6 @@
-import { formatClock } from '../../app/time';
-import type { SourceTile } from '../../data/model';
-import { isStale } from '../../data/rules';
+import { formatClock } from '../app/time';
+import type { SourceTile } from '../data/model';
+import { isStale } from '../data/rules';
 
 /** `none`: the source never answered (`asOf` 0), which beats `stale`, never "stale since 1970". */
 export type Freshness = 'ok' | 'stale' | 'none';

@@ -50,6 +50,7 @@ export function ActionsTable({
       columns={columns}
       rowKey={(j) => j.id}
       emptyTitle="No action yet"
+      pagination="auto"
     />
   );
 }

@@ -60,12 +60,12 @@ const TOOLS: {
 ];
 
 const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [
-  { role: 'viewer', label: 'Viewer', hint: 'Overview and alerts, read only', icon: Eye },
+  { role: 'viewer', label: 'Viewer', hint: 'Overview, Hosts and Alerts, read only', icon: Eye },
   { role: 'operator', label: 'Operator', hint: 'Every page and action', icon: User },
   {
     role: 'admin',
     label: 'Admin',
-    hint: 'Operator, plus inventory editing later',
+    hint: 'Operator, plus the Configuration tab of Settings',
     icon: ShieldCheck,
   },
 ];

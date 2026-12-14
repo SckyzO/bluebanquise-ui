@@ -48,7 +48,7 @@ function derivedAlerts(w: World, now: number): SimAlert[] {
         name: 'NodeDown',
         severity: 'critical',
         rack: h.inv.rack,
-        summary: `${name} is not answering (node_exporter down, BMC unreachable)`,
+        summary: `${name} is not answering (node_exporter down${gone ? ', BMC unreachable' : ''})`,
       });
     }
     if (supervisionState(h) === 'error') {
@@ -118,7 +118,7 @@ const silences = (w: World, a: SimAlert, now: number) =>
     )
     .map((s) => s.id);
 
-// The inhibition rule of the cluster: a host that is down inhibits its other alerts, which only
+// The inhibition rule of the cluster: a firing NodeDown inhibits the other alerts of its host, which only
 // repeat that it is.
 const INHIBITED = new Set(['BlueBanquiseHostError', 'NodeBMCUnreachable']);
 

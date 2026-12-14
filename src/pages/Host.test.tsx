@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RequireOperator } from '../app/RoleProvider';
 import { RoleContext, type Role } from '../app/role';
+import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Host } from './Host';
@@ -75,6 +76,44 @@ describe('the host page', () => {
     expect(screen.getAllByText('ssh_check_dmesg_errors')).toHaveLength(2);
     expect(screen.getByRole('tab', { name: /Logs/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
+  });
+
+  it('says no data, not stale, on the Operation tile when Operation never answered', () => {
+    const base = createSimulatorSource();
+    let last: { from: Snapshot; to: Snapshot } | null = null;
+    const source: DataSource = {
+      ...base,
+      getSnapshot() {
+        const from = base.getSnapshot();
+        if (last?.from !== from) {
+          const operation = { ...from.sources.operation, asOf: 0 };
+          last = { from, to: { ...from, sources: { ...from.sources, operation } } };
+        }
+        return last.to;
+      },
+    };
+    renderHost('c017', 'operator', source);
+    const tiles = screen.getByRole('list', { name: 'States by source' });
+    expect(within(tiles).getByText('No data')).toBeInTheDocument();
+    // Gray like the UNKNOWN dot, not the amber of a stale source.
+    expect(within(tiles).getByText('No data').parentElement!.className).not.toMatch(/amber/);
+    expect(within(tiles).queryByText('Stale')).toBeNull();
+  });
+
+  it('lists the failed probe first', () => {
+    renderHost('c017');
+    const probes = screen.getByRole('region', { name: 'Probes' });
+    const names = [...probes.querySelectorAll('li')].map((li) => li.textContent ?? '');
+    expect(names.length).toBeGreaterThan(1);
+    expect(names[0]).toContain('ssh_check_dmesg_errors');
+  });
+
+  it('puts Hosts in the breadcrumb, and no link that goes nowhere', () => {
+    renderHost('c017');
+    const trail = screen.getByRole('navigation', { name: /breadcrumb/i });
+    const links = within(trail).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/hosts']);
+    expect(links[0]).toHaveTextContent('Hosts');
   });
 
   it('draws the host cards over the chosen range, each with its time axis', async () => {

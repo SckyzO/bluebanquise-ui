@@ -1,13 +1,11 @@
 import { Badge, Sidebar, toast } from '@sckyzo/cosmos-react';
 import { CircleHelp, CircleX, List, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import type { PackState } from '../data/wire';
 import { useRole } from './role';
-import { statesParam } from '../pages/hosts/hostRows';
-import { NEEDS_A_LOOK, watchList } from './watchList';
+import { NEEDS_A_LOOK, statesParam, watchList } from './watchList';
 
 // The icon and the word say the state, so the list never relies on color.
 const LOOKS: Record<Exclude<PackState, 'ok'>, { icon: LucideIcon; label: string }> = {
@@ -28,7 +26,6 @@ const selectHosts = (s: Snapshot) => s.hosts;
 export function WatchList({ compact = false }: { compact?: boolean }) {
   const hosts = useSnapshot(selectHosts);
   const { canAct } = useRole();
-  const navigate = useNavigate();
   const watched = useMemo(() => watchList(hosts), [hosts]);
   const total = useMemo(() => hosts.filter((h) => NEEDS_A_LOOK.has(h.fed)).length, [hosts]);
   if (watched.length === 0) return null;
@@ -43,13 +40,15 @@ export function WatchList({ compact = false }: { compact?: boolean }) {
             icon={icon}
             label={h.name}
             badge={compact ? <span className="sr-only">{label}</span> : label}
-            onClick={() =>
+            href={canAct ? `/hosts/${h.name}` : undefined}
+            onClick={
               canAct
-                ? void navigate(`/hosts/${h.name}`)
-                : toast.warning('Operator level needed', {
-                    description:
-                      'Host pages need the operator level, as in the BlueBanquise packs.',
-                  })
+                ? undefined
+                : () =>
+                    toast.warning('Operator level needed', {
+                      description:
+                        'Host pages need the operator level, as in the BlueBanquise packs.',
+                    })
             }
           />
         );

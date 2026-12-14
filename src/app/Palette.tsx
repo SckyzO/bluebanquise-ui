@@ -138,6 +138,24 @@ export function Palette({
         />
         <CommandPalette.List>
           <CommandPalette.Empty>Nothing matches.</CommandPalette.Empty>
+          {/* First, so that Enter on an exact host name opens it; the node-set actions are one arrow key away. */}
+          {matching.length > 0 && (
+            <CommandPalette.Group heading="Hosts">
+              {matching.map((h) => (
+                <CommandPalette.Item
+                  key={h.name}
+                  icon={Server}
+                  // The bare name: cmdk ranks by score, and an exact name scores 1.0, above "<set> probe"
+                  // (0.99), so Enter on a typed host opens it whatever the order of the groups.
+                  value={h.name}
+                  meta={`${h.rack} · ${h.fed}`}
+                  onSelect={() => go(`/hosts/${h.name}`)}
+                >
+                  {h.name}
+                </CommandPalette.Item>
+              ))}
+            </CommandPalette.Group>
+          )}
           {set !== null && (
             <CommandPalette.Group
               heading={`${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`}
@@ -229,21 +247,6 @@ export function Palette({
               >
                 Keyboard shortcuts
               </CommandPalette.Item>
-            </CommandPalette.Group>
-          )}
-          {matching.length > 0 && (
-            <CommandPalette.Group heading="Hosts">
-              {matching.map((h) => (
-                <CommandPalette.Item
-                  key={h.name}
-                  icon={Server}
-                  value={`host ${h.name}`}
-                  meta={`${h.rack} · ${h.fed}`}
-                  onSelect={() => go(`/hosts/${h.name}`)}
-                >
-                  {h.name}
-                </CommandPalette.Item>
-              ))}
             </CommandPalette.Group>
           )}
         </CommandPalette.List>

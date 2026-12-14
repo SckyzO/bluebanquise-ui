@@ -6,7 +6,7 @@ It does not replace Grafana, Alertmanager or Loki. It shows what matters now and
 
 This is a proof of concept. It runs on a **simulated 488-host cluster**, in the browser, with no backend. Reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator later (see [Phase 2](#phase-2)).
 
-Screens: Overview (cluster map, KPIs, alerts, event feed, and one tile per source whose small dot shows only whether its data still comes in: green when fresh, amber once older than three refresh intervals, gray when the source never answered; it is about the data of the source, not the state of the hosts; hover or focus the dot for the time of the data, the refresh period and the pack version), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts (a click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name; the panel is in the URL as `?alert=`, and "Show all" next to each group of related alerts opens the list filtered on that label), Logs, and Settings (user menu or command palette): one column of sections, with a list on the left (wide screens) whose links jump to each; for everyone, Time (the time zone and the default range of the charts), Notifications, Keyboard, Saved filters, and Appearance, which is a button that opens the Customize drawer of the top bar, the one place to change the theme and the rest (notifications are a browser notification and a sound for new firing alerts, one per burst, both off until you turn them on; browser notifications need HTTPS or localhost); for the admin, the cluster name, the Slurm layout, the tool links and the simulated data sources, with a download of the resulting `config.json`.
+Screens: Overview (cluster map, KPIs, the firing alerts with the most severe and then the newest first, each a link to its detail on Alerts, an event feed that links its host for an operator, and one tile per source whose small dot shows only whether its data still comes in: green when fresh, amber once older than three refresh intervals, gray when the source never answered; it is about the data of the source, not the state of the hosts; hover or focus the dot for the time of the data, the refresh period and the pack version), Hosts (every host, by state, group, rack and pack), Host page, Slurm, Alerts (the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires; a click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name; the panel is in the URL as `?alert=`, and "Show all" next to each group of related alerts opens the list filtered on that label), Logs, and Settings (user menu or command palette): one column of sections, with a list on the left (wide screens) whose links jump to each; for everyone, Time (the time zone and the default range of the charts), Notifications, Keyboard, Saved filters, and Appearance, which is a button that opens the Customize drawer of the top bar, the one place to change the theme and the rest (notifications are a browser notification and a sound for new firing alerts, one per burst, both off until you turn them on; browser notifications need HTTPS or localhost); for the admin, the cluster name, the Slurm layout, the tool links and the simulated data sources, with a download of the resulting `config.json`.
 
 ## Quick start
 
@@ -57,12 +57,12 @@ Values must not contain `"` or `\`. They are substituted into JSON as they are: 
 
 ## Presenter keys and the Director
 
-| Key              | Action                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------- |
-| Ctrl+K / Cmd+K   | Command palette: jump to a page or a host, run an action on a node set                      |
-| Shift+D          | Show or hide the Director                                                                   |
-| `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does) |
-| Esc              | Close the Director when it has focus                                                        |
+| Key              | Action                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| Ctrl+K / Cmd+K   | Command palette: jump to a page or a host (Enter on an exact host name opens it), run an action on a node set |
+| Shift+D          | Show or hide the Director                                                                                     |
+| `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                   |
+| Esc              | Close the Director when it has focus                                                                          |
 
 The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
 

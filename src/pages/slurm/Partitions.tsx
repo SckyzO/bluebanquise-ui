@@ -85,6 +85,8 @@ function stateColumn(key: string, label: string): ColumnDef<PartitionRow> {
     key,
     label,
     align: 'end',
+    // A sortable header, "Unknown" with its arrow, needs this much.
+    width: '6.5rem',
     sortable: true,
     sortValue: of,
     render: (r) => count(of(r)),
@@ -104,6 +106,7 @@ const COLUMNS: ColumnDef<PartitionRow>[] = [
     key: 'nodes',
     label: 'Nodes',
     align: 'end',
+    width: '5rem',
     sortable: true,
     sortValue: (r) => r.nodes,
     render: (r) => r.nodes,
@@ -111,7 +114,7 @@ const COLUMNS: ColumnDef<PartitionRow>[] = [
   {
     key: 'states',
     label: 'States',
-    minWidth: '16rem',
+    width: '16rem',
     render: (r) => <StateBar states={r.states} />,
   },
   ...legendStates('slurm')

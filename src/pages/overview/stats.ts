@@ -7,8 +7,13 @@ export const countStates = (hosts: Host[]): Record<PackState, number> => {
   return counts;
 };
 
+const SEVERITY_RANK: Record<Alert['severity'], number> = { critical: 0, warning: 1, info: 2 };
+
+/** The firing alerts, the most severe first and, within a severity, the newest first. */
 export const firingAlerts = (alerts: Alert[]): Alert[] =>
-  alerts.filter((a) => a.state === 'firing');
+  alerts
+    .filter((a) => a.state === 'firing')
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.since - a.since);
 
 export const countAlerts = (alerts: Alert[], state: Alert['state']): number =>
   alerts.filter((a) => a.state === state).length;

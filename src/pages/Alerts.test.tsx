@@ -352,6 +352,21 @@ describe('the alert detail drawer', () => {
     for (const value of [alert.name, host.group, host.hw, host.os]) {
       expect(within(drawer).getAllByText(value).length).toBeGreaterThan(0);
     }
+    for (const label of ['Function group', 'Hardware group', 'OS group']) {
+      expect(within(drawer).getByText(label)).toBeInTheDocument();
+    }
+    expect(within(drawer).queryByText(/^(fn|hw|os)_ group$/)).toBeNull();
+    // The labels of the alert and the facts of its host are two lists.
+    const labels = within(drawer).getByText('alertname').closest('dl') as HTMLElement;
+    const facts = within(drawer).getByText('Function group').closest('dl') as HTMLElement;
+    expect(labels).not.toBe(facts);
+    expect(within(labels).getByText('severity')).toBeInTheDocument();
+    expect(within(labels).queryByText('Function group')).toBeNull();
+    expect(within(facts).getByText('Hardware group')).toBeInTheDocument();
+    expect(within(facts).getByText('OS group')).toBeInTheDocument();
+    expect(within(facts).queryByText('alertname')).toBeNull();
+    expect(within(drawer).getByText('Labels')).toBeInTheDocument();
+    expect(within(drawer).getByText('Host')).toBeInTheDocument();
     const section = sections[0]!;
     const region = within(drawer).getByRole('region', { name: new RegExp(`${section.value}`) });
     expect(region).toHaveTextContent(String(section.total));
@@ -585,8 +600,11 @@ describe('the alert detail drawer', () => {
     );
     renderAlerts('operator', source, `/?alert=${alert.fp}`, 'utc');
     const since = within(screen.getByRole('dialog')).getByText(/^Since /);
-    expect(since).toHaveTextContent('7:51 PM');
-    expect(since).not.toHaveTextContent('4:51 AM');
+    // 24-hour, and the zone is named once UTC is chosen.
+    expect(since).toHaveTextContent('19:51');
+    expect(since).toHaveTextContent('UTC');
+    expect(since).not.toHaveTextContent('7:51 PM');
+    expect(since).not.toHaveTextContent('04:51');
   });
 });
 

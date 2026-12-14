@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SourceTile } from '../../data/model';
+import type { SourceTile } from '../data/model';
 import { freshness, freshnessName, freshnessText } from './freshness';
 
 const tile = (over: Partial<SourceTile> = {}): SourceTile => ({

@@ -47,6 +47,17 @@ describe('App', () => {
     expect(customize).toHaveFocus();
   });
 
+  it('describes the roles in the user menu as the README table does', () => {
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    expect(screen.getByRole('menuitem', { name: /Viewer/ })).toHaveTextContent(
+      'Overview, Hosts and Alerts, read only'
+    );
+    expect(screen.getByRole('menuitem', { name: /Admin/ })).toHaveTextContent(
+      'Operator, plus the Configuration tab of Settings'
+    );
+  });
+
   it('opens a host page for an operator', () => {
     renderAt('/hosts/c017');
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
@@ -71,7 +82,7 @@ describe('App', () => {
   it('opens Settings from the user menu', () => {
     renderAt('/');
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Settings/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Settings/ }));
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
   });
 

@@ -46,6 +46,8 @@ export function relatedAlerts(alert: Alert, alerts: Alert[], hosts: Hosts): Rela
     firing.length > 0 && firing.filter(carries).length >= NOISE_SHARE * firing.length;
 
   const sections: RelatedSection[] = [];
+  // The lists already given: a section that would list the same alerts again says nothing new.
+  const listedBefore = new Set<string>();
   // `carries` says who shares the value (the noise check counts the alert itself); `listed`
   // narrows what the section shows.
   const add = (
@@ -59,6 +61,9 @@ export function relatedAlerts(alert: Alert, alerts: Alert[], hosts: Hosts): Rela
       .filter((a) => a.fp !== alert.fp && listed(a))
       .sort((a, b) => b.since - a.since);
     if (found.length === 0) return;
+    const key = found.map((a) => a.fp).join(',');
+    if (listedBefore.has(key)) return;
+    listedBefore.add(key);
     sections.push({
       label,
       value,

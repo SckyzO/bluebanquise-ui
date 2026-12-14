@@ -60,6 +60,7 @@ export function Drift({ supervision }: { supervision: HostDetail['supervision'] 
           rows={findingsOf(drift.output)}
           columns={COLUMNS}
           rowKey={(f) => f}
+          pagination="auto"
         />
       )}
     </Panel>

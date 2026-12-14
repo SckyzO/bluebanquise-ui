@@ -39,3 +39,23 @@ test('drain c[001-004] "disk swap" lists 4 nodes as "[jdoe] disk swap"', async (
     ).toHaveCount(1);
   }
 });
+
+test.describe('partitions table at 1 440 px', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('shows all its columns without a sideways scroll', async ({ page }) => {
+    await page.getByRole('radio', { name: 'Table' }).click();
+    const table = page.getByRole('table', { name: 'Partitions' });
+    await expect(table).toBeVisible();
+    // The scroll box of the table, the nearest ancestor that scrolls sideways.
+    const box = await table.evaluate((el) => {
+      let b: HTMLElement | null = el.parentElement;
+      while (b && !/(auto|scroll)/.test(getComputedStyle(b).overflowX)) b = b.parentElement;
+      return b ? { scroll: b.scrollWidth, client: b.clientWidth } : null;
+    });
+    // The scroll box is there, and has a width: a missing one cannot pass as 0.
+    expect(box).not.toBeNull();
+    expect(box!.client).toBeGreaterThan(0);
+    expect(box!.scroll - box!.client).toBeLessThanOrEqual(0);
+  });
+});

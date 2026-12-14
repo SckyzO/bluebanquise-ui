@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Host } from '../../data/model';
 import type { PackState } from '../../data/wire';
-import { hostsInStates, parseStates, statesParam } from './hostRows';
+import { hostsInStates, parseStates } from './hostRows';
 
 const host = (name: string, fed: PackState): Host => ({
   name,
@@ -28,14 +28,6 @@ describe('parseStates', () => {
   it('reads no parameter, or an empty one, as no state picked', () => {
     expect(parseStates(null)).toEqual(new Set());
     expect(parseStates('')).toEqual(new Set());
-  });
-});
-
-describe('statesParam', () => {
-  it('writes the states worst first, whatever the order they were picked in', () => {
-    expect(statesParam(new Set<PackState>(['maintenance', 'error', 'unknown']))).toBe(
-      'error,unknown,maintenance'
-    );
   });
 });
 

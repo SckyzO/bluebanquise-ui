@@ -4,7 +4,7 @@ import { Bell, Cpu, Power, Server } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useSnapshot } from '../../data/source';
 import type { Snapshot } from '../../data/model';
-import { isStale } from '../../data/rules';
+import { freshness } from '../../components/freshness';
 import { SparkAxis } from '../../components/SparkAxis';
 import { countAlerts, countStates, firingAlerts, tail } from './stats';
 
@@ -121,16 +121,27 @@ function PowerKpi() {
   const operation = useSnapshot(selectOperation);
   const now = useSnapshot(selectNow);
   // Old Operation data is not the power state of the cluster: the map greys it, so does the KPI.
-  const stale = isStale(operation.asOf, operation.refresh, now);
+  const fresh = freshness(operation, now);
+  const stale = fresh === 'stale';
+  const none = fresh === 'none';
   const bmc = hosts.filter((h) => h.power === 'bmc').length;
   const off = hosts.filter((h) => h.power === 'off').length;
   return (
     <KpiCard
       label="Power state"
       icon={Power}
-      value={stale ? 'Stale' : `${hosts.filter((h) => h.power === 'on').length} on`}
-      intent={stale || bmc > 0 ? 'warning' : 'neutral'}
-      sub={stale ? 'Operation data is stale' : `${off} off · ${bmc} BMC not answering`}
+      value={
+        none ? 'No data' : stale ? 'Stale' : `${hosts.filter((h) => h.power === 'on').length} on`
+      }
+      // No data reads gray like the UNKNOWN dot; amber is for a source that answered and went quiet.
+      intent={!none && (stale || bmc > 0) ? 'warning' : 'neutral'}
+      sub={
+        none
+          ? 'Operation has not answered'
+          : stale
+            ? 'Operation data is stale'
+            : `${off} off · ${bmc} BMC not answering`
+      }
       chart={
         <KpiVisual>
           <Sparkline

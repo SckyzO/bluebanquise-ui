@@ -1,9 +1,10 @@
-import { Sidebar, toast } from '@sckyzo/cosmos-react';
+import { LinkProvider, Sidebar, toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { AppLink } from './AppLink';
 import { RoleContext, type Role } from './role';
 import { WatchList } from './WatchList';
 
@@ -19,17 +20,19 @@ function renderList(role: Role, { compact = false } = {}) {
     <DataSourceProvider source={createSimulatorSource()}>
       <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter>
-          <Routes>
-            <Route
-              path="/"
-              element={
-                <Sidebar variant={compact ? 'compact' : 'default'}>
-                  <WatchList compact={compact} />
-                </Sidebar>
-              }
-            />
-            <Route path="/hosts/:name" element={<p>Host page</p>} />
-          </Routes>
+          <LinkProvider component={AppLink}>
+            <Routes>
+              <Route
+                path="/"
+                element={
+                  <Sidebar variant={compact ? 'compact' : 'default'}>
+                    <WatchList compact={compact} />
+                  </Sidebar>
+                }
+              />
+              <Route path="/hosts/:name" element={<p>Host page</p>} />
+            </Routes>
+          </LinkProvider>
         </MemoryRouter>
       </RoleContext>
     </DataSourceProvider>
@@ -40,7 +43,7 @@ describe('WatchList', () => {
   it('lists the hosts that need a look, 6 at most, with their state in words', () => {
     renderList('operator');
     expect(screen.getByText('Watch list')).toBeInTheDocument();
-    const hosts = screen.getAllByRole('button', { name: /^c\d+|^[a-z]+\d+/ });
+    const hosts = screen.getAllByRole('link', { name: /^[a-z]+\d+/ });
     expect(hosts.length).toBeGreaterThan(0);
     expect(hosts.length).toBeLessThanOrEqual(6);
   });
@@ -50,7 +53,7 @@ describe('WatchList', () => {
     // The compact sidebar pins a badge on the corner of the icon: room for a count, not a word.
     const word = screen.getAllByText('Error')[0] as HTMLElement;
     expect(word).toHaveClass('sr-only');
-    expect(screen.getAllByRole('button', { name: /Error/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: /Error/ }).length).toBeGreaterThan(0);
   });
 
   it('ends with a link to every host that needs a look, on the Hosts page', () => {
@@ -71,14 +74,18 @@ describe('WatchList', () => {
     );
   });
 
-  it('opens the host page for an operator', () => {
+  it('links each host to its page for an operator, so it opens in a new tab too', () => {
     renderList('operator');
-    fireEvent.click(screen.getAllByRole('button')[0] as HTMLElement);
+    const first = screen.getAllByRole('link', { name: /Error/ })[0] as HTMLElement;
+    expect(first.getAttribute('href')).toMatch(/^\/hosts\/[a-z]+\d+$/);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    fireEvent.click(first);
     expect(screen.getByText('Host page')).toBeInTheDocument();
   });
 
   it('shows a toast to a viewer', () => {
     renderList('viewer');
+    expect(screen.queryByRole('link', { name: /Error/ })).toBeNull();
     fireEvent.click(screen.getAllByRole('button')[0] as HTMLElement);
     expect(toast.warning).toHaveBeenCalledWith('Operator level needed', expect.anything());
     expect(screen.queryByText('Host page')).not.toBeInTheDocument();

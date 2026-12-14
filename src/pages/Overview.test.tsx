@@ -64,7 +64,7 @@ function renderSwitchable(initial: Role) {
 }
 
 // The simulator, with the Operation data older than three refresh periods.
-function withStaleOperation(): DataSource {
+function withStaleOperation(asOf?: (now: number) => number): DataSource {
   const source = createSimulatorSource();
   let last: { from: Snapshot; to: Snapshot } | null = null;
   return {
@@ -72,7 +72,10 @@ function withStaleOperation(): DataSource {
     getSnapshot() {
       const from = source.getSnapshot();
       if (last?.from !== from) {
-        const operation = { ...from.sources.operation, asOf: from.now - 10 * 60_000 };
+        const operation = {
+          ...from.sources.operation,
+          asOf: asOf ? asOf(from.now) : from.now - 10 * 60_000,
+        };
         last = { from, to: { ...from, sources: { ...from.sources, operation } } };
       }
       return last.to;
@@ -177,6 +180,20 @@ describe('Overview', () => {
     renderOverview('operator', withStaleOperation());
     expect(screen.queryByText(/\d+ on$/)).toBeNull();
     expect(screen.getByText('Operation data is stale')).toBeInTheDocument();
+  });
+
+  it('says no data, not stale, when Operation never answered', () => {
+    renderOverview(
+      'operator',
+      withStaleOperation(() => 0)
+    );
+    expect(screen.getAllByText('No data').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\d+ on$/)).toBeNull();
+    // Neutral, as the gray dot: the amber is for a source that answered and went quiet.
+    expect(screen.getByText('Operation has not answered').closest('[class*="amber"]')).toBeNull();
+    expect(screen.getByText('Operation has not answered')).toBeInTheDocument();
+    expect(screen.queryByText('Operation data is stale')).toBeNull();
+    expect(screen.queryByText('Stale')).toBeNull();
   });
 
   it('shows a viewer no Activity and no Recent actions, and no padlock', () => {
@@ -309,6 +326,52 @@ describe('Overview', () => {
     // layout tests cover that.
     const panel = screen.getByRole('region', { name: 'Firing alerts, scrollable' });
     expect(panel).toContainElement(list);
+  });
+
+  it('links each firing alert to its detail on the Alerts page', () => {
+    const source = createSimulatorSource();
+    renderOverview('operator', source);
+    const [first] = firingAlerts(source.getSnapshot().alerts);
+    const rows = within(screen.getByRole('list', { name: 'Firing alerts' })).getAllByRole(
+      'listitem'
+    );
+    const link = within(rows[0] as HTMLElement).getByRole('link', {
+      name: new RegExp(`^${first!.name}`),
+    });
+    expect(link).toHaveAttribute('href', `/alerts?alert=${first!.fp}`);
+  });
+
+  it('names each firing alert link by its alert and its host, so the rows tell apart', () => {
+    const source = createSimulatorSource();
+    renderOverview('operator', source);
+    const rows = within(screen.getByRole('list', { name: 'Firing alerts' })).getAllByRole(
+      'listitem'
+    );
+    const names = rows.map((row) => within(row).getByRole('link').getAttribute('aria-label'));
+    expect(new Set(names).size).toBe(rows.length);
+    for (const [i, row] of rows.entries()) {
+      // The visible text is in the accessible name (WCAG 2.5.3).
+      const visible = within(row).getByRole('link').textContent ?? '';
+      expect(names[i] ?? visible).toContain(visible);
+    }
+  });
+
+  it('links each firing alert for a viewer too', () => {
+    renderOverview('viewer');
+    const list = screen.getByRole('list', { name: 'Firing alerts' });
+    for (const row of within(list).getAllByRole('listitem')) {
+      expect(within(row).getByRole('link').getAttribute('href')).toMatch(/^\/alerts\?alert=./);
+    }
+  });
+
+  it('links the host of an Activity row to its page, for an operator', () => {
+    renderOverview();
+    const feed = screen.getByRole('list', { name: 'Activity' });
+    const links = within(feed)
+      .getAllByRole('link')
+      .map((l) => l.getAttribute('href'));
+    expect(links.length).toBeGreaterThan(0);
+    for (const href of links) expect(href).toMatch(/^\/hosts\/[a-z0-9]+$/);
   });
 
   it('puts Activity in a scroll region', () => {

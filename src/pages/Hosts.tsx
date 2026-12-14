@@ -3,7 +3,7 @@ import { CircleCheck, CircleHelp, CircleX, Wrench, type LucideIcon } from 'lucid
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
-import { WORST_FIRST } from '../app/watchList';
+import { WORST_FIRST, statesParam } from '../app/watchList';
 import { SlurmBadge } from '../components/SlurmBadge';
 import { SavedFilters } from '../components/SavedFilters';
 import { StateBadge } from '../components/StateBadge';
@@ -12,7 +12,7 @@ import { POWER_LABEL } from '../components/mapLayers';
 import type { Host, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import type { PackState } from '../data/wire';
-import { hostsInStates, parseStates, statesParam } from './hosts/hostRows';
+import { hostsInStates, parseStates } from './hosts/hostRows';
 import { withParams } from '../app/withParams';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
@@ -161,7 +161,7 @@ export function Hosts() {
           searchValue={search}
           onSearchChange={setSearch}
           pageSize={50}
-          emptyTitle="No host in these states"
+          emptyTitle="No host matches these filters"
         />
       </div>
     </div>
