@@ -1,6 +1,6 @@
 // Prometheus range queries → time series.
-import type { HostDetail, Series, Snapshot } from '../model';
-import type { ClusterMetricsWire, HostMetricsWire, PromQueryRangeResponse } from '../wire';
+import type { Series, Snapshot } from '../model';
+import type { ClusterMetricsWire, PromQueryRangeResponse } from '../wire';
 
 /**
  * One series per result, times in ms. A sample is a string, so `NaN` and `+Inf` come as values:
@@ -36,13 +36,4 @@ export function fromClusterMetrics(wire: ClusterMetricsWire): Snapshot['metrics'
     normalized.set(wire, metrics);
   }
   return metrics;
-}
-
-export function fromHostMetrics(wire: HostMetricsWire): HostDetail['metrics'] {
-  return {
-    cpu: single(wire.cpu),
-    memory: single(wire.memory),
-    temperature: single(wire.temperature),
-    powerW: single(wire.powerW),
-  };
 }

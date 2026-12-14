@@ -39,7 +39,7 @@ export function Overview() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-6">
           <MapCard />
-          <PowerChart />
+          <PowerChart paused={paused} />
         </div>
         {/* From xl the left column sets the row height and this one fills it, scrolling inside its cards. */}
         <div className="relative">

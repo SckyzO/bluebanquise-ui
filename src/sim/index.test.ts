@@ -115,15 +115,18 @@ describe('createSimulatorSource', () => {
     expect(source.hostDetail('zz9')).toBeNull();
   });
 
-  it('gives the series of a host with its detail, and the cluster series with the snapshot', () => {
+  it('answers a range query for a host series, and the cluster series come with the snapshot', async () => {
     const source = createSimulatorSource();
-    const { metrics } = source.hostDetail('c001')!;
-    expect(metrics.powerW.name).toBe('ipmi_dcmi_power_consumption_watts');
-    expect(metrics.cpu.points).toHaveLength(180);
+    const { now } = source.getSnapshot();
+    const ask = (metric: 'cpu' | 'powerW', host: string) =>
+      source.queryRange({ metric, host, start: now - 900_000, end: now, stepMs: 5000 });
+    const power = await ask('powerW', 'c001');
+    expect(power.name).toBe('ipmi_dcmi_power_consumption_watts');
+    expect((await ask('cpu', 'c001')).points).toHaveLength(180);
     expect(source.getSnapshot().metrics.clusterPowerW.points).toHaveLength(360);
     // c330 has a BMC that does not answer: no power sample, the node exporter still answers.
-    expect(source.hostDetail('c330')!.metrics.powerW.points).toEqual([]);
-    expect(source.hostDetail('c330')!.metrics.cpu.points).toHaveLength(180);
+    expect((await ask('powerW', 'c330')).points).toEqual([]);
+    expect((await ask('cpu', 'c330')).points).toHaveLength(180);
   });
 
   it('gives the last probe pass of a host with its detail, and its maintenance', () => {

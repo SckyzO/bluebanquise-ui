@@ -1,8 +1,8 @@
 // The time series of the world as Prometheus answers the range queries of the screens
 // (GET /api/v1/query_range, a step of 5 s).
-import type { ClusterMetricsWire, HostMetricsWire, PromQueryRangeResponse } from '../../data/wire';
+import type { ClusterMetricsWire, PromQueryRangeResponse } from '../../data/wire';
 import type { HostMetric, RangeQuery } from '../../data/range';
-import { clusterSeries, hostSeries, type MetricStore } from '../metrics';
+import { clusterSeries, type MetricStore } from '../metrics';
 import { rangeSeries } from '../history';
 import type { World } from '../world';
 
@@ -62,17 +62,6 @@ const HOST_QUERIES: Record<HostMetric, string> = {
   temperature: 'node_hwmon_temp_celsius',
   powerW: 'ipmi_dcmi_power_consumption_watts',
 };
-
-export function hostMetrics(w: World, name: string): HostMetricsWire {
-  const of = (metric: HostMetric) =>
-    matrix({ __name__: HOST_QUERIES[metric], instance: name }, hostSeries(w, name, metric));
-  return {
-    cpu: of('cpu'),
-    memory: of('memory'),
-    temperature: of('temperature'),
-    powerW: of('powerW'),
-  };
-}
 
 /** A range query (query_range with the step of the query), answered as a one-series matrix. */
 export function rangeMatrix(w: World, q: RangeQuery): PromQueryRangeResponse {

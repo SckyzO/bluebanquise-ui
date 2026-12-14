@@ -1,8 +1,6 @@
 // A range query on a metric: what a chart asks of the data source for the window it shows.
-import type { HostDetail } from './model';
-
-/** The series of a host page: cpu, memory, temperature, powerW. */
-export type HostMetric = keyof HostDetail['metrics'];
+/** The series of a host page: load, memory, temperature (°C) and BMC power. */
+export type HostMetric = 'cpu' | 'memory' | 'temperature' | 'powerW';
 
 /** The series a range query can ask for: the cluster power, or one of a host's series. */
 export type RangeMetric = 'clusterPowerW' | HostMetric;

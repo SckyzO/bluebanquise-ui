@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatClock, timeZoneOf } from './time';
+import { formatAxis, formatClock, timeZoneOf } from './time';
 
 describe('the time zone preference', () => {
   it('formats a clock time in UTC', () => {
@@ -22,5 +22,31 @@ describe('formatClock cost', () => {
       formatClock(i * 1000, undefined);
     }
     expect(spy.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('formatAxis', () => {
+  const t = Date.UTC(2026, 11, 14, 8, 5, 9); // a Monday
+
+  it('per range: seconds to 1 h, minutes to 24 h, the weekday beyond', () => {
+    expect(formatAxis(t, 3_600_000, 'UTC')).toBe('08:05:09');
+    expect(formatAxis(t, 3_600_001, 'UTC')).toBe('08:05');
+    expect(formatAxis(t, 86_400_000, 'UTC')).toBe('08:05');
+    expect(formatAxis(t, 604_800_000, 'UTC')).toBe('Mon 08:05');
+  });
+
+  it('follows the zone', () => {
+    expect(formatAxis(t, 86_400_000, 'Asia/Tokyo')).toBe('17:05');
+  });
+
+  it('builds one formatter per zone and style, not one per call', () => {
+    const spy = vi.spyOn(Intl, 'DateTimeFormat');
+    for (let i = 0; i < 50; i++) {
+      formatAxis(i * 1000, 3_600_000, 'Europe/Paris');
+      formatAxis(i * 1000, 86_400_000, 'Europe/Paris');
+      formatAxis(i * 1000, 604_800_000, 'Europe/Paris');
+    }
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(3);
+    spy.mockRestore();
   });
 });

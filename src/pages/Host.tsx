@@ -66,7 +66,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
           </div>
         </div>
         <div className="xl:col-span-2">
-          <Metrics detail={detail} />
+          <Metrics host={name} paused={paused} />
         </div>
         <div className="relative">
           <div className="flex flex-col xl:absolute xl:inset-0">

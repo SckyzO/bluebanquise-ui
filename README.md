@@ -72,6 +72,8 @@ The filters of Alerts (severity, state, search and the rack, group, hardware gro
 
 Each of these pages has a **Save filter** button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a **Saved** menu that opens one again. The saved filters are also in the command palette (Ctrl + K) and in Settings, Preferences, Saved filters, with Open and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Settings still lists it, so it can be deleted.
 
+The charts of Overview (the cluster power) and of a host page (load, memory, temperature and BMC power) follow the range picked in the page header, from 5 minutes to 7 days, and draw at most 360 points: the step grows with the range. Pause freezes a chart's end; Resume asks again. The demo has no recorded past, so a chart that reaches back before the start of the run draws a generated history there (a daily rhythm that joins the measured samples without a jump), and an info icon in its header says "Before HH:MM: generated history (demo)". A real Prometheus has no such note.
+
 A notification for several alerts that share a rack, a group, a hardware group or a partition opens the Alerts page filtered on it.
 
 ### Keyboard shortcuts
@@ -176,6 +178,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `Modal` has no initial-focus prop, and its focus trap overrides `autoFocus` by focusing the first control: the Save filter dialog focuses its name field from an effect, and returns the focus to its button on close;
   - `DataTable` clamps its page when `searchValue` changes from outside (a saved filter, Back) instead of going back to page 1: a filter opened from the Saved menu can land on the last page;
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
+  - `Tooltip` opens on hover and focus but has no trigger of its own: the info icon of `HistoryNote` is a focusable `span`, and a Cosmos info-hint (icon with tooltip) is a candidate;
   - no relative time-range control (a range `Select` with a pause, shared by several pages): `TimeRangeControls` composes `Select` and `Button`, and is a Cosmos candidate.
 
 ## Documentation

@@ -15,3 +15,6 @@ export const DEFAULT_RANGE = '30m';
 /** The one place a range value is read: an unknown value is `undefined`. */
 export const findRange = (value: string | null | undefined) =>
   RANGES.find((r) => r.value === value);
+
+/** The range as a phrase for a subtitle or a label: "last 6 hours". */
+export const rangePhrase = (value: string) => findRange(value)?.label.toLowerCase() ?? value;

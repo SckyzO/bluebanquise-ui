@@ -284,14 +284,6 @@ export interface ClusterMetricsWire {
   poweredOn: PromQueryRangeResponse;
 }
 
-/** The range queries of a host page, restricted to the host (`instance="<host>"`). */
-export interface HostMetricsWire {
-  cpu: PromQueryRangeResponse;
-  memory: PromQueryRangeResponse;
-  temperature: PromQueryRangeResponse;
-  powerW: PromQueryRangeResponse;
-}
-
 // ─── One read of every source ────────────────────────────────────────────────────
 
 /** What one refresh reads from every source: the input of normalize.fromWire. */

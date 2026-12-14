@@ -28,11 +28,21 @@ function spied(source: DataSource = createSimulatorSource()) {
   return { source: { ...source, act: acts } as DataSource, acts };
 }
 
-function Page({ role, source, name }: { role: Role; source: DataSource; name: string }) {
+function Page({
+  role,
+  source,
+  name,
+  url = `/hosts/${name}`,
+}: {
+  role: Role;
+  source: DataSource;
+  name: string;
+  url?: string;
+}) {
   return (
     <DataSourceProvider source={source}>
       <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-        <MemoryRouter initialEntries={[`/hosts/${name}`]}>
+        <MemoryRouter initialEntries={[url]}>
           <Routes>
             <Route path="/hosts/:name" element={<Host />} />
           </Routes>
@@ -65,9 +75,28 @@ describe('the host page', () => {
     expect(screen.getAllByText('ssh_check_dmesg_errors')).toHaveLength(2);
     expect(screen.getByRole('tab', { name: /Logs/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
-    // Each metric sparkline has its time axis.
+  });
+
+  it('draws the host cards over the chosen range, each with its time axis', async () => {
+    const source = createSimulatorSource();
+    const queryRange = vi.fn(source.queryRange);
+    render(
+      <Page
+        role="operator"
+        source={{ ...source, queryRange } as DataSource}
+        name="c017"
+        url="/hosts/c017?range=6h"
+      />
+    );
     const metrics = within(screen.getByRole('region', { name: 'Metrics' }));
-    expect(metrics.getAllByText('15 min ago').length).toBeGreaterThan(0);
+    expect(metrics.getByText('Prometheus · last 6 hours')).toBeInTheDocument();
+    expect((await metrics.findAllByText('6 h ago')).length).toBeGreaterThan(0);
+    const asked = queryRange.mock.calls.map(([q]) => q);
+    expect(asked.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
+    for (const q of asked) {
+      expect(q).toMatchObject({ host: 'c017', stepMs: 60_000 });
+      expect(q.end - q.start).toBe(6 * 3_600_000);
+    }
   });
 
   it('shows the host events in a feed named apart from its panel', () => {

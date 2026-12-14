@@ -3,12 +3,12 @@
 import { createFeed } from '../data/feed';
 import { compileLogQuery } from '../data/logQuery';
 import type { LogLine, Snapshot } from '../data/model';
-import { fromHostMetrics, fromPromRange, fromSupervisionHost, fromWire } from '../data/normalize';
+import { fromPromRange, fromSupervisionHost, fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { expireSilence, silence } from './alerts';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { hostMetrics, rangeMatrix } from './serialize/metrics';
+import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
 import { queryLines, tailLines } from './query';
@@ -186,7 +186,6 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
             inventory,
             supervision: fromSupervisionHost(supervisionHost(world, name), inventory.probes),
             console: consoleOf(world, name),
-            metrics: fromHostMetrics(hostMetrics(world, name)),
           };
     },
     queryLogs: (q) => Promise.resolve(queryLines(world.logs, q, groupOf(), world.now)),

@@ -1,13 +1,18 @@
 import { Sparkline } from '@sckyzo/cosmos-charts';
 import { SparkAxis } from '../../components/SparkAxis';
-import type { HostDetail, Series } from '../../data/model';
+import type { HostMetric } from '../../data/range';
+import type { Series } from '../../data/model';
+import { useRangeQuery } from '../../data/useRangeQuery';
+import { rangePhrase } from '../../app/timeRange';
+import { useTimeRange } from '../../app/timeRangeContext';
+import { HistoryNote } from '../../components/HistoryNote';
 import { useConfig } from '../../config';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
 
 type Metric = {
-  key: keyof HostDetail['metrics'];
+  key: HostMetric;
   title: string;
   /** What a value looks like, unit included. */
   format: (v: number) => string;
@@ -41,8 +46,17 @@ const METRICS: Metric[] = [
   },
 ];
 
-function MetricCard({ metric, series }: { metric: Metric; series: Series }) {
-  const data = series.points.map((p) => p.v);
+function MetricCard({
+  metric,
+  series,
+  phrase,
+}: {
+  metric: Metric;
+  series: Series | null;
+  phrase: string;
+}) {
+  const points = series?.points ?? [];
+  const data = points.map((p) => p.v);
   const last = data.at(-1);
   return (
     <div>
@@ -51,7 +65,10 @@ function MetricCard({ metric, series }: { metric: Metric; series: Series }) {
         <b className="font-mono">{last === undefined ? '—' : metric.format(last)}</b>
       </div>
       {last === undefined ? (
-        <p className="mt-2 text-xs text-(--color-text-secondary)">{metric.empty}</p>
+        // No answer yet: say nothing, rather than that the series is empty.
+        series !== null && (
+          <p className="mt-2 text-xs text-(--color-text-secondary)">{metric.empty}</p>
+        )
       ) : (
         <Sparkline
           data={data}
@@ -60,27 +77,43 @@ function MetricCard({ metric, series }: { metric: Metric; series: Series }) {
           max={metric.max}
           label={metric.title}
           formatValue={metric.format}
-          ariaLabel={`${metric.title}, last 15 minutes`}
+          ariaLabel={`${metric.title}, ${phrase}`}
         />
       )}
-      {last !== undefined && <SparkAxis points={series.points} />}
+      {last !== undefined && <SparkAxis points={points} />}
     </div>
   );
 }
 
-export function Metrics({ detail }: { detail: HostDetail }) {
+export function Metrics({ host, paused }: { host: string; paused: boolean }) {
   const { links } = useConfig();
+  const { range, rangeMs } = useTimeRange();
+  // One query per series: a fixed set, so the hooks are written out.
+  const cpu = useRangeQuery('cpu', host, rangeMs, paused);
+  const memory = useRangeQuery('memory', host, rangeMs, paused);
+  const temperature = useRangeQuery('temperature', host, rangeMs, paused);
+  const powerW = useRangeQuery('powerW', host, rangeMs, paused);
+  const answers = { cpu, memory, temperature, powerW };
+  const phrase = rangePhrase(range);
   return (
     <Panel
       title="Metrics"
-      sub="Prometheus · last 15 minutes"
+      sub={`Prometheus · ${phrase}`}
       action={
-        <ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, detail.host.name)} />
+        <div className="flex items-center gap-3">
+          <HistoryNote start={cpu.start} />
+          <ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />
+        </div>
       }
     >
       <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
         {METRICS.map((metric) => (
-          <MetricCard key={metric.key} metric={metric} series={detail.metrics[metric.key]} />
+          <MetricCard
+            key={metric.key}
+            metric={metric}
+            series={answers[metric.key].series}
+            phrase={phrase}
+          />
         ))}
       </div>
     </Panel>
