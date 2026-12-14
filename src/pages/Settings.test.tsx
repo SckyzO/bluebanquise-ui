@@ -529,7 +529,8 @@ describe('the Saved filters section', () => {
         ],
       })
     );
-  const row = (name: string) => screen.getByRole('listitem', { name });
+  // A row is found by its visible name.
+  const row = (name: string) => screen.getByText(name).closest('li')!;
 
   it('says so when nothing is saved', () => {
     show('admin', '/settings');
@@ -550,7 +551,7 @@ describe('the Saved filters section', () => {
     seed();
     show('operator', '/settings');
     fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
-    expect(screen.queryByRole('listitem', { name: 'Disk' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Disk')).not.toBeInTheDocument();
     expect(screen.getByTestId('saved')).toHaveTextContent('["Boot errors"]');
     expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}').savedFilters).toHaveLength(
       1
@@ -585,6 +586,9 @@ describe('the Saved filters section', () => {
     show('viewer', '/settings');
     expect(within(row('Boot errors')).getByRole('button', { name: /^Open/ })).toBeDisabled();
     expect(within(row('Disk')).getByRole('button', { name: /^Open/ })).toBeEnabled();
+    // The disabled Open says why; an enabled one does not.
+    expect(within(row('Boot errors')).getByText('Needs the operator level')).toBeInTheDocument();
+    expect(within(row('Disk')).queryByText('Needs the operator level')).not.toBeInTheDocument();
     fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
     expect(screen.getByTestId('saved')).toHaveTextContent('["Disk"]');
   });

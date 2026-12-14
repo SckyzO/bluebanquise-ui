@@ -1,7 +1,3 @@
-import { alertFilterFromParams, alertFilterToParams } from '../pages/alerts/filterParams';
-import { parseStates, statesParam } from '../pages/hosts/hostRows';
-import { logFiltersFromParams, logFiltersToParams } from '../pages/logs/filterParams';
-
 export type FilterPage = 'alerts' | 'hosts' | 'logs';
 
 export const FILTER_PAGES: readonly FilterPage[] = ['alerts', 'hosts', 'logs'];
@@ -62,29 +58,12 @@ export const filterUrl = (f: Pick<SavedFilter, 'page' | 'search'>) =>
 export const removeFilter = (list: readonly SavedFilter[], id: string): SavedFilter[] =>
   list.filter((s) => s.id !== id);
 
-/**
- * The filters of `current` that belong to `page`, written as the page writes them: the page's own
- * parameters only, in their canonical form. An open `?alert=` or a parameter that is not a filter
- * never gets in.
- */
-export function pageSearch(page: FilterPage, current: URLSearchParams): string {
-  if (page === 'alerts') return alertFilterToParams(alertFilterFromParams(current)).toString();
-  if (page === 'logs') {
-    const { filters, range } = logFiltersFromParams(current);
-    return logFiltersToParams(filters, range).toString();
-  }
-  const p = new URLSearchParams();
-  const states = statesParam(parseStates(current.get('state')));
-  if (states !== '') p.set('state', states);
-  const q = current.get('q') ?? '';
-  if (q !== '') p.set('q', q);
-  return p.toString();
-}
-
 /** A name for the filters of `search`: "critical + warning, firing", "host cn01, last 1h". */
 export function defaultFilterName(page: FilterPage, search: string): string {
   const parts = [...new URLSearchParams(search)].map(([key, value]) => {
     if (key === 'q' || key === 'contains') return `"${value}"`;
+    // No severity picked is written `severity=`.
+    if (key === 'severity' && value === '') return 'No severity';
     if (key === 'severity' || key === 'state' || key === 'level') return value.replace(/,/g, ' + ');
     if (key === 'range') return `last ${value}`;
     return `${key} ${value}`;

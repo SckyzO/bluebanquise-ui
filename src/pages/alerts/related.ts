@@ -25,8 +25,10 @@ export interface RelatedSection {
   value: string;
   /** The first 5, newest first. */
   alerts: Alert[];
-  /** Every alert that shares the value. */
+  /** The other alerts that share the value. */
   total: number;
+  /** Every alert that carries the value, this one too: what the list behind Show all holds. */
+  all: number;
 }
 
 const SHOWN = 5;
@@ -57,7 +59,13 @@ export function relatedAlerts(alert: Alert, alerts: Alert[], hosts: Hosts): Rela
       .filter((a) => a.fp !== alert.fp && listed(a))
       .sort((a, b) => b.since - a.since);
     if (found.length === 0) return;
-    sections.push({ label, value, alerts: found.slice(0, SHOWN), total: found.length });
+    sections.push({
+      label,
+      value,
+      alerts: found.slice(0, SHOWN),
+      total: found.length,
+      all: alerts.filter(carries).length,
+    });
   };
 
   const own = hostOf(alert, hosts);

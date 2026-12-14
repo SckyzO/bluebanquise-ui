@@ -17,13 +17,12 @@ import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useActions, useSnapshot } from '../data/source';
 import { SUPERVISION_MAX, drainReasonMax, parseNodeset } from '../data/validate';
-import { PAGES } from './pages';
+import { PAGES, operatorOnly } from './pages';
 import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
 import { USER, useRole } from './role';
 
 const selectHosts = (s: Snapshot) => s.hosts;
-const operatorOnly = (to: string) => PAGES.find((p) => p.to === to)?.operatorOnly === true;
 // Hosts listed for what is typed: enough to pick from, few enough to read.
 const HOST_LIMIT = 8;
 const HOTKEY = 'mod+k';

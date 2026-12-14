@@ -74,3 +74,37 @@ test('two Logs filter changes in a row both reach the URL on a slow machine', as
   await expect(page).toHaveURL(/[?&]range=1h(&|$)/);
   await expect(page).toHaveURL(/[?&]level=/);
 });
+
+test('the Save dialog opens on its name, and the focus comes back to Save filter', async ({
+  page,
+}) => {
+  await page.goto('/alerts?state=firing');
+  const save = page.getByRole('button', { name: 'Save filter' });
+  await save.click();
+  const name = page.getByRole('dialog').getByLabel('Name');
+  await expect(name).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(save).toBeFocused();
+  await save.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(save).toBeFocused();
+});
+
+test('a saved filter opens from the Saved menu with the keyboard, in one step', async ({
+  page,
+}) => {
+  await page.goto('/alerts?state=firing');
+  await page.getByRole('button', { name: 'Save filter' }).click();
+  await page.keyboard.press('Enter');
+  await page.goto('/alerts');
+  await page.getByRole('button', { name: /^Saved/ }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/alerts\?state=firing$/);
+  // One entry, not two: Back leaves the page for the one before.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/alerts$/);
+});

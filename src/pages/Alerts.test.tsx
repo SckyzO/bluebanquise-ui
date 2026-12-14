@@ -1,8 +1,9 @@
-import { toast } from '@sckyzo/cosmos-react';
+import { LinkProvider, toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppLink } from '../app/AppLink';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
@@ -64,10 +65,12 @@ function renderAlerts(
       >
         <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
-            <Alerts />
-            <Where />
-            <Back />
-            <GlobalKeys />
+            <LinkProvider component={AppLink}>
+              <Alerts />
+              <Where />
+              <Back />
+              <GlobalKeys />
+            </LinkProvider>
           </MemoryRouter>
         </RoleContext>
       </PreferencesContext>
@@ -352,6 +355,10 @@ describe('the alert detail drawer', () => {
     const section = sections[0]!;
     const region = within(drawer).getByRole('region', { name: new RegExp(`${section.value}`) });
     expect(region).toHaveTextContent(String(section.total));
+    // Show all says how many alerts its list has: the alert itself is one of them.
+    expect(within(region).getByRole('link', { name: /^Show all/ })).toHaveTextContent(
+      `${section.all} alerts of ${section.value}`
+    );
     const other = section.alerts[0]!;
     fireEvent.click(
       within(region).getByRole('button', { name: namedLike(other.name, other.host) })

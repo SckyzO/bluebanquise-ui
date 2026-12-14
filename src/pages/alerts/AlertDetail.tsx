@@ -1,7 +1,6 @@
-import { Badge, Button, DateTime, Drawer, RelativeTime } from '@sckyzo/cosmos-react';
+import { Badge, Button, DateTime, Drawer, Link, RelativeTime } from '@sckyzo/cosmos-react';
 import { VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
@@ -168,7 +167,7 @@ export function AlertDetail({
               </>
             )}
             {canAct && alert.host !== null && (
-              <Link to={`/hosts/${alert.host}`} className="text-sm underline underline-offset-2">
+              <Link href={`/hosts/${alert.host}`} variant="underline" className="text-sm">
                 {alert.host}
               </Link>
             )}
@@ -210,13 +209,14 @@ export function AlertDetail({
                 ))}
               </ul>
               <Link
-                to={alertsFilteredOn(s.label, s.value)}
-                className="text-sm underline underline-offset-2"
+                href={alertsFilteredOn(s.label, s.value)}
+                variant="underline"
+                className="text-sm"
               >
                 Show all
                 <span className="sr-only">
                   {' '}
-                  {s.total} alerts of {s.value}
+                  {s.all} alerts of {s.value}
                 </span>
               </Link>
             </section>

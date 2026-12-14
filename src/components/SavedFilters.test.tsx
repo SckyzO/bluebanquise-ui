@@ -1,6 +1,8 @@
+import { LinkProvider } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppLink } from '../app/AppLink';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { RoleContext } from '../app/role';
 import type { SavedFilter } from '../app/savedFilters';
@@ -47,12 +49,14 @@ function show(url: string) {
       <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
         <PreferencesProvider>
           <MemoryRouter initialEntries={[url]}>
-            <Routes>
-              <Route path="/alerts" element={<Alerts />} />
-              <Route path="/hosts" element={<Hosts />} />
-              <Route path="/logs" element={<Logs />} />
-            </Routes>
-            <Where />
+            <LinkProvider component={AppLink}>
+              <Routes>
+                <Route path="/alerts" element={<Alerts />} />
+                <Route path="/hosts" element={<Hosts />} />
+                <Route path="/logs" element={<Logs />} />
+              </Routes>
+              <Where />
+            </LinkProvider>
           </MemoryRouter>
         </PreferencesProvider>
       </RoleContext>
@@ -136,6 +140,16 @@ describe('opening saved filters', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Disk' }));
     expect(where()).toBe('/alerts?state=firing&q=disk');
     expect(screen.getByLabelText('Filter alerts')).toHaveValue('disk');
+  });
+
+  it('the items are links, so a new tab or a middle click opens the filter', () => {
+    seed({ name: 'Disk', search: 'state=firing&q=disk' });
+    show('/alerts');
+    openSaved();
+    expect(screen.getByRole('menuitem', { name: 'Disk' })).toHaveAttribute(
+      'href',
+      '/alerts?state=firing&q=disk'
+    );
   });
 
   it('says so when nothing is saved', () => {

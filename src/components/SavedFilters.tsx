@@ -1,16 +1,16 @@
 import { Button, Input, Menu, Modal } from '@sckyzo/cosmos-react';
 import { Bookmark, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { usePreferences } from '../app/preferencesContext';
 import {
   addFilter,
   defaultFilterName,
   filterUrl,
   NAME_MAX,
-  pageSearch,
   type FilterPage,
 } from '../app/savedFilters';
+import { pageSearch } from '../pages/filterSearch';
 import { MENU_TRIGGER } from './menuTrigger';
 
 // What each page keeps in a saved filter: its own parameters, as pageSearch writes them.
@@ -93,7 +93,6 @@ function SaveDialog({
 export function SavedFilters({ page }: { page: FilterPage }) {
   const { preferences } = usePreferences();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   // The dialog's own trap would restore the focus to the name field, which closing removes: the
   // focus goes back to the button that opened it.
@@ -117,7 +116,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
             <Menu.Item disabled>Nothing saved yet</Menu.Item>
           ) : (
             saved.map((f) => (
-              <Menu.Item key={f.id} onSelect={() => void navigate(filterUrl(f))}>
+              <Menu.Item key={f.id} href={filterUrl(f)}>
                 {f.name}
               </Menu.Item>
             ))

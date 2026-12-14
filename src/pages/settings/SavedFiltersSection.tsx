@@ -1,13 +1,17 @@
 import { Badge, Button } from '@sckyzo/cosmos-react';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import { PAGES } from '../../app/pages';
+import { operatorOnly } from '../../app/pages';
 import { usePreferences } from '../../app/preferencesContext';
 import { useRole } from '../../app/role';
-import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl, removeFilter } from '../../app/savedFilters';
+import {
+  FILTER_PAGE_LABELS,
+  FILTER_PATHS,
+  filterUrl,
+  removeFilter,
+  type FilterPage,
+} from '../../app/savedFilters';
 import { SettingsSection } from './SettingsSection';
-
-const operatorOnly = (to: string) => PAGES.find((p) => p.to === to)?.operatorOnly === true;
 
 /**
  * Every saved filter of Alerts, Hosts and Logs, with Open and Delete. A filter of a page the role
@@ -18,6 +22,7 @@ export function SavedFiltersSection() {
   const { canAct } = useRole();
   const navigate = useNavigate();
   const { savedFilters } = preferences;
+  const locked = (page: FilterPage) => !canAct && operatorOnly(FILTER_PATHS[page]);
   // Deleting a row takes away the button that has the focus: it goes to the next row, else the
   // previous one, else the text that says nothing is saved.
   const list = useRef<HTMLUListElement>(null);
@@ -47,18 +52,19 @@ export function SavedFiltersSection() {
       ) : (
         <ul ref={list} className="flex flex-col divide-y divide-(--color-border-subtle)">
           {savedFilters.map((f, at) => (
-            <li
-              key={f.id}
-              aria-label={f.name}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
-            >
+            <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <Badge size="sm">{FILTER_PAGE_LABELS[f.page]}</Badge>
               <span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>
+              {locked(f.page) && (
+                <span className="text-xs text-(--color-text-secondary)">
+                  Needs the operator level
+                </span>
+              )}
               <Button
                 variant="secondary"
                 size="sm"
                 aria-label={`Open ${f.name}`}
-                disabled={!canAct && operatorOnly(FILTER_PATHS[f.page])}
+                disabled={locked(f.page)}
                 onClick={() => void navigate(filterUrl(f))}
               >
                 Open
