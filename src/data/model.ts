@@ -8,6 +8,15 @@ export type PowerState = 'on' | 'off' | 'bmc' | 'unknown';
 /** Slurm node state; `drain` is drained or draining. */
 export type SlurmState = 'idle' | 'mix' | 'alloc' | 'drain' | 'down';
 
+/** One source tile: see `Snapshot.sources`. */
+export type SourceTile = {
+  state: PackState;
+  text: string;
+  version: string | null;
+  asOf: number;
+  refresh: number;
+};
+
 export type SourceId =
   'supervision' | 'operation' | 'slurm' | 'alertmanager' | 'prometheus' | 'loki';
 
@@ -210,10 +219,7 @@ export interface Snapshot {
    * One tile per source: its state, the time of its data, and its refresh period in seconds, as
    * rules.isStale takes it. `version` is null when the source does not give it.
    */
-  sources: Record<
-    SourceId,
-    { state: PackState; text: string; version: string | null; asOf: number; refresh: number }
-  >;
+  sources: Record<SourceId, SourceTile>;
   alerts: Alert[];
   /** Every silence Alertmanager keeps, expired ones included. */
   silences: Silence[];

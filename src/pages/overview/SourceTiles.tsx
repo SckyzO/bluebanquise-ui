@@ -1,4 +1,4 @@
-import { Badge, Button, Card, RelativeTime } from '@sckyzo/cosmos-react';
+import { Badge, Button, Card, HealthDot, Tooltip, type HealthStatus } from '@sckyzo/cosmos-react';
 import {
   Bell,
   ChevronRight,
@@ -10,26 +10,31 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { useTimeZone } from '../../app/time';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { useRole } from '../../app/role';
 import { NEEDS_A_LOOK } from '../../app/watchList';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
 import type { Snapshot, SourceId } from '../../data/model';
-import { isStale } from '../../data/rules';
 import { useSnapshot } from '../../data/source';
 import { useConfig } from '../../config';
 import { statesParam } from '../hosts/hostRows';
 import { toLogQL } from '../logql';
+import { freshness, freshnessName, freshnessText, type Freshness } from './freshness';
 
-const SOURCES: { id: SourceId; label: string; icon: LucideIcon }[] = [
-  { id: 'supervision', label: 'Supervision', icon: ShieldCheck },
-  { id: 'operation', label: 'Operation', icon: Power },
-  { id: 'slurm', label: 'Slurm', icon: Cpu },
+// A pack gives its own refresh period and version; a tool only answers.
+const SOURCES: { id: SourceId; label: string; icon: LucideIcon; pack?: true }[] = [
+  { id: 'supervision', label: 'Supervision', icon: ShieldCheck, pack: true },
+  { id: 'operation', label: 'Operation', icon: Power, pack: true },
+  { id: 'slurm', label: 'Slurm', icon: Cpu, pack: true },
   { id: 'alertmanager', label: 'Alertmanager', icon: Bell },
   { id: 'prometheus', label: 'Prometheus', icon: Flame },
   { id: 'loki', label: 'Loki', icon: ScrollText },
 ];
+
+// The dot says whether the data still comes in, never what the cluster state is.
+const DOT: Record<Freshness, HealthStatus> = { ok: 'OK', stale: 'WARN', none: 'UNKNOWN' };
 
 const selectSources = (s: Snapshot) => s.sources;
 const selectNow = (s: Snapshot) => s.now;
@@ -37,6 +42,7 @@ const selectNow = (s: Snapshot) => s.now;
 export function SourceTiles() {
   const sources = useSnapshot(selectSources);
   const now = useSnapshot(selectNow);
+  const timeZone = useTimeZone();
   const { links } = useConfig();
   const { canAct } = useRole();
   const navigate = useNavigate();
@@ -57,9 +63,10 @@ export function SourceTiles() {
   };
   return (
     <ul aria-label="Data sources" className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6">
-      {SOURCES.map(({ id, label, icon: Icon }) => {
+      {SOURCES.map(({ id, label, icon: Icon, pack }) => {
         const source = sources[id];
-        const stale = isStale(source.asOf, source.refresh, now);
+        const fresh = freshness(source, now);
+        const text = freshnessText(source, now, timeZone, pack ? label : undefined);
         const tool = tools[id];
         const page = pages[id];
         return (
@@ -68,9 +75,15 @@ export function SourceTiles() {
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
                 {label}
+                {/* A Tooltip does not make its trigger focusable: the span is the Tab stop. */}
+                <Tooltip content={text}>
+                  <span tabIndex={0} className="-m-1 inline-flex p-1">
+                    <HealthDot status={DOT[fresh]} size="sm" label={freshnessName(fresh, label)} />
+                  </span>
+                </Tooltip>
                 <span className="ms-auto">
                   {/* Data that stopped coming in is not a state of the source: say so. */}
-                  {stale ? (
+                  {fresh === 'stale' ? (
                     <Badge intent="warning" appearance="outline">
                       Stale
                     </Badge>
@@ -82,13 +95,9 @@ export function SourceTiles() {
               <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={source.text}>
                 {source.text}
               </p>
-              <p className="mt-0.5 text-xs text-(--color-text-secondary)">
-                data <RelativeTime value={source.asOf} now={now} />
-                {source.version !== null && ` · v${source.version}`}
-              </p>
               {/* The footer keeps the height of a small button even when empty, so the row stays
                   aligned: `box-content` puts the padding on top of Cosmos's control height. */}
-              <div className="-ms-2 mt-auto box-content min-h-ctrl-32 pt-2">
+              <div className="min-h-ctrl-32 -ms-2 mt-auto box-content pt-2">
                 {tool && <ExternalLinkButton label={tool.label} url={tool.url} />}
                 {page && (
                   <Button
