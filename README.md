@@ -147,6 +147,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
   - `StaleBadgeLabels` is exported without `StaleBadge`;
   - `LineAreaChart` has no prop for the y-axis domain;
   - `LogViewer` has no callback for a click on a line; details open only from an expanded line (`onOpenLine`).
+  - `Toggle` puts its description inside the `<label>`, so a switch's accessible name includes it ("Sound Two short tones for…");
   - no bordered 40px icon button for the topbar: the Customize button copies the frame of `NotificationsPanel.Trigger`, the bell next to it.
 
 ## Documentation

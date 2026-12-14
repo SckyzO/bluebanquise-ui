@@ -317,7 +317,60 @@ describe('the Notifications section', () => {
     fireEvent.click(browserSwitch());
     await screen.findByText(/Blocked by the browser/);
     expect(saved().browser).toBe(false);
-    expect(browserSwitch()).toBeDisabled();
+    // Left focusable, off: a disabled switch under the keyboard focus drops the focus to the page.
+    expect(browserSwitch()).not.toBeDisabled();
+    expect(browserSwitch()).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('a blocked browser leaves the switch off when it is clicked', () => {
+    secure(true);
+    const { requestPermission } = stubNotification('denied', 'denied');
+    show('admin', '/settings');
+    fireEvent.click(browserSwitch());
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(saved().browser).toBe(false);
+  });
+
+  it('a Group change made while the permission prompt is open is kept', async () => {
+    secure(true);
+    const { requestPermission } = stubNotification('default', 'granted');
+    let answer!: (value: NotificationPermission) => void;
+    requestPermission.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    show('admin', '/settings');
+    fireEvent.click(browserSwitch());
+    fireEvent.click(screen.getByRole('switch', { name: /^Group bursts/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Warning and up' }));
+    answer('granted');
+    await waitFor(() => expect(saved().browser).toBe(true));
+    expect(saved()).toMatchObject({ group: false, from: 'warning' });
+  });
+
+  it('a browser that cannot build a notification is said so after Send a test', async () => {
+    secure(true);
+    vi.stubGlobal(
+      'Notification',
+      class {
+        static permission = 'granted';
+        constructor() {
+          throw new TypeError('Illegal constructor');
+        }
+      }
+    );
+    show('admin', '/settings');
+    expect(screen.getByText('Allowed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
+    expect(await screen.findByText('Not supported by this browser')).toBeInTheDocument();
+  });
+
+  it('each Send a test has a tag of its own, so the second one shows', () => {
+    secure(true);
+    const { made } = stubNotification('granted', 'granted');
+    show('admin', '/settings');
+    const send = screen.getByRole('button', { name: 'Send a test' });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    expect(made).toHaveLength(2);
+    expect(made[0].options?.tag).not.toBe(made[1].options?.tag);
   });
 
   it('the row says blocked, needs HTTPS or not supported', () => {

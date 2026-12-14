@@ -1,5 +1,5 @@
 import { Button, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import type { NotifyFrom } from '../../app/notify/burst';
 import { playAlertSound, soundState, subscribeSound, unlockSound } from '../../app/notify/sound';
 import { notificationSupport, showNotification } from '../../app/notify/useAlertNotifier';
@@ -22,8 +22,9 @@ const BROWSER_ROW = {
 export function NotificationsSection() {
   const { preferences, setPreference } = usePreferences();
   const notifications = preferences.notifications;
+  // The updater form: it patches what is saved when it runs, not what this render held.
   const change = (patch: Partial<typeof notifications>) =>
-    setPreference('notifications', { ...notifications, ...patch });
+    setPreference('notifications', (current) => ({ ...current, ...patch }));
 
   // Read again after the browser answers: nothing else re-renders the page then.
   const [support, setSupport] = useState(notificationSupport);
@@ -46,6 +47,8 @@ export function NotificationsSection() {
     change({ sound: on });
   };
 
+  // A tag of its own each time: with a fixed one, the second test would replace the first.
+  const tests = useRef(0);
   const sendTest = () => {
     // Firefox and Safari start the audio a moment after the click: the sound waits for it. The
     // notification does not, and goes out in the click.
@@ -54,9 +57,11 @@ export function NotificationsSection() {
       showNotification(
         'Test notification',
         'This is how new alerts will show up.',
-        'bbui-test',
+        `bbui-test-${Date.now()}-${tests.current++}`,
         () => {}
       );
+      // A browser that cannot build one is now unsupported: say so in the row.
+      setSupport(notificationSupport());
     }
   };
 
@@ -77,7 +82,11 @@ export function NotificationsSection() {
           label="Browser notifications"
           description={BROWSER_ROW[support]}
           checked={notifications.browser}
-          disabled={!notifications.browser && support !== 'default' && support !== 'granted'}
+          // Disabled only where no click can change anything. A blocked browser stays focusable, so the
+          // switch the keyboard focus is on does not vanish when the answer is Block.
+          disabled={
+            !notifications.browser && (support === 'needs-https' || support === 'unsupported')
+          }
           onChange={turnBrowser}
         />
         <Toggle

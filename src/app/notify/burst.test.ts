@@ -97,7 +97,7 @@ describe('describeBurst', () => {
         alerts,
         mk((i) => ({ rack: `r${i}`, group: `fn_${i}` }))
       ).title
-    ).toBe('3 alerts · hw hw_x');
+    ).toBe('3 alerts · hardware group hw_x');
     expect(
       describeBurst(
         alerts,

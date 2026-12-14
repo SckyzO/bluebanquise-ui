@@ -20,29 +20,43 @@ const selectHosts = (s: Snapshot) => s.hosts;
 
 export type NotificationSupport = 'granted' | 'denied' | 'default' | 'needs-https' | 'unsupported';
 
+// The Notification the browser refused to build from, if any: from then on it counts as
+// unsupported, for as long as the page lives.
+let refused: typeof Notification | undefined;
+
 /** What the browser lets the page do with system notifications. */
 export function notificationSupport(): NotificationSupport {
   // Checked first: some browsers hide the API outside a secure context, and HTTPS is the fix.
   if (!window.isSecureContext) return 'needs-https';
-  if (typeof Notification === 'undefined') return 'unsupported';
+  if (typeof Notification === 'undefined' || Notification === refused) return 'unsupported';
   return Notification.permission;
 }
 
-/** A system notification. A browser that cannot build one (see below) gets none, and no error. */
-export function showNotification(title: string, body: string, tag: string, onClick: () => void) {
+/**
+ * A system notification; true when it was shown. A browser that cannot build one (see below) gets
+ * none and no error, and reads as unsupported from then on.
+ */
+export function showNotification(
+  title: string,
+  body: string,
+  tag: string,
+  onClick: () => void
+): boolean {
   let notification: Notification;
   try {
     notification = new Notification(title, { body, tag });
   } catch {
     // Chrome on Android grants the permission but builds notifications only from a service worker,
     // which this UI does not have. The sound and the toast still say it.
-    return;
+    refused = Notification;
+    return false;
   }
   notification.onclick = () => {
     window.focus();
     onClick();
     notification.close();
   };
+  return true;
 }
 
 /**

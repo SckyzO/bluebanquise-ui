@@ -70,11 +70,12 @@ export function describeBurst(alerts: Alert[], hosts: ReadonlyMap<string, Host>)
     };
   });
   const names = ['rack', 'group', 'hw', 'partition'] as const;
+  const WORDS = { rack: 'rack', group: 'group', hw: 'hardware group', partition: 'partition' };
   for (const name of names) {
     const value = shared(perAlert.map((p) => p[name]));
     if (value !== null) {
       return {
-        title: `${alerts.length} alerts · ${name} ${value}`,
+        title: `${alerts.length} alerts · ${WORDS[name]} ${value}`,
         body,
         worst,
         tag,

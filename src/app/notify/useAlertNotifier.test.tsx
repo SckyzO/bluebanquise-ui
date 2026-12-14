@@ -10,7 +10,7 @@ import { PreferencesContext } from '../preferencesContext';
 import { describeBurst, notifiedKey } from './burst';
 import { loadNotified, rememberNotified } from './memory';
 import { playAlertSound, unlockSoundOnGesture } from './sound';
-import { notificationSupport, useAlertNotifier } from './useAlertNotifier';
+import { notificationSupport, showNotification, useAlertNotifier } from './useAlertNotifier';
 
 const stopListening = vi.hoisted(() => vi.fn());
 vi.mock('./sound', () => ({
@@ -387,6 +387,23 @@ describe('useAlertNotifier', () => {
     const { fire } = setup({ prefs: { group: false } });
     fire(alert(0), alert(1));
     expect(playAlertSound).toHaveBeenCalledTimes(2);
+  });
+
+  it('a browser that cannot build a notification is reported unsupported from then on', () => {
+    class Illegal {
+      static permission = 'granted';
+      constructor() {
+        throw new TypeError('Illegal constructor');
+      }
+    }
+    vi.stubGlobal('Notification', Illegal);
+    expect(notificationSupport()).toBe('granted');
+    expect(showNotification('t', 'b', 'tag', () => {})).toBe(false);
+    expect(notificationSupport()).toBe('unsupported');
+    // A browser that builds them is not told otherwise by that one.
+    vi.stubGlobal('Notification', FakeNotification);
+    expect(showNotification('t', 'b', 'tag', () => {})).toBe(true);
+    expect(notificationSupport()).toBe('granted');
   });
 
   it('with both switches off nothing runs', () => {
