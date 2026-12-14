@@ -1,6 +1,6 @@
 import { Badge, Button, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
 import { BellOff, ChevronRight, VolumeX } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { AlertStateBadge } from '../../components/AlertStateBadge';
 import { useShortcut } from '../../app/shortcuts';
@@ -94,8 +94,9 @@ function GroupRows({
 const ROW = '[data-alert-fp]';
 
 /**
- * The alerts by alertname, each group foldable. The first one starts open; a choice of the user
- * (open or folded) is kept for the group while it exists. `silence` is null for a role that
+ * The alerts by alertname, each group foldable. The first one starts open, and stays the one open
+ * by default when the counts reorder the groups; a choice of the user (open or folded) is kept for
+ * the group while it exists. `silence` is null for a role that
  * cannot act: the rows then have no silence button. A click on a row calls `onOpen` with its
  * fingerprint.
  */
@@ -114,7 +115,30 @@ export function AlertGroups({
 }) {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const list = useRef<HTMLDivElement>(null);
-  const isOpen = (g: AlertGroup, i: number) => chosen[g.name] ?? i === 0;
+  // The group open by default is the first one of the first list shown, by name: the counts that
+  // sort the groups change as alerts are silenced, and the group must not fold under the user.
+  const [initial, setInitial] = useState<string | null>(null);
+  if (initial === null && groups.length > 0) setInitial(groups[0]!.name);
+  // While that group is gone (a filter drops it), the first one stands in.
+  const byDefault = groups.some((g) => g.name === initial) ? initial : groups[0]?.name;
+  const isOpen = (g: AlertGroup) => chosen[g.name] ?? g.name === byDefault;
+
+  // The row the focus is on, and the order the groups had: a focused row can leave the page (its
+  // group folds, a filter drops it) or be moved by a reorder, which drops the focus on <body>.
+  const lastRow = useRef<{ el: HTMLElement; group: string } | null>(null);
+  const lastOrder = useRef('');
+  useLayoutEffect(() => {
+    const order = groups.map((g) => g.name).join('\n');
+    const reordered = order !== lastOrder.current;
+    lastOrder.current = order;
+    const last = lastRow.current;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (last === null || !lost || !(reordered || !last.el.isConnected)) return;
+    const target = last.el.isConnected
+      ? last.el
+      : list.current?.querySelector<HTMLElement>(`[data-group="${CSS.escape(last.group)}"]`);
+    target?.focus();
+  });
 
   // The visible row buttons, in document order: a folded group renders none.
   const rows = () => [...(list.current?.querySelectorAll<HTMLElement>(ROW) ?? [])];
@@ -159,15 +183,15 @@ export function AlertGroups({
     const name = focusedAlert()?.name ?? active.dataset.group;
     const index = groups.findIndex((g) => g.name === name);
     if (index < 0) return;
-    const open = isOpen(groups[index]!, index);
+    const open = isOpen(groups[index]!);
     setChosen((now) => ({ ...now, [groups[index]!.name]: !open }));
     // A focused row goes away with its group: the focus goes to the group's header.
     if (open && active.dataset.group === undefined) {
       list.current.querySelector<HTMLElement>(`[data-group="${CSS.escape(name!)}"]`)?.focus();
     }
   };
-  useShortcut('j', () => move(1));
-  useShortcut('k', () => move(-1));
+  useShortcut('j', () => move(1), { repeat: true });
+  useShortcut('k', () => move(-1), { repeat: true });
   useShortcut('x', toggleGroup);
   useShortcut(
     's',
@@ -199,10 +223,18 @@ export function AlertGroups({
           description="Change the filters above."
         />
       ) : (
-        <div ref={list}>
+        <div
+          ref={list}
+          onFocus={(e) => {
+            const row = e.target.closest<HTMLElement>(ROW);
+            const group = groups.find((g) => g.alerts.some((a) => a.fp === row?.dataset.alertFp));
+            lastRow.current =
+              row !== null && group !== undefined ? { el: row, group: group.name } : null;
+          }}
+        >
           <ul>
-            {groups.map((g, i) => {
-              const open = isOpen(g, i);
+            {groups.map((g) => {
+              const open = isOpen(g);
               return (
                 <li key={g.name} className="border-t border-(--color-border) first:border-t-0">
                   <button

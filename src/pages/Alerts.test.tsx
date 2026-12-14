@@ -655,7 +655,66 @@ describe('the alert list keys', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
     const { silence } = renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    // A row behind the drawer has the focus: j must not move it, s must not silence it.
+    openGroups();
+    const row = rowButtons().find((r) => r.dataset.alertFp === alert.fp)!;
+    row.focus();
+    const dialog = screen.getByRole('dialog');
+    const inside = dialog.querySelector<HTMLElement>('button')!;
+    inside.focus();
+    press('j');
     press('s');
+    press('S', { shiftKey: true });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
     expect(silence).not.toHaveBeenCalled();
+  });
+
+  it('the keys do nothing behind a confirmation (alertdialog)', () => {
+    const { silence } = renderAlerts();
+    openGroups();
+    const rows = rowButtons();
+    rows[0]!.focus();
+    render(
+      <div role="alertdialog" aria-modal="true" aria-label="Power reset">
+        <button>Cancel</button>
+      </div>
+    );
+    press('j');
+    press('s');
+    press('g');
+    press('a');
+    press('g');
+    press('h');
+    expect(rows[0]).toHaveFocus();
+    expect(silence).not.toHaveBeenCalled();
+    expect(screen.getByTestId('path')).toHaveTextContent('/');
+  });
+
+  it('keeps the focus in the list when silencing moves another group to the top', () => {
+    const base = createSimulatorSource();
+    const make = (fp: string, name: string, host: string): Alert => ({
+      fp,
+      name,
+      severity: 'warning',
+      host,
+      summary: `${name} on ${host}`,
+      since: 0,
+      state: 'firing',
+    });
+    const { source, change } = controllable(base);
+    change(() => [make('a1', 'Alpha', 'h1'), make('a2', 'Alpha', 'h2'), make('b1', 'Beta', 'h3')]);
+    renderAlerts('operator', source);
+    const silenced = (fp: string) =>
+      change((all) => all.map((a) => (a.fp === fp ? { ...a, state: 'silenced' as const } : a)));
+    // Alpha (2 firing) is first and open. Silence both: Beta (1 firing) takes the top.
+    press('j');
+    expect(document.activeElement).toHaveAttribute('data-alert-fp', 'a1');
+    silenced('a1');
+    press('j');
+    expect(document.activeElement).toHaveAttribute('data-alert-fp', 'a2');
+    silenced('a2');
+    const active = document.activeElement as HTMLElement;
+    expect(active).not.toBe(document.body);
+    expect(active.hasAttribute('data-alert-fp') || active.hasAttribute('data-group')).toBe(true);
   });
 });
