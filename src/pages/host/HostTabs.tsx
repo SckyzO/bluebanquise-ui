@@ -6,6 +6,7 @@ import { useConfig } from '../../config';
 import type { ConsoleLine, LogLine } from '../../data/model';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { exploreUrl } from '../../app/links';
+import { useTimeZone } from '../../app/time';
 import { toLogQL } from '../logql';
 import { logHeight } from './logHeight';
 
@@ -23,6 +24,7 @@ export function HostTabs({
   console: ConsoleLine[];
 }) {
   const { links } = useConfig();
+  const timeZone = useTimeZone();
   const [tab, setTab] = useState('logs');
   const rows = useMemo<LogViewerProps['lines']>(
     () =>
@@ -55,6 +57,7 @@ export function HostTabs({
               aria-label={`Logs of ${host}`}
               lines={rows}
               columns={['time', 'level', 'source']}
+              timeZone={timeZone}
               height={logHeight(rows.length)}
             />
           </Tabs.Panel>
