@@ -9,7 +9,7 @@ const OPTIONS = (Object.keys(LAYER_LABELS) as Layer[]).map((value) => ({
 }));
 
 const SUBTITLES: Record<Layer, string> = {
-  fed: 'One square per host, the most important state given by the packs',
+  fed: 'One mark per host, the most important state given by the packs',
   sup: 'Supervision probes, drift check and latched errors',
   power: 'Power state read through the BMCs by the Operation pack',
   slurm: 'Slurm node states, read every 30 s by the Slurm pack',
