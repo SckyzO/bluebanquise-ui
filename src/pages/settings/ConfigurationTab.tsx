@@ -8,6 +8,7 @@ import {
   Input,
   Modal,
   SegmentedControl,
+  Textarea,
   UnsavedIndicator,
   toast,
 } from '@sckyzo/cosmos-react';
@@ -141,25 +142,38 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
     label: string,
     description?: string,
     width = 'w-full sm:w-80',
-    mono = false
-  ) => (
-    <div className={width}>
-      <Input
-        className={mono ? 'font-mono' : undefined}
-        id={inputId(field)}
-        aria-label={label}
-        aria-describedby={description === undefined ? undefined : `${rowId}-${field}`}
-        value={draft[field]}
-        error={errors[field]}
-        onChange={(e) => edit(field, e.target.value)}
-      />
-      {description !== undefined && (
-        <span id={`${rowId}-${field}`} hidden>
-          {description}
-        </span>
-      )}
-    </div>
-  );
+    expression = false
+  ) => {
+    const shared = {
+      id: inputId(field),
+      'aria-label': label,
+      'aria-describedby': description === undefined ? undefined : `${rowId}-${field}`,
+      value: draft[field],
+      error: errors[field],
+    };
+    return (
+      <div className={width}>
+        {expression ? (
+          // A PromQL expression is long and may span lines: a few rows, in monospace.
+          <Textarea
+            {...shared}
+            className="font-mono"
+            rows={2}
+            autoResize
+            maxRows={3}
+            onChange={(e) => edit(field, e.target.value)}
+          />
+        ) : (
+          <Input {...shared} onChange={(e) => edit(field, e.target.value)} />
+        )}
+        {description !== undefined && (
+          <span id={`${rowId}-${field}`} hidden>
+            {description}
+          </span>
+        )}
+      </div>
+    );
+  };
 
   return (
     <SettingsLayout sections={SECTIONS.list}>

@@ -738,6 +738,18 @@ describe('the Tile expressions section', () => {
     }
   });
 
+  it('edits each expression in a monospace textarea of two rows', () => {
+    show('admin');
+    for (const label of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
+      const box = field(label);
+      expect(box.tagName).toBe('TEXTAREA');
+      expect(box).toHaveClass('font-mono');
+      expect(box).toHaveAttribute('rows', '2');
+    }
+    // The name fields stay one line.
+    expect(field('Cluster name').tagName).toBe('INPUT');
+  });
+
   it('says that it is for phase 2, and that the demo answers the defaults only', () => {
     show('admin');
     const section = screen.getByRole('heading', { name: 'Tile expressions' }).closest('section')!;
