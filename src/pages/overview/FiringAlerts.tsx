@@ -50,7 +50,11 @@ export function FiringAlerts({ fill = false }: { fill?: boolean }) {
                     timestamp={<RelativeTime value={a.since} now={now} />}
                   >
                     <span className="flex flex-wrap items-center gap-x-2">
-                      <Link href={`/alerts?alert=${a.fp}`} className="font-medium">
+                      <Link
+                        href={`/alerts?alert=${a.fp}`}
+                        aria-label={a.host === null ? undefined : `${a.name} on ${a.host}`}
+                        className="font-medium"
+                      >
                         {a.name}
                       </Link>
                       {a.host !== null && <span className="font-mono text-sm">{a.host}</span>}

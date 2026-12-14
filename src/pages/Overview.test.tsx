@@ -335,8 +335,25 @@ describe('Overview', () => {
     const rows = within(screen.getByRole('list', { name: 'Firing alerts' })).getAllByRole(
       'listitem'
     );
-    const link = within(rows[0] as HTMLElement).getByRole('link', { name: first!.name });
+    const link = within(rows[0] as HTMLElement).getByRole('link', {
+      name: new RegExp(`^${first!.name}`),
+    });
     expect(link).toHaveAttribute('href', `/alerts?alert=${first!.fp}`);
+  });
+
+  it('names each firing alert link by its alert and its host, so the rows tell apart', () => {
+    const source = createSimulatorSource();
+    renderOverview('operator', source);
+    const rows = within(screen.getByRole('list', { name: 'Firing alerts' })).getAllByRole(
+      'listitem'
+    );
+    const names = rows.map((row) => within(row).getByRole('link').getAttribute('aria-label'));
+    expect(new Set(names).size).toBe(rows.length);
+    for (const [i, row] of rows.entries()) {
+      // The visible text is in the accessible name (WCAG 2.5.3).
+      const visible = within(row).getByRole('link').textContent ?? '';
+      expect(names[i] ?? visible).toContain(visible);
+    }
   });
 
   it('links each firing alert for a viewer too', () => {
