@@ -96,8 +96,9 @@ export function useConfigDraft() {
       return text === applied[field] ? rest : { ...rest, [field]: text };
     });
 
+  /** Applies the draft. False when there was nothing to apply, or a field is in error. */
   const save = () => {
-    if (!dirty || !valid) return;
+    if (!dirty || !valid) return false;
     let nextOverrides: ConfigOverrides = overrides;
     const nextSources = { ...sources };
     let overridesChanged = false;
@@ -135,6 +136,7 @@ export function useConfigDraft() {
       setSources(nextSources);
     }
     setEdits({});
+    return true;
   };
 
   const discard = () => setEdits({});

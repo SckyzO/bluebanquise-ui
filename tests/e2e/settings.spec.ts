@@ -32,7 +32,7 @@ test('an admin saves a new cluster name, and the sidebar shows it', async ({ pag
   await expect(brand).toContainText('orion');
 });
 
-test('the save bar never covers the field being edited', async ({ page }) => {
+test('the save bar never covers what takes the focus', async ({ page }) => {
   await page.goto('/settings?tab=configuration');
   await page.getByRole('button', { name: 'jdoe' }).click();
   await page.getByRole('menuitem', { name: /^Admin:/ }).click();
@@ -40,19 +40,24 @@ test('the save bar never covers the field being edited', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
   const footer = page.getByText('Unsaved changes').locator('..');
   await expect(footer).toBeVisible();
-  // The field is on screen, at the bottom edge, under the bar: focusing it must lift it clear.
-  const loki = page.getByRole('textbox', { name: 'Loki API' });
-  await loki.evaluate((el) => {
-    let box = el.parentElement;
-    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-    box?.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 40));
-  });
-  await loki.focus();
-  await expect(async () => {
-    const field = await loki.boundingBox();
-    const bar = await footer.boundingBox();
-    expect(field!.y + field!.height).toBeLessThanOrEqual(bar!.y);
-  }).toPass();
+  // The control is on screen, at the bottom edge, under the bar: focusing it must lift it clear.
+  // A field, and a button, for the margin is on every control of the form.
+  for (const control of [
+    page.getByRole('textbox', { name: 'Loki API' }),
+    page.getByRole('button', { name: 'Back to the deployed config' }),
+  ]) {
+    await control.evaluate((el) => {
+      let box = el.parentElement;
+      while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      box?.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 40));
+    });
+    await control.focus();
+    await expect(async () => {
+      const at = await control.boundingBox();
+      const bar = await footer.boundingBox();
+      expect(at!.y + at!.height).toBeLessThanOrEqual(bar!.y);
+    }).toPass();
+  }
 });
 
 test('leaving Settings with unsaved changes asks first', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import {
@@ -36,6 +37,7 @@ vi.mock('../app/notify/sound', async (importOriginal) => {
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
   applyAppearance: vi.fn(),
+  toast: Object.assign(vi.fn(), { success: vi.fn() }),
 }));
 
 beforeEach(() => {
@@ -217,6 +219,8 @@ describe('the Settings page', () => {
     fireEvent.click(within(nav).getByRole('link', { name: 'Keyboard' }));
     expect(scrollIntoView).toHaveBeenCalledOnce();
     expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById('keyboard'));
+    // The link only scrolls: the focus follows it to the section, for a keyboard or a screen reader.
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Keyboard' }));
   });
 
   it('there is no appearance control on the Settings page', () => {
@@ -326,6 +330,41 @@ describe('the Settings page', () => {
       clusterName: 'orion',
     });
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+  });
+
+  it('Save keeps the focus on the field last edited, and announces the save', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    field('Cluster name').focus();
+    const save = screen.getByRole('button', { name: 'Save' });
+    save.focus();
+    fireEvent.click(save);
+    expect(document.activeElement).toBe(field('Cluster name'));
+    expect(toast.success).toHaveBeenCalledWith('Configuration saved');
+  });
+
+  it('Save and Discard move the focus to the first section when no field was edited', () => {
+    show('admin');
+    fireEvent.click(screen.getByRole('radio', { name: 'Table' }));
+    const save = screen.getByRole('button', { name: 'Save' });
+    save.focus();
+    fireEvent.click(save);
+    const first = screen.getByRole('heading', { name: 'Cluster' });
+    expect(document.activeElement).toBe(first);
+    fireEvent.click(screen.getByRole('radio', { name: 'Cards' }));
+    const discard = screen.getByRole('button', { name: 'Discard' });
+    discard.focus();
+    fireEvent.click(discard);
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('Discard keeps the focus on the field last edited', () => {
+    show('admin');
+    type('Loki API', 'http://loki:3100');
+    const discard = screen.getByRole('button', { name: 'Discard' });
+    discard.focus();
+    fireEvent.click(discard);
+    expect(document.activeElement).toBe(field('Loki API'));
   });
 
   it('Discard restores the applied values', () => {

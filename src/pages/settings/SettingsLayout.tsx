@@ -3,15 +3,18 @@ import type { ReactNode } from 'react';
 
 export type SettingsSectionLink = { id: string; label: string };
 
-// Smooth, unless the user asks for less motion.
-const scrollTo = (id: string) => {
+// Smooth, unless the user asks for less motion. The focus goes to the section's heading, which
+// `SettingsSection` makes focusable: a link that only scrolled would leave it on the link.
+const jumpTo = (id: string) => {
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-  document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+  const section = document.getElementById(id);
+  section?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+  section?.querySelector('h2')?.focus({ preventScroll: true });
 };
 
 /**
  * The frame of a Settings tab: its sections in one column, `max-w-3xl`, and on `lg` and wider a
- * list of them on the left, whose links scroll to a section. No active state: a link only jumps.
+ * list of them on the left, whose links scroll to a section and focus its heading. No active state: a link only jumps.
  */
 export function SettingsLayout({
   sections,
@@ -30,7 +33,7 @@ export function SettingsLayout({
               href={`#${id}`}
               onClick={(event) => {
                 event.preventDefault();
-                scrollTo(id);
+                jumpTo(id);
               }}
             >
               {label}
