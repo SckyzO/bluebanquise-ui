@@ -233,13 +233,9 @@ export interface Snapshot {
   notifications: Notification[];
   /** The last 30 minutes of the cluster, every 5 s, as Prometheus answers them. */
   metrics: {
-    /** Sum of the hosts' IPMI power, watts. */
-    clusterPowerW: Series;
     /** CPUs allocated over CPUs of the Slurm nodes, 0 to 1. */
     cpuAllocRatio: Series;
     /** GPUs allocated over GPUs of the Slurm nodes, 0 to 1. Empty on a cluster with no GPU. */
     gpuAllocRatio: Series;
-    /** Hosts the BMC reports powered on. */
-    poweredOn: Series;
   };
 }

@@ -29,10 +29,8 @@ export function fromClusterMetrics(wire: ClusterMetricsWire): Snapshot['metrics'
   let metrics = normalized.get(wire);
   if (metrics === undefined) {
     metrics = {
-      clusterPowerW: single(wire.clusterPowerW),
       cpuAllocRatio: single(wire.cpuAllocRatio),
       gpuAllocRatio: single(wire.gpuAllocRatio),
-      poweredOn: single(wire.poweredOn),
     };
     normalized.set(wire, metrics);
   }

@@ -26,8 +26,7 @@ function matrix(
 // The answers do not change between two samples: the last one is kept until the next sample.
 const answered = new WeakMap<MetricStore, { samples: number; wire: ClusterMetricsWire }>();
 
-// The power and the two allocation ratios are the answers of an expression, which carries no name;
-// the powered-on count is a recording rule, so its result is named.
+// The two allocation ratios are the answers of an expression, which carries no name.
 export function clusterMetrics(w: World): ClusterMetricsWire {
   const kept = answered.get(w.metrics);
   if (kept?.samples === w.metrics.samples) return kept.wire;
@@ -38,17 +37,10 @@ export function clusterMetrics(w: World): ClusterMetricsWire {
 
 function clusterAnswers(w: World): ClusterMetricsWire {
   return {
-    // sum(ipmi_dcmi_power_consumption_watts)
-    clusterPowerW: matrix({}, clusterSeries(w, 'clusterPowerW')),
     // sum(slurm_cpus_alloc) / sum(slurm_cpus_total), from the Slurm exporter
     cpuAllocRatio: matrix({}, clusterSeries(w, 'cpuAllocRatio')),
     // sum(slurm_gpus_alloc) / sum(slurm_gpus_total), empty on a cluster with no GPU
     gpuAllocRatio: matrix({}, clusterSeries(w, 'gpuAllocRatio')),
-    // count(ipmi_chassis_power_state == 1)
-    poweredOn: matrix(
-      { __name__: 'cluster:ipmi_chassis_power_state:count' },
-      clusterSeries(w, 'poweredOn')
-    ),
   };
 }
 

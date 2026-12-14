@@ -9,13 +9,12 @@ describe('the metrics answers', () => {
   it('name no cluster expression: the answers of an expression carry no labels', () => {
     const w = createWorld(NOW);
     const wire = clusterMetrics(w);
-    for (const key of ['clusterPowerW', 'cpuAllocRatio', 'gpuAllocRatio'] as const) {
+    // The snapshot holds the two ratios only: the power and the count are asked as ranges.
+    expect(Object.keys(wire).sort()).toEqual(['cpuAllocRatio', 'gpuAllocRatio']);
+    for (const key of ['cpuAllocRatio', 'gpuAllocRatio'] as const) {
       expect(wire[key].data.result[0].metric).toEqual({});
       expect(wire[key].data.result[0].values.length).toBe(360);
     }
-    expect(wire.poweredOn.data.result[0].metric).toEqual({
-      __name__: 'cluster:ipmi_chassis_power_state:count',
-    });
   });
 
   it('answers a range query on a cluster metric with no labels', () => {

@@ -277,12 +277,13 @@ export interface PromQueryRangeResponse {
   };
 }
 
-/** The range queries of the Overview, one answer each. */
+/**
+ * The ratios the Slurm page reads from the snapshot, one answer each. The Overview asks for its
+ * series as range queries (`DataSource.queryRange`).
+ */
 export interface ClusterMetricsWire {
-  clusterPowerW: PromQueryRangeResponse;
   cpuAllocRatio: PromQueryRangeResponse;
   gpuAllocRatio: PromQueryRangeResponse;
-  poweredOn: PromQueryRangeResponse;
 }
 
 // ─── One read of every source ────────────────────────────────────────────────────

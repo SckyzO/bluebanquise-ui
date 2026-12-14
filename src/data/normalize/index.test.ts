@@ -94,10 +94,8 @@ describe('fromWire', () => {
     pending: { status: 'success', data: { alerts: [] } },
     logs: { status: 'success', data: { resultType: 'streams', result: [] } },
     metrics: {
-      clusterPowerW: matrix('cluster:ipmi_dcmi_power_consumption_watts:sum', [[T, '1500']]),
-      cpuAllocRatio: matrix('cluster:slurm_cpus_alloc:ratio', []),
+      cpuAllocRatio: matrix('cluster:slurm_cpus_alloc:ratio', [[T, '0.5']]),
       gpuAllocRatio: matrix('cluster:slurm_gpus_alloc:ratio', []),
-      poweredOn: matrix('cluster:ipmi_chassis_power_state:count', []),
     },
     jobs: { jobs: [] },
     audit: { status: 'success', data: { resultType: 'streams', result: [] } },
@@ -170,11 +168,10 @@ describe('fromWire', () => {
 
   it('reads the cluster metrics, an empty series for a query that found nothing', () => {
     const { metrics } = fromWire(wire, inventory, T * 1000, 1);
-    expect(metrics.clusterPowerW).toEqual({
-      name: 'cluster:ipmi_dcmi_power_consumption_watts:sum',
-      points: [{ t: T * 1000, v: 1500 }],
+    expect(metrics.cpuAllocRatio).toEqual({
+      name: 'cluster:slurm_cpus_alloc:ratio',
+      points: [{ t: T * 1000, v: 0.5 }],
     });
-    expect(metrics.poweredOn.points).toEqual([]);
     expect(metrics.gpuAllocRatio).toEqual({ name: 'cluster:slurm_gpus_alloc:ratio', points: [] });
   });
 
