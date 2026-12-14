@@ -23,6 +23,17 @@ describe('App', () => {
     expect(screen.getByText('BlueBanquise')).toBeInTheDocument();
   });
 
+  it('starts with a skip link that moves the focus to the content', () => {
+    const { container } = renderAt('/hosts/c017');
+    const skip = screen.getByRole('link', { name: 'Skip to content' });
+    // The first tab stop of the page.
+    expect(container.querySelector('a[href], button, input, [tabindex]')).toBe(skip);
+    fireEvent.click(skip);
+    expect(screen.getByRole('main')).toHaveFocus();
+    // The link is not a navigation: the page stays where it was.
+    expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
+  });
+
   it('opens a host page for an operator', () => {
     renderAt('/hosts/c017');
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
