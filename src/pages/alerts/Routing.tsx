@@ -15,7 +15,10 @@ export function Routing() {
             Receiver <b className="text-(--color-text-primary)">hpc-oncall</b> · e-mail + chat
           </span>
         </p>
-        <p>A host that is down inhibits its BlueBanquiseHostError and NodeBMCUnreachable alerts.</p>
+        <p>
+          A firing NodeDown inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of its
+          host.
+        </p>
       </div>
     </Panel>
   );

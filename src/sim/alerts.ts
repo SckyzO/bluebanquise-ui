@@ -118,7 +118,7 @@ const silences = (w: World, a: SimAlert, now: number) =>
     )
     .map((s) => s.id);
 
-// The inhibition rule of the cluster: a host that is down inhibits its other alerts, which only
+// The inhibition rule of the cluster: a firing NodeDown inhibits the other alerts of its host, which only
 // repeat that it is.
 const INHIBITED = new Set(['BlueBanquiseHostError', 'NodeBMCUnreachable']);
 

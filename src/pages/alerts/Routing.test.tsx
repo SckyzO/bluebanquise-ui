@@ -7,7 +7,7 @@ describe('Routing', () => {
     render(<Routing />);
     const rule = screen.getByText(/inhibits/);
     expect(rule).toHaveTextContent(
-      'A host that is down inhibits its BlueBanquiseHostError and NodeBMCUnreachable alerts.'
+      'A firing NodeDown inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of its host.'
     );
     expect(screen.queryByText(/maintenance/)).toBeNull();
   });

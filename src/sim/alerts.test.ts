@@ -84,12 +84,19 @@ describe('computeAlerts', () => {
     expect(find(w, 'NodeDown', 'c001')).toBeUndefined();
   });
 
-  it('inhibits the host error and BMC alerts of a host that is down', () => {
+  it('inhibits the host error and BMC alerts of a host whose NodeDown fires', () => {
     const w = createWorld(NOW);
     host(w, 'c017').power = { state: 'off', detail: '' };
     run(w, 1);
     expect(find(w, 'NodeDown', 'c017')?.state).toBe('firing');
     expect(find(w, 'BlueBanquiseHostError', 'c017')?.state).toBe('inhibited');
+  });
+
+  it('does not inhibit the host error of a host that Slurm marks down but has no NodeDown', () => {
+    const w = createWorld(NOW);
+    expect(host(w, 'c145').slurm?.down).toBe(true);
+    expect(find(w, 'NodeDown', 'c145')).toBeUndefined();
+    expect(find(w, 'BlueBanquiseHostError', 'c145')?.state).toBe('firing');
   });
 
   it('does not inhibit the NodeDown of a host in maintenance', () => {
