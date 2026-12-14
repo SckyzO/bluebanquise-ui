@@ -163,6 +163,13 @@ describe('the command palette', () => {
     expect(acts.probe).not.toHaveBeenCalled();
   });
 
+  it('keeps the actions one arrow key away from the host that is typed', () => {
+    open();
+    type('c017');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Probe');
+  });
+
   it('offers Probe, Drain, Start maintenance and Power reset on a node set', () => {
     const { acts } = open();
     type('c[001-004]');

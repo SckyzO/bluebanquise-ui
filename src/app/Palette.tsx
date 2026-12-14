@@ -145,7 +145,9 @@ export function Palette({
                 <CommandPalette.Item
                   key={h.name}
                   icon={Server}
-                  value={`host ${h.name}`}
+                  // The bare name: cmdk ranks by score, and an exact name scores 1.0, above "<set> probe"
+                  // (0.99), so Enter on a typed host opens it whatever the order of the groups.
+                  value={h.name}
                   meta={`${h.rack} · ${h.fed}`}
                   onSelect={() => go(`/hosts/${h.name}`)}
                 >
