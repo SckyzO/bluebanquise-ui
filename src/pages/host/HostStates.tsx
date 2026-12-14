@@ -133,7 +133,7 @@ export function HostStates({
   const stale = (id: 'operation' | 'slurm') => {
     const state = freshness(sources[id], now);
     return state === 'ok' ? null : (
-      <Badge intent="warning" appearance="outline">
+      <Badge intent={state === 'none' ? 'neutral' : 'warning'} appearance="outline">
         {state === 'none' ? 'No data' : 'Stale'}
       </Badge>
     );

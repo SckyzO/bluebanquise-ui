@@ -133,7 +133,8 @@ function PowerKpi() {
       value={
         none ? 'No data' : stale ? 'Stale' : `${hosts.filter((h) => h.power === 'on').length} on`
       }
-      intent={stale || none || bmc > 0 ? 'warning' : 'neutral'}
+      // No data reads gray like the UNKNOWN dot; amber is for a source that answered and went quiet.
+      intent={!none && (stale || bmc > 0) ? 'warning' : 'neutral'}
       sub={
         none
           ? 'Operation has not answered'
