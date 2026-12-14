@@ -18,7 +18,7 @@ const MAX_SOUNDS = 5;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectHosts = (s: Snapshot) => s.hosts;
 
-type NotificationSupport = 'granted' | 'denied' | 'default' | 'needs-https' | 'unsupported';
+export type NotificationSupport = 'granted' | 'denied' | 'default' | 'needs-https' | 'unsupported';
 
 /** What the browser lets the page do with system notifications. */
 export function notificationSupport(): NotificationSupport {
@@ -28,7 +28,8 @@ export function notificationSupport(): NotificationSupport {
   return Notification.permission;
 }
 
-function showNotification(title: string, body: string, tag: string, onClick: () => void) {
+/** A system notification. A browser that cannot build one (see below) gets none, and no error. */
+export function showNotification(title: string, body: string, tag: string, onClick: () => void) {
   let notification: Notification;
   try {
     notification = new Notification(title, { body, tag });

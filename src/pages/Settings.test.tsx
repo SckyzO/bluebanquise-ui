@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,16 +8,36 @@ import { PreferencesProvider } from '../app/PreferencesProvider';
 import { usePreferences } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
 import { DEFAULT_CONFIG, useConfig } from '../config';
+import { playAlertSound, soundState, unlockSound } from '../app/notify/sound';
 import { createSimulatorSource } from '../sim';
 import { Settings } from './Settings';
+
+// The real sound, as spies: the page's calls are asserted, and a test picks the state it needs.
+vi.mock('../app/notify/sound', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../app/notify/sound')>();
+  return {
+    ...real,
+    soundState: vi.fn(),
+    unlockSound: vi.fn(),
+    playAlertSound: vi.fn(),
+  };
+});
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
   applyAppearance: vi.fn(),
 }));
 
-beforeEach(() => localStorage.clear());
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  localStorage.clear();
+  vi.mocked(soundState).mockReset().mockReturnValue('running');
+  vi.mocked(unlockSound).mockReset();
+  vi.mocked(playAlertSound).mockReset();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 // What the rest of the UI sees of the config and of the preferences, next to the page.
 function Probe() {
@@ -25,6 +45,7 @@ function Probe() {
   const { preferences, appearance } = usePreferences();
   return (
     <>
+      <p data-testid="notif">{JSON.stringify(preferences.notifications)}</p>
       <p data-testid="cluster">{clusterName}</p>
       <p data-testid="grafana">{links.grafana}</p>
       <p data-testid="times">{preferences.times}</p>
@@ -247,5 +268,161 @@ describe('the Settings page', () => {
     expect(screen.getByText('Phase 2')).toBeInTheDocument();
     expect(screen.getByText(/Simulated/)).toBeInTheDocument();
     expect(screen.getByText(/stay when you go back to the deployed config/)).toBeInTheDocument();
+  });
+});
+
+// A fake Notification, and whether the page counts as a secure context.
+function stubNotification(permission: NotificationPermission, answer: NotificationPermission) {
+  // As in a browser, the answer becomes the page's permission.
+  const requestPermission = vi.fn(() => {
+    FakeNotification.permission = answer;
+    return Promise.resolve(answer);
+  });
+  const made: { title: string; options?: NotificationOptions }[] = [];
+  class FakeNotification {
+    static permission = permission;
+    static requestPermission = requestPermission;
+    onclick: unknown = null;
+    constructor(title: string, options?: NotificationOptions) {
+      made.push({ title, options });
+    }
+    close() {}
+  }
+  vi.stubGlobal('Notification', FakeNotification);
+  return { requestPermission, made };
+}
+const secure = (value: boolean) => vi.stubGlobal('isSecureContext', value);
+const saved = () =>
+  JSON.parse(screen.getByTestId('notif').textContent ?? '{}') as Record<string, unknown>;
+const browserSwitch = () => screen.getByRole('switch', { name: /^Browser notifications/ });
+
+describe('the Notifications section', () => {
+  it('turning browser notifications on asks permission in the click', async () => {
+    secure(true);
+    const { requestPermission } = stubNotification('default', 'granted');
+    show('admin', '/settings');
+    expect(browserSwitch()).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(browserSwitch());
+    // Called by the click itself, not after an await: the browser wants a gesture.
+    expect(requestPermission).toHaveBeenCalledOnce();
+    await waitFor(() => expect(saved().browser).toBe(true));
+    expect(browserSwitch()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Allowed')).toBeInTheDocument();
+  });
+
+  it('keeps the switch off when the browser answers no', async () => {
+    secure(true);
+    stubNotification('default', 'denied');
+    show('admin', '/settings');
+    fireEvent.click(browserSwitch());
+    await screen.findByText(/Blocked by the browser/);
+    expect(saved().browser).toBe(false);
+    expect(browserSwitch()).toBeDisabled();
+  });
+
+  it('the row says blocked, needs HTTPS or not supported', () => {
+    secure(true);
+    stubNotification('denied', 'denied');
+    const blocked = show('admin', '/settings');
+    expect(screen.getByText(/Blocked by the browser/)).toBeInTheDocument();
+    blocked.unmount();
+
+    secure(false);
+    const http = show('admin', '/settings');
+    expect(screen.getByText(/Needs HTTPS/)).toBeInTheDocument();
+    expect(browserSwitch()).toBeDisabled();
+    http.unmount();
+
+    secure(true);
+    vi.stubGlobal('Notification', undefined);
+    show('admin', '/settings');
+    expect(screen.getByText(/not supported/i)).toBeInTheDocument();
+    expect(browserSwitch()).toBeDisabled();
+  });
+
+  it('turning sound on unlocks the sound', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    show('admin', '/settings');
+    fireEvent.click(screen.getByRole('switch', { name: /^Sound/ }));
+    expect(unlockSound).toHaveBeenCalledOnce();
+    expect(saved().sound).toBe(true);
+  });
+
+  it('a suspended sound says "Sound starts after your first click on the page"', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({ version: 1, times: 'local', notifications: { sound: true } })
+    );
+    vi.mocked(soundState).mockReturnValue('suspended');
+    show('admin', '/settings');
+    expect(screen.getByText('Sound starts after your first click on the page')).toBeInTheDocument();
+  });
+
+  it('switches away from that line once the sound runs', async () => {
+    secure(true);
+    stubNotification('default', 'default');
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({ version: 1, times: 'local', notifications: { sound: true } })
+    );
+    const real = await vi.importActual<typeof import('../app/notify/sound')>('../app/notify/sound');
+    let state: 'running' | 'suspended' = 'suspended';
+    class FakeAudio {
+      get state() {
+        return state;
+      }
+      resume() {
+        state = 'running';
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeAudio);
+    vi.mocked(soundState).mockImplementation(() => state);
+    show('admin', '/settings');
+    expect(screen.getByText('Sound starts after your first click on the page')).toBeInTheDocument();
+    // What a click anywhere on the page does after a reload: the real unlock.
+    act(() => real.unlockSound());
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Sound starts after your first click on the page')
+      ).not.toBeInTheDocument()
+    );
+  });
+
+  it('From and Group bursts save', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    show('admin', '/settings');
+    expect(saved()).toMatchObject({ from: 'critical', group: true });
+    fireEvent.click(screen.getByRole('radio', { name: 'Warning and up' }));
+    fireEvent.click(screen.getByRole('switch', { name: /^Group bursts/ }));
+    expect(saved()).toMatchObject({ from: 'warning', group: false });
+    expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}')).toMatchObject({
+      notifications: { from: 'warning', group: false },
+    });
+  });
+
+  it('Send a test sends a notification and plays the sound', () => {
+    secure(true);
+    const { made } = stubNotification('granted', 'granted');
+    show('admin', '/settings');
+    // Whatever the switches say: both are off.
+    expect(saved()).toMatchObject({ browser: false, sound: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
+    expect(made).toHaveLength(1);
+    expect(unlockSound).toHaveBeenCalledOnce();
+    expect(playAlertSound).toHaveBeenCalledWith('critical');
+  });
+
+  it('Send a test sends no notification without the permission', () => {
+    secure(true);
+    const { made } = stubNotification('default', 'default');
+    show('admin', '/settings');
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
+    expect(made).toHaveLength(0);
+    expect(playAlertSound).toHaveBeenCalledOnce();
   });
 });

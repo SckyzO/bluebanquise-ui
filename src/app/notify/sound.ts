@@ -9,6 +9,19 @@ let context: AudioContext | null = null;
 
 const supported = () => typeof AudioContext !== 'undefined';
 
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((listener) => listener());
+
+/**
+ * Calls `listener` when the sound may have changed state: after an unlock, and when the browser
+ * starts the context, which can come later. Made for `useSyncExternalStore`, with `soundState` as
+ * the snapshot. Returns a function that stops listening.
+ */
+export function subscribeSound(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 /**
  * Creates or resumes the shared AudioContext. Call it in a gesture (a click, a pointerdown): one
  * created or resumed outside of it stays suspended.
@@ -16,7 +29,8 @@ const supported = () => typeof AudioContext !== 'undefined';
 export function unlockSound(): void {
   if (!supported()) return;
   context ??= new AudioContext();
-  if (context.state !== 'running') void context.resume();
+  if (context.state !== 'running') void context.resume().then(notify);
+  notify();
 }
 
 /** `suspended` until a gesture has started the sound, including before any context exists. */

@@ -195,4 +195,31 @@ describe('unlockSoundOnGesture', () => {
     sound.unlockSoundOnGesture();
     expect(add).not.toHaveBeenCalled();
   });
+
+  it('tells its subscribers when the sound starts running', async () => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    FakeAudioContext.stuck = true;
+    const sound = await freshSound();
+    const listener = vi.fn();
+    const stop = sound.subscribeSound(listener);
+    sound.unlockSound();
+    expect(sound.soundState()).toBe('suspended');
+
+    // The browser starts the context later, after the gesture: the promise of resume() says so.
+    const context = FakeAudioContext.made[0];
+    context.resume.mockImplementation(() =>
+      Promise.resolve().then(() => {
+        context.state = 'running';
+      })
+    );
+    listener.mockClear();
+    sound.unlockSound();
+    await vi.waitFor(() => expect(sound.soundState()).toBe('running'));
+    expect(listener).toHaveBeenCalled();
+
+    stop();
+    listener.mockClear();
+    sound.unlockSound();
+    expect(listener).not.toHaveBeenCalled();
+  });
 });
