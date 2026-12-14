@@ -2,7 +2,6 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import type { Alert, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { alertsFilteredOn } from '../../pages/alerts/filterParams';
 import { usePreferences } from '../preferencesContext';
 import { describeBurst, notifiable, notifiedKey } from './burst';
 import { loadNotified, rememberNotified } from './memory';
@@ -92,8 +91,16 @@ export function useAlertNotifier(): void {
       const { title, body, tag, worst, label } = describeBurst(burst, byName);
       if (sound && i < MAX_SOUNDS) playAlertSound(worst, (i * SOUND_GAP_MS) / 1000);
       if (browser && document.visibilityState === 'hidden' && notificationSupport() === 'granted') {
-        // A burst that shares a label opens the alerts of that label; any other, the list.
-        const to = label === null ? '/alerts' : alertsFilteredOn(label.name, label.value);
+        // One alert opens its detail, with the related alerts; a burst that shares a label opens
+        // the alerts of that label; any other, the list.
+        const params =
+          burst.length === 1
+            ? { alert: burst[0]!.fp }
+            : label === null
+              ? {}
+              : { [label.name]: label.value };
+        const query = new URLSearchParams(params).toString();
+        const to = query === '' ? '/alerts' : `/alerts?${query}`;
         showNotification(title, body, tag, () => void navigate(to));
       }
     });
