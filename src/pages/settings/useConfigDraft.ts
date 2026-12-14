@@ -74,14 +74,16 @@ export function useConfigDraft() {
   const applied = useMemo(() => appliedValues(config, sources), [config, sources]);
   const draft = useMemo(() => ({ ...applied, ...edits }), [applied, edits]);
 
+  // Only what was typed: a value from config.json is the deployer's choice, and the form's own
+  // limits (999 cards, say) do not block saving the rest.
   const errors = useMemo(() => {
     const out: Record<string, string> = {};
-    for (const [field, text] of Object.entries(draft)) {
+    for (const [field, text] of Object.entries(edits)) {
       const message = check(field, text);
       if (message !== null) out[field] = message;
     }
     return out;
-  }, [draft]);
+  }, [edits]);
 
   const changed = Object.keys(edits).filter(
     (field) => normalize(field, edits[field]) !== applied[field]

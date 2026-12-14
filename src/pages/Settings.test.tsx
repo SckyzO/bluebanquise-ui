@@ -421,6 +421,21 @@ describe('the Settings page', () => {
     });
   });
 
+  it('never blocks the form on a deployed value it did not edit', () => {
+    // config.json takes any positive integer: the form's own 999 limit applies to what is typed.
+    localStorage.setItem('bbui.config', JSON.stringify({ slurm: { partitionsCardsMax: 1000 } }));
+    show('admin');
+    expect(field('Cards limit')).toHaveValue('1000');
+    expect(screen.queryByText('Enter a whole number from 1 to 999')).not.toBeInTheDocument();
+    type('Cluster name', 'orion');
+    expect(screen.queryByText('Enter a whole number from 1 to 999')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
+      clusterName: 'orion',
+      slurm: { partitionsCardsMax: 1000 },
+    });
+  });
+
   it('another tab saving updates a clean form, and keeps what is typed in a dirty one', () => {
     show('admin');
     const outside = (key: string, value: unknown) => {
