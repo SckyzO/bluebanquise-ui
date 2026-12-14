@@ -48,11 +48,14 @@ test.describe('partitions table at 1 440 px', () => {
     const table = page.getByRole('table', { name: 'Partitions' });
     await expect(table).toBeVisible();
     // The scroll box of the table, the nearest ancestor that scrolls sideways.
-    const overflow = await table.evaluate((el) => {
-      let box: HTMLElement | null = el.parentElement;
-      while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
-      return box ? box.scrollWidth - box.clientWidth : 0;
+    const box = await table.evaluate((el) => {
+      let b: HTMLElement | null = el.parentElement;
+      while (b && !/(auto|scroll)/.test(getComputedStyle(b).overflowX)) b = b.parentElement;
+      return b ? { scroll: b.scrollWidth, client: b.clientWidth } : null;
     });
-    expect(overflow).toBeLessThanOrEqual(0);
+    // The scroll box is there, and has a width: a missing one cannot pass as 0.
+    expect(box).not.toBeNull();
+    expect(box!.client).toBeGreaterThan(0);
+    expect(box!.scroll - box!.client).toBeLessThanOrEqual(0);
   });
 });
