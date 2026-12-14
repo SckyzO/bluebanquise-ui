@@ -13,13 +13,12 @@ import { useNavigate } from 'react-router';
 import { useTimeZone } from '../../app/time';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { useRole } from '../../app/role';
-import { NEEDS_A_LOOK } from '../../app/watchList';
+import { NEEDS_A_LOOK, statesParam } from '../../app/watchList';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
 import type { Snapshot, SourceId } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { useConfig } from '../../config';
-import { statesParam } from '../hosts/hostRows';
 import { toLogQL } from '../logql';
 import { freshness, freshnessName, freshnessText, type Freshness } from './freshness';
 

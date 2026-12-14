@@ -1,6 +1,7 @@
 import type { FilterPage } from '../app/savedFilters';
 import { alertFilterFromParams, alertFilterToParams } from './alerts/filterParams';
-import { parseStates, statesParam } from './hosts/hostRows';
+import { statesParam } from '../app/watchList';
+import { parseStates } from './hosts/hostRows';
 import { logFiltersFromParams, logFiltersToParams } from './logs/filterParams';
 
 /**

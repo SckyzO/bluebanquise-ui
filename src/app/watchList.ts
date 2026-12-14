@@ -4,6 +4,11 @@ import type { PackState } from '../data/wire';
 /** The federated states, worst first: the order the watch list and the Hosts page sort by. */
 export const WORST_FIRST: PackState[] = ['error', 'unknown', 'maintenance', 'ok'];
 
+/** The `state` parameter of the Hosts page for a set of states, worst first. */
+export function statesParam(states: Set<PackState>): string {
+  return WORST_FIRST.filter((s) => states.has(s)).join(',');
+}
+
 /** The states that put a host on the watch list. */
 export const NEEDS_A_LOOK = new Set<PackState>(['error', 'unknown', 'maintenance']);
 

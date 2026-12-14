@@ -6,8 +6,7 @@ import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import type { PackState } from '../data/wire';
 import { useRole } from './role';
-import { statesParam } from '../pages/hosts/hostRows';
-import { NEEDS_A_LOOK, watchList } from './watchList';
+import { NEEDS_A_LOOK, statesParam, watchList } from './watchList';
 
 // The icon and the word say the state, so the list never relies on color.
 const LOOKS: Record<Exclude<PackState, 'ok'>, { icon: LucideIcon; label: string }> = {

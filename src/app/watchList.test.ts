@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Host } from '../data/model';
 import type { PackState } from '../data/wire';
-import { watchList } from './watchList';
+import { statesParam, watchList } from './watchList';
 
 const host = (name: string, fed: PackState): Host => ({
   name,
@@ -44,5 +44,13 @@ describe('watchList', () => {
     const hosts = [host('b', 'maintenance'), host('a', 'error')];
     watchList(hosts);
     expect(hosts.map((h) => h.name)).toEqual(['b', 'a']);
+  });
+});
+
+describe('statesParam', () => {
+  it('writes the states worst first, whatever the order they were picked in', () => {
+    expect(statesParam(new Set<PackState>(['maintenance', 'error', 'unknown']))).toBe(
+      'error,unknown,maintenance'
+    );
   });
 });
