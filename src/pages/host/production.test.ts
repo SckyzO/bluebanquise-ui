@@ -18,6 +18,7 @@ import {
   runBlockedReason,
   slurmReasonParts,
   stepsDone,
+  stoppedAt,
   type HostInput,
 } from './production';
 
@@ -615,6 +616,14 @@ describe('the run reducer', () => {
       move: 'stop',
       message: 'Stopped at step 2: Lost track of Probe now: its job is no longer listed.',
     });
+  });
+
+  it('words a stop by where the run was: the step number back, the action name out', () => {
+    const busy = 'Already in a running job, wait for its end: c211';
+    expect(stoppedAt('back', { id: 'resume', number: 5 }, busy)).toBe(`Stopped at step 5: ${busy}`);
+    expect(stoppedAt('takeOut', { id: 'drain', number: 1 }, 'Invalid node name')).toBe(
+      'Stopped at Drain: Invalid node name'
+    );
   });
 
   it('a blocked step stops with its reason', () => {

@@ -405,6 +405,18 @@ function joinNames(names: string[]): string {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
+/**
+ * A run's stop, where it was: "Stopped at step 2: …" back to production, "Stopped at Drain: …"
+ * taking out, whose two steps have no number on the page.
+ */
+export function stoppedAt(
+  kind: Run['kind'],
+  step: Pick<RunStep, 'id' | 'number'>,
+  reason: string
+): string {
+  return `Stopped at ${kind === 'back' ? `step ${step.number}` : stepName(step.id)}: ${reason}`;
+}
+
 const failingMessage = (names: string[]) =>
   `${joinNames(names)} still ${names.length === 1 ? 'fails' : 'fail'}.`;
 
@@ -427,7 +439,7 @@ export function nextRunMove(
 
   const stop = (reason: string): RunMove => ({
     move: 'stop',
-    message: `Stopped at ${run.kind === 'back' ? `step ${step.number}` : stepName(id)}: ${reason}`,
+    message: stoppedAt(run.kind, step, reason),
   });
   const name = stepName(id);
 

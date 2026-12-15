@@ -11,6 +11,7 @@ import {
   TAKE_OUT_STEPS,
   nextRunMove,
   productionOf,
+  stoppedAt,
   type PackInput,
   type Production,
   type Run,
@@ -154,10 +155,8 @@ function createRunner() {
           // The role can no longer act: nothing more goes, and the page lock takes the page.
           if (sentNow === null) return end(s, null, 0);
           if ('refused' in sentNow) {
-            // Worded as the reducer words a stop: where, then the pack's own message.
-            const number = numberOf(steps, move.step);
-            const where = run.kind === 'back' ? `step ${number}` : STEP_ASKS[move.step].name;
-            return end(s, `Stopped at ${where}: ${sentNow.refused}`, number);
+            const at = { id: move.step, number: numberOf(steps, move.step) };
+            return end(s, stoppedAt(run.kind, at, sentNow.refused), at.number);
           }
           going.run = { ...run, job: { id: sentNow.job, sentAt: s.snapshot.now } };
           going.sentFrom = s.snapshot;
