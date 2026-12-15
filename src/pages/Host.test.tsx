@@ -55,13 +55,13 @@ function Page({
           setAppearance: () => {},
         }}
       >
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-        <MemoryRouter initialEntries={[url]}>
-          <Routes>
-            <Route path="/hosts/:name" element={<Host />} />
-          </Routes>
-        </MemoryRouter>
-      </RoleContext>
+        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <MemoryRouter initialEntries={[url]}>
+            <Routes>
+              <Route path="/hosts/:name" element={<Host />} />
+            </Routes>
+          </MemoryRouter>
+        </RoleContext>
       </PreferencesContext>
     </DataSourceProvider>
   );
@@ -91,7 +91,9 @@ describe('the host page', () => {
   });
 
   it('the Logs tab says "Times in UTC." in UTC only', () => {
-    const utc = render(<Page role="operator" source={createSimulatorSource()} name="c017" times="utc" />);
+    const utc = render(
+      <Page role="operator" source={createSimulatorSource()} name="c017" times="utc" />
+    );
     const logs = within(screen.getByRole('region', { name: 'Logs and console' }));
     expect(logs.getByText('Times in UTC.')).toBeInTheDocument();
     utc.unmount();
