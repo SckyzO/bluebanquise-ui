@@ -98,10 +98,19 @@ describe('the source tiles', () => {
 
   it("puts a pack's refresh period and version in the info mark after its title", () => {
     mount();
-    const slurm = within(tile('Slurm')).getByRole('button', { name: /more information/i });
+    const slurm = within(tile('Slurm')).getByRole('button', { name: 'About Slurm refresh' });
     expect(slurm).toHaveAccessibleDescription(
       /^Refreshes every 30 s\. Slurm pack \d+\.\d+\.\d+\.$/
     );
-    expect(within(tile('Loki')).queryByRole('button', { name: /more information/i })).toBeNull();
+    expect(within(tile('Loki')).queryByRole('button', { name: /^About .* refresh$/ })).toBeNull();
+  });
+
+  it("names each pack tile's info mark after its tile", () => {
+    mount();
+    for (const pack of ['Supervision', 'Operation', 'Slurm']) {
+      expect(
+        within(tile(pack)).getByRole('button', { name: `About ${pack} refresh` })
+      ).toBeInTheDocument();
+    }
   });
 });

@@ -70,7 +70,13 @@ export function SourceTiles() {
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
                 {label}
-                {pack && <TooltipHelp icon="info" text={refreshNote(source, label)} />}
+                {pack && (
+                  <TooltipHelp
+                    icon="info"
+                    text={refreshNote(source, label)}
+                    labels={{ info: `About ${label} refresh` }}
+                  />
+                )}
                 {/* Data that stopped coming in, or never did, is no state of the source: no badge. */}
                 {fresh === 'ok' && (
                   <span className="ms-auto">
