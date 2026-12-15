@@ -94,9 +94,7 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
           started: iso(h.sup.last),
           finished: iso(h.sup.last),
           request_id: null,
-          ssh: h.inv.probes.some(({ id }) => id === 'ssh')
-            ? !('ssh' in h.sup.failed)
-            : null,
+          ssh: h.inv.probes.some(({ id }) => id === 'ssh') ? !('ssh' in h.sup.failed) : null,
           failed: Object.keys(h.sup.failed),
           probes: Object.fromEntries(checks.map(({ id, args }) => [id, result(id, args)])),
           ...(drift && {

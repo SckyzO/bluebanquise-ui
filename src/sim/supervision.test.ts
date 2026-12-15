@@ -126,9 +126,9 @@ describe('on_fail', () => {
   it('on_fail drains c017 with "[supervision] dmesg"', () => {
     const w = createWorld(NOW);
     expect(host(w, 'c017').slurm).toMatchObject({ drain: true, reason: '[supervision] dmesg' });
-    expect(w.events.some((e) => e.host === 'c017' && e.text.includes('reason="[supervision] dmesg"'))).toBe(
-      true
-    );
+    expect(
+      w.events.some((e) => e.host === 'c017' && e.text.includes('reason="[supervision] dmesg"'))
+    ).toBe(true);
   });
 
   it('does nothing for a host that is not a Slurm node', () => {

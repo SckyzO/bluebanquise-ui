@@ -85,7 +85,12 @@ describe('probesFor', () => {
   });
 
   it('no id keeps an ssh_check_ or check_ prefix', () => {
-    for (const g of [group('fn_gpu'), group('fn_compute'), group('fn_storage'), group('fn_login')]) {
+    for (const g of [
+      group('fn_gpu'),
+      group('fn_compute'),
+      group('fn_storage'),
+      group('fn_login'),
+    ]) {
       for (const { id } of probesFor(g)) expect(id).not.toMatch(/^(ssh_check_|check_)/);
     }
   });

@@ -12,7 +12,7 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { SLURM_LOOKS } from '../../components/slurmLooks';
 import { StateBadge } from '../../components/StateBadge';
 import type { Alert, HostDetail, PowerState, Snapshot } from '../../data/model';
@@ -107,7 +107,13 @@ function supervisionText({ host, supervision }: HostDetail): ReactNode {
   if (failed.length > 0) {
     return (
       <>
-        failed: <span className="font-mono">{failed.map((p) => p.id).join(', ')}</span>
+        failed:{' '}
+        {failed.map((p, i) => (
+          <Fragment key={p.id}>
+            {i > 0 && ', '}
+            {p.label} (<span className="font-mono">{p.id}</span>)
+          </Fragment>
+        ))}
       </>
     );
   }

@@ -63,9 +63,7 @@ describe('baseline', () => {
       fed: 'maintenance',
       hiddenError: true,
     });
-    expect(summary(w, NOW, 'slurm').hosts.c017.text).toBe(
-      'drained: [supervision] dmesg'
-    );
+    expect(summary(w, NOW, 'slurm').hosts.c017.text).toBe('drained: [supervision] dmesg');
   });
 
   it('io07: latched SMART error, not a Slurm node', () => {

@@ -184,18 +184,12 @@ export function baseline(w: World, now: number): void {
     w,
     'io07',
     {
-      disk_smart:
-        '/dev/sdk: SMART overall-health FAILED, 8 currently unreadable (pending) sectors',
+      disk_smart: '/dev/sdk: SMART overall-health FAILED, 8 currently unreadable (pending) sectors',
     },
     now - 52 * MINUTE
   );
 
-  latch(
-    w,
-    'c145',
-    { services: 'slurmd inactive (failed), sshd active' },
-    now - 41 * MINUTE
-  );
+  latch(w, 'c145', { services: 'slurmd inactive (failed), sshd active' }, now - 41 * MINUTE);
   Object.assign(host(w, 'c145').slurm!, {
     down: true,
     reason: 'Not responding',

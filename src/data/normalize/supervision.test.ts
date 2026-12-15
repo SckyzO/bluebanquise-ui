@@ -107,8 +107,20 @@ describe('fromSupervisionHost', () => {
     expect(lastProbe).toBe(Date.UTC(2026, 10, 5, 9, 15, 0));
     expect(list).toEqual([
       { id: 'ssh', label: 'SSH reachable', args: '', ok: true, output: '' },
-      { id: 'services', label: 'Services running', args: 'sshd', ok: false, output: 'sshd inactive' },
-      { id: 'drift', label: 'Matches the inventory', args: '', ok: false, output: 'kernel differs' },
+      {
+        id: 'services',
+        label: 'Services running',
+        args: 'sshd',
+        ok: false,
+        output: 'sshd inactive',
+      },
+      {
+        id: 'drift',
+        label: 'Matches the inventory',
+        args: '',
+        ok: false,
+        output: 'kernel differs',
+      },
     ]);
   });
 
