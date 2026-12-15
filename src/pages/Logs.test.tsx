@@ -206,15 +206,20 @@ describe('the logs page', () => {
     expect(screen.queryByDisplayValue(query.textContent!)).not.toBeInTheDocument();
   });
 
-  it('holds the time range and Pause in the panel header, not in the filter row', async () => {
+  it('the time range control sits in the page header, before Saved', async () => {
     const { source } = controlled();
     await renderLogs(source);
     const range = screen.getByRole('combobox', { name: 'Time range' });
     expect(range).toHaveDisplayValue('Last 30 minutes');
-    const pause = screen.getByRole('button', { name: 'Pause' });
     expect(screen.getAllByRole('button', { name: 'Pause' })).toHaveLength(1);
-    expect(pause.parentElement).toContainElement(range);
-    expect(pause.parentElement).not.toContainElement(screen.getByLabelText('Hosts'));
+    const saved = screen.getByRole('button', { name: /Saved/ });
+    const explore = screen.getByRole('button', { name: /Open in Explore/ });
+    const heading = screen.getByRole('heading', { level: 1, name: 'Logs' });
+    const header = heading.closest('header') ?? heading.parentElement!.parentElement!;
+    expect(header).toContainElement(range);
+    expect(range.compareDocumentPosition(saved) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(saved.compareDocumentPosition(explore) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header).not.toContainElement(screen.getByLabelText('Hosts'));
   });
 
   it('draws the Loki warning level as the viewer WARN', async () => {
