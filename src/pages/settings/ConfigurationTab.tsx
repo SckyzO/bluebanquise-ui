@@ -13,7 +13,7 @@ import {
   toast,
 } from '@sckyzo/cosmos-react';
 import { Download, Lock, RotateCcw } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { configFile } from '../../app/configOverrides';
 import { useDirector } from '../../app/directorContext';
 import { useRole } from '../../app/role';
@@ -133,24 +133,9 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
     toast.success('Configuration saved');
   };
 
-  // One text row: the field's label is the input's name, as FormRow asks of a control it does not
-  // know. FormRow describes only its own Cosmos controls, so the description is repeated, hidden,
-  // for the input to point at.
-  const rowId = useId();
-  const text = (
-    field: string,
-    label: string,
-    description?: string,
-    width = 'w-full sm:w-80',
-    expression = false
-  ) => {
-    const shared = {
-      id: inputId(field),
-      'aria-label': label,
-      'aria-describedby': description === undefined ? undefined : `${rowId}-${field}`,
-      value: draft[field],
-      error: errors[field],
-    };
+  // One text field. Its row names it and describes it, whatever the row's own description says.
+  const text = (field: string, width = 'w-full sm:w-80', expression = false) => {
+    const shared = { id: inputId(field), value: draft[field], error: errors[field] };
     return (
       <div className={width}>
         {expression ? (
@@ -166,26 +151,19 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
         ) : (
           <Input {...shared} onChange={(e) => edit(field, e.target.value)} />
         )}
-        {description !== undefined && (
-          <span id={`${rowId}-${field}`} hidden>
-            {description}
-          </span>
-        )}
       </div>
     );
   };
 
   return (
     <SettingsLayout sections={SECTIONS.list}>
-      {/* The sticky footer covers the last rows: whatever takes the focus, or is scrolled to, keeps
-          room below it (WCAG 2.2, 2.4.11). */}
       <form
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
-        className="flex flex-col gap-6 [&_:is(input,button,a,select,[tabindex])]:scroll-mb-24"
+        className="flex flex-col gap-6"
       >
         <AlertBanner intent="warning">
           Demo. Changes are saved in this browser only. A real deployment reads{' '}
@@ -193,7 +171,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
         </AlertBanner>
         <SettingsSection {...SECTIONS.of('cluster')} headingRef={firstHeading}>
           <FormRow label="Cluster name" description={CLUSTER_DESCRIPTION}>
-            {text(CLUSTER_NAME, 'Cluster name', CLUSTER_DESCRIPTION)}
+            {text(CLUSTER_NAME)}
           </FormRow>
         </SettingsSection>
         <SettingsSection
@@ -211,7 +189,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
             />
           </FormRow>
           <FormRow label="Cards limit" description={CARDS_DESCRIPTION}>
-            {text(CARDS_MAX, 'Cards limit', CARDS_DESCRIPTION)}
+            {text(CARDS_MAX)}
           </FormRow>
         </SettingsSection>
         <SettingsSection
@@ -220,7 +198,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
         >
           {LINKS.map(({ key, label }) => (
             <FormRow key={key} label={label}>
-              {text(linkField(key), label)}
+              {text(linkField(key))}
             </FormRow>
           ))}
         </SettingsSection>
@@ -237,7 +215,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
             const description = `The default is ${DEFAULT_KPI_EXPRESSIONS[key]}`;
             return (
               <FormRow key={key} label={label} description={description}>
-                {text(kpiField(key), label, description, 'w-full sm:w-96', true)}
+                {text(kpiField(key), 'w-full sm:w-96', true)}
               </FormRow>
             );
           })}
@@ -258,7 +236,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
                 {/* The width of the other rows: the field and Test on a line, the result under them. */}
                 <div className="w-full sm:w-80" data-source={key}>
                   <div className="flex items-start gap-2">
-                    {text(field, label, undefined, 'min-w-0 flex-1')}
+                    {text(field, 'min-w-0 flex-1')}
                     {director !== null && (
                       <div className="h-ctrl-36 flex items-center">
                         <Button
@@ -324,12 +302,17 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           </FormRow>
         </SettingsSection>
         {dirty && (
-          // The frame is Cosmos's `FormFooter`; its own submit button cannot carry the link to the
-          // reason, so the two buttons are passed as children.
+          // Sticky, it keeps room for what takes the focus under it (WCAG 2.2, 2.4.11).
           <FormFooter
+            sticky
             align="between"
-            bordered={false}
-            className="sticky bottom-4 z-10 flex-wrap rounded-lg border border-(--color-border) bg-(--color-bg-elevated) px-4 pt-3! pb-3 shadow-lg"
+            onCancel={() => {
+              settleFocus();
+              discard();
+            }}
+            submitDisabled={invalid}
+            submitDescribedBy="save-reason"
+            labels={{ cancel: 'Discard', submit: 'Save' }}
             extra={
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <UnsavedIndicator visible />
@@ -343,24 +326,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
                 )}
               </div>
             }
-          >
-            <Button
-              variant="secondary"
-              onClick={() => {
-                settleFocus();
-                discard();
-              }}
-            >
-              Discard
-            </Button>
-            <Button
-              type="submit"
-              disabled={invalid}
-              aria-describedby={invalid ? 'save-reason' : undefined}
-            >
-              Save
-            </Button>
-          </FormFooter>
+          />
         )}
       </form>
       <LeaveGuard dirty={dirty} onDiscard={discard} />
