@@ -54,7 +54,7 @@ describe('NeedsAttention', () => {
     expect(li[2]).toHaveTextContent('The probe loop skips this host until it ends.');
     expect(within(li[2]!).getByRole('button', { name: /End maintenance…/ })).toBeInTheDocument();
     expect(li[3]).toHaveTextContent(/Alert .*, firing for/);
-    expect(within(li[3]!).getByRole('button', { name: 'Alertmanager' })).toBeInTheDocument();
+    expect(within(li[3]!).getByRole('button', { name: /^Alertmanager: / })).toBeInTheDocument();
   });
 
   it('says "It passes now: acknowledge it to clear it."', () => {
@@ -88,7 +88,7 @@ describe('NeedsAttention', () => {
     input.alerts = [1, 2, 3, 4, 5].map(alert);
     show(attentionRows(input), now);
     expect(screen.getByRole('link', { name: '2 more firing alerts' })).toHaveAttribute('href', '/alerts?q=c001');
-    fireEvent.click(within(items()[0]!).getByRole('button', { name: 'Alertmanager' }));
+    fireEvent.click(within(items()[0]!).getByRole('button', { name: 'Alertmanager: Alert1' }));
     expect(toast).toHaveBeenCalledWith('Alertmanager', {
       description: expect.stringMatching(/alertname%3D%22Alert1%22/),
     });
@@ -128,5 +128,58 @@ describe('NeedsAttention', () => {
     );
     expect(ref.current).toBe(h1);
     h1.remove();
+  });
+
+  const alertsOf = (now: number, n: number): Alert[] =>
+    Array.from({ length: n }, (_, k) => ({
+      fp: `fp${k + 1}`, name: `Alert${k + 1}`, severity: 'warning', host: 'c001', summary: `s${k + 1}`,
+      since: now - (k + 1) * 90 * 60_000, state: 'firing',
+    }));
+
+  it('gives each Alertmanager button its own name', () => {
+    const { input, now } = rowsOf('c001');
+    input.alerts = alertsOf(now, 3);
+    show(attentionRows(input), now);
+    const names = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    expect(names).toEqual(['Alertmanager: Alert1', 'Alertmanager: Alert2', 'Alertmanager: Alert3']);
+  });
+
+  it("returns the focus to an Alertmanager button when an alert row takes the gone row's place", () => {
+    const { input, now } = rowsOf('c017');
+    input.alerts = alertsOf(now, 1);
+    const rows = attentionRows(input).filter((r) => r.kind === 'latched' || r.kind === 'alert');
+    expect(rows.map((r) => r.kind)).toEqual(['latched', 'alert']);
+    const onAction = vi.fn();
+    const view = show(rows, now, onAction);
+    fireEvent.click(screen.getByRole('button', { name: /Acknowledge error…/ }));
+    const ref = onAction.mock.calls[0]![1] as React.RefObject<HTMLElement | null>;
+    view.rerender(
+      <MemoryRouter>
+        <NeedsAttention rows={rows.filter((r) => r.kind !== 'latched')} now={now} onAction={onAction} />
+      </MemoryRouter>
+    );
+    const target = screen.getByRole('button', { name: 'Alertmanager: Alert1' });
+    expect(ref.current).toBe(target);
+  });
+
+  it('says "Supervision: never probed" for a host with no pass, and "no data yet" for the other packs', () => {
+    const never = rowsOf('never-probed');
+    show(never.rows, never.now);
+    expect(screen.getByText('Supervision: never probed')).toBeInTheDocument();
+  });
+
+  it('draws at most three alert rows, then "N more"', () => {
+    const { input, now } = rowsOf('c001');
+    input.alerts = alertsOf(now, 5);
+    show(attentionRows(input), now);
+    expect(screen.getAllByText(/^Alert Alert\d, firing for/)).toHaveLength(3);
+    expect(screen.getByRole('link', { name: '2 more firing alerts' })).toBeInTheDocument();
+  });
+
+  it('reads 90 minutes as "1 h"', () => {
+    const { input, now } = rowsOf('c001');
+    input.alerts = alertsOf(now, 1);
+    show(attentionRows(input), now);
+    expect(screen.getByText('Alert Alert1, firing for 1 h')).toBeInTheDocument();
   });
 });

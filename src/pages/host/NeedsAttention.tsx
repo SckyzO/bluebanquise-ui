@@ -23,10 +23,10 @@ const BUTTON: Record<BandAction, string> = {
 
 /** How long an alert has fired: "3 h", "12 min". */
 function firingFor(since: number, now: number): string {
-  const minutes = Math.max(0, Math.round((now - since) / 60_000));
+  const minutes = Math.max(0, Math.floor((now - since) / 60_000));
   if (minutes < 60) return `${minutes} min`;
-  const hours = Math.round(minutes / 60);
-  return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} d`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }
 
 const firstLine = (output: string): string => output.split('\n')[0] ?? '';
@@ -52,7 +52,7 @@ function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
     case 'stale': {
       const pack = PACK_NAMES[row.pack];
       let title: string;
-      if (row.since === null) title = `${pack}: no data yet`;
+      if (row.since === null) title = row.pack === 'supervision' ? `${pack}: never probed` : `${pack}: no data yet`;
       else if (row.pack === 'supervision') title = `${pack}: no fresh data, last pass at ${when(row.since)}`;
       else title = `${pack}: no fresh data since ${when(row.since)}`;
       return {
@@ -149,9 +149,11 @@ export function NeedsAttention({
   if (rows.length === 0) return null;
 
   const buttonOf = (id: string): HTMLElement | null =>
-    [...(section.current?.querySelectorAll<HTMLElement>('[data-row-action]') ?? [])].find(
-      (el) => el.dataset.rowAction === id
-    ) ?? null;
+    // A row's marker is the button itself, or the span that wraps it (the Alertmanager one).
+    ([...(section.current?.querySelectorAll<HTMLElement>('[data-row-action]') ?? [])]
+      .filter((el) => el.dataset.rowAction === id)
+      .map((el) => (el.matches('button') ? el : el.querySelector<HTMLElement>('button')))
+      .find((el) => el !== null) ?? null);
 
   const returnFocusFor = (gone: string, before: string[]): RefObject<HTMLElement | null> => ({
     get current() {
@@ -162,6 +164,7 @@ export function NeedsAttention({
     set current(_) {},
   });
 
+  // `moreAlerts` only follows three alert rows, so this finds one whenever the link is drawn.
   const host = rows.find((r) => r.kind === 'alert')?.alert.host ?? null;
 
   return (
@@ -200,6 +203,7 @@ export function NeedsAttention({
                   <span data-row-action={id}>
                     <ExternalLinkButton
                       label="Alertmanager"
+                      aria-label={`Alertmanager: ${row.alert.name}`}
                       url={alertmanagerAlertUrl(links, row.alert.name, row.alert.host)}
                     />
                   </span>
