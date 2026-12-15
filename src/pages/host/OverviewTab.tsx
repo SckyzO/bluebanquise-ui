@@ -1,9 +1,7 @@
-import { useCallback, useMemo } from 'react';
-import type { Snapshot } from '../../data/model';
+import type { LogLine, SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { IdentityCard } from './IdentityCard';
 import { JobsCard } from './JobsCard';
-import { createJobsOn } from './jobsOn';
 import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
 import { NotesCard } from './NotesCard';
@@ -22,23 +20,22 @@ const selectNow = (s: Snapshot) => s.now;
  */
 export function OverviewTab({
   input,
+  logs,
+  jobs,
   paused,
   onTab,
 }: {
   input: HostInput;
+  /** The host's lines, as the page holds them for the Logs tab. */
+  logs: LogLine[];
+  /** The running jobs on the host, newest start first, as the page holds them for the Jobs tab. */
+  jobs: SlurmJob[];
   paused: boolean;
   onTab: (tab: HostTab) => void;
 }) {
   const { detail, events } = input;
   const { name } = detail.host;
   const now = useSnapshot(selectNow);
-  const logs = useSnapshot(
-    useCallback((s: Snapshot) => s.logs.filter((l) => l.host === name), [name])
-  );
-  const jobsOn = useMemo(() => createJobsOn(), []);
-  const jobs = useSnapshot(
-    useCallback((s: Snapshot) => jobsOn(s.jobs.running, name), [jobsOn, name])
-  );
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">

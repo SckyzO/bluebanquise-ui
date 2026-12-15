@@ -160,7 +160,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
           </Tabs.List>
           {/* A panel renders only while its tab is selected: no query runs twice. */}
           <Tabs.Panel value="overview">
-            <OverviewTab input={input} paused={paused} onTab={onTab} />
+            <OverviewTab input={input} logs={logs} jobs={running} paused={paused} onTab={onTab} />
           </Tabs.Panel>
           <Tabs.Panel value="probes">
             <Probes supervision={detail.supervision} group={detail.inventory.group} now={now} />
