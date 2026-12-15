@@ -40,6 +40,19 @@ describe('createJobsOn', () => {
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
+  it('forgets a job once it is no longer running: what it keeps is bounded by the list', () => {
+    const spy = vi.mocked(nodeset.expand);
+    spy.mockClear();
+    const jobsOn = createJobsOn();
+    const a = job(1, 'c[016-018]', 100);
+    const b = job(2, 'c020', 300);
+    jobsOn([a, b], 'c017');
+    jobsOn([b], 'c017');
+    // Job 1 left the list: seen again, it is expanded again.
+    expect(jobsOn([a, b], 'c017').map((j) => j.id)).toEqual([1]);
+    expect(spy).toHaveBeenCalledTimes(3);
+  });
+
   it('skips a job whose node set is malformed, and does not throw', () => {
     const jobsOn = createJobsOn();
     const running = [job(1, 'c[016-', 100), job(2, 'c017', 200)];

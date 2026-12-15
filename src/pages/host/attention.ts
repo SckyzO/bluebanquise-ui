@@ -1,11 +1,11 @@
 // What needs attention on a host: the rows of the band under the header (spec section 4).
 import type { Alert, ClusterEvent, ProbeResult } from '../../data/model';
-import { inMaintenance, type HostInput } from './production';
+import { dataAt, inMaintenance, isStale, type HostInput, type Pack } from './production';
 
 export const ALERT_ROWS = 3;
 
 export type AttentionRow =
-  | { kind: 'stale'; pack: 'supervision' | 'operation' | 'slurm'; since: number | null }
+  | { kind: 'stale'; pack: Pack; since: number | null }
   | { kind: 'latched'; checks: ProbeResult[]; at: number | null; output: string | null }
   | { kind: 'failing'; checks: ProbeResult[]; output: string }
   | { kind: 'drained'; by: string | null; reason: string; at: number | null }
@@ -33,17 +33,6 @@ export function firingFor(since: number, now: number): string {
   return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }
 
-/**
- * A pack says nothing fresh of the host: it answers `unknown` for it, or it never answered, and
- * has no summary, so no key on the host and a tile with asOf 0.
- */
-export function isStale(
-  { detail, sources }: Pick<HostInput, 'detail' | 'sources'>,
-  pack: 'supervision' | 'operation' | 'slurm'
-): boolean {
-  return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
-}
-
 /** When the host's latched error was written: its newest Supervision error, null when none is left. */
 export function latchedAt(events: ClusterEvent[]): number | null {
   const errors = events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
@@ -51,20 +40,14 @@ export function latchedAt(events: ClusterEvent[]): number | null {
 }
 
 export function attentionRows(input: HostInput): AttentionRow[] {
-  const { detail, alerts, events, sources } = input;
+  const { detail, alerts, events } = input;
   const { host, supervision } = detail;
   const rows: AttentionRow[] = [];
-  const stale = (pack: 'supervision' | 'operation' | 'slurm') => isStale(input, pack);
+  const stale = (pack: Pack) => isStale(input, pack);
 
   // A stale pack's row replaces every row that pack would give.
-  if (stale('supervision')) {
-    rows.push({ kind: 'stale', pack: 'supervision', since: supervision.lastProbe });
-  }
-  if (stale('operation')) {
-    rows.push({ kind: 'stale', pack: 'operation', since: sources.operation.asOf || null });
-  }
-  if (stale('slurm')) {
-    rows.push({ kind: 'stale', pack: 'slurm', since: sources.slurm.asOf || null });
+  for (const pack of ['supervision', 'operation', 'slurm'] as const) {
+    if (stale(pack)) rows.push({ kind: 'stale', pack, since: dataAt(input, pack) });
   }
 
   if (!stale('supervision')) {
@@ -120,16 +103,6 @@ export function rowAction(row: AttentionRow): RowAction | null {
     default:
       return null;
   }
-}
-
-/** The rows `toHandle` counts. */
-export function counted(row: AttentionRow): boolean {
-  return (
-    row.kind === 'latched' ||
-    row.kind === 'drained' ||
-    row.kind === 'down' ||
-    row.kind === 'maintenance'
-  );
 }
 
 export function rowId(row: AttentionRow): string {

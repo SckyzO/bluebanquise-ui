@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import type { Alert } from '../../data/model';
 import { attentionRows, type AttentionRow } from './attention';
-import { hostFixture, type FixtureName } from './hostFixtures';
+import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { NeedsAttention } from './NeedsAttention';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -63,6 +63,32 @@ describe('NeedsAttention', () => {
     const passing = rows.map((r) => (r.kind === 'latched' ? { ...r, checks: [], output: null } : r));
     show(passing, now);
     expect(screen.getByText('It passes now: acknowledge it to clear it.')).toBeInTheDocument();
+  });
+
+  it('says "Supervision: error latched, not acknowledged" when it passes now and its event has left the feed', () => {
+    const { rows, now } = rowsOf('c017');
+    const bare = rows.map((r) =>
+      r.kind === 'latched' ? { ...r, checks: [], output: null, at: null } : r
+    );
+    show(bare, now);
+    expect(screen.getByText('Supervision: error latched, not acknowledged')).toBeInTheDocument();
+  });
+
+  it('says "Supervision: error latched 3 min ago" when it passes now', () => {
+    const { rows, now } = rowsOf('c017');
+    const passing = rows.map((r) =>
+      r.kind === 'latched' ? { ...r, checks: [], output: null, at: now - 3 * 60_000 } : r
+    );
+    show(passing, now);
+    expect(items()[0]).toHaveTextContent(/Supervision: error latched 3 min(utes)? ago/);
+  });
+
+  it('names the failed checks, latched, not acknowledged, once its event has left the feed', () => {
+    const { rows, now } = rowsOf('c017');
+    show(rows.map((r) => (r.kind === 'latched' ? { ...r, at: null } : r)), now);
+    expect(items()[0]).toHaveTextContent(
+      /Supervision: Kernel errors \(dmesg\) failed, latched, not acknowledged/
+    );
   });
 
   it('stale Slurm shows "Slurm: no fresh data since HH:MM" and no Drained row', () => {

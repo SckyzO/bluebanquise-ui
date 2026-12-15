@@ -7,10 +7,10 @@ import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { useConfig } from '../../config';
 import type { ProbeResult } from '../../data/model';
 import { firingFor, focusAfterRowGone, rowAction, rowId, type AttentionRow } from './attention';
+import { noFreshData } from './production';
 
 export type BandAction = 'ack' | 'maintStop' | 'resume';
 
-const PACK_NAMES = { supervision: 'Supervision', operation: 'Operation', slurm: 'Slurm' } as const;
 const SEVERITY_INTENT: Record<string, Intent> = { critical: 'danger', warning: 'warning', info: 'info' };
 const SEVERITY_LABEL: Record<string, string> = { critical: 'Critical', warning: 'Warning', info: 'Info' };
 
@@ -41,28 +41,23 @@ interface Look {
 function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
   const when = (t: number) => formatWhen(t, now, tz);
   switch (row.kind) {
-    case 'stale': {
-      const pack = PACK_NAMES[row.pack];
-      let title: string;
-      if (row.since === null) title = row.pack === 'supervision' ? `${pack}: never probed` : `${pack}: no data yet`;
-      else if (row.pack === 'supervision') title = `${pack}: no fresh data, last pass at ${when(row.since)}`;
-      else title = `${pack}: no fresh data since ${when(row.since)}`;
+    case 'stale':
       return {
         chip: { label: 'Unknown', intent: 'neutral' },
-        title,
+        title: noFreshData(row.pack, row.since, when, 'title'),
         reason: 'Its state is unknown until it answers again.',
       };
-    }
     case 'latched': {
-      const what = row.checks.length > 0 ? <Checks checks={row.checks} /> : 'latched error';
-      const verb = row.checks.length > 0 ? ' failed' : '';
+      // "Kernel errors (dmesg) failed 15 min ago"; with no check failing now, "error latched".
+      const failed = row.checks.length > 0;
+      const what = failed ? <><Checks checks={row.checks} /> failed</> : 'error latched';
       return {
         chip: { label: 'Error', intent: 'danger' },
         title:
           row.at === null ? (
-            <>Supervision: {what}{verb}, latched, not acknowledged</>
+            <>Supervision: {what}{failed ? ', latched' : ''}, not acknowledged</>
           ) : (
-            <>Supervision: {what}{verb} <RelativeTime value={row.at} now={now} /></>
+            <>Supervision: {what} <RelativeTime value={row.at} now={now} /></>
           ),
         reason: row.output === null ? 'It passes now: acknowledge it to clear it.' : firstLine(row.output),
       };

@@ -6,7 +6,7 @@ import { DataSourceProvider } from '../../data/source';
 import type { LogLine } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
-import { hostFixture } from './hostFixtures';
+import { hostFixture } from './fixtures/hosts';
 import { JobsCard } from './JobsCard';
 import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
@@ -136,16 +136,17 @@ describe('MetricTiles', () => {
 
 describe('JobsCard', () => {
   const world = createWorld(NOW + 1234);
-  const snap = createSimulatorSource(world).getSnapshot();
+  const source = createSimulatorSource(world);
+  const snap = source.getSnapshot();
   const jobsOn = createJobsOn();
   const now = snap.now;
+  const g042 = { detail: source.hostDetail('g042')!, sources: snap.sources };
 
   it('reads "48107 train_llm, cnguyen, … ago" for g042, at most three jobs, then "Jobs tab"', () => {
-    const host = snap.hosts.find((h) => h.name === 'g042')!;
     const jobs = jobsOn(snap.jobs.running, 'g042');
     expect(jobs.length).toBeGreaterThan(0);
     const onTab = vi.fn();
-    render(<JobsCard host="g042" jobs={jobs} slurm={host.slurm} now={now} onTab={onTab} />);
+    render(<JobsCard input={g042} jobs={jobs} now={now} onTab={onTab} />);
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(Math.min(3, jobs.length));
     expect(items[0]).toHaveTextContent(
@@ -156,23 +157,44 @@ describe('JobsCard', () => {
     expect(onTab).toHaveBeenCalledWith('jobs');
   });
 
+  it('ends a job with no start at its user, with no trailing comma', () => {
+    const job = { ...snap.jobs.running[0]!, id: 7, name: 'pending_io', user: 'jdoe', start: null };
+    render(<JobsCard input={g042} jobs={[job]} now={now} onTab={vi.fn()} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent(/^7 pending_io, jdoe$/);
+  });
+
   it('caps the list at three jobs', () => {
     const base = snap.jobs.running[0]!;
     const jobs = [1, 2, 3, 4].map((id) => ({ ...base, id, start: now - id * 60_000 }));
-    render(<JobsCard host="g042" jobs={jobs} slurm="alloc" now={now} onTab={vi.fn()} />);
+    render(<JobsCard input={g042} jobs={jobs} now={now} onTab={vi.fn()} />);
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('says "No job runs on c017." with "It is drained: no new job starts."', () => {
-    render(<JobsCard host="c017" jobs={[]} slurm="drain" now={now} onTab={vi.fn()} />);
+    render(<JobsCard input={hostFixture('c017')} jobs={[]} now={now} onTab={vi.fn()} />);
     expect(screen.getByText('No job runs on c017.')).toBeInTheDocument();
     expect(screen.getByText('It is drained: no new job starts.')).toBeInTheDocument();
   });
 
   it("says io01's sentence: not a Slurm node", () => {
-    render(<JobsCard host="io01" jobs={[]} slurm={null} now={now} onTab={vi.fn()} />);
+    render(<JobsCard input={hostFixture('io01')} jobs={[]} now={now} onTab={vi.fn()} />);
     expect(screen.getByText('No job runs on io01.')).toBeInTheDocument();
     expect(screen.getByText('Not a Slurm node: no job runs here.')).toBeInTheDocument();
+  });
+
+  it('says "No data yet from Slurm", not "Not a Slurm node", when Slurm never answered', () => {
+    render(<JobsCard input={hostFixture('never-slurm')} jobs={[]} now={now} onTab={vi.fn()} />);
+    expect(screen.getByText('No job runs on c001.')).toBeInTheDocument();
+    expect(screen.getByText('No data yet from Slurm')).toBeInTheDocument();
+    expect(screen.queryByText(/Not a Slurm node/)).toBeNull();
+  });
+
+  it('gives no last state of a stale Slurm: no fresh data since, not drained', () => {
+    const input = hostFixture('stale-slurm');
+    expect(input.detail.host.slurm).toBe('drain');
+    render(<JobsCard input={input} jobs={[]} now={now} onTab={vi.fn()} />);
+    expect(screen.getByText(/^No fresh data from Slurm since/)).toBeInTheDocument();
+    expect(screen.queryByText(/drained/)).toBeNull();
   });
 });
 

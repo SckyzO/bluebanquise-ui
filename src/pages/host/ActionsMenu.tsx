@@ -10,9 +10,8 @@ import {
 } from 'lucide-react';
 import { useRole } from '../../app/role';
 import { menuDescription, menuLabel, type DirectKey } from '../../components/actionAsks';
-import type { HostDetail } from '../../data/model';
 import type { OpenDialog } from './HostActionDialogs';
-import { inMaintenance, toHandle } from './production';
+import { inMaintenance, isStale, toHandle, type PackInput } from './production';
 
 /** The dot of an item that the count of the button includes: a bare dot, named for a screen reader. */
 function ToHandle() {
@@ -24,21 +23,20 @@ function ToHandle() {
  * that `toHandle` counts carry a dot; the button says the count, and the tooltip explains it.
  */
 export function ActionsMenu({
-  detail,
+  input,
   onOpen,
   onDirect,
 }: {
-  detail: HostDetail;
+  input: PackInput;
   onOpen: OpenDialog;
   onDirect: (key: DirectKey) => void;
 }) {
-  const { host, supervision } = detail;
+  const { host } = input.detail;
   const { role } = useRole();
-  const n = toHandle(host);
+  const n = toHandle(input);
   // A pack with no fresh data counts nothing, as `toHandle` does: no dot on what it cannot vouch for.
-  const supervisionFresh = host.packs.supervision !== 'unknown';
-  const slurmFresh = host.packs.slurm !== undefined && host.packs.slurm !== 'unknown';
-  const maintenance = supervision.maintenance !== null;
+  const supervisionFresh = !isStale(input, 'supervision');
+  const slurmFresh = !isStale(input, 'slurm');
   const outOfProduction = host.slurm === 'drain' || host.slurm === 'down';
   return (
     <Menu>
@@ -75,11 +73,11 @@ export function ActionsMenu({
           >
             {menuLabel('ack')}
           </Menu.Item>
-          {maintenance ? (
+          {inMaintenance(host) ? (
             <Menu.Item
               icon={Wrench}
               description={menuDescription('maintStop')}
-              badge={inMaintenance(host) ? <ToHandle /> : undefined}
+              badge={<ToHandle />}
               onSelect={() => onOpen('maintStop')}
             >
               {menuLabel('maintStop')}

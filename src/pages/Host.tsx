@@ -122,7 +122,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   return (
     <div className="flex flex-col gap-4">
       <HostPageHeader
-        detail={detail}
+        input={input}
         paused={paused}
         onPaused={setPaused}
         onOpen={open}
@@ -160,7 +160,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
           </Tabs.List>
           {/* A panel renders only while its tab is selected: no query runs twice. */}
           <Tabs.Panel value="overview">
-            <OverviewTab input={input} paused={paused} onTab={onTab} />
+            <OverviewTab input={input} logs={logs} jobs={running} paused={paused} onTab={onTab} />
           </Tabs.Panel>
           <Tabs.Panel value="probes">
             <Probes supervision={detail.supervision} group={detail.inventory.group} now={now} />
@@ -169,7 +169,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
             <Metrics host={name} paused={paused} />
           </Tabs.Panel>
           <Tabs.Panel value="jobs">
-            <JobsTab jobs={running} />
+            <JobsTab input={input} jobs={running} />
           </Tabs.Panel>
           <Tabs.Panel value="events">
             <EventsTab events={events} jobs={actions} now={now} />

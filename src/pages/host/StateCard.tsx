@@ -10,8 +10,8 @@ import { SLURM_LOOKS } from '../../components/slurmLooks';
 import { STALE_LABELS } from '../../components/staleLabels';
 import type { ProbeResult, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { firingFor, isStale, latchedAt, SEVERITY_RANK, slurmReasonParts } from './attention';
-import { inMaintenance, type HostInput } from './production';
+import { firingFor, latchedAt, SEVERITY_RANK, slurmReasonParts } from './attention';
+import { dataAt, inMaintenance, isStale, noFreshData, type HostInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
 
@@ -66,7 +66,7 @@ export function StateCard({ input }: { input: HostInput }) {
   const stale = (pack: 'operation' | 'slurm') => isStale(input, pack);
   const freshness = (pack: 'operation' | 'slurm') => (
     <StaleBadge
-      since={sources[pack].asOf === 0 ? null : sources[pack].asOf}
+      since={dataAt(input, pack)}
       staleAfter={3 * sources[pack].refresh * 1000}
       now={now}
       timeZone={timeZone}
@@ -74,25 +74,19 @@ export function StateCard({ input }: { input: HostInput }) {
       labels={STALE_LABELS}
     />
   );
-  const noFresh = (pack: 'operation' | 'slurm', name: string) =>
-    sources[pack].asOf === 0
-      ? `No data yet from ${name}`
-      : `No fresh data from ${name} since ${when(sources[pack].asOf)}`;
+  const noFresh = (pack: 'supervision' | 'operation' | 'slurm') =>
+    noFreshData(pack, dataAt(input, pack), when);
 
   // Supervision.
   const failed = supervision.probes.filter((p) => p.ok === false);
   const latchedSince = latchedAt(events);
-  const supervisionState = host.packs.supervision ?? 'unknown';
+  const supervisionState = isStale(input, 'supervision')
+    ? 'unknown'
+    : (host.packs.supervision ?? 'unknown');
   let supervisionFacts: ReactNode;
   if (supervisionState === 'unknown') {
-    // As the band says it: never probed, or the time of the last pass.
-    supervisionFacts = (
-      <p>
-        {supervision.lastProbe === null
-          ? 'Never probed'
-          : `No fresh data, last pass at ${when(supervision.lastProbe)}`}
-      </p>
-    );
+    // As the band and the pill say it: never probed, or the time of the last pass.
+    supervisionFacts = <p>{noFresh('supervision')}</p>;
   } else {
     supervisionFacts = (
       <>
@@ -164,7 +158,7 @@ export function StateCard({ input }: { input: HostInput }) {
               badge={<NodeStateBadge layer="slurm" state="unknown" />}
               freshness={freshness('slurm')}
             >
-              <p>{noFresh('slurm', 'Slurm')}</p>
+              <p>{noFresh('slurm')}</p>
             </Row>
           ) : slurm === null ? (
             <Row title="Slurm" badge={<NodeStateBadge layer="slurm" state="none" />} />
@@ -197,7 +191,7 @@ export function StateCard({ input }: { input: HostInput }) {
               badge={<NodeStateBadge layer="power" state="unknown" />}
               freshness={freshness('operation')}
             >
-              <p>{noFresh('operation', 'Operation')}</p>
+              <p>{noFresh('operation')}</p>
             </Row>
           ) : (
             <Row

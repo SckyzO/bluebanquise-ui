@@ -1,15 +1,16 @@
-import { DataTable, EmptyState, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
-import { Cpu } from 'lucide-react';
+import { DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
 import { JobId } from '../../components/JobId';
 import { Panel } from '../../components/Panel';
 import type { SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { NoJobs } from './JobsCard';
+import type { PackInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
 
-/** The Slurm jobs running on the host, newest start first. */
-export function JobsTab({ jobs }: { jobs: SlurmJob[] }) {
+/** The Slurm jobs running on the host, newest start first; when none, the Jobs card's words. */
+export function JobsTab({ input, jobs }: { input: PackInput; jobs: SlurmJob[] }) {
   const now = useSnapshot(selectNow);
   const columns = useMemo<ColumnDef<SlurmJob>[]>(
     () => [
@@ -39,18 +40,13 @@ export function JobsTab({ jobs }: { jobs: SlurmJob[] }) {
   );
   if (jobs.length === 0) {
     return (
-      <Panel title="Jobs" sub="Running on this host, from slurmrestd">
-        <EmptyState
-          compact
-          icon={Cpu}
-          title="No job running on this host"
-          description="Jobs Slurm runs on it show up here."
-        />
+      <Panel title="Jobs">
+        <NoJobs input={input} now={now} />
       </Panel>
     );
   }
   return (
-    <Panel title="Jobs" sub="Running on this host, from slurmrestd" flush>
+    <Panel title="Jobs" sub="Running on this node" flush>
       <DataTable
         aria-label="Jobs on this host"
         rows={jobs}
