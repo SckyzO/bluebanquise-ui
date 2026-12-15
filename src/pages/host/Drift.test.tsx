@@ -6,7 +6,7 @@ import { Drift } from './Drift';
 const supervision = (drift?: Partial<ProbeResult>): HostDetail['supervision'] => ({
   lastProbe: 1,
   maintenance: null,
-  probes: drift === undefined ? [] : [{ name: 'drift', args: '', ok: true, output: '', ...drift }],
+  probes: drift === undefined ? [] : [{ id: 'drift', label: 'Matches the inventory', args: '', ok: true, output: '', ...drift }],
 });
 
 describe('Drift', () => {

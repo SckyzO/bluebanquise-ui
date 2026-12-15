@@ -73,7 +73,7 @@ describe('the host page', () => {
       expect(screen.getByRole('region', { name: region })).toBeInTheDocument();
     }
     // The failed probe is named by the Supervision tile and by the list of probes.
-    expect(screen.getAllByText('ssh_check_dmesg_errors')).toHaveLength(2);
+    expect(screen.getAllByText('dmesg')).toHaveLength(2);
     expect(screen.getByRole('tab', { name: /Logs/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
   });
@@ -105,7 +105,7 @@ describe('the host page', () => {
     const probes = screen.getByRole('region', { name: 'Probes' });
     const names = [...probes.querySelectorAll('li')].map((li) => li.textContent ?? '');
     expect(names.length).toBeGreaterThan(1);
-    expect(names[0]).toContain('ssh_check_dmesg_errors');
+    expect(names[0]).toContain('dmesg');
   });
 
   it('puts Hosts in the breadcrumb, and no link that goes nowhere', () => {

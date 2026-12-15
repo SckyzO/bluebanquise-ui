@@ -30,7 +30,7 @@ const COLUMNS: ColumnDef<string>[] = [
 
 /** The drift check of the host, as the last probe pass left it. */
 export function Drift({ supervision }: { supervision: HostDetail['supervision'] }) {
-  const drift = supervision.probes.find((p) => p.name === 'drift');
+  const drift = supervision.probes.find((p) => p.id === 'drift');
   return (
     <Panel title="Drift" sub="Host against inventory" flush={drift?.ok === false} fill>
       {drift === undefined ? (

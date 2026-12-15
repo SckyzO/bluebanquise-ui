@@ -17,7 +17,7 @@
     },
     "c002": {
       "state": "error",
-      "text": "failed: check_bmc",
+      "text": "failed: bmc",
       "url": "hosts/c002",
       "as_of": 1794740670
     },

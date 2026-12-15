@@ -107,7 +107,7 @@ function supervisionText({ host, supervision }: HostDetail): ReactNode {
   if (failed.length > 0) {
     return (
       <>
-        failed: <span className="font-mono">{failed.map((p) => p.name).join(', ')}</span>
+        failed: <span className="font-mono">{failed.map((p) => p.id).join(', ')}</span>
       </>
     );
   }

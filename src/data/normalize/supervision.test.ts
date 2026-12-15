@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ProbeDef } from '../model';
 import type { SupervisionEvents, SupervisionHostDetail } from '../wire';
 import { fromSupervisionEvents, fromSupervisionHost } from './supervision';
 
@@ -68,10 +69,10 @@ describe('fromSupervisionEvents', () => {
 });
 
 describe('fromSupervisionHost', () => {
-  const probes: [string, string][] = [
-    ['ssh', ''],
-    ['ssh_check_services', 'sshd'],
-    ['drift', ''],
+  const probes: ProbeDef[] = [
+    { id: 'ssh', args: '', viaSsh: false },
+    { id: 'services', args: 'sshd', viaSsh: true },
+    { id: 'drift', args: '', viaSsh: true },
   ];
   const ok = { args: '', exit_code: 0, error: false, duration: 1, stdout: '', stderr: '' };
   const detail = (over: Partial<SupervisionHostDetail> = {}): SupervisionHostDetail => ({
@@ -82,7 +83,7 @@ describe('fromSupervisionHost', () => {
       latched: true,
       maintenance: false,
       last_probe: '2026-11-05T10:15:00+01:00',
-      failed: ['ssh_check_services', 'drift'],
+      failed: ['services', 'drift'],
     },
     maintenance: { active: false, since: null, by: null, reason: null },
     probes: {
@@ -91,10 +92,10 @@ describe('fromSupervisionHost', () => {
       finished: '2026-11-05T10:15:00+01:00',
       request_id: null,
       ssh: true,
-      failed: ['ssh_check_services', 'drift'],
+      failed: ['services', 'drift'],
       probes: {
         ssh: ok,
-        ssh_check_services: { ...ok, error: true, exit_code: 2, stderr: 'sshd inactive' },
+        services: { ...ok, error: true, exit_code: 2, stderr: 'sshd inactive' },
       },
       drift: { error: true, duration: 1, findings: ['kernel differs'], stderr: '' },
     },
@@ -105,9 +106,9 @@ describe('fromSupervisionHost', () => {
     const { probes: list, lastProbe } = fromSupervisionHost(detail(), probes);
     expect(lastProbe).toBe(Date.UTC(2026, 10, 5, 9, 15, 0));
     expect(list).toEqual([
-      { name: 'ssh', args: '', ok: true, output: '' },
-      { name: 'ssh_check_services', args: 'sshd', ok: false, output: 'sshd inactive' },
-      { name: 'drift', args: '', ok: false, output: 'kernel differs' },
+      { id: 'ssh', label: 'SSH reachable', args: '', ok: true, output: '' },
+      { id: 'services', label: 'Services running', args: 'sshd', ok: false, output: 'sshd inactive' },
+      { id: 'drift', label: 'Matches the inventory', args: '', ok: false, output: 'kernel differs' },
     ]);
   });
 

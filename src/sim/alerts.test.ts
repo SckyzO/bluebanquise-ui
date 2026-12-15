@@ -23,7 +23,7 @@ describe('computeAlerts', () => {
     expect(find(w, 'BlueBanquiseHostError', 'c017')).toMatchObject({
       state: 'firing',
       severity: 'critical',
-      summary: 'c017: failed ssh_check_dmesg_errors',
+      summary: 'c017: failed dmesg',
     });
     expect(find(w, 'NodeBMCUnreachable', 'c330')).toMatchObject({
       state: 'firing',

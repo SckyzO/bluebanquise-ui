@@ -69,8 +69,8 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
       stderr: output ?? '',
     };
   };
-  const checks = h.inv.probes.filter(([probe]) => probe !== 'drift');
-  const drift = h.inv.probes.find(([probe]) => probe === 'drift');
+  const checks = h.inv.probes.filter(({ id }) => id !== 'drift');
+  const drift = h.inv.probes.find(({ id }) => id === 'drift');
   const driftOutput = h.sup.failed.drift;
   return {
     summary: {
@@ -94,11 +94,11 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
           started: iso(h.sup.last),
           finished: iso(h.sup.last),
           request_id: null,
-          ssh: h.inv.probes.some(([probe]) => probe.startsWith('ssh'))
+          ssh: h.inv.probes.some(({ id }) => id === 'ssh')
             ? !('ssh' in h.sup.failed)
             : null,
           failed: Object.keys(h.sup.failed),
-          probes: Object.fromEntries(checks.map(([probe, args]) => [probe, result(probe, args)])),
+          probes: Object.fromEntries(checks.map(({ id, args }) => [id, result(id, args)])),
           ...(drift && {
             drift: {
               error: driftOutput !== undefined,

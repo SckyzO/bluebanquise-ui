@@ -165,13 +165,13 @@ function lineCount(l: Locator) {
 }
 
 // Where the Probes column has room, a probe name keeps one line: `nameWidth` gives it 14 rem,
-// Cosmos's default being 10. g001 runs ssh_check_pcie_aer_errors, the longest name of the seed.
+// Cosmos's default being 10. g001 runs pcie_aer, the longest name of the seed.
 test.describe('host page at 1 920 px', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
 
   test('the longest probe name keeps one line', async ({ page }) => {
     await page.goto('/hosts/g001');
-    const name = panel(page, 'Probes').getByText('ssh_check_pcie_aer_errors', { exact: true });
+    const name = panel(page, 'Probes').getByText('pcie_aer', { exact: true });
     await expect(name).toBeVisible();
     expect(await lineCount(name)).toBe(1);
   });

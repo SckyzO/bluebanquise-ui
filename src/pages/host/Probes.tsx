@@ -16,9 +16,9 @@ export function Probes({
   const { lastProbe, probes, maintenance } = supervision;
   const checks = useMemo<HealthCheck[]>(
     () =>
-      probes.map(({ name, args, ok, output }) => ({
-        id: name,
-        name,
+      probes.map(({ id, args, ok, output }) => ({
+        id,
+        name: id,
         status: ok === null ? 'UNKNOWN' : ok ? 'OK' : 'CRIT',
         target: args === '' ? undefined : args,
         message: ok === null ? 'not run yet' : ok ? 'passed' : output.split('\n')[0],

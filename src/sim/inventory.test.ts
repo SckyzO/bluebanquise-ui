@@ -61,15 +61,32 @@ describe('inventory', () => {
 describe('probesFor', () => {
   it('starts with the SSH gate and ends with the drift check on a Slurm node', () => {
     const probes = probesFor(group('fn_gpu'));
-    expect(probes[0]).toEqual(['ssh', '']);
-    expect(probes.at(-1)).toEqual(['drift', '']);
-    expect(probes).toContainEqual(['ssh_check_gpu_nvidia', '85']);
-    expect(probes).toContainEqual(['ssh_check_services', 'sshd,slurmd,nvidia-persistenced']);
+    expect(probes[0]).toEqual({ id: 'ssh', args: '', viaSsh: false });
+    expect(probes.at(-1)).toEqual({ id: 'drift', args: '', viaSsh: true });
+    expect(probes).toContainEqual({ id: 'gpu_nvidia', args: '85', viaSsh: true });
+    expect(probes).toContainEqual({ id: 'bmc', args: '', viaSsh: false });
+    expect(probes).toContainEqual({
+      id: 'services',
+      args: 'sshd,slurmd,nvidia-persistenced',
+      viaSsh: true,
+    });
   });
 
   it('gives a storage host its SMART check and no drift check', () => {
-    const names = probesFor(group('fn_storage')).map(([name]) => name);
-    expect(names).toContain('ssh_check_disk_smart');
-    expect(names).not.toContain('drift');
+    const ids = probesFor(group('fn_storage')).map((p) => p.id);
+    expect(ids).toContain('disk_smart');
+    expect(ids).not.toContain('drift');
+  });
+
+  it('lists the checks by id between the gate and the drift check', () => {
+    const ids = probesFor(group('fn_gpu')).map((p) => p.id);
+    const middle = ids.slice(1, -1);
+    expect(middle).toEqual([...middle].sort());
+  });
+
+  it('no id keeps an ssh_check_ or check_ prefix', () => {
+    for (const g of [group('fn_gpu'), group('fn_compute'), group('fn_storage'), group('fn_login')]) {
+      for (const { id } of probesFor(g)) expect(id).not.toMatch(/^(ssh_check_|check_)/);
+    }
   });
 });
