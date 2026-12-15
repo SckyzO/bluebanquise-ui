@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page }) => {
   await page.goto('/settings?tab=configuration');
@@ -226,4 +226,98 @@ test('the rack losing power gives one notification, named after the rack, in a h
       timeout: 20_000,
     })
     .toEqual(['32 alerts on rack r05']);
+});
+
+// The computed color of a CSS value, read in the page: a variable or a color name becomes the same
+// rgb() string the mark's own style resolves to.
+const colorOf = (page: Page, value: string) =>
+  page.evaluate((v) => {
+    const probe = document.createElement('i');
+    probe.style.color = v;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, value);
+
+const isRound = (mark: Locator) =>
+  mark.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return parseFloat(s.borderTopLeftRadius) >= parseFloat(s.height) / 2;
+  });
+
+test("an admin's style override shows on the map, the partitions and a Hosts badge after a reload", async ({
+  page,
+}) => {
+  // The first load only: the reload then reads what the admin saved.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded') !== null) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem(
+      'bbui.config',
+      JSON.stringify({
+        nodeMapStyle: {
+          preset: 'bluebanquise',
+          states: { slurm: { mix: { intent: 'orange', fill: 'solid', shape: 'circle' } } },
+        },
+      })
+    );
+  });
+  await page.goto('/slurm');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+
+  const mixed = page.getByRole('button', { name: /, Mixed/ }).first();
+  const mark = mixed.locator('span').first();
+  const orange = await colorOf(page, 'var(--color-category-orange)');
+  await expect(mark).toHaveCSS('background-color', orange);
+
+  // The partitions list: Mixed's swatch is round.
+  const swatch = page
+    .getByRole('listitem')
+    .filter({ hasText: /^Mixed \d+$/ })
+    .first()
+    .locator('.forced-color-adjust-none');
+  await expect(swatch).toBeVisible();
+  expect(await isRound(swatch)).toBe(true);
+
+  // A Hosts badge: the icon of a Mixed host's Slurm cell is round.
+  const label = (await mixed.getAttribute('aria-label')) ?? '';
+  const host = label.split(',')[0];
+  await page.goto(`/hosts?nodes=${host}`);
+  const badgeMark = page
+    .getByRole('row')
+    .filter({ hasText: host })
+    .getByRole('cell')
+    .filter({ hasText: 'Mixed' })
+    .locator('.forced-color-adjust-none');
+  await expect(badgeMark).toBeVisible();
+  expect(await isRound(badgeMark)).toBe(true);
+});
+
+test('a colorblind config.json paints Allocated in blue', async ({ page }) => {
+  await page.route('**/config.json', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ nodeMapStyle: { preset: 'colorblind' } }),
+    })
+  );
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  const alloc = page
+    .getByRole('button', { name: /, Allocated/ })
+    .first()
+    .locator('span')
+    .first();
+  const idle = page
+    .getByRole('button', { name: /, Idle/ })
+    .first()
+    .locator('span')
+    .first();
+  await expect(alloc).toBeVisible();
+  const allocFill = await alloc.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const idleBorder = await idle.evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(allocFill).toBe(idleBorder);
+  // Not the default's violet.
+  expect(allocFill).not.toBe(await colorOf(page, 'var(--color-category-violet)'));
 });

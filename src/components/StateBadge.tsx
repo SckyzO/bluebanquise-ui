@@ -10,6 +10,10 @@ const STATES: Record<PackState, { label: string; intent: Intent; icon: LucideIco
   unknown: { label: 'Unknown', intent: 'neutral', icon: CircleHelp },
 };
 
+/**
+ * The state of a source (the Overview source tiles) in Cosmos's own intent colors. The state of a node,
+ * which the map draws, is NodeStateBadge's, with the map's style.
+ */
 export function StateBadge({ state }: { state: PackState }) {
   const { label, intent, icon } = STATES[state];
   return (

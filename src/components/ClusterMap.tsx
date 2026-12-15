@@ -7,6 +7,7 @@ import {
 } from '@sckyzo/cosmos-react';
 import { Fragment, useMemo } from 'react';
 import { useNavigate } from 'react-router';
+import { useNodeMapStyle } from '../app/useNodeMapStyle';
 import { useRole } from '../app/role';
 import type { Host, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
@@ -15,10 +16,10 @@ import {
   hostRows,
   LAYER_LABELS,
   LAYER_MARKERS,
-  LAYER_STATES,
   mapGroups,
   type Layer,
 } from './mapLayers';
+import { layerStates } from './nodeMapStyle';
 
 const wholeSnapshot = (s: Snapshot) => s;
 
@@ -68,6 +69,7 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
   const snapshot = useSnapshot(wholeSnapshot);
   const { canAct } = useRole();
   const navigate = useNavigate();
+  const { style } = useNodeMapStyle();
 
   // Only the groups drawn: NodeGrid counts the legend over the groups it is given, so the Slurm
   // page's legend counts the Slurm groups only.
@@ -99,7 +101,7 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
   return (
     <NodeGrid
       groups={drawn}
-      states={LAYER_STATES[layer]}
+      states={layerStates(style, layer)}
       markers={LAYER_MARKERS[layer]}
       legend
       showGroupCounts

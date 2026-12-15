@@ -4,10 +4,9 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { WORST_FIRST, statesParam } from '../app/watchList';
-import { SlurmBadge } from '../components/SlurmBadge';
 import { SLURM_LOOKS } from '../components/slurmLooks';
 import { SavedFilters } from '../components/SavedFilters';
-import { StateBadge } from '../components/StateBadge';
+import { NodeStateBadge } from '../components/NodeStateBadge';
 import { ToggleChip } from '../components/ToggleChip';
 import { POWER_LABEL } from '../components/mapLayers';
 import type { Host, SlurmState, Snapshot } from '../data/model';
@@ -36,7 +35,7 @@ const distinct = (hosts: Host[], value: (h: Host) => string) =>
   [...new Set(hosts.map(value))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
 const packBadge = (state: PackState | undefined) =>
-  state === undefined ? '—' : <StateBadge state={state} />;
+  state === undefined ? '—' : <NodeStateBadge layer="sup" state={state} />;
 
 /**
  * Every host of the cluster, in a table that sorts, searches and filters. The `state` parameter
@@ -79,7 +78,7 @@ export function Hosts() {
       {
         key: 'state',
         label: 'State',
-        render: (h) => <StateBadge state={h.fed} />,
+        render: (h) => <NodeStateBadge layer="fed" state={h.fed} />,
         sortable: true,
         sortValue: (h) => WORST_FIRST.indexOf(h.fed),
       },
@@ -131,7 +130,7 @@ export function Hosts() {
       {
         key: 'slurm',
         label: 'Slurm',
-        render: (h) => (h.slurm === null ? '—' : <SlurmBadge state={h.slurm} />),
+        render: (h) => (h.slurm === null ? '—' : <NodeStateBadge layer="slurm" state={h.slurm} />),
         sortable: true,
         sortValue: (h) => (h.slurm === null ? SLURM_ORDER.length : SLURM_ORDER.indexOf(h.slurm)),
         filterable: true,
