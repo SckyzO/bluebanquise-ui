@@ -78,6 +78,30 @@ describe('Hosts', () => {
     expect(screen.queryByText('Nodes c[001-004]')).toBeNull();
   });
 
+  it('keeps the Nodes tag out of the State group', () => {
+    renderHosts('/hosts?nodes=c[001-004]');
+    const group = screen.getByRole('group', { name: 'State' });
+    const tag = screen.getByText('Nodes c[001-004]');
+    expect(group).not.toContainElement(tag);
+  });
+
+  it('applies nodes, state and q together, and the Nodes tag leaves state and q alone', () => {
+    renderHosts('/hosts?nodes=c[001-004]&state=ok&q=c00');
+    const location = () => screen.getByRole('status', { name: 'Location' });
+    expect(location()).toHaveTextContent('/hosts?nodes=c[001-004]&state=ok&q=c00');
+    expect(chip('OK')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('searchbox')).toHaveValue('c00');
+    const names = bodyRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.length).toBeLessThanOrEqual(4);
+    for (const name of names) expect(name).toMatch(/^c00[1-4]/);
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    expect(location()).toHaveTextContent(/^\/hosts\?(state=ok&q=c00|q=c00&state=ok)$/);
+    expect(chip('OK')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('searchbox')).toHaveValue('c00');
+    expect(screen.queryByText(/^Nodes /)).toBeNull();
+  });
+
   it.each(['c[001-', 'c[480-500]', 'nope'])(
     'a nodes value that does not parse, or names a host not in the inventory (%s), lists every host and shows no tag',
     (nodes) => {

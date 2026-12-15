@@ -147,16 +147,18 @@ export function Hosts() {
         description={description}
         actions={<SavedFilters page="hosts" />}
       />
-      <div role="group" aria-label="State" className="flex flex-wrap gap-2">
-        {WORST_FIRST.map((state) => (
-          <ToggleChip
-            key={state}
-            label={`${STATE_CHIPS[state].label} (${counts[state]})`}
-            icon={STATE_CHIPS[state].icon}
-            pressed={states.has(state)}
-            onToggle={() => toggle(state)}
-          />
-        ))}
+      <div className="flex flex-wrap gap-2">
+        <div role="group" aria-label="State" className="flex flex-wrap gap-2">
+          {WORST_FIRST.map((state) => (
+            <ToggleChip
+              key={state}
+              label={`${STATE_CHIPS[state].label} (${counts[state]})`}
+              icon={STATE_CHIPS[state].icon}
+              pressed={states.has(state)}
+              onToggle={() => toggle(state)}
+            />
+          ))}
+        </div>
         {nodes !== null && <Tag onRemove={dropNodes}>Nodes {fold(nodes)}</Tag>}
       </div>
       <DataTable
