@@ -54,3 +54,39 @@ export function formatAxis(t: number, rangeMs: number, timeZone: string | undefi
   }
   return style === 'd' ? axis.format(t).replace(',', '') : axis.format(t);
 }
+
+const days = new Map<string, Intl.DateTimeFormat>();
+
+// Fixed, as the month names of `en-GB` change with the ICU data ("Sept" in recent ones).
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * An absolute time in a sentence: `09:12` on the same day as `now`, `14 Dec 09:12` before it. The
+ * day is compared in `timeZone`, not in the browser's. UTC says so, through `zoneSuffix`.
+ */
+export function formatWhen(t: number, now: number, timeZone: string | undefined): string {
+  const key = timeZone ?? LOCAL_KEY;
+  let day = days.get(key);
+  if (day === undefined) {
+    day = new Intl.DateTimeFormat('en-GB', {
+      year: 'numeric',
+      day: 'numeric',
+      month: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+    });
+    days.set(key, day);
+  }
+  const part = (ms: number, type: 'year' | 'day' | 'month' | 'hour' | 'minute') =>
+    day.formatToParts(ms).find((p) => p.type === type)?.value ?? '';
+  const clock = `${part(t, 'hour')}:${part(t, 'minute')}`;
+  const sameDay =
+    part(t, 'day') === part(now, 'day') &&
+    part(t, 'month') === part(now, 'month') &&
+    part(t, 'year') === part(now, 'year');
+  const month = MONTHS[Number(part(t, 'month')) - 1] ?? '';
+  const when = sameDay ? clock : `${part(t, 'day')} ${month} ${clock}`;
+  return when + zoneSuffix(timeZone);
+}
