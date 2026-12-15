@@ -24,7 +24,7 @@ import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useActions, useSnapshot } from '../data/source';
 import { parseNodeset } from '../data/validate';
-import { focusPageHeading } from './focus';
+import { focusIfLost, focusPageHeading } from './focus';
 import { PAGES, operatorOnly } from './pages';
 import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
@@ -101,6 +101,10 @@ export function Palette({
     jumpTo.current = null;
     if (target === pathname) focusPageHeading();
   }, [pathname]);
+
+  // Power reset's confirmation gives the focus back as the reason dialogs do, and when nothing had
+  // it before the palette, the page heading takes it as it does after them.
+  useEffect(() => (ask?.kind === 'powerReset' ? focusIfLost : undefined), [ask]);
 
   const close = () => {
     onOpenChange(false);

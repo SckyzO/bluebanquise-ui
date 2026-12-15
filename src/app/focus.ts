@@ -12,13 +12,21 @@ export function focusHeading(heading: HTMLElement | null | undefined) {
 
 /**
  * The last resort once a dialog has given the focus back: when nothing has it, the page heading
- * takes it rather than `<body>`. A disabled element counts as nothing. Cosmos gives the focus back
- * before the rest of the update lands, so an opener the confirmed action disables (an acknowledged
- * host's Acknowledge) has it at that point; the browser drops it a frame later, and jsdom never.
+ * takes it rather than `<body>`. An element that can no longer take the focus counts as nothing;
+ * the browser drops it from there a frame later, and jsdom never:
+ * - a disabled one: Cosmos gives the focus back before the rest of the update lands, so an opener
+ *   the confirmed action disables (an acknowledged host's Acknowledge) has it at that point;
+ * - one in an `inert` subtree: a dialog that had nothing to give the focus back to keeps it while
+ *   it plays its exit.
  */
 export function focusIfLost(): void {
   const active = document.activeElement;
-  if (active === null || active === document.body || active.matches(':disabled')) {
+  if (
+    active === null ||
+    active === document.body ||
+    active.matches(':disabled') ||
+    active.closest('[inert]') !== null
+  ) {
     focusPageHeading();
   }
 }

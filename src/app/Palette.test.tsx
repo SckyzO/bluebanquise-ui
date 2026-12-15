@@ -31,7 +31,9 @@ function Host({ onShortcuts, startOpen }: { onShortcuts: () => void; startOpen: 
     <>
       <button onClick={() => setOpen(true)}>Open the palette</button>
       <Palette open={open} onOpenChange={setOpen} onShowShortcuts={onShortcuts} />
-      <main>{useLocation().pathname === '/hosts' && <h1>Hosts</h1>}</main>
+      <main>
+        {useLocation().pathname === '/hosts' ? <h1 key="hosts">Hosts</h1> : <h1>Overview</h1>}
+      </main>
       <p data-testid="path">{useLocation().pathname}</p>
       <p data-testid="search">{useLocation().search}</p>
     </>
@@ -231,6 +233,20 @@ describe('the command palette', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(opener).toHaveFocus();
+    }
+  );
+
+  it.each(['Power reset…', 'Drain…'])(
+    'gives the focus to the page heading when %s is cancelled and nothing had the focus',
+    (name) => {
+      // Opened at once, with the focus on <body>: Cosmos has nothing to give it back to.
+      open();
+      type('c[001-002]');
+      fireEvent.click(item(name));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Overview' })).toHaveFocus();
     }
   );
 
