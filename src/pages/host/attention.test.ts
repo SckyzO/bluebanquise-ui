@@ -2,16 +2,20 @@ import { describe, expect, it } from 'vitest';
 import type { Alert } from '../../data/model';
 import {
   attentionRows,
-  counted,
   firingFor,
   focusAfterRowGone,
   latchedAt,
   rowAction,
   rowId,
   slurmReasonParts,
+  type AttentionRow,
 } from './attention';
 import { hostFixture, type FixtureName } from './hostFixtures';
 import { isStale, productionOf, toHandle } from './production';
+
+// The rows the Actions count includes: those with an item in the Actions menu (spec section 4).
+const counted = (row: AttentionRow) =>
+  row.kind === 'latched' || row.kind === 'drained' || row.kind === 'down' || row.kind === 'maintenance';
 
 const NAMES: FixtureName[] = [
   'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed', 'never-operation', 'never-slurm', 'never-supervision',

@@ -105,16 +105,6 @@ export function rowAction(row: AttentionRow): RowAction | null {
   }
 }
 
-/** The rows `toHandle` counts. */
-export function counted(row: AttentionRow): boolean {
-  return (
-    row.kind === 'latched' ||
-    row.kind === 'drained' ||
-    row.kind === 'down' ||
-    row.kind === 'maintenance'
-  );
-}
-
 export function rowId(row: AttentionRow): string {
   switch (row.kind) {
     case 'stale':
