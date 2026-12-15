@@ -2,17 +2,10 @@ import { Badge, Card, RelativeTime } from '@sckyzo/cosmos-react';
 import { Bell, Cpu, Info, Power, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
+import { POWER_LOOKS } from '../../components/powerLooks';
 import { SLURM_LOOKS } from '../../components/slurmLooks';
-import type { Alert, HostDetail, PowerState, Snapshot } from '../../data/model';
+import type { Alert, HostDetail, Snapshot } from '../../data/model';
 import { freshness } from '../../components/freshness';
-
-// What each power state says under its badge; the badge itself is NodeStateBadge's.
-const POWER: Record<PowerState, { state: string; text: string }> = {
-  on: { state: 'ok', text: 'The BMC answers, the host is powered on' },
-  off: { state: 'off', text: 'The BMC answers, the host is powered off' },
-  bmc: { state: 'error', text: 'The BMC does not answer' },
-  unknown: { state: 'unknown', text: 'No answer of the Operation pack' },
-};
 
 // The alerts layer has no state for an info alert: its badge stays the blue Info one.
 const alertBadge = (severity: Alert['severity']) =>
@@ -115,7 +108,7 @@ export function HostStates({
       </Badge>
     );
   };
-  const power = POWER[host.power];
+  const power = POWER_LOOKS[host.power];
   const slurm = host.slurm === null ? null : SLURM_LOOKS[host.slurm];
   const worst = [...alerts].sort((a, b) => RANK[a.severity] - RANK[b.severity])[0];
   return (
