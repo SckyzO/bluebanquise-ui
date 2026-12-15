@@ -1,15 +1,13 @@
-import { Avatar, Badge, Button, Tooltip } from '@sckyzo/cosmos-react';
+import { Avatar, Button, Tooltip } from '@sckyzo/cosmos-react';
 import { ArrowRightLeft, Check, Hand } from 'lucide-react';
 import { USER } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostClaim, Snapshot } from '../../data/model';
 import { useSnapshot, useSource } from '../../data/source';
+import { DemoBadge } from './DemoBadge';
 
 const selectNow = (s: Snapshot) => s.now;
-
-const DEMO =
-  'Kept in this tab until reload. BBUI keeps claims in its own database in phase 2, shared by the team.';
 
 /**
  * "I'm on it", under the header's meta: who handles the host. It shows only while `active`: the
@@ -80,11 +78,7 @@ export function ClaimLine({
             {button.label}
           </Button>
         </Tooltip>
-        <Tooltip content={DEMO}>
-          <span tabIndex={0} className="-m-1 inline-flex p-1">
-            <Badge size="sm">Demo</Badge>
-          </span>
-        </Tooltip>
+        <DemoBadge what="claims" />
       </span>
     </div>
   );

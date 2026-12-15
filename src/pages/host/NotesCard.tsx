@@ -1,4 +1,4 @@
-import { Badge, Button, EmptyState, Input, RelativeTime, Tooltip } from '@sckyzo/cosmos-react';
+import { Button, EmptyState, Input, RelativeTime } from '@sckyzo/cosmos-react';
 import { StickyNote } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { USER } from '../../app/role';
@@ -7,10 +7,9 @@ import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostNote } from '../../data/model';
 import { useSource } from '../../data/source';
 import { STORE_TEXT_MAX, validateReason } from '../../data/validate';
+import { DemoBadge } from './DemoBadge';
 
 const SHOWN = 5;
-const DEMO =
-  'Kept in this tab until reload. BBUI keeps notes in its own database in phase 2, shared by the team.';
 
 /**
  * The notes of a host, from BBUI's store: the newest five, oldest of them first, and a field to
@@ -38,16 +37,7 @@ export function NotesCard({ host, notes, now }: { host: string; notes: HostNote[
   };
 
   return (
-    <Panel
-      title="Notes"
-      action={
-        <Tooltip content={DEMO}>
-          <span tabIndex={0} className="-m-1 inline-flex p-1">
-            <Badge size="sm">Demo</Badge>
-          </span>
-        </Tooltip>
-      }
-    >
+    <Panel title="Notes" action={<DemoBadge what="notes" />}>
       <div className="space-y-3">
         {notes.length === 0 ? (
           <EmptyState
