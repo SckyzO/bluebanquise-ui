@@ -5,16 +5,21 @@
 import { Button, Spinner } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
-import { focusHeading, focusIsLost } from '../../app/focus';
+import { focusHeading, focusIsLost, focusPageHeading } from '../../app/focus';
 import type { RunView } from './useStepRun';
 
-/** The band's link, what else its status holds, else the band's heading. */
+/**
+ * The band's link, what else its status holds, else the band's heading. A band reduced to its line
+ * has its heading for a screen reader only, which would show no focus ring: the page's `h1` takes
+ * the focus then, as when no row is left (spec section 13).
+ */
 function focusBand(line: HTMLElement) {
   const status = line.closest<HTMLElement>('[data-band-status]');
   const link = [
     ...(status?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)') ?? []),
   ].find((el) => !line.contains(el));
   if (link !== undefined) link.focus();
+  else if (line.closest('[data-band-alone]') !== null) focusPageHeading();
   else focusHeading(line.closest('section')?.querySelector<HTMLElement>('h2'));
 }
 

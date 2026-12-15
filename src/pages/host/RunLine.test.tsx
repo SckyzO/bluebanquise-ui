@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import type { AttentionRow } from './attention';
 import { NeedsAttention } from './NeedsAttention';
 import { RunLine } from './RunLine';
 import type { RunView } from './useStepRun';
@@ -29,10 +30,14 @@ const DONE: RunView = {
   message: 'c211 is back in production',
 };
 
-/** The band of a healthy node with a run in it: no row, the status alone. */
-const band = (status: ReactNode) => (
+/**
+ * The band of a healthy node with a run in it: no row, the status alone. `rows` gives it one, with
+ * the page's `h1` above it.
+ */
+const band = (status: ReactNode, rows: AttentionRow[] = []) => (
   <MemoryRouter>
-    <NeedsAttention rows={[]} now={0} onAction={() => {}} status={status} />
+    <h1>c211</h1>
+    <NeedsAttention rows={rows} now={0} onAction={() => {}} status={status} />
   </MemoryRouter>
 );
 
@@ -82,9 +87,10 @@ describe('RunLine', () => {
   });
 
   it("when the run ends with Stop focused, the focus goes to the band's link, else its heading", () => {
-    const { rerender, unmount } = render(band(<RunLine view={GOING} onStop={() => {}} />));
+    const rows: AttentionRow[] = [{ kind: 'bmc' }];
+    const { rerender, unmount } = render(band(<RunLine view={GOING} onStop={() => {}} />, rows));
     act(() => screen.getByRole('button', { name: 'Stop' }).focus());
-    rerender(band(<RunLine view={STOPPED} onStop={() => {}} />));
+    rerender(band(<RunLine view={STOPPED} onStop={() => {}} />, rows));
     expect(screen.getByRole('heading', { name: 'Needs attention' })).toHaveFocus();
     unmount();
 
@@ -117,5 +123,13 @@ describe('RunLine', () => {
       </>
     );
     expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+  });
+
+  it("with the band alone, a run that ends with Stop focused gives the focus to the page's h1", () => {
+    // The band's heading is for a screen reader only then: focused, it would show no ring.
+    const { rerender } = render(band(<RunLine view={GOING} onStop={() => {}} />));
+    act(() => screen.getByRole('button', { name: 'Stop' }).focus());
+    rerender(band(<RunLine view={STOPPED} onStop={() => {}} />));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 });

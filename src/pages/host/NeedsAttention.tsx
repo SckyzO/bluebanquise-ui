@@ -217,6 +217,7 @@ export function NeedsAttention({
     <section ref={section} aria-labelledby="needs-attention" className="flex flex-col gap-2">
       <div
         data-band-line=""
+        data-band-alone={alone ? '' : undefined}
         className={
           alone
             ? `flex items-center rounded-xl border px-4 py-1 ${LINE_TONE[tone ?? 'neutral']}`
