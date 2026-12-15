@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryRouter, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { usePreferences } from '../../app/preferencesContext';
+import { RoleContext, type Role } from '../../app/role';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import type { NodeMapStyle } from '../../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
@@ -53,7 +54,7 @@ function Nav() {
   );
 }
 
-function Harness({ site }: { site: NodeMapStyle }) {
+function Harness({ site, role }: { site: NodeMapStyle; role: Role }) {
   const [current, setCurrent] = useState(site);
   const router = useState(() =>
     createMemoryRouter([
@@ -73,15 +74,20 @@ function Harness({ site }: { site: NodeMapStyle }) {
     ])
   )[0];
   return (
-    <ConfigContext value={{ config: { ...DEFAULT_CONFIG, nodeMapStyle: current }, warning: null }}>
-      <PreferencesProvider>
-        <RouterProvider router={router} useTransitions={false} />
-      </PreferencesProvider>
-    </ConfigContext>
+    <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <ConfigContext
+        value={{ config: { ...DEFAULT_CONFIG, nodeMapStyle: current }, warning: null }}
+      >
+        <PreferencesProvider>
+          <RouterProvider router={router} useTransitions={false} />
+        </PreferencesProvider>
+      </ConfigContext>
+    </RoleContext>
   );
 }
 
-const show = (site: NodeMapStyle = DEFAULT_CONFIG.nodeMapStyle) => render(<Harness site={site} />);
+const show = (site: NodeMapStyle = DEFAULT_CONFIG.nodeMapStyle, role: Role = 'admin') =>
+  render(<Harness site={site} role={role} />);
 const own = () => fireEvent.click(screen.getByRole('radio', { name: /^My own style/ }));
 const siteRadio = () => screen.getByRole('radio', { name: /^Site style/ });
 const preset = (name: RegExp) =>
@@ -222,8 +228,10 @@ describe('NodeMapStyleSection', () => {
 
   it('a viewer can choose their own style', () => {
     // The section reads no role: nothing gates it.
-    show();
+    show(undefined, 'viewer');
+    expect(screen.getByRole('heading', { name: 'Node map style' })).toBeInTheDocument();
     own();
+    expect(screen.getByRole('radiogroup', { name: 'Preset' })).toBeInTheDocument();
     preset(/Shapes only/);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByTestId('personal')).toHaveTextContent('shapes');
