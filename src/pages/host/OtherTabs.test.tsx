@@ -49,9 +49,11 @@ describe('JobsTab', () => {
   it('lists Job (mono), Name, User, Account, Partition, Nodes (mono), CPUs, Started', () => {
     render(
       <WithSource>
-        <JobsTab jobs={[slurmJob]} />
+        <JobsTab input={hostFixture('c001')} jobs={[slurmJob]} />
       </WithSource>
     );
+    // The card's subtitle: the tab and the card say the same.
+    expect(screen.getByText('Running on this node')).toBeInTheDocument();
     const table = screen.getByRole('table', { name: 'Jobs on this host' });
     const heads = within(table)
       .getAllByRole('columnheader')
@@ -71,14 +73,25 @@ describe('JobsTab', () => {
     expect(within(table).getByText('physics')).toBeInTheDocument();
   });
 
-  it('says so when no job runs on the host', () => {
+  it('says why no job runs, as the card does: "No job runs on c017.", "It is drained…"', () => {
     render(
       <WithSource>
-        <JobsTab jobs={[]} />
+        <JobsTab input={hostFixture('c017')} jobs={[]} />
       </WithSource>
     );
-    expect(screen.getByText('No job running on this host')).toBeInTheDocument();
+    expect(screen.getByText('No job runs on c017.')).toBeInTheDocument();
+    expect(screen.getByText('It is drained: no new job starts.')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it("says io01's sentence, as the card does: not a Slurm node", () => {
+    render(
+      <WithSource>
+        <JobsTab input={hostFixture('io01')} jobs={[]} />
+      </WithSource>
+    );
+    expect(screen.getByText('No job runs on io01.')).toBeInTheDocument();
+    expect(screen.getByText('Not a Slurm node: no job runs here.')).toBeInTheDocument();
   });
 });
 

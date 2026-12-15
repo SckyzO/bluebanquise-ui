@@ -169,7 +169,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
             <Metrics host={name} paused={paused} />
           </Tabs.Panel>
           <Tabs.Panel value="jobs">
-            <JobsTab jobs={running} />
+            <JobsTab input={input} jobs={running} />
           </Tabs.Panel>
           <Tabs.Panel value="events">
             <EventsTab events={events} jobs={actions} now={now} />

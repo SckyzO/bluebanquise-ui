@@ -45,7 +45,7 @@ export function OverviewTab({
         <ProbesSummary supervision={detail.supervision} now={now} onTab={onTab} />
         <MetricTiles host={name} paused={paused} onTab={onTab} />
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <JobsCard host={name} jobs={jobs} slurm={detail.host.slurm} now={now} onTab={onTab} />
+          <JobsCard input={input} jobs={jobs} now={now} onTab={onTab} />
           <LatestLogs host={name} logs={logs} onTab={onTab} />
         </div>
       </div>
