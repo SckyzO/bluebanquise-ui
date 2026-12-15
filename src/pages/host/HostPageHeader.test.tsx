@@ -45,6 +45,7 @@ function Page({ name }: { name: string }) {
     <>
       <HostPageHeader
         input={{ detail, sources }}
+        alerts={[]}
         paused={false}
         onPaused={() => {}}
         onOpen={(kind, returnFocus) => setRequest({ kind, returnFocus })}
@@ -95,6 +96,7 @@ function mountInput(input: HostInput) {
         <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
           <HostPageHeader
             input={input}
+            alerts={[]}
             paused={false}
             onPaused={() => {}}
             onOpen={() => {}}
@@ -262,6 +264,7 @@ describe('HostPageHeader', () => {
           <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
             <HostPageHeader
               input={{ detail: source.hostDetail('c001')!, sources: snap.sources }}
+              alerts={[]}
               paused={false}
               onPaused={() => {}}
               onOpen={() => {}}

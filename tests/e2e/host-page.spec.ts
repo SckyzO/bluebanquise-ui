@@ -21,6 +21,32 @@ test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page
   await expect(page.getByText('swapped the fan, watching it')).toHaveCount(0);
 });
 
+test(`on c017, take over mlefevre's claim (it asks first), then "I'm done", then "I'm on it"`, async ({
+  page,
+}) => {
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  await expect(page.getByText(/^mlefevre is on it since \d\d:\d\d/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Take over', exact: true }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText(/mlefevre is on c017 since \d\d:\d\d.*\. Take over\?/);
+  await ask.getByRole('button', { name: 'Take over', exact: true }).click();
+  await expect(ask).toBeHidden();
+  await expect(page.getByText(/^You are on it since \d\d:\d\d/)).toBeVisible();
+  // The line's one button, now "I'm done", has the focus back from the confirmation.
+  const done = page.getByRole('button', { name: "I'm done", exact: true });
+  await expect(done).toBeFocused();
+
+  await done.click();
+  await expect(page.getByText(/is on it since|are on it since/)).toHaveCount(0);
+  const onIt = page.getByRole('button', { name: "I'm on it", exact: true });
+  await expect(onIt).toBeFocused();
+  await onIt.click();
+  await expect(page.getByText(/^You are on it since \d\d:\d\d/)).toBeVisible();
+  await expect(done).toBeFocused();
+});
+
 test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', async ({ page }) => {
   await page.goto('/hosts/c017?tab=probes');
   await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');

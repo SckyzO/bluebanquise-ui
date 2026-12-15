@@ -2,6 +2,7 @@ import { Modal, RelativeTime } from '@sckyzo/cosmos-react';
 import { useEffect, type ComponentProps, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { USER, useRole } from '../../app/role';
+import { formatWhen, useTimeZone } from '../../app/time';
 import {
   CONFIRM_ASKS,
   NOTE_ASK,
@@ -27,9 +28,9 @@ import {
 
 /**
  * The dialogs of a host: a reason, a note, a confirmation, the run of the steps back to
- * production, or taking it out.
+ * production, taking it out, or taking over someone else's claim on it.
  */
-export type HostDialog = ReasonKey | ConfirmKey | 'note' | 'run' | 'takeOut';
+export type HostDialog = ReasonKey | ConfirmKey | 'note' | 'run' | 'takeOut' | 'takeOver';
 
 /** Asks for a dialog; `returnFocus` is where the focus goes back to when it closes. */
 export type OpenDialog = (kind: HostDialog, returnFocus?: RefObject<HTMLElement | null>) => void;
@@ -59,11 +60,12 @@ function runText(left: RunStepId[]): string {
 }
 
 /**
- * The run's confirmation. It closes on its own once no step is left, and the card and its Run, the
- * opener, go in the same commit: when it goes, the page's heading takes the focus rather than
- * `<body>`, as `ReasonDialog` does.
+ * A confirmation that closes on its own once what it asks no longer applies, and whose opener can
+ * go in the same commit: the card's Run once no step is left, the claim line once the claim has
+ * ended and the host has nothing left to handle. When it goes, the page's heading takes the focus
+ * rather than `<body>`, as `ReasonDialog` does.
  */
-function RunConfirm(props: ComponentProps<typeof Modal.Alert>) {
+function GoneOpenerConfirm(props: ComponentProps<typeof Modal.Alert>) {
   useEffect(() => focusIfLost, []);
   return <Modal.Alert {...props} />;
 }
@@ -101,14 +103,18 @@ export function HostActionDialogs({
   const runAction = useRunAction();
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
+  const timeZone = useTimeZone();
   const name = detail.host.name;
   const hosts = [name];
   const left = stepsLeft(steps);
+  const { claim } = detail.store;
   // Someone else did the steps, or took the host back, while the run's dialog was open; or took
-  // it out (or lost its data) while the take-out's was: what the dialog asks no longer applies.
+  // it out (or lost its data) while the take-out's was; or the claim to take over ended, or became
+  // the user's: what the dialog asks no longer applies.
   const stale =
     (request?.kind === 'run' && (left.length === 0 || production !== 'out')) ||
-    (request?.kind === 'takeOut' && production !== 'in');
+    (request?.kind === 'takeOut' && production !== 'in') ||
+    (request?.kind === 'takeOver' && (claim === null || claim.by === USER));
 
   useEffect(() => {
     if ((!canAct || stale) && request !== null) onClose();
@@ -149,7 +155,7 @@ export function HostActionDialogs({
     }
     return (
       // Aligned to the start, as the run's reason dialog is: one action, one look.
-      <RunConfirm
+      <GoneOpenerConfirm
         open
         intent="info"
         layout="horizontal"
@@ -181,6 +187,27 @@ export function HostActionDialogs({
         onConfirm={(reason) => {
           onClose();
           onRun('takeOut', reason);
+        }}
+      />
+    );
+  }
+
+  if (kind === 'takeOver') {
+    // Not stale: someone else holds the claim. Their name and time are read as they are now.
+    const { by, since } = claim!;
+    return (
+      <GoneOpenerConfirm
+        open
+        intent="warning"
+        layout="horizontal"
+        title={`Take over ${name}`}
+        message={`${by} is on ${name} since ${formatWhen(since, now, timeZone)}. Take over?`}
+        cancelLabel="Cancel"
+        labels={{ confirm: 'Take over' }}
+        onClose={onClose}
+        onConfirm={() => {
+          onClose();
+          storeWrite(`You are on ${name}`, () => store.claim(name, USER));
         }}
       />
     );

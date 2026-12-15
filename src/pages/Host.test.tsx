@@ -22,9 +22,11 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RequireOperator } from '../app/RoleProvider';
 import { RoleContext, type Role } from '../app/role';
+import { formatWhen } from '../app/time';
 import { drainReasonMax } from '../data/validate';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { silence } from '../sim/alerts';
 import { addNote } from '../sim/bbui';
 import { probePass } from '../sim/supervision';
 import { createWorld } from '../sim/world';
@@ -41,7 +43,7 @@ afterEach(() => vi.clearAllMocks());
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 Element.prototype.scrollIntoView = () => {};
 
-// The simulator, with the actions the page sends spied on.
+// The simulator, with the actions and the claim writes the page sends spied on.
 function spied(source: DataSource = createSimulatorSource()) {
   const acts = {
     ...source.act,
@@ -52,7 +54,12 @@ function spied(source: DataSource = createSimulatorSource()) {
     drain: vi.fn(source.act.drain),
     resume: vi.fn(source.act.resume),
   };
-  return { source: { ...source, act: acts } as DataSource, acts };
+  const store = {
+    ...source.store,
+    claim: vi.fn(source.store.claim),
+    release: vi.fn(source.store.release),
+  };
+  return { source: { ...source, act: acts, store } as DataSource, acts, store };
 }
 
 // A run plays a minute of the simulated cluster, a tick a second, with the page on it.
@@ -351,12 +358,17 @@ describe('the host page', () => {
     }
   });
 
-  it("the controls come in the spec's tab order: breadcrumb, time range, Pause, Probe now, Power, Actions, the band's link, its row actions, tab list", () => {
+  it("the controls come in the spec's tab order: breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's link, its row actions, tab list", () => {
     mount('/hosts/c017');
+    const breadcrumb = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole(
+      'link',
+      { name: 'Hosts' }
+    );
+    // mlefevre is on c017: the claim button is Take over, the very next stop.
+    const claim = screen.getByRole('button', { name: 'Take over' });
     const controls = [
-      within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole('link', {
-        name: 'Hosts',
-      }),
+      breadcrumb,
+      claim,
       screen.getByLabelText('Time range'),
       screen.getByRole('button', { name: 'Pause' }),
       // The header's, first in the page: the card has its own for step 2.
@@ -376,6 +388,7 @@ describe('the host page', () => {
     const at = controls.map((el) => tabbable.indexOf(el));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(tabbable.indexOf(claim)).toBe(tabbable.indexOf(breadcrumb) + 1);
     // The band holds Acknowledge error… and Resume on c017.
     expect(
       band()
@@ -751,6 +764,108 @@ describe('the host page', () => {
     },
     RUN_TIMEOUT
   );
+
+  it('the claim line shows only while the host has something to handle', () => {
+    const claimButton = () =>
+      screen.queryByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
+    const source = createSimulatorSource();
+    // c017 is latched and drained, and mlefevre is on it.
+    mount('/hosts/c017', { source });
+    expect(screen.getByText(/^mlefevre is on it since /)).toBeInTheDocument();
+    expect(claimButton()).toHaveAccessibleName('Take over');
+    cleanup();
+
+    // An alert fires on login3, and nothing else: there is something to be on.
+    mount('/hosts/login3', { source });
+    expect(screen.getByText('In production')).toBeInTheDocument();
+    expect(claimButton()).toHaveAccessibleName("I'm on it");
+    cleanup();
+
+    // svc4's alert is silenced, c288's is pending, c001 has none: nothing to be on.
+    for (const name of ['svc4', 'c288', 'c001']) {
+      mount(`/hosts/${name}`, { source });
+      expect(screen.getByRole('heading', { name, level: 1 })).toBeInTheDocument();
+      expect(claimButton(), name).toBeNull();
+      cleanup();
+    }
+
+    // The store's rule: an alert holds the claim unless someone silenced it. An alert that an
+    // inhibition suppresses still fires: c001's BMC alert, under a NodeDown that is silenced.
+    const world = createWorld(Date.now());
+    const fires = { host: 'c001', since: world.now, state: 'firing', derived: false } as const;
+    world.alerts.push(
+      { ...fires, name: 'NodeDown', severity: 'critical', summary: 'c001 is not answering' },
+      { ...fires, name: 'NodeBMCUnreachable', severity: 'warning', summary: 'BMC of c001' }
+    );
+    silence(world, { alertname: 'NodeDown', host: 'c001' }, 1, 'akim');
+    const inhibited = createSimulatorSource(world);
+    expect(
+      inhibited
+        .getSnapshot()
+        .alerts.filter((a) => a.host === 'c001')
+        .map((a) => a.state)
+        .sort()
+    ).toEqual(['inhibited', 'silenced']);
+    mount('/hosts/c001', { source: inhibited });
+    expect(claimButton()).toHaveAccessibleName("I'm on it");
+  });
+
+  it('Take over asks first, then claims as jdoe', () => {
+    const { source, store } = spied();
+    mount('/hosts/c017', { source });
+    const { since } = source.hostDetail('c017')!.store.claim!;
+    const at = formatWhen(since, source.getSnapshot().now, undefined);
+    const takeOver = screen.getByRole('button', { name: 'Take over' });
+
+    // Cancel writes nothing.
+    fireEvent.click(takeOver);
+    const ask = within(screen.getByRole('alertdialog'));
+    expect(ask.getByText('Take over c017')).toBeInTheDocument();
+    expect(ask.getByText(`mlefevre is on c017 since ${at}. Take over?`)).toBeInTheDocument();
+    expect(store.claim).not.toHaveBeenCalled();
+    fireEvent.click(ask.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(store.claim).not.toHaveBeenCalled();
+
+    reactAct(() => takeOver.focus());
+    fireEvent.click(takeOver);
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(store.claim).toHaveBeenCalledWith('c017', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('You are on c017');
+    expect(screen.getByText(/^You are on it since /)).toBeInTheDocument();
+    // The line's one button stays where it was, now "I'm done", and keeps the focus.
+    expect(screen.getByRole('button', { name: "I'm done" })).toHaveFocus();
+  });
+
+  it('closes the Take over confirmation, writing nothing, when mlefevre is done meanwhile', () => {
+    const { source, store } = spied();
+    mount('/hosts/c017', { source });
+    const takeOver = screen.getByRole('button', { name: 'Take over' });
+    reactAct(() => takeOver.focus());
+    fireEvent.click(takeOver);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    reactAct(() => source.store.release('c017', 'mlefevre'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(store.claim).not.toHaveBeenCalled();
+    // The line is still there, its one button now "I'm on it", and it keeps the focus.
+    expect(screen.getByRole('button', { name: "I'm on it" })).toHaveFocus();
+  });
+
+  it('a downgrade with the Take over confirmation open closes it and writes nothing', () => {
+    const { source, store } = spied();
+    mount('/hosts/c017', { source });
+    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Become viewer'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
+    expect(store.claim).not.toHaveBeenCalled();
+    expect(source.hostDetail('c017')!.store.claim?.by).toBe('mlefevre');
+  });
 
   it('locks the page at once on a downgrade, closing the open dialog and sending nothing', () => {
     const { source, acts } = spied();
