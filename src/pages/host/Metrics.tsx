@@ -11,7 +11,7 @@ import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
 
-type Metric = {
+export type Metric = {
   key: HostMetric;
   title: string;
   /** What a value looks like, unit included. */
@@ -22,7 +22,9 @@ type Metric = {
   empty: string;
 };
 
-const METRICS: Metric[] = [
+// The Overview tiles read the same four series: one list, no second copy to keep in step.
+// eslint-disable-next-line react-refresh/only-export-components
+export const METRICS: Metric[] = [
   { key: 'cpu', title: 'Load (1 min)', format: (v) => v.toFixed(1), empty: 'No sample' },
   {
     key: 'memory',
