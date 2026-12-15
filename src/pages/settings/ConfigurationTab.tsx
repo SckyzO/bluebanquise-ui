@@ -26,6 +26,7 @@ import {
   type PartitionsLayoutSetting,
 } from '../../config';
 import { LeaveGuard } from './LeaveGuard';
+import { NodeMapStyleEditor } from './nodeMapStyle/NodeMapStyleEditor';
 import { SettingsLayout } from './SettingsLayout';
 import { defineSections } from './sections';
 import { SettingsSection } from './SettingsSection';
@@ -34,14 +35,17 @@ import {
   CLUSTER_NAME,
   PARTITIONS_LAYOUT,
   kpiField,
+  draftFromStyle,
   linkField,
   sourceField,
+  styleFromDraft,
   useConfigDraft,
 } from './useConfigDraft';
 
 const SECTIONS = defineSections({
   cluster: 'Cluster',
   slurm: 'Slurm',
+  'node-map-style': 'Node map style',
   links: 'Links',
   'tile-expressions': 'Tile expressions',
   'data-sources': 'Data sources',
@@ -192,6 +196,22 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           <FormRow label="Cards limit" description={CARDS_DESCRIPTION}>
             {text(CARDS_MAX)}
           </FormRow>
+        </SettingsSection>
+        <SettingsSection
+          {...SECTIONS.of('node-map-style')}
+          description="How the maps, their legends, the partition bars and the host badges draw each state, for everyone. Each person can pick their own in Preferences."
+        >
+          <NodeMapStyleEditor
+            idPrefix="config-style"
+            value={styleFromDraft(draft)}
+            onChange={(next) => {
+              lastEdited.current = null;
+              const fields = draftFromStyle(next);
+              for (const field of Object.keys(fields)) {
+                if (fields[field] !== draft[field]) set(field, fields[field]);
+              }
+            }}
+          />
         </SettingsSection>
         <SettingsSection
           {...SECTIONS.of('links')}

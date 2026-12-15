@@ -2,6 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ConfigOverrides } from '../../app/configOverrides';
 import { useConfigOverrides } from '../../app/configOverridesContext';
 import { SOURCES, loadSources, saveSources, type SourceKey } from '../../app/sources';
+import type { MarkStyle } from '@sckyzo/cosmos-react';
+import { LAYER_LABELS, LAYER_STATES, type Layer } from '../../components/mapLayers';
+import {
+  PRESET_IDS,
+  PUBLIC_LAYER,
+  findings,
+  lookOf,
+  presetLook,
+  publicState,
+  withLook,
+  type NodeMapStyle,
+  type PresetId,
+} from '../../components/nodeMapStyle';
 import {
   KPI_EXPRESSION_MAX_LENGTH,
   isHttpUrl,
@@ -20,9 +33,70 @@ export const linkField = (key: keyof Config['links']) => `links.${key}`;
 export const kpiField = (key: KpiKey) => `kpis.${key}`;
 export const sourceField = (key: SourceKey) => `sources.${key}`;
 
+export const STYLE_PRESET = 'nodeMapStyle.preset';
+export const styleField = (layer: Layer, state: string) =>
+  `nodeMapStyle.${PUBLIC_LAYER[layer]}.${publicState(layer, state)}`;
+
 const LINK_PREFIX = 'links.';
 const SOURCE_PREFIX = 'sources.';
 const KPI_PREFIX = 'kpis.';
+const STYLE_PREFIX = 'nodeMapStyle.';
+
+const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
+
+const lookText = (look: MarkStyle) => `${look.intent} ${look.fill} ${look.shape}`;
+
+/** The style as the draft's text fields: the preset, then the look of every state. */
+export function draftFromStyle(style: NodeMapStyle): Record<string, string> {
+  const values: Record<string, string> = { [STYLE_PRESET]: style.preset };
+  for (const layer of LAYERS) {
+    for (const { id } of LAYER_STATES[layer]) {
+      values[styleField(layer, id)] = lookText(lookOf(style, layer, id));
+    }
+  }
+  return values;
+}
+
+/** The style the draft holds: its preset, and the states whose look differs from the preset's. */
+export function styleFromDraft(draft: Record<string, string>): NodeMapStyle {
+  const preset = PRESET_IDS.includes(draft[STYLE_PRESET] as PresetId)
+    ? (draft[STYLE_PRESET] as PresetId)
+    : 'bluebanquise';
+  let style: NodeMapStyle = { preset, states: {} };
+  for (const layer of LAYERS) {
+    for (const { id } of LAYER_STATES[layer]) {
+      const [intent, fill, shape] = (draft[styleField(layer, id)] ?? '').split(' ');
+      // The draft is written by the editor only: a field that does not parse keeps the preset's look.
+      const base = presetLook(preset, layer, id);
+      style = withLook(style, layer, id, {
+        intent: (intent || base.intent) as MarkStyle['intent'],
+        fill: (fill || base.fill) as MarkStyle['fill'],
+        shape: (shape || base.shape) as MarkStyle['shape'],
+      });
+    }
+  }
+  return style;
+}
+
+/**
+ * An identical pair is an error on both of its fields, when one of them was edited: a style from
+ * config.json has its own warning and does not block saving the rest.
+ */
+function styleErrors(draft: Record<string, string>, edited: Set<string>): Record<string, string> {
+  const style = styleFromDraft(draft);
+  const out: Record<string, string> = {};
+  const label = (layer: Layer, id: string) => LAYER_STATES[layer].find((s) => s.id === id)?.label;
+  for (const layer of LAYERS) {
+    for (const f of findings(style, layer).filter((x) => x.identical)) {
+      const a = styleField(layer, f.a);
+      const b = styleField(layer, f.b);
+      if (!edited.has(a) && !edited.has(b)) continue;
+      out[a] = `Looks the same as ${label(layer, f.b)}`;
+      out[b] = `Looks the same as ${label(layer, f.a)}`;
+    }
+  }
+  return out;
+}
 
 const isUrlField = (field: string) =>
   field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
@@ -65,7 +139,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     values[kpiField(key)] = config.kpis[key];
   }
   for (const { key } of SOURCES) values[sourceField(key)] = sources[key];
-  return values;
+  return { ...values, ...draftFromStyle(config.nodeMapStyle) };
 }
 
 /**
@@ -101,8 +175,8 @@ export function useConfigDraft() {
       const message = check(field, text);
       if (message !== null) out[field] = message;
     }
-    return out;
-  }, [edits]);
+    return { ...out, ...styleErrors(draft, new Set(Object.keys(edits))) };
+  }, [edits, draft]);
 
   const changed = Object.keys(edits).filter(
     (field) => normalize(field, edits[field]) !== applied[field]
@@ -125,6 +199,7 @@ export function useConfigDraft() {
     let overridesChanged = false;
     let sourcesChanged = false;
     for (const field of changed) {
+      if (field.startsWith(STYLE_PREFIX)) continue;
       const value = normalize(field, edits[field]);
       if (field.startsWith(SOURCE_PREFIX)) {
         nextSources[field.slice(SOURCE_PREFIX.length) as SourceKey] = value;
@@ -155,6 +230,11 @@ export function useConfigDraft() {
           links: { ...nextOverrides.links, [field.slice(LINK_PREFIX.length)]: value },
         };
       }
+    }
+    // The style is one value: what is saved is the whole style, the preset and its edits.
+    if (changed.some((field) => field.startsWith(STYLE_PREFIX))) {
+      nextOverrides = { ...nextOverrides, nodeMapStyle: styleFromDraft(draft) };
+      overridesChanged = true;
     }
     if (overridesChanged) setOverrides(nextOverrides);
     if (sourcesChanged) {

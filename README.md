@@ -176,6 +176,7 @@ People who know BlueBanquise will check these first, so the simulator follows th
 - In Slurm, drained and draining nodes are maintenance, down nodes are error.
 - A drain reason is stored as `[<user>] <reason>`.
 - A viewer gets the summaries only.
+- A status is never told by color alone. With an editable node map style, the presets keep the rule, an edit that breaks it (two states of a layer that differ by color alone) shows a warning in Settings, and two states drawn the same cannot be saved.
 
 Roles (switcher in the user menu):
 

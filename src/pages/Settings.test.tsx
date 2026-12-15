@@ -366,7 +366,15 @@ describe('the Settings page', () => {
 
   it('the sections are rows in the frame of Preferences, with their own list', () => {
     show('admin');
-    const names = ['Cluster', 'Slurm', 'Links', 'Tile expressions', 'Data sources', 'config.json'];
+    const names = [
+      'Cluster',
+      'Slurm',
+      'Node map style',
+      'Links',
+      'Tile expressions',
+      'Data sources',
+      'config.json',
+    ];
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       within(nav)

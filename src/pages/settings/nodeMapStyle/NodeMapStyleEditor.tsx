@@ -6,6 +6,7 @@ import {
   IconButton,
   MarkStylePicker,
   OptionPicker,
+  Select,
   SegmentedControl,
 } from '@sckyzo/cosmos-react';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
@@ -191,23 +192,37 @@ export function NodeMapStyleEditor({
         }}
       />
 
-      <SegmentedControl
-        id={`${idPrefix}-layer`}
-        aria-label="Layer"
-        value={layer}
-        onChange={setLayer}
-        ref={layerControl}
-        options={LAYERS.map((l) => ({
-          value: l,
-          label: LAYER_LABELS[l],
-          badge:
-            all[l].length > 0 ? (
-              <TriangleAlert aria-label="Warning" role="img" className="size-3.5" />
-            ) : undefined,
-        }))}
-      />
+      {/* Five layers do not fit a phone's width as a segmented control: a menu there. */}
+      <div className="sm:hidden">
+        <Select
+          aria-label="Layer menu"
+          options={LAYERS.map((l) => ({
+            value: l,
+            label: all[l].length > 0 ? `${LAYER_LABELS[l]} (warning)` : LAYER_LABELS[l],
+          }))}
+          value={layer}
+          onChange={(e) => setLayer(e.target.value as Layer)}
+        />
+      </div>
+      <div className="hidden sm:block">
+        <SegmentedControl
+          id={`${idPrefix}-layer`}
+          aria-label="Layer"
+          value={layer}
+          onChange={setLayer}
+          ref={layerControl}
+          options={LAYERS.map((l) => ({
+            value: l,
+            label: LAYER_LABELS[l],
+            badge:
+              all[l].length > 0 ? (
+                <TriangleAlert aria-label="Warning" role="img" className="size-3.5" />
+              ) : undefined,
+          }))}
+        />
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="flex min-w-0 flex-col gap-3">
           <div ref={region} role="status" className="flex flex-col gap-2 empty:hidden">
             {alone.length > 0 && (
