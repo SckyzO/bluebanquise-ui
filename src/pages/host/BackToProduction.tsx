@@ -316,7 +316,12 @@ export function BackToProduction({
             </>
           );
         }
-        if (step.id === 'probe') return 'Every probe passes';
+        if (step.id === 'probe')
+          return supervision.lastProbe === null ? (
+            'Every check passed'
+          ) : (
+            <>Last pass {ago(supervision.lastProbe)}: every check passed</>
+          );
         if (step.id === 'ack') return 'No latched error';
         if (step.id === 'endMaint') return 'Not in maintenance';
         return host.slurm === null ? null : (

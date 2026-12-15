@@ -169,7 +169,8 @@ describe('BackToProduction', () => {
       { id: 'resume', state: 'done' },
     ];
     show('c017', { steps, input });
-    expect(row(2)).toHaveTextContent('Every probe passes');
+    // What made it so: the last pass, and when. The title already says what the step wants.
+    expect(row(2)).toHaveTextContent(/Last pass .* ago: every check passed$/);
     expect(row(3)).toHaveTextContent('No latched error');
     expect(row(4)).toHaveTextContent('Not in maintenance');
     expect(row(5).querySelector('span[id$="-resume"]')?.textContent).toBe('Idle in Slurm');
