@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drainReasonMax, parseNodeset, validateReason } from './validate';
+import { drainReasonMax, parseNodeset, validateOptionalLine, validateReason } from './validate';
 
 const SLURM_NODES = new Set(['c001', 'c002', 'c003', 'c004', 'g042']);
 const KNOWN = new Set([...SLURM_NODES, 'io01', 'io02']);
@@ -96,5 +96,15 @@ describe('drainReasonMax', () => {
   it('leaves what is left of 200 characters once "[<user>] " is counted', () => {
     expect(drainReasonMax('jdoe')).toBe(193);
     expect(drainReasonMax('mlefevre')).toBe(189);
+  });
+});
+
+describe('validateOptionalLine', () => {
+  it('takes a blank text and checks any other', () => {
+    expect(validateOptionalLine('', 100)).toBeNull();
+    expect(validateOptionalLine('   ', 100)).toBeNull();
+    expect(validateOptionalLine('RMA 88217', 100)).toBeNull();
+    expect(validateOptionalLine('a\nb', 100)).toMatch(/one line/i);
+    expect(validateOptionalLine('x'.repeat(101), 100)).toMatch(/100/);
   });
 });

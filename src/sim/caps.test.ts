@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addNote } from './bbui';
+import { addLogbookEntry, addNote } from './bbui';
 import { createSimulatorSource } from './index';
 import { power } from './operation';
 import { STEPS } from './steps';
@@ -17,6 +17,7 @@ interface Calls {
   maintStop(hosts: string[], reason: string, user: string): void;
   probe(hosts: string[], user: string): void;
   addNote(host: string, text: string, user: string): void;
+  addLogbookEntry(host: string, text: string, user: string): void;
 }
 
 function churn(calls: Calls, round: number) {
@@ -27,6 +28,7 @@ function churn(calls: Calls, round: number) {
   else calls.maintStop(maintenance, `round ${round}`, 'jdoe');
   calls.probe(['c004'], 'jdoe');
   calls.addNote('c007', `store note ${round}`, 'jdoe');
+  calls.addLogbookEntry('c007', `store entry ${round}`, 'jdoe');
 }
 
 function expectWorldCaps(w: World) {
@@ -47,6 +49,8 @@ describe('caps', () => {
       maintStop: (hosts, reason, user) => void maintStop(w, hosts, reason, user),
       probe: (hosts, user) => void probe(w, hosts, user),
       addNote: (host, text, user) => void addNote(w, host, text, user),
+      addLogbookEntry: (host, text, user) =>
+        void addLogbookEntry(w, host, { text, part: null, serial: null, ticket: null }, user),
     };
     for (let t = 1; t <= 10_000; t++) {
       if (t % 5 === 0) churn(calls, t / 5);
@@ -54,7 +58,7 @@ describe('caps', () => {
     }
     expect(w.now).toBe(NOW + 10_000_000);
     expectWorldCaps(w);
-    expect(w.bbui.notes).toHaveLength(200);
+    expect(w.bbui.notes.length + w.bbui.logbook.length).toBe(200);
   });
 
   describe('through the source', () => {
@@ -71,12 +75,26 @@ describe('caps', () => {
       const source = createSimulatorSource(world);
       source.subscribe(() => {});
       for (let round = 1; round <= 100; round++) {
-        churn({ ...source.act, addNote: source.store.addNote }, round);
+        churn(
+          {
+            ...source.act,
+            addNote: source.store.addNote,
+            // The source has no logbook write yet: the world takes it.
+            addLogbookEntry: (host, text, user) =>
+              void addLogbookEntry(
+                world,
+                host,
+                { text, part: null, serial: null, ticket: null },
+                user
+              ),
+          },
+          round
+        );
         vi.advanceTimersByTime(5000);
       }
       expect(world.now).toBe(NOW + 500_000);
       expectWorldCaps(world);
-      expect(world.bbui.notes).toHaveLength(101); // the seed and 100 rounds
+      expect(world.bbui.notes.length + world.bbui.logbook.length).toBe(200); // 202 written
 
       const s = source.getSnapshot();
       expect(s.logs).toHaveLength(2000);

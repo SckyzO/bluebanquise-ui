@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { BbuiHostRecord } from '../wire';
 import { fromBbuiHost } from './bbui';
 
-const record = (notes: BbuiHostRecord['notes']): BbuiHostRecord => ({ host: 'c017', notes });
+const record = (notes: BbuiHostRecord['notes']): BbuiHostRecord => ({
+  host: 'c017',
+  notes,
+  claim: null,
+  logbook: [],
+});
 
 describe('fromBbuiHost', () => {
   it('turns a wire note into a model note, times in ms', () => {

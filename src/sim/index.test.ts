@@ -246,7 +246,7 @@ describe('createSimulatorSource actions', () => {
     const unsubscribe = source.subscribe(listener);
     const before = source.getSnapshot();
     const id = source.store.addNote('c017', '  Swapped the DIMM ', 'jdoe');
-    expect(id).toBe('n-2');
+    expect(id).toBe('n-3');
     expect(source.getSnapshot()).not.toBe(before);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(source.hostDetail('c017')?.store.notes).toEqual([

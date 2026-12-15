@@ -18,6 +18,9 @@ export const SUPERVISION_MAX = 1000;
 /** The longest note BBUI's store keeps. */
 export const STORE_TEXT_MAX = 1000;
 
+/** The longest part, serial or ticket a logbook entry takes. */
+export const LOGBOOK_FIELD_MAX = 100;
+
 /** The longest drain reason `user` can give: Slurm gets "[<user>] <reason>" in 200 characters. */
 export function drainReasonMax(user: string): number {
   return SLURM_MAX_REASON - `[${user}] `.length;
@@ -46,6 +49,11 @@ export function validateReason(
   const length = [...value].length;
   if (length > max) return `At most ${max} characters: this reason has ${length}.`;
   return null;
+}
+
+/** The error message for an optional one-line field: null for a blank text, else `validateReason`'s. */
+export function validateOptionalLine(text: string, max: number): string | null {
+  return text.trim() === '' ? null : validateReason(text, max);
 }
 
 /**
