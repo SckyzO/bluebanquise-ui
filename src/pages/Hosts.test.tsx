@@ -266,14 +266,34 @@ describe('the Supervision and Slurm columns', () => {
     expect(cellsOf('Supervision')).toEqual(['Error', 'Unknown', 'Maintenance', 'OK', '—', '—']);
   });
 
-  it('sorts the Slurm column Down, Drained, Allocated, Mixed, Idle, then no Slurm', () => {
+  it('sorts and filters a stale Slurm read as Unknown, distinct from no Slurm', () => {
     const source = withHosts((hosts) => {
       const pick = (state: Host['slurm']) => hosts.find((h) => h.slurm === state) as Host;
-      return ['idle', null, 'mix', 'alloc', 'drain', 'down'].map((s) => pick(s as Host['slurm']));
+      const allocated = pick('alloc');
+      return [
+        pick('idle'),
+        pick(null),
+        pick('mix'),
+        allocated,
+        pick('drain'),
+        pick('down'),
+        { ...allocated, name: 'stale', packs: { ...allocated.packs, slurm: 'unknown' } },
+      ];
     });
     renderHosts('/hosts', 'operator', source);
     sortOn('Slurm');
-    expect(cellsOf('Slurm')).toEqual(['Down', 'Drained', 'Allocated', 'Mixed', 'Idle', '—']);
+    expect(cellsOf('Slurm')).toEqual([
+      'Down',
+      'Unknown',
+      'Drained',
+      'Allocated',
+      'Mixed',
+      'Idle',
+      '—',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Slurm' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Unknown' }));
+    expect(cellsOf('Host')).toEqual(['stale']);
   });
 });
 

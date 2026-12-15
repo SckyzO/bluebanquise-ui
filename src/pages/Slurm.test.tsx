@@ -206,6 +206,18 @@ describe('the node map', () => {
 });
 
 describe('the tables', () => {
+  it('shows Unknown instead of the last drained state when the Slurm read is stale', () => {
+    renderSlurm({}, undefined, (snapshot) => ({
+      ...snapshot,
+      hosts: snapshot.hosts.map((h) =>
+        h.name === 'c211' ? { ...h, packs: { ...h.packs, slurm: 'unknown' } } : h
+      ),
+    }));
+    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    const row = table.getByRole('row', { name: /c211/ });
+    expect(within(row).getByRole('cell', { name: 'Unknown' })).toBeInTheDocument();
+  });
+
   it('gives the date of every node out of production, from the reason time', () => {
     renderSlurm();
     const table = within(screen.getByRole('table', { name: 'Out of production' }));
