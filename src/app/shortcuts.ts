@@ -81,9 +81,12 @@ function useGoTo(to: string): void {
   const navigate = useNavigate();
   const { canAct } = useRole();
   const { single } = usePreferences().preferences.keyboard;
-  const key = GO.find((go) => go.to === to)!.key;
+  const key = GO.find((go) => go.to === to)?.key;
   const operatorOnly = PAGES.find((p) => p.to === to)?.operatorOnly === true;
-  useShortcut(['g', key], () => void navigate(to), { enabled: single && (!operatorOnly || canAct) });
+  // No key, no shortcut: an empty sequence never matches.
+  useShortcut(key === undefined ? [] : ['g', key], () => void navigate(to), {
+    enabled: single && (!operatorOnly || canAct),
+  });
 }
 
 /** The shortcuts of every page: `?`, `/` and `g` then a page key. Mounted once, in the Shell. */

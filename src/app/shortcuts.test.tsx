@@ -1,4 +1,4 @@
-import { Modal, useShortcut } from '@sckyzo/cosmos-react';
+import { Drawer, Modal, useShortcut } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -239,7 +239,9 @@ describe('the global shortcuts', () => {
   it('a closed dialog the layout keeps in the DOM (inert, hidden) does not block the keys', () => {
     show(
       'operator',
-      <div role="dialog" aria-modal="true" aria-hidden="true" inert aria-label="Closed drawer" />
+      <Drawer open={false} onClose={() => {}} ariaLabel="Closed drawer">
+        <button>Inside</button>
+      </Drawer>
     );
     press('g');
     press('a');
