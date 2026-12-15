@@ -2,8 +2,8 @@ import { EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
 import { Briefcase } from 'lucide-react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { JobId } from '../../components/JobId';
-import { Panel } from '../../components/Panel';
 import type { SlurmJob } from '../../data/model';
+import { CardMeta, OverviewCard } from './OverviewCard';
 import { dataAt, isStale, noFreshData, type PackInput } from './production';
 import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
@@ -55,13 +55,18 @@ export function JobsCard({
   );
   if (jobs.length === 0) {
     return (
-      <Panel title="Jobs" action={action} fill>
+      <OverviewCard title="Jobs" action={action} fill>
         <NoJobs input={input} now={now} />
-      </Panel>
+      </OverviewCard>
     );
   }
   return (
-    <Panel title="Jobs" sub="Running on this node" action={action} fill>
+    <OverviewCard
+      title="Jobs"
+      meta={<CardMeta>Running on this node</CardMeta>}
+      action={action}
+      fill
+    >
       <ul className="space-y-2 text-sm">
         {jobs.slice(0, SHOWN).map((job) => (
           <li key={job.id}>
@@ -74,6 +79,6 @@ export function JobsCard({
           </li>
         ))}
       </ul>
-    </Panel>
+    </OverviewCard>
   );
 }

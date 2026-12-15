@@ -1,8 +1,8 @@
 import { EmptyState } from '@sckyzo/cosmos-react';
 import { FileText } from 'lucide-react';
 import { formatClock, useTimeZone } from '../../app/time';
-import { Panel } from '../../components/Panel';
 import type { LogLine } from '../../data/model';
+import { CardMeta, OverviewCard } from './OverviewCard';
 import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
@@ -27,19 +27,21 @@ export function LatestLogs({
   );
   if (logs.length === 0) {
     return (
-      <Panel title="Latest logs" action={action} fill>
+      <OverviewCard title="Latest logs" action={action} fill>
         <EmptyState
           compact
           icon={FileText}
           title={`No line from ${host} in what Loki holds now.`}
         />
-      </Panel>
+      </OverviewCard>
     );
   }
   return (
-    <Panel
+    <OverviewCard
       title="Latest logs"
-      sub={`Loki, newest first${timeZone === 'UTC' ? '. Times in UTC.' : ''}`}
+      meta={
+        <CardMeta>{`Loki, newest first${timeZone === 'UTC' ? '. Times in UTC.' : ''}`}</CardMeta>
+      }
       action={action}
       fill
     >
@@ -61,6 +63,6 @@ export function LatestLogs({
             </li>
           ))}
       </ul>
-    </Panel>
+    </OverviewCard>
   );
 }

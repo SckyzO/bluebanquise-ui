@@ -3,9 +3,9 @@ import { ErrorState } from '@sckyzo/cosmos-react';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
-import { Panel } from '../../components/Panel';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { METRICS, type Metric } from './metrics';
+import { CardMeta, OverviewCard } from './OverviewCard';
 import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
@@ -75,10 +75,14 @@ export function MetricTiles({
   const answers = { cpu, memory, temperature, powerW };
   const phrase = rangePhrase(range);
   return (
-    <Panel
+    <OverviewCard
       title="Metrics"
-      sub={`Prometheus, ${phrase}`}
-      help={<HistoryNote start={cpu.start} since={cpu.since} />}
+      meta={
+        <>
+          <CardMeta>Prometheus, {phrase}</CardMeta>
+          <HistoryNote start={cpu.start} since={cpu.since} />
+        </>
+      }
       action={
         <TabLink tab="metrics" onTab={onTab}>
           Metrics tab
@@ -99,6 +103,6 @@ export function MetricTiles({
           ))}
         </div>
       </div>
-    </Panel>
+    </OverviewCard>
   );
 }
