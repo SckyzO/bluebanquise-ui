@@ -382,24 +382,32 @@ test('leaving Settings with an unsaved own style asks first', async ({ page }) =
   await expect(page).toHaveURL(/\/alerts/);
 });
 
-test('the own style editor at 390 px, picker open, has no sideways scroll', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/settings');
-  await chooseOwnStyle(page);
-  await page.getByRole('radio', { name: /^Slurm/ }).click();
-  await page.getByRole('button', { name: /^Mixed\b/ }).click();
-  await expect(page.getByRole('radiogroup', { name: 'Fill' })).toBeVisible();
-  const wide = await page.evaluate(() => {
+// The app scrolls inside the shell, not the document: every ancestor of the section that holds
+// more than the screen, no box of the section ending past the screen, and the open panel in it.
+async function expectNoSidewaysScroll(section: Locator, panel: Locator) {
+  const wide = await section.evaluate((el) => {
     const out: string[] = [];
-    const root = document.documentElement;
-    if (root.scrollWidth > 390) out.push(`html (${root.scrollWidth})`);
-    for (let el = document.querySelector('main'); el; el = el.parentElement) {
-      if (el.scrollWidth > 390) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      if (e.scrollWidth > e.clientWidth + 1) {
+        out.push(`${e.tagName.toLowerCase()} ${e.scrollWidth} > ${e.clientWidth}`);
+      }
     }
-    return out;
+    // A table scrolls sideways on its own, in its own box (as phone.spec.ts allows), with all it holds.
+    for (const box of el.querySelectorAll('*')) {
+      if (box.closest('table') !== null) continue;
+      const r = box.getBoundingClientRect();
+      if (r.width > 1 && r.right > window.innerWidth + 0.5) {
+        out.push(`${box.tagName.toLowerCase()} ends at ${Math.round(r.right)}`);
+      }
+    }
+    return out.slice(0, 8);
   });
   expect(wide).toEqual([]);
-});
+  const box = await panel.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+}
 
 // Settings, Configuration, Node map style.
 async function openStyleSection(page: Page) {
@@ -481,31 +489,20 @@ test.describe('on a phone', () => {
     await section.getByRole('button', { name: /^Mixed\b/ }).click();
     const fill = page.getByRole('radiogroup', { name: 'Fill' });
     await expect(fill).toBeVisible();
-    // The app scrolls inside the shell, not the document: every ancestor of the section that holds
-    // more than the screen, and the open panel, are measured.
-    const wide = await section.evaluate((el) => {
-      const out: string[] = [];
-      for (let e: Element | null = el; e; e = e.parentElement) {
-        if (e.scrollWidth > e.clientWidth + 1) {
-          out.push(`${e.tagName.toLowerCase()} ${e.scrollWidth} > ${e.clientWidth}`);
-        }
-      }
-      // And no box of the section ends past the screen. A table scrolls sideways on its own, in its
-      // own box (as phone.spec.ts allows), with all it holds.
-      for (const box of el.querySelectorAll('*')) {
-        if (box.closest('table') !== null) continue;
-        const r = box.getBoundingClientRect();
-        if (r.width > 1 && r.right > window.innerWidth + 0.5) {
-          out.push(`${box.tagName.toLowerCase()} ends at ${Math.round(r.right)}`);
-        }
-      }
-      return out.slice(0, 8);
-    });
-    expect(wide).toEqual([]);
-    const panel = await page.getByRole('dialog').filter({ has: fill }).boundingBox();
-    expect(panel).not.toBeNull();
-    expect(panel!.x).toBeGreaterThanOrEqual(0);
-    expect(panel!.x + panel!.width).toBeLessThanOrEqual(390);
+    await expectNoSidewaysScroll(section, page.getByRole('dialog').filter({ has: fill }));
+  });
+
+  test('the own style editor does not scroll sideways at 390 px with a picker open', async ({
+    page,
+  }) => {
+    await page.goto('/settings');
+    await chooseOwnStyle(page);
+    // Slurm is the layer the editor opens on.
+    const section = page.getByRole('region', { name: 'Node map style' });
+    await section.getByRole('button', { name: /^Mixed\b/ }).click();
+    const fill = page.getByRole('radiogroup', { name: 'Fill' });
+    await expect(fill).toBeVisible();
+    await expectNoSidewaysScroll(section, page.getByRole('dialog').filter({ has: fill }));
   });
 
   test('Reset a layer keeps the focus on the layer menu', async ({ page }) => {
