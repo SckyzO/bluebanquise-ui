@@ -154,7 +154,7 @@ export function Palette({
         />
         <CommandPalette.List>
           <CommandPalette.Empty>Nothing matches.</CommandPalette.Empty>
-          {/* First, so that Enter on an exact host name opens it; the node-set actions are one arrow key away. */}
+          {/* First, so that Enter on an exact host name opens it; "Show these hosts" is one arrow key away, the node-set actions two. */}
           {matching.length > 0 && (
             <CommandPalette.Group heading="Hosts">
               {matching.map((h) => (

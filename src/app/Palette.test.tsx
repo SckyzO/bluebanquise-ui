@@ -242,7 +242,7 @@ describe('the command palette', () => {
     expect(acts.probe).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'jdoe');
   });
 
-  it('keeps the actions one arrow key away from the host that is typed', () => {
+  it('keeps Show these hosts one arrow key away from the host typed, the actions two', () => {
     open();
     type('c017');
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });

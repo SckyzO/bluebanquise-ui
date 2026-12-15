@@ -96,12 +96,12 @@ Your template replaces the whole file, so copy the other keys from `docker/confi
 
 ## Presenter keys and the Director
 
-| Key              | Action                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| Key              | Action                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Ctrl+K / Cmd+K   | Command palette: jump to a page or a host (Enter on an exact host name opens it, Enter on a node set shows its hosts), run an action on a node set |
-| Shift+D          | Show or hide the Director                                                                                     |
-| `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                   |
-| Esc              | Close the Director when it has focus                                                                          |
+| Shift+D          | Show or hide the Director                                                                                                                          |
+| `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                                                        |
+| Esc              | Close the Director when it has focus                                                                                                               |
 
 The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field or while a dialog is open, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
 
@@ -209,6 +209,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
 - Notes live in the simulated BBUI store, which resets with the cluster.
+- `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs tab say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
 - `NodeGridFill` has no partial fill in Cosmos 0.13.0, so on the Slurm map Idle, Mixed and Allocated differ by color alone. Danger states are diamonds and unknown ones circles. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 closed.
 
 ## Documentation
