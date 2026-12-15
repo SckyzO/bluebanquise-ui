@@ -5,14 +5,13 @@ import {
   counted,
   firingFor,
   focusAfterRowGone,
-  isStale,
   latchedAt,
   rowAction,
   rowId,
   slurmReasonParts,
 } from './attention';
 import { hostFixture, type FixtureName } from './hostFixtures';
-import { productionOf, toHandle } from './production';
+import { isStale, productionOf, toHandle } from './production';
 
 const NAMES: FixtureName[] = [
   'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed', 'never-operation', 'never-slurm', 'never-supervision',
@@ -123,7 +122,7 @@ describe('attentionRows', () => {
     expect(input.detail.host.packs).not.toHaveProperty('supervision');
     expect(input.sources.supervision.asOf).toBe(0);
     expect(attentionRows(input).map((r) => r.kind)).toEqual(['stale']);
-    expect(productionOf(input.detail.host)).toEqual({ state: 'unknown', pack: 'supervision' });
+    expect(productionOf(input)).toEqual({ state: 'unknown', pack: 'supervision' });
   });
 
   it('counts a maintenance only when the pack reports it, as the pill does', () => {
@@ -135,14 +134,14 @@ describe('attentionRows', () => {
         maintenance: { since: 1, by: 'jdoe', reason: 'x' },
       },
     };
-    expect(attentionRows(input).filter(counted)).toHaveLength(toHandle(input.detail.host));
+    expect(attentionRows(input).filter(counted)).toHaveLength(toHandle(input));
   });
 
   it('counts the rows as toHandle does', () => {
     for (const name of NAMES) {
       const input = hostFixture(name);
       const n = attentionRows(input).filter(counted).length;
-      expect(n, name).toBe(toHandle(input.detail.host));
+      expect(n, name).toBe(toHandle(input));
     }
   });
 

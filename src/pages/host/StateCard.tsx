@@ -10,8 +10,8 @@ import { SLURM_LOOKS } from '../../components/slurmLooks';
 import { STALE_LABELS } from '../../components/staleLabels';
 import type { ProbeResult, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { firingFor, isStale, latchedAt, SEVERITY_RANK, slurmReasonParts } from './attention';
-import { inMaintenance, type HostInput } from './production';
+import { firingFor, latchedAt, SEVERITY_RANK, slurmReasonParts } from './attention';
+import { inMaintenance, isStale, type HostInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
 
@@ -82,7 +82,9 @@ export function StateCard({ input }: { input: HostInput }) {
   // Supervision.
   const failed = supervision.probes.filter((p) => p.ok === false);
   const latchedSince = latchedAt(events);
-  const supervisionState = host.packs.supervision ?? 'unknown';
+  const supervisionState = isStale(input, 'supervision')
+    ? 'unknown'
+    : (host.packs.supervision ?? 'unknown');
   let supervisionFacts: ReactNode;
   if (supervisionState === 'unknown') {
     // As the band says it: never probed, or the time of the last pass.

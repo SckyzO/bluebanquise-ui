@@ -122,7 +122,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   return (
     <div className="flex flex-col gap-4">
       <HostPageHeader
-        detail={detail}
+        input={input}
         paused={paused}
         onPaused={setPaused}
         onOpen={open}

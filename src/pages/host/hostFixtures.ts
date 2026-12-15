@@ -38,9 +38,9 @@ const HOST_OF: Record<FixtureName, string> = {
   'never-supervision': 'c001',
 };
 
-export function hostFixture(name: FixtureName): HostInput {
+/** `host` reads another host of the same world, such as c017 under a Supervision that never answered. */
+export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): HostInput {
   const world = createWorld(Date.now());
-  const host = HOST_OF[name];
   const node = world.byName.get(host)!;
   if (name === 'c017-mockup') {
     (node.slurm as NonNullable<typeof node.slurm>).reason = '[mlefevre] disk swap';

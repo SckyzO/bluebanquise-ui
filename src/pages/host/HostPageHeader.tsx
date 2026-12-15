@@ -6,21 +6,21 @@ import { useTimeZone, formatWhen } from '../../app/time';
 import { POWER_KEYS, PROBE_TOOLTIP, menuLabel, type DirectKey } from '../../components/actionAsks';
 import { PowerMenu } from '../../components/PowerMenu';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
-import type { HostDetail, Snapshot } from '../../data/model';
+import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { ActionsMenu } from './ActionsMenu';
 import type { OpenDialog } from './HostActionDialogs';
-import { productionOf, type Production } from './production';
+import { isStale, productionOf, type PackInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
-const selectSources = (s: Snapshot) => s.sources;
 
 const PACK_LABEL = { supervision: 'Supervision', slurm: 'Slurm' } as const;
 
-function ProductionPill({ detail, production }: { detail: HostDetail; production: Production }) {
+function ProductionPill({ input }: { input: PackInput }) {
+  const { detail, sources } = input;
   const now = useSnapshot(selectNow);
-  const sources = useSnapshot(selectSources);
   const timeZone = useTimeZone();
+  const production = productionOf(input);
   if (production.state === 'in') return <Badge intent="success">In production</Badge>;
   if (production.state === 'out') {
     return (
@@ -54,20 +54,19 @@ function ProductionPill({ detail, production }: { detail: HostDetail; production
  * the time range, Probe now, Power and Actions. The dialogs are the page's (`HostActionDialogs`).
  */
 export function HostPageHeader({
-  detail,
+  input,
   paused,
   onPaused,
   onOpen,
   onDirect,
 }: {
-  detail: HostDetail;
+  input: PackInput;
   paused: boolean;
   onPaused: (paused: boolean) => void;
   onOpen: OpenDialog;
   onDirect: (key: DirectKey) => void;
 }) {
-  const { host, inventory: h } = detail;
-  const sources = useSnapshot(selectSources);
+  const { host, inventory: h } = input.detail;
   // A Supervision probe job that runs on this host holds it.
   const probing = useSnapshot(
     useCallback(
@@ -87,8 +86,10 @@ export function HostPageHeader({
     if (probing) focusIfLost();
   }, [probing]);
   // With stale Operation data nothing is disabled: the pack answers for itself.
-  const operationFresh = host.packs.operation !== 'unknown' && sources.operation.asOf !== 0;
-  const power = operationFresh && (host.power === 'on' || host.power === 'off') ? host.power : null;
+  const power =
+    !isStale(input, 'operation') && (host.power === 'on' || host.power === 'off')
+      ? host.power
+      : null;
   return (
     <PageHeader
       as="h1"
@@ -97,7 +98,7 @@ export function HostPageHeader({
       breadcrumb={<Breadcrumb items={[{ label: 'Hosts', href: '/hosts' }, { label: host.name }]} />}
       meta={
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-          <ProductionPill detail={detail} production={productionOf(host)} />
+          <ProductionPill input={input} />
           <PageHeader.MetaItem icon={Cpu}>
             {h.group}, {h.hw}, {h.os}
           </PageHeader.MetaItem>
@@ -123,7 +124,7 @@ export function HostPageHeader({
               else onDirect(key);
             }}
           />
-          <ActionsMenu detail={detail} onOpen={onOpen} onDirect={onDirect} />
+          <ActionsMenu input={input} onOpen={onOpen} onDirect={onDirect} />
         </div>
       }
     />

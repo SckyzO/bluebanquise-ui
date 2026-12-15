@@ -4,11 +4,14 @@ import { useCallback, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
-import { DataSourceProvider, useHostDetail, type DataSource } from '../../data/source';
+import type { Snapshot } from '../../data/model';
+import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld, type World } from '../../sim/world';
 import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
+import { hostFixture } from './hostFixtures';
 import { HostPageHeader } from './HostPageHeader';
+import type { HostInput } from './production';
 import { useDirectAction } from './useDirectAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -18,6 +21,8 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
+const selectSources = (s: Snapshot) => s.sources;
+
 const stale = (world: World, pack: 'slurm' | 'operation') => {
   world.packs[pack].asOf = world.now - 4 * world.packs[pack].refresh * 1000;
 };
@@ -25,13 +30,14 @@ const stale = (world: World, pack: 'slurm' | 'operation') => {
 /** The header and the page's one dialog, as the page wires them. */
 function Page({ name }: { name: string }) {
   const detail = useHostDetail(name)!;
+  const sources = useSnapshot(selectSources);
   const [request, setRequest] = useState<DialogRequest | null>(null);
   const onClose = useCallback(() => setRequest(null), []);
   const direct = useDirectAction(name);
   return (
     <>
       <HostPageHeader
-        detail={detail}
+        input={{ detail, sources }}
         paused={false}
         onPaused={() => {}}
         onOpen={(kind, returnFocus) => setRequest({ kind, returnFocus })}
@@ -64,6 +70,25 @@ function mount(
     </DataSourceProvider>
   );
   return source;
+}
+
+/** The header alone on a fixture's data: a pack that never answered cannot be had from the world. */
+function mountInput(input: HostInput) {
+  render(
+    <DataSourceProvider source={createSimulatorSource()}>
+      <MemoryRouter>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <HostPageHeader
+            input={input}
+            paused={false}
+            onPaused={() => {}}
+            onOpen={() => {}}
+            onDirect={() => {}}
+          />
+        </RoleContext>
+      </MemoryRouter>
+    </DataSourceProvider>
+  );
 }
 
 const openActions = () => {
@@ -118,6 +143,23 @@ describe('HostPageHeader', () => {
     expect(
       screen.getByText('State unknown').closest('[aria-describedby]')
     ).toHaveAccessibleDescription(/^No fresh data from Slurm since \d\d:\d\d/);
+  });
+
+  it('the pill reads State unknown when Slurm never answered', () => {
+    mountInput(hostFixture('never-slurm'));
+    expect(screen.queryByText('In production')).toBeNull();
+    expect(
+      screen.getByText('State unknown').closest('[aria-describedby]')
+    ).toHaveAccessibleDescription(/Slurm/);
+  });
+
+  it('counts and marks nothing of a Supervision that never answered: c017 has its Resume only', () => {
+    mountInput(hostFixture('never-supervision', 'c017'));
+    const menu = openActions();
+    expect(screen.getByRole('button', { name: 'Actions, 1 to handle' })).toBeInTheDocument();
+    expect(menu.getAllByRole('img', { name: 'to handle' })).toHaveLength(1);
+    expect(menu.getByRole('menuitem', { name: /Resume.*to handle/ })).toBeInTheDocument();
+    expect(menu.getByRole('menuitem', { name: 'Acknowledge error…' })).toBeInTheDocument();
   });
 
   it('Probe now reads Probing… and is disabled while a probe job holds the host', () => {

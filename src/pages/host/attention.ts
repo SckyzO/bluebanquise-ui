@@ -1,6 +1,6 @@
 // What needs attention on a host: the rows of the band under the header (spec section 4).
 import type { Alert, ClusterEvent, ProbeResult } from '../../data/model';
-import { inMaintenance, type HostInput } from './production';
+import { inMaintenance, isStale, type HostInput } from './production';
 
 export const ALERT_ROWS = 3;
 
@@ -31,17 +31,6 @@ export function firingFor(since: number, now: number): string {
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
-}
-
-/**
- * A pack says nothing fresh of the host: it answers `unknown` for it, or it never answered, and
- * has no summary, so no key on the host and a tile with asOf 0.
- */
-export function isStale(
-  { detail, sources }: Pick<HostInput, 'detail' | 'sources'>,
-  pack: 'supervision' | 'operation' | 'slurm'
-): boolean {
-  return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
 /** When the host's latched error was written: its newest Supervision error, null when none is left. */
