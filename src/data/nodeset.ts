@@ -35,9 +35,13 @@ function elements(text: string): string[] {
 function numbers(inner: string, element: string): string[] {
   if (inner === '') throw new NodesetError(`Empty brackets in "${element}"`);
   const out: string[] = [];
+  // The bracket's total is checked before a range is built: [1-10000,1-10000,…] must not fill the
+  // memory with names that the product check of expand() would refuse afterwards.
+  const tooMany = () => new NodesetError(`The bracket has more than ${MAX_HOSTS} hosts`);
   for (const part of inner.split(',')) {
     const single = /^\d+$/.exec(part);
     if (single) {
+      if (out.length + 1 > MAX_HOSTS) throw tooMany();
       out.push(part);
       continue;
     }
@@ -46,10 +50,15 @@ function numbers(inner: string, element: string): string[] {
     const [, first, last] = range;
     const start = Number(first);
     const end = Number(last);
+    // Beyond 2^53 `i++` stops advancing, and the loop below never ends.
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+      throw new NodesetError(`The range ${part} has a number that is too large in "${element}"`);
+    }
     if (end < start) throw new NodesetError(`The range ${part} goes backwards in "${element}"`);
     if (end - start + 1 > MAX_HOSTS) {
       throw new NodesetError(`The range ${part} has more than ${MAX_HOSTS} hosts`);
     }
+    if (out.length + (end - start + 1) > MAX_HOSTS) throw tooMany();
     for (let i = start; i <= end; i++) out.push(String(i).padStart(first.length, '0'));
   }
   return out;

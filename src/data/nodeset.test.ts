@@ -18,6 +18,16 @@ describe('expand', () => {
     expect(() => expand('c[010-001]')).toThrow(NodesetError);
   });
 
+  it('refuses a number beyond the safe integer range, instead of looping on it', () => {
+    expect(() => expand('c[100000000000000000000-100000000000000000000]')).toThrow(NodesetError);
+    expect(() => expand('c[1-100000000000000000000]')).toThrow(NodesetError);
+  });
+
+  it('refuses a bracket whose ranges add up to more than the limit', () => {
+    const inner = Array<string>(1000).fill('1-10000').join(',');
+    expect(() => expand(`c[${inner}]`)).toThrow(/^The bracket has more than/);
+  });
+
   it('refuses an unclosed bracket', () => {
     expect(() => expand('c[001-')).toThrow(NodesetError);
   });

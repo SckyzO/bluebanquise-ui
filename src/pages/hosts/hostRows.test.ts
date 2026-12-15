@@ -67,6 +67,12 @@ describe('parseNodesParam', () => {
     expect(parseNodesParam('c[003-005]', known)).toBeNull();
   });
 
+  it('reads a value over 2048 characters as no set, without expanding it', () => {
+    const long = `c[${Array<string>(600).fill('1-4').join(',')}]`;
+    expect(long.length).toBeGreaterThan(2048);
+    expect(parseNodesParam(long, new Set(['c1', 'c2', 'c3', 'c4']))).toBeNull();
+  });
+
   it('reads garbage, an empty value and no parameter as no set', () => {
     expect(parseNodesParam('c[001-', known)).toBeNull();
     expect(parseNodesParam('', known)).toBeNull();

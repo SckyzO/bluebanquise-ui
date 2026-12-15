@@ -10,12 +10,15 @@ export function parseStates(param: string | null): Set<PackState> {
   return new Set((param ?? '').split(',').filter(isState));
 }
 
+// A link is no place for more than this: a longer value is ignored before it is expanded.
+const NODES_PARAM_MAX = 2048;
+
 /**
  * The hosts of the Hosts page's `nodes` parameter (`c[001-004]`). A parameter that is absent, does
  * not parse or names a host the inventory lacks (a hand-edited link, an old bookmark) is no set.
  */
 export function parseNodesParam(param: string | null, known: ReadonlySet<string>): string[] | null {
-  if (param === null) return null;
+  if (param === null || param.length > NODES_PARAM_MAX) return null;
   let names: string[];
   try {
     names = expand(param);
