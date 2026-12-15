@@ -64,6 +64,26 @@ test('Keep editing after the palette puts the focus on the Configuration tab', a
   await expect(page.getByRole('tab', { name: 'Configuration' })).toBeFocused();
 });
 
+test('a palette jump stopped by unsaved changes puts the focus in the question', async ({
+  page,
+}) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('alerts');
+  await page
+    .getByRole('option', { name: /Alerts/ })
+    .first()
+    .click();
+  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  await expect(ask).toBeVisible();
+  // Not on the form behind it, where Enter would save.
+  await expect(ask.locator(':focus')).toHaveCount(1);
+});
+
 test('a field focused under the sticky footer scrolls clear of it', async ({ page }) => {
   await page.goto('/settings?tab=configuration');
   await page.getByRole('button', { name: 'jdoe' }).click();
