@@ -13,9 +13,7 @@ export function OpenIn({ host }: { host: string }) {
       <div role="group" aria-label="Open in" className="-ms-2 flex flex-wrap gap-1">
         <ExternalLinkButton label="Grafana" url={grafanaUrl(links, host)} />
         <Tooltip content="Opens the host's logs in Grafana Explore.">
-          <span className="inline-flex">
-            <ExternalLinkButton label="Loki" url={exploreUrl(links, toLogQL({ host }))} />
-          </span>
+          <ExternalLinkButton label="Loki" url={exploreUrl(links, toLogQL({ host }))} />
         </Tooltip>
         <ExternalLinkButton label="Prometheus" url={prometheusUrl(links, host)} />
         <ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links, host)} />

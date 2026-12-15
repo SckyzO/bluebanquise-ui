@@ -6,7 +6,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { useConfig } from '../../config';
 import type { ProbeResult } from '../../data/model';
-import { focusAfterRowGone, rowAction, rowId, type AttentionRow } from './attention';
+import { firingFor, focusAfterRowGone, rowAction, rowId, type AttentionRow } from './attention';
 
 export type BandAction = 'ack' | 'maintStop' | 'resume';
 
@@ -20,14 +20,6 @@ const BUTTON: Record<BandAction, string> = {
   maintStop: 'End maintenance…',
   resume: 'Resume',
 };
-
-/** How long an alert has fired: "3 h", "12 min". */
-function firingFor(since: number, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - since) / 60_000));
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
-}
 
 const firstLine = (output: string): string => output.split('\n')[0] ?? '';
 

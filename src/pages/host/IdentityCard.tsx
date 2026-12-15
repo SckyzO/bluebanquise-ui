@@ -3,6 +3,7 @@ import { CircleCheck, CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Panel } from '../../components/Panel';
 import type { HostDetail, InventoryHost } from '../../data/model';
+import { findingsOf } from './findings';
 import type { HostTab } from './tabs';
 
 function Drift({
@@ -23,10 +24,11 @@ function Drift({
     );
   }
   // One finding per line of the output; a failed check that printed nothing is still one.
-  const findings = Math.max(1, drift.output.split('\n').filter((l) => l.trim() !== '').length);
+  const findings = findingsOf(drift.output).length;
   const text = `Differs: ${findings} ${findings === 1 ? 'finding' : 'findings'}`;
   return (
     <Link
+      intent="danger"
       href="?tab=inventory"
       onClick={(e) => {
         e.preventDefault();

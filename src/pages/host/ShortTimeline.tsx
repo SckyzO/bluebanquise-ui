@@ -1,6 +1,6 @@
 import { EmptyState, Link, RelativeTime, Timeline } from '@sckyzo/cosmos-react';
 import { History } from 'lucide-react';
-import { EVENT_LOOKS } from '../../components/Feed';
+import { EVENT_LOOKS, kindLabel } from '../../components/eventLooks';
 import { Panel } from '../../components/Panel';
 import type { ClusterEvent } from '../../data/model';
 import type { HostTab } from './tabs';
@@ -30,7 +30,7 @@ export function ShortTimeline({
               const { icon, intent } = EVENT_LOOKS[ev.kind];
               return {
                 id: ev.id,
-                title: ev.kind === 'AUDIT' ? 'Audit line' : ev.kind.replace(/([a-z])([A-Z])/g, '$1 $2'),
+                title: kindLabel(ev.kind),
                 description: ev.text,
                 time: <RelativeTime value={ev.ts} now={now} />,
                 icon,

@@ -2,14 +2,7 @@ import { Badge, DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-rea
 import { CircleCheck, CircleX, Scale } from 'lucide-react';
 import type { HostDetail } from '../../data/model';
 import { Panel } from '../../components/Panel';
-
-const NO_OUTPUT = 'The drift check failed and printed nothing.';
-
-// What the drift probe reported, one finding per line of its output.
-function findingsOf(output: string): string[] {
-  const lines = output.split('\n').filter((line) => line.trim() !== '');
-  return lines.length > 0 ? lines : [NO_OUTPUT];
-}
+import { findingsOf } from './findings';
 
 const COLUMNS: ColumnDef<string>[] = [
   {

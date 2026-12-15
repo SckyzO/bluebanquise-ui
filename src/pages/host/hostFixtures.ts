@@ -19,6 +19,7 @@ export type FixtureName =
   | 'stale-slurm'
   | 'never-probed'
   | 'never-operation'
+  | 'never-slurm'
   | 'never-supervision';
 
 const HOST_OF: Record<FixtureName, string> = {
@@ -33,6 +34,7 @@ const HOST_OF: Record<FixtureName, string> = {
   'stale-slurm': 'c098',
   'never-probed': 'c301',
   'never-operation': 'c001',
+  'never-slurm': 'c001',
   'never-supervision': 'c001',
 };
 
@@ -51,7 +53,13 @@ export function hostFixture(name: FixtureName): HostInput {
   if (name === 'c017-mockup') source.act.maintStart([host], 'disk swap', 'mlefevre');
   if (name === 'io01') source.act.maintStart([host], 'RAID rebuild', 'jdoe');
   let snap = source.getSnapshot();
-  const silent = name === 'never-operation' ? 'operation' : name === 'never-supervision' ? 'supervision' : null;
+  const silent = name === 'never-operation'
+      ? 'operation'
+      : name === 'never-supervision'
+        ? 'supervision'
+        : name === 'never-slurm'
+          ? 'slurm'
+          : null;
   if (silent !== null) {
     // The pack did not answer: no summary, so no key for it on the host.
     const wire = serialize(world, world.now);

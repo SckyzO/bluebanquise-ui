@@ -7,6 +7,7 @@ import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import type { ClusterEvent, HostDetail } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
+import { attentionRows } from './attention';
 import { hostFixture, type FixtureName } from './hostFixtures';
 import { IdentityCard } from './IdentityCard';
 import { OpenIn } from './OpenIn';
@@ -102,6 +103,7 @@ describe('StateCard', () => {
   it('says "Not a Slurm node" on io01, and "None firing" with no alert', () => {
     state('io01');
     expect(row('Slurm')).toHaveTextContent('Not a Slurm node');
+    expect(row('Slurm')).not.toHaveTextContent('This host is not a Slurm node');
     expect(row('Alerts')).toHaveTextContent('None firing');
   });
 
@@ -118,7 +120,7 @@ describe('StateCard', () => {
     const slurm = row('Slurm');
     expect(slurm).toHaveTextContent('Unknown');
     expect(slurm).toHaveTextContent(/No fresh data from Slurm since (\d+ \w+ )?\d\d:\d\d UTC/);
-    expect(slurm).toHaveTextContent(/Stale/);
+    expect(slurm).toHaveTextContent(/Stale, updated .* ago/);
     expect(slurm).not.toHaveTextContent(/Idle|Mixed|Allocated|Drained|Down/);
     expect(input.sources.slurm.asOf).toBeGreaterThan(0);
   });
@@ -131,10 +133,49 @@ describe('StateCard', () => {
     expect(power).not.toHaveTextContent(/powered on|powered off/);
   });
 
-  it('Supervision that never answered says "No data yet" too', () => {
-    state('never-supervision', Date.now());
-    expect(row('Supervision')).toHaveTextContent('No data yet');
+  it('Supervision that never answered says what the band says, never a time in 1970', () => {
+    const { input } = state('never-supervision', Date.now());
+    expect(attentionRows(input).map((r) => r.kind)).toEqual(['stale']);
+    expect(row('Supervision')).toHaveTextContent(/Never probed|No fresh data, last pass at/);
     expect(row('Supervision')).not.toHaveTextContent(/1970/);
+  });
+
+  it('says "Never probed" for a host no probe pass has reached', () => {
+    state('never-probed', Date.now());
+    expect(row('Supervision')).toHaveTextContent('Never probed');
+  });
+
+  it('a stale Supervision says "No fresh data, last pass at", as the band does', () => {
+    const input = hostFixture('c098');
+    const stale = {
+      ...input,
+      detail: { ...input.detail, host: { ...input.detail.host, packs: { ...input.detail.host.packs, supervision: 'unknown' as const } } },
+    };
+    render(
+      <InUtc now={Date.now()}>
+        <StateCard input={stale} />
+      </InUtc>
+    );
+    expect(row('Supervision')).toHaveTextContent(/^SupervisionUnknownNo fresh data, last pass at .* UTC$/);
+  });
+
+  it('a Slurm that never answered: the band and the card agree, on a Slurm node', () => {
+    const { input } = state('never-slurm', Date.now());
+    expect(attentionRows(input)).toEqual([{ kind: 'stale', pack: 'slurm', since: null }]);
+    expect(row('Slurm')).toHaveTextContent('No data yet from Slurm');
+    expect(row('Slurm')).not.toHaveTextContent('Not a Slurm node');
+  });
+
+  it('writes its lines as the spec does, with no trailing period', () => {
+    state('c017-mockup', Date.now() + 2 * 3_600_000);
+    for (const li of within(screen.getByRole('list', { name: 'States by system' })).getAllByRole('listitem')) {
+      for (const p of li.querySelectorAll('p')) expect(p.textContent, li.textContent!).not.toMatch(/\.$/);
+    }
+  });
+
+  it('names a row by its title (aria-labelledby)', () => {
+    state('c098');
+    expect(row('Slurm')).toHaveAttribute('aria-labelledby');
   });
 });
 
@@ -186,13 +227,15 @@ describe('IdentityCard', () => {
       <IdentityCard inventory={inventory} supervision={supervisionWith(probes)} onTab={onTab} />
     );
     const { rerender } = render(show([DRIFT]));
-    expect(screen.getByText('Matches the inventory')).toBeInTheDocument();
+    expect(screen.getByText('Matches the inventory').closest('span')!.className).toMatch(/green/);
     rerender(show([]));
     expect(screen.getByText('No drift check')).toBeInTheDocument();
     rerender(show([{ ...DRIFT, ok: null }]));
     expect(screen.getByText('Not run yet')).toBeInTheDocument();
     rerender(show([{ ...DRIFT, ok: false, output: 'ip differs\nrack differs\n' }]));
-    fireEvent.click(screen.getByRole('link', { name: 'Differs: 2 findings' }));
+    const link = screen.getByRole('link', { name: 'Differs: 2 findings' });
+    expect(link.className).toMatch(/text-red/);
+    fireEvent.click(link);
     expect(onTab).toHaveBeenCalledWith('inventory');
   });
 });
@@ -208,6 +251,14 @@ describe('OpenIn', () => {
       'Prometheus',
       'Alertmanager',
     ]);
+    fireEvent.click(within(group).getByRole('button', { name: 'Grafana' }));
+    expect(toast).toHaveBeenLastCalledWith('Grafana', {
+      description: expect.stringContaining('var-host=c017'),
+    });
+    fireEvent.click(within(group).getByRole('button', { name: 'Alertmanager' }));
+    expect(toast).toHaveBeenLastCalledWith('Alertmanager', {
+      description: expect.stringContaining('c017'),
+    });
     fireEvent.click(within(group).getByRole('button', { name: 'Prometheus' }));
     expect(toast).toHaveBeenCalledWith('Prometheus', {
       description: expect.stringContaining('/query?g0.expr='),
@@ -221,7 +272,9 @@ describe('OpenIn', () => {
   it("Loki's tooltip names Grafana Explore", async () => {
     render(<OpenIn host="c017" />);
     await act(async () => screen.getByRole('button', { name: 'Loki' }).focus());
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/Grafana Explore/);
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent(/Grafana Explore/);
+    expect(screen.getByRole('button', { name: 'Loki' })).toHaveAttribute('aria-describedby', tip.id);
   });
 });
 
@@ -246,6 +299,11 @@ describe('ShortTimeline', () => {
     expect(text).not.toContain('event number 4');
     fireEvent.click(screen.getByRole('link', { name: 'All events' }));
     expect(onTab).toHaveBeenCalledWith('events');
+  });
+
+  it('writes an audit line as "Audit line", as the feed does', () => {
+    render(<ShortTimeline events={[{ ...event(1), kind: 'AUDIT' }]} now={1_000_000} onTab={() => {}} />);
+    expect(screen.getByText('Audit line')).toBeInTheDocument();
   });
 
   it('says "Nothing happened on this host yet."', () => {

@@ -1,7 +1,8 @@
 import { Badge, RelativeTime, StaleBadge } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleHelp, CircleX } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { STALE_LABELS } from '../../components/staleLabels';
 import { Panel } from '../../components/Panel';
 import { POWER_LOOKS } from '../../components/powerLooks';
 import { SeverityBadge } from '../../components/SeverityBadge';
@@ -9,19 +10,16 @@ import { SLURM_LOOKS } from '../../components/slurmLooks';
 import { StateBadge } from '../../components/StateBadge';
 import type { ProbeResult, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { slurmReasonParts } from './attention';
-import type { HostInput } from './production';
+import {
+  firingFor,
+  isStale,
+  latchedAt,
+  SEVERITY_RANK,
+  slurmReasonParts,
+} from './attention';
+import { inMaintenance, type HostInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
-const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
-
-// How long an alert has fired, in the unit that fits ("12 min", "3 h", "2 d").
-function firingFor(since: number, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - since) / 60_000));
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
-}
 
 function Checks({ probes }: { probes: ProbeResult[] }) {
   return probes.map((p, i) => (
@@ -40,16 +38,21 @@ function Row({
 }: {
   title: string;
   badge: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
   freshness?: ReactNode;
 }) {
+  const id = useId();
   return (
-    <li aria-label={title} className="space-y-1 py-3 first:pt-0 last:pb-0">
+    <li aria-labelledby={id} className="space-y-1 py-3 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold">{title}</span>
+        <span id={id} className="text-sm font-semibold">
+          {title}
+        </span>
         {badge}
       </div>
-      <div className="space-y-0.5 text-sm break-words">{children}</div>
+      {children !== undefined && (
+        <div className="space-y-0.5 text-sm break-words">{children}</div>
+      )}
       {freshness}
     </li>
   );
@@ -74,9 +77,7 @@ export function StateCard({ input }: { input: HostInput }) {
   const when = (t: number) => formatWhen(t, now, timeZone);
   const ago = (t: number) => <RelativeTime value={t} now={now} />;
 
-  // A pack that answers has `unknown` for a stale host; one that never answered has no key.
-  const stale = (pack: 'operation' | 'slurm') =>
-    host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
+  const stale = (pack: 'operation' | 'slurm') => isStale(input, pack);
   const freshness = (pack: 'operation' | 'slurm') => (
     <StaleBadge
       since={sources[pack].asOf === 0 ? null : sources[pack].asOf}
@@ -84,32 +85,32 @@ export function StateCard({ input }: { input: HostInput }) {
       now={now}
       timeZone={timeZone}
       tooltip
+      labels={STALE_LABELS}
     />
   );
   const noFresh = (pack: 'operation' | 'slurm', name: string) =>
     sources[pack].asOf === 0
-      ? `No data yet from ${name}.`
-      : `No fresh data from ${name} since ${when(sources[pack].asOf)}.`;
+      ? `No data yet from ${name}`
+      : `No fresh data from ${name} since ${when(sources[pack].asOf)}`;
 
   // Supervision.
   const failed = supervision.probes.filter((p) => p.ok === false);
-  const latchedAt = events.find((e) => e.kind === 'Error')?.ts;
+  const latchedSince = latchedAt(events);
   const supervisionState = host.packs.supervision ?? 'unknown';
   let supervisionFacts: ReactNode;
   if (supervisionState === 'unknown') {
+    // As the band says it: never probed, or the time of the last pass.
     supervisionFacts = (
       <p>
-        {sources.supervision.asOf === 0
-          ? 'No data yet from Supervision.'
-          : supervision.lastProbe === null
-            ? 'Never probed.'
-            : `No fresh data from Supervision since ${when(supervision.lastProbe)}.`}
+        {supervision.lastProbe === null
+          ? 'Never probed'
+          : `No fresh data, last pass at ${when(supervision.lastProbe)}`}
       </p>
     );
   } else {
     supervisionFacts = (
       <>
-        {supervision.maintenance !== null && (
+        {inMaintenance(host) && supervision.maintenance !== null && (
           <p>
             In maintenance since {when(supervision.maintenance.since)} by{' '}
             {supervision.maintenance.by}: {supervision.maintenance.reason}
@@ -117,17 +118,15 @@ export function StateCard({ input }: { input: HostInput }) {
         )}
         {host.latched && (
           <p>
-            Error latched{latchedAt !== undefined && <> {ago(latchedAt)}</>}
-            {failed.length > 0 ? (
+            Error latched{latchedSince !== null && <> {ago(latchedSince)}</>}
+            {failed.length > 0 && (
               <>
                 : <Checks probes={failed} /> failed
               </>
-            ) : (
-              ' until acknowledged'
             )}
           </p>
         )}
-        {supervision.maintenance === null &&
+        {!inMaintenance(host) &&
           (supervision.lastProbe === null ? (
             <p>Never probed</p>
           ) : failed.length > 0 ? (
@@ -144,8 +143,7 @@ export function StateCard({ input }: { input: HostInput }) {
   // Slurm.
   const slurm = host.slurm === null ? null : SLURM_LOOKS[host.slurm];
   const slurmStale = stale('slurm');
-  const slurmBy = slurmReasonParts(host.slurmReason).by;
-  const reason = host.slurmReason.replace(/^\[[^\]]+\]\s*/, '');
+  const { by: slurmBy, reason } = slurmReasonParts(host.slurmReason);
 
   // Alerts.
   const firing = alerts.filter((a) => a.state === 'firing');
@@ -168,14 +166,12 @@ export function StateCard({ input }: { input: HostInput }) {
           <Row title="Supervision" badge={<StateBadge state={supervisionState} />}>
             {supervisionFacts}
           </Row>
-          {host.slurm === null && sources.slurm.asOf !== 0 ? (
-            <Row title="Slurm" badge={<Badge>Not a Slurm node</Badge>}>
-              <p>This host is not a Slurm node.</p>
-            </Row>
-          ) : slurmStale || slurm === null ? (
+          {slurmStale ? (
             <Row title="Slurm" badge={unknownBadge} freshness={freshness('slurm')}>
               <p>{noFresh('slurm', 'Slurm')}</p>
             </Row>
+          ) : slurm === null ? (
+            <Row title="Slurm" badge={<Badge>Not a Slurm node</Badge>} />
           ) : (
             <Row
               title="Slurm"
