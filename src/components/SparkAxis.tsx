@@ -1,6 +1,8 @@
 import { formatAxis, useTimeZone, zoneSuffix } from '../app/time';
 import { windowLabel } from './chartWindow';
 
+const DAY_MS = 86_400_000;
+
 /**
  * The time axis of a sparkline, which has none: how far back its first point goes, and now. A
  * paused chart is not at "now": `pausedAt`, the instant it froze at, takes its place. Hidden from
@@ -23,7 +25,9 @@ export function SparkAxis({
     >
       <span>{start}</span>
       <span>
-        {pausedAt === null ? 'now' : `${formatAxis(pausedAt, 0, timeZone)}${zoneSuffix(timeZone)}`}
+        {pausedAt === null
+          ? 'now'
+          : `${formatAxis(pausedAt, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`}
       </span>
     </div>
   );

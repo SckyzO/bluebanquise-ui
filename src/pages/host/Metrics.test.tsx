@@ -46,7 +46,7 @@ describe('the host metrics', () => {
     await screen.findAllByText('now');
     live.unmount();
     mount(source, 'c001', '/?range=30m', true);
-    await screen.findAllByText(/^\d\d:\d\d:\d\d$/);
+    await screen.findAllByText(/^\d\d:\d\d$/);
     expect(screen.queryByText('now')).toBeNull();
   });
 

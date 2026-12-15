@@ -22,9 +22,9 @@ const axis = (times: 'local' | 'utc', pausedAt: number | null) =>
   );
 
 describe('SparkAxis', () => {
-  it('a paused sparkline\'s end reads "14:30:00 UTC" in UTC; a live one reads "now"', () => {
+  it('a paused sparkline\'s end reads "14:30 UTC" in UTC; a live one reads "now"', () => {
     const paused = axis('utc', points[1]!.t);
-    expect(screen.getByText('14:30:00 UTC')).toBeInTheDocument();
+    expect(screen.getByText('14:30 UTC')).toBeInTheDocument();
     paused.unmount();
     axis('utc', null);
     expect(screen.getByText('now')).toBeInTheDocument();

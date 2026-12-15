@@ -402,7 +402,7 @@ describe('Overview', () => {
     const ends = new Set(asked.mock.calls.slice(before).map(([q]) => q.end));
     expect(ends.size).toBe(1);
     const [end] = ends;
-    const frozen = formatAxis(end, 0, undefined);
+    const frozen = formatAxis(end, 86_400_000, undefined);
     for (const label of ['CPU allocated', 'GPU allocated', 'Power state']) {
       expect(within(tile(label, SPARK[label])).getByText(frozen)).toBeInTheDocument();
     }
