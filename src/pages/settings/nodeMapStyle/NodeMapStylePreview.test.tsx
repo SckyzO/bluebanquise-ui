@@ -1,9 +1,10 @@
+import { nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LAYER_LABELS, LAYER_STATES, type Layer } from '../../../components/mapLayers';
-import { DEFAULT_NODE_MAP_STYLE, withLook } from '../../../components/nodeMapStyle';
+import { DEFAULT_NODE_MAP_STYLE, lookOf, withLook } from '../../../components/nodeMapStyle';
 import { NodeMapStylePreview } from './NodeMapStylePreview';
-import { PREVIEW_SAMPLE } from './previewSample';
+import { PREVIEW_HOSTS, PREVIEW_PARTITIONS, PREVIEW_SAMPLE } from './previewSample';
 
 const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
 
@@ -17,8 +18,9 @@ describe('NodeMapStylePreview', () => {
     render(<NodeMapStylePreview style={DEFAULT_NODE_MAP_STYLE} layer={layer} />);
     const legend = within(screen.getByRole('list', { name: 'Legend' }));
     for (const s of LAYER_STATES[layer]) {
-      const item = legend.getByText(new RegExp(`^${s.label}\\b`)).closest('li') ?? document.body;
-      expect(Number(/(\d+)\s*$/.exec(item.textContent ?? '')?.[1])).toBeGreaterThanOrEqual(1);
+      const item = legend.getByText(new RegExp(`^${s.label}\\b`)).closest('li');
+      expect(item).not.toBeNull();
+      expect(Number(/(\d+)\s*$/.exec(item?.textContent ?? '')?.[1])).toBeGreaterThanOrEqual(1);
     }
   });
 
@@ -64,10 +66,56 @@ describe('NodeMapStylePreview', () => {
     expect(screen.queryAllByRole('img', { name: /Idle \d+/ })).toHaveLength(0);
   });
 
-  it('shows three sample Hosts rows with their badges', () => {
-    render(<NodeMapStylePreview style={DEFAULT_NODE_MAP_STYLE} layer="fed" />);
+  it('keeps the sample partitions within their groups and covers every Slurm state', () => {
+    const size = (group: string) =>
+      PREVIEW_SAMPLE.slurm.find((g) => g.group === group)?.states.length ?? 0;
+    const total = (name: string) =>
+      Object.values(PREVIEW_PARTITIONS.find((p) => p.name === name)?.counts ?? {}).reduce(
+        (a, b) => a + b,
+        0
+      );
+    expect(total('compute')).toBeLessThanOrEqual(size('fn_compute'));
+    expect(total('gpu')).toBeLessThanOrEqual(size('fn_gpu'));
+    const seen = new Set(
+      PREVIEW_PARTITIONS.flatMap((p) =>
+        Object.entries(p.counts)
+          .filter(([, n]) => n > 0)
+          .map(([k]) => k)
+      )
+    );
+    expect([...seen].sort()).toEqual(['alloc', 'down', 'drain', 'idle', 'mix', 'unknown']);
+  });
+
+  it('shows three sample Hosts rows, one badge per cell, drawn with the given style', () => {
+    const style = withLook(DEFAULT_NODE_MAP_STYLE, 'slurm', 'mix', {
+      intent: 'orange',
+      fill: 'half',
+      shape: 'square',
+    });
+    render(<NodeMapStylePreview style={style} layer="fed" />);
     const table = within(screen.getByRole('table', { name: 'Sample Hosts rows' }));
-    expect(table.getAllByRole('row')).toHaveLength(4);
-    expect(table.getAllByText('OK').length).toBeGreaterThanOrEqual(1);
+    expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Host',
+      'Federated',
+      'Supervision',
+      'Slurm',
+    ]);
+    const rows = table.getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(3);
+    const layers = ['fed', 'sup', 'slurm'] as const;
+    PREVIEW_HOSTS.forEach((host, r) => {
+      const cells = within(rows[r]).getAllByRole('cell').slice(1);
+      expect(cells).toHaveLength(3);
+      cells.forEach((cell, c) => {
+        const marks = cell.querySelectorAll('.forced-color-adjust-none');
+        expect(marks).toHaveLength(1);
+        const state = host[layers[c]];
+        const want = nodeGridStateClass(lookOf(style, layers[c], state))
+          .trim()
+          .split(/\s+/);
+        for (const token of want) expect(marks[0].classList.contains(token)).toBe(true);
+      });
+    });
+    expect(table.getByText('Mixed').closest('td')).not.toBeNull();
   });
 });

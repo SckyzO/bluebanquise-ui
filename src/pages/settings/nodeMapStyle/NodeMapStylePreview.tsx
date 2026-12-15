@@ -1,4 +1,13 @@
-import { NodeGrid, type NodeGridGroup } from '@sckyzo/cosmos-react';
+import {
+  NodeGrid,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  type NodeGridGroup,
+} from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
 import { badgeLabel } from '../../../components/badgeLabel';
 import { NodeStateBadgeView } from '../../../components/NodeStateBadge';
@@ -11,8 +20,6 @@ import {
 import { layerStates, lookOf, type NodeMapStyle } from '../../../components/nodeMapStyle';
 import { StateBar } from '../../slurm/Partitions';
 import { PREVIEW_HOSTS, PREVIEW_PARTITIONS, PREVIEW_SAMPLE } from './previewSample';
-
-type StateId = keyof typeof STATE_STATUS;
 
 const GROUP_SIZE = (count: number) => `${count} ${count === 1 ? 'host' : 'hosts'}`;
 
@@ -30,7 +37,7 @@ export function NodeMapStylePreview({ style, layer }: { style: NodeMapStyle; lay
         nodes: states.map((state, i) => ({
           id: `${group}-${i + 1}`,
           state,
-          status: STATE_STATUS[state as StateId],
+          status: STATE_STATUS[state],
         })),
       })),
     [layer]
@@ -70,21 +77,19 @@ export function NodeMapStylePreview({ style, layer }: { style: NodeMapStyle; lay
           ))}
         </ul>
       )}
-      <table aria-label="Sample Hosts rows" className="text-left text-xs">
-        <thead>
-          <tr>
-            <th scope="col">Host</th>
-            <th scope="col">State</th>
-            <th scope="col">Supervision</th>
-            <th scope="col">Slurm</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Table aria-label="Sample Hosts rows" density="compact">
+        <TableHead>
+          <TableRow>
+            <TableHeaderCell>Host</TableHeaderCell>
+            <TableHeaderCell>Federated</TableHeaderCell>
+            <TableHeaderCell>Supervision</TableHeaderCell>
+            <TableHeaderCell>Slurm</TableHeaderCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
           {PREVIEW_HOSTS.map((h) => (
-            <tr key={h.name}>
-              <th scope="row" className="font-mono font-normal">
-                {h.name}
-              </th>
+            <TableRow key={h.name}>
+              <TableCell className="font-mono">{h.name}</TableCell>
               {(
                 [
                   ['fed', h.fed],
@@ -92,14 +97,14 @@ export function NodeMapStylePreview({ style, layer }: { style: NodeMapStyle; lay
                   ['slurm', h.slurm],
                 ] as const
               ).map(([l, state]) => (
-                <td key={l}>
+                <TableCell key={l}>
                   <NodeStateBadgeView label={badgeLabel(l, state)} look={lookOf(style, l, state)} />
-                </td>
+                </TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </section>
   );
 }

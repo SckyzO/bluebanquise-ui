@@ -1,6 +1,6 @@
-import { LAYER_STATES, type Layer } from '../../../components/mapLayers';
+import { LAYER_STATES, type Layer, type StateKey } from '../../../components/mapLayers';
 
-export type SampleGroup = { group: string; states: string[] };
+export type SampleGroup = { group: string; states: StateKey[] };
 
 // The nodes of each group: the states of the layer in turn, so every one shows at least once. A
 // fixed list, no random draw and no clock: the preview shows the same nodes every time.
@@ -34,12 +34,12 @@ export const PREVIEW_SAMPLE: Record<Layer, SampleGroup[]> = {
 
 /** Two sample partitions, with their Slurm node counts (the states a partition counts). */
 export const PREVIEW_PARTITIONS: { name: string; counts: Record<string, number> }[] = [
-  { name: 'compute', counts: { idle: 6, mix: 4, alloc: 12, drain: 1, down: 1, unknown: 0 } },
-  { name: 'gpu', counts: { idle: 1, mix: 2, alloc: 3, drain: 1, down: 0, unknown: 1 } },
+  { name: 'compute', counts: { idle: 5, mix: 3, alloc: 4, down: 1 } },
+  { name: 'gpu', counts: { idle: 1, alloc: 3, drain: 2, unknown: 1 } },
 ];
 
 /** Three sample Hosts rows: the federated, supervision and Slurm state of a host. */
-export const PREVIEW_HOSTS: { name: string; fed: string; sup: string; slurm: string }[] = [
+export const PREVIEW_HOSTS: { name: string; fed: StateKey; sup: StateKey; slurm: StateKey }[] = [
   { name: 'c001', fed: 'ok', sup: 'ok', slurm: 'mix' },
   { name: 'c002', fed: 'error', sup: 'error', slurm: 'down' },
   { name: 'c003', fed: 'maintenance', sup: 'maintenance', slurm: 'drain' },

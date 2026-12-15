@@ -5,11 +5,7 @@
 // no alert and an idle Slurm node are hollow, a mixed one is half filled, a host that is not a
 // Slurm node is a small dashed outline, an error under maintenance is a red dot, a
 // danger state (error, down, critical) is a diamond and an unknown one a circle, among squares.
-import type {
-  HealthStatus,
-  NodeGridMarker,
-  NodeGridNode,
-} from '@sckyzo/cosmos-react';
+import type { HealthStatus, NodeGridMarker, NodeGridNode } from '@sckyzo/cosmos-react';
 import type { Alert, Host, Snapshot } from '../data/model';
 
 export type Layer = 'fed' | 'sup' | 'power' | 'slurm' | 'alerts';
@@ -22,7 +18,8 @@ export const LAYER_LABELS: Record<Layer, string> = {
   alerts: 'Alerts',
 };
 
-type StateKey =
+/** An internal state id, the key of `STATE_STATUS`. */
+export type StateKey =
   | 'ok'
   | 'error'
   | 'warning'
