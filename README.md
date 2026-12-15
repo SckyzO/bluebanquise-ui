@@ -19,7 +19,7 @@ Screens:
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.
 - **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label.
 - **Logs**: Loki, with filters and a live view.
-- **Settings** (user menu or command palette): one column of sections, with a list on the left on wide screens whose links jump to each.
+- **Settings** (user menu or command palette): one column of sections, with a list on the left on wide screens (a jump select below `lg`) whose buttons mark the section being read and jump to it.
   - For everyone: Time (the time zone and the default range of the charts), Notifications, Keyboard, Saved filters, and Appearance, a button that opens the Customize drawer of the top bar, the one place to change the theme and the rest. Notifications are a browser notification and a sound for new firing alerts, one per burst, both off until you turn them on. Browser notifications need HTTPS or localhost.
   - For the admin: the cluster name, the Slurm layout, the tool links, the PromQL expression behind each Prometheus tile and the simulated data sources, with a download of the resulting `config.json`.
 
@@ -103,7 +103,7 @@ Your template replaces the whole file, so copy the other keys from `docker/confi
 | `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                   |
 | Esc              | Close the Director when it has focus                                                                          |
 
-The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
+The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field or while a dialog is open, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
 
 ### Filters in the URL, and saved filters
 
@@ -113,7 +113,7 @@ Each of these pages has a Save filter button, which keeps the filters now set un
 
 The time range is one value shared by Overview, Host and Logs, from 5 minutes to 7 days. The page header picks it, and it stays in the URL (`?range=`): a reload or a shared link keeps it, a page you reach after picking one opens at it, and a range that arrives in a link becomes the range of the session. The default (30 minutes, or the default chart range of Settings, Preferences, Time) never goes into the URL. Logs opens at that default range too. A saved Logs filter always keeps the range in effect.
 
-The charts of Overview (the cluster power) and of a host page (load, memory, temperature and BMC power) follow the range and draw at most 360 points: the step grows with the range. The value above each chart is the newest sample on the 5-second grid of a 30 s query (at most 5 s old, as Prometheus steps), whatever the range; paused, it is the value at the chart's frozen end. Pause freezes a chart at the end it shows, and the time of that end replaces "now" under a host's sparklines; Resume asks again, and the pause lifts when you leave the page. The demo has no recorded past, so a chart that reaches back before the start of its series' measured history (the start of the run, or the oldest sample the ring still holds, which is 15 minutes for a host and 30 for the cluster) draws a generated history there: a daily rhythm that joins the measured samples without a jump and stays where it was drawn. A series with no sample at all, such as a BMC that does not answer, has no generated past. A help icon in the chart's header says "Before HH:MM: generated history (demo)". A real Prometheus has no such note.
+The charts of Overview (the cluster power) and of a host page (load, memory, temperature and BMC power) follow the range and draw at most 360 points: the step grows with the range. The value above each chart is the newest sample on the 5-second grid of a 30 s query (at most 5 s old, as Prometheus steps), whatever the range; paused, it is the value at the chart's frozen end. Pause freezes a chart at the end it shows, and the time of that end replaces "now" under a host's sparklines; Resume asks again, and the pause lifts when you leave the page. The demo has no recorded past, so a chart that reaches back before the start of its series' measured history (the start of the run, or the oldest sample the ring still holds, which is 15 minutes for a host and 30 for the cluster) draws a generated history there: a daily rhythm that joins the measured samples without a jump and stays where it was drawn. A series with no sample at all, such as a BMC that does not answer, has no generated past. An info mark after the chart's title says "Before HH:MM: generated history (demo)". A real Prometheus has no such note.
 
 A notification for several alerts that share a rack, a group, a hardware group or a partition opens the Alerts page filtered on it.
 
@@ -209,16 +209,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
 - Notes live in the simulated BBUI store, which resets with the cluster.
-- Cosmos 0.12.0 lacks some pieces the UI needed, so it builds them or works around them. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists each one with its file, the API I would propose and whether the workaround can go. The ones a user can notice:
-  - `NodeGrid` draws group names in capitals (`FN_COMPUTE`), where everywhere else it is `fn_compute`;
-  - `NodeGridFill` has no partial fill, so on the Slurm map Idle, Mixed and Allocated differ by color alone. Danger states are diamonds and unknown ones circles;
-  - `HelpOverlay` draws a letter key in capitals and shows `PageDown` as typed, so the help cannot tell `s` from Shift + S except by the Shift key it draws;
-  - `Toggle` puts its description inside the label, so a switch's accessible name includes it ("Sound Two short tones for…");
-  - `Modal.Alert` does not link its message to the dialog with `aria-describedby`, so a screen reader reads the title only;
-  - `DataTable` keeps its page number, clamped to the last page, when `searchValue` changes from outside, so a filter opened from the Saved menu can land on a later page;
-  - `LineAreaChart` has no prop for the y-axis domain, and `LogViewer` has no callback for a click on a line (details open only from an expanded line);
-  - `KpiCard.label` is a string only, so the "Simulated" badge sits beside the value, not in the label.
-- The UI builds these itself, each a Cosmos candidate: a skip link, the top-bar icon button, a styled `Menu.Trigger`, a `KpiRow` for four or five cards, a time-range control, single-key shortcuts, and a sticky footer whose Save points at the reason it is disabled.
+- `NodeGridFill` has no partial fill in Cosmos 0.13.0, so on the Slurm map Idle, Mixed and Allocated differ by color alone. Danger states are diamonds and unknown ones circles. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 closed.
 
 ## Documentation
 

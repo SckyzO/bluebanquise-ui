@@ -1,6 +1,6 @@
 import { Button, Modal, Textarea, type ButtonProps } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState } from 'react';
-import { focusPageHeading, restoreFocus } from '../app/focus';
+import { focusIfLost } from '../app/focus';
 import { validateReason } from '../data/validate';
 
 type Props = {
@@ -36,36 +36,16 @@ export function ReasonDialog({
   onClose,
 }: Props) {
   const [value, setValue] = useState('');
-  // Cosmos's Modal moves the focus to its first control, over `autoFocus` (see SavedFilters):
-  // this effect runs after that and puts it on the field. The opener is read first, in the
-  // render, before the Modal's own layout effect moves the focus in, and gets the focus back on
-  // close: the Modal's own trap would give it to a field that is gone. From the palette the
-  // opener is gone too, and the page heading takes it.
   const field = useRef<HTMLTextAreaElement>(null);
-  const [opener] = useState(() => document.activeElement);
-  useEffect(() => {
-    field.current?.focus();
-    return () => {
-      restoreFocus(opener);
-      // The action may disable the opener (an acknowledged host's Acknowledge) a moment after the
-      // dialog is gone, and the browser then drops the focus on `<body>`: if that happens at once,
-      // the page heading takes it.
-      const kept = document.activeElement;
-      if (kept === null || kept === document.body) return;
-      const lost = (e: Event) => {
-        window.clearTimeout(stop);
-        kept.removeEventListener('focusout', lost);
-        if ((e as FocusEvent).relatedTarget === null) focusPageHeading();
-      };
-      const stop = window.setTimeout(() => kept.removeEventListener('focusout', lost), 1000);
-      kept.addEventListener('focusout', lost);
-    };
-  }, [opener]);
+  // Cosmos's Modal gives the focus back to what opened it as it closes. When the opener went away
+  // with the action, or the action disabled it, the page heading takes the focus. A passive
+  // cleanup: it runs after the Modal's, once the whole update that closed the dialog is on the page.
+  useEffect(() => focusIfLost, []);
   const error = validateReason(value, max, { noLeadingDash });
   // An empty field is not an error yet: Confirm is disabled, and the label says what is expected.
   const shown = value.trim() === '' ? undefined : (error ?? undefined);
   return (
-    <Modal open onClose={onClose} size="md">
+    <Modal open onClose={onClose} size="md" initialFocus={field}>
       <Modal.Header title={title} description={text} onClose={onClose} />
       <Modal.Body>
         <Textarea

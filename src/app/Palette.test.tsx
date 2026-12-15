@@ -1,7 +1,14 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
+import {
+  MemoryRouter,
+  RouterProvider,
+  createMemoryRouter,
+  useBlocker,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -24,21 +31,58 @@ beforeAll(() => {
 });
 afterEach(() => vi.clearAllMocks());
 
-function Host({ onShortcuts, startOpen }: { onShortcuts: () => void; startOpen: boolean }) {
+// A leave guard, as Settings has when it holds unsaved changes, and a button that navigates as the
+// Director does: it marks itself `data-keep-focus`.
+function Gate() {
+  const [on, setOn] = useState(true);
+  const blocker = useBlocker(on);
+  const navigate = useNavigate();
+  return (
+    <>
+      {blocker.state === 'blocked' && (
+        <div role="alertdialog" aria-label="Discard?">
+          <button onClick={() => blocker.reset?.()}>Stay</button>
+        </div>
+      )}
+      <button onClick={() => setOn(false)}>Lift the guard</button>
+      <button data-keep-focus onClick={() => void navigate('/hosts')}>
+        Director step
+      </button>
+    </>
+  );
+}
+
+function Host({
+  onShortcuts,
+  startOpen,
+  guarded = false,
+}: {
+  onShortcuts: () => void;
+  startOpen: boolean;
+  guarded?: boolean;
+}) {
   useRouteFocus();
   const [open, setOpen] = useState(startOpen);
   return (
     <>
       <button onClick={() => setOpen(true)}>Open the palette</button>
       <Palette open={open} onOpenChange={setOpen} onShowShortcuts={onShortcuts} />
-      <main>{useLocation().pathname === '/hosts' && <h1>Hosts</h1>}</main>
+      <main>
+        {useLocation().pathname === '/hosts' ? <h1 key="hosts">Hosts</h1> : <h1>Overview</h1>}
+      </main>
+      {guarded && <Gate />}
       <p data-testid="path">{useLocation().pathname}</p>
       <p data-testid="search">{useLocation().search}</p>
     </>
   );
 }
 
-function open(role: Role = 'operator', savedFilters: SavedFilter[] = [], startOpen = true) {
+function open(
+  role: Role = 'operator',
+  savedFilters: SavedFilter[] = [],
+  startOpen = true,
+  guarded = false
+) {
   const source = createSimulatorSource();
   const acts = {
     ...source.act,
@@ -59,9 +103,22 @@ function open(role: Role = 'operator', savedFilters: SavedFilter[] = [], startOp
         }}
       >
         <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-          <MemoryRouter>
-            <Host onShortcuts={onShortcuts} startOpen={startOpen} />
-          </MemoryRouter>
+          {guarded ? (
+            // `useBlocker` needs a data router.
+            <RouterProvider
+              router={createMemoryRouter([
+                {
+                  path: '*',
+                  element: <Host onShortcuts={onShortcuts} startOpen={startOpen} guarded />,
+                },
+              ])}
+              useTransitions={false}
+            />
+          ) : (
+            <MemoryRouter>
+              <Host onShortcuts={onShortcuts} startOpen={startOpen} />
+            </MemoryRouter>
+          )}
         </RoleContext>
       </PreferencesContext>
     </DataSourceProvider>
@@ -218,17 +275,35 @@ describe('the command palette', () => {
     expect(dialog).toHaveAccessibleDescription(/\S/);
   });
 
-  it('gives the focus back to the opener when Power reset is cancelled', () => {
-    open('operator', [], false);
-    const opener = screen.getByRole('button', { name: 'Open the palette' });
-    act(() => opener.focus());
-    fireEvent.click(opener);
-    type('c[001-002]');
-    fireEvent.click(item('Power reset…'));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(opener).toHaveFocus();
-  });
+  it.each(['Power reset…', 'Drain…'])(
+    'gives the focus back to the opener when %s is cancelled',
+    (name) => {
+      open('operator', [], false);
+      const opener = screen.getByRole('button', { name: 'Open the palette' });
+      act(() => opener.focus());
+      fireEvent.click(opener);
+      type('c[001-002]');
+      fireEvent.click(item(name));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(opener).toHaveFocus();
+    }
+  );
+
+  it.each(['Power reset…', 'Drain…'])(
+    'gives the focus to the page heading when %s is cancelled and nothing had the focus',
+    (name) => {
+      // Opened at once, with the focus on <body>: Cosmos has nothing to give it back to.
+      open();
+      type('c[001-002]');
+      fireEvent.click(item(name));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Overview' })).toHaveFocus();
+    }
+  );
 
   it('gives the focus back to the opener when a jump stays on the same page', () => {
     open('operator', [], false);
@@ -241,14 +316,33 @@ describe('the command palette', () => {
     expect(opener).toHaveFocus();
   });
 
-  it("puts the focus on the new page's h1 on a jump to another page", async () => {
+  it("puts the focus on the new page's h1 on a jump to another page, once the palette has closed", () => {
     open('operator', [], false);
     const opener = screen.getByRole('button', { name: 'Open the palette' });
     act(() => opener.focus());
     fireEvent.click(opener);
     fireEvent.click(item(/Hosts/));
+    expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    // As the jump commits, not a frame later: nothing is left to race the palette's own close.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('takes no focus from the Director when a later page change reaches a jump the guard stopped', () => {
+    open('operator', [], false, true);
+    const opener = screen.getByRole('button', { name: 'Open the palette' });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    fireEvent.click(item(/Hosts/));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByTestId('path')).toHaveTextContent('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lift the guard' }));
+    const step = screen.getByRole('button', { name: 'Director step' });
+    act(() => step.focus());
+    fireEvent.click(step);
+    expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
+    expect(step).toHaveFocus();
   });
 
   it.each(['Power reset…', 'Drain…'])('keeps the focus in the dialog %s opens', (name) => {

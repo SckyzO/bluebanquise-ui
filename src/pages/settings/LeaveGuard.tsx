@@ -1,6 +1,7 @@
 import { Modal } from '@sckyzo/cosmos-react';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
+import { focusIsLost } from '../../app/focus';
 
 // Leaving is a change of page, or of the Settings tab away from Configuration. A hash or another
 // parameter on the same page (a link to a #section) is not.
@@ -19,25 +20,20 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
     ({ currentLocation, nextLocation }) => dirty && leaves(currentLocation, nextLocation)
   );
 
-  // "Keep editing" closes the dialog, which gives the focus back to what had it when it opened.
-  // From the palette that is gone, and the focus would fall to the page: it goes to the
-  // Configuration tab instead. A layout effect reads it before the dialog moves the focus.
-  const before = useRef<Element | null>(null);
-  const wasBlocked = useRef(false);
+  // "Keep editing" gives the focus back to what had it (the field the palette was opened from,
+  // another tab). When nothing has it, the selected tab takes it, as the page heading would. A
+  // passive cleanup runs after the dialog's own return.
   const blocked = blocker.state === 'blocked';
-  useLayoutEffect(() => {
-    if (blocked) before.current = document.activeElement;
-  }, [blocked]);
+  const keep = useRef(false);
   useEffect(() => {
-    const was = before.current;
-    if (
-      wasBlocked.current &&
-      !blocked &&
-      (was === null || was === document.body || !was.isConnected)
-    ) {
-      document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
-    }
-    wasBlocked.current = blocked;
+    if (!blocked) return;
+    return () => {
+      if (!keep.current) return;
+      keep.current = false;
+      if (focusIsLost()) {
+        document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+      }
+    };
   }, [blocked]);
 
   useEffect(() => {
@@ -58,7 +54,10 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
       title="Discard unsaved changes?"
       cancelLabel="Keep editing"
       labels={{ confirm: 'Discard' }}
-      onClose={() => blocker.reset?.()}
+      onClose={() => {
+        keep.current = true;
+        blocker.reset?.();
+      }}
       onConfirm={() => {
         onDiscard();
         blocker.proceed?.();
