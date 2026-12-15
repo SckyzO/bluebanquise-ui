@@ -51,6 +51,17 @@ describe('RunLine', () => {
     expect(region.queryByRole('button', { name: 'Stop' })).toBeNull();
   });
 
+  it('keeps its live region on the page, empty, before a run: the first message is read', () => {
+    const { rerender } = render(band(<RunLine view={null} onStop={() => {}} />));
+    const status = screen.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    rerender(band(<RunLine view={GOING} onStop={() => {}} />));
+    // The same region, now with the message.
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent(/^Back to production: step 2 of 5, Probe now…$/);
+  });
+
   it("when the run ends with Stop focused, the focus goes to the band's link, else its heading", () => {
     const { rerender, unmount } = render(band(<RunLine view={GOING} onStop={() => {}} />));
     act(() => screen.getByRole('button', { name: 'Stop' }).focus());

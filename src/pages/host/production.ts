@@ -396,12 +396,14 @@ export type RunMove =
 /** A job running longer than this stops the run; the job goes on. */
 export const RUN_JOB_LIMIT_MS = 120_000;
 
-const stepName = (id: RunStepId) => {
+/** A run step under its one name: "Probe now", "End maintenance". */
+export const stepName = (id: RunStepId) => {
   const { pack, action } = RUN_ACTIONS[id];
   return actionName(pack, action);
 };
 
-function joinNames(names: string[]): string {
+/** "Probe now, End maintenance and Resume". */
+export function joinNames(names: string[]): string {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 

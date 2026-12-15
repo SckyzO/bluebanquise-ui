@@ -12,7 +12,11 @@ test('the GPU scenario runs to the end and g042 is back to OK', async ({ page })
   // Stay on g042 for the whole run: its page is where the incident ends.
   await page.getByLabel('Follow').click();
 
-  const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  // The Director's steps: out of production, the host's Back to production card has its own.
+  const steps = page
+    .getByRole('region', { name: 'Director' })
+    .getByRole('list', { name: 'Steps' })
+    .getByRole('listitem');
   const total = await steps.count();
   expect(total).toBeGreaterThan(1);
 

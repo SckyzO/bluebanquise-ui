@@ -10,8 +10,8 @@ import {
   StackedList,
 } from '@sckyzo/cosmos-react';
 import { Check, CircleX } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
-import { focusIsLost } from '../../app/focus';
+import { useCallback, useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import type { DirectKey } from '../../components/actionAsks';
@@ -182,6 +182,31 @@ export function BackToProduction({
     if (focusIsLost()) focusAfter(id)?.focus();
   });
 
+  // Stop, while a run goes: when the run ends with the focus on it, the focus goes to Run, else
+  // to the card's heading. When the card goes with it, the host back in production, the page's
+  // heading takes it. React calls the ref's cleanup as Stop leaves, while it still has the focus.
+  const stopHadFocus = useRef(false);
+  const stopRef = useCallback((stop: HTMLButtonElement | null) => {
+    if (stop === null) return;
+    return () => {
+      stopHadFocus.current = document.activeElement === stop;
+    };
+  }, []);
+  useEffect(() => {
+    if (!stopHadFocus.current) return;
+    stopHadFocus.current = false;
+    if (!focusIsLost()) return;
+    const run = section.current?.querySelector<HTMLElement>('[data-run]:not(:disabled)');
+    if (run) run.focus();
+    else focusHeading(section.current?.querySelector<HTMLElement>('h2'));
+  });
+  useEffect(
+    () => () => {
+      if (stopHadFocus.current) focusIfLost();
+    },
+    []
+  );
+
   const factOf = (
     fact: ProductionFact
   ): { key: string; mark: ReactNode; text: ReactNode; tone: 'success' | 'danger' } => {
@@ -283,7 +308,7 @@ export function BackToProduction({
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
                 {going ? (
-                  <Button variant="secondary" size="sm" onClick={onStop}>
+                  <Button ref={stopRef} variant="secondary" size="sm" onClick={onStop}>
                     Stop
                   </Button>
                 ) : (

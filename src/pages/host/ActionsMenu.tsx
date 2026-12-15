@@ -5,13 +5,14 @@ import {
   CirclePlay,
   Ellipsis,
   Layers,
+  LogOut,
   MessageSquare,
   Wrench,
 } from 'lucide-react';
 import { useRole } from '../../app/role';
 import { menuDescription, menuLabel, type DirectKey } from '../../components/actionAsks';
 import type { OpenDialog } from './HostActionDialogs';
-import { inMaintenance, isStale, toHandle, type PackInput } from './production';
+import { inMaintenance, isStale, productionOf, toHandle, type PackInput } from './production';
 
 /** The dot of an item that the count of the button includes: a bare dot, named for a screen reader. */
 function ToHandle() {
@@ -19,8 +20,9 @@ function ToHandle() {
 }
 
 /**
- * The actions of a host by system: Supervision, Slurm, and for the admin the inventory. The items
- * that `toHandle` counts carry a dot; the button says the count, and the tooltip explains it.
+ * The actions of a host: on a Slurm node in production, taking it out; then by system,
+ * Supervision, Slurm, and for the admin the inventory. The items that `toHandle` counts carry a
+ * dot; the button says the count, and the tooltip explains it.
  */
 export function ActionsMenu({
   input,
@@ -38,6 +40,7 @@ export function ActionsMenu({
   const supervisionFresh = !isStale(input, 'supervision');
   const slurmFresh = !isStale(input, 'slurm');
   const outOfProduction = host.slurm === 'drain' || host.slurm === 'down';
+  const canTakeOut = host.slurm !== null && productionOf(input).state === 'in';
   return (
     <Menu>
       <Tooltip
@@ -61,6 +64,17 @@ export function ActionsMenu({
         </Menu.Trigger>
       </Tooltip>
       <Menu.Content aria-label="Host actions" width="w-80">
+        {canTakeOut && (
+          <Menu.Group label="Production">
+            <Menu.Item
+              icon={LogOut}
+              description="Drains it in Slurm, then starts maintenance. Asks a reason first."
+              onSelect={() => onOpen('takeOut')}
+            >
+              Take out of production…
+            </Menu.Item>
+          </Menu.Group>
+        )}
         <Menu.Group label="Supervision">
           <Menu.Item
             icon={Check}
