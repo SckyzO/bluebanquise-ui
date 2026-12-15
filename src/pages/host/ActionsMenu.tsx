@@ -22,6 +22,11 @@ import {
   type PackInput,
 } from './production';
 
+/** An item's name, in the weight and color of the mockup's menu. */
+function Label({ children }: { children: string }) {
+  return <span className="font-medium text-(--color-text-primary)">{children}</span>;
+}
+
 /** The dot of an item that the count of the button includes: a bare dot, named for a screen reader. */
 function ToHandle() {
   return <HealthDot status="WARN" size="sm" label="to handle" />;
@@ -52,6 +57,97 @@ export function ActionsMenu({
   const slurmFresh = !isStale(input, 'slurm');
   const outOfProduction = slurmOut(host);
   const canTakeOut = host.slurm !== null && productionOf(input).state === 'in';
+  // The groups this host has, with a line between two of them.
+  const groups = [
+    canTakeOut && (
+      <Menu.Group key="production" label="Production">
+        <Menu.Item
+          icon={LogOut}
+          disabled={running !== null}
+          description={
+            running === null
+              ? 'Drains it in Slurm, then starts maintenance. Asks a reason first.'
+              : stillRunning(running)
+          }
+          onSelect={() => onOpen('takeOut')}
+        >
+          <Label>Take out of production…</Label>
+        </Menu.Item>
+      </Menu.Group>
+    ),
+    <Menu.Group key="supervision" label="Supervision">
+      <Menu.Item
+        icon={Check}
+        disabled={!host.latched}
+        description={
+          host.latched ? menuDescription('ack') : 'Nothing to acknowledge: no latched error.'
+        }
+        badge={host.latched && supervisionFresh ? <ToHandle /> : undefined}
+        onSelect={() => onOpen('ack')}
+      >
+        <Label>{menuLabel('ack')}</Label>
+      </Menu.Item>
+      {inMaintenance(host) ? (
+        <Menu.Item
+          icon={Wrench}
+          description={menuDescription('maintStop')}
+          badge={<ToHandle />}
+          onSelect={() => onOpen('maintStop')}
+        >
+          <Label>{menuLabel('maintStop')}</Label>
+        </Menu.Item>
+      ) : (
+        <Menu.Item
+          icon={Wrench}
+          description={menuDescription('maintStart')}
+          onSelect={() => onOpen('maintStart')}
+        >
+          <Label>{menuLabel('maintStart')}</Label>
+        </Menu.Item>
+      )}
+      <Menu.Item
+        icon={MessageSquare}
+        description={menuDescription('note')}
+        onSelect={() => onOpen('note')}
+      >
+        <Label>{menuLabel('note')}</Label>
+      </Menu.Item>
+    </Menu.Group>,
+    host.slurm !== null && (
+      <Menu.Group key="slurm" label="Slurm">
+        {outOfProduction ? (
+          <Menu.Item
+            icon={CirclePlay}
+            description={menuDescription('resume')}
+            badge={slurmFresh ? <ToHandle /> : undefined}
+            onSelect={() => onDirect('resume')}
+          >
+            <Label>{menuLabel('resume')}</Label>
+          </Menu.Item>
+        ) : (
+          <Menu.Item
+            icon={CirclePause}
+            description={menuDescription('drain')}
+            onSelect={() => onOpen('drain')}
+          >
+            <Label>{menuLabel('drain')}</Label>
+          </Menu.Item>
+        )}
+      </Menu.Group>
+    ),
+    role === 'admin' && (
+      <Menu.Group key="inventory" label="Inventory">
+        <Menu.Item
+          icon={Layers}
+          disabled
+          description="Edits this host in the BlueBanquise inventory."
+          badge={<Badge size="sm">Coming next</Badge>}
+        >
+          <Label>Edit inventory</Label>
+        </Menu.Item>
+      </Menu.Group>
+    ),
+  ].filter((group) => group !== false);
   return (
     <Menu>
       <Tooltip
@@ -74,94 +170,14 @@ export function ActionsMenu({
           )}
         </Menu.Trigger>
       </Tooltip>
-      <Menu.Content aria-label="Host actions" width="w-80">
-        {canTakeOut && (
-          <Menu.Group label="Production">
-            <Menu.Item
-              icon={LogOut}
-              disabled={running !== null}
-              description={
-                running === null
-                  ? 'Drains it in Slurm, then starts maintenance. Asks a reason first.'
-                  : stillRunning(running)
-              }
-              onSelect={() => onOpen('takeOut')}
-            >
-              Take out of production…
-            </Menu.Item>
-          </Menu.Group>
-        )}
-        <Menu.Group label="Supervision">
-          <Menu.Item
-            icon={Check}
-            disabled={!host.latched}
-            description={
-              host.latched ? menuDescription('ack') : 'Nothing to acknowledge: no latched error.'
-            }
-            badge={host.latched && supervisionFresh ? <ToHandle /> : undefined}
-            onSelect={() => onOpen('ack')}
-          >
-            {menuLabel('ack')}
-          </Menu.Item>
-          {inMaintenance(host) ? (
-            <Menu.Item
-              icon={Wrench}
-              description={menuDescription('maintStop')}
-              badge={<ToHandle />}
-              onSelect={() => onOpen('maintStop')}
-            >
-              {menuLabel('maintStop')}
-            </Menu.Item>
-          ) : (
-            <Menu.Item
-              icon={Wrench}
-              description={menuDescription('maintStart')}
-              onSelect={() => onOpen('maintStart')}
-            >
-              {menuLabel('maintStart')}
-            </Menu.Item>
-          )}
-          <Menu.Item
-            icon={MessageSquare}
-            description={menuDescription('note')}
-            onSelect={() => onOpen('note')}
-          >
-            {menuLabel('note')}
-          </Menu.Item>
-        </Menu.Group>
-        {host.slurm !== null && (
-          <Menu.Group label="Slurm">
-            {outOfProduction ? (
-              <Menu.Item
-                icon={CirclePlay}
-                description={menuDescription('resume')}
-                badge={slurmFresh ? <ToHandle /> : undefined}
-                onSelect={() => onDirect('resume')}
-              >
-                {menuLabel('resume')}
-              </Menu.Item>
-            ) : (
-              <Menu.Item
-                icon={CirclePause}
-                description={menuDescription('drain')}
-                onSelect={() => onOpen('drain')}
-              >
-                {menuLabel('drain')}
-              </Menu.Item>
-            )}
-          </Menu.Group>
-        )}
-        {role === 'admin' && (
-          <Menu.Group label="Inventory">
-            <Menu.Item
-              icon={Layers}
-              disabled
-              description="Edits this host in the BlueBanquise inventory."
-              badge={<Badge size="sm">Coming next</Badge>}
-            >
-              Edit inventory
-            </Menu.Item>
-          </Menu.Group>
+      {/* The mockup's width, so that each description holds on one line; never past a phone's. */}
+      <Menu.Content
+        aria-label="Host actions"
+        width="w-[27rem]"
+        className="max-w-[calc(100vw-1rem)]"
+      >
+        {groups.flatMap((group, i) =>
+          i === 0 ? [group] : [<Menu.Separator key={`line-${i}`} />, group]
         )}
       </Menu.Content>
     </Menu>

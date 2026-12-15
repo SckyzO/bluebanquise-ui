@@ -223,6 +223,8 @@ describe('HostPageHeader', () => {
     const items = menu.getAllByRole('menuitem');
     expect(items).toHaveLength(names.length);
     items.forEach((el, i) => expect(el).toHaveAccessibleName(names[i]));
+    // A line between two groups, none before the first or after the last.
+    expect(menu.getAllByRole('separator')).toHaveLength(2);
   });
 
   it('the Production group shows on a Slurm node in production only', () => {
@@ -295,6 +297,7 @@ describe('HostPageHeader', () => {
     expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Inventory' })).toBeInTheDocument();
     expect(menu.queryByRole('group', { name: 'Slurm' })).toBeNull();
+    expect(menu.getAllByRole('separator')).toHaveLength(1);
     expect(menu.getByRole('menuitem', { name: /End maintenance….*to handle/ })).toBeInTheDocument();
     expect(menu.queryByRole('menuitem', { name: /Start maintenance/ })).toBeNull();
     const edit = menu.getByRole('menuitem', { name: /Edit inventory/ });
