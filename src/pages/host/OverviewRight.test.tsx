@@ -263,6 +263,27 @@ describe('StateCard', () => {
     state('c098');
     expect(row('Slurm')).toHaveAttribute('aria-labelledby');
   });
+
+  it('cuts a fact to one line, its full text in the DOM and in a title for the mouse', () => {
+    state('c017');
+    const latched = within(row('Supervision')).getByText(/^Error latched/);
+    expect(latched).toHaveTextContent(/^Error latched .* ago: Kernel errors \(dmesg\) failed$/);
+    expect(latched).toHaveAttribute('title', latched.textContent);
+    const alert = within(row('Alerts')).getByText(/^BlueBanquiseHostError, /);
+    expect(alert).toHaveAttribute('title', alert.textContent);
+  });
+
+  it("names a pack row's freshness after the system, and leaves the reason a line of its own", () => {
+    state('c098');
+    const power = within(row('Power')).getByText('Power');
+    expect(power.parentElement).toHaveTextContent(/^PowerUpdated .* ago$/);
+    const slurm = within(row('Slurm')).getByText('Slurm');
+    expect(slurm.parentElement).toHaveTextContent(/^SlurmUpdated 23 seconds ago$/);
+    // The reason is the first line, whole in its title; the partitions follow it.
+    const reason = row('Slurm').querySelector('p')!;
+    expect(reason).toHaveTextContent(/^Drained .+ by mlefevre: IB link flapping, investigating$/);
+    expect(reason).toHaveAttribute('title', reason.textContent);
+  });
 });
 
 const detailOf = (name: FixtureName): HostDetail => hostFixture(name).detail;
