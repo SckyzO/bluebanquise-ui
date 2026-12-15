@@ -1,7 +1,6 @@
 import { Sparkline } from '@sckyzo/cosmos-charts';
 import { ErrorState } from '@sckyzo/cosmos-react';
 import { SparkAxis } from '../../components/SparkAxis';
-import type { HostMetric } from '../../data/range';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
@@ -10,41 +9,7 @@ import { useConfig } from '../../config';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
-
-type Metric = {
-  key: HostMetric;
-  title: string;
-  /** What a value looks like, unit included. */
-  format: (v: number) => string;
-  min?: number;
-  max?: number;
-  /** Said when the series has no point. */
-  empty: string;
-};
-
-const METRICS: Metric[] = [
-  { key: 'cpu', title: 'Load (1 min)', format: (v) => v.toFixed(1), empty: 'No sample' },
-  {
-    key: 'memory',
-    title: 'Memory used',
-    format: (v) => `${v.toFixed(0)} %`,
-    min: 0,
-    max: 100,
-    empty: 'No sample',
-  },
-  {
-    key: 'temperature',
-    title: 'Temperature',
-    format: (v) => `${v.toFixed(0)} °C`,
-    empty: 'No sample',
-  },
-  {
-    key: 'powerW',
-    title: 'Power (BMC)',
-    format: (v) => `${v.toFixed(0)} W`,
-    empty: 'No sample: the BMC does not answer',
-  },
-];
+import { METRICS, type Metric } from './metrics';
 
 function MetricCard({
   metric,
