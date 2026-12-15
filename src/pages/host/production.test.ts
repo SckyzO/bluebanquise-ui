@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Host } from '../../data/model';
 import { hostFixture } from './fixtures/hosts';
 import {
+  latchedAt,
   leftProductionAt,
   noFreshData,
   productionFacts,
@@ -9,6 +10,7 @@ import {
   productionRecord,
   productionSteps,
   runBlockedReason,
+  slurmReasonParts,
   stepsDone,
   type HostInput,
 } from './production';
@@ -101,6 +103,7 @@ const bend = (
     lastProbe?: number | null;
     ok?: boolean;
     host?: Partial<Host>;
+    events?: HostInput['events'];
   }
 ): HostInput => {
   const { detail } = input;
@@ -118,6 +121,7 @@ const bend = (
   };
   return {
     ...input,
+    events: change.events ?? input.events,
     detail: { ...detail, supervision, store, host: { ...detail.host, ...change.host } },
   };
 };
@@ -131,7 +135,7 @@ describe('productionFacts', () => {
       { kind: 'drained', by: 'jdoe', reason: 'DIMM B2 swap', at: c211.detail.host.slurmReasonAt },
       { kind: 'maintenance', ...c211.detail.supervision.maintenance! },
     ]);
-    const c145 = hostFixture('c001', 'c145');
+    const c145 = hostFixture('c145');
     expect(productionFacts(c145, productionSteps(c145)).facts).toEqual([
       { kind: 'down', reason: 'Not responding', at: c145.detail.host.slurmReasonAt },
     ]);
@@ -151,19 +155,55 @@ describe('productionFacts', () => {
 describe('productionSteps', () => {
   const c017 = hostFixture('c017');
 
-  it('counts from the earliest mark: the Error event, before the drain and the maintenance', () => {
+  it('counts from the earliest mark, or the newest Error event, and the start does not move', () => {
     const mockup = hostFixture('c017-mockup');
     const errorAt = mockup.events.find((e) => e.kind === 'Error')!.ts;
-    expect(errorAt).toBeLessThan(mockup.detail.host.slurmReasonAt!);
+    const drainAt = mockup.detail.host.slurmReasonAt!;
+    expect(errorAt).toBeLessThan(drainAt);
     expect(errorAt).toBeLessThan(mockup.detail.supervision.maintenance!.since);
     expect(leftProductionAt(mockup)).toBe(errorAt);
-    // Between the error and the maintenance: it still counts.
-    const between = bend(mockup, { notes: [{ text: 'x', by: 'a', at: errorAt + 1 }] });
-    expect(productionRecord(between)).toMatchObject({ text: 'x' });
-    expect(productionRecord(bend(mockup, { notes: [{ text: 'x', by: 'a', at: errorAt - 1 }] }))).toBeNull();
-    // Acknowledged: the error is no mark any more, the drain and maintenance are.
-    const acked = bend(mockup, { host: { latched: false } });
-    expect(leftProductionAt(acked)).toBe(mockup.detail.host.slurmReasonAt);
+    // A note between the error and the drain counts.
+    const note = { text: 'x', by: 'a', at: errorAt + 1 };
+    expect(productionRecord(bend(mockup, { notes: [note] }))).toMatchObject({ text: 'x' });
+    expect(productionRecord(bend(mockup, { notes: [{ ...note, at: errorAt - 1 }] }))).toBeNull();
+    // Acknowledge error: the start stays on the Error event, so step 1 stays ticked.
+    const acked = bend(mockup, { notes: [note], host: { latched: false } });
+    expect(leftProductionAt(acked)).toBe(errorAt);
+    expect(productionSteps(acked)[0]).toMatchObject({ state: 'done' });
+    // Back in production, then a new error: the start moves forward and the old note is not enough.
+    const back = bend(mockup, {
+      notes: [note],
+      host: {
+        slurm: 'idle',
+        slurmReason: '',
+        slurmReasonAt: null,
+        packs: { ...mockup.detail.host.packs, supervision: 'error', slurm: 'ok' },
+      },
+    });
+    const again = { ...mockup.events.find((e) => e.kind === 'Error')!, id: 'e2', ts: drainAt + 10 };
+    const later = bend(back, { events: [...mockup.events, again] });
+    expect(leftProductionAt(later)).toBe(drainAt + 10);
+    expect(productionSteps(later)[0]).toMatchObject({ state: 'todo' });
+  });
+
+  it('ignores the marks of a stale pack', () => {
+    const slurm = hostFixture('stale-slurm');
+    expect(slurm.detail.host.slurm).toBe('drain');
+    expect(leftProductionAt(slurm)).toBeNull();
+    const supervision = hostFixture('never-supervision', 'c017');
+    expect(leftProductionAt(supervision)).toBe(supervision.detail.host.slurmReasonAt);
+  });
+
+  it('says no start time is known on a host that left with no mark', () => {
+    const c145 = bend(hostFixture('c145'), {
+      events: [],
+      host: { latched: false, slurmReasonAt: null },
+    });
+    expect(leftProductionAt(c145)).toBeNull();
+    expect(productionSteps(c145)[0]).toMatchObject({
+      state: 'todo',
+      hint: 'No start time is known: any note counts.',
+    });
   });
 
   it('step 1 is done by a note at or after the time the host left production, not an older one', () => {
@@ -275,6 +315,35 @@ describe('productionSteps', () => {
     expect(probed[1]?.stale).toEqual({ pack: 'supervision', since: null });
   });
 
+  it('a Supervision that answered once is unknown from its last pass', () => {
+    const input = hostFixture('c017');
+    const stale = { ...input.detail.host, packs: { ...input.detail.host.packs, supervision: 'unknown' as const } };
+    const steps = productionSteps({ ...input, detail: { ...input.detail, host: stale } });
+    expect(steps.slice(1, 4).map((s) => s.state)).toEqual(['unknown', 'unknown', 'unknown']);
+    expect(steps[1]?.stale).toEqual({ pack: 'supervision', since: input.detail.supervision.lastProbe });
+    expect(input.detail.supervision.lastProbe).not.toBeNull();
+  });
+
+  it('a host in production has steps 2 to 5 done', () => {
+    const steps = productionSteps(bend(hostFixture('c001'), { ok: true }));
+    expect(steps.map((s) => s.state)).toEqual(['todo', 'done', 'done', 'done', 'done']);
+    expect(stepsDone(steps)).toBe(4);
+  });
+
+  it('a stale Slurm gives a non-Slurm node a fifth step, unknown and never answered', () => {
+    const steps = productionSteps(hostFixture('never-slurm', 'io01'));
+    expect(steps).toHaveLength(5);
+    expect(steps[4]).toMatchObject({ id: 'resume', state: 'unknown', stale: { pack: 'slurm', since: null } });
+  });
+
+  it('reads maintenance from what Supervision says, not from its detail alone', () => {
+    const mockup = hostFixture('c017-mockup');
+    const said = bend(mockup, { ok: true, host: { latched: false, packs: { ...mockup.detail.host.packs, supervision: 'ok' } } });
+    expect(productionSteps(said)[3]?.state).toBe('done');
+    expect(productionFacts(said, productionSteps(said)).facts.map((f) => f.kind)).toEqual(['drained']);
+    expect(productionFacts(said, productionSteps(said)).suggestions).toEqual(['maintStart']);
+  });
+
   it('io01 counts four steps; the mockup c017 counts "0 of 5"', () => {
     const io01 = productionSteps(hostFixture('io01'));
     expect(io01.map((s) => s.id)).toEqual(['record', 'probe', 'ack', 'endMaint']);
@@ -300,5 +369,20 @@ describe('runBlockedReason', () => {
     expect(runBlockedReason(stale, false)).toBe(
       'Slurm has no fresh data: the steps cannot be checked.'
     );
+  });
+});
+
+describe('slurmReasonParts and latchedAt', () => {
+  it('reads who wrote a Slurm reason', () => {
+    expect(slurmReasonParts('[mlefevre] disk swap')).toEqual({ by: 'mlefevre', reason: 'disk swap' });
+    expect(slurmReasonParts('Not responding')).toEqual({ by: null, reason: 'Not responding' });
+  });
+
+  it('latchedAt is the newest Supervision error, null with none', () => {
+    const input = hostFixture('c017');
+    const errors = input.events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
+    expect(errors.length).toBeGreaterThan(0);
+    expect(latchedAt(input.events)).toBe(Math.max(...errors.map((e) => e.ts)));
+    expect(latchedAt([])).toBeNull();
   });
 });

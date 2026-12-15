@@ -10,7 +10,7 @@ import { SLURM_LOOKS } from '../../components/slurmLooks';
 import { STALE_LABELS } from '../../components/staleLabels';
 import type { ProbeResult, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { firingFor, latchedAt, SEVERITY_RANK, slurmReasonParts } from './attention';
+import { firingFor, SEVERITY_RANK } from './attention';
 import { dataAt, inMaintenance, isStale, noFreshData, type HostInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;

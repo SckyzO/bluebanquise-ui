@@ -1,5 +1,6 @@
 // A node's production state, from what its packs say, and the one rule for a pack that says
-// nothing fresh of it.
+// nothing fresh of it; from that state, the steps back to production and the facts of how the
+// host was taken out.
 import type {
   Alert,
   ClusterEvent,
@@ -8,7 +9,6 @@ import type {
   ProbeResult,
   Snapshot,
 } from '../../data/model';
-import { latchedAt, slurmReasonParts } from './attention';
 
 /** What the host page reads about one host: its own alerts and events only. */
 export interface HostInput {
@@ -72,6 +72,18 @@ export function noFreshData(
   }
   const at = pack === 'supervision' ? `, last pass at ${when(since)}` : ` since ${when(since)}`;
   return title ? `${name}: no fresh data${at}` : `No fresh data from ${name}${at}`;
+}
+
+/** Slurm stores a drain reason as `[<user>] <reason>`; one with no brackets has no author. */
+export function slurmReasonParts(reason: string): { by: string | null; reason: string } {
+  const match = /^\[([^\]]+)\]\s*(.*)$/s.exec(reason);
+  return match === null ? { by: null, reason } : { by: match[1]!, reason: match[2]! };
+}
+
+/** When the host's latched error was written: its newest Supervision error, null when none is left. */
+export function latchedAt(events: ClusterEvent[]): number | null {
+  const errors = events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
+  return errors.length === 0 ? null : Math.max(...errors.map((e) => e.ts));
 }
 
 /** Supervision says maintenance: the one test of it, for the pill's count and the band's row. */
@@ -139,15 +151,18 @@ const SLURM_UP = ['idle', 'mix', 'alloc'];
 
 /**
  * When the host left production: the earliest of the maintenance's `since`, `slurmReasonAt` of a
- * drain or a down, and the newest `Error` event when latched. A pack with no fresh data says
- * nothing. null when none is known.
+ * drain or a down, and the newest Supervision `Error` event while the host is out of production,
+ * acknowledged or not: acknowledging must not move the start. A new error later moves it forward.
+ * A pack with no fresh data says nothing. null when none is known.
  */
 export function leftProductionAt(input: HostInput): number | null {
   const { host, supervision } = input.detail;
   const marks: number[] = [];
   if (!isStale(input, 'supervision')) {
-    if (supervision.maintenance !== null) marks.push(supervision.maintenance.since);
-    const errorAt = host.latched ? latchedAt(input.events) : null;
+    if (inMaintenance(host) && supervision.maintenance !== null) {
+      marks.push(supervision.maintenance.since);
+    }
+    const errorAt = productionOf(input).state === 'out' ? latchedAt(input.events) : null;
     if (errorAt !== null) marks.push(errorAt);
   }
   const drained = host.slurm === 'drain' || host.slurm === 'down';
@@ -225,7 +240,7 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 
   steps.push(
     unknown('endMaint', 'supervision') ??
-      (supervision.maintenance === null
+      (!inMaintenance(host)
         ? { id: 'endMaint', state: 'done' }
         : doneBefore(3)
           ? { id: 'endMaint', state: 'todo' }
@@ -274,12 +289,12 @@ export function productionFacts(
   } else if (slurmFresh && host.slurm === 'down') {
     facts.push({ kind: 'down', reason: host.slurmReason, at: host.slurmReasonAt });
   }
-  if (supervisionFresh && supervision.maintenance !== null) {
+  if (supervisionFresh && inMaintenance(host) && supervision.maintenance !== null) {
     facts.push({ kind: 'maintenance', ...supervision.maintenance });
   }
   if (steps[0]?.state !== 'done') {
     if (slurmFresh && host.slurm !== null && SLURM_UP.includes(host.slurm)) suggestions.push('drain');
-    if (supervisionFresh && supervision.maintenance === null) suggestions.push('maintStart');
+    if (supervisionFresh && !inMaintenance(host)) suggestions.push('maintStart');
   }
   return { facts, suggestions };
 }
