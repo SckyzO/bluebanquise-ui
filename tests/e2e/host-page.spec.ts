@@ -213,7 +213,10 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   await tab(page, 'Logs').click();
   await expect(tab(page, 'Logs')).toHaveAttribute('aria-selected', 'true');
   const band = page.getByRole('region', { name: 'Needs attention' });
-  await expect(band.getByRole('status')).toContainText(/Back to production: step \d+ of \d+/);
+  // The run may already be over: its last line stays in the band's status until the state moves.
+  await expect(band.getByRole('status')).toContainText(
+    /Back to production: step \d+ of \d+|c211 is back in production/
+  );
 
   await expect(page.getByRole('status').filter({ hasText: 'c211 is back in production' }).first()).toBeVisible({
     timeout: 45_000,
