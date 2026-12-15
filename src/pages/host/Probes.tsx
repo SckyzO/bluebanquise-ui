@@ -16,11 +16,11 @@ export function Probes({
   const { lastProbe, probes, maintenance } = supervision;
   const checks = useMemo<HealthCheck[]>(
     () =>
-      probes.map(({ name, args, ok, output }) => ({
-        id: name,
-        name,
+      probes.map(({ id, label, args, ok, output }) => ({
+        id,
+        name: label,
         status: ok === null ? 'UNKNOWN' : ok ? 'OK' : 'CRIT',
-        target: args === '' ? undefined : args,
+        target: args === '' ? id : `${id} ${args}`,
         message: ok === null ? 'not run yet' : ok ? 'passed' : output.split('\n')[0],
         checkedAt: lastProbe ?? undefined,
         output: ok === false && output !== '' ? output : undefined,
@@ -52,7 +52,7 @@ export function Probes({
       flush
       fill
     >
-      {/* The Supervision pack's check names run to 25 characters: 14 rem keeps them on one line. */}
+      {/* The longest label, "Matches the inventory", is 21 characters: 14 rem keeps it on one line. */}
       <HealthCheckList
         ariaLabel="Probes"
         checks={checks}

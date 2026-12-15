@@ -11,7 +11,7 @@ describe('fromPackJobs', () => {
         host: 'c001',
         by: 'jdoe',
         state: 'failed',
-        message: 'c001: failed: check_bmc',
+        message: 'c001: failed: bmc',
         started: 1_794_746_697,
         ended: 1_794_746_763,
       },
@@ -70,7 +70,7 @@ describe('fromPackJobs', () => {
       started: 1_794_746_697_000,
       ended: 1_794_746_763_000,
       done: 1,
-      results: { c001: { ok: false, detail: 'c001: failed: check_bmc' } },
+      results: { c001: { ok: false, detail: 'c001: failed: bmc' } },
     });
   });
 

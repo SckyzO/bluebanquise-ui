@@ -82,13 +82,13 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
-  it('step 4 latches g042 and drains it with "supervision: ssh_check_gpu_nvidia,drift"', () => {
+  it('step 4 latches g042 and drains it with "[supervision] gpu_nvidia,drift"', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
     step(4);
     expect(host('g042')).toMatchObject({
       latched: true,
       slurm: 'drain',
-      slurmReason: 'supervision: ssh_check_gpu_nvidia,drift',
+      slurmReason: '[supervision] gpu_nvidia,drift',
     });
     expect(
       source.getSnapshot().events.find((e) => e.host === 'g042' && e.kind === 'Error')
