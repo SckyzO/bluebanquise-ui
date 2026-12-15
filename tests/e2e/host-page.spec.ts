@@ -219,7 +219,9 @@ test('c017: Run is disabled until a note is written, step 1 then shows "by jdoe"
 });
 
 test('c001 taken out of production, then brought back', async ({ page }) => {
-  test.setTimeout(60_000);
+  // Slurm first reads about 21 s after the world is made, then every 30 s: on a slow runner the
+  // test ends about 52 s in, past the boot.
+  test.setTimeout(90_000);
   await page.goto('/hosts/c001');
   await expect(page.getByRole('heading', { name: 'c001', level: 1 })).toBeVisible();
   await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
@@ -244,11 +246,13 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: /^Run \d+ steps?$/ }).click();
   await expect(page.getByText('c001 is back in production').first()).toBeVisible({ timeout: 45_000 });
   await expect(card(page)).toHaveCount(0);
+  await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
 });
 
 test('Stop from the band: start on c211, open Events, press Stop, then read the last step', async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await page.goto('/hosts/c211');
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
   await writeNote(page, 'replaced the DIMM');
@@ -258,7 +262,9 @@ test('Stop from the band: start on c211, open Events, press Stop, then read the 
   await tab(page, 'Events').click();
   const band = page.getByRole('region', { name: 'Needs attention' });
   await band.getByRole('button', { name: 'Stop' }).click();
-  await expect(band.getByRole('status')).toContainText('Stopped by you after Probe now.', {
-    timeout: 30_000,
-  });
+  // The step in flight when Stop lands is a probe, an end of maintenance or a resume.
+  await expect(band.getByRole('status')).toHaveText(
+    /^Stopped by you after (Probe now|End maintenance|Resume)\.$/,
+    { timeout: 30_000 }
+  );
 });
