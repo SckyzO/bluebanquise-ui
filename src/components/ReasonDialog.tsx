@@ -1,5 +1,5 @@
 import { Button, Modal, Textarea, type ButtonProps } from '@sckyzo/cosmos-react';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { focusIfLost } from '../app/focus';
 import { validateReason } from '../data/validate';
 
@@ -15,6 +15,10 @@ type Props = {
   intent?: ButtonProps['intent'];
   /** A Slurm reason cannot start with "-": scontrol would read it as an option. */
   noLeadingDash?: boolean;
+  /** What the field holds when it opens, such as a reason taken from a record. */
+  initialValue?: string;
+  /** Under the field: where the initial value comes from. */
+  hint?: ReactNode;
   /** Where the focus goes back to when it closes; by default, what had it when it opened. */
   returnFocus?: RefObject<HTMLElement | null>;
   /** Called with the text as the packs take it: without the spaces around it. */
@@ -34,11 +38,14 @@ export function ReasonDialog({
   confirmLabel,
   intent,
   noLeadingDash,
+  initialValue = '',
+  hint,
   returnFocus,
   onConfirm,
   onClose,
 }: Props) {
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(initialValue);
+  const hintId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   // Cosmos's Modal gives the focus back to what opened it as it closes. When the opener went away
   // with the action, or the action disabled it, the page heading takes the focus. A passive
@@ -61,9 +68,15 @@ export function ReasonDialog({
           rows={3}
           value={value}
           error={shown}
+          aria-describedby={hint === undefined ? undefined : hintId}
           ref={field}
           onChange={(e) => setValue(e.target.value)}
         />
+        {hint !== undefined && (
+          <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
+            {hint}
+          </p>
+        )}
       </Modal.Body>
       <Modal.Footer>
         <Button variant="secondary" onClick={onClose}>
