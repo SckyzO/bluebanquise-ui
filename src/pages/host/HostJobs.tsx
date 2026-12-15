@@ -1,7 +1,7 @@
 import { DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
 import { JobResult } from '../../components/JobResult';
-import { cap } from '../../components/cap';
+import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
 import { Panel } from '../../components/Panel';
 
@@ -21,8 +21,8 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
         label: 'Action',
         render: (j) => (
           <>
-            <span className="text-(--color-text-secondary)">{cap(j.pack)}: </span>
-            {j.action}
+            <span className="text-(--color-text-secondary)">{PACK_NAMES[j.pack]}: </span>
+            {actionName(j.pack, j.action)}
           </>
         ),
       },

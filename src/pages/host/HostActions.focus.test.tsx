@@ -39,23 +39,23 @@ describe('HostActions', () => {
         </RoleContext>
       </DataSourceProvider>
     );
-    const ack = screen.getByRole('button', { name: 'Acknowledge' });
+    const ack = screen.getByRole('button', { name: 'Acknowledge error…' });
     act(() => ack.focus());
     fireEvent.click(ack);
     fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), {
       target: { value: 'fixed' },
     });
     fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Acknowledge' })
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Acknowledge error' })
     );
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Acknowledge error…' })).toBeDisabled();
     expect(screen.getByRole('heading', { name: 'Host c017' })).toHaveFocus();
   });
 
   it('says why Acknowledge is disabled in text the button points at, not in a title', () => {
     renderActions('c001');
-    const ack = screen.getByRole('button', { name: 'Acknowledge' });
+    const ack = screen.getByRole('button', { name: 'Acknowledge error…' });
     expect(ack).toBeDisabled();
     expect(ack).toHaveAccessibleDescription('Nothing to acknowledge');
     expect(screen.getByText('Nothing to acknowledge')).toBeVisible();
@@ -64,14 +64,14 @@ describe('HostActions', () => {
 
   it('says nothing when there is an error to acknowledge', () => {
     renderActions('c017');
-    const ack = screen.getByRole('button', { name: 'Acknowledge' });
+    const ack = screen.getByRole('button', { name: 'Acknowledge error…' });
     expect(ack).toBeEnabled();
     expect(screen.queryByText('Nothing to acknowledge')).toBeNull();
   });
 
   it('focuses the Reason field, and gives the focus back to the button on Cancel', () => {
     renderActions('c001');
-    const start = screen.getByRole('button', { name: 'Start maintenance' });
+    const start = screen.getByRole('button', { name: 'Start maintenance…' });
     act(() => start.focus());
     fireEvent.click(start);
     expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveFocus();

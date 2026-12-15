@@ -1,0 +1,154 @@
+import { USER } from '../app/role';
+import { actionName } from '../data/actionNames';
+import { fold } from '../data/nodeset';
+import type { Actions } from '../data/source';
+import { SUPERVISION_MAX, drainReasonMax } from '../data/validate';
+
+export type ReasonKey = 'ack' | 'maintStart' | 'maintStop' | 'drain' | 'note';
+export type ConfirmKey = 'powerOff' | 'powerReset';
+export type DirectKey = 'probe' | 'resume' | 'powerOn' | 'bootPxe' | 'bootDisk' | 'bootBios';
+export type ActionKey = ReasonKey | ConfirmKey | DirectKey;
+
+/** An action that asks for a reason in a dialog. `send` gives the id of its job. */
+export interface ReasonAsk {
+  name: string;
+  title(hosts: string[]): string;
+  text: string;
+  field: string;
+  max: number;
+  noLeadingDash: boolean;
+  danger: boolean;
+  confirm: string;
+  send(act: Actions, hosts: string[], text: string): string;
+}
+
+/** An action that asks for a confirmation in a dialog. */
+export interface ConfirmAsk {
+  name: string;
+  title(hosts: string[]): string;
+  text(hosts: string[]): string;
+  confirm: string;
+  send(act: Actions, hosts: string[]): string;
+}
+
+/** An action that asks nothing. `item` is its menu label when the name does not fit the menu. */
+export interface DirectAsk {
+  name: string;
+  item?: string;
+  send(act: Actions, hosts: string[]): string;
+}
+
+export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
+  ack: {
+    name: actionName('supervision', 'acknowledge'),
+    title: (hosts) => `Acknowledge error on ${fold(hosts)}`,
+    text: 'The error stops being latched. If the problem is still there, the next probe pass writes a new Error event.',
+    field: 'Reason',
+    max: SUPERVISION_MAX,
+    noLeadingDash: false,
+    danger: false,
+    confirm: 'Acknowledge error',
+    send: (act, hosts, text) => act.ack(hosts, text, USER),
+  },
+  maintStart: {
+    name: actionName('supervision', 'maintenance start'),
+    title: (hosts) => `Start maintenance on ${fold(hosts)}`,
+    text: 'The probe loop skips hosts in maintenance: no event and no action until it ends. On-demand probes still work.',
+    field: 'Reason',
+    max: SUPERVISION_MAX,
+    noLeadingDash: false,
+    danger: false,
+    confirm: 'Start maintenance',
+    send: (act, hosts, text) => act.maintStart(hosts, text, USER),
+  },
+  maintStop: {
+    name: actionName('supervision', 'maintenance stop'),
+    title: (hosts) => `End maintenance on ${fold(hosts)}`,
+    text: 'The host goes back to the regular probe loop.',
+    field: 'Reason',
+    max: SUPERVISION_MAX,
+    noLeadingDash: false,
+    danger: false,
+    confirm: 'End maintenance',
+    send: (act, hosts, text) => act.maintStop(hosts, text, USER),
+  },
+  drain: {
+    name: actionName('slurm', 'drain'),
+    title: (hosts) => `Drain ${fold(hosts)}`,
+    text: `Running jobs finish, no new job starts. Slurm records the reason as "[${USER}] <reason>", so sinfo -R tells who drained it.`,
+    field: 'Reason',
+    max: drainReasonMax(USER),
+    noLeadingDash: true,
+    danger: true,
+    confirm: 'Drain',
+    send: (act, hosts, text) => act.drain(hosts, text, USER),
+  },
+  note: {
+    name: 'Add note',
+    title: (hosts) => `Add a note to ${fold(hosts)}`,
+    text: 'Notes go to the Supervision events log of the host.',
+    field: 'Note',
+    max: SUPERVISION_MAX,
+    noLeadingDash: false,
+    danger: false,
+    confirm: 'Add note',
+    send: (act, hosts, text) => act.note(hosts[0], text, USER),
+  },
+};
+
+const confirmAsk = (action: 'off' | 'reset', name: string): ConfirmAsk => ({
+  name,
+  title: (hosts) => `${name} ${fold(hosts)}?`,
+  text: (hosts) =>
+    `Running jobs on ${hosts.length > 1 ? 'them' : 'it'} are killed. Operation runs bluebanquise-power ${fold(hosts)} power ${action}.`,
+  confirm: name,
+  send: (act, hosts) => act.power(hosts, action, USER),
+});
+
+export const CONFIRM_ASKS: Record<ConfirmKey, ConfirmAsk> = {
+  powerOff: confirmAsk('off', actionName('operation', 'power off')),
+  powerReset: confirmAsk('reset', actionName('operation', 'power reset')),
+};
+
+export const DIRECT_ASKS: Record<DirectKey, DirectAsk> = {
+  probe: {
+    name: actionName('supervision', 'probe'),
+    send: (act, hosts) => act.probe(hosts, USER),
+  },
+  resume: {
+    name: actionName('slurm', 'resume'),
+    send: (act, hosts) => act.resume(hosts, USER),
+  },
+  powerOn: {
+    name: actionName('operation', 'power on'),
+    send: (act, hosts) => act.power(hosts, 'on', USER),
+  },
+  bootPxe: {
+    name: actionName('operation', 'boot pxe'),
+    item: 'Network (PXE)',
+    send: (act, hosts) => act.power(hosts, 'pxe', USER),
+  },
+  bootDisk: {
+    name: actionName('operation', 'boot disk'),
+    item: 'Disk',
+    send: (act, hosts) => act.power(hosts, 'disk', USER),
+  },
+  bootBios: {
+    name: actionName('operation', 'boot bios'),
+    item: 'BIOS setup',
+    send: (act, hosts) => act.power(hosts, 'bios', USER),
+  },
+};
+
+/** What a menu item or button says: the name, ending with "…" when a dialog follows. */
+export function menuLabel(key: ActionKey): string {
+  if (key in REASON_ASKS) return `${REASON_ASKS[key as ReasonKey].name}…`;
+  if (key in CONFIRM_ASKS) return `${CONFIRM_ASKS[key as ConfirmKey].name}…`;
+  const ask = DIRECT_ASKS[key as DirectKey];
+  return ask.item ?? ask.name;
+}
+
+/** The title of a toast: "Drain c[001-004]". */
+export function actionToast(name: string, hosts: string[]): string {
+  return `${name} ${fold(hosts)}`;
+}

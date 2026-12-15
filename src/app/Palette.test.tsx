@@ -88,7 +88,7 @@ describe('the command palette', () => {
     act(() => opener.focus());
     fireEvent.click(opener);
     type('c001');
-    fireEvent.click(item('Probe'));
+    fireEvent.click(item('Probe now'));
     expect(opener).toHaveFocus();
   });
 
@@ -167,18 +167,18 @@ describe('the command palette', () => {
     open();
     type('c017');
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
-    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Probe');
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Probe now');
   });
 
-  it('offers Probe, Drain, Start maintenance and Power reset on a node set', () => {
+  it('offers Probe now, Drain…, Start maintenance… and Power reset… on a node set', () => {
     const { acts } = open();
     type('c[001-004]');
-    for (const name of ['Probe', 'Drain…', 'Start maintenance…', 'Power reset…']) {
+    for (const name of ['Probe now', 'Drain…', 'Start maintenance…', 'Power reset…']) {
       expect(item(name)).toBeInTheDocument();
     }
-    fireEvent.click(item('Probe'));
+    fireEvent.click(item('Probe now'));
     expect(acts.probe).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Probe c[001-004]', expect.anything());
+    expect(toast.success).toHaveBeenCalledWith('Probe now c[001-004]', expect.anything());
   });
 
   it('asks a reason before it drains', () => {
@@ -200,7 +200,7 @@ describe('the command palette', () => {
     fireEvent.click(item('Power reset…'));
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Power reset c[001-002]?');
     expect(acts.power).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Power reset' }));
     expect(acts.power).toHaveBeenCalledWith(['c001', 'c002'], 'reset', 'jdoe');
   });
 
@@ -251,7 +251,7 @@ describe('the command palette', () => {
   it('offers no Drain on a set that holds a host Slurm does not run', () => {
     open();
     type('io[01-02]');
-    expect(item('Probe')).toBeInTheDocument();
+    expect(item('Probe now')).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Drain…' })).toBeNull();
   });
 
@@ -261,7 +261,7 @@ describe('the command palette', () => {
     expect(item(/Alerts/)).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /Slurm/ })).toBeNull();
     type('c[001-004]');
-    expect(screen.queryByRole('option', { name: 'Probe' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Probe now' })).toBeNull();
     expect(screen.queryByRole('option', { name: /c001/ })).toBeNull();
   });
 });

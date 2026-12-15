@@ -1,8 +1,8 @@
 import { DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
+import { PACK_NAMES, actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
 import { fold } from '../data/nodeset';
-import { cap } from './cap';
 import { JobResult } from './JobResult';
 
 /** The pack jobs of `rows`, as given: who asked for them, on which hosts, and where they are. */
@@ -23,8 +23,8 @@ export function ActionsTable({
         label: 'Action',
         render: (j) => (
           <>
-            <span className="text-(--color-text-secondary)">{cap(j.pack)}: </span>
-            {j.action}
+            <span className="text-(--color-text-secondary)">{PACK_NAMES[j.pack]}: </span>
+            {actionName(j.pack, j.action)}
           </>
         ),
       },
