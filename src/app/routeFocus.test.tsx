@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { useRouteFocus } from './routeFocus';
 
@@ -11,7 +11,9 @@ function Frame() {
       <button onClick={() => void navigate('/hosts')}>Go to Hosts</button>
       <button onClick={() => void navigate('/hosts?state=down')}>Filter</button>
       <button onClick={() => void navigate('/bare')}>Go to bare</button>
-      <Link to="/hosts">Hosts link</Link>
+      <button onClick={() => void navigate('#top')}>Jump to the hash</button>
+      <button onClick={() => void navigate(-1)}>Back</button>
+      <button onClick={() => void navigate(1)}>Forward</button>
       <dialog open role="dialog" aria-label="Open dialog">
         <button>Inside</button>
       </dialog>
@@ -29,7 +31,10 @@ function Frame() {
     </>
   );
 }
-const Where = () => <p data-testid="where">{useLocation().pathname + useLocation().search}</p>;
+const Where = () => {
+  const { pathname, search, hash } = useLocation();
+  return <p data-testid="where">{pathname + search + hash}</p>;
+};
 
 const setup = (initial = '/') =>
   render(
@@ -59,6 +64,31 @@ describe('useRouteFocus', () => {
     await frame();
     expect(screen.getByTestId('where')).toHaveTextContent('/hosts?state=down');
     expect(filter).toHaveFocus();
+  });
+
+  it('moves nothing on a change of hash only', async () => {
+    setup('/hosts');
+    const jump = screen.getByRole('button', { name: 'Jump to the hash' });
+    jump.focus();
+    fireEvent.click(jump);
+    await frame();
+    await frame();
+    expect(screen.getByTestId('where')).toHaveTextContent('/hosts#top');
+    expect(jump).toHaveFocus();
+  });
+
+  it('moves the focus to the heading on Back and Forward to another pathname', async () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Hosts' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Hosts' })).toHaveFocus());
+    const back = screen.getByRole('button', { name: 'Back' });
+    back.focus();
+    fireEvent.click(back);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Overview' })).toHaveFocus());
+    const forward = screen.getByRole('button', { name: 'Forward' });
+    forward.focus();
+    fireEvent.click(forward);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Hosts' })).toHaveFocus());
   });
 
   it('leaves the focus in an open dialog and in the Director', async () => {

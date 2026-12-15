@@ -490,3 +490,14 @@ test("the Customize button has the bell's size and border color", async ({ page 
   const border = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
   expect(await border(customize)).toBe(await border(bell));
 });
+
+test("the Customize button has the bell's border color in a dark theme", async ({ page }) => {
+  await page.goto('/');
+  const customize = page.getByRole('button', { name: 'Customize' });
+  const bell = page.getByRole('button', { name: /^Notifications/ });
+  await expect(customize).toBeVisible();
+  // The default theme is the dark deep-blue one: the colors read are not the light ones read twice.
+  await expect(page.locator('html')).toHaveClass(/deep-blue/);
+  const border = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(await border(customize)).toBe(await border(bell));
+});

@@ -41,7 +41,7 @@ function ExpressionHelp({
   return <TooltipHelp text={text} labels={{ label: text }} />;
 }
 
-/** The badge and the help side by side, for a title or a sparkline. */
+/** The badge and the help side by side, for a title. */
 export function ExpressionNote({
   kpi,
   start,

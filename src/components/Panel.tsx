@@ -3,8 +3,9 @@ import { useId, type ReactNode } from 'react';
 import { ScrollRegion } from './ScrollRegion';
 
 /**
- * A titled card, a region named by its title. `help`: a help mark drawn right after the title. `flush`: no padding for the body. `fill`: as tall as
- * its cell. `scroll`, which only applies with `fill`: the body scrolls inside the card, in a named region.
+ * A titled card, a region named by its title. `help`: a help mark drawn right after the title.
+ * `flush`: no padding for the body. `fill`: as tall as its cell. `scroll`, which only applies with `fill`: the body scrolls
+ * inside the card, in a named region.
  */
 export function Panel({
   title,

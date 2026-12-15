@@ -20,13 +20,16 @@ export function focusHeading(heading: HTMLElement | null | undefined) {
  *   it plays its exit.
  */
 export function focusIfLost(): void {
+  if (focusIsLost()) focusPageHeading();
+}
+
+/** Whether nothing that can take a key press has the focus: see `focusIfLost`. */
+export function focusIsLost(): boolean {
   const active = document.activeElement;
-  if (
+  return (
     active === null ||
     active === document.body ||
     active.matches(':disabled') ||
     active.closest('[inert]') !== null
-  ) {
-    focusPageHeading();
-  }
+  );
 }

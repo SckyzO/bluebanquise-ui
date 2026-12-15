@@ -131,7 +131,7 @@ describe('the host page', () => {
     renderHost('c017', 'operator', source);
     const tiles = screen.getByRole('list', { name: 'States by source' });
     expect(within(tiles).getByText('No data')).toBeInTheDocument();
-    // Gray like the UNKNOWN dot, not the amber of a stale source.
+    // Neutral, not the amber of a stale source.
     expect(within(tiles).getByText('No data').parentElement!.className).not.toMatch(/amber/);
     expect(within(tiles).queryByText('Stale')).toBeNull();
   });

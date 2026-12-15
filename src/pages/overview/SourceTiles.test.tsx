@@ -58,7 +58,8 @@ describe('the source tiles', () => {
     const time = li.querySelector('time') as HTMLElement;
     const tip = document.getElementById(time.getAttribute('aria-describedby') as string);
     expect(tip).toHaveAttribute('role', 'tooltip');
-    expect(tip?.textContent).toMatch(/\d\d:\d\d:\d\d/);
+    // The tooltip is in the browser's locale: 13:04:56 in one, 1:04:56 PM in another.
+    expect(tip?.textContent).toMatch(/\b\d{1,2}:\d\d:\d\d\b/);
   });
 
   it('says "Stale" and shows no state badge when the data stopped coming in', () => {
@@ -67,7 +68,9 @@ describe('the source tiles', () => {
         operation: { ...from.sources.operation, asOf: from.now - 10 * 60_000 },
       }))
     );
-    expect(within(tile('Operation')).getByText(/^Stale/)).toBeInTheDocument();
+    // The time is its own element, so the badge's text is read whole.
+    const badge = within(tile('Operation')).getByText(/^Stale/);
+    expect(badge.textContent).toBe('Stale, updated 10 minutes ago');
     expect(within(tile('Operation')).queryByText(/^Updated/)).toBeNull();
     expect(within(tile('Operation')).queryByText('OK')).toBeNull();
   });
