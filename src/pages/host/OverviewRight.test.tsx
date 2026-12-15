@@ -7,7 +7,7 @@ import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import type { Layer } from '../../components/mapLayers';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../../components/nodeMapStyle';
-import type { ClusterEvent, HostDetail } from '../../data/model';
+import type { Alert, ClusterEvent, HostDetail } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { attentionRows } from './attention';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
@@ -226,6 +226,26 @@ describe('StateCard', () => {
     cleanup();
     state('never-operation', Date.now());
     expectMapBadge(row('Power'), 'Unknown', 'power', 'unknown');
+  });
+
+  it('draws a warning alert as the map does, above an info one', () => {
+    const input = hostFixture('c098');
+    const alert = (fp: string, severity: Alert['severity']): Alert => ({
+      fp,
+      name: `Alert${fp}`,
+      severity,
+      host: 'c098',
+      summary: 's',
+      since: Date.now() - 60_000,
+      state: 'firing',
+    });
+    input.alerts = [alert('1', 'info'), alert('2', 'warning')];
+    render(
+      <InUtc now={Date.now()}>
+        <StateCard input={input} />
+      </InUtc>
+    );
+    expectMapBadge(row('Alerts'), 'Warning', 'alerts', 'warning');
   });
 
   it('names a row by its title (aria-labelledby)', () => {
