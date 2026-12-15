@@ -216,7 +216,7 @@ describe('the Supervision and Slurm columns', () => {
     renderHosts('/hosts?q=nosuchhost');
     expect(screen.getByText('No host matches these filters')).toBeInTheDocument();
     expect(
-      screen.getByText('Clear the search, the node set or the state chips to see more.')
+      screen.getByText('Clear the search, the node set, the state chips or the column filters to see more.')
     ).toBeInTheDocument();
   });
 

@@ -79,4 +79,18 @@ describe('ActionsTable', () => {
       )
     ).toBeInTheDocument();
   });
+
+  it('says its own sentence when the caller gives one', () => {
+    render(
+      <ActionsTable
+        rows={[]}
+        now={5000}
+        label="Last Slurm actions"
+        emptyDescription="Drains and resumes show up here as soon as one is run."
+      />
+    );
+    expect(
+      screen.getByText('Drains and resumes show up here as soon as one is run.')
+    ).toBeInTheDocument();
+  });
 });

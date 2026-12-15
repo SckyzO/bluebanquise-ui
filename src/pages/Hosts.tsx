@@ -200,7 +200,7 @@ export function Hosts() {
         onSearchChange={setSearch}
         pageSize={50}
         emptyTitle="No host matches these filters"
-        emptyDescription="Clear the search, the node set or the state chips to see more."
+        emptyDescription="Clear the search, the node set, the state chips or the column filters to see more."
       />
     </div>
   );

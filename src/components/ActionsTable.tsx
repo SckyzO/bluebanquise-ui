@@ -11,6 +11,7 @@ export function ActionsTable({
   rows,
   now,
   label,
+  emptyDescription = 'Probes, maintenances, drains and power actions show up here once someone runs one.',
   pageSize,
   pageSizeOptions,
   onPageSizeChange,
@@ -18,6 +19,8 @@ export function ActionsTable({
   rows: ActionJob[];
   now: number;
   label: string;
+  /** What the empty table says under "No action yet". */
+  emptyDescription?: string;
   /** Rows per page, with the sizes to pick from and what to do when one is picked. */
   pageSize?: number;
   pageSizeOptions?: readonly number[];
@@ -62,7 +65,7 @@ export function ActionsTable({
       columns={columns}
       rowKey={(j) => j.id}
       emptyTitle="No action yet"
-      emptyDescription="Probes, maintenances, drains and power actions show up here once someone runs one."
+      emptyDescription={emptyDescription}
       pageSize={pageSize}
       pageSizeOptions={sizes}
       onPageSizeChange={onPageSizeChange}
