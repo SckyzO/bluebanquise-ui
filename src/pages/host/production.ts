@@ -405,6 +405,18 @@ function joinNames(names: string[]): string {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
+/**
+ * A run's stop, where it was: "Stopped at step 2: …" back to production, "Stopped at Drain: …"
+ * taking out, whose two steps have no number on the page.
+ */
+export function stoppedAt(
+  kind: Run['kind'],
+  step: Pick<RunStep, 'id' | 'number'>,
+  reason: string
+): string {
+  return `Stopped at ${kind === 'back' ? `step ${step.number}` : stepName(step.id)}: ${reason}`;
+}
+
 const failingMessage = (names: string[]) =>
   `${joinNames(names)} still ${names.length === 1 ? 'fails' : 'fail'}.`;
 
@@ -423,19 +435,27 @@ export function nextRunMove(
   const id = run.ids[run.index];
   if (id === undefined) return { move: 'done' };
   const step = steps.find((s) => s.id === id);
-  if (step === undefined || step.done) return { move: 'advance' };
+  if (step === undefined) return { move: 'advance' };
 
   const stop = (reason: string): RunMove => ({
     move: 'stop',
-    message: `Stopped at ${run.kind === 'back' ? `step ${step.number}` : stepName(id)}: ${reason}`,
+    message: stoppedAt(run.kind, step, reason),
   });
+  const name = stepName(id);
+
+  const sent = run.job;
+  const job = sent === null ? null : jobs.find((j) => j.id === sent.id);
+  // A job sent and no longer listed (the Director's Reset cluster, the job cap): the run can no
+  // longer tell the state from its own work, so even a step that reads done stops it.
+  if (job === undefined) return stop(`Lost track of ${name}: its job is no longer listed.`);
+  if (step.done) return { move: 'advance' };
+
   const byYou = (after: RunStepId): RunMove => ({
     move: 'stop',
     message: `Stopped by you after ${stepName(after)}.`,
   });
-  const name = stepName(id);
 
-  if (run.job === null) {
+  if (sent === null || job === null) {
     if (run.stopping) {
       const previous = run.ids[run.index - 1];
       return previous === undefined ? { move: 'stop', message: 'Stopped by you.' } : byYou(previous);
@@ -443,15 +463,13 @@ export function nextRunMove(
     return step.stop !== null ? stop(step.stop) : { move: 'send', step: id };
   }
 
-  const job = jobs.find((j) => j.id === run.job?.id);
-  if (job === undefined) return stop(`Lost track of ${name}: its job is no longer listed.`);
   if (job.state === 'failed') {
     if (step.failing !== undefined) return stop(failingMessage(step.failing));
     const result = job.hosts[0] === undefined ? undefined : job.results[job.hosts[0]];
     return stop(result?.detail || `${name} failed.`);
   }
   if (job.state === 'running') {
-    return now - run.job.sentAt >= RUN_JOB_LIMIT_MS
+    return now - sent.sentAt >= RUN_JOB_LIMIT_MS
       ? stop(`${name} is still running after 2 minutes: the run stops, the job goes on.`)
       : { move: 'wait' };
   }

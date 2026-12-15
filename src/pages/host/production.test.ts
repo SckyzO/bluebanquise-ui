@@ -18,6 +18,7 @@ import {
   runBlockedReason,
   slurmReasonParts,
   stepsDone,
+  stoppedAt,
   type HostInput,
 } from './production';
 
@@ -609,7 +610,20 @@ describe('the run reducer', () => {
     expect(move(run(), back({ done: true }), [])).toEqual({ move: 'advance' });
     const failed = job({ state: 'failed', ended: 1500, results: { c017: { ok: false, detail: 'x' } } });
     expect(move(run({ job: sent }), back({ done: true }), [failed])).toEqual({ move: 'advance' });
-    expect(move(run({ job: sent }), back({ done: true }), [])).toEqual({ move: 'advance' });
+    // Its job gone, a done step says nothing of the run's work: after the Director's Reset
+    // cluster, a fresh c211 reads Probe now done, and the run must not go on to End maintenance.
+    expect(move(run({ job: sent }), back({ done: true }), [])).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 2: Lost track of Probe now: its job is no longer listed.',
+    });
+  });
+
+  it('words a stop by where the run was: the step number back, the action name out', () => {
+    const busy = 'Already in a running job, wait for its end: c211';
+    expect(stoppedAt('back', { id: 'resume', number: 5 }, busy)).toBe(`Stopped at step 5: ${busy}`);
+    expect(stoppedAt('takeOut', { id: 'drain', number: 1 }, 'Invalid node name')).toBe(
+      'Stopped at Drain: Invalid node name'
+    );
   });
 
   it('a blocked step stops with its reason', () => {

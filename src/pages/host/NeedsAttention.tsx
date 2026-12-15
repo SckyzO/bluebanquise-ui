@@ -109,25 +109,29 @@ function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
 }
 
 /**
- * The band: hidden with no row. An action reports to `onAction` with a `returnFocus` that reads,
- * when the dialog closes, the action of the row that took the clicked row's place, else the
- * page's `h1`.
+ * The band: hidden with no row and no `status`. An action reports to `onAction` with a
+ * `returnFocus` that reads, when the dialog closes, the action of the row that took the clicked
+ * row's place, else the page's `h1`. `status` ends the heading line (the run's line, or the link to
+ * the steps back to production), and shows the band on its own.
  */
 export function NeedsAttention({
   rows,
   now,
   onAction,
+  status,
 }: {
   rows: AttentionRow[];
   now: number;
   onAction(action: BandAction, returnFocus: RefObject<HTMLElement | null>): void;
+  status?: ReactNode;
 }) {
   const tz = useTimeZone();
   const { links } = useConfig();
   const section = useRef<HTMLElement>(null);
   const withAction = rows.filter((r) => rowAction(r) !== null).map(rowId);
+  const hasStatus = status !== undefined && status !== null && status !== false;
 
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && !hasStatus) return null;
 
   const buttonOf = (id: string): HTMLElement | null =>
     // A row's marker is the button itself, or the span that wraps it (the Alertmanager one).
@@ -158,59 +162,64 @@ export function NeedsAttention({
 
   return (
     <section ref={section} aria-labelledby="needs-attention" className="flex flex-col gap-2">
-      <h2 id="needs-attention" className="text-base font-semibold">
-        Needs attention
-      </h2>
-      <StackedList card>
-        {rows.map((row) => {
-          const id = rowId(row);
-          if (row.kind === 'moreAlerts') {
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 id="needs-attention" className="text-base font-semibold">
+          Needs attention
+        </h2>
+        {hasStatus && <div data-band-status="">{status}</div>}
+      </div>
+      {rows.length > 0 && (
+        <StackedList card>
+          {rows.map((row) => {
+            const id = rowId(row);
+            if (row.kind === 'moreAlerts') {
+              return (
+                <StackedList.Item
+                  key={id}
+                  title={
+                    <Link
+                      href={`/alerts?q=${encodeURIComponent(host ?? '')}`}
+                      data-row-action={id}
+                    >
+                      {row.count} more firing {row.count === 1 ? 'alert' : 'alerts'}
+                    </Link>
+                  }
+                />
+              );
+            }
+            const { chip, title, reason } = lookOf(row, now, tz);
+            const action = rowAction(row);
             return (
               <StackedList.Item
                 key={id}
-                title={
-                  <Link
-                    href={`/alerts?q=${encodeURIComponent(host ?? '')}`}
-                    data-row-action={id}
-                  >
-                    {row.count} more firing {row.count === 1 ? 'alert' : 'alerts'}
-                  </Link>
+                badge={chip && <Badge intent={chip.intent}>{chip.label}</Badge>}
+                title={title}
+                description={reason}
+                trailing={
+                  action === 'alertmanager' && row.kind === 'alert' ? (
+                    <span data-row-action={id}>
+                      <ExternalLinkButton
+                        label="Alertmanager"
+                        aria-label={`Alertmanager: ${row.alert.name}`}
+                        url={alertmanagerAlertUrl(links, row.alert.name, row.alert.host)}
+                      />
+                    </span>
+                  ) : action === 'ack' || action === 'maintStop' || action === 'resume' ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-row-action={id}
+                      onClick={() => onAction(action, returnFocusFor(id, withAction))}
+                    >
+                      {BUTTON[action]}
+                    </Button>
+                  ) : undefined
                 }
               />
             );
-          }
-          const { chip, title, reason } = lookOf(row, now, tz);
-          const action = rowAction(row);
-          return (
-            <StackedList.Item
-              key={id}
-              badge={chip && <Badge intent={chip.intent}>{chip.label}</Badge>}
-              title={title}
-              description={reason}
-              trailing={
-                action === 'alertmanager' && row.kind === 'alert' ? (
-                  <span data-row-action={id}>
-                    <ExternalLinkButton
-                      label="Alertmanager"
-                      aria-label={`Alertmanager: ${row.alert.name}`}
-                      url={alertmanagerAlertUrl(links, row.alert.name, row.alert.host)}
-                    />
-                  </span>
-                ) : action === 'ack' || action === 'maintStop' || action === 'resume' ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    data-row-action={id}
-                    onClick={() => onAction(action, returnFocusFor(id, withAction))}
-                  >
-                    {BUTTON[action]}
-                  </Button>
-                ) : undefined
-              }
-            />
-          );
-        })}
-      </StackedList>
+          })}
+        </StackedList>
+      )}
     </section>
   );
 }

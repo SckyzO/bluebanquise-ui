@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.14.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0 and 0.14.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Ten gaps and one candidate component are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Eleven gaps and one candidate component are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -47,6 +47,7 @@ Every entry was checked against the code: the workaround it names is gone, or it
 
 - `StateMark` (`src/components/StateMark.tsx`) draws one state of the node map as a small mark, with its color, fill and shape, for a legend or a list. It is built on `nodeGridStateClass`, which draws the color and fill only: the size, the shape and the turned diamond's angles are the app's. A candidate for Cosmos, next to `NodeGrid`.
 - `StackedList` has no ordered variant: it is a `<ul>`, so the order of the Back to production steps (`src/pages/host/BackToProduction.tsx`) is not announced as a list's. Each title starts with a visually hidden "Step N: ", and the rank number is hidden. The proposal is `as="ol"`.
+- `Spinner` has no decorative mode: it is always a `role="status"` "Loading". Beside a text that already says what runs, that is a second live region. The run's line in the Needs attention band (`src/pages/host/RunLine.tsx`) and the step in flight of the Back to production card (`src/pages/host/BackToProduction.tsx`) wrap it in `aria-hidden`. The proposal is a `decorative` prop that drops the role and the name.
 - `LogViewer` and `LogEntryDetail` write their times without the zone. In UTC, the Logs status line and the host Logs tab say "Times in UTC." once (`src/pages/Logs.tsx`, `src/pages/host/HostLogs.tsx`), and the drawer's header says "Time in UTC" (`src/pages/logs/LogDetail.tsx`). The proposal is `showZone` on both, as `DateTime` has; the sentences then go.
 - `LineAreaChart` takes `min` and `max` now, and the app does not use them. The Cluster power chart in `src/pages/overview/PowerChart.tsx` keeps the automatic domain, as BB UI has no rated power to end the axis at.
 - `SegmentedControl` has no fallback for a narrow width: at 390 px it is cut at the card's edge. `MapCard` swaps in a `Select` below `sm` (`src/pages/overview/MapCard.tsx`), and so does `NodeMapStyleEditor` (`src/pages/settings/nodeMapStyle/NodeMapStyleEditor.tsx`); the proposal is a built-in fallback to a menu.
