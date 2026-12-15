@@ -141,7 +141,9 @@ describe('the drain and resume form', () => {
       'Drain c[001-002]',
       expect.objectContaining({ description: expect.anything() })
     );
-    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as { description: ReactNode };
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
+      description: ReactNode;
+    };
     expect(render(<>{description}</>).container).toHaveTextContent(/^Job .+ started$/);
     expect(reason()).toHaveValue('');
     expect(nodes().value).toBe('c[001-002],c001');
@@ -253,20 +255,20 @@ describe('the tables', () => {
       vi.useRealTimers();
     }
   });
+
+  it('the Job cell of the Jobs table is a JobId', () => {
+    renderSlurm();
+    const table = screen.getByRole('table', { name: 'Running jobs' });
+    const id = within(table).getAllByRole('row')[1]!.querySelector('td')!.firstElementChild!;
+    expect(id).toHaveClass('font-mono');
+    expect(id.textContent).toMatch(/^\d+$/);
+  });
 });
 
 describe('the partitions panel', () => {
   const layoutSwitch = () => screen.getByRole('radiogroup', { name: 'Partitions layout' });
 
-  it('the Job cell of the Jobs table is a JobId', () => {
-  renderSlurm();
-  const table = screen.getByRole('table', { name: 'Running jobs' });
-  const id = within(table).getAllByRole('row')[1]!.querySelector('td')!.firstElementChild!;
-  expect(id).toHaveClass('font-mono');
-  expect(id.textContent).toMatch(/^\d+$/);
-});
-
-it('says how many partitions the pack reports', () => {
+  it('says how many partitions the pack reports', () => {
     renderSlurm();
     expect(screen.getByText('6 partitions, read every 30 s by the Slurm pack')).toBeInTheDocument();
   });

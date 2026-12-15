@@ -314,7 +314,9 @@ describe('the host page', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
-    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as { description: ReactNode };
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
+      description: ReactNode;
+    };
     const { container } = render(<>{description}</>);
     expect(container).toHaveTextContent(/^Job \S+ started$/);
     expect(container.querySelector('.font-mono')).not.toBeNull();
