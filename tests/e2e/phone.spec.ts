@@ -17,15 +17,17 @@ async function setRole(page: Page, role: 'Operator' | 'Admin') {
  * with more inside than it shows. A box with `text-overflow: ellipsis` cuts a long name on
  * purpose. Four kinds of box may scroll sideways on their own, with all they hold: the one a
  * DataTable puts around its table (the parent of a `table`), the strip Cosmos puts around a tab
- * list (the parent of a `tablist`), a log viewer (`role="log"`) and a code block (`pre`).
- * Everything else must hold its content.
+ * list (the parent of a `tablist`, when it scrolls), a log viewer (`role="log"`) and a code
+ * block (`pre`). Everything else must hold its content.
  */
 async function misfits(page: Page, roots: string): Promise<string[]> {
   return page.evaluate(
     ({ width, roots }) => {
       const isScroller = (el: Element) =>
         el.matches('[role="log"], pre') ||
-        el.querySelector(':scope > table, :scope > [role="tablist"]') !== null;
+        el.querySelector(':scope > table') !== null ||
+        (el.querySelector(':scope > [role="tablist"]') !== null &&
+          ['auto', 'scroll'].includes(getComputedStyle(el).overflowX));
       const inScroller = (el: Element) => {
         for (let p = el.parentElement; p; p = p.parentElement) if (isScroller(p)) return true;
         return false;
