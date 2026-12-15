@@ -65,14 +65,27 @@ describe('ProbesSummary', () => {
     expect(items[unknown]).toHaveTextContent('Unknown');
   });
 
+  it("keeps the failed check's whole first line in the DOM, and gives it to the mouse", () => {
+    const { detail } = hostFixture('c017');
+    const first = detail.supervision.probes.find((p) => p.ok === false)!.output.split('\n')[0]!;
+    show('c017');
+    const [failed] = screen.getAllByRole('listitem');
+    expect(within(failed!).getByText(first)).toHaveAttribute('title', first);
+  });
+
   it('the passed line is a disclosure that lists them in place', () => {
     const { supervision } = show('c017');
     const passed = supervision.probes.filter((p) => p.ok === true);
-    const toggle = screen.getByRole('button', { name: /passed: / });
+    const names = passed.map((p) => p.label).join(', ');
+    // The arrow after the list is drawn for the eye: the name ends at the last check.
+    const toggle = screen.getByRole('button', { name: `${passed.length} passed: ${names}` });
+    const arrow = () => toggle.querySelector('[aria-hidden="true"]');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(arrow()).toHaveTextContent('▸');
     const before = screen.getAllByRole('listitem').length;
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(arrow()).toHaveTextContent('▾');
     expect(screen.getAllByRole('listitem').length).toBe(before + passed.length);
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -96,6 +109,14 @@ describe('ProbesSummary', () => {
     render(<ProbesSummary supervision={supervision} now={NOW} onTab={vi.fn()} />);
     expect(screen.getByText('All passed')).toBeInTheDocument();
     expect(screen.queryByText(/failed$/)).toBeNull();
+    // No row shows the time of the pass: the header does.
+    expect(screen.getByText(/^Last pass/)).toBeInTheDocument();
+  });
+
+  it('says the time of the pass once: on the rows when a check failed, not in the header too', () => {
+    show('c017');
+    expect(screen.queryByText(/^Last pass/)).toBeNull();
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/ago$/);
   });
 
   it('says "Never probed" with its sentence', () => {
