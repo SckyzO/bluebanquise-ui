@@ -3,6 +3,7 @@ import { CircleCheck, CircleHelp, CircleX } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { STALE_LABELS } from '../../components/staleLabels';
+import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { Panel } from '../../components/Panel';
 import { POWER_LOOKS } from '../../components/powerLooks';
 import { SeverityBadge } from '../../components/SeverityBadge';
@@ -175,11 +176,7 @@ export function StateCard({ input }: { input: HostInput }) {
           ) : (
             <Row
               title="Slurm"
-              badge={
-                <Badge intent={slurm.intent} icon={slurm.icon}>
-                  {slurm.label}
-                </Badge>
-              }
+              badge={<NodeStateBadge layer="slurm" state={host.slurm!} />}
               freshness={freshness('slurm')}
             >
               {host.slurm === 'drain' ? (

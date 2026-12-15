@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { presetLook } from '../components/nodeMapStyle';
 import { DEFAULT_PREFERENCES, loadPreferences, savePreferences } from './preferences';
 
 const KEY = 'bbui.preferences';
@@ -61,6 +62,7 @@ describe('preferences', () => {
       charts,
       savedFilters,
       recentActions: 20,
+      nodeMapStyle: null,
     });
     expect(loadPreferences()).toEqual({
       version: 1,
@@ -70,6 +72,7 @@ describe('preferences', () => {
       charts,
       savedFilters,
       recentActions: 20,
+      nodeMapStyle: null,
     });
   });
 
@@ -249,5 +252,33 @@ describe('preferences', () => {
     expect(loaded.times).toBe('utc');
     expect(loaded.keyboard.single).toBe(false);
     expect(loaded.version).toBe(1);
+  });
+
+  it('defaults nodeMapStyle to null', () => {
+    expect(DEFAULT_PREFERENCES.nodeMapStyle).toBeNull();
+    expect(loadPreferences().nodeMapStyle).toBeNull();
+  });
+
+  it('loads a stored nodeMapStyle through its validation', () => {
+    const style = {
+      preset: 'colorblind',
+      states: { power: { on: { intent: 'violet', fill: 'bogus', shape: 'square' } } },
+    };
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, nodeMapStyle: style }));
+    const loaded = loadPreferences().nodeMapStyle;
+    expect(loaded?.preset).toBe('colorblind');
+    expect(loaded?.states.power?.on?.intent).toBe('violet');
+    expect(loaded?.states.power?.on?.shape).toBe('square');
+    // the bad fill takes the preset's fill
+    expect(loaded?.states.power?.on?.fill).toBe(presetLook('colorblind', 'power', 'ok').fill);
+  });
+
+  it('a nodeMapStyle that is not an object gives null, and the other fields stay', () => {
+    for (const bad of ['shapes', 7, true, [1], null]) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, times: 'utc', nodeMapStyle: bad }));
+      const loaded = loadPreferences();
+      expect(loaded.nodeMapStyle).toBeNull();
+      expect(loaded.times).toBe('utc');
+    }
   });
 });
