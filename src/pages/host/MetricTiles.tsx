@@ -80,7 +80,7 @@ export function MetricTiles({
       sub={`Prometheus, ${phrase}`}
       help={<HistoryNote start={cpu.start} since={cpu.since} />}
       action={
-        <TabLink tab="metrics" onTab={onTab} className="text-sm">
+        <TabLink tab="metrics" onTab={onTab}>
           Metrics tab
         </TabLink>
       }

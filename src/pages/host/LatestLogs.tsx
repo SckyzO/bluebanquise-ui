@@ -21,7 +21,7 @@ export function LatestLogs({
 }) {
   const timeZone = useTimeZone();
   const action = (
-    <TabLink tab="logs" onTab={onTab} className="text-sm">
+    <TabLink tab="logs" onTab={onTab}>
       Logs tab
     </TabLink>
   );

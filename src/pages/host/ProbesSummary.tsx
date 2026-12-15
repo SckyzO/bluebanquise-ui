@@ -67,7 +67,7 @@ export function ProbesSummary({
       ) : lastProbe !== null ? (
         <Badge intent="success">All passed</Badge>
       ) : undefined}
-      <TabLink tab="probes" onTab={onTab} className="text-sm">
+      <TabLink tab="probes" onTab={onTab}>
         All {probes.length}
       </TabLink>
     </div>

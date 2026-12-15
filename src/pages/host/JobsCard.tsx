@@ -49,7 +49,7 @@ export function JobsCard({
   onTab: (tab: HostTab) => void;
 }) {
   const action = (
-    <TabLink tab="jobs" onTab={onTab} className="text-sm">
+    <TabLink tab="jobs" onTab={onTab}>
       Jobs tab
     </TabLink>
   );
