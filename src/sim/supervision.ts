@@ -26,25 +26,26 @@ export function supervisionState(h: SimHost): PackState {
 // ─── The probe pass ──────────────────────────────────────────────────────────────
 
 // What fails in a pass, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
-// name, then the drift check. The gate fails when the host is off, and every ssh_ probe and the
-// drift check behind it; check_bmc fails when the BMC does not answer; then the faults of the host.
+// id, then the drift check. The gate fails when the host is off, and every via-SSH probe, the
+// drift check included, behind it; bmc fails when the BMC does not answer; then the faults of the
+// host.
 function failures(h: SimHost): Record<string, string> {
   const name = h.inv.name;
   const sshDown = h.power.state === 'off';
-  const names = h.inv.probes.map(([probe]) => probe);
+  const ids = h.inv.probes.map((p) => p.id);
   const ordered = [
-    ...names.filter((p) => p === 'ssh'),
-    ...names.filter((p) => p !== 'ssh' && p !== 'drift').sort(),
-    ...names.filter((p) => p === 'drift'),
+    ...ids.filter((p) => p === 'ssh'),
+    ...ids.filter((p) => p !== 'ssh' && p !== 'drift').sort(),
+    ...ids.filter((p) => p === 'drift'),
   ];
+  const viaSsh = new Set(h.inv.probes.filter((p) => p.viaSsh).map((p) => p.id));
   const failed: Record<string, string> = {};
   for (const probe of ordered) {
-    const behindSsh = probe.startsWith('ssh_') || probe === 'drift';
     if (probe === 'ssh' && sshDown) {
       failed[probe] = `ssh: connect to host ${name} port 22: No route to host (powered off)`;
-    } else if (behindSsh && sshDown) {
+    } else if (viaSsh.has(probe) && sshDown) {
       failed[probe] = 'Skipped: SSH connection to the host failed';
-    } else if (probe === 'check_bmc' && h.power.state === 'bmc') {
+    } else if (probe === 'bmc' && h.power.state === 'bmc') {
       failed[probe] = `Redfish: no answer from ${name}-bmc (${h.inv.bmcIp}) after 10 s`;
     } else if (h.faults[probe] !== undefined) {
       failed[probe] = h.faults[probe];
@@ -59,7 +60,7 @@ function failures(h: SimHost): Record<string, string> {
 // left alone.
 function runOnFail(w: World, h: SimHost, probes: string[]): void {
   if (h.slurm === null || h.sup.maintenance !== null) return;
-  drainAndRequeue(w, h, `supervision: ${probes.join(',')}`);
+  drainAndRequeue(w, h, `[supervision] ${probes.join(',')}`);
   pushEvent(w, {
     ts: w.now,
     host: h.inv.name,

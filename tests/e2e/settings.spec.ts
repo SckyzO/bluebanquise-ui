@@ -45,7 +45,7 @@ test('Enter in a field saves, says so, and the focus stays on the field', async 
   await expect(name).toBeFocused();
 });
 
-test('Keep editing after the palette puts the focus on the Configuration tab', async ({ page }) => {
+test('Keep editing after the palette gives the focus back to the field that had it', async ({ page }) => {
   await page.goto('/settings?tab=configuration');
   await page.getByRole('button', { name: 'jdoe' }).click();
   await page.getByRole('menuitem', { name: /^Admin:/ }).click();
@@ -61,20 +61,40 @@ test('Keep editing after the palette puts the focus on the Configuration tab', a
     .getByRole('alertdialog', { name: 'Discard unsaved changes?' })
     .getByRole('button', { name: 'Keep editing' })
     .click();
-  await expect(page.getByRole('tab', { name: 'Configuration' })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Cluster name' })).toBeFocused();
 });
 
-test('the save bar never covers what takes the focus', async ({ page }) => {
+test('a palette jump stopped by unsaved changes puts the focus in the question', async ({
+  page,
+}) => {
   await page.goto('/settings?tab=configuration');
   await page.getByRole('button', { name: 'jdoe' }).click();
   await page.getByRole('menuitem', { name: /^Admin:/ }).click();
 
   await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
-  // The footer: the parent of the row that holds Discard and Save.
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('alerts');
+  await page
+    .getByRole('option', { name: /Alerts/ })
+    .first()
+    .click();
+  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  await expect(ask).toBeVisible();
+  // Not on the form behind it, where Enter would save.
+  await expect(ask.locator(':focus')).toHaveCount(1);
+});
+
+test('a field focused under the sticky footer scrolls clear of it', async ({ page }) => {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  // The footer: the box that holds the row of Discard and Save, and the unsaved indicator.
   const footer = page.getByRole('button', { name: 'Discard' }).locator('xpath=../..');
   await expect(footer).toBeVisible();
   // The control is on screen, at the bottom edge, under the bar: focusing it must lift it clear.
-  // A field, and a button, for the margin is on every control of the form.
+  // A field and a button: Cosmos keeps room under the bar for both.
   for (const control of [
     page.getByRole('textbox', { name: 'Loki API' }),
     page.getByRole('button', { name: 'Back to the deployed config' }),
@@ -115,7 +135,7 @@ test('Open Customize opens the drawer, and the section list jumps to a section',
   await page.goto('/settings');
   await page
     .getByRole('navigation', { name: 'Sections' })
-    .getByRole('link', { name: 'Appearance' })
+    .getByRole('button', { name: 'Appearance' })
     .click();
   await expect(page.getByRole('heading', { name: 'Appearance' })).toBeInViewport();
   await page.getByRole('button', { name: 'Open Customize' }).click();

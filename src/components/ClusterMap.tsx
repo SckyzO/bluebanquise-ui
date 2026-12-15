@@ -105,6 +105,7 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
       showGroupCounts
       groupLayout="wrap"
       card={false}
+      groupLabelCase="asWritten"
       showCounts={false}
       labels={LABELS}
       onNodeSelect={onNodeSelect}

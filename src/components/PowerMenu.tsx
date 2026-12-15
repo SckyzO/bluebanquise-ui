@@ -1,16 +1,7 @@
 import { Menu } from '@sckyzo/cosmos-react';
-import {
-  ChevronDown,
-  CircleOff,
-  HardDrive,
-  Network,
-  Power,
-  RotateCw,
-  Settings,
-} from 'lucide-react';
+import { CircleOff, HardDrive, Network, Power, RotateCw, Settings } from 'lucide-react';
 import type { PowerAction } from '../data/model';
 import { menuLabel } from './actionAsks';
-import { MENU_TRIGGER } from './menuTrigger';
 
 /**
  * The Operation actions of a host, through bluebanquise-power: power, and the device of the next
@@ -19,10 +10,8 @@ import { MENU_TRIGGER } from './menuTrigger';
 export function PowerMenu({ onPick }: { onPick: (action: PowerAction) => void }) {
   return (
     <Menu>
-      <Menu.Trigger className={MENU_TRIGGER}>
-        <Power className="size-4" aria-hidden />
+      <Menu.Trigger variant="secondary" icon={Power}>
         Power
-        <ChevronDown className="size-4" aria-hidden />
       </Menu.Trigger>
       <Menu.Content aria-label="Power actions" width="w-64">
         <Menu.Group label="Through bluebanquise-power (BMC)">

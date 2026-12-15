@@ -108,3 +108,18 @@ test('a saved filter opens from the Saved menu with the keyboard, in one step', 
   await page.goBack();
   await expect(page).toHaveURL(/\/alerts$/);
 });
+
+test('/ focuses the search field of Hosts, Alerts and Logs', async ({ page }) => {
+  const fields = [
+    ['/hosts', page.getByRole('searchbox')],
+    ['/alerts', page.getByLabel('Filter alerts')],
+    ['/logs', page.getByLabel('Line contains')],
+  ] as const;
+  for (const [path, field] of fields) {
+    await page.goto(path);
+    await expect(field).toBeVisible();
+    await page.keyboard.press('/');
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('');
+  }
+});

@@ -1,10 +1,10 @@
-import { Badge, Button, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
+import { Badge, Button, EmptyState, RelativeTime, useShortcut } from '@sckyzo/cosmos-react';
 import { BellOff, ChevronRight, VolumeX } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { AlertStateBadge } from '../../components/AlertStateBadge';
 import { focusHeading } from '../../app/focus';
-import { useShortcut } from '../../app/shortcuts';
+import { usePreferences } from '../../app/preferencesContext';
 import { Panel } from '../../components/Panel';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import type { Alert } from '../../data/model';
@@ -199,24 +199,25 @@ export function AlertGroups({
       list.current.querySelector<HTMLElement>(`[data-group="${CSS.escape(name!)}"]`)?.focus();
     }
   };
-  useShortcut('j', () => move(1), { repeat: true });
-  useShortcut('k', () => move(-1), { repeat: true });
-  useShortcut('x', toggleGroup);
+  const { single } = usePreferences().preferences.keyboard;
+  useShortcut('j', () => move(1), { enabled: single, repeat: true });
+  useShortcut('k', () => move(-1), { enabled: single, repeat: true });
+  useShortcut('x', toggleGroup, { enabled: single });
   useShortcut(
     's',
     () => {
       const alert = focusedAlert();
       if (alert !== null && alert.state !== 'silenced') silence?.alert(alert);
     },
-    { enabled: silence !== null }
+    { enabled: single && silence !== null }
   );
   useShortcut(
-    's',
+    'shift+s',
     () => {
       const host = focusedAlert()?.host;
       if (host != null) silence?.host(host);
     },
-    { shift: true, enabled: silence !== null }
+    { enabled: single && silence !== null }
   );
   return (
     <div ref={panel}>

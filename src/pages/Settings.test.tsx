@@ -241,20 +241,45 @@ describe('the Settings page', () => {
     expect(openCustomizer).toHaveBeenCalledOnce();
   });
 
-  it('the section list lists the sections, and a link jumps to its section', () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
+  it('the section list lists the sections, and a button jumps to its section', () => {
+    vi.stubGlobal('scrollBy', vi.fn());
     show('admin', '/settings');
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     const names = within(nav)
-      .getAllByRole('link')
-      .map((link) => link.textContent);
+      .getAllByRole('button')
+      .map((button) => button.textContent);
     expect(names).toEqual(['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']);
-    fireEvent.click(within(nav).getByRole('link', { name: 'Keyboard' }));
-    expect(scrollIntoView).toHaveBeenCalledOnce();
-    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById('keyboard'));
-    // The link only scrolls: the focus follows it to the section, for a keyboard or a screen reader.
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Keyboard' }));
+    fireEvent.click(within(nav).getByRole('button', { name: 'Keyboard' }));
+    expect(window.scrollBy).toHaveBeenCalledOnce();
+    // The jump moves the focus to the section, for a keyboard or a screen reader.
+    expect(document.activeElement).toBe(document.getElementById('keyboard'));
+  });
+
+  it('the section list marks the section being read', () => {
+    // jsdom has no layout: the page is laid out here, each section 100 px under the one before,
+    // and the list at the top.
+    const order = ['time', 'notifications', 'keyboard', 'saved-filters', 'appearance'];
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = order.includes(this.id) ? (order.indexOf(this.id) - scrolled) * 100 : 0;
+        return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} };
+      });
+    let scrolled = 0;
+    try {
+      show('admin', '/settings');
+      const reading = () =>
+        within(screen.getByRole('navigation', { name: 'Sections' }))
+          .getAllByRole('button')
+          .filter((button) => button.getAttribute('aria-current') === 'location')
+          .map((button) => button.textContent);
+      expect(reading()).toEqual(['Time']);
+      scrolled = 2;
+      fireEvent.scroll(window);
+      expect(reading()).toEqual(['Keyboard']);
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it('there is no appearance control on the Settings page', () => {
@@ -343,8 +368,8 @@ describe('the Settings page', () => {
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       within(nav)
-        .getAllByRole('link')
-        .map((link) => link.textContent)
+        .getAllByRole('button')
+        .map((button) => button.textContent)
     ).toEqual(names);
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
@@ -453,10 +478,11 @@ describe('the Settings page', () => {
     expect(screen.getByTestId('grafana')).toHaveTextContent(DEFAULT_CONFIG.links.grafana);
   });
 
-  it('a disabled Save says why, and Save is described by it', () => {
+  it('Save is described by the reason it is disabled', () => {
     show('admin');
     type('Cluster name', 'orion');
     expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-describedby');
     expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAccessibleDescription();
     type('Grafana', 'ftp://nope');
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
@@ -571,12 +597,14 @@ describe('the Settings page', () => {
     expect(within(sourceRow('Loki API')).getByRole('status')).toHaveTextContent(/ms, simulated/);
   });
 
-  it('describes the text inputs by their row, for a screen reader', () => {
+  it('a field is named by its row and described by its description, with no hidden copy', () => {
     show('admin');
     expect(field('Cluster name')).toHaveAccessibleDescription('Shown in the sidebar');
     expect(field('Cards limit')).toHaveAccessibleDescription(
       'With Auto, the most partitions shown as cards. More than that, a table.'
     );
+    // Said once: no element is there only to be pointed at.
+    expect(field('Cluster name').closest('form')!.querySelectorAll('[hidden]')).toHaveLength(0);
   });
 
   it('Download config.json waits for a save, and says so', () => {
@@ -612,17 +640,18 @@ describe('the Settings page', () => {
     );
   });
 
-  it('every section link of both tabs leads to a section', () => {
+  it('every section button of both tabs leads to a section', () => {
+    vi.stubGlobal('scrollBy', vi.fn());
     const first = show('admin', '/settings');
     const check = () => {
-      const links = within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole(
-        'link'
+      const buttons = within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole(
+        'button'
       );
-      expect(links.length).toBeGreaterThan(0);
-      for (const link of links) {
-        const target = document.getElementById(link.getAttribute('href')!.slice(1));
-        expect(target).not.toBeNull();
-        expect(within(target!).getByRole('heading', { name: link.textContent! })).toBeTruthy();
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const button of buttons) {
+        fireEvent.click(button);
+        const target = document.activeElement as HTMLElement;
+        expect(within(target).getByRole('heading', { name: button.textContent! })).toBeTruthy();
       }
     };
     check();
@@ -967,18 +996,6 @@ describe('leaving the Configuration tab with unsaved changes', () => {
     expect(where()).toBe('/alerts');
   });
 
-  it('a hash change on the same page is not a leave', () => {
-    show('admin');
-    type('Cluster name', 'orion');
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', {
-        name: 'Links',
-      })
-    );
-    expect(asked()).toBeNull();
-    expect(field('Cluster name')).toHaveValue('orion');
-  });
-
   it('a hash on the same page is not a leave, when it is the router that goes there', () => {
     show('admin');
     type('Cluster name', 'orion');
@@ -1161,6 +1178,16 @@ describe('the Notifications section', () => {
     fireEvent.click(screen.getByRole('switch', { name: /^Sound/ }));
     expect(unlockSound).toHaveBeenCalledOnce();
     expect(saved().sound).toBe(true);
+  });
+
+  it('the Sound switch is named "Sound" and described by its sentence', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    show('admin', '/settings');
+    const sound = screen.getByRole('switch', { name: 'Sound' });
+    expect(sound).toHaveAccessibleDescription(
+      'Two short tones for a critical alert, one for a warning'
+    );
   });
 
   it('a suspended sound says "Sound starts after your first click on the page"', () => {

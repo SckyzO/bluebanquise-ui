@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider } from '../data/source';
@@ -12,6 +12,11 @@ function Location() {
   return <output aria-label="Location">{pathname + search}</output>;
 }
 
+function SetSearch() {
+  const navigate = useNavigate();
+  return <button onClick={() => void navigate('/hosts?q=c')}>Set the search</button>;
+}
+
 function renderHosts(path = '/hosts', role: Role = 'operator') {
   return render(
     <DataSourceProvider source={createSimulatorSource()}>
@@ -22,6 +27,7 @@ function renderHosts(path = '/hosts', role: Role = 'operator') {
             <Route path="/hosts/:name" element={<p>Host page</p>} />
           </Routes>
           <Location />
+          <SetSearch />
         </MemoryRouter>
       </RoleContext>
     </DataSourceProvider>
@@ -79,6 +85,16 @@ describe('Hosts', () => {
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(
       '/hosts?q=c001&state=error'
     );
+  });
+
+  it('a search set from the URL on page 3 shows page 1', () => {
+    renderHosts();
+    const page = (n: number) => screen.getByRole('button', { name: new RegExp(`^(Page )?${n}$`) });
+    fireEvent.click(page(3));
+    expect(page(3)).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByRole('button', { name: 'Set the search' }));
+    expect(screen.getByRole('searchbox')).toHaveValue('c');
+    expect(page(1)).toHaveAttribute('aria-current', 'page');
   });
 
   it('says no host matches the filters when a search empties the table', () => {

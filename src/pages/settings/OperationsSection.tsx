@@ -12,11 +12,7 @@ const FIELDS: { key: keyof OperationsConfig; label: string }[] = [
 ];
 
 /** The thresholds of the Operations page, as rows of the form: `text` renders one field. */
-export function OperationsSection({
-  text,
-}: {
-  text: (field: string, label: string, description?: string) => ReactNode;
-}) {
+export function OperationsSection({ text }: { text: (field: string) => ReactNode }) {
   return (
     <>
       {FIELDS.map(({ key, label }) => {
@@ -24,7 +20,7 @@ export function OperationsSection({
         const description = `A whole number from ${min} to ${max}`;
         return (
           <FormRow key={key} label={label} description={description}>
-            {text(operationsField(key), label, description)}
+            {text(operationsField(key))}
           </FormRow>
         );
       })}

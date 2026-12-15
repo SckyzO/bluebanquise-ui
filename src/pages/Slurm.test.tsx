@@ -485,6 +485,15 @@ describe('the KPI row', () => {
     ).toBeInTheDocument();
   });
 
+  it("a tile's help and Simulated badge sit right after its label", () => {
+    renderKpis({ kpis: { cpuAllocated: 'sum(a)', gpuAllocated: 'sum(b)' } });
+    for (const label of ['CPUs allocated', 'GPUs allocated']) {
+      const trailing = screen.getByText(label).parentElement!.nextElementSibling as HTMLElement;
+      expect(within(trailing).getByText('Simulated')).toBeVisible();
+      expect(within(trailing).getByRole('button', { name: /would run/ })).toBeInTheDocument();
+    }
+  });
+
   it('shows no badge without a Director', () => {
     renderKpis({ director: false, kpis: { cpuAllocated: 'sum(a)' } });
     expect(screen.queryByText('Simulated')).toBeNull();
