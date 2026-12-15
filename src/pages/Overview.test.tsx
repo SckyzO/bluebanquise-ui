@@ -180,7 +180,44 @@ function withoutFiringAlerts(): DataSource {
   };
 }
 
+// A snapshot stub must give the same object while the world has not moved.
+function reshaped(source: DataSource, shape: (s: Snapshot) => Snapshot): DataSource {
+  let last: { from: Snapshot; to: Snapshot } | null = null;
+  return {
+    ...source,
+    getSnapshot() {
+      const from = source.getSnapshot();
+      if (last?.from !== from) last = { from, to: shape(from) };
+      return last.to;
+    },
+  };
+}
+
+// The simulator, with the events taken away.
+function withoutEvents(): DataSource {
+  return reshaped(createSimulatorSource(), (s) => ({ ...s, events: [] }));
+}
+
 describe('Overview', () => {
+  it.each([
+    [
+      'the firing alerts',
+      withoutFiringAlerts,
+      'No alert is firing',
+      'Alertmanager has no firing alert for this cluster.',
+    ],
+    [
+      'the activity',
+      withoutEvents,
+      'No event yet',
+      'The packs and the audit trail write their events here.',
+    ],
+  ])('says why %s is empty', (_place, source, title, sentence) => {
+    renderOverview('operator', source());
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+
   it('shows the four KPIs', () => {
     renderOverview();
     for (const label of ['Hosts OK', 'Firing alerts', 'CPU allocated', 'Power state']) {
@@ -580,8 +617,9 @@ describe('Overview', () => {
     ] as const) {
       const title = within(tile(label, spark)).getByText(label);
       const trailing = title.parentElement!.nextElementSibling as HTMLElement;
-      expect(within(trailing).getByRole('button', { name: /Prometheus expression|would run/ }))
-        .toBeInTheDocument();
+      expect(
+        within(trailing).getByRole('button', { name: /Prometheus expression|would run/ })
+      ).toBeInTheDocument();
       if (label !== 'CPU allocated') expect(within(trailing).getByText('Simulated')).toBeVisible();
     }
   });

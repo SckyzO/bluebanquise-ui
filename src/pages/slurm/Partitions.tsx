@@ -147,7 +147,11 @@ export function Partitions({ rows }: { rows: PartitionRow[] }) {
       flush={layout === 'table' && rows.length > 0}
     >
       {rows.length === 0 ? (
-        <EmptyState icon={Layers} title="No partition in the Slurm data" />
+        <EmptyState
+          icon={Layers}
+          title="No partition in the Slurm data"
+          description="slurmrestd lists no partition for this cluster."
+        />
       ) : layout === 'cards' ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4">
           {rows.map((r) => (

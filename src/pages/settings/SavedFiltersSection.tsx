@@ -1,4 +1,5 @@
-import { Badge, Button } from '@sckyzo/cosmos-react';
+import { Badge, Button, EmptyState } from '@sckyzo/cosmos-react';
+import { Bookmark } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { operatorOnly } from '../../app/pages';
@@ -26,7 +27,7 @@ export function SavedFiltersSection(identity: SectionIdentity) {
   // Deleting a row takes away the button that has the focus: it goes to the next row, else the
   // previous one, else the text that says nothing is saved.
   const list = useRef<HTMLUListElement>(null);
-  const empty = useRef<HTMLParagraphElement>(null);
+  const empty = useRef<HTMLDivElement>(null);
   const emptied = useRef(false);
   useEffect(() => {
     if (emptied.current && savedFilters.length === 0) empty.current?.focus();
@@ -46,9 +47,14 @@ export function SavedFiltersSection(identity: SectionIdentity) {
       description="Saved from the Save filter button of Alerts, Hosts and Logs, and opened from their Saved menu or the command palette"
     >
       {savedFilters.length === 0 ? (
-        <p ref={empty} tabIndex={-1} className="text-sm text-(--color-text-secondary)">
-          Nothing saved yet. Set filters on Alerts, Hosts or Logs, then use Save filter.
-        </p>
+        <div ref={empty} tabIndex={-1}>
+          <EmptyState
+            compact
+            icon={Bookmark}
+            title="Nothing saved yet"
+            description="Set filters on Alerts, Hosts or Logs, then use Save filter."
+          />
+        </div>
       ) : (
         <ul ref={list} className="flex flex-col divide-y divide-(--color-border)">
           {savedFilters.map((f, at) => (

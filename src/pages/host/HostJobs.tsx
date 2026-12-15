@@ -32,13 +32,6 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
     ],
     [now]
   );
-  if (rows.length === 0) {
-    return (
-      <Panel title="Actions" sub="Jobs of the packs on this host" fill>
-        <p className="text-sm text-(--color-text-secondary)">No action on this host yet.</p>
-      </Panel>
-    );
-  }
   return (
     <Panel title="Actions" sub="Jobs of the packs on this host" flush fill>
       <DataTable
@@ -48,6 +41,8 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
         rowKey={(j) => j.id}
         pagination="auto"
         card={false}
+        emptyTitle="No action on this host yet"
+        emptyDescription="Probes, maintenances, drains and power actions run on it show up here."
       />
     </Panel>
   );

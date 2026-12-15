@@ -14,6 +14,12 @@ const event = (id: number, host: string): ClusterEvent => ({
 });
 
 describe('Feed', () => {
+  it('says why it is empty, in the sentence it is given', () => {
+    render(<Feed events={[]} now={100_000} empty="Nothing happened on this host yet." />);
+    expect(screen.getByText('No event yet')).toBeInTheDocument();
+    expect(screen.getByText('Nothing happened on this host yet.')).toBeInTheDocument();
+  });
+
   it('counts the hosts of a grouped row in its badge and names them in the text', () => {
     render(<Feed events={[event(1, 'c001'), event(2, 'c002'), event(3, 'c003')]} now={100_000} />);
     expect(screen.getByText('3 hosts')).toBeInTheDocument();

@@ -113,6 +113,7 @@ export function OutOfProduction() {
           columns={columns}
           rowKey={(h) => h.name}
           emptyTitle="Every node is in production"
+          emptyDescription="No node is drained or down in Slurm."
           pagination="auto"
           card={false}
         />

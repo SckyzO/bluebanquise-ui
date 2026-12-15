@@ -159,11 +159,43 @@ describe('the host page', () => {
     expect(screen.getAllByLabelText('Events')).toHaveLength(1);
   });
 
-  it('says in one line that a host has no action yet', () => {
+  it('shows an empty state, not a table, when a host has no action yet', () => {
     renderHost('c017');
     const actions = within(screen.getByRole('region', { name: 'Actions' }));
-    expect(actions.getByText('No action on this host yet.')).toBeInTheDocument();
-    expect(actions.queryByRole('table', { name: 'Actions on this host' })).not.toBeInTheDocument();
+    expect(actions.getByText('No action on this host yet')).toBeInTheDocument();
+  });
+
+  // The simulator, with no alert and no event on any host.
+  const quiet = (): DataSource => {
+    let last: { from: Snapshot; to: Snapshot } | null = null;
+    const source = createSimulatorSource();
+    return {
+      ...source,
+      getSnapshot() {
+        const from = source.getSnapshot();
+        if (last?.from !== from) last = { from, to: { ...from, alerts: [], events: [] } };
+        return last.to;
+      },
+    };
+  };
+
+  it.each([
+    [
+      'Alerts',
+      'No alert on c017',
+      'Alertmanager has nothing firing, pending or silenced on this host.',
+    ],
+    [
+      'Actions',
+      'No action on this host yet',
+      'Probes, maintenances, drains and power actions run on it show up here.',
+    ],
+    ['Events', 'No event yet', 'Nothing happened on this host yet.'],
+  ])('says why the %s of a host are empty', (region, title, sentence) => {
+    renderHost('c017', 'operator', quiet());
+    const panel = within(screen.getByRole('region', { name: region }));
+    expect(panel.getByText(title)).toBeInTheDocument();
+    expect(panel.getByText(sentence)).toBeInTheDocument();
   });
 
   it('opens Explore on the LogQL of the host, in the panes parameter', () => {

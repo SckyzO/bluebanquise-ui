@@ -89,6 +89,9 @@ export function Jobs() {
         pageSize={10}
         card={false}
         emptyTitle={view === 'running' ? 'No running job' : 'No pending job'}
+        emptyDescription={
+          view === 'running' ? 'Slurm runs no job right now.' : 'Every job submitted has started.'
+        }
       />
     </Panel>
   );

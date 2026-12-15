@@ -20,7 +20,8 @@ afterEach(() => vi.clearAllMocks());
 
 function renderSlurm(
   slurm: Partial<Config['slurm']> = {},
-  partitionsOf: (partitions: string[]) => string[] = (p) => p
+  partitionsOf: (partitions: string[]) => string[] = (p) => p,
+  shape: (snapshot: Snapshot) => Snapshot = (s) => s
 ) {
   const sim = createSimulatorSource();
   // A snapshot stub: the same cluster, with the partitions each node is in changed.
@@ -31,7 +32,7 @@ function renderSlurm(
       const from = sim.getSnapshot();
       if (last?.from !== from) {
         const hosts = from.hosts.map((h) => ({ ...h, partitions: partitionsOf(h.partitions) }));
-        last = { from, to: { ...from, hosts } };
+        last = { from, to: shape({ ...from, hosts }) };
       }
       return last.to;
     },
@@ -320,6 +321,32 @@ describe('the partitions panel', () => {
     expect(idle()).toEqual([...idle()].sort((a, b) => a - b));
     sortBy('Idle');
     expect(idle()).toEqual([...idle()].sort((a, b) => b - a));
+  });
+
+  it.each([
+    [
+      'Partitions',
+      'No partition in the Slurm data',
+      'slurmrestd lists no partition for this cluster.',
+    ],
+    ['Running jobs', 'No running job', 'Slurm runs no job right now.'],
+    ['Pending jobs', 'No pending job', 'Every job submitted has started.'],
+    ['Out of production', 'Every node is in production', 'No node is drained or down in Slurm.'],
+  ])('says why %s is empty', (place, title, sentence) => {
+    renderSlurm(
+      {},
+      (p) => (place === 'Partitions' ? [] : p),
+      (s) => ({
+        ...s,
+        jobs: { running: [], pending: [] },
+        hosts: s.hosts.map((h) =>
+          h.slurm === 'drain' || h.slurm === 'down' ? { ...h, slurm: 'idle' as const } : h
+        ),
+      })
+    );
+    if (place === 'Pending jobs') fireEvent.click(screen.getByRole('radio', { name: 'Pending' }));
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
   });
 
   it('says one partition in the singular', () => {

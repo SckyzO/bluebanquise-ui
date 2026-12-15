@@ -20,7 +20,12 @@ export function Silences({
   return (
     <Panel title="Silences" action={<Badge>{kept.length}</Badge>} flush>
       {kept.length === 0 ? (
-        <EmptyState compact icon={VolumeX} title="No active silence" />
+        <EmptyState
+          compact
+          icon={VolumeX}
+          title="No active silence"
+          description="Silence an alert or its host from the list, and it shows here until it ends."
+        />
       ) : (
         <ul className="divide-y divide-(--color-border)">
           {kept.map((s) => (

@@ -1,8 +1,16 @@
-import { ActivityFeed, Badge, Link, RelativeTime, type Intent } from '@sckyzo/cosmos-react';
+import {
+  ActivityFeed,
+  Badge,
+  EmptyState,
+  Link,
+  RelativeTime,
+  type Intent,
+} from '@sckyzo/cosmos-react';
 import {
   Bell,
   CircleCheck,
   CircleX,
+  History,
   ShieldCheck,
   Wrench,
   Zap,
@@ -88,17 +96,21 @@ export function Feed({
   now,
   label = 'Activity',
   hostLinks = false,
+  empty = 'The packs and the audit trail write their events here.',
 }: {
   events: ClusterEvent[];
   now: number;
   label?: string;
   /** Names a single host as a link to its page: for an operator, where the feed is not that host's own. */
   hostLinks?: boolean;
+  /** The sentence that says why there is no event. */
+  empty?: string;
 }) {
   const rows = useMemo(() => groupEvents(events.slice(0, RAW_EVENTS)).slice(0, ROWS), [events]);
+  if (rows.length === 0) {
+    return <EmptyState compact icon={History} title="No event yet" description={empty} />;
+  }
   return (
-    <ActivityFeed aria-label={label}>
-      {rows.map((ev) => eventRow(ev, now, hostLinks))}
-    </ActivityFeed>
+    <ActivityFeed aria-label={label}>{rows.map((ev) => eventRow(ev, now, hostLinks))}</ActivityFeed>
   );
 }

@@ -1,5 +1,5 @@
-import { ActivityFeed, RelativeTime } from '@sckyzo/cosmos-react';
-import { VolumeX } from 'lucide-react';
+import { ActivityFeed, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
+import { BellOff, VolumeX } from 'lucide-react';
 import { useConfig } from '../../config';
 import type { Alert } from '../../data/model';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
@@ -17,7 +17,12 @@ export function HostAlerts({ host, alerts, now }: { host: string; alerts: Alert[
       action={<ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links, host)} />}
     >
       {alerts.length === 0 ? (
-        <p className="text-sm text-(--color-text-secondary)">No alert on {host}.</p>
+        <EmptyState
+          compact
+          icon={BellOff}
+          title={`No alert on ${host}`}
+          description="Alertmanager has nothing firing, pending or silenced on this host."
+        />
       ) : (
         <ActivityFeed aria-label={`Alerts on ${host}`}>
           {alerts.map((a) => {
