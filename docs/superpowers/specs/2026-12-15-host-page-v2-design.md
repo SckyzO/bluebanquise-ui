@@ -524,7 +524,7 @@ In PR 9.2:
 
 ### 13. Keyboard and focus
 
-- **Tab order:** breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's actions in row order, the band's link or, while a run goes, its Stop button, the tab list (arrows between tabs, as Cosmos does), then the panel.
+- **Tab order:** breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's link or, while a run goes, its Stop button, at the end of the band's heading line (amended 2026-12-15, as section 4 places it), the band's actions in row order, the tab list (arrows between tabs, as Cosmos does), then the panel.
 - **Menus:** Cosmos `Menu`. ArrowDown on the trigger opens on the first item, the arrows skip a disabled item, and Escape closes and gives the focus back to the trigger. Each description is linked to its item (`aria-describedby`, Cosmos #699).
 - **Dialogs:** wave 1's `initialFocus` puts the focus on the field. `returnFocus` gives it back to the opener. A dialog opened from a menu item gives it back to the menu's trigger, wave 1's chain past an opener that is gone.
 - **When the opener has gone,** because the action resolved its row or its step:
