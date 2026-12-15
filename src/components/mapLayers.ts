@@ -6,7 +6,7 @@
 // Slurm node is a small dashed outline, an error under maintenance is a red dot, a
 // danger state (error, down, critical) is a diamond and an unknown one a circle, among squares.
 import type { HealthStatus, NodeGridMarker, NodeGridNode } from '@sckyzo/cosmos-react';
-import type { Alert, Host, Snapshot } from '../data/model';
+import type { Alert, Host, SlurmState, Snapshot } from '../data/model';
 
 export type Layer = 'fed' | 'sup' | 'power' | 'slurm' | 'alerts';
 
@@ -122,6 +122,12 @@ function alertState(host: string, alerts: Alert[]): StateKey {
   return byHost.get(host) ?? 'none';
 }
 
+/** A missing or stale read is not the same as a host outside Slurm. */
+export function slurmCellState(host: Host): SlurmState | 'unknown' | 'none' {
+  if (host.slurm === null) return 'none';
+  return (host.packs.slurm ?? 'unknown') === 'unknown' ? 'unknown' : host.slurm;
+}
+
 /** What a layer says about a host. */
 export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKey {
   switch (layer) {
@@ -137,9 +143,7 @@ export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKe
       }
       return host.power === 'bmc' ? 'error' : host.power === 'off' ? 'off' : 'ok';
     case 'slurm':
-      if (host.slurm === null) return 'none';
-      // Slurm's read gone stale: grey, not a state to trust (as on the power layer).
-      return (host.packs.slurm ?? 'unknown') === 'unknown' ? 'unknown' : host.slurm;
+      return slurmCellState(host);
     case 'alerts':
       return alertState(host.name, snapshot.alerts);
   }
