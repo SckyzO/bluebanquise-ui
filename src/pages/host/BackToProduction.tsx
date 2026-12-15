@@ -1,7 +1,18 @@
 // The Back to production card (spec section 7): the facts of how the host was taken out, then the
 // steps back, each with its state, its reason and its button, and the run of the steps left.
 import { Badge, Button, Card, ProgressBar, RelativeTime, Spinner } from '@sckyzo/cosmos-react';
-import { Check, Lightbulb, X } from 'lucide-react';
+import {
+  Check,
+  CirclePause,
+  CirclePlay,
+  Lightbulb,
+  MessageSquare,
+  RefreshCw,
+  Square,
+  Wrench,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -41,14 +52,17 @@ const WHILE_RUNNING: Record<Exclude<StepId, 'record'>, string> = {
   resume: 'Resuming…',
 };
 
-type StepButton = { label: string; dialog: HostDialog } | { label: string; direct: DirectKey };
+type StepButton = { label: string; icon: LucideIcon } & (
+  { dialog: HostDialog } | { direct: DirectKey }
+);
 
+// Each button has the icon of its action in the header and the Actions menu.
 const BUTTONS: Record<StepId, StepButton> = {
-  record: { label: menuLabel('note'), dialog: 'note' },
-  probe: { label: menuLabel('probe'), direct: 'probe' },
-  ack: { label: menuLabel('ack'), dialog: 'ack' },
-  endMaint: { label: menuLabel('maintStop'), dialog: 'maintStop' },
-  resume: { label: menuLabel('resume'), direct: 'resume' },
+  record: { label: menuLabel('note'), icon: MessageSquare, dialog: 'note' },
+  probe: { label: menuLabel('probe'), icon: RefreshCw, direct: 'probe' },
+  ack: { label: menuLabel('ack'), icon: Check, dialog: 'ack' },
+  endMaint: { label: menuLabel('maintStop'), icon: Wrench, dialog: 'maintStop' },
+  resume: { label: menuLabel('resume'), icon: CirclePlay, direct: 'resume' },
 };
 
 // What a screen reader hears of a step's state, in its title: the mark only draws it.
@@ -64,11 +78,13 @@ const SUGGESTIONS = {
   drain: {
     text: 'Still takes jobs. Drain it before the repair.',
     label: menuLabel('drain'),
+    icon: CirclePause,
     dialog: 'drain',
   },
   maintStart: {
     text: 'Not in maintenance. Starting it keeps the probe loop away during the repair.',
     label: menuLabel('maintStart'),
+    icon: Wrench,
     dialog: 'maintStart',
   },
 } as const;
@@ -361,7 +377,7 @@ export function BackToProduction({
             </div>
             <div className="ms-auto flex shrink-0 flex-col items-end gap-1">
               {going ? (
-                <Button ref={stopRef} variant="secondary" size="sm" onClick={onStop}>
+                <Button ref={stopRef} variant="secondary" size="sm" icon={Square} onClick={onStop}>
                   Stop
                 </Button>
               ) : (
@@ -428,6 +444,7 @@ export function BackToProduction({
                         <Button
                           variant="secondary"
                           size="sm"
+                          icon={s.icon}
                           onClick={(e) => onOpen(s.dialog, { current: e.currentTarget })}
                         >
                           {s.label}
@@ -473,6 +490,7 @@ export function BackToProduction({
                         <Button
                           variant="secondary"
                           size="sm"
+                          icon={button.icon}
                           data-step-button={step.id}
                           disabled={disabled}
                           aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
