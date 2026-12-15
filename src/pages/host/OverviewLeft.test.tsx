@@ -247,6 +247,15 @@ describe('LatestLogs', () => {
     expect(onTab).toHaveBeenCalledWith('logs');
   });
 
+  it('writes each entry as one line, "time unit text", whole in its title', () => {
+    const long = `EXT4-fs error (device nvme0n1p3): ${'x'.repeat(300)}`;
+    render(<LatestLogs host="c017" logs={[line(1, long)]} onTab={vi.fn()} />);
+    const item = screen.getByRole('listitem');
+    expect(item).toHaveTextContent(/^\d\d:\d\d:\d\d kernel EXT4-fs error/);
+    expect(item).toHaveAttribute('title', item.textContent);
+    expect(item.textContent).toContain(long);
+  });
+
   it('says "No line from c017 in what Loki holds now."', () => {
     render(<LatestLogs host="c017" logs={[]} onTab={vi.fn()} />);
     expect(screen.getByText('No line from c017 in what Loki holds now.')).toBeInTheDocument();
