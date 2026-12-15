@@ -24,7 +24,12 @@ export function SlurmActions() {
       sub="Drain and resume through the Slurm pack: one root-owned wrapper, run through one sudo rule"
       flush
     >
-      <ActionsTable rows={rows} now={now} label="Last Slurm actions" />
+      <ActionsTable
+        rows={rows}
+        now={now}
+        label="Last Slurm actions"
+        emptyDescription="Drains and resumes show up here as soon as one is run."
+      />
     </Panel>
   );
 }

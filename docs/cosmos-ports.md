@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.13.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what happened to it in 0.13.0. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Two gaps are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Three gaps are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -48,6 +48,7 @@ Every entry was checked against the code: the workaround it names is gone, or it
 - `NodeGridFill` has no partial fill. On the Slurm map, Idle, Mixed and Allocated differ by color only (`src/components/mapLayers.ts`, `slurmLooks.ts`), and danger states are diamonds and unknown ones circles. The proposal is `fill: 'half'`, drawn as a pattern, and the shapes could then go for Slurm. Cosmos plans it for wave 2.
 - `LogViewer` and `LogEntryDetail` write their times without the zone. In UTC, the Logs status line and the host Logs tab say "Times in UTC." once (`src/pages/Logs.tsx`, `src/pages/host/HostTabs.tsx`), and the drawer's header says "Time in UTC" (`src/pages/logs/LogDetail.tsx`). The proposal is `showZone` on both, as `DateTime` has; the sentences then go.
 - `LineAreaChart` takes `min` and `max` now, and the app does not use them. The Cluster power chart in `src/pages/overview/PowerChart.tsx` keeps the automatic domain, as BB UI has no rated power to end the axis at.
+- `SegmentedControl` has no fallback for a narrow width: at 390 px it is cut at the card's edge. `MapCard` swaps in a `Select` below `sm` (`src/pages/overview/MapCard.tsx`); the proposal is a built-in fallback to a menu.
 - A bug in Cosmos 0.13.0: a `Modal` that opens in the same update that closes the `CommandPalette` loses the focus. The palette's Radix focus trap pulls it back, then the palette hands the focus to its opener, which sits behind the dialog. In Cosmos, in `DialogFromPaletteChecks` (`CommandPalette.stories.tsx`), assert after `findByRole('dialog', { name: 'Settings' })` that the active element is inside that dialog: it is the "Open palette" button. BB UI waits until the palette has closed before it opens what an item asks for (Drain, Start maintenance, Power reset, the keyboard help): `afterClose` in `src/app/Palette.tsx`. It goes once Cosmos fixes the order.
 
 ## Not gaps

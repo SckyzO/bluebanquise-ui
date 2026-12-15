@@ -5,11 +5,12 @@ import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { WORST_FIRST, statesParam } from '../app/watchList';
 import { SlurmBadge } from '../components/SlurmBadge';
+import { SLURM_LOOKS } from '../components/slurmLooks';
 import { SavedFilters } from '../components/SavedFilters';
 import { StateBadge } from '../components/StateBadge';
 import { ToggleChip } from '../components/ToggleChip';
 import { POWER_LABEL } from '../components/mapLayers';
-import type { Host, Snapshot } from '../data/model';
+import type { Host, SlurmState, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
@@ -22,6 +23,12 @@ const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
   maintenance: { label: 'Maintenance', icon: Wrench },
   ok: { label: 'OK', icon: CircleCheck },
 };
+
+const NOT_IN_SUPERVISION = 'Not in Supervision';
+const NOT_A_SLURM_NODE = 'Not a Slurm node';
+
+/** Down first, then what needs a look, then what works; a host without Slurm comes last. */
+const SLURM_ORDER: SlurmState[] = ['down', 'drain', 'alloc', 'mix', 'idle'];
 
 const selectHosts = (s: Snapshot) => s.hosts;
 
@@ -96,7 +103,23 @@ export function Hosts() {
         filterValue: (h) => h.rack,
         filterOptions: distinct(hosts, (h) => h.rack),
       },
-      { key: 'supervision', label: 'Supervision', render: (h) => packBadge(h.packs.supervision) },
+      {
+        key: 'supervision',
+        label: 'Supervision',
+        render: (h) => packBadge(h.packs.supervision),
+        sortable: true,
+        // A host the pack does not report comes after the ones it reports as OK.
+        sortValue: (h) =>
+          h.packs.supervision === undefined
+            ? WORST_FIRST.length
+            : WORST_FIRST.indexOf(h.packs.supervision),
+        filterable: true,
+        filterValue: (h) =>
+          h.packs.supervision === undefined
+            ? NOT_IN_SUPERVISION
+            : STATE_CHIPS[h.packs.supervision].label,
+        filterOptions: [...WORST_FIRST.map((s) => STATE_CHIPS[s].label), NOT_IN_SUPERVISION],
+      },
       {
         key: 'power',
         label: 'Power',
@@ -109,6 +132,11 @@ export function Hosts() {
         key: 'slurm',
         label: 'Slurm',
         render: (h) => (h.slurm === null ? '—' : <SlurmBadge state={h.slurm} />),
+        sortable: true,
+        sortValue: (h) => (h.slurm === null ? SLURM_ORDER.length : SLURM_ORDER.indexOf(h.slurm)),
+        filterable: true,
+        filterValue: (h) => (h.slurm === null ? NOT_A_SLURM_NODE : SLURM_LOOKS[h.slurm].label),
+        filterOptions: [...SLURM_ORDER.map((s) => SLURM_LOOKS[s].label), NOT_A_SLURM_NODE],
       },
     ],
     [hosts]
@@ -172,6 +200,7 @@ export function Hosts() {
         onSearchChange={setSearch}
         pageSize={50}
         emptyTitle="No host matches these filters"
+        emptyDescription="Clear the search, the node set, the state chips or the column filters to see more."
       />
     </div>
   );

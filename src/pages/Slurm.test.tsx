@@ -1,5 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
@@ -20,7 +21,8 @@ afterEach(() => vi.clearAllMocks());
 
 function renderSlurm(
   slurm: Partial<Config['slurm']> = {},
-  partitionsOf: (partitions: string[]) => string[] = (p) => p
+  partitionsOf: (partitions: string[]) => string[] = (p) => p,
+  shape: (snapshot: Snapshot) => Snapshot = (s) => s
 ) {
   const sim = createSimulatorSource();
   // A snapshot stub: the same cluster, with the partitions each node is in changed.
@@ -31,7 +33,7 @@ function renderSlurm(
       const from = sim.getSnapshot();
       if (last?.from !== from) {
         const hosts = from.hosts.map((h) => ({ ...h, partitions: partitionsOf(h.partitions) }));
-        last = { from, to: { ...from, hosts } };
+        last = { from, to: shape({ ...from, hosts }) };
       }
       return last.to;
     },
@@ -137,8 +139,12 @@ describe('the drain and resume form', () => {
     expect(drain).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'disk swap', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith(
       'Drain c[001-002]',
-      expect.objectContaining({ description: expect.stringMatching(/^Job .+ started$/) })
+      expect.objectContaining({ description: expect.anything() })
     );
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
+      description: ReactNode;
+    };
+    expect(render(<>{description}</>).container).toHaveTextContent(/^Job .+ started$/);
     expect(reason()).toHaveValue('');
     expect(nodes().value).toBe('c[001-002],c001');
   });
@@ -249,6 +255,14 @@ describe('the tables', () => {
       vi.useRealTimers();
     }
   });
+
+  it('the Job cell of the Jobs table is a JobId', () => {
+    renderSlurm();
+    const table = screen.getByRole('table', { name: 'Running jobs' });
+    const id = within(table).getAllByRole('row')[1]!.querySelector('td')!.firstElementChild!;
+    expect(id).toHaveClass('font-mono');
+    expect(id.textContent).toMatch(/^\d+$/);
+  });
 });
 
 describe('the partitions panel', () => {
@@ -320,6 +334,32 @@ describe('the partitions panel', () => {
     expect(idle()).toEqual([...idle()].sort((a, b) => a - b));
     sortBy('Idle');
     expect(idle()).toEqual([...idle()].sort((a, b) => b - a));
+  });
+
+  it.each([
+    [
+      'Partitions',
+      'No partition in the Slurm data',
+      'slurmrestd lists no partition for this cluster.',
+    ],
+    ['Running jobs', 'No running job', 'Slurm runs no job right now.'],
+    ['Pending jobs', 'No pending job', 'Every job submitted has started.'],
+    ['Out of production', 'Every node is in production', 'No node is drained or down in Slurm.'],
+  ])('says why %s is empty', (place, title, sentence) => {
+    renderSlurm(
+      {},
+      (p) => (place === 'Partitions' ? [] : p),
+      (s) => ({
+        ...s,
+        jobs: { running: [], pending: [] },
+        hosts: s.hosts.map((h) =>
+          h.slurm === 'drain' || h.slurm === 'down' ? { ...h, slurm: 'idle' as const } : h
+        ),
+      })
+    );
+    if (place === 'Pending jobs') fireEvent.click(screen.getByRole('radio', { name: 'Pending' }));
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
   });
 
   it('says one partition in the singular', () => {

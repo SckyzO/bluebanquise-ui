@@ -39,7 +39,7 @@ export function Panel({
       >
         <Card.Header>
           <div className="flex w-full items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 id={id} className="text-base font-semibold">
                   {title}
@@ -48,7 +48,8 @@ export function Panel({
               </div>
               {sub !== undefined && <p className="text-sm text-(--color-text-secondary)">{sub}</p>}
             </div>
-            {action}
+            {/* The title gives way to the action, never the other way: a badge stays on one line. */}
+            {action !== undefined && <div className="shrink-0">{action}</div>}
           </div>
         </Card.Header>
         {flush === true ? (

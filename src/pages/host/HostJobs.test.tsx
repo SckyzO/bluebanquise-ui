@@ -18,6 +18,11 @@ const job: ActionJob = {
 };
 
 describe('HostJobs', () => {
+  it('the Job cell is a JobId', () => {
+    render(<HostJobs jobs={[job]} now={5000} />);
+    expect(screen.getByText('job1')).toHaveClass('font-mono');
+  });
+
   it('names each job by its action name', () => {
     render(<HostJobs jobs={[job]} now={5000} />);
     const cells = screen.getAllByRole('cell').map((c) => c.textContent);

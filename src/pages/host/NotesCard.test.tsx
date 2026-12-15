@@ -110,6 +110,10 @@ describe('NotesCard', () => {
   it('says "No note yet" with its sentence', () => {
     renderCard([]);
     expect(screen.getByText('No note yet')).toBeInTheDocument();
+    // A compact empty state, like the Actions and Alerts cards, above the form.
+    const empty = screen.getByText('No note yet').closest('[class*="py-"]')!;
+    const form = field().closest('form')!;
+    expect(empty.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
       screen.getByText('Notes are for the team: what you tried, what you wait for.')
     ).toBeInTheDocument();

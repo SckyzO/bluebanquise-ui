@@ -1,6 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
@@ -184,11 +184,44 @@ describe('the host page', () => {
     expect(screen.getAllByLabelText('Events')).toHaveLength(1);
   });
 
-  it('says in one line that a host has no action yet', () => {
+  it('shows an empty state, not a table, when a host has no action yet', () => {
     renderHost('c017');
     const actions = within(screen.getByRole('region', { name: 'Actions' }));
-    expect(actions.getByText('No action on this host yet.')).toBeInTheDocument();
+    expect(actions.getByText('No action on this host yet')).toBeInTheDocument();
     expect(actions.queryByRole('table', { name: 'Actions on this host' })).not.toBeInTheDocument();
+  });
+
+  // The simulator, with no alert and no event on any host.
+  const quiet = (): DataSource => {
+    let last: { from: Snapshot; to: Snapshot } | null = null;
+    const source = createSimulatorSource();
+    return {
+      ...source,
+      getSnapshot() {
+        const from = source.getSnapshot();
+        if (last?.from !== from) last = { from, to: { ...from, alerts: [], events: [] } };
+        return last.to;
+      },
+    };
+  };
+
+  it.each([
+    [
+      'Alerts',
+      'No alert on c017',
+      'Alertmanager has nothing firing, pending or silenced on this host.',
+    ],
+    [
+      'Actions',
+      'No action on this host yet',
+      'Probes, maintenances, drains and power actions run on it show up here.',
+    ],
+    ['Events', 'No event yet', 'Nothing happened on this host yet.'],
+  ])('says why the %s of a host are empty', (region, title, sentence) => {
+    renderHost('c017', 'operator', quiet());
+    const panel = within(screen.getByRole('region', { name: region }));
+    expect(panel.getByText(title)).toBeInTheDocument();
+    expect(panel.getByText(sentence)).toBeInTheDocument();
   });
 
   it('opens Explore on the LogQL of the host, in the panes parameter', () => {
@@ -263,7 +296,7 @@ describe('the host page', () => {
     expect(button('End maintenance…')).toBeInTheDocument();
   });
 
-  it('drains a node with the reason, as jdoe, and says the job started', () => {
+  it('drains a node with the reason, as jdoe, and closes the dialog', () => {
     const { source, acts } = spied();
     renderHost('c001', 'operator', source);
     fireEvent.click(button('Drain…'));
@@ -271,11 +304,22 @@ describe('the host page', () => {
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: ' disk swap ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
     expect(acts.drain).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith(
-      'Drain c001',
-      expect.objectContaining({ description: expect.stringContaining('started') })
-    );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('the toast of an action writes its job id in mono', () => {
+    const { source } = spied();
+    renderHost('c001', 'operator', source);
+    fireEvent.click(button('Drain…'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
+      description: ReactNode;
+    };
+    const { container } = render(<>{description}</>);
+    expect(container).toHaveTextContent(/^Job \S+ started$/);
+    expect(container.querySelector('.font-mono')).not.toBeNull();
   });
 
   it('Add note… writes to the store, and the Notes panel lists the note', () => {

@@ -124,6 +124,14 @@ describe('createFeed notifications', () => {
     ]);
   });
 
+  it('a job notification carries its id apart from its body', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, [], { actions: [job('b2', 'running')] }));
+    const out = feed.observe(snap(1, [], { actions: [job('b2', 'success')] }));
+    expect(out.notifications[0]?.job).toBe('b2');
+    expect(out.notifications[0]?.body).not.toContain('b2');
+  });
+
   it('notifies for a job that finishes, once, and not for the jobs of the first read', () => {
     const feed = createFeed(CAPS);
     expect(
@@ -138,7 +146,8 @@ describe('createFeed notifications', () => {
       kind: 'job',
       tone: 'ok',
       title: 'Operation: Power off done',
-      body: 'c[001-002], job b2',
+      body: 'c[001-002]',
+      job: 'b2',
     });
     expect(
       feed.observe(snap(2, [], { actions: [job('a1', 'success'), job('b2', 'success')] }))
@@ -148,7 +157,8 @@ describe('createFeed notifications', () => {
     expect(failed.notifications[0]).toMatchObject({
       tone: 'err',
       title: 'Operation: Power off failed',
-      body: 'failed on c001, job c3',
+      body: 'failed on c001',
+      job: 'c3',
     });
   });
 });

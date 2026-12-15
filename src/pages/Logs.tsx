@@ -124,6 +124,7 @@ export function Logs() {
         description="Loki, with the systemd journal of every host"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <TimeRangeControls paused={paused} onPaused={setPaused} />
             <SavedFilters page="logs" />
             <ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />
           </div>
@@ -133,7 +134,6 @@ export function Logs() {
         title="Host logs"
         help={<TooltipHelp text={limitNote} labels={{ label: limitNote }} />}
         sub="Filters apply to the lines below and to the LogQL query"
-        action={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       >
         <div className="flex flex-col gap-4">
           <LogFilters
@@ -193,9 +193,7 @@ export function Logs() {
                   : 'Following: new lines come in as Loki gets them.'}
               </span>
             )}
-            <span>
-              Click a line to open it, and filter on its host from there.
-            </span>
+            <span>Click a line to open it, and filter on its host from there.</span>
           </div>
         </div>
       </Panel>
