@@ -343,7 +343,7 @@ const RUN_ACTIONS: Record<RunStepId, { pack: RunStep['pack']; action: string }> 
 };
 
 /** Steps 2 to 5 of the way back, each done when the pack shows its target. */
-export function runStepsOf(steps: ProductionStep[]): RunStep[] {
+export function runStepsOf(steps: ProductionStep[], when: (t: number) => string): RunStep[] {
   const out: RunStep[] = [];
   steps.forEach((s, i) => {
     if (s.id === 'record') return;
@@ -352,7 +352,7 @@ export function runStepsOf(steps: ProductionStep[]): RunStep[] {
       s.state === 'blocked'
         ? (s.blockedBy ?? null)
         : s.state === 'unknown' && s.stale !== undefined
-          ? `${PACK_NAMES[s.stale.pack]} has no fresh data: the step cannot be checked.`
+          ? noFreshData(s.stale.pack, s.stale.since, when)
           : null;
     out.push({
       id: s.id,
@@ -362,7 +362,7 @@ export function runStepsOf(steps: ProductionStep[]): RunStep[] {
       done: s.state === 'done',
       stop,
       ...(s.failing !== undefined && s.failing.length > 0
-        ? { failing: s.failing.map((p) => p.label) }
+        ? { failing: s.failing.map((p) => `${p.label} (${p.id})`) }
         : {}),
     });
   });
@@ -370,7 +370,7 @@ export function runStepsOf(steps: ProductionStep[]): RunStep[] {
 }
 
 /** Taking out of production: Drain, then Start maintenance, each done when its job succeeds. */
-export const TAKE_OUT_STEPS: RunStep[] = [
+export const TAKE_OUT_STEPS: readonly RunStep[] = [
   { id: 'drain', number: 1, pack: 'slurm', after: 'job', done: false, stop: null },
   { id: 'maintStart', number: 2, pack: 'supervision', after: 'job', done: false, stop: null },
 ];
@@ -405,6 +405,9 @@ function joinNames(names: string[]): string {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
+const failingMessage = (names: string[]) =>
+  `${joinNames(names)} still ${names.length === 1 ? 'fails' : 'fail'}.`;
+
 /**
  * What a run does next, from the steps as they are now and the jobs listed. It reads no clock:
  * `now` is the snapshot's. `refresh` is each pack's refresh period in seconds, as its source tile
@@ -412,7 +415,7 @@ function joinNames(names: string[]): string {
  */
 export function nextRunMove(
   run: Run,
-  steps: RunStep[],
+  steps: readonly RunStep[],
   jobs: ActionJob[],
   now: number,
   refresh: { supervision: number; slurm: number }
@@ -443,6 +446,7 @@ export function nextRunMove(
   const job = jobs.find((j) => j.id === run.job?.id);
   if (job === undefined) return stop(`Lost track of ${name}: its job is no longer listed.`);
   if (job.state === 'failed') {
+    if (step.failing !== undefined) return stop(failingMessage(step.failing));
     const result = job.hosts[0] === undefined ? undefined : job.results[job.hosts[0]];
     return stop(result?.detail || `${name} failed.`);
   }
@@ -455,9 +459,5 @@ export function nextRunMove(
   if (step.after === 'job') return { move: 'advance' };
   const endedAt = job.ended ?? job.started;
   if (now - endedAt <= 3 * refresh[step.pack] * 1000) return { move: 'wait' };
-  if (step.failing !== undefined) {
-    const one = step.failing.length === 1;
-    return stop(`${joinNames(step.failing)} still ${one ? 'fails' : 'fail'}.`);
-  }
   return stop(`The job succeeded, but ${PACK_NAMES[step.pack]} does not show it yet.`);
 }

@@ -394,6 +394,7 @@ describe('slurmReasonParts and latchedAt', () => {
 });
 
 describe('the run reducer', () => {
+  const when = (t: number) => `t${t}`;
   const REFRESH = { supervision: 30, slurm: 60 };
   const step = (id: RunStep['id'], number: number, over: Partial<RunStep> = {}): RunStep => ({
     id,
@@ -433,7 +434,7 @@ describe('the run reducer', () => {
     ...over,
   });
   const sent = { id: 'j1', sentAt: 1000 };
-  const move = (r: Run, steps: RunStep[], jobs: ActionJob[], now = 2000) =>
+  const move = (r: Run, steps: readonly RunStep[], jobs: ActionJob[], now = 2000) =>
     nextRunMove(r, steps, jobs, now, REFRESH);
 
   it('sends the steps in order', () => {
@@ -447,7 +448,7 @@ describe('the run reducer', () => {
   });
 
   it("after a 'job' step, goes on as soon as the job succeeds", () => {
-    const steps = [step('drain', 1, { pack: 'slurm', after: 'job' }), ...back().slice(0, 0)];
+    const steps = [step('drain', 1, { pack: 'slurm', after: 'job' })];
     const ok = job({ pack: 'slurm', action: 'drain', state: 'success', ended: 1500 });
     expect(move(run({ kind: 'takeOut', ids: ['drain', 'maintStart'], job: sent }), steps, [ok])).toEqual({
       move: 'advance',
@@ -467,17 +468,67 @@ describe('the run reducer', () => {
       move: 'stop',
       message: 'Stopped at step 2: ssh: connection refused',
     });
-    const names = back({ failing: ['Kernel errors (dmesg)'] });
-    const ok = job({ state: 'success', ended: 1500 });
-    const late = 1500 + 3 * 30_000 + 1;
-    expect(move(run({ job: sent }), names, [ok], late)).toEqual({
+    const fx = hostFixture('c017-mockup');
+    const fromFixture = runStepsOf(productionSteps(fx), when);
+    expect(fromFixture[0]).toMatchObject({ id: 'probe', failing: ['Kernel errors (dmesg)'] });
+    const probeFailed = job({
+      state: 'failed',
+      ended: 1500,
+      results: { c017: { ok: false, detail: 'failed: dmesg' } },
+    });
+    expect(move(run({ job: sent }), fromFixture, [probeFailed])).toEqual({
       move: 'stop',
       message: 'Stopped at step 2: Kernel errors (dmesg) still fails.',
     });
-    const two = back({ failing: ['Kernel errors (dmesg)', 'Disk'] });
-    expect(move(run({ job: sent }), two, [ok], late)).toMatchObject({
-      message: 'Stopped at step 2: Kernel errors (dmesg) and Disk still fail.',
+    const two = back({ failing: ['Kernel errors (dmesg)', 'Disk (disk)'] });
+    expect(move(run({ job: sent }), two, [probeFailed])).toMatchObject({
+      message: 'Stopped at step 2: Kernel errors (dmesg) and Disk (disk) still fail.',
     });
+  });
+
+  it('falls back to "<name> failed." when the job has no result for the host', () => {
+    const failed = job({ state: 'failed', ended: 1500 });
+    expect(move(run({ job: sent }), back(), [failed])).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 2: Probe now failed.',
+    });
+  });
+
+  it('a step missing from the list advances', () => {
+    expect(move(run({ index: 3 }), back().slice(0, 3), [])).toEqual({ move: 'advance' });
+  });
+
+  it('Stop with nothing sent at the first step says so', () => {
+    expect(move(run({ stopping: true }), back(), [])).toEqual({
+      move: 'stop',
+      message: 'Stopped by you.',
+    });
+  });
+
+  it('a succeeded probe job whose checks still fail waits, then says Supervision does not show it', () => {
+    const ok = job({ state: 'success', ended: 1500 });
+    const failing = back({ failing: ['Kernel errors (dmesg)'] });
+    expect(move(run({ job: sent }), failing, [ok], 1500 + 3 * 30_000 + 1)).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 2: The job succeeded, but Supervision does not show it yet.',
+    });
+  });
+
+  it('runStepsOf carries a blocked step reason and a stale step through the spec sentence', () => {
+    const blocked = runStepsOf(productionSteps(hostFixture('c017-mockup')), when);
+    expect(blocked[1]).toMatchObject({
+      id: 'ack',
+      stop: 'Probes still fail: acknowledge once they pass.',
+    });
+    const stale = runStepsOf(productionSteps(hostFixture('stale-slurm')), when);
+    const resume = stale.find((s) => s.id === 'resume')!;
+    expect(resume.stop).toMatch(/^No fresh data from Slurm since /);
+    expect(move(run({ ids: ['resume'], index: 0 }), stale, [])).toMatchObject({
+      move: 'stop',
+      message: expect.stringContaining('Stopped at step 5: No fresh data from Slurm since'),
+    });
+    const never = runStepsOf(productionSteps(hostFixture('never-slurm')), when);
+    expect(never.find((s) => s.id === 'resume')?.stop).toBe('No data yet from Slurm');
   });
 
   it("stops three refresh periods after a 'state' step's job succeeded with no change, and never for a 'job' step", () => {
@@ -570,7 +621,7 @@ describe('the run reducer', () => {
   });
 
   it('builds the steps 2 to 5 from the production steps', () => {
-    const steps = runStepsOf(productionSteps(hostFixture('c017')));
+    const steps = runStepsOf(productionSteps(hostFixture('c017')), when);
     expect(steps.map((s) => s.id)).toEqual(['probe', 'ack', 'endMaint', 'resume']);
     expect(steps.map((s) => s.number)).toEqual([2, 3, 4, 5]);
     expect(steps.every((s) => s.after === 'state')).toBe(true);
