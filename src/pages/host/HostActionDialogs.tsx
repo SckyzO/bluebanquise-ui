@@ -19,6 +19,7 @@ import { SUPERVISION_MAX } from '../../data/validate';
 import {
   joinNames,
   stepName,
+  type Production,
   type ProductionRecord,
   type ProductionStep,
   type RunStepId,
@@ -79,6 +80,7 @@ const TAKE_OUT_TEXT =
 export function HostActionDialogs({
   detail,
   steps,
+  production,
   record,
   request,
   onClose,
@@ -86,6 +88,8 @@ export function HostActionDialogs({
 }: {
   detail: HostDetail;
   steps: ProductionStep[];
+  /** Where the host is now: the run's dialog needs 'out', the take-out's needs 'in'. */
+  production: Production['state'];
   record: ProductionRecord | null;
   request: DialogRequest | null;
   onClose: () => void;
@@ -100,14 +104,17 @@ export function HostActionDialogs({
   const name = detail.host.name;
   const hosts = [name];
   const left = stepsLeft(steps);
-  // Someone else did the steps while it was open: there is nothing left to run.
-  const nothingToRun = request?.kind === 'run' && left.length === 0;
+  // Someone else did the steps, or took the host back, while the run's dialog was open; or took
+  // it out (or lost its data) while the take-out's was: what the dialog asks no longer applies.
+  const stale =
+    (request?.kind === 'run' && (left.length === 0 || production !== 'out')) ||
+    (request?.kind === 'takeOut' && production !== 'in');
 
   useEffect(() => {
-    if ((!canAct || nothingToRun) && request !== null) onClose();
-  }, [canAct, nothingToRun, request, onClose]);
+    if ((!canAct || stale) && request !== null) onClose();
+  }, [canAct, stale, request, onClose]);
 
-  if (!canAct || request === null || nothingToRun) return null;
+  if (!canAct || request === null || stale) return null;
   const { kind, returnFocus } = request;
 
   if (kind === 'run') {
