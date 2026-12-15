@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatAxis, formatClock, timeZoneOf } from './time';
+import { formatAxis, formatClock, timeZoneOf, zoneSuffix } from './time';
 
 describe('the time zone preference', () => {
   it('formats a clock time in UTC', () => {
@@ -48,5 +48,13 @@ describe('formatAxis', () => {
     }
     expect(spy.mock.calls.length).toBeLessThanOrEqual(3);
     spy.mockRestore();
+  });
+});
+
+describe('zoneSuffix', () => {
+  it('says UTC for UTC only', () => {
+    expect(zoneSuffix('UTC')).toBe(' UTC');
+    expect(zoneSuffix(undefined)).toBe('');
+    expect(zoneSuffix('Europe/Paris')).toBe('');
   });
 });

@@ -9,6 +9,13 @@ export class NodesetError extends Error {
 // packs count a node set before they expand it; this cluster has 488 hosts.
 const MAX_HOSTS = 10_000;
 
+// Nor may the names be long: c[1-10000] followed by 1000 digits is 1012 characters of text and
+// 10 MB of names. This cluster's names are a dozen characters.
+const MAX_NAME_CHARS = 200_000;
+
+/** The longest text a link may hand to `expandBounded`: no real node set comes near it. */
+export const NODESET_TEXT_MAX = 2048;
+
 // Elements are separated by the commas outside brackets: c[1-2,5],login1 → c[1-2,5] and login1.
 function elements(text: string): string[] {
   const out: string[] = [];
@@ -35,9 +42,13 @@ function elements(text: string): string[] {
 function numbers(inner: string, element: string): string[] {
   if (inner === '') throw new NodesetError(`Empty brackets in "${element}"`);
   const out: string[] = [];
+  // The bracket's total is checked before a range is built: [1-10000,1-10000,…] must not fill the
+  // memory with names that the product check of expand() would refuse afterwards.
+  const tooMany = () => new NodesetError(`The bracket has more than ${MAX_HOSTS} hosts`);
   for (const part of inner.split(',')) {
     const single = /^\d+$/.exec(part);
     if (single) {
+      if (out.length + 1 > MAX_HOSTS) throw tooMany();
       out.push(part);
       continue;
     }
@@ -46,10 +57,15 @@ function numbers(inner: string, element: string): string[] {
     const [, first, last] = range;
     const start = Number(first);
     const end = Number(last);
+    // Beyond 2^53 `i++` stops advancing, and the loop below never ends.
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+      throw new NodesetError(`The range ${part} has a number that is too large in "${element}"`);
+    }
     if (end < start) throw new NodesetError(`The range ${part} goes backwards in "${element}"`);
     if (end - start + 1 > MAX_HOSTS) {
       throw new NodesetError(`The range ${part} has more than ${MAX_HOSTS} hosts`);
     }
+    if (out.length + (end - start + 1) > MAX_HOSTS) throw tooMany();
     for (let i = start; i <= end; i++) out.push(String(i).padStart(first.length, '0'));
   }
   return out;
@@ -70,11 +86,26 @@ export function expand(ns: string): string[] {
       if (names.length * values.length + out.length > MAX_HOSTS) {
         throw new NodesetError(`The node set has more than ${MAX_HOSTS} hosts`);
       }
+      const longest = Math.max(...values.map((v) => v.length)) + literal.length;
+      if (names.length * values.length * (longest + (names[0]?.length ?? 0)) > MAX_NAME_CHARS) {
+        throw new NodesetError('The node set has names that are too long');
+      }
       names = names.flatMap((name) => values.map((value) => name + literal + value));
     }
     out.push(...names);
   }
   return out;
+}
+
+/**
+ * `expand` for a text that came from a link, which anyone can craft: a text over
+ * `NODESET_TEXT_MAX` is refused before it is read.
+ */
+export function expandBounded(ns: string): string[] {
+  if (ns.length > NODESET_TEXT_MAX) {
+    throw new NodesetError(`A node set is at most ${NODESET_TEXT_MAX} characters`);
+  }
+  return expand(ns);
 }
 
 /** The shortest node set of these names, in the order their prefixes first appear. */

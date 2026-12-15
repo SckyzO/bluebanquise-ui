@@ -263,7 +263,17 @@ describe('the Settings page', () => {
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
         const top = order.includes(this.id) ? (order.indexOf(this.id) - scrolled) * 100 : 0;
-        return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} };
+        return {
+          top,
+          bottom: top,
+          left: 0,
+          right: 0,
+          width: 0,
+          height: 0,
+          x: 0,
+          y: top,
+          toJSON() {},
+        };
       });
     let scrolled = 0;
     try {
@@ -441,16 +451,6 @@ describe('the Settings page', () => {
     type('Grafana', 'ftp://nope');
     fireEvent.submit(field('Grafana').closest('form')!);
     expect(localStorage.getItem('bbui.config')).toBeNull();
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-  });
-
-  it('a role switch away from admin and back keeps the draft', () => {
-    show('admin');
-    type('Cluster name', 'orion');
-    fireEvent.click(screen.getByRole('button', { name: 'become operator' }));
-    expect(screen.getByText(LOCK)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'become admin' }));
-    expect(field('Cluster name')).toHaveValue('orion');
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });
 

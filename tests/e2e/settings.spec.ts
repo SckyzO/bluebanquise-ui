@@ -45,7 +45,9 @@ test('Enter in a field saves, says so, and the focus stays on the field', async 
   await expect(name).toBeFocused();
 });
 
-test('Keep editing after the palette gives the focus back to the field that had it', async ({ page }) => {
+test('Keep editing after the palette gives the focus back to the field that had it', async ({
+  page,
+}) => {
   await page.goto('/settings?tab=configuration');
   await page.getByRole('button', { name: 'jdoe' }).click();
   await page.getByRole('menuitem', { name: /^Admin:/ }).click();
@@ -127,6 +129,33 @@ test('leaving Settings with unsaved changes asks first', async ({ page }) => {
   await page.getByRole('tab', { name: 'Preferences' }).click();
   await ask.getByRole('button', { name: 'Discard' }).click();
   await expect(page.getByRole('heading', { name: 'Time', level: 2 })).toBeVisible();
+});
+
+test('a role switch with unsaved changes asks, and the focus returns to the user menu', async ({
+  page,
+}) => {
+  await page.goto('/settings?tab=configuration');
+  const trigger = page.getByRole('button', { name: 'jdoe' });
+  await trigger.click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  const name = page.getByRole('textbox', { name: 'Cluster name' });
+  await name.fill('orion');
+  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+
+  await trigger.click();
+  await page.getByRole('menuitem', { name: /^Operator:/ }).click();
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(name).toHaveValue('orion');
+
+  await trigger.click();
+  await page.getByRole('menuitem', { name: /^Operator:/ }).click();
+  await ask.getByRole('button', { name: 'Discard' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByText('Only an admin can change the configuration')).toBeVisible();
+  await expect(trigger).toBeFocused();
 });
 
 test('Open Customize opens the drawer, and the section list jumps to a section', async ({

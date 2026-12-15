@@ -1,4 +1,4 @@
-import { DataTable, PageHeader, type ColumnDef } from '@sckyzo/cosmos-react';
+import { DataTable, PageHeader, Tag, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleHelp, CircleX, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
@@ -11,8 +11,9 @@ import { ToggleChip } from '../components/ToggleChip';
 import { POWER_LABEL } from '../components/mapLayers';
 import type { Host, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
+import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
-import { hostsInStates, parseStates } from './hosts/hostRows';
+import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
 import { withParams } from '../app/withParams';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
@@ -41,7 +42,13 @@ export function Hosts() {
   const [params, setParams] = useSearchParams();
   const stateParam = params.get('state');
   const states = useMemo(() => parseStates(stateParam), [stateParam]);
-  const shown = useMemo(() => hostsInStates(hosts, states), [hosts, states]);
+  const nodeParam = params.get('nodes');
+  const names = useMemo(() => parseNodesParam(nodeParam), [nodeParam]);
+  const nodes = useMemo(
+    () => inInventory(names, new Set(hosts.map((h) => h.name))),
+    [names, hosts]
+  );
+  const shown = useMemo(() => hostsInStates(hosts, states, nodes), [hosts, states, nodes]);
 
   const counts = useMemo(() => {
     const byState = { error: 0, unknown: 0, maintenance: 0, ok: 0 } satisfies Record<
@@ -124,9 +131,12 @@ export function Hosts() {
     );
   };
 
+  const dropNodes = () =>
+    setParams((current) => withParams(current, ['nodes'], new URLSearchParams()), {});
+
   const total = hosts.length;
   const attention = total - counts.ok;
-  const description = `${states.size === 0 ? `${total} hosts` : `${shown.length} of ${total} hosts`}, ${attention} need a look${
+  const description = `${states.size === 0 && nodes === null ? `${total} hosts` : `${shown.length} of ${total} hosts`}, ${attention} need a look${
     canAct ? '' : '. Host pages need the operator level, as in the BlueBanquise packs.'
   }`;
 
@@ -138,16 +148,19 @@ export function Hosts() {
         description={description}
         actions={<SavedFilters page="hosts" />}
       />
-      <div role="group" aria-label="State" className="flex flex-wrap gap-2">
-        {WORST_FIRST.map((state) => (
-          <ToggleChip
-            key={state}
-            label={`${STATE_CHIPS[state].label} (${counts[state]})`}
-            icon={STATE_CHIPS[state].icon}
-            pressed={states.has(state)}
-            onToggle={() => toggle(state)}
-          />
-        ))}
+      <div className="flex flex-wrap gap-2">
+        <div role="group" aria-label="State" className="flex flex-wrap gap-2">
+          {WORST_FIRST.map((state) => (
+            <ToggleChip
+              key={state}
+              label={`${STATE_CHIPS[state].label} (${counts[state]})`}
+              icon={STATE_CHIPS[state].icon}
+              pressed={states.has(state)}
+              onToggle={() => toggle(state)}
+            />
+          ))}
+        </div>
+        {nodes !== null && <Tag onRemove={dropNodes}>Nodes {fold(nodes)}</Tag>}
       </div>
       <DataTable
         data-shortcut-filter=""

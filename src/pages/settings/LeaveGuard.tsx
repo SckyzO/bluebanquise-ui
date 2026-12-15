@@ -2,6 +2,7 @@ import { Modal } from '@sckyzo/cosmos-react';
 import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
 import { focusIsLost } from '../../app/focus';
+import { useRoleSwitchGuard } from '../../app/role';
 
 // Leaving is a change of page, or of the Settings tab away from Configuration. A hash or another
 // parameter on the same page (a link to a #section) is not.
@@ -12,18 +13,20 @@ const leaves = (current: { pathname: string }, next: { pathname: string; search:
 /**
  * Asks before the admin leaves with unsaved changes: a page or tab change goes through the
  * router's blocker (the palette, the `g` keys and the Director navigate through it), a reload or
- * a closed tab through the browser's own prompt. "Keep editing" stays, "Discard" drops the draft
- * and goes on.
+ * a closed tab through the browser's own prompt, and a role switch through the role provider.
+ * "Keep editing" stays, "Discard" drops the draft and goes on.
  */
 export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: () => void }) {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) => dirty && leaves(currentLocation, nextLocation)
   );
 
+  const roleSwitch = useRoleSwitchGuard(dirty);
+
   // "Keep editing" gives the focus back to what had it (the field the palette was opened from,
   // another tab). When nothing has it, the selected tab takes it, as the page heading would. A
   // passive cleanup runs after the dialog's own return.
-  const blocked = blocker.state === 'blocked';
+  const blocked = blocker.state === 'blocked' || roleSwitch.pending !== null;
   const keep = useRef(false);
   useEffect(() => {
     if (!blocked) return;
@@ -57,10 +60,12 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
       onClose={() => {
         keep.current = true;
         blocker.reset?.();
+        roleSwitch.cancel();
       }}
       onConfirm={() => {
         onDiscard();
         blocker.proceed?.();
+        roleSwitch.proceed();
       }}
     />
   );
