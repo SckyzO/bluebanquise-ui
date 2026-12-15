@@ -95,6 +95,22 @@ export interface ProbeResult {
   output: string;
 }
 
+/** A note on a host, kept by BBUI's own store. */
+export interface HostNote {
+  id: string;
+  text: string;
+  /** Who wrote it. */
+  by: string;
+  /** When, in ms. */
+  at: number;
+}
+
+/** What BBUI keeps about a host. */
+export interface HostStore {
+  /** Newest first. */
+  notes: HostNote[];
+}
+
 /** What the host page reads beyond the snapshot. */
 export interface HostDetail {
   host: Host;
