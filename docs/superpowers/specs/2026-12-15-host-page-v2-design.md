@@ -29,7 +29,7 @@ The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choic
 - **Compliance.** The mockup's Compliance row is not built. Nothing goes into the code until the feature exists, and it gets its own brainstorm (maintainer).
 - **The finished Slurm jobs of a node.** The mockup's "The last one, 4211873 (alice, gromacs), ended 2 h ago" needs slurmdbd accounting, which the model does not have. The Jobs card lists running jobs only (my call).
 - **Editing or deleting a note.** Who may do it depends on accounts (my call).
-- **A claim shown anywhere but the host page,** and a claim that expires (my call).
+- **A claim shown anywhere but the host page.** The Operations page shows claims across the cluster; it has its own design (my call).
 - **R4's node stack and BMC sensors, R6's neighbours.** Not chosen.
 - **New palette actions.** The palette gets the new names, not new items.
 - **Hosts bulk actions.** There are none today (checked in `src/pages/Hosts.tsx` and `src/pages/hosts/`). When they come, they take their names from the module of section 2.
@@ -475,7 +475,8 @@ store: { notes: HostNote[]; claim: HostClaim | null; logbook: LogbookEntry[] };
 - **Your claim:** an `Avatar` (your initials), "You are on it since 09:10 UTC", and "I'm done".
 - **Someone else's:** their `Avatar`, "mlefevre is on it since 09:10 UTC", and "Take over". Take over asks first: "mlefevre is on c017 since 09:10 UTC. Take over?", confirm "Take over".
 - The line carries the "Demo" badge.
-- A claim stays until it is released or taken over. Nothing releases it on its own.
+- A claim ends when it is released or taken over, or on its own once the host is back in production with no alert firing. Its end is logged. A new problem on the host starts with no claim (maintainer, 2026-12-15, from the Operations page answers).
+- The line shows only while the host has something to handle: a latched error, a drain or down state, a maintenance or a firing alert. Otherwise there is nothing to be on (my call).
 
 ### 10. Removing `supervision.note`
 
