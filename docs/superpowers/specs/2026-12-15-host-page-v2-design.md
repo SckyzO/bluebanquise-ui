@@ -202,7 +202,7 @@ From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host 
 **Actions ▾ (N).** A secondary Button with a count badge when N > 0.
 - Its name is "Actions" or "Actions, 3 to handle".
 - Tooltip: "Supervision, Slurm and inventory actions on this host." When N > 0 it adds "3 to handle: their items carry a dot."
-- Menu width `w-80`, for the descriptions. The groups:
+- Menu width 27 rem, the mockup's, so that each description holds on one line, and a line between two groups (amended 2026-12-15: at `w-80` the descriptions broke on two lines). The groups:
 
 | Group | Items, by state | Shown |
 |---|---|---|
@@ -242,7 +242,7 @@ A section between the header and the tabs, on every tab. Its `h2` reads "Needs a
   - maintenance: `since`, `by` and `reason`.
   - alerts: `since`.
 - **Its link.** Out of production, the end of the heading line has a link "5 steps to production" (PR 9.4): it opens the Overview tab and moves the focus to the heading of the Back to production card.
-- **A run in the band** (my call). While a run of Back to production or of Take out of production goes, the band shows it on every tab, in place of the link: the run's name, its progress ("Back to production: step 2 of 5, Probe now…", "Taking out of production: Drain…") and a Stop button. The band shows for a run even when it has no row, as on a healthy node being taken out. When the run ends, the line gives its last status ("Stopped at step 2: …", "c017 is back in production") until the next run or until the state changes, then the link comes back. This line is the run's live region (section 7).
+- **A run in the band** (my call). While a run of Back to production or of Take out of production goes, the band shows it on every tab, in place of the link: the run's name, its progress ("Back to production: step 2 of 5, Probe now…", "Taking out of production: Drain…") and a Stop button. The band shows for a run even when it has no row, as on a healthy node being taken out: it is then that one line, tinted blue while the run goes, green once it is done and red on a stop, and its heading is for a screen reader only (amended 2026-12-15: a heading over an empty band read as an alert with nothing in it). When the run ends, the line gives its last status ("Stopped at step 2: …", "c017 is back in production") until the next run or until the state changes, then the link comes back. This line is the run's live region (section 7).
 - **Actions** open the same dialogs as the Actions menu. Resume runs at once, as today. The band does not block an action that the card would mark as blocked: the card guides, the band and the menu act, as the packs allow.
 
 ### 5. The tabs
