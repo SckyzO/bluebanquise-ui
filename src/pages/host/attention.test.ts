@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import type { Alert } from '../../data/model';
+import {
+  attentionRows,
+  counted,
+  focusAfterRowGone,
+  rowAction,
+  rowId,
+  slurmReasonParts,
+} from './attention';
+import { hostFixture, type FixtureName } from './hostFixtures';
+import { productionOf, toHandle } from './production';
+
+const NAMES: FixtureName[] = [
+  'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed', 'never-operation', 'never-supervision',
+];
+
+describe('attentionRows', () => {
+  it("lists the mockup's c017 as latched, drained, maintenance, then its alert", () => {
+    const kinds = attentionRows(hostFixture('c017-mockup')).map((r) => r.kind);
+    expect(kinds).toEqual(['latched', 'drained', 'maintenance', 'alert']);
+  });
+
+  it('reads who and when', () => {
+    expect(slurmReasonParts('[mlefevre] disk swap')).toEqual({ by: 'mlefevre' });
+    expect(slurmReasonParts('Not responding')).toEqual({ by: null });
+    const input = hostFixture('c017-mockup');
+    const drained = attentionRows(input).find((r) => r.kind === 'drained');
+    expect(drained).toMatchObject({ by: 'mlefevre', reason: '[mlefevre] disk swap' });
+    input.detail = { ...input.detail, host: { ...input.detail.host, slurmReasonAt: null } };
+    expect(attentionRows(input).find((r) => r.kind === 'drained')).toMatchObject({ at: null });
+  });
+
+  it('dates a latched error by its newest Error event, and by nothing once the event left the feed', () => {
+    const input = hostFixture('c017');
+    const errors = input.events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
+    expect(errors.length).toBeGreaterThan(0);
+    const newest = Math.max(...errors.map((e) => e.ts));
+    const first = attentionRows(input).find((r) => r.kind === 'latched');
+    expect(first).toMatchObject({ at: newest });
+    const gone = attentionRows({ ...input, events: [] }).find((r) => r.kind === 'latched');
+    expect(gone).toMatchObject({ at: null });
+  });
+
+  it('says it passes now', () => {
+    const input = hostFixture('c017');
+    const probes = input.detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' }));
+    input.detail = { ...input.detail, supervision: { ...input.detail.supervision, probes } };
+    const row = attentionRows(input).find((r) => r.kind === 'latched');
+    expect(row).toMatchObject({ checks: [], output: null });
+  });
+
+  it('keeps three alert rows, then one "more" row', () => {
+    const input = hostFixture('c001');
+    const alert = (i: number, severity: Alert['severity']): Alert => ({
+      fp: `fp${i}`, name: `A${i}`, severity, host: 'c001', summary: 's', since: 1000 * i, state: 'firing',
+    });
+    input.alerts = [alert(1, 'info'), alert(2, 'critical'), alert(3, 'warning'), alert(4, 'critical'), alert(5, 'warning')];
+    const rows = attentionRows(input);
+    expect(rows.map((r) => (r.kind === 'alert' ? r.alert.fp : r.kind))).toEqual([
+      'fp4', 'fp2', 'fp5', 'moreAlerts',
+    ]);
+    expect(rows.at(-1)).toEqual({ kind: 'moreAlerts', count: 2 });
+  });
+
+  it('shows the failing checks of a host in maintenance that is not latched', () => {
+    const input = hostFixture('g013');
+    const probes = [{ id: 'dmesg', label: 'Kernel errors', args: '', ok: false, output: 'oops\nmore' }];
+    input.detail = { ...input.detail, supervision: { ...input.detail.supervision, probes } };
+    expect(attentionRows(input).map((r) => r.kind)).toEqual(['failing', 'drained', 'maintenance']);
+  });
+
+  it('a stale Slurm replaces the Drained row', () => {
+    const input = hostFixture('stale-slurm');
+    const rows = attentionRows(input);
+    expect(rows).toEqual([{ kind: 'stale', pack: 'slurm', since: input.sources.slurm.asOf }]);
+  });
+
+  it('a pack that never answered has a stale row with since null', () => {
+    expect(attentionRows(hostFixture('never-probed'))).toEqual([
+      { kind: 'stale', pack: 'supervision', since: null },
+    ]);
+    const input = hostFixture('never-operation');
+    expect(input.detail.host.packs).not.toHaveProperty('operation');
+    expect(input.sources.operation.asOf).toBe(0);
+    expect(attentionRows(input)).toEqual([{ kind: 'stale', pack: 'operation', since: null }]);
+  });
+
+  it('a Supervision that never answered gives its row, and the pill says unknown', () => {
+    const input = hostFixture('never-supervision');
+    expect(input.detail.host.packs).not.toHaveProperty('supervision');
+    expect(input.sources.supervision.asOf).toBe(0);
+    expect(attentionRows(input).map((r) => r.kind)).toEqual(['stale']);
+    expect(productionOf(input.detail.host)).toEqual({ state: 'unknown', pack: 'supervision' });
+  });
+
+  it('counts a maintenance only when the pack reports it, as the pill does', () => {
+    const input = hostFixture('c001');
+    input.detail = {
+      ...input.detail,
+      supervision: {
+        ...input.detail.supervision,
+        maintenance: { since: 1, by: 'jdoe', reason: 'x' },
+      },
+    };
+    expect(attentionRows(input).filter(counted)).toHaveLength(toHandle(input.detail.host));
+  });
+
+  it('counts the rows as toHandle does', () => {
+    for (const name of NAMES) {
+      const input = hostFixture(name);
+      const n = attentionRows(input).filter(counted).length;
+      expect(n, name).toBe(toHandle(input.detail.host));
+    }
+  });
+
+  it('gives each row its action', () => {
+    const rows = attentionRows(hostFixture('c017-mockup'));
+    expect(rows.map(rowAction)).toEqual(['ack', 'resume', 'maintStop', 'alertmanager']);
+    expect(rowAction({ kind: 'moreAlerts', count: 1 })).toBe('alerts');
+    expect(rowAction({ kind: 'bmc' })).toBeNull();
+    expect(new Set(rows.map(rowId)).size).toBe(rows.length);
+  });
+});
+
+describe('focusAfterRowGone', () => {
+  it('gives the next row, the previous one for the last, null for none', () => {
+    expect(focusAfterRowGone(['a', 'b', 'c'], 'b', ['a', 'c'])).toBe('c');
+    expect(focusAfterRowGone(['a', 'b', 'c'], 'c', ['a', 'b'])).toBe('b');
+    expect(focusAfterRowGone(['a'], 'a', [])).toBeNull();
+  });
+});
