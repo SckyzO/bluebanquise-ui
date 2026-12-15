@@ -12,10 +12,12 @@ import { useState } from 'react';
 import { PowerMenu } from '../../components/PowerMenu';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { useRunAction } from '../../components/useRunAction';
-import { useRole } from '../../app/role';
+import { useStoreWrite } from '../../components/useStoreWrite';
+import { USER, useRole } from '../../app/role';
 import {
   CONFIRM_ASKS,
   DIRECT_ASKS,
+  NOTE_ASK,
   REASON_ASKS,
   actionToast,
   menuLabel,
@@ -24,7 +26,7 @@ import {
   type ReasonKey,
 } from '../../components/actionAsks';
 import type { HostDetail, PowerAction } from '../../data/model';
-import { useActions } from '../../data/source';
+import { useActions, useSource } from '../../data/source';
 
 // The PowerMenu picks a PowerAction; each is one ask of the shared modules.
 const POWER_KEYS: Record<PowerAction, DirectKey | ConfirmKey> = {
@@ -36,7 +38,7 @@ const POWER_KEYS: Record<PowerAction, DirectKey | ConfirmKey> = {
   bios: 'bootBios',
 };
 
-type Dialog = { kind: ReasonKey } | { kind: ConfirmKey };
+type Dialog = { kind: ReasonKey } | { kind: ConfirmKey } | { kind: 'note' };
 
 /** The actions an operator can run on a host, and the dialogs that ask before they do. */
 export function HostActions({ detail }: { detail: HostDetail }) {
@@ -44,7 +46,9 @@ export function HostActions({ detail }: { detail: HostDetail }) {
   const { canAct, role } = useRole();
   const act = useActions();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const { store } = useSource();
   const runAction = useRunAction();
+  const storeWrite = useStoreWrite();
 
   // Every action goes through here and closes its dialog first.
   const run = (title: string, send: () => string) => {
@@ -140,6 +144,20 @@ export function HostActions({ detail }: { detail: HostDetail }) {
           onConfirm={(reason) =>
             run(actionToast(reasonAsk.name, hosts), () => reasonAsk.send(act, hosts, reason))
           }
+        />
+      )}
+      {canAct && dialog?.kind === 'note' && (
+        <ReasonDialog
+          title={NOTE_ASK.title(host.name)}
+          text={NOTE_ASK.text}
+          label={NOTE_ASK.field}
+          max={NOTE_ASK.max}
+          confirmLabel={NOTE_ASK.confirm}
+          onClose={() => setDialog(null)}
+          onConfirm={(text) => {
+            setDialog(null);
+            storeWrite(`Note added to ${host.name}`, () => store.addNote(host.name, text, USER));
+          }}
         />
       )}
       {canAct && confirmAsk !== null && (

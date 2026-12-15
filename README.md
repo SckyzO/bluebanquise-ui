@@ -200,13 +200,15 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 - the packs' APIs (summary contract v1), Alertmanager v2, the Prometheus HTTP API and Loki;
 - the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
 - an nginx reverse proxy enabled by environment variables;
-- authentication with the user's own login, never a service secret in the browser.
+- authentication with the user's own login, never a service secret in the browser;
+- BBUI's own store (notes, claims, logbook), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
 
 The simulator already speaks the wire formats of these sources, so phase 2 is a change of transport, not a rewrite of the screens.
 
 ## Known limitations
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
+- Notes live in the simulated BBUI store, which resets with the cluster.
 - Cosmos 0.12.0 lacks some pieces the UI needed, so it builds them or works around them. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists each one with its file, the API I would propose and whether the workaround can go. The ones a user can notice:
   - `NodeGrid` draws group names in capitals (`FN_COMPUTE`), where everywhere else it is `fn_compute`;
   - `NodeGridFill` has no partial fill, so on the Slurm map Idle, Mixed and Allocated differ by color alone. Danger states are diamonds and unknown ones circles;

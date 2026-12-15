@@ -95,6 +95,22 @@ export interface ProbeResult {
   output: string;
 }
 
+/** A note on a host, kept by BBUI's own store. */
+export interface HostNote {
+  id: string;
+  text: string;
+  /** Who wrote it. */
+  by: string;
+  /** When, in ms. */
+  at: number;
+}
+
+/** What BBUI keeps about a host. */
+export interface HostStore {
+  /** Newest first. */
+  notes: HostNote[];
+}
+
 /** What the host page reads beyond the snapshot. */
 export interface HostDetail {
   host: Host;
@@ -109,6 +125,8 @@ export interface HostDetail {
   };
   /** The conman console log of the host, the oldest line first. */
   console: ConsoleLine[];
+  /** What BBUI's own store keeps about the host. */
+  store: HostStore;
 }
 
 export interface Alert {
@@ -187,7 +205,6 @@ export interface ClusterEvent {
     | 'Acknowledge'
     | 'MaintenanceStart'
     | 'MaintenanceEnd'
-    | 'Note'
     | 'Firing'
     | 'Resolved'
     | 'AUDIT';

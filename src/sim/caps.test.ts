@@ -1,24 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addNote } from './bbui';
 import { createSimulatorSource } from './index';
 import { power } from './operation';
 import { STEPS } from './steps';
-import { note, probe } from './supervision';
+import { ack, maintStart, maintStop, probe } from './supervision';
 import { createWorld, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
-// What a busy demo asks for every 5 s: c001 goes off and comes back, four hosts get a note, one is
-// probed. Every store grows far past its cap.
+// What a busy demo asks for every 5 s: c001 goes off and comes back and is acknowledged, four hosts start or
+// end maintenance, one is probed, and the store gets a note. Every store grows far past its cap.
 interface Calls {
   power(hosts: string[], action: 'on' | 'off', user: string): void;
-  note(host: string, text: string, user: string): void;
+  ack(hosts: string[], reason: string, user: string): void;
+  maintStart(hosts: string[], reason: string, user: string): void;
+  maintStop(hosts: string[], reason: string, user: string): void;
   probe(hosts: string[], user: string): void;
+  addNote(host: string, text: string, user: string): void;
 }
 
 function churn(calls: Calls, round: number) {
   calls.power(['c001'], round % 2 === 0 ? 'off' : 'on', 'jdoe');
-  for (const name of ['c002', 'c003', 'c005', 'c006']) calls.note(name, `note ${round}`, 'jdoe');
+  calls.ack(['c001'], `ack ${round}`, 'jdoe');
+  const maintenance = ['c002', 'c003', 'c005', 'c006'];
+  if (round % 2 === 0) calls.maintStart(maintenance, `round ${round}`, 'jdoe');
+  else calls.maintStop(maintenance, `round ${round}`, 'jdoe');
   calls.probe(['c004'], 'jdoe');
+  calls.addNote('c007', `store note ${round}`, 'jdoe');
 }
 
 function expectWorldCaps(w: World) {
@@ -34,8 +42,11 @@ describe('caps', () => {
     const w = createWorld(NOW);
     const calls: Calls = {
       power: (hosts, action, user) => void power(w, hosts, action, user),
-      note: (host, text, user) => void note(w, host, text, user),
+      ack: (hosts, reason, user) => void ack(w, hosts, reason, user),
+      maintStart: (hosts, reason, user) => void maintStart(w, hosts, reason, user),
+      maintStop: (hosts, reason, user) => void maintStop(w, hosts, reason, user),
       probe: (hosts, user) => void probe(w, hosts, user),
+      addNote: (host, text, user) => void addNote(w, host, text, user),
     };
     for (let t = 1; t <= 10_000; t++) {
       if (t % 5 === 0) churn(calls, t / 5);
@@ -43,6 +54,7 @@ describe('caps', () => {
     }
     expect(w.now).toBe(NOW + 10_000_000);
     expectWorldCaps(w);
+    expect(w.bbui.notes).toHaveLength(200);
   });
 
   describe('through the source', () => {
@@ -59,11 +71,12 @@ describe('caps', () => {
       const source = createSimulatorSource(world);
       source.subscribe(() => {});
       for (let round = 1; round <= 100; round++) {
-        churn(source.act, round);
+        churn({ ...source.act, addNote: source.store.addNote }, round);
         vi.advanceTimersByTime(5000);
       }
       expect(world.now).toBe(NOW + 500_000);
       expectWorldCaps(world);
+      expect(world.bbui.notes).toHaveLength(101); // the seed and 100 rounds
 
       const s = source.getSnapshot();
       expect(s.logs).toHaveLength(2000);

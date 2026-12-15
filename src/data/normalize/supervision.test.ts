@@ -28,7 +28,7 @@ describe('fromSupervisionEvents', () => {
       events: [
         {
           number: 1,
-          kind: 'Note',
+          kind: 'MaintenanceStart',
           time: '2026-11-05T10:30:00+01:00',
           by: 'jdoe',
           message: 'seen',
@@ -41,7 +41,7 @@ describe('fromSupervisionEvents', () => {
     const list = fromSupervisionEvents(events);
     expect(list.map((e) => `${e.host}#${e.kind}`)).toEqual([
       'c001#Acknowledge',
-      'c002#Note',
+      'c002#MaintenanceStart',
       'c001#Action',
       'c001#Error',
     ]);

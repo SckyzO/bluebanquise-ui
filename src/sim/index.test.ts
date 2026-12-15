@@ -240,11 +240,37 @@ describe('createSimulatorSource actions', () => {
     unsubscribe();
   });
 
-  it('throws on a reason the packs refuse, and publishes nothing', () => {
+  it('adds a note through store.addNote, publishes, and the host detail lists it by jdoe', () => {
+    const source = createSimulatorSource();
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    const before = source.getSnapshot();
+    const id = source.store.addNote('c017', '  Swapped the DIMM ', 'jdoe');
+    expect(id).toBe('n-2');
+    expect(source.getSnapshot()).not.toBe(before);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(source.hostDetail('c017')?.store.notes).toEqual([
+      { id, text: 'Swapped the DIMM', by: 'jdoe', at: NOW },
+    ]);
+    expect(source.hostDetail('c018')?.store.notes).toEqual([]);
+    unsubscribe();
+  });
+
+  it('throws on a two-line note and publishes nothing', () => {
     const source = createSimulatorSource();
     const before = source.getSnapshot();
-    expect(() => source.act.note('c017', 'two\nlines', 'jdoe')).toThrow(/one line/i);
+    expect(() => source.store.addNote('c017', 'two\nlines', 'jdoe')).toThrow(/one line/i);
+    expect(() => source.store.addNote('nope', 'text', 'jdoe')).toThrow('nope');
     expect(source.getSnapshot()).toBe(before);
+    expect(source.hostDetail('c017')?.store.notes).toEqual([]);
+  });
+
+  it("empties the notes on the Director's Reset cluster", () => {
+    const source = createSimulatorSource();
+    source.store.addNote('c017', 'Swapped the DIMM', 'jdoe');
+    expect(source.hostDetail('c017')?.store.notes).toHaveLength(1);
+    source.director.reset();
+    expect(source.hostDetail('c017')?.store.notes).toEqual([]);
   });
 
   it('drains and resumes through the Slurm pack, one node every 160 ms', () => {

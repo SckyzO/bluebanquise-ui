@@ -45,7 +45,10 @@ describe('groupEvents', () => {
   });
 
   it('keeps an event without a host as its own row', () => {
-    const rows = groupEvents([event(1, 1000, null, 'Note'), event(2, 900, null, 'Note')]);
+    const rows = groupEvents([
+      event(1, 1000, null, 'Acknowledge'),
+      event(2, 900, null, 'Acknowledge'),
+    ]);
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.hosts.length === 0)).toBe(true);
   });

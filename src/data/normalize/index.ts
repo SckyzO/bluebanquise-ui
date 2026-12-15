@@ -5,6 +5,7 @@ import { fedState, hasHiddenError } from '../rules';
 import type { WireBundle } from '../wire';
 import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
 import { fromAudit } from './audit';
+import { fromBbuiHost } from './bbui';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromClusterMetrics, fromPromRange } from './metrics';
@@ -13,7 +14,7 @@ import { fromSlurmHosts } from './slurmNodes';
 import { fromSummaries, packTile, powerOf, slurmOf } from './summaries';
 import { byNewest, fromSupervisionEvents, fromSupervisionHost } from './supervision';
 
-export { fromPromRange, fromSupervisionHost };
+export { fromBbuiHost, fromPromRange, fromSupervisionHost };
 
 /**
  * Everything the screens read, from one read of every source.

@@ -107,7 +107,7 @@ export interface SupervisionHosts {
 export interface SupervisionEvents {
   events: {
     number: number;
-    kind: 'Error' | 'Action' | 'Acknowledge' | 'MaintenanceStart' | 'MaintenanceEnd' | 'Note';
+    kind: 'Error' | 'Action' | 'Acknowledge' | 'MaintenanceStart' | 'MaintenanceEnd';
     time: string;
     /** Missing for the events of the probe daemon (Error, Action). */
     by?: string;
@@ -284,6 +284,32 @@ export interface PromQueryRangeResponse {
 export interface ClusterMetricsWire {
   cpuAllocRatio: PromQueryRangeResponse;
   gpuAllocRatio: PromQueryRangeResponse;
+}
+
+// ─── BBUI store, API v1 ──────────────────────────────────────────────────────────
+
+/** A note on a host, kept by BBUI. Times are ISO 8601 in UTC. */
+export interface BbuiNote {
+  id: string;
+  text: string;
+  author: string;
+  created_at: string;
+}
+
+/**
+ * `GET /api/v1/hosts/<host>`: what BBUI keeps about a host. Lists newest first. In phase 2 the
+ * backend takes the author from the login, never from the body.
+ *
+ * The writes (an error answers `{ "error": "<message>" }`: 400 for a text the checks refuse, 404
+ * for an unknown host):
+ *
+ * | Call                              | Body       | Answer           |
+ * | --------------------------------- | ---------- | ---------------- |
+ * | `POST /api/v1/hosts/<host>/notes` | `{ text }` | 201, `BbuiNote`  |
+ */
+export interface BbuiHostRecord {
+  host: string;
+  notes: BbuiNote[];
 }
 
 // ─── One read of every source ────────────────────────────────────────────────────

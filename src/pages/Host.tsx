@@ -14,6 +14,7 @@ import { HostStates } from './host/HostStates';
 import { HostTabs } from './host/HostTabs';
 import { Inventory } from './host/Inventory';
 import { Metrics } from './host/Metrics';
+import { NotesCard } from './host/NotesCard';
 import { Probes } from './host/Probes';
 
 const selectNow = (s: Snapshot) => s.now;
@@ -81,6 +82,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
           <HostTabs host={name} logs={logs} console={detail.console} />
         </div>
       </div>
+      <NotesCard host={name} notes={detail.store.notes} now={now} />
     </div>
   );
 }

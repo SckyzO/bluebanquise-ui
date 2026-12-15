@@ -2,6 +2,7 @@
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
 import type { ActionJob, ClusterEvent } from '../data/model';
 import { computeAlerts } from './alerts';
+import { addNote } from './bbui';
 import { genLogs } from './logs';
 import { initialConsole } from './operation';
 import { hex, uuid } from './rng';
@@ -218,15 +219,12 @@ export function baseline(w: World, now: number): void {
 
   maintenance(w, 'g013', 'GPU firmware update', 'mlefevre', now - 5 * HOUR);
   drain(w, 'g013', '[mlefevre] GPU firmware update', now - 5 * HOUR);
-  pushEvent(
+  addNote(
     w,
-    supervisionEvent(
-      'g013',
-      'Note',
-      'Firmware 96.00.AF staged, waiting for vendor ack',
-      'mlefevre',
-      now - 4 * HOUR
-    )
+    'g013',
+    'Firmware 96.00.AF staged, waiting for vendor ack',
+    'mlefevre',
+    now - 4 * HOUR
   );
 
   drain(w, 'c098', '[mlefevre] IB link flapping, investigating', now - 26 * HOUR);
