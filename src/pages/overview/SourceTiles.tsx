@@ -91,6 +91,7 @@ export function SourceTiles() {
                   now={now}
                   timeZone={timeZone}
                   tooltip
+                  labels={{ stale: (since) => <>Stale, updated {since}</> }}
                 />
               </div>
               <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={source.text}>

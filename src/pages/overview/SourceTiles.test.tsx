@@ -67,7 +67,9 @@ describe('the source tiles', () => {
         operation: { ...from.sources.operation, asOf: from.now - 10 * 60_000 },
       }))
     );
-    expect(within(tile('Operation')).getByText(/^Stale/)).toBeInTheDocument();
+    // The time is its own element, so the badge's text is read whole.
+    const badge = within(tile('Operation')).getByText(/^Stale/);
+    expect(badge.textContent).toBe('Stale, updated 10 minutes ago');
     expect(within(tile('Operation')).queryByText(/^Updated/)).toBeNull();
     expect(within(tile('Operation')).queryByText('OK')).toBeNull();
   });
