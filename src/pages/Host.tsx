@@ -178,7 +178,21 @@ function HostPage({ detail }: { detail: HostDetail }) {
         onDirect={direct}
         running={going?.kind ?? null}
       />
-      <NeedsAttention rows={rows} now={now} onAction={onBand} status={status} />
+      <NeedsAttention
+        rows={rows}
+        now={now}
+        onAction={onBand}
+        status={status}
+        tone={
+          run.view === null
+            ? undefined
+            : run.view.going
+              ? 'info'
+              : run.view.done
+                ? 'success'
+                : 'danger'
+        }
+      />
       <div ref={tabList}>
         <Tabs value={tab} onChange={(next) => setTab(hostTabOf(next))}>
           <Tabs.List>
