@@ -1,0 +1,174 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Every page at 390 px (an iPhone 14), as operator then as admin: nothing scrolls sideways, nothing
+// in `main` ends past the screen, and a full-page screenshot goes to test-results/phone/.
+const WIDTH = 390;
+
+test.use({ viewport: { width: WIDTH, height: 844 } });
+
+async function setRole(page: Page, role: 'Operator' | 'Admin') {
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: new RegExp(`^${role}:`) }).click();
+}
+
+/** The elements of `main` that end past the right edge, as "tag.class (right edge)". */
+async function overflowing(page: Page): Promise<string[]> {
+  return page.evaluate((width) => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll('main *')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      // Content that scrolls inside its own box (a table, a log viewer) is clipped by an ancestor.
+      let clipped = false;
+      for (let p = el.parentElement; p && p.tagName !== 'MAIN'; p = p.parentElement) {
+        const o = getComputedStyle(p).overflowX;
+        if (o !== 'visible' && p.getBoundingClientRect().right <= width + 0.5) {
+          clipped = true;
+          break;
+        }
+      }
+      if (!clipped && r.right > width + 0.5) {
+        out.push(
+          `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} (${Math.round(r.right)})`
+        );
+      }
+    }
+    return out.slice(0, 8);
+  }, WIDTH);
+}
+
+// The app scrolls inside the shell, not the document, so the document's own width proves nothing:
+// the document and every ancestor of `main` that scrolls must be at most 390 px wide inside.
+async function scrollWidths(page: Page): Promise<string[]> {
+  return page.evaluate((width) => {
+    const out: string[] = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > width) out.push(`html (${root.scrollWidth})`);
+    for (let el = document.querySelector('main'); el; el = el.parentElement) {
+      if (el.scrollWidth > width) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
+    }
+    return out;
+  }, WIDTH);
+}
+
+// An open drawer is not inside `main`: nothing in it may end past the drawer's own edge, or past the screen.
+async function outsideDialog(page: Page): Promise<string[]> {
+  return page.evaluate((width) => {
+    const out: string[] = [];
+    // The closed drawers (the sidebar's, the bell's) stay in the page, off screen and inert.
+    for (const dialog of document.querySelectorAll('[role="dialog"]:not(.pointer-events-none)')) {
+      const edge = Math.min(dialog.getBoundingClientRect().right, width) + 0.5;
+      for (const el of dialog.querySelectorAll('*')) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.right <= edge) continue;
+        // A box that scrolls inside itself (a code block) clips what is past its edge.
+        let clipped = false;
+        for (let p = el.parentElement; p && p !== dialog; p = p.parentElement) {
+          if (
+            getComputedStyle(p).overflowX !== 'visible' &&
+            p.getBoundingClientRect().right <= edge
+          )
+            clipped = true;
+        }
+        if (!clipped)
+          out.push(
+            `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} (${Math.round(r.right)})`
+          );
+      }
+    }
+    return out.slice(0, 8);
+  }, WIDTH);
+}
+
+// Make the viewport as tall as the page's content, so a full-page screenshot shows all of it.
+async function growToContent(page: Page) {
+  const extra = await page.evaluate(() => {
+    let most = 0;
+    for (let el = document.querySelector('main'); el; el = el.parentElement) {
+      most = Math.max(most, el.scrollHeight - el.clientHeight);
+    }
+    return most;
+  });
+  if (extra > 0) await page.setViewportSize({ width: WIDTH, height: 844 + extra });
+}
+
+type Visit = {
+  name: string;
+  url: string;
+  ready: (page: Page) => Promise<void>;
+  open?: (page: Page) => Promise<void>;
+};
+
+const heading = (name: string) => async (page: Page) => {
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+};
+
+const visits: Visit[] = [
+  { name: 'overview', url: '/', ready: heading('Overview') },
+  { name: 'hosts', url: '/hosts', ready: heading('Hosts') },
+  { name: 'hosts-node-set', url: '/hosts?nodes=c[001-004]', ready: heading('Hosts') },
+  { name: 'host', url: '/hosts/c017', ready: heading('c017') },
+  { name: 'slurm', url: '/slurm', ready: heading('Slurm') },
+  {
+    name: 'alert',
+    url: '/alerts',
+    ready: heading('Alerts'),
+    open: async (page) => {
+      await page.locator('[data-alert-fp]').first().click();
+      await expect(page).toHaveURL(/alert=/);
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
+  },
+  {
+    name: 'logs',
+    url: '/logs',
+    ready: heading('Logs'),
+    open: async (page) => {
+      await page
+        .getByRole('log', { name: 'Host logs' })
+        .getByRole('button', { name: /INFO|WARN|ERROR|DEBUG/ })
+        .first()
+        .click();
+      await expect(page.getByRole('dialog', { name: 'Log line' })).toBeVisible();
+    },
+  },
+  {
+    name: 'settings-configuration',
+    url: '/settings?tab=configuration',
+    ready: heading('Settings'),
+  },
+  { name: 'settings-preferences', url: '/settings?tab=preferences', ready: heading('Settings') },
+];
+
+for (const role of ['Operator', 'Admin'] as const) {
+  for (const visit of visits) {
+    test(`${visit.name} fits 390 px as ${role.toLowerCase()}`, async ({ page }) => {
+      await page.goto(visit.url);
+      await visit.ready(page);
+      if (role === 'Admin') {
+        await setRole(page, role);
+        await visit.ready(page);
+      }
+      await visit.open?.(page);
+      expect(await scrollWidths(page)).toEqual([]);
+      // The drawer slides in: measure it once it has stopped.
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              document
+                .querySelector('[role="dialog"]:not(.pointer-events-none)')
+                ?.getBoundingClientRect().right ?? 0
+          )
+        )
+        .toBeLessThanOrEqual(WIDTH + 0.5);
+      expect(await outsideDialog(page)).toEqual([]);
+      expect(await overflowing(page)).toEqual([]);
+      await growToContent(page);
+      await page.screenshot({
+        path: `test-results/phone/${role.toLowerCase()}-${visit.name}.png`,
+        fullPage: true,
+      });
+    });
+  }
+}
