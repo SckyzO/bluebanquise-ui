@@ -12,68 +12,31 @@ import { useState } from 'react';
 import { PowerMenu } from '../../components/PowerMenu';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { useRunAction } from '../../components/useRunAction';
-import { USER, useRole } from '../../app/role';
+import { useRole } from '../../app/role';
+import {
+  CONFIRM_ASKS,
+  DIRECT_ASKS,
+  REASON_ASKS,
+  actionToast,
+  menuLabel,
+  type ConfirmKey,
+  type DirectKey,
+  type ReasonKey,
+} from '../../components/actionAsks';
 import type { HostDetail, PowerAction } from '../../data/model';
-import { useActions, type Actions } from '../../data/source';
-import { SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
+import { useActions } from '../../data/source';
 
-type Reasoned = 'ack' | 'maintStart' | 'maintStop' | 'drain' | 'note';
-
-type Ask = {
-  title: string;
-  text: string;
-  label?: string;
-  confirm: string;
-  max: number;
-  noLeadingDash?: boolean;
-  danger?: boolean;
-  /** Sends the action, and gives the id of its job. */
-  send: (act: Actions, host: string, reason: string) => string;
+// The PowerMenu picks a PowerAction; each is one ask of the shared modules.
+const POWER_KEYS: Record<PowerAction, DirectKey | ConfirmKey> = {
+  on: 'powerOn',
+  off: 'powerOff',
+  reset: 'powerReset',
+  pxe: 'bootPxe',
+  disk: 'bootDisk',
+  bios: 'bootBios',
 };
 
-// What each action that needs a reason asks, and sends.
-const ASKS: Record<Reasoned, (host: string) => Ask> = {
-  ack: (host) => ({
-    title: `Acknowledge ${host}`,
-    text: 'The error stops being latched. If the problem is still there, the next probe pass writes a new Error event.',
-    confirm: 'Acknowledge',
-    max: SUPERVISION_MAX,
-    send: (act, h, reason) => act.ack([h], reason, USER),
-  }),
-  maintStart: (host) => ({
-    title: `Start maintenance on ${host}`,
-    text: 'The probe loop skips hosts in maintenance: no event and no action until it ends. On-demand probes still work.',
-    confirm: 'Start maintenance',
-    max: SUPERVISION_MAX,
-    send: (act, h, reason) => act.maintStart([h], reason, USER),
-  }),
-  maintStop: (host) => ({
-    title: `Stop maintenance on ${host}`,
-    text: 'The host goes back to the regular probe loop.',
-    confirm: 'Stop maintenance',
-    max: SUPERVISION_MAX,
-    send: (act, h, reason) => act.maintStop([h], reason, USER),
-  }),
-  drain: (host) => ({
-    title: `Drain ${host} in Slurm`,
-    text: `Running jobs finish, no new job starts. Slurm records the reason as "[${USER}] <reason>", so sinfo -R tells who drained it.`,
-    confirm: 'Drain',
-    max: drainReasonMax(USER),
-    noLeadingDash: true,
-    danger: true,
-    send: (act, h, reason) => act.drain([h], reason, USER),
-  }),
-  note: (host) => ({
-    title: `Add a note to ${host}`,
-    text: 'Notes go to the Supervision events log of the host.',
-    label: 'Note',
-    confirm: 'Add note',
-    max: SUPERVISION_MAX,
-    send: (act, h, reason) => act.note(h, reason, USER),
-  }),
-};
-
-type Dialog = { kind: Reasoned } | { kind: 'power'; action: 'off' | 'reset' };
+type Dialog = { kind: ReasonKey } | { kind: ConfirmKey };
 
 /** The actions an operator can run on a host, and the dialogs that ask before they do. */
 export function HostActions({ detail }: { detail: HostDetail }) {
@@ -88,18 +51,21 @@ export function HostActions({ detail }: { detail: HostDetail }) {
     setDialog(null);
     runAction(title, send);
   };
+  const hosts = [host.name];
+  const runDirect = (key: DirectKey) =>
+    run(actionToast(DIRECT_ASKS[key].name, hosts), () => DIRECT_ASKS[key].send(act, hosts));
 
-  const ask = dialog !== null && dialog.kind !== 'power' ? ASKS[dialog.kind](host.name) : null;
+  const reasonAsk =
+    dialog !== null && dialog.kind in REASON_ASKS ? REASON_ASKS[dialog.kind as ReasonKey] : null;
+  const confirmAsk =
+    dialog !== null && dialog.kind in CONFIRM_ASKS ? CONFIRM_ASKS[dialog.kind as ConfirmKey] : null;
   const inMaintenance = supervision.maintenance !== null;
   const outOfProduction = host.slurm === 'drain' || host.slurm === 'down';
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          icon={RefreshCw}
-          onClick={() => run('Probe now', () => act.probe([host.name], USER))}
-        >
-          Probe now
+        <Button icon={RefreshCw} onClick={() => runDirect('probe')}>
+          {menuLabel('probe')}
         </Button>
         <div className="flex items-center gap-2">
           <Button
@@ -109,7 +75,7 @@ export function HostActions({ detail }: { detail: HostDetail }) {
             aria-describedby={host.latched ? undefined : 'acknowledge-reason'}
             onClick={() => setDialog({ kind: 'ack' })}
           >
-            Acknowledge
+            {menuLabel('ack')}
           </Button>
           {!host.latched && (
             <span id="acknowledge-reason" className="text-xs text-(--color-text-secondary)">
@@ -122,16 +88,12 @@ export function HostActions({ detail }: { detail: HostDetail }) {
           icon={Wrench}
           onClick={() => setDialog({ kind: inMaintenance ? 'maintStop' : 'maintStart' })}
         >
-          {inMaintenance ? 'Stop maintenance' : 'Start maintenance'}
+          {menuLabel(inMaintenance ? 'maintStop' : 'maintStart')}
         </Button>
         {host.slurm !== null &&
           (outOfProduction ? (
-            <Button
-              variant="secondary"
-              icon={CirclePlay}
-              onClick={() => run('Resume', () => act.resume([host.name], USER))}
-            >
-              Resume
+            <Button variant="secondary" icon={CirclePlay} onClick={() => runDirect('resume')}>
+              {menuLabel('resume')}
             </Button>
           ) : (
             <Button
@@ -139,22 +101,22 @@ export function HostActions({ detail }: { detail: HostDetail }) {
               icon={CirclePause}
               onClick={() => setDialog({ kind: 'drain' })}
             >
-              Drain
+              {menuLabel('drain')}
             </Button>
           ))}
         <PowerMenu
-          onPick={(action: PowerAction) =>
-            action === 'off' || action === 'reset'
-              ? setDialog({ kind: 'power', action })
-              : run(`Power ${action}`, () => act.power([host.name], action, USER))
-          }
+          onPick={(action: PowerAction) => {
+            const key = POWER_KEYS[action];
+            if (key in CONFIRM_ASKS) setDialog({ kind: key as ConfirmKey });
+            else runDirect(key as DirectKey);
+          }}
         />
         <Button
           variant="secondary"
           icon={MessageSquare}
           onClick={() => setDialog({ kind: 'note' })}
         >
-          Add note
+          {menuLabel('note')}
         </Button>
         {role === 'admin' && (
           <>
@@ -165,32 +127,33 @@ export function HostActions({ detail }: { detail: HostDetail }) {
           </>
         )}
       </div>
-      {canAct && ask !== null && dialog !== null && dialog.kind !== 'power' && (
+      {canAct && reasonAsk !== null && (
         <ReasonDialog
-          title={ask.title}
-          text={ask.text}
-          label={ask.label}
-          max={ask.max}
-          noLeadingDash={ask.noLeadingDash}
-          intent={ask.danger ? 'danger' : undefined}
-          confirmLabel={ask.confirm}
+          title={reasonAsk.title(hosts)}
+          text={reasonAsk.text}
+          label={reasonAsk.field}
+          max={reasonAsk.max}
+          noLeadingDash={reasonAsk.noLeadingDash}
+          intent={reasonAsk.danger ? 'danger' : undefined}
+          confirmLabel={reasonAsk.confirm}
           onClose={() => setDialog(null)}
-          onConfirm={(reason) => run(ask.confirm, () => ask.send(act, host.name, reason))}
+          onConfirm={(reason) =>
+            run(actionToast(reasonAsk.name, hosts), () => reasonAsk.send(act, hosts, reason))
+          }
         />
       )}
-      {canAct && dialog?.kind === 'power' && (
+      {canAct && confirmAsk !== null && (
         <Modal.Alert
           open
           intent="danger"
-          title={`${dialog.action === 'off' ? 'Power off' : 'Power reset'} ${host.name}?`}
-          message={`Running jobs on it are killed. Operation runs bluebanquise-power ${host.name} power ${dialog.action}.`}
+          title={confirmAsk.title(hosts)}
+          message={confirmAsk.text(hosts)}
           cancelLabel="Cancel"
-          labels={{ confirm: dialog.action === 'off' ? 'Power off' : 'Reset' }}
+          labels={{ confirm: confirmAsk.confirm }}
           onClose={() => setDialog(null)}
-          onConfirm={() => {
-            const { action } = dialog;
-            run(`Power ${action}`, () => act.power([host.name], action, USER));
-          }}
+          onConfirm={() =>
+            run(actionToast(confirmAsk.name, hosts), () => confirmAsk.send(act, hosts))
+          }
         />
       )}
     </>

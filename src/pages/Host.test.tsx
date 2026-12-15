@@ -174,16 +174,16 @@ describe('the host page', () => {
     expect(screen.getByText('No host named zz9')).toBeInTheDocument();
   });
 
-  it('enables Acknowledge only for a latched error', () => {
+  it('enables Acknowledge error… only for a latched error', () => {
     const source = createSimulatorSource();
     const hosts = source.getSnapshot().hosts;
     const latched = hosts.find((h) => h.latched)!;
     const quiet = hosts.find((h) => !h.latched)!;
     const { unmount } = renderHost(latched.name, 'operator', source);
-    expect(button('Acknowledge')).toBeEnabled();
+    expect(button('Acknowledge error…')).toBeEnabled();
     unmount();
     renderHost(quiet.name, 'operator', source);
-    expect(button('Acknowledge')).toBeDisabled();
+    expect(button('Acknowledge error…')).toBeDisabled();
   });
 
   it('offers Drain or Resume on a Slurm node, and neither elsewhere', () => {
@@ -193,15 +193,15 @@ describe('the host page', () => {
     const drained = hosts.find((h) => h.slurm === 'drain')!;
     const notNode = hosts.find((h) => h.slurm === null)!;
     const { unmount: a } = renderHost(idle.name, 'operator', source);
-    expect(button('Drain')).toBeInTheDocument();
+    expect(button('Drain…')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
     a();
     const { unmount: b } = renderHost(drained.name, 'operator', source);
     expect(button('Resume')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Drain' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Drain…' })).not.toBeInTheDocument();
     b();
     renderHost(notNode.name, 'operator', source);
-    expect(screen.queryByRole('button', { name: 'Drain' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Drain…' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
   });
 
@@ -214,29 +214,29 @@ describe('the host page', () => {
     expect(screen.queryByRole('button', { name: 'Edit inventory' })).not.toBeInTheDocument();
   });
 
-  it('switches the maintenance button with the maintenance of the host', () => {
+  it('switches between Start maintenance… and End maintenance…, the button with the maintenance of the host', () => {
     const source = createSimulatorSource();
     const { unmount } = renderHost('c001', 'operator', source);
-    fireEvent.click(button('Start maintenance'));
+    fireEvent.click(button('Start maintenance…'));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start maintenance' }));
-    expect(toast.success).toHaveBeenCalledWith('Start maintenance', expect.anything());
+    expect(toast.success).toHaveBeenCalledWith('Start maintenance c001', expect.anything());
     unmount();
     renderHost('c001', 'operator', source);
-    expect(button('Stop maintenance')).toBeInTheDocument();
+    expect(button('End maintenance…')).toBeInTheDocument();
   });
 
   it('drains a node with the reason, as jdoe, and says the job started', () => {
     const { source, acts } = spied();
     renderHost('c001', 'operator', source);
-    fireEvent.click(button('Drain'));
+    fireEvent.click(button('Drain…'));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: ' disk swap ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
     expect(acts.drain).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith(
-      'Drain',
+      'Drain c001',
       expect.objectContaining({ description: expect.stringContaining('started') })
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -248,12 +248,12 @@ describe('the host page', () => {
       throw new Error('c001 is held by a running job');
     });
     renderHost('c001', 'operator', source);
-    fireEvent.click(button('Drain'));
+    fireEvent.click(button('Drain…'));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
     expect(toast.error).toHaveBeenCalledWith(
-      'Drain: refused',
+      'Drain c001: refused',
       expect.objectContaining({ description: 'c001 is held by a running job' })
     );
   });
@@ -263,6 +263,7 @@ describe('the host page', () => {
     renderHost('c001', 'operator', source);
     fireEvent.click(button('Probe now'));
     expect(acts.probe).toHaveBeenCalledWith(['c001'], 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('Probe now c001', expect.anything());
 
     fireEvent.click(button('Power'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Power on' }));
@@ -270,18 +271,32 @@ describe('the host page', () => {
     acts.power.mockClear();
 
     fireEvent.click(button('Power'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Power off' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Power off…' }));
     expect(acts.power).not.toHaveBeenCalled();
     const alert = screen.getByRole('alertdialog');
     fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }));
     expect(acts.power).not.toHaveBeenCalled();
 
     fireEvent.click(button('Power'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Power off' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Power off…' }));
     fireEvent.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Power off' })
     );
     expect(acts.power).toHaveBeenCalledWith(['c001'], 'off', 'jdoe');
+  });
+
+  it('lists the Power items by their names', () => {
+    renderHost('c001', 'operator');
+    fireEvent.click(button('Power'));
+    const names = screen.getAllByRole('menuitem').map((i) => i.textContent);
+    expect(names).toEqual([
+      'Power on',
+      'Power off…',
+      'Power reset…',
+      'Network (PXE)',
+      'Disk',
+      'BIOS setup',
+    ]);
   });
 
   it('shows the target of a deep link in a toast', () => {
@@ -319,7 +334,7 @@ describe('the host page', () => {
         <Harness />
       </DataSourceProvider>
     );
-    fireEvent.click(button('Drain'));
+    fireEvent.click(button('Drain…'));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
     expect(within(dialog).getByRole('button', { name: 'Drain' })).toBeEnabled();
