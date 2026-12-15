@@ -78,7 +78,10 @@ test('Acknowledge error hands the focus to the page heading once it has nothing 
     .getByRole('dialog')
     .getByLabel(/^Reason/)
     .fill('fixed');
-  await page.getByRole('dialog').getByRole('button', { name: 'Acknowledge error', exact: true }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Acknowledge error', exact: true })
+    .click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(ack).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeFocused();

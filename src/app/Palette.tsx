@@ -11,7 +11,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { CONFIRM_ASKS, DIRECT_ASKS, REASON_ASKS, actionToast } from '../components/actionAsks';
+import {
+  CONFIRM_ASKS,
+  DIRECT_ASKS,
+  REASON_ASKS,
+  actionToast,
+  menuLabel,
+} from '../components/actionAsks';
 import { ReasonDialog } from '../components/ReasonDialog';
 import { useRunAction } from '../components/useRunAction';
 import type { Snapshot } from '../data/model';
@@ -180,7 +186,7 @@ export function Palette({
                   value={valueOf('drain')}
                   onSelect={() => choose({ kind: 'drain', hosts: set })}
                 >
-                  Drain…
+                  {menuLabel('drain')}
                 </CommandPalette.Item>
               )}
               <CommandPalette.Item
@@ -188,14 +194,14 @@ export function Palette({
                 value={valueOf('start maintenance')}
                 onSelect={() => choose({ kind: 'maintStart', hosts: set })}
               >
-                Start maintenance…
+                {menuLabel('maintStart')}
               </CommandPalette.Item>
               <CommandPalette.Item
                 icon={RotateCw}
                 value={valueOf('power reset')}
                 onSelect={() => choose({ kind: 'powerReset', hosts: set })}
               >
-                Power reset…
+                {menuLabel('powerReset')}
               </CommandPalette.Item>
             </CommandPalette.Group>
           )}

@@ -214,7 +214,7 @@ describe('the host page', () => {
     expect(screen.queryByRole('button', { name: 'Edit inventory' })).not.toBeInTheDocument();
   });
 
-  it('switches between Start maintenance… and End maintenance…, the button with the maintenance of the host', () => {
+  it('switches the maintenance button with the host', () => {
     const source = createSimulatorSource();
     const { unmount } = renderHost('c001', 'operator', source);
     fireEvent.click(button('Start maintenance…'));
