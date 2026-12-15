@@ -1,8 +1,8 @@
 import { EmptyState, RelativeTime, Timeline } from '@sckyzo/cosmos-react';
 import { History } from 'lucide-react';
 import { EVENT_LOOKS, kindLabel } from '../../components/eventLooks';
-import { Panel } from '../../components/Panel';
 import type { ClusterEvent } from '../../data/model';
+import { SideCard } from './SideCard';
 import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
@@ -20,7 +20,7 @@ export function ShortTimeline({
   onTab(tab: HostTab): void;
 }) {
   return (
-    <Panel title="Timeline">
+    <SideCard title="Timeline">
       {events.length === 0 ? (
         <EmptyState compact icon={History} title="Nothing happened on this host yet." />
       ) : (
@@ -45,6 +45,6 @@ export function ShortTimeline({
           </TabLink>
         </div>
       )}
-    </Panel>
+    </SideCard>
   );
 }

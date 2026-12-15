@@ -3,7 +3,6 @@ import { CircleX } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
-import { Panel } from '../../components/Panel';
 import { POWER_LOOKS } from '../../components/powerLooks';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { SLURM_LOOKS } from '../../components/slurmLooks';
@@ -20,6 +19,7 @@ import {
   slurmReasonParts,
   type HostInput,
 } from './production';
+import { SideCard } from './SideCard';
 
 const selectNow = (s: Snapshot) => s.now;
 
@@ -141,7 +141,7 @@ export function StateCard({ input }: { input: HostInput }) {
   const power = POWER_LOOKS[host.power];
 
   return (
-    <Panel title="State">
+    <SideCard title="State">
       <div className="space-y-3">
         <div
           role="group"
@@ -234,6 +234,6 @@ export function StateCard({ input }: { input: HostInput }) {
           </Row>
         </ul>
       </div>
-    </Panel>
+    </SideCard>
   );
 }

@@ -402,3 +402,26 @@ describe('ShortTimeline', () => {
     expect(screen.getByText('Nothing happened on this host yet.')).toBeInTheDocument();
   });
 });
+
+describe('the right column', () => {
+  it('names each card by an h2 in its words as written, the capitals coming from CSS', () => {
+    const { detail } = hostFixture('c098');
+    render(
+      <InUtc now={Date.now()}>
+        <StateCard input={hostFixture('c098')} />
+        <IdentityCard
+          inventory={detail.inventory}
+          supervision={detail.supervision}
+          onTab={() => {}}
+        />
+        <OpenIn host="c098" />
+        <ShortTimeline events={[]} now={0} onTab={() => {}} />
+      </InUtc>
+    );
+    for (const name of ['State', 'Identity', 'Open in', 'Timeline']) {
+      const heading = screen.getByRole('heading', { level: 2, name });
+      expect(heading).toHaveTextContent(new RegExp(`^${name}$`));
+      expect(screen.getByRole('region', { name })).toContainElement(heading);
+    }
+  });
+});

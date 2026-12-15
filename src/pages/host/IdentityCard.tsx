@@ -1,9 +1,9 @@
 import { Badge, DescriptionList } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Panel } from '../../components/Panel';
 import type { HostDetail, InventoryHost } from '../../data/model';
 import { findingsOf } from './findings';
+import { SideCard } from './SideCard';
 import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
@@ -46,7 +46,7 @@ export function IdentityCard({
   onTab(tab: HostTab): void;
 }) {
   return (
-    <Panel title="Identity">
+    <SideCard title="Identity">
       <DescriptionList compact>
         <DescriptionList.Item label="Groups">
           <ul aria-label="Groups" className="font-mono text-xs">
@@ -71,6 +71,6 @@ export function IdentityCard({
           <Drift supervision={supervision} onTab={onTab} />
         </DescriptionList.Item>
       </DescriptionList>
-    </Panel>
+    </SideCard>
   );
 }
