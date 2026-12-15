@@ -1,5 +1,4 @@
-import { STATUS_DOT } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { RoleContext } from '../../app/role';
@@ -52,57 +51,66 @@ describe('the source tiles', () => {
     }
   });
 
-  it('names the dot by its status and describes it with the freshness text', () => {
+  it('says "Updated … ago" in a fresh tile, with the time of the data in its tooltip', () => {
     mount();
-    const slurm = within(tile('Slurm')).getByRole('img', { name: 'Slurm: data up to date' });
-    // Cosmos's Tooltip points the focusable trigger, the span around the dot, at its text.
-    expect(slurm.parentElement).toHaveAccessibleDescription(
-      /^Data from \d\d:\d\d:\d\d, .+ ago\. Refreshes every 30 s\. Slurm pack \d+\.\d+\.\d+\.$/
-    );
-    const loki = within(tile('Loki')).getByRole('img', { name: 'Loki: data up to date' });
-    expect(loki.parentElement).toHaveAccessibleDescription(/^Last answer at \d\d:\d\d:\d\d\.$/);
+    const li = tile('Slurm');
+    expect(li.textContent).toMatch(/Updated (just now|\d+ seconds? ago)/);
+    const time = li.querySelector('time') as HTMLElement;
+    const tip = document.getElementById(time.getAttribute('aria-describedby') as string);
+    expect(tip).toHaveAttribute('role', 'tooltip');
+    expect(tip?.textContent).toMatch(/\d\d:\d\d:\d\d/);
   });
 
-  it('colors the dot by freshness, and never pulses', () => {
+  it('says "Stale" and shows no state badge when the data stopped coming in', () => {
     mount(
       withTiles((from) => ({
         operation: { ...from.sources.operation, asOf: from.now - 10 * 60_000 },
       }))
     );
-    const dot = (name: string, label: string) => {
-      const el = within(tile(name)).getByRole('img', { name: label });
-      expect(el.children).toHaveLength(1);
-      return el.firstElementChild as HTMLElement;
-    };
-    expect(dot('Slurm', 'Slurm: data up to date').firstElementChild).toBeNull();
-    expect(dot('Slurm', 'Slurm: data up to date').className).toContain(STATUS_DOT.OK);
-    expect(dot('Operation', 'Operation: data stale').className).toContain(STATUS_DOT.WARN);
+    expect(within(tile('Operation')).getByText(/^Stale/)).toBeInTheDocument();
+    expect(within(tile('Operation')).queryByText(/^Updated/)).toBeNull();
+    expect(within(tile('Operation')).queryByText('OK')).toBeNull();
   });
 
-  it('makes a source that never answered unknown, not stale', () => {
+  it('is fresh at exactly three refresh periods and stale 1 ms later', () => {
+    const at = (age: number) =>
+      withTiles((from) => ({
+        slurm: { ...from.sources.slurm, asOf: from.now - age, refresh: 30 },
+      }));
+    const first = mount(at(90_000));
+    expect(within(tile('Slurm')).getByText(/^Updated/)).toBeInTheDocument();
+    first.unmount();
+    mount(at(90_001));
+    expect(within(tile('Slurm')).getByText(/^Stale/)).toBeInTheDocument();
+  });
+
+  it('says "No data yet", never a date, for a source that never answered', () => {
     mount(
       withTiles(() => ({
         operation: { state: 'unknown', text: 'no answer', version: null, asOf: 0, refresh: 0 },
       }))
     );
-    const dot = within(tile('Operation')).getByRole('img', { name: 'Operation: no data' });
-    expect(dot.firstElementChild?.className).toContain(STATUS_DOT.UNKNOWN);
-    expect(dot.parentElement).toHaveAccessibleDescription('No data from this source.');
-    expect(within(tile('Operation')).queryByText('Stale')).toBeNull();
+    const li = tile('Operation');
+    expect(within(li).getByText('No data yet')).toBeInTheDocument();
+    expect(li.textContent).not.toMatch(/1970|ago|Stale/);
+    expect(within(li).queryByText('UNKNOWN')).toBeNull();
   });
 
-  it('shows the tooltip when the dot is reached with the keyboard', () => {
+  it("puts a pack's refresh period and version in the info mark after its title", () => {
     mount();
-    const dot = within(tile('Slurm')).getByRole('img', { name: 'Slurm: data up to date' });
-    const trigger = dot.parentElement as HTMLElement;
-    expect(trigger.tabIndex).toBe(0);
-    // The tooltip stays mounted while hidden: the trigger points at it, and `opacity-100` is open.
-    const tip = document.getElementById(trigger.getAttribute('aria-describedby') as string);
-    expect(tip).toHaveAttribute('role', 'tooltip');
-    expect(tip).not.toHaveClass('opacity-100');
-    act(() => trigger.focus());
-    expect(tip).toHaveClass('opacity-100');
-    expect(tip?.textContent).toMatch(/^Data from /);
-    fireEvent.keyDown(document, { key: 'Escape' });
+    const slurm = within(tile('Slurm')).getByRole('button', { name: 'About Slurm refresh' });
+    expect(slurm).toHaveAccessibleDescription(
+      /^Refreshes every 30 s\. Slurm pack \d+\.\d+\.\d+\.$/
+    );
+    expect(within(tile('Loki')).queryByRole('button', { name: /^About .* refresh$/ })).toBeNull();
+  });
+
+  it("names each pack tile's info mark after its tile", () => {
+    mount();
+    for (const pack of ['Supervision', 'Operation', 'Slurm']) {
+      expect(
+        within(tile(pack)).getByRole('button', { name: `About ${pack} refresh` })
+      ).toBeInTheDocument();
+    }
   });
 });
