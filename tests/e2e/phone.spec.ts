@@ -11,30 +11,47 @@ async function setRole(page: Page, role: 'Operator' | 'Admin') {
   await page.getByRole('menuitem', { name: new RegExp(`^${role}:`) }).click();
 }
 
-/** The elements of `main` that end past the right edge, as "tag.class (right edge)". */
-async function overflowing(page: Page): Promise<string[]> {
-  return page.evaluate((width) => {
-    const out: string[] = [];
-    for (const el of document.querySelectorAll('main *')) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      // Content that scrolls inside its own box (a table, a log viewer) is clipped by an ancestor.
-      let clipped = false;
-      for (let p = el.parentElement; p && p.tagName !== 'MAIN'; p = p.parentElement) {
-        const o = getComputedStyle(p).overflowX;
-        if (o !== 'visible' && p.getBoundingClientRect().right <= width + 0.5) {
-          clipped = true;
-          break;
+/**
+ * What does not fit inside `roots` at 390 px, as "tag.class (why)": a box that ends past the root's
+ * edge or the screen's, and a box that clips or scrolls its own content (any overflow but visible)
+ * with more inside than it shows. A box with `text-overflow: ellipsis` cuts a long name on
+ * purpose. Three kinds of box may scroll sideways on their own, with all they hold: the one a
+ * DataTable puts around its table (the parent of a `table`), a log viewer (`role="log"`) and a
+ * code block (`pre`). Everything else must hold its content.
+ */
+async function misfits(page: Page, roots: string): Promise<string[]> {
+  return page.evaluate(
+    ({ width, roots }) => {
+      const isScroller = (el: Element) =>
+        el.matches('[role="log"], pre') || el.querySelector(':scope > table') !== null;
+      const inScroller = (el: Element) => {
+        for (let p = el.parentElement; p; p = p.parentElement) if (isScroller(p)) return true;
+        return false;
+      };
+      const out: string[] = [];
+      for (const root of document.querySelectorAll(roots)) {
+        const edge = Math.min(root.getBoundingClientRect().right, width) + 0.5;
+        for (const el of [root, ...root.querySelectorAll('*')]) {
+          if (inScroller(el)) continue;
+          const r = el.getBoundingClientRect();
+          // Zero-size boxes and the 1 px clipped ones of screen-reader text show nothing.
+          if (r.width <= 1 && r.height <= 1) continue;
+          const name = `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)}`;
+          if (r.right > edge) out.push(`${name} ends at ${Math.round(r.right)}`);
+          const s = getComputedStyle(el);
+          if (
+            !isScroller(el) &&
+            s.overflowX !== 'visible' &&
+            s.textOverflow !== 'ellipsis' &&
+            el.scrollWidth > el.clientWidth + 1
+          )
+            out.push(`${name} holds ${el.scrollWidth} in ${el.clientWidth}`);
         }
       }
-      if (!clipped && r.right > width + 0.5) {
-        out.push(
-          `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} (${Math.round(r.right)})`
-        );
-      }
-    }
-    return out.slice(0, 8);
-  }, WIDTH);
+      return out.slice(0, 8);
+    },
+    { width: WIDTH, roots }
+  );
 }
 
 // The app scrolls inside the shell, not the document, so the document's own width proves nothing:
@@ -51,35 +68,6 @@ async function scrollWidths(page: Page): Promise<string[]> {
   }, WIDTH);
 }
 
-// An open drawer is not inside `main`: nothing in it may end past the drawer's own edge, or past the screen.
-async function outsideDialog(page: Page): Promise<string[]> {
-  return page.evaluate((width) => {
-    const out: string[] = [];
-    // The closed drawers (the sidebar's, the bell's) stay in the page, off screen and inert.
-    for (const dialog of document.querySelectorAll('[role="dialog"]:not(.pointer-events-none)')) {
-      const edge = Math.min(dialog.getBoundingClientRect().right, width) + 0.5;
-      for (const el of dialog.querySelectorAll('*')) {
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 || r.right <= edge) continue;
-        // A box that scrolls inside itself (a code block) clips what is past its edge.
-        let clipped = false;
-        for (let p = el.parentElement; p && p !== dialog; p = p.parentElement) {
-          if (
-            getComputedStyle(p).overflowX !== 'visible' &&
-            p.getBoundingClientRect().right <= edge
-          )
-            clipped = true;
-        }
-        if (!clipped)
-          out.push(
-            `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} (${Math.round(r.right)})`
-          );
-      }
-    }
-    return out.slice(0, 8);
-  }, WIDTH);
-}
-
 // Make the viewport as tall as the page's content, so a full-page screenshot shows all of it.
 async function growToContent(page: Page) {
   const extra = await page.evaluate(() => {
@@ -90,6 +78,14 @@ async function growToContent(page: Page) {
     return most;
   });
   if (extra > 0) await page.setViewportSize({ width: WIDTH, height: 844 + extra });
+}
+
+async function shoot(page: Page, role: string, name: string) {
+  await growToContent(page);
+  await page.screenshot({
+    path: `test-results/phone/${role.toLowerCase()}-${name}.png`,
+    fullPage: true,
+  });
 }
 
 type Visit = {
@@ -149,6 +145,8 @@ for (const role of ['Operator', 'Admin'] as const) {
         await setRole(page, role);
         await visit.ready(page);
       }
+      // A drawer covers the page: the page gets its own picture first.
+      if (visit.open) await shoot(page, role, `${visit.name}-list`);
       await visit.open?.(page);
       expect(await scrollWidths(page)).toEqual([]);
       // The drawer slides in: measure it once it has stopped.
@@ -157,18 +155,14 @@ for (const role of ['Operator', 'Admin'] as const) {
           page.evaluate(
             () =>
               document
-                .querySelector('[role="dialog"]:not(.pointer-events-none)')
+                .querySelector('[role="dialog"]:not([aria-hidden="true"])')
                 ?.getBoundingClientRect().right ?? 0
           )
         )
         .toBeLessThanOrEqual(WIDTH + 0.5);
-      expect(await outsideDialog(page)).toEqual([]);
-      expect(await overflowing(page)).toEqual([]);
-      await growToContent(page);
-      await page.screenshot({
-        path: `test-results/phone/${role.toLowerCase()}-${visit.name}.png`,
-        fullPage: true,
-      });
+      expect(await misfits(page, 'main')).toEqual([]);
+      expect(await misfits(page, '[role="dialog"]:not([aria-hidden="true"])')).toEqual([]);
+      await shoot(page, role, visit.name);
     });
   }
 }
@@ -188,10 +182,10 @@ test('a source tile shows its summary whole at 390 px', async ({ page }) => {
   const cutTitles = await tiles.evaluateAll((items) =>
     items
       .filter((li) => {
-        const card = li.querySelector('.font-semibold')!;
+        const card = li.querySelector('[data-source-title]')!;
         return card.scrollWidth > card.clientWidth;
       })
-      .map((li) => li.querySelector('.font-semibold')!.textContent)
+      .map((li) => li.querySelector('[data-source-title]')!.textContent)
   );
   expect(cutTitles).toEqual([]);
 });
@@ -200,7 +194,7 @@ test('the Probes badge stays on one line at 390 px', async ({ page }) => {
   await page.goto('/hosts/c017');
   const badge = page.getByRole('region', { name: 'Probes' }).getByText(/^(\d+ failed|All passed)$/);
   await expect(badge).toBeVisible();
-  // One line of text is under 20 px high.
+  // One line of the badge is under 26 px high; two lines are over 40.
   const box = await badge.boundingBox();
   expect(box!.height).toBeLessThan(26);
 });
@@ -220,9 +214,7 @@ test('the Cluster map layer control fits the card at 390 px', async ({ page }) =
   const control = page.getByRole('combobox', { name: 'Map layer' });
   await expect(control).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Map layer' })).toHaveCount(0);
-  const card = page
-    .getByRole('heading', { name: 'Cluster map', level: 2 })
-    .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")][1]');
+  const card = page.getByRole('region', { name: 'Cluster map' });
   const [c, k] = [await control.boundingBox(), await card.boundingBox()];
   expect(c!.x + c!.width).toBeLessThanOrEqual(k!.x + k!.width);
   await control.selectOption({ label: 'Alerts' });

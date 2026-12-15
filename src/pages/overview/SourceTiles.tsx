@@ -70,7 +70,7 @@ export function SourceTiles() {
         return (
           <li key={id}>
             <Card padding="sm" className="flex h-full flex-col">
-              <div className="flex items-center gap-2 text-sm font-semibold">
+              <div data-source-title="" className="flex items-center gap-2 text-sm font-semibold">
                 <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
                 {label}
                 {pack && (
