@@ -543,7 +543,7 @@ describe('Overview', () => {
     expect(within(title).getByText('Simulated')).toBeInTheDocument();
   });
 
-  it('badges the Power state tile too, beside its sparkline and not its count', async () => {
+  it('badges the Power state tile too, after its label and not in its count', async () => {
     renderTiles({ kpis: { clusterPower: 'sum(my_power)' } });
     await waitFor(() =>
       expect(within(tile('Power state', 'Cluster power')).getByText('now')).toBeVisible()
@@ -567,6 +567,22 @@ describe('Overview', () => {
       expect(help[0]).toHaveAccessibleName(
         /^Prometheus expression: sum\(.*\)( \/ sum\(.*\))?\. Before \d\d:\d\d: generated history \(demo\)$/
       );
+    }
+  });
+
+  it("a tile's help and Simulated badge sit right after its label", async () => {
+    renderTiles({ kpis: { gpuAllocated: 'sum(gpu_alloc)', clusterPower: 'sum(my_power)' } });
+    await screen.findByText('GPU allocated');
+    for (const [label, spark] of [
+      ['CPU allocated', undefined],
+      ['GPU allocated', undefined],
+      ['Power state', 'Cluster power'],
+    ] as const) {
+      const title = within(tile(label, spark)).getByText(label);
+      const trailing = title.parentElement!.nextElementSibling as HTMLElement;
+      expect(within(trailing).getByRole('button', { name: /Prometheus expression|would run/ }))
+        .toBeInTheDocument();
+      if (label !== 'CPU allocated') expect(within(trailing).getByText('Simulated')).toBeVisible();
     }
   });
 
