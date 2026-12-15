@@ -9,8 +9,7 @@ export type Tile = ReturnType<typeof useTile>;
 
 /**
  * A Prometheus series over the range of the page, as a tile reads it: the sparkline's points, and a
- * headline from a second query of the last 30 s, frozen where the first one ends (as `PowerChart`
- * does), so a paused tile shows one instant.
+ * headline from a second query of the last 30 s, frozen where the first one ends, so a paused tile shows one instant.
  */
 export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
   const metric = KPI_METRIC[kpi];
@@ -23,8 +22,7 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     return { points: kept, data: kept.map((p) => p.v * scale) };
   }, [series, scale]);
   const last = current.series?.points.at(-1)?.v;
-  const error = chart.error ?? current.error;
-  const failed = error !== null;
+  const failed = chart.error !== null || current.error !== null;
   return {
     phrase: rangePhrase(range),
     points,
@@ -34,7 +32,8 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     since: chart.since,
     // The query that failed: the sparkline's, or the headline's.
     failed,
-    error,
+    // The message of the sparkline's query: the chart is unreadable without its series.
+    error: chart.error,
     // Neither the sparkline nor the headline has answered yet.
     pending: chart.series === null && current.series === null && !failed,
     // The headline answered, and there is no point: the series does not exist (no GPU).

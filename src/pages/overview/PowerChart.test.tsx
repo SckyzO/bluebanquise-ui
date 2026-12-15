@@ -170,17 +170,37 @@ describe('the power chart', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
-  it('shows the error of the failed query', async () => {
+  it('keeps the series when only the headline query fails', async () => {
     const source = createSimulatorSource();
-    // Only the headline's question (the last 30 s) fails: the chart's own answers.
+    // Only the headline's question (the last 30 s) fails: the series answers.
+    const rejected = vi.fn();
+    const failing = {
+      ...source,
+      queryRange: (q: Parameters<DataSource['queryRange']>[0]) => {
+        if (q.end - q.start > 30_000) return source.queryRange(q);
+        rejected();
+        return Promise.reject(new Error('The headline query failed'));
+      },
+    };
+    mount(failing as DataSource, '/?range=30m', null);
+    // The headline's answer is in (a failure) once the series is drawn, and the series stays.
+    await screen.findByLabelText(/Cluster power over the/);
+    await vi.waitFor(() => expect(rejected).toHaveBeenCalled());
+    expect(screen.getByLabelText(/Cluster power over the/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the error of the failed series query', async () => {
+    const source = createSimulatorSource();
     const failing = {
       ...source,
       queryRange: (q: Parameters<DataSource['queryRange']>[0]) =>
-        q.end - q.start <= 30_000
-          ? Promise.reject(new Error('The headline query failed'))
+        q.end - q.start > 30_000
+          ? Promise.reject(new Error('The series query failed'))
           : source.queryRange(q),
     };
     mount(failing as DataSource, '/?range=30m', null);
-    expect(await screen.findByText('The headline query failed')).toBeInTheDocument();
+    expect(await screen.findByText('The series query failed')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 });
