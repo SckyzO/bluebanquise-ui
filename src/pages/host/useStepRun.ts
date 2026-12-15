@@ -23,6 +23,8 @@ export interface RunView {
   kind: 'back' | 'takeOut';
   /** false once the run has ended: `message` is then its last status. */
   going: boolean;
+  /** Whether it ended with every step done, not on a stop. */
+  done: boolean;
   /** The step in flight; null once the run has ended. */
   step: RunStepId | null;
   message: string;
@@ -120,16 +122,16 @@ function createRunner() {
     if (shown?.going && shown.step === id && shown.message === message) {
       return;
     }
-    set({ view: { kind: run.kind, going: true, step: id, message }, on: null });
+    set({ view: { kind: run.kind, going: true, done: false, step: id, message }, on: null });
   }
 
-  function end(s: Seen, message: string | null) {
+  function end(s: Seen, message: string | null, done = false) {
     const { run } = going!;
     going = null;
     set(
       message === null
         ? { view: null, on: null }
-        : { view: { kind: run.kind, going: false, step: null, message }, on: s.mark }
+        : { view: { kind: run.kind, going: false, done, step: null, message }, on: s.mark }
     );
   }
 
@@ -172,7 +174,7 @@ function createRunner() {
               ? `${going.host} is back in production`
               : `${going.host} is out of production`;
           toast.success(message);
-          return end(s, message);
+          return end(s, message, true);
         }
       }
     }

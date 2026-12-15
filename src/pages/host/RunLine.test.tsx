@@ -10,14 +10,23 @@ import type { RunView } from './useStepRun';
 const GOING: RunView = {
   kind: 'back',
   going: true,
+  done: false,
   step: 'probe',
   message: 'Back to production: step 2 of 5, Probe now…',
 };
 const STOPPED: RunView = {
   kind: 'back',
   going: false,
+  done: false,
   step: null,
   message: 'Stopped by you after Probe now.',
+};
+const DONE: RunView = {
+  kind: 'back',
+  going: false,
+  done: true,
+  step: null,
+  message: 'c211 is back in production',
 };
 
 /** The band of a healthy node with a run in it: no row, the status alone. */
@@ -45,6 +54,20 @@ describe('RunLine', () => {
     rerender(band(<RunLine view={STOPPED} onStop={onStop} />));
     expect(region.getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
     expect(region.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('marks how the run ended, a stop in red and a success in green, beside the words', () => {
+    const { rerender, container } = render(band(<RunLine view={STOPPED} onStop={() => {}} />));
+    // The mark is drawn only: the region says it in words.
+    const mark = () => container.querySelector('[data-band-status] svg[aria-hidden="true"]');
+    expect(mark()?.getAttribute('class')).toMatch(/red/);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
+    rerender(band(<RunLine view={DONE} onStop={() => {}} />));
+    expect(mark()?.getAttribute('class')).toMatch(/green/);
+    expect(screen.getByRole('status')).toHaveTextContent(/^c211 is back in production$/);
+    // Nothing before a run.
+    rerender(band(<RunLine view={null} onStop={() => {}} />));
+    expect(mark()).toBeNull();
   });
 
   it('keeps its live region on the page, empty, before a run: the first message is read', () => {

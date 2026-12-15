@@ -3,6 +3,7 @@
 // region stays on the page, empty, while the band shows with no run: a screen reader reads a
 // message put in a region it already knows, and may skip one that comes with its region.
 import { Button, Spinner } from '@sckyzo/cosmos-react';
+import { CircleCheck, CircleX, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { focusHeading, focusIsLost } from '../../app/focus';
 import type { RunView } from './useStepRun';
@@ -35,19 +36,29 @@ export function RunLine({ view, onStop }: { view: RunView | null; onStop(): void
     if (focusIsLost() && line.current !== null) focusBand(line.current);
   });
 
+  // The line has the look of the band's link, whose place it takes, and the height of its Stop
+  // from the start: the band does not move when a run starts or ends. How it ended is drawn beside
+  // the words, which say it.
   return (
-    <div ref={line} className="flex flex-wrap items-center gap-2">
+    <div
+      ref={line}
+      className="min-h-ctrl-28 flex flex-wrap items-center gap-2 text-xs font-medium text-(--color-text-secondary)"
+    >
       {going && (
         // The line says it: the spinner's own status would say "Loading" a second time.
         <div aria-hidden="true">
-          <Spinner size="sm" />
+          <Spinner size="xs" />
         </div>
       )}
-      <p role="status" className="text-sm">
-        {view?.message}
-      </p>
+      {view !== null && !view.going && view.done && (
+        <CircleCheck aria-hidden className="size-3.5 text-green-600 dark:text-green-400" />
+      )}
+      {view !== null && !view.going && !view.done && (
+        <CircleX aria-hidden className="size-3.5 text-red-600 dark:text-red-400" />
+      )}
+      <p role="status">{view?.message}</p>
       {going && (
-        <Button ref={stopRef} variant="secondary" size="sm" onClick={onStop}>
+        <Button ref={stopRef} variant="secondary" size="xs" icon={Square} onClick={onStop}>
           Stop
         </Button>
       )}
