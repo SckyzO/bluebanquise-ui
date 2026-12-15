@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Host } from '../../data/model';
+import type { ActionJob, Host } from '../../data/model';
 import { hostFixture } from './fixtures/hosts';
 import {
   latchedAt,
+  nextRunMove,
+  RUN_JOB_LIMIT_MS,
+  runStepsOf,
+  TAKE_OUT_STEPS,
+  type Run,
+  type RunStep,
   leftProductionAt,
   noFreshData,
   productionFacts,
@@ -384,5 +390,190 @@ describe('slurmReasonParts and latchedAt', () => {
     expect(errors.length).toBeGreaterThan(0);
     expect(latchedAt(input.events)).toBe(Math.max(...errors.map((e) => e.ts)));
     expect(latchedAt([])).toBeNull();
+  });
+});
+
+describe('the run reducer', () => {
+  const REFRESH = { supervision: 30, slurm: 60 };
+  const step = (id: RunStep['id'], number: number, over: Partial<RunStep> = {}): RunStep => ({
+    id,
+    number,
+    pack: id === 'resume' ? 'slurm' : 'supervision',
+    after: 'state',
+    done: false,
+    stop: null,
+    ...over,
+  });
+  const back = (...over: Partial<RunStep>[]): RunStep[] => [
+    step('probe', 2, over[0]),
+    step('ack', 3, over[1]),
+    step('endMaint', 4, over[2]),
+    step('resume', 5, over[3]),
+  ];
+  const run = (over: Partial<Run> = {}): Run => ({
+    kind: 'back',
+    ids: ['probe', 'ack', 'endMaint', 'resume'],
+    index: 0,
+    job: null,
+    stopping: false,
+    ...over,
+  });
+  const job = (over: Partial<ActionJob> = {}): ActionJob => ({
+    id: 'j1',
+    pack: 'supervision',
+    action: 'probe',
+    hosts: ['c017'],
+    by: 'op',
+    reason: '',
+    state: 'running',
+    started: 1000,
+    ended: null,
+    done: 0,
+    results: {},
+    ...over,
+  });
+  const sent = { id: 'j1', sentAt: 1000 };
+  const move = (r: Run, steps: RunStep[], jobs: ActionJob[], now = 2000) =>
+    nextRunMove(r, steps, jobs, now, REFRESH);
+
+  it('sends the steps in order', () => {
+    expect(move(run(), back(), [])).toEqual({ move: 'send', step: 'probe' });
+    expect(move(run({ index: 2 }), back(), [])).toEqual({ move: 'send', step: 'endMaint' });
+  });
+
+  it("after a 'state' step, waits for the state even when the job succeeded", () => {
+    const done = job({ state: 'success', ended: 1500 });
+    expect(move(run({ job: sent }), back(), [done], 2000)).toEqual({ move: 'wait' });
+  });
+
+  it("after a 'job' step, goes on as soon as the job succeeds", () => {
+    const steps = [step('drain', 1, { pack: 'slurm', after: 'job' }), ...back().slice(0, 0)];
+    const ok = job({ pack: 'slurm', action: 'drain', state: 'success', ended: 1500 });
+    expect(move(run({ kind: 'takeOut', ids: ['drain', 'maintStart'], job: sent }), steps, [ok])).toEqual({
+      move: 'advance',
+    });
+    expect(
+      move(run({ kind: 'takeOut', ids: ['drain'], job: sent }), steps, [{ ...ok, state: 'running' }])
+    ).toEqual({ move: 'wait' });
+  });
+
+  it('stops on a failed job with the result of the host, and names the failing checks for Probe now', () => {
+    const failed = job({
+      state: 'failed',
+      ended: 1500,
+      results: { c017: { ok: false, detail: 'ssh: connection refused' } },
+    });
+    expect(move(run({ job: sent }), back(), [failed])).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 2: ssh: connection refused',
+    });
+    const names = back({ failing: ['Kernel errors (dmesg)'] });
+    const ok = job({ state: 'success', ended: 1500 });
+    const late = 1500 + 3 * 30_000 + 1;
+    expect(move(run({ job: sent }), names, [ok], late)).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 2: Kernel errors (dmesg) still fails.',
+    });
+    const two = back({ failing: ['Kernel errors (dmesg)', 'Disk'] });
+    expect(move(run({ job: sent }), two, [ok], late)).toMatchObject({
+      message: 'Stopped at step 2: Kernel errors (dmesg) and Disk still fail.',
+    });
+  });
+
+  it("stops three refresh periods after a 'state' step's job succeeded with no change, and never for a 'job' step", () => {
+    const slurmJob = job({ pack: 'slurm', action: 'resume', state: 'success', ended: 10_000 });
+    const r = run({ index: 3, job: sent });
+    expect(move(r, back(), [slurmJob], 10_000 + 3 * 60_000)).toEqual({ move: 'wait' });
+    expect(move(r, back(), [slurmJob], 10_000 + 3 * 60_000 + 1)).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 5: The job succeeded, but Slurm does not show it yet.',
+    });
+    const jobStep = back({}, {}, {}, { after: 'job' });
+    expect(move(r, jobStep, [slurmJob], 10_000 + 99 * 60_000)).toEqual({ move: 'advance' });
+  });
+
+  it('stops on a job running for two minutes', () => {
+    const running = job();
+    expect(move(run({ job: sent }), back(), [running], 1000 + RUN_JOB_LIMIT_MS - 1)).toEqual({
+      move: 'wait',
+    });
+    expect(move(run({ job: sent }), back(), [running], 1000 + RUN_JOB_LIMIT_MS)).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 2: Probe now is still running after 2 minutes: the run stops, the job goes on.',
+    });
+  });
+
+  it('ends done', () => {
+    expect(move(run({ index: 4 }), back(), [])).toEqual({ move: 'done' });
+    expect(move(run({ kind: 'takeOut', ids: [], index: 0 }), [], [])).toEqual({ move: 'done' });
+  });
+
+  it('Stop ends after the step in flight', () => {
+    const r = run({ job: sent, stopping: true });
+    expect(move(r, back(), [job()])).toEqual({ move: 'wait' });
+    expect(move(r, back(), [job({ state: 'success', ended: 1500 })])).toEqual({
+      move: 'stop',
+      message: 'Stopped by you after Probe now.',
+    });
+    expect(move(run({ stopping: true, index: 1 }), back({ done: true }, { done: false }), [])).toEqual({
+      move: 'stop',
+      message: 'Stopped by you after Probe now.',
+    });
+  });
+
+  it("take-out sends Start maintenance on the drain job's success, before Slurm shows the drain", () => {
+    expect(TAKE_OUT_STEPS.map((s) => [s.id, s.pack, s.after])).toEqual([
+      ['drain', 'slurm', 'job'],
+      ['maintStart', 'supervision', 'job'],
+    ]);
+    const take = run({ kind: 'takeOut', ids: ['drain', 'maintStart'], job: sent });
+    const drained = job({ pack: 'slurm', action: 'drain', state: 'success', ended: 1500 });
+    expect(move(take, TAKE_OUT_STEPS, [drained])).toEqual({ move: 'advance' });
+    expect(move({ ...take, index: 1, job: null }, TAKE_OUT_STEPS, [drained])).toEqual({
+      move: 'send',
+      step: 'maintStart',
+    });
+    const failed = job({
+      pack: 'slurm',
+      action: 'drain',
+      state: 'failed',
+      ended: 1500,
+      results: { c017: { ok: false, detail: 'Invalid node name' } },
+    });
+    expect(move(take, TAKE_OUT_STEPS, [failed])).toEqual({
+      move: 'stop',
+      message: 'Stopped at Drain: Invalid node name',
+    });
+  });
+
+  it('a job no longer listed stops the run', () => {
+    expect(move(run({ job: sent }), back(), [])).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 2: Lost track of Probe now: its job is no longer listed.',
+    });
+    expect(move(run({ job: sent }), back(), [job({ id: 'other' })])).toMatchObject({ move: 'stop' });
+  });
+
+  it("skips a step already done, and counts a 'state' step done though its job failed", () => {
+    expect(move(run(), back({ done: true }), [])).toEqual({ move: 'advance' });
+    const failed = job({ state: 'failed', ended: 1500, results: { c017: { ok: false, detail: 'x' } } });
+    expect(move(run({ job: sent }), back({ done: true }), [failed])).toEqual({ move: 'advance' });
+    expect(move(run({ job: sent }), back({ done: true }), [])).toEqual({ move: 'advance' });
+  });
+
+  it('a blocked step stops with its reason', () => {
+    const steps = back({}, { stop: 'Probes still fail: acknowledge once they pass.' });
+    expect(move(run({ index: 1 }), steps, [])).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 3: Probes still fail: acknowledge once they pass.',
+    });
+  });
+
+  it('builds the steps 2 to 5 from the production steps', () => {
+    const steps = runStepsOf(productionSteps(hostFixture('c017')));
+    expect(steps.map((s) => s.id)).toEqual(['probe', 'ack', 'endMaint', 'resume']);
+    expect(steps.map((s) => s.number)).toEqual([2, 3, 4, 5]);
+    expect(steps.every((s) => s.after === 'state')).toBe(true);
+    expect(steps.map((s) => s.pack)).toEqual(['supervision', 'supervision', 'supervision', 'slurm']);
   });
 });
