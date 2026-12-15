@@ -1,19 +1,23 @@
 // The Back to production card (spec section 7): the facts of how the host was taken out, then the
 // steps back, each with its state, its reason and its button, and the run of the steps left.
+import { Badge, Button, Card, ProgressBar, RelativeTime, Spinner } from '@sckyzo/cosmos-react';
 import {
-  Badge,
-  Button,
-  Card,
-  ProgressBar,
-  RelativeTime,
-  Spinner,
-  StackedList,
-} from '@sckyzo/cosmos-react';
-import { Check, CircleX } from 'lucide-react';
+  Check,
+  CirclePause,
+  CirclePlay,
+  Lightbulb,
+  MessageSquare,
+  RefreshCw,
+  Square,
+  Wrench,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
+import { StepMark, type StepMarkTone } from '../../components/StepMark';
 import { menuLabel, type DirectKey } from '../../components/actionAsks';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
@@ -48,49 +52,95 @@ const WHILE_RUNNING: Record<Exclude<StepId, 'record'>, string> = {
   resume: 'Resuming…',
 };
 
-type StepButton = { label: string; dialog: HostDialog } | { label: string; direct: DirectKey };
+type StepButton = { label: string; icon: LucideIcon } & (
+  { dialog: HostDialog } | { direct: DirectKey }
+);
 
+// Each button has the icon of its action in the header and the Actions menu.
 const BUTTONS: Record<StepId, StepButton> = {
-  record: { label: menuLabel('note'), dialog: 'note' },
-  probe: { label: menuLabel('probe'), direct: 'probe' },
-  ack: { label: menuLabel('ack'), dialog: 'ack' },
-  endMaint: { label: menuLabel('maintStop'), dialog: 'maintStop' },
-  resume: { label: menuLabel('resume'), direct: 'resume' },
+  record: { label: menuLabel('note'), icon: MessageSquare, dialog: 'note' },
+  probe: { label: menuLabel('probe'), icon: RefreshCw, direct: 'probe' },
+  ack: { label: menuLabel('ack'), icon: Check, dialog: 'ack' },
+  endMaint: { label: menuLabel('maintStop'), icon: Wrench, dialog: 'maintStop' },
+  resume: { label: menuLabel('resume'), icon: CirclePlay, direct: 'resume' },
 };
 
+// What a screen reader hears of a step's state, in its title: the mark only draws it.
 const STATE_WORDS: Record<ProductionStep['state'], string> = {
-  done: 'Done',
-  todo: 'To do',
-  blocked: 'Blocked',
-  unknown: 'Unknown',
-  failed: 'Failed',
+  done: 'done',
+  todo: 'to do',
+  blocked: 'blocked',
+  unknown: 'unknown',
+  failed: 'failed',
 };
 
 const SUGGESTIONS = {
   drain: {
     text: 'Still takes jobs. Drain it before the repair.',
     label: menuLabel('drain'),
+    icon: CirclePause,
     dialog: 'drain',
   },
   maintStart: {
     text: 'Not in maintenance. Starting it keeps the probe loop away during the repair.',
     label: menuLabel('maintStart'),
+    icon: Wrench,
     dialog: 'maintStart',
   },
 } as const;
 
 const selectNow = (s: Snapshot) => s.now;
 
-// Cosmos colors a mark through a badge: `success` for what is ticked, `danger` for a red mark.
-function Mark({ children, tone }: { children: ReactNode; tone?: 'success' | 'danger' }) {
-  if (tone !== undefined)
-    return (
-      <Badge size="sm" intent={tone}>
-        {children}
-      </Badge>
-    );
-  return <span className="inline-flex size-6 items-center justify-center">{children}</span>;
+/**
+ * One row of the card, a fact, a suggestion or a step: its mark, its title and a line under it, and
+ * its button. The mockup's checklist row, denser than a `StackedList` item (docs/cosmos-ports.md).
+ * The space between the title and the line keeps the text whole for a copy and a search.
+ */
+function Row({
+  mark,
+  title,
+  line,
+  lineId,
+  muted = false,
+  danger = false,
+  action,
+}: {
+  mark: ReactNode;
+  title: ReactNode;
+  line?: ReactNode;
+  lineId?: string;
+  /** A row done: its title steps back. */
+  muted?: boolean;
+  /** A failed step: its line is red. */
+  danger?: boolean;
+  action?: ReactNode;
+}) {
+  return (
+    <li className="py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2.5">
+      {mark}
+      <div className="min-w-0">
+        <span className={`block text-sm ${muted ? 'text-(--color-text-secondary)' : ''}`}>
+          {title}
+        </span>
+        {line !== null && line !== undefined && (
+          <>
+            {' '}
+            <span
+              id={lineId}
+              className={`mt-0.5 block text-xs ${danger ? 'text-red-700 dark:text-red-400' : 'text-(--color-text-secondary)'}`}
+            >
+              {line}
+            </span>
+          </>
+        )}
+      </div>
+      {action}
+    </li>
+  );
 }
+
+// The lists of the card: a divider between rows, the color of a `StackedList`'s.
+const LIST = 'divide-y divide-gray-100 dark:divide-white/5';
 
 /**
  * The card, shown while the host is out of production. `onOpen` asks the page for a dialog with
@@ -207,41 +257,49 @@ export function BackToProduction({
     []
   );
 
+  // A fact says what was done, then when, by whom and why, on the line under it.
   const factOf = (
     fact: ProductionFact
-  ): { key: string; mark: ReactNode; text: ReactNode; tone: 'success' | 'danger' } => {
+  ): { key: string; tone: StepMarkTone; label: string; title: string; line: ReactNode } => {
     switch (fact.kind) {
-      case 'drained':
+      case 'drained': {
+        const who = fact.by === null ? null : `by ${fact.by}`;
+        const head = fact.at !== null || who !== null;
         return {
           key: 'drained',
-          tone: 'success',
-          mark: <Check className="size-4" aria-label="Done" />,
-          text: (
-            <>
-              Drained in Slurm{fact.at !== null && <> {ago(fact.at)}</>}
-              {fact.by !== null && ` by ${fact.by}`}
-              {fact.reason !== '' && `: ${fact.reason}`}
-            </>
-          ),
+          tone: 'done',
+          label: 'Done',
+          title: 'Drained in Slurm',
+          line:
+            !head && fact.reason === '' ? null : (
+              <>
+                {fact.at !== null && ago(fact.at)}
+                {who !== null && `${fact.at !== null ? ' ' : ''}${who}`}
+                {fact.reason !== '' && `${head ? ': ' : ''}${fact.reason}`}
+              </>
+            ),
         };
+      }
       case 'down':
         return {
           key: 'down',
-          tone: 'danger',
-          mark: <CircleX className="size-4" aria-label="Down" />,
-          text: (
-            <>
-              Down in Slurm{fact.at !== null && ` since ${when(fact.at)}`}
-              {fact.reason !== '' && `: ${fact.reason}`}
-            </>
-          ),
+          tone: 'failed',
+          label: 'Down',
+          title: 'Down in Slurm',
+          line:
+            fact.at === null && fact.reason === ''
+              ? null
+              : [fact.at !== null ? `since ${when(fact.at)}` : '', fact.reason]
+                  .filter((part) => part !== '')
+                  .join(': '),
         };
       case 'maintenance':
         return {
           key: 'maintenance',
-          tone: 'success',
-          mark: <Check className="size-4" aria-label="Done" />,
-          text: `In maintenance since ${when(fact.since)} by ${fact.by}: ${fact.reason}`,
+          tone: 'done',
+          label: 'Done',
+          title: 'In maintenance',
+          line: `since ${when(fact.since)} by ${fact.by}: ${fact.reason}`,
         };
     }
   };
@@ -258,7 +316,12 @@ export function BackToProduction({
             </>
           );
         }
-        if (step.id === 'probe') return 'Every probe passes';
+        if (step.id === 'probe')
+          return supervision.lastProbe === null ? (
+            'Every check passed'
+          ) : (
+            <>Last pass {ago(supervision.lastProbe)}: every check passed</>
+          );
         if (step.id === 'ack') return 'No latched error';
         if (step.id === 'endMaint') return 'Not in maintenance';
         return host.slurm === null ? null : (
@@ -292,152 +355,176 @@ export function BackToProduction({
     }
   };
 
+  // The mark of a step: a tick once done, a spinner while the run has it, else its number, filled
+  // with the accent for the next one and red when its last try failed.
+  const markOf = (step: ProductionStep, n: number, inFlight: boolean, isNext: boolean) => {
+    if (inFlight)
+      return (
+        <StepMark tone="todo">
+          <Spinner size="xs" />
+        </StepMark>
+      );
+    if (step.state === 'done')
+      return (
+        <StepMark tone="done">
+          <Check className="size-3.5" strokeWidth={2.5} />
+        </StepMark>
+      );
+    const tone: StepMarkTone = step.state === 'failed' ? 'failed' : isNext ? 'next' : 'todo';
+    return <StepMark tone={tone}>{n}</StepMark>;
+  };
+
   return (
     <section ref={section} aria-labelledby={titleId}>
-      <Card padding="none">
-        <Card.Header>
-          <div className="flex w-full flex-col gap-2">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 id={titleId} ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-                  Back to production
-                </h2>
-                <p className="text-sm text-(--color-text-secondary)">
-                  {`${done} of ${steps.length} done`}
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
-                {going ? (
-                  <Button ref={stopRef} variant="secondary" size="sm" onClick={onStop}>
-                    Stop
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    data-run
-                    disabled={blocked !== null}
-                    aria-describedby={blocked === null ? undefined : reasonId}
-                    onClick={onRun}
-                  >
-                    Run the remaining steps
-                  </Button>
-                )}
-                {!going && blocked !== null && (
-                  <p id={reasonId} className="text-xs text-(--color-text-secondary)">
-                    {blocked}
-                  </p>
-                )}
-              </div>
+      {/* Tinted with the accent, as the mockup sets the way back apart from the other cards. */}
+      <Card padding="none" className="border-brand-500/30">
+        <div className="bg-brand-500/5 p-3">
+          <div className="flex items-start gap-2">
+            <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <h2 id={titleId} ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+                Back to production
+              </h2>
+              <Badge>{`${done} of ${steps.length} done`}</Badge>
             </div>
-            <ProgressBar aria-label="Steps done" size="sm" value={done} max={steps.length} />
+            <div className="ms-auto flex shrink-0 flex-col items-end gap-1">
+              {going ? (
+                <Button ref={stopRef} variant="secondary" size="sm" icon={Square} onClick={onStop}>
+                  Stop
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  data-run
+                  disabled={blocked !== null}
+                  aria-describedby={blocked === null ? undefined : reasonId}
+                  onClick={onRun}
+                >
+                  Run the remaining steps
+                </Button>
+              )}
+              {!going && blocked !== null && (
+                <p id={reasonId} className="text-xs text-(--color-text-secondary)">
+                  {blocked}
+                </p>
+              )}
+            </div>
           </div>
-        </Card.Header>
-        <Card.Body className="flex flex-col gap-3">
-          {(facts.length > 0 || suggestions.length > 0) && (
-            <StackedList aria-label="How it was taken out">
-              {facts.map((fact) => {
-                const { key, mark, text, tone } = factOf(fact);
+          <ProgressBar
+            aria-label="Steps done"
+            size="sm"
+            value={done}
+            max={steps.length}
+            className="mt-1.5"
+          />
+          <div className="mt-1">
+            {(facts.length > 0 || suggestions.length > 0) && (
+              <ul aria-label="How it was taken out" className={LIST}>
+                {facts.map((fact) => {
+                  const { key, tone, label, title, line } = factOf(fact);
+                  return (
+                    <Row
+                      key={key}
+                      mark={
+                        <StepMark tone={tone} label={label}>
+                          {tone === 'done' ? (
+                            <Check className="size-3.5" strokeWidth={2.5} aria-hidden />
+                          ) : (
+                            <X className="size-3.5" strokeWidth={2.5} aria-hidden />
+                          )}
+                        </StepMark>
+                      }
+                      title={title}
+                      line={line}
+                      muted={tone === 'done'}
+                    />
+                  );
+                })}
+                {suggestions.map((key) => {
+                  const s = SUGGESTIONS[key];
+                  return (
+                    <Row
+                      key={key}
+                      mark={
+                        <StepMark tone="idea">
+                          <Lightbulb className="size-3.5" />
+                        </StepMark>
+                      }
+                      title={s.text}
+                      muted
+                      action={
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={s.icon}
+                          onClick={(e) => onOpen(s.dialog, { current: e.currentTarget })}
+                        >
+                          {s.label}
+                        </Button>
+                      }
+                    />
+                  );
+                })}
+              </ul>
+            )}
+            <ol
+              aria-label="Steps"
+              className={`${LIST} ${facts.length > 0 || suggestions.length > 0 ? 'border-t border-gray-100 dark:border-white/5' : ''}`}
+            >
+              {steps.map((step, i) => {
+                const inFlight = going && running.step === step.id;
+                const button = BUTTONS[step.id];
+                // The step in flight keeps its button, disabled and described by what it does.
+                const disabled = inFlight || step.state === 'blocked' || step.state === 'unknown';
+                const isNext = step === next && (step.state === 'todo' || step.state === 'failed');
+                const state = inFlight
+                  ? 'running'
+                  : isNext && step.state === 'todo'
+                    ? 'next'
+                    : STATE_WORDS[step.state];
                 return (
-                  <StackedList.Item key={key} rank={<Mark tone={tone}>{mark}</Mark>} title={text} />
-                );
-              })}
-              {suggestions.map((key) => {
-                const s = SUGGESTIONS[key];
-                return (
-                  <StackedList.Item
-                    key={key}
-                    title={s.text}
-                    trailing={
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={(e) => onOpen(s.dialog, { current: e.currentTarget })}
-                      >
-                        {s.label}
-                      </Button>
+                  <Row
+                    key={step.id}
+                    mark={markOf(step, i + 1, inFlight, isNext)}
+                    title={
+                      <>
+                        <span className="sr-only">{`Step ${i + 1}, ${state}: `}</span>
+                        {TITLES[step.id]}
+                      </>
+                    }
+                    line={
+                      inFlight && step.id !== 'record' ? WHILE_RUNNING[step.id] : reasonOf(step)
+                    }
+                    lineId={`${reasonBase}-${step.id}`}
+                    muted={step.state === 'done'}
+                    danger={step.state === 'failed' && !inFlight}
+                    action={
+                      step.state === 'done' ? undefined : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={button.icon}
+                          data-step-button={step.id}
+                          disabled={disabled}
+                          aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
+                          onClick={() => {
+                            if ('dialog' in button) onOpen(button.dialog, returnFocusFor(step.id));
+                            else {
+                              pending.current = step.id;
+                              stateAtClick.current = step.state;
+                              onDirect(button.direct);
+                            }
+                          }}
+                        >
+                          {button.label}
+                        </Button>
+                      )
                     }
                   />
                 );
               })}
-            </StackedList>
-          )}
-          <StackedList aria-label="Steps">
-            {steps.map((step, i) => {
-              const inFlight = going && running.step === step.id;
-              const button = BUTTONS[step.id];
-              const disabled = step.state === 'blocked' || step.state === 'unknown';
-              const isNext = step === next && (step.state === 'todo' || step.state === 'failed');
-              return (
-                <StackedList.Item
-                  key={step.id}
-                  rank={
-                    <span aria-hidden="true">
-                      <Mark>
-                        {inFlight ? (
-                          <span aria-hidden="true">
-                            <Spinner size="sm" />
-                          </span>
-                        ) : step.state === 'done' ? (
-                          <Check className="size-4" />
-                        ) : step.state === 'failed' ? (
-                          <CircleX className="size-4" />
-                        ) : (
-                          <span className="text-sm text-(--color-text-secondary)">{i + 1}</span>
-                        )}
-                      </Mark>
-                    </span>
-                  }
-                  title={
-                    <>
-                      <span className="sr-only">{`Step ${i + 1}: `}</span>
-                      {TITLES[step.id]}
-                    </>
-                  }
-                  badge={
-                    inFlight ? (
-                      <Badge size="sm" intent="brand">
-                        Running
-                      </Badge>
-                    ) : (
-                      <Badge
-                        size="sm"
-                        intent={step.state === 'failed' ? 'danger' : isNext ? 'brand' : 'neutral'}
-                      >
-                        {isNext && step.state === 'todo' ? 'Next' : STATE_WORDS[step.state]}
-                      </Badge>
-                    )
-                  }
-                  description={
-                    <span id={`${reasonBase}-${step.id}`}>
-                      {inFlight && step.id !== 'record' ? WHILE_RUNNING[step.id] : reasonOf(step)}
-                    </span>
-                  }
-                  trailing={
-                    step.state === 'done' ? undefined : (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        data-step-button={step.id}
-                        disabled={disabled}
-                        aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
-                        onClick={() => {
-                          if ('dialog' in button) onOpen(button.dialog, returnFocusFor(step.id));
-                          else {
-                            pending.current = step.id;
-                            stateAtClick.current = step.state;
-                            onDirect(button.direct);
-                          }
-                        }}
-                      >
-                        {button.label}
-                      </Button>
-                    )
-                  }
-                />
-              );
-            })}
-          </StackedList>
-        </Card.Body>
+            </ol>
+          </div>
+        </div>
       </Card>
     </section>
   );

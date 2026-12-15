@@ -96,6 +96,7 @@ describe('useStepRun', () => {
       expect(result.current.view).toEqual({
         kind: 'back',
         going: true,
+        done: false,
         step: 'probe',
         message: 'Back to production: step 2 of 5, Probe now…',
       });
@@ -115,9 +116,11 @@ describe('useStepRun', () => {
 
       // Slurm shows the node back at its next read, at most one refresh later.
       play(35_000);
+      // Ended with every step done: the band draws it as a success.
       expect(result.current.view).toEqual({
         kind: 'back',
         going: false,
+        done: true,
         step: null,
         message: 'c211 is back in production',
       });
@@ -149,6 +152,7 @@ describe('useStepRun', () => {
     expect(result.current.view).toEqual({
       kind: 'takeOut',
       going: false,
+      done: false,
       step: null,
       message: 'Stopped at Drain: Already in a running job, wait for its end: c001',
     });
@@ -168,6 +172,7 @@ describe('useStepRun', () => {
     expect(result.current.view).toEqual({
       kind: 'takeOut',
       going: true,
+      done: false,
       step: 'drain',
       message: 'Taking out of production: Drain…',
     });
@@ -176,6 +181,7 @@ describe('useStepRun', () => {
     expect(acts.maintStart).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
     expect(result.current.view).toMatchObject({
       going: false,
+      done: true,
       message: 'c001 is out of production',
     });
     expect(toast.success).toHaveBeenCalledWith('c001 is out of production');
@@ -212,6 +218,7 @@ describe('useStepRun', () => {
       play(5_000);
       expect(result.current.view).toMatchObject({
         going: false,
+        done: false,
         step: null,
         message: 'Stopped by you after Probe now.',
       });

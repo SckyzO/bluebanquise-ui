@@ -1,5 +1,5 @@
 import { EmptyState, Link, Tabs } from '@sckyzo/cosmos-react';
-import { CircleHelp } from 'lucide-react';
+import { ArrowDown, CircleHelp } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { focusHeading, focusIsLost } from '../app/focus';
@@ -158,10 +158,12 @@ function HostPage({ detail }: { detail: HostDetail }) {
   const status =
     rows.length > 0 || run.view !== null || out ? (
       <div className="flex flex-wrap items-center gap-2">
-        <RunLine view={run.view} onStop={run.stop} />
+        <RunLine view={run.view} onStop={run.stop} alone={rows.length === 0} />
         {run.view === null && out && (
-          <TabLink tab="overview" onTab={toSteps} className="text-sm">
+          // The mockup's link: small and quiet, with an arrow down to the card.
+          <TabLink tab="overview" onTab={toSteps} variant="subtle" className="text-xs">
             {`${left} ${left === 1 ? 'step' : 'steps'} to production`}
+            <ArrowDown aria-hidden className="size-3.5" />
           </TabLink>
         )}
       </div>
@@ -178,7 +180,21 @@ function HostPage({ detail }: { detail: HostDetail }) {
         onDirect={direct}
         running={going?.kind ?? null}
       />
-      <NeedsAttention rows={rows} now={now} onAction={onBand} status={status} />
+      <NeedsAttention
+        rows={rows}
+        now={now}
+        onAction={onBand}
+        status={status}
+        tone={
+          run.view === null
+            ? undefined
+            : run.view.going
+              ? 'info'
+              : run.view.done
+                ? 'success'
+                : 'danger'
+        }
+      />
       <div ref={tabList}>
         <Tabs value={tab} onChange={(next) => setTab(hostTabOf(next))}>
           <Tabs.List>

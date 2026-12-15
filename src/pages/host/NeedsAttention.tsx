@@ -12,8 +12,16 @@ import { noFreshData } from './production';
 
 export type BandAction = 'ack' | 'maintStop' | 'resume';
 
-const SEVERITY_INTENT: Record<string, Intent> = { critical: 'danger', warning: 'warning', info: 'info' };
-const SEVERITY_LABEL: Record<string, string> = { critical: 'Critical', warning: 'Warning', info: 'Info' };
+const SEVERITY_INTENT: Record<string, Intent> = {
+  critical: 'danger',
+  warning: 'warning',
+  info: 'info',
+};
+const SEVERITY_LABEL: Record<string, string> = {
+  critical: 'Critical',
+  warning: 'Warning',
+  info: 'Info',
+};
 
 // The page's own words for the button of each action the band runs itself.
 const BUTTON: Record<BandAction, string> = {
@@ -51,22 +59,40 @@ function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
     case 'latched': {
       // "Kernel errors (dmesg) failed 15 min ago"; with no check failing now, "error latched".
       const failed = row.checks.length > 0;
-      const what = failed ? <><Checks checks={row.checks} /> failed</> : 'error latched';
+      const what = failed ? (
+        <>
+          <Checks checks={row.checks} /> failed
+        </>
+      ) : (
+        'error latched'
+      );
       return {
         chip: { label: 'Error', intent: 'danger' },
         title:
           row.at === null ? (
-            <>Supervision: {what}{failed ? ', latched' : ''}, not acknowledged</>
+            <>
+              Supervision: {what}
+              {failed ? ', latched' : ''}, not acknowledged
+            </>
           ) : (
-            <>Supervision: {what} <RelativeTime value={row.at} now={now} /></>
+            <>
+              Supervision: {what} <RelativeTime value={row.at} now={now} />
+            </>
           ),
-        reason: row.output === null ? 'It passes now: acknowledge it to clear it.' : firstLine(row.output),
+        reason:
+          row.output === null
+            ? 'It passes now: acknowledge it to clear it.'
+            : firstLine(row.output),
       };
     }
     case 'failing':
       return {
         chip: { label: 'Error', intent: 'danger' },
-        title: <>Supervision: <Checks checks={row.checks} /> fails under maintenance</>,
+        title: (
+          <>
+            Supervision: <Checks checks={row.checks} /> fails under maintenance
+          </>
+        ),
         reason: firstLine(row.output),
       };
     case 'drained':
@@ -74,7 +100,13 @@ function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
         chip: { label: 'Drained', intent: 'warning' },
         title: (
           <>
-            Slurm: drained{row.at !== null && <> <RelativeTime value={row.at} now={now} /></>}
+            Slurm: drained
+            {row.at !== null && (
+              <>
+                {' '}
+                <RelativeTime value={row.at} now={now} />
+              </>
+            )}
             {row.by !== null && ` by ${row.by}`}
           </>
         ),
@@ -100,7 +132,10 @@ function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
       };
     case 'alert':
       return {
-        chip: { label: SEVERITY_LABEL[row.alert.severity]!, intent: SEVERITY_INTENT[row.alert.severity]! },
+        chip: {
+          label: SEVERITY_LABEL[row.alert.severity]!,
+          intent: SEVERITY_INTENT[row.alert.severity]!,
+        },
         title: `Alert ${row.alert.name}, firing for ${firingFor(row.alert.since, now)}`,
         reason: row.alert.summary,
       };
@@ -109,37 +144,52 @@ function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
   }
 }
 
+// The band with no row is its status alone, on a line tinted as Cosmos tints an AlertBanner, which
+// cannot hold the run's live region (docs/cosmos-ports.md).
+const LINE_TONE: Record<'info' | 'success' | 'danger' | 'neutral', string> = {
+  info: 'border-blue-200 bg-blue-50 dark:border-blue-500/20 dark:bg-blue-500/10',
+  success: 'border-green-200 bg-green-50 dark:border-green-500/20 dark:bg-green-500/10',
+  danger: 'border-red-200 bg-red-50 dark:border-red-500/20 dark:bg-red-500/10',
+  neutral: 'border-(--color-border) bg-(--color-bg-panel)',
+};
+
 /**
  * The band: hidden with no row and no `status`. An action reports to `onAction` with a
  * `returnFocus` that reads, when the dialog closes, the action of the row that took the clicked
  * row's place, else the page's `h1`. `status` ends the heading line (the run's line, or the link to
- * the steps back to production), and shows the band on its own.
+ * the steps back to production), and shows the band on its own: with no row, the band is that one
+ * line, in `tone`, and its heading is for a screen reader only. The line keeps its elements, so the
+ * run's live region stays the same node when the last row goes.
  */
 export function NeedsAttention({
   rows,
   now,
   onAction,
   status,
+  tone,
 }: {
   rows: AttentionRow[];
   now: number;
   onAction(action: BandAction, returnFocus: RefObject<HTMLElement | null>): void;
   status?: ReactNode;
+  /** The tone of the band's line when it has no row: the run's, going, done or stopped. */
+  tone?: 'info' | 'success' | 'danger';
 }) {
   const tz = useTimeZone();
   const { links } = useConfig();
   const section = useRef<HTMLElement>(null);
   const withAction = rows.filter((r) => rowAction(r) !== null).map(rowId);
   const hasStatus = status !== undefined && status !== null && status !== false;
+  const alone = rows.length === 0;
 
   if (rows.length === 0 && !hasStatus) return null;
 
   const buttonOf = (id: string): HTMLElement | null =>
     // A row's marker is the button itself, or the span that wraps it (the Alertmanager one).
-    ([...(section.current?.querySelectorAll<HTMLElement>('[data-row-action]') ?? [])]
+    [...(section.current?.querySelectorAll<HTMLElement>('[data-row-action]') ?? [])]
       .filter((el) => el.dataset.rowAction === id)
       .map((el) => (el.matches('button') ? el : el.querySelector<HTMLElement>('button')))
-      .find((el) => el !== null) ?? null);
+      .find((el) => el !== null) ?? null;
 
   // The ids of the rows now, read from the page when the focus comes back: a dialog that closes
   // in the same commit as its action reads them before any effect of the commit has run.
@@ -153,7 +203,9 @@ export function NeedsAttention({
     get current() {
       const now = idsOnPage();
       const target = now.includes(gone) ? gone : focusAfterRowGone(before, gone, now);
-      return (target === null ? null : buttonOf(target)) ?? document.querySelector<HTMLElement>('h1');
+      return (
+        (target === null ? null : buttonOf(target)) ?? document.querySelector<HTMLElement>('h1')
+      );
     },
     set current(_) {},
   });
@@ -163,8 +215,16 @@ export function NeedsAttention({
 
   return (
     <section ref={section} aria-labelledby="needs-attention" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id="needs-attention" className="text-base font-semibold">
+      <div
+        data-band-line=""
+        data-band-alone={alone ? '' : undefined}
+        className={
+          alone
+            ? `flex items-center rounded-xl border px-4 py-1 ${LINE_TONE[tone ?? 'neutral']}`
+            : 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1'
+        }
+      >
+        <h2 id="needs-attention" className={alone ? 'sr-only' : 'text-base font-semibold'}>
           Needs attention
         </h2>
         {hasStatus && <div data-band-status="">{status}</div>}
@@ -178,10 +238,7 @@ export function NeedsAttention({
                 <StackedList.Item
                   key={id}
                   title={
-                    <Link
-                      href={`/alerts?q=${encodeURIComponent(host ?? '')}`}
-                      data-row-action={id}
-                    >
+                    <Link href={`/alerts?q=${encodeURIComponent(host ?? '')}`} data-row-action={id}>
                       {row.count} more firing {row.count === 1 ? 'alert' : 'alerts'}
                     </Link>
                   }
