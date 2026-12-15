@@ -1302,10 +1302,17 @@ describe('the Saved filters section', () => {
   // A row is found by its visible name.
   const row = (name: string) => screen.getByText(name).closest('li')!;
 
-  it('says so when nothing is saved', () => {
+  it.each([
+    [
+      'Saved filters',
+      'Nothing saved yet',
+      'Set filters on Alerts, Hosts or Logs, then use Save filter.',
+    ],
+  ])('says why %s is empty', (name, title, sentence) => {
     show('admin', '/settings');
-    const card = screen.getByRole('heading', { name: 'Saved filters' }).closest('section')!;
-    expect(within(card).getByText(/Nothing saved yet/)).toBeInTheDocument();
+    const card = screen.getByRole('heading', { name }).closest('section')!;
+    expect(within(card).getByText(title)).toBeInTheDocument();
+    expect(within(card).getByText(sentence)).toBeInTheDocument();
   });
 
   it('lists every saved filter with its page, and Open goes to it', () => {
@@ -1334,7 +1341,7 @@ describe('the Saved filters section', () => {
     fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
     expect(within(row('Boot errors')).getByRole('button', { name: /^Open/ })).toHaveFocus();
     fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
-    expect(screen.getByText(/Nothing saved yet/)).toHaveFocus();
+    expect(screen.getByRole('group', { name: 'Nothing saved yet' })).toHaveFocus();
   });
 
   it('Delete of the last row focuses the previous one', () => {

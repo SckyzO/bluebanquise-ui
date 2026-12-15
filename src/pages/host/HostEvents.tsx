@@ -6,13 +6,12 @@ import { Panel } from '../../components/Panel';
 export function HostEvents({ events, now }: { events: ClusterEvent[]; now: number }) {
   return (
     <Panel title="Events" sub="Supervision events log and audit trail" fill scroll>
-      {events.length === 0 ? (
-        <p className="text-sm text-(--color-text-secondary)">
-          No event: nothing happened on this host yet.
-        </p>
-      ) : (
-        <Feed events={events} now={now} label="Event log" />
-      )}
+      <Feed
+        events={events}
+        now={now}
+        label="Event log"
+        empty="Nothing happened on this host yet."
+      />
     </Panel>
   );
 }

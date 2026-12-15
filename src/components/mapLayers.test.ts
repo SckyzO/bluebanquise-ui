@@ -12,8 +12,7 @@ import {
   STATE_STATUS,
   type Layer,
 } from './mapLayers';
-
-type LayerState = (typeof LAYER_STATES)[Layer][number];
+import { presetLook } from './nodeMapStyle';
 
 // The seeded world: 488 hosts, c017 in maintenance under an unacknowledged error.
 const snapshot = createSimulatorSource().getSnapshot();
@@ -27,56 +26,39 @@ const stateOf = (layer: Layer, id: string | undefined) =>
   LAYER_STATES[layer].find((s) => s.id === id);
 
 describe('LAYER_STATES', () => {
-  // [label, status, intent, fill]: the fill is solid unless it says otherwise.
+  // [label, status]: the looks are the style's (nodeMapStyle.test.ts).
   const declared = (layer: Layer) =>
-    LAYER_STATES[layer].map((s) => [s.label, STATE_STATUS[s.id], s.intent, s.fill ?? 'solid']);
+    LAYER_STATES[layer].map((s) => [s.label, STATE_STATUS[s.id]]);
 
-  it('declares the states of each layer, in legend order, with their status and look', () => {
+  it('declares the states of each layer, in legend order, with their status', () => {
     const fed = [
-      ['OK', 'OK', 'success', 'solid'],
-      ['Error', 'CRIT', 'danger', 'solid'],
-      ['Maintenance', 'INFO', 'info', 'hatched'],
-      ['Unknown or old data', 'UNKNOWN', 'neutral', 'solid'],
+      ['OK', 'OK'],
+      ['Error', 'CRIT'],
+      ['Maintenance', 'INFO'],
+      ['Unknown or old data', 'UNKNOWN'],
     ];
     expect(declared('fed')).toEqual(fed);
-    expect(declared('sup')).toEqual([
-      ...fed.slice(0, 3),
-      ['Never probed', 'UNKNOWN', 'neutral', 'solid'],
-    ]);
+    expect(declared('sup')).toEqual([...fed.slice(0, 3), ['Never probed', 'UNKNOWN']]);
     expect(declared('power')).toEqual([
-      ['On', 'OK', 'success', 'solid'],
-      ['Off', 'INFO', 'neutral', 'hollow'],
-      ['BMC error', 'CRIT', 'danger', 'solid'],
-      ['Unknown or old data', 'UNKNOWN', 'neutral', 'solid'],
+      ['On', 'OK'],
+      ['Off', 'INFO'],
+      ['BMC error', 'CRIT'],
+      ['Unknown or old data', 'UNKNOWN'],
     ]);
     expect(declared('slurm')).toEqual([
-      ['Idle', 'OK', 'success', 'solid'],
-      ['Mixed', 'OK', 'teal', 'solid'],
-      ['Allocated', 'OK', 'violet', 'solid'],
-      ['Drained', 'WARN', 'warning', 'hatched'],
-      ['Down', 'CRIT', 'danger', 'solid'],
-      ['Unknown or old data', 'UNKNOWN', 'neutral', 'solid'],
-      ['Not a Slurm node', 'OK', 'neutral', 'hollow'],
+      ['Idle', 'OK'],
+      ['Mixed', 'OK'],
+      ['Allocated', 'OK'],
+      ['Drained', 'WARN'],
+      ['Down', 'CRIT'],
+      ['Unknown or old data', 'UNKNOWN'],
+      ['Not a Slurm node', 'OK'],
     ]);
     expect(declared('alerts')).toEqual([
-      ['Critical', 'CRIT', 'danger', 'solid'],
-      ['Warning', 'WARN', 'warning', 'solid'],
-      ['No alert', 'OK', 'neutral', 'hollow'],
+      ['Critical', 'CRIT'],
+      ['Warning', 'WARN'],
+      ['No alert', 'OK'],
     ]);
-  });
-
-  it('tells danger and unknown states from every other state by fill or shape, not by intent', () => {
-    const differs = (a: LayerState, b: LayerState) =>
-      (a.fill ?? 'solid') !== (b.fill ?? 'solid') || a.shape !== b.shape;
-    for (const layer of LAYERS) {
-      const states = LAYER_STATES[layer];
-      for (const s of states) {
-        if (s.intent !== 'danger' && STATE_STATUS[s.id] !== 'UNKNOWN') continue;
-        for (const other of states.filter((o) => o !== s)) {
-          expect(differs(s, other), `${layer}: ${s.label} and ${other.label}`).toBe(true);
-        }
-      }
-    }
   });
 
   it('counts as OK the states nobody has to look at, and only those', () => {
@@ -100,7 +82,7 @@ describe('cellState and hostLook', () => {
     const unknown = { ...host('c001'), power: 'unknown', packs: {} } satisfies Host;
     expect(hostLook(off, 'power', snapshot)).toEqual({ state: 'off', status: 'INFO' });
     expect(hostLook(unknown, 'power', snapshot)).toEqual({ state: 'unknown', status: 'UNKNOWN' });
-    expect(stateOf('power', 'off')?.fill).toBe('hollow');
+    expect(presetLook('bluebanquise', 'power', 'off').fill).toBe('hollow');
   });
 
   it('turns a power read gone stale into unknown, not off', () => {
@@ -158,9 +140,9 @@ describe('cellState and hostLook', () => {
 
   it('hatches maintenance so that it never relies on color alone', () => {
     const maintenance = hostLook({ ...host('c001'), fed: 'maintenance' }, 'fed', snapshot);
-    expect(stateOf('fed', maintenance.state)?.fill).toBe('hatched');
+    expect(presetLook('bluebanquise', 'fed', maintenance.state).fill).toBe('hatched');
     const ok = hostLook({ ...host('c001'), fed: 'ok' }, 'fed', snapshot);
-    expect(stateOf('fed', ok.state)?.fill).toBeUndefined();
+    expect(presetLook('bluebanquise', 'fed', ok.state).fill).toBe('solid');
   });
 
   it('rates a host by its worst firing alert, and ignores the others', () => {

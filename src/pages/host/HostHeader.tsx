@@ -1,7 +1,7 @@
 import { Badge, Breadcrumb, PageHeader } from '@sckyzo/cosmos-react';
 import { CircleX, Cpu, Network, Server } from 'lucide-react';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
-import { StateBadge } from '../../components/StateBadge';
+import { NodeStateBadge } from '../../components/NodeStateBadge';
 import type { HostDetail } from '../../data/model';
 
 export function HostHeader({
@@ -39,7 +39,7 @@ export function HostHeader({
             className="flex flex-wrap items-center gap-2"
           >
             <span className="text-sm text-(--color-text-secondary)">Federated state</span>
-            <StateBadge state={host.fed} />
+            <NodeStateBadge layer="fed" state={host.fed} />
             {host.hiddenError && (
               <Badge intent="danger" icon={CircleX}>
                 Error under maintenance

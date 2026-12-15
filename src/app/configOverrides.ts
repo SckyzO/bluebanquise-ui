@@ -1,3 +1,4 @@
+import { validateNodeMapStyle, type NodeMapStyle } from '../components/nodeMapStyle';
 import {
   toExpression,
   validateConfig,
@@ -14,6 +15,8 @@ export type ConfigOverrides = {
   slurm?: Partial<Config['slurm']>;
   kpis?: Partial<Record<KpiKey, string>>;
   operations?: Partial<OperationsConfig>;
+  // The whole style the admin saved, preset and edits: it replaces the deployed one.
+  nodeMapStyle?: NodeMapStyle;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -38,6 +41,9 @@ export function loadOverrides(): ConfigOverrides {
   if (isRecord(stored.kpis)) out.kpis = stored.kpis as ConfigOverrides['kpis'];
   if (isRecord(stored.operations)) {
     out.operations = stored.operations as ConfigOverrides['operations'];
+  }
+  if (isRecord(stored.nodeMapStyle)) {
+    out.nodeMapStyle = stored.nodeMapStyle as ConfigOverrides['nodeMapStyle'];
   }
   return out;
 }
@@ -103,6 +109,11 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     },
     kpis,
     operations,
+    // Not merged state by state: what the admin saved is what everyone sees. A part that is
+    // wrong takes the preset's, as for a deployed style.
+    nodeMapStyle: isRecord(o.nodeMapStyle)
+      ? validateNodeMapStyle(o.nodeMapStyle).style
+      : config.nodeMapStyle,
   };
 }
 
@@ -118,6 +129,7 @@ export function configFile(config: Config): string {
       },
       kpis: config.kpis,
       operations: config.operations,
+      nodeMapStyle: config.nodeMapStyle,
     },
     null,
     2

@@ -59,6 +59,16 @@ if [ "$got" != "$expression" ]; then
   exit 1
 fi
 
+# The preset the image ships: the template's nodeMapStyle key, rendered from BBUI_NODE_MAP_PRESET.
+served=$(docker exec "$good" wget -q -O- http://127.0.0.1:8080/config.json)
+case "$served" in
+  *'"nodeMapStyle":{"preset":"bluebanquise"}'*) ;;
+  *)
+    echo "config.json does not carry the default node map style: $served" >&2
+    exit 1
+    ;;
+esac
+
 docker run --rm --network "$network" \
   -u "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD:/workspace" -v "$PWD/.git:/workspace/.git:ro" -w /workspace \

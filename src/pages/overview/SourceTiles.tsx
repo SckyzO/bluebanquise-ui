@@ -58,7 +58,10 @@ export function SourceTiles() {
     loki: canAct ? { label: 'Open in Explore', url: exploreUrl(links, toLogQL({})) } : undefined,
   };
   return (
-    <ul aria-label="Data sources" className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6">
+    <ul
+      aria-label="Data sources"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
+    >
       {SOURCES.map(({ id, label, icon: Icon, pack }) => {
         const source = sources[id];
         const fresh = freshness(source, now);
@@ -67,7 +70,7 @@ export function SourceTiles() {
         return (
           <li key={id}>
             <Card padding="sm" className="flex h-full flex-col">
-              <div className="flex items-center gap-2 text-sm font-semibold">
+              <div data-source-title="" className="flex items-center gap-2 text-sm font-semibold">
                 <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
                 {label}
                 {pack && (

@@ -1,6 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { useRole } from '../app/role';
+import { JobId } from './JobId';
 
 /**
  * Runs an action of the data source through one gate: a role that lost the right to act sends
@@ -19,7 +20,13 @@ export function useRunAction(): (title: string, send: () => string) => boolean {
   return useCallback((title, send) => {
     if (!canActNow.current) return false;
     try {
-      toast.success(title, { description: `Job ${send()} started` });
+      toast.success(title, {
+        description: (
+          <>
+            Job <JobId id={send()} /> started
+          </>
+        ),
+      });
       return true;
     } catch (e) {
       if (!(e instanceof Error)) throw e;

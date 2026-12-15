@@ -12,7 +12,7 @@ import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import { Alerts } from './Alerts';
-import type { Alert } from '../data/model';
+import type { Alert, Snapshot } from '../data/model';
 import { relatedAlerts } from './alerts/related';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -184,6 +184,24 @@ describe('the alerts page', () => {
     const { expireSilence } = renderAlerts('operator', source);
     fireEvent.click(screen.getByRole('button', { name: `Expire silence ${id}` }));
     expect(expireSilence).toHaveBeenCalledWith(id);
+  });
+
+  it('says why the Silences card is empty', () => {
+    const base = createSimulatorSource();
+    let last: { from: Snapshot; to: Snapshot } | null = null;
+    renderAlerts('operator', {
+      ...base,
+      getSnapshot() {
+        const from = base.getSnapshot();
+        if (last?.from !== from) last = { from, to: { ...from, silences: [] } };
+        return last.to;
+      },
+    });
+    const card = within(screen.getByRole('region', { name: 'Silences' }));
+    expect(card.getByText('No active silence')).toBeInTheDocument();
+    expect(
+      card.getByText('Silence an alert or its host from the list, and it shows here until it ends.')
+    ).toBeInTheDocument();
   });
 
   it('gives a viewer the alerts and silences read-only: no Silence, no Expire', () => {
@@ -759,9 +777,7 @@ describe('the alert list keys', () => {
     openGroups();
     const rows = rowButtons();
     rows[0]!.focus();
-    render(
-      <Modal.Alert open onClose={() => {}} title="Power reset" cancelLabel="Cancel" />
-    );
+    render(<Modal.Alert open onClose={() => {}} title="Power reset" cancelLabel="Cancel" />);
     // The modal took the focus in; the keys are pressed from the list behind it.
     act(() => rows[0]!.focus());
     press('j');

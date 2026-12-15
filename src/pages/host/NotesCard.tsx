@@ -1,4 +1,5 @@
-import { Badge, Button, Input, RelativeTime, Tooltip } from '@sckyzo/cosmos-react';
+import { Badge, Button, EmptyState, Input, RelativeTime, Tooltip } from '@sckyzo/cosmos-react';
+import { StickyNote } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { USER } from '../../app/role';
 import { Panel } from '../../components/Panel';
@@ -49,12 +50,12 @@ export function NotesCard({ host, notes, now }: { host: string; notes: HostNote[
     >
       <div className="space-y-3">
         {notes.length === 0 ? (
-          <div>
-            <p className="text-sm font-medium">No note yet</p>
-            <p className="text-sm text-(--color-text-secondary)">
-              Notes are for the team: what you tried, what you wait for.
-            </p>
-          </div>
+          <EmptyState
+            compact
+            icon={StickyNote}
+            title="No note yet"
+            description="Notes are for the team: what you tried, what you wait for."
+          />
         ) : (
           <ul aria-label="Notes" className="space-y-2">
             {listed.map((n) => (

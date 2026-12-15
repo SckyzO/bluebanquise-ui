@@ -1,53 +1,28 @@
-import { Badge, Card, RelativeTime, type Intent } from '@sckyzo/cosmos-react';
-import {
-  Bell,
-  CircleCheck,
-  CircleHelp,
-  CircleX,
-  Cpu,
-  Info,
-  Power,
-  PowerOff,
-  ShieldCheck,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react';
+import { Badge, Card, RelativeTime } from '@sckyzo/cosmos-react';
+import { Bell, Cpu, Info, Power, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
+import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { SLURM_LOOKS } from '../../components/slurmLooks';
-import { StateBadge } from '../../components/StateBadge';
 import type { Alert, HostDetail, PowerState, Snapshot } from '../../data/model';
 import { freshness } from '../../components/freshness';
 
-type Look = { label: string; intent: Intent; icon: LucideIcon };
-
-// Status is never color alone: every state has its word and its icon.
-const POWER: Record<PowerState, Look & { text: string }> = {
-  on: {
-    label: 'On',
-    intent: 'success',
-    icon: Power,
-    text: 'The BMC answers, the host is powered on',
-  },
-  off: {
-    label: 'Off',
-    intent: 'neutral',
-    icon: PowerOff,
-    text: 'The BMC answers, the host is powered off',
-  },
-  bmc: { label: 'BMC error', intent: 'danger', icon: CircleX, text: 'The BMC does not answer' },
-  unknown: {
-    label: 'Unknown',
-    intent: 'neutral',
-    icon: CircleHelp,
-    text: 'No answer of the Operation pack',
-  },
+// What each power state says under its badge; the badge itself is NodeStateBadge's.
+const POWER: Record<PowerState, { state: string; text: string }> = {
+  on: { state: 'ok', text: 'The BMC answers, the host is powered on' },
+  off: { state: 'off', text: 'The BMC answers, the host is powered off' },
+  bmc: { state: 'error', text: 'The BMC does not answer' },
+  unknown: { state: 'unknown', text: 'No answer of the Operation pack' },
 };
 
-const SEVERITY: Record<Alert['severity'], Look> = {
-  critical: { label: 'Critical', intent: 'danger', icon: CircleX },
-  warning: { label: 'Warning', intent: 'warning', icon: TriangleAlert },
-  info: { label: 'Info', intent: 'info', icon: Info },
-};
+// The alerts layer has no state for an info alert: its badge stays the blue Info one.
+const alertBadge = (severity: Alert['severity']) =>
+  severity === 'info' ? (
+    <Badge intent="info" icon={Info}>
+      Info
+    </Badge>
+  ) : (
+    <NodeStateBadge layer="alerts" state={severity === 'critical' ? 'error' : 'warning'} />
+  );
 
 const RANK: Record<Alert['severity'], number> = { critical: 0, warning: 1, info: 2 };
 
@@ -69,11 +44,13 @@ function Tile({
   return (
     <li>
       <Card padding="sm" className="h-full">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
-          {title}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+          <span className="flex items-center gap-2">
+            <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
+            {title}
+          </span>
           {asOf !== undefined && (
-            <span className="text-xs font-normal text-(--color-text-secondary)">
+            <span className="text-xs font-normal whitespace-nowrap text-(--color-text-secondary)">
               <RelativeTime value={asOf} now={now} />
             </span>
           )}
@@ -84,12 +61,6 @@ function Tile({
     </li>
   );
 }
-
-const lookBadge = ({ label, intent, icon }: Look) => (
-  <Badge intent={intent} icon={icon}>
-    {label}
-  </Badge>
-);
 
 // The text of the Supervision tile: maintenance first, then what the last pass found.
 function supervisionText({ host, supervision }: HostDetail): ReactNode {
@@ -157,7 +128,7 @@ export function HostStates({
         icon={ShieldCheck}
         asOf={supervision.lastProbe ?? undefined}
         now={now}
-        badge={<StateBadge state={host.packs.supervision ?? 'unknown'} />}
+        badge={<NodeStateBadge layer="sup" state={host.packs.supervision ?? 'unknown'} />}
       >
         {supervisionText(detail)}
       </Tile>
@@ -166,7 +137,7 @@ export function HostStates({
         icon={Power}
         asOf={sources.operation.asOf}
         now={now}
-        badge={stale('operation') ?? lookBadge(power)}
+        badge={stale('operation') ?? <NodeStateBadge layer="power" state={power.state} />}
       >
         {power.text}
       </Tile>
@@ -176,7 +147,11 @@ export function HostStates({
         asOf={slurm === null ? undefined : sources.slurm.asOf}
         now={now}
         badge={
-          slurm === null ? <Badge>Not a Slurm node</Badge> : (stale('slurm') ?? lookBadge(slurm))
+          slurm === null ? (
+            <Badge>Not a Slurm node</Badge>
+          ) : (
+            (stale('slurm') ?? <NodeStateBadge layer="slurm" state={host.slurm!} />)
+          )
         }
       >
         {slurm === null ? '—' : slurm.text}
@@ -187,11 +162,9 @@ export function HostStates({
         now={now}
         badge={
           worst === undefined ? (
-            <Badge intent="success" icon={CircleCheck}>
-              None firing
-            </Badge>
+            <NodeStateBadge layer="alerts" state="none" label="None firing" />
           ) : (
-            lookBadge(SEVERITY[worst.severity])
+            alertBadge(worst.severity)
           )
         }
       >

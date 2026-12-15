@@ -1,9 +1,14 @@
-import { toast } from '@sckyzo/cosmos-react';
+import { nodeGridStateClass, toast, type MarkStyle } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
+import { DEFAULT_PREFERENCES } from '../app/preferences';
+import { PreferencesContext, type PreferencesContextValue } from '../app/preferencesContext';
 import { RoleContext } from '../app/role';
+import { legendStates } from '../components/mapLayers';
+import { DEFAULT_NODE_MAP_STYLE, lookOf, type NodeMapStyle } from '../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
@@ -20,7 +25,8 @@ afterEach(() => vi.clearAllMocks());
 
 function renderSlurm(
   slurm: Partial<Config['slurm']> = {},
-  partitionsOf: (partitions: string[]) => string[] = (p) => p
+  partitionsOf: (partitions: string[]) => string[] = (p) => p,
+  shape: (snapshot: Snapshot) => Snapshot = (s) => s
 ) {
   const sim = createSimulatorSource();
   // A snapshot stub: the same cluster, with the partitions each node is in changed.
@@ -31,7 +37,7 @@ function renderSlurm(
       const from = sim.getSnapshot();
       if (last?.from !== from) {
         const hosts = from.hosts.map((h) => ({ ...h, partitions: partitionsOf(h.partitions) }));
-        last = { from, to: { ...from, hosts } };
+        last = { from, to: shape({ ...from, hosts }) };
       }
       return last.to;
     },
@@ -137,8 +143,12 @@ describe('the drain and resume form', () => {
     expect(drain).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'disk swap', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith(
       'Drain c[001-002]',
-      expect.objectContaining({ description: expect.stringMatching(/^Job .+ started$/) })
+      expect.objectContaining({ description: expect.anything() })
     );
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
+      description: ReactNode;
+    };
+    expect(render(<>{description}</>).container).toHaveTextContent(/^Job .+ started$/);
     expect(reason()).toHaveValue('');
     expect(nodes().value).toBe('c[001-002],c001');
   });
@@ -249,6 +259,14 @@ describe('the tables', () => {
       vi.useRealTimers();
     }
   });
+
+  it('the Job cell of the Jobs table is a JobId', () => {
+    renderSlurm();
+    const table = screen.getByRole('table', { name: 'Running jobs' });
+    const id = within(table).getAllByRole('row')[1]!.querySelector('td')!.firstElementChild!;
+    expect(id).toHaveClass('font-mono');
+    expect(id.textContent).toMatch(/^\d+$/);
+  });
 });
 
 describe('the partitions panel', () => {
@@ -322,6 +340,32 @@ describe('the partitions panel', () => {
     expect(idle()).toEqual([...idle()].sort((a, b) => b - a));
   });
 
+  it.each([
+    [
+      'Partitions',
+      'No partition in the Slurm data',
+      'slurmrestd lists no partition for this cluster.',
+    ],
+    ['Running jobs', 'No running job', 'Slurm runs no job right now.'],
+    ['Pending jobs', 'No pending job', 'Every job submitted has started.'],
+    ['Out of production', 'Every node is in production', 'No node is drained or down in Slurm.'],
+  ])('says why %s is empty', (place, title, sentence) => {
+    renderSlurm(
+      {},
+      (p) => (place === 'Partitions' ? [] : p),
+      (s) => ({
+        ...s,
+        jobs: { running: [], pending: [] },
+        hosts: s.hosts.map((h) =>
+          h.slurm === 'drain' || h.slurm === 'down' ? { ...h, slurm: 'idle' as const } : h
+        ),
+      })
+    );
+    if (place === 'Pending jobs') fireEvent.click(screen.getByRole('radio', { name: 'Pending' }));
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+
   it('says one partition in the singular', () => {
     renderSlurm({}, (p) => p.filter((n) => n === 'cpu'));
     expect(screen.getByText('1 partition, read every 30 s by the Slurm pack')).toBeInTheDocument();
@@ -338,9 +382,12 @@ describe('the partitions panel', () => {
     // The partitions take each look from nodeGridStateClass: this checks they pass it the map's
     // Slurm states, and that NodeGrid's own legend agrees.
     renderSlurm({ partitionsLayout: 'cards' });
-    // The fill of a mark: its colors, light and dark, and the stripes of a hatched one.
+    // The paint of a mark: its colors, light and dark, its border (hollow, half, dashed), the half
+    // gradient and the stripes of a hatched one. Not its size or shape.
     const paint = (el: Element | null | undefined) =>
-      [...(el?.classList ?? [])].filter((c) => /^(dark:)?bg-|^\[mask-image:/.test(c)).sort();
+      [...(el?.classList ?? [])]
+        .filter((c) => /^(dark:)?(bg|border)-|^\[mask-image:|^(dark:)?\[--node-grid-color:/.test(c))
+        .sort();
     const map = within(screen.getByRole('group', { name: 'Cluster map, Slurm layer' }));
     const mapLegend = within(map.getByRole('list', { name: 'Legend' }));
     const mapSwatch = (label: string) =>
@@ -357,14 +404,94 @@ describe('the partitions panel', () => {
     ]);
     items.forEach((item, i) => {
       const label = item.textContent?.replace(/ \d+$/, '') ?? '';
-      const swatch = paint(item.querySelector('span'));
+      // StateMark: a box, and the mark inside it.
+      const mark = item.querySelector('span > span');
+      const swatch = paint(mark);
       expect(swatch.length, label).toBeGreaterThan(0);
       expect(swatch, label).toEqual(paint(mapSwatch(label)));
       expect(paint(segments[i]), label).toEqual(swatch);
       // The color is the data: forced colors leave it alone, as they leave NodeGrid's marks.
-      for (const el of [item.querySelector('span'), segments[i]]) {
+      for (const el of [mark, segments[i]]) {
         expect(el?.classList.contains('forced-color-adjust-none'), label).toBe(true);
       }
+    });
+  });
+
+  describe('under a personal style', () => {
+    // Shapes only, and Mixed edited to a teal half circle.
+    const personal: NodeMapStyle = {
+      preset: 'shapes',
+      states: { slurm: { mix: { intent: 'teal', fill: 'half', shape: 'circle' } } },
+    };
+    const tokens = (look: MarkStyle) => nodeGridStateClass(look).trim().split(/\s+/);
+    const renderStyled = (style: NodeMapStyle | null, layout: 'cards' | 'table') => {
+      const config = {
+        ...DEFAULT_CONFIG,
+        slurm: { ...DEFAULT_CONFIG.slurm, partitionsLayout: layout },
+      };
+      const prefs = {
+        preferences: { ...DEFAULT_PREFERENCES, nodeMapStyle: style },
+      } as PreferencesContextValue;
+      render(
+        <ConfigContext value={{ config, warning: null }}>
+          <PreferencesContext value={prefs}>
+            <DataSourceProvider source={createSimulatorSource()}>
+              <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+                <MemoryRouter>
+                  <Slurm />
+                </MemoryRouter>
+              </RoleContext>
+            </DataSourceProvider>
+          </PreferencesContext>
+        </ConfigContext>
+      );
+    };
+    const idOf = (label: string) =>
+      legendStates('slurm').find((e) => e.label === label)?.key ?? label;
+    const has = (el: Element | null | undefined, look: MarkStyle) => {
+      for (const c of tokens(look)) expect(el?.classList.contains(c), c).toBe(true);
+    };
+
+    it('draws each bar segment with exactly the look of its state', () => {
+      renderStyled(personal, 'cards');
+      const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
+      const labels = card.getAllByRole('listitem').map((i) => i.textContent?.replace(/ \d+$/, ''));
+      const segments = [...card.getByRole('img').children];
+      expect(segments).toHaveLength(labels.length);
+      segments.forEach((seg, i) => {
+        const look = lookOf(personal, 'slurm', idOf(labels[i] ?? ''));
+        has(seg, look);
+        expect(seg.classList.contains('forced-color-adjust-none')).toBe(true);
+      });
+    });
+
+    it('draws each card swatch with the look and the shape of its state', () => {
+      renderStyled(personal, 'cards');
+      const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
+      for (const item of card.getAllByRole('listitem')) {
+        const label = item.textContent?.replace(/ \d+$/, '') ?? '';
+        const look = lookOf(personal, 'slurm', idOf(label));
+        const mark = item.querySelector('span > span');
+        has(mark, look);
+        expect(mark?.classList.contains('rounded-full'), label).toBe(label === 'Mixed');
+      }
+    });
+
+    it('draws the table bar with the look of its state', () => {
+      renderStyled(personal, 'table');
+      const bar = screen.getAllByRole('img')[0];
+      const names = (bar.getAttribute('aria-label') ?? '')
+        .split(', ')
+        .map((x) => x.replace(/ \d+$/, ''));
+      [...bar.children].forEach((seg, i) => has(seg, lookOf(personal, 'slurm', idOf(names[i]))));
+    });
+
+    it('falls back to the site style when there is no personal one', () => {
+      renderStyled(null, 'cards');
+      const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
+      const mixed = card.getByText('Mixed').closest('li')?.querySelector('span > span');
+      has(mixed, lookOf(DEFAULT_NODE_MAP_STYLE, 'slurm', 'mix'));
+      expect(mixed?.classList.contains('rounded-full')).toBe(false);
     });
   });
 
