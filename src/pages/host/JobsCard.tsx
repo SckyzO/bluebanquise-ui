@@ -64,8 +64,12 @@ export function JobsCard({
       <ul className="space-y-2 text-sm">
         {jobs.slice(0, SHOWN).map((job) => (
           <li key={job.id}>
-            <JobId id={job.id} /> {job.name}, {job.user},{' '}
-            {job.start !== null && <RelativeTime value={job.start} now={now} />}
+            <JobId id={job.id} /> {job.name}, {job.user}
+            {job.start !== null && (
+              <>
+                , <RelativeTime value={job.start} now={now} />
+              </>
+            )}
           </li>
         ))}
       </ul>

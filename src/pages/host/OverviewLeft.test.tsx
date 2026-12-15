@@ -157,6 +157,12 @@ describe('JobsCard', () => {
     expect(onTab).toHaveBeenCalledWith('jobs');
   });
 
+  it('ends a job with no start at its user, with no trailing comma', () => {
+    const job = { ...snap.jobs.running[0]!, id: 7, name: 'pending_io', user: 'jdoe', start: null };
+    render(<JobsCard input={g042} jobs={[job]} now={now} onTab={vi.fn()} />);
+    expect(screen.getByRole('listitem')).toHaveTextContent(/^7 pending_io, jdoe$/);
+  });
+
   it('caps the list at three jobs', () => {
     const base = snap.jobs.running[0]!;
     const jobs = [1, 2, 3, 4].map((id) => ({ ...base, id, start: now - id * 60_000 }));
