@@ -191,9 +191,7 @@ export function Logs() {
                   : 'Following: new lines come in as Loki gets them.'}
               </span>
             )}
-            <span>
-              Click a line to open it, and filter on its host from there.
-            </span>
+            <span>Click a line to open it, and filter on its host from there.</span>
           </div>
         </div>
       </Panel>

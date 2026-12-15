@@ -121,3 +121,54 @@ describe('Hosts', () => {
     expect(screen.getByText(/Host pages need the operator level/)).toBeInTheDocument();
   });
 });
+
+describe('the Supervision and Slurm columns', () => {
+  const column = (name: string) =>
+    screen.getAllByRole('columnheader').findIndex((h) => h.textContent?.includes(name));
+  const cellsOf = (name: string) => {
+    const i = column(name);
+    return bodyRows().map((row) => within(row).getAllByRole('cell')[i]?.textContent);
+  };
+
+  it('sorts the Supervision column worst first', () => {
+    renderHosts();
+    fireEvent.click(
+      within(screen.getAllByRole('columnheader')[column('Supervision')] as HTMLElement).getByRole(
+        'button',
+        { name: 'Supervision' }
+      )
+    );
+    const cells = cellsOf('Supervision');
+    expect(cells[0]).toBe('Error');
+    const rank = (c: string | undefined) =>
+      ['Error', 'Unknown', 'Maintenance', 'OK'].indexOf(c ?? '');
+    const known = cells.filter((c) => rank(c) >= 0).map(rank);
+    expect(known).toEqual([...known].sort((a, b) => a - b));
+  });
+
+  it('filters the Slurm column on Drained', () => {
+    renderHosts();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Slurm' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Drained' }));
+    const cells = cellsOf('Slurm');
+    expect(cells.length).toBeGreaterThan(0);
+    expect(new Set(cells)).toEqual(new Set(['Drained']));
+  });
+
+  it('"Not a Slurm node" keeps the hosts without Slurm', () => {
+    renderHosts();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Slurm' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Not a Slurm node' }));
+    const cells = cellsOf('Slurm');
+    expect(cells.length).toBeGreaterThan(0);
+    expect(new Set(cells)).toEqual(new Set(['—']));
+  });
+
+  it('says why no host matches', () => {
+    renderHosts('/hosts?q=nosuchhost');
+    expect(screen.getByText('No host matches these filters')).toBeInTheDocument();
+    expect(
+      screen.getByText('Clear the search, the node set or the state chips to see more.')
+    ).toBeInTheDocument();
+  });
+});
