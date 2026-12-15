@@ -26,7 +26,9 @@ type Look = {
   intent: Extract<Intent, 'neutral' | 'info' | 'success' | 'warning' | 'danger'>;
 };
 
-const LOOKS: Record<ClusterEvent['kind'], Look> = {
+// The timeline of the host page draws events with these looks too.
+// eslint-disable-next-line react-refresh/only-export-components
+export const EVENT_LOOKS: Record<ClusterEvent['kind'], Look> = {
   Error: { icon: CircleX, intent: 'danger' },
   Action: { icon: Zap, intent: 'warning' },
   Acknowledge: { icon: CircleCheck, intent: 'success' },
@@ -56,7 +58,7 @@ const ROWS = 30;
 // A function, not a component: `ActivityFeed` marks its last direct child, so the row must be the
 // `ActivityFeed.Item` itself.
 function eventRow(ev: GroupedEvent, now: number, hostLinks: boolean): ReactElement {
-  const { icon, intent } = LOOKS[ev.kind];
+  const { icon, intent } = EVENT_LOOKS[ev.kind];
   const many = ev.hosts.length > 1;
   const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` by ${ev.user}`}`;
   const kind = ev.kind.replace(/([a-z])([A-Z])/g, '$1 $2');

@@ -2,46 +2,22 @@ import { Badge, Card, RelativeTime, type Intent } from '@sckyzo/cosmos-react';
 import {
   Bell,
   CircleCheck,
-  CircleHelp,
   CircleX,
   Cpu,
   Info,
   Power,
-  PowerOff,
   ShieldCheck,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
+import { POWER_LOOKS } from '../../components/powerLooks';
 import { SLURM_LOOKS } from '../../components/slurmLooks';
 import { StateBadge } from '../../components/StateBadge';
-import type { Alert, HostDetail, PowerState, Snapshot } from '../../data/model';
+import type { Alert, HostDetail, Snapshot } from '../../data/model';
 import { freshness } from '../../components/freshness';
 
 type Look = { label: string; intent: Intent; icon: LucideIcon };
-
-// Status is never color alone: every state has its word and its icon.
-const POWER: Record<PowerState, Look & { text: string }> = {
-  on: {
-    label: 'On',
-    intent: 'success',
-    icon: Power,
-    text: 'The BMC answers, the host is powered on',
-  },
-  off: {
-    label: 'Off',
-    intent: 'neutral',
-    icon: PowerOff,
-    text: 'The BMC answers, the host is powered off',
-  },
-  bmc: { label: 'BMC error', intent: 'danger', icon: CircleX, text: 'The BMC does not answer' },
-  unknown: {
-    label: 'Unknown',
-    intent: 'neutral',
-    icon: CircleHelp,
-    text: 'No answer of the Operation pack',
-  },
-};
 
 const SEVERITY: Record<Alert['severity'], Look> = {
   critical: { label: 'Critical', intent: 'danger', icon: CircleX },
@@ -146,7 +122,7 @@ export function HostStates({
       </Badge>
     );
   };
-  const power = POWER[host.power];
+  const power = POWER_LOOKS[host.power];
   const slurm = host.slurm === null ? null : SLURM_LOOKS[host.slurm];
   const worst = [...alerts].sort((a, b) => RANK[a.severity] - RANK[b.severity])[0];
   return (
