@@ -69,7 +69,8 @@ export function ClaimLine({
           <span aria-hidden="true" className="inline-flex">
             <Avatar name={claim.by} size="xs" />
           </span>
-          {`${mine ? 'You are' : `${claim.by} is`} on it since ${formatWhen(claim.since, now, timeZone)}`}
+          {/* An element of its own, so that its text does not start with the initials. */}
+          <span>{`${mine ? 'You are' : `${claim.by} is`} on it since ${formatWhen(claim.since, now, timeZone)}`}</span>
         </span>
       )}
       {/* On a narrow header, the button and the badge go to the next line together. */}

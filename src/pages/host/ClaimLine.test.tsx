@@ -73,7 +73,11 @@ describe('ClaimLine', () => {
   it(`another's claim: their initials, "mlefevre is on it since HH:MM", "Take over"`, () => {
     const { store, onTakeOver, since } = renderLine({ by: 'mlefevre', minutesAgo: 20 });
     expect(screen.getByText('M')).toBeInTheDocument();
-    expect(screen.getByText(`mlefevre is on it since ${since}`)).toBeInTheDocument();
+    // The sentence has an element of its own: its text, as a browser reads or copies it, does
+    // not start with the initials.
+    expect(screen.getByText(`mlefevre is on it since ${since}`).textContent).toBe(
+      `mlefevre is on it since ${since}`
+    );
     // Take over asks first: the page's confirmation, not a write.
     fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
     expect(onTakeOver).toHaveBeenCalledTimes(1);
