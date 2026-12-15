@@ -13,6 +13,13 @@ describe('pageSearch', () => {
     ).toBe('host=cn01&range=1h');
   });
 
+  it('a Hosts filter keeps the node set, folded', () => {
+    expect(
+      pageSearch('hosts', new URLSearchParams('nodes=c001,c002,c003&state=error&q=cn'), '1h')
+    ).toBe('state=error&nodes=c%5B001-003%5D&q=cn');
+    expect(pageSearch('hosts', new URLSearchParams('nodes=c[1-'), '1h')).toBe('');
+  });
+
   it('a Logs filter holds the range in effect, the default one too', () => {
     expect(pageSearch('logs', new URLSearchParams(), '6h')).toBe('range=6h');
     expect(pageSearch('logs', new URLSearchParams('range=3w'), '30m')).toBe('range=30m');

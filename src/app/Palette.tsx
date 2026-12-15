@@ -3,6 +3,7 @@ import {
   Bookmark,
   CirclePause,
   Keyboard,
+  List,
   RefreshCw,
   RotateCw,
   Server,
@@ -166,6 +167,14 @@ export function Palette({
             <CommandPalette.Group
               heading={`${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`}
             >
+              {/* The first match of a typed set: a bare Enter changes nothing, it shows the hosts. */}
+              <CommandPalette.Item
+                icon={List}
+                value={valueOf('show these hosts')}
+                onSelect={() => go(`/hosts?nodes=${encodeURIComponent(fold(set))}`)}
+              >
+                Show these hosts
+              </CommandPalette.Item>
               <CommandPalette.Item
                 icon={RefreshCw}
                 value={valueOf('probe')}

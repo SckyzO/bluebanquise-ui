@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Host } from '../../data/model';
 import type { PackState } from '../../data/wire';
-import { hostsInStates, parseStates } from './hostRows';
+import { hostsInStates, parseNodesParam, parseStates } from './hostRows';
 
 const host = (name: string, fed: PackState): Host => ({
   name,
@@ -52,6 +52,38 @@ describe('hostsInStates', () => {
       'c002',
       'c004',
       'c003',
+    ]);
+  });
+});
+
+describe('parseNodesParam', () => {
+  const known = new Set(['c001', 'c002', 'c003', 'c004']);
+
+  it('reads a node set into its hosts', () => {
+    expect(parseNodesParam('c[001-003]', known)).toEqual(['c001', 'c002', 'c003']);
+  });
+
+  it('reads a set that names a host the inventory lacks as no set', () => {
+    expect(parseNodesParam('c[003-005]', known)).toBeNull();
+  });
+
+  it('reads garbage, an empty value and no parameter as no set', () => {
+    expect(parseNodesParam('c[001-', known)).toBeNull();
+    expect(parseNodesParam('', known)).toBeNull();
+    expect(parseNodesParam(null, known)).toBeNull();
+  });
+});
+
+describe('hostsInStates with a node set', () => {
+  const hosts = [host('c001', 'ok'), host('c002', 'error'), host('c003', 'ok')];
+
+  it('keeps the hosts of the set, in the picked states', () => {
+    expect(hostsInStates(hosts, new Set(), ['c001', 'c002']).map((h) => h.name)).toEqual([
+      'c002',
+      'c001',
+    ]);
+    expect(hostsInStates(hosts, new Set(['ok']), ['c001', 'c002']).map((h) => h.name)).toEqual([
+      'c001',
     ]);
   });
 });

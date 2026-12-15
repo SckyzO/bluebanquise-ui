@@ -16,7 +16,7 @@ import { pageSearch } from '../pages/filterSearch';
 // What each page keeps in a saved filter: its own parameters, as pageSearch writes them.
 const KEEPS: Record<FilterPage, string> = {
   alerts: 'the severities, the state, the label filters and the search',
-  hosts: 'the states and the search',
+  hosts: 'the states, the node set and the search',
   logs: 'the filters and the time range',
 };
 

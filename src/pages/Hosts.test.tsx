@@ -68,6 +68,25 @@ describe('Hosts', () => {
     expect(bodyRows().map(stateOf)).not.toContain('OK');
   });
 
+  it('?nodes=c[001-004] lists those four hosts, and the Nodes tag brings every host back', () => {
+    renderHosts('/hosts?nodes=c[001-004]');
+    expect(screen.getByText(/^4 of 488 hosts/)).toBeInTheDocument();
+    expect(bodyRows()).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(/^\/hosts$/);
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(screen.queryByText('Nodes c[001-004]')).toBeNull();
+  });
+
+  it.each(['c[001-', 'c[480-500]', 'nope'])(
+    'a nodes value that does not parse, or names a host not in the inventory (%s), lists every host and shows no tag',
+    (nodes) => {
+      renderHosts(`/hosts?nodes=${encodeURIComponent(nodes)}`);
+      expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+      expect(screen.queryByText(/^Nodes /)).toBeNull();
+    }
+  );
+
   it('writes the picked states in the URL', () => {
     renderHosts();
     fireEvent.click(chip('Maintenance'));

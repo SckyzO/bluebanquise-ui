@@ -98,7 +98,7 @@ Your template replaces the whole file, so copy the other keys from `docker/confi
 
 | Key              | Action                                                                                                        |
 | ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| Ctrl+K / Cmd+K   | Command palette: jump to a page or a host (Enter on an exact host name opens it), run an action on a node set |
+| Ctrl+K / Cmd+K   | Command palette: jump to a page or a host (Enter on an exact host name opens it, Enter on a node set shows its hosts), run an action on a node set |
 | Shift+D          | Show or hide the Director                                                                                     |
 | `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                   |
 | Esc              | Close the Director when it has focus                                                                          |
@@ -107,7 +107,7 @@ The Director also opens at load with `http://localhost:8080/?director=1`. The sh
 
 ### Filters in the URL, and saved filters
 
-The filters of Alerts (severity, state, search and the rack, group, hardware group and partition), Hosts (states and search) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
+The filters of Alerts (severity, state, search and the rack, group, hardware group and partition), Hosts (states, node set and search) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
 
 Each of these pages has a Save filter button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a Saved menu that opens one again. The saved filters are also in the command palette (Ctrl + K) and in Settings, Preferences, Saved filters, with Open and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Settings still lists it, so it can be deleted.
 
