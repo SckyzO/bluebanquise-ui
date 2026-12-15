@@ -9,10 +9,10 @@ import {
   slurmReasonParts,
 } from './attention';
 import { hostFixture, type FixtureName } from './hostFixtures';
-import { toHandle } from './production';
+import { productionOf, toHandle } from './production';
 
 const NAMES: FixtureName[] = [
-  'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed', 'never-operation',
+  'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed', 'never-operation', 'never-supervision',
 ];
 
 describe('attentionRows', () => {
@@ -84,6 +84,14 @@ describe('attentionRows', () => {
     expect(input.detail.host.packs).not.toHaveProperty('operation');
     expect(input.sources.operation.asOf).toBe(0);
     expect(attentionRows(input)).toEqual([{ kind: 'stale', pack: 'operation', since: null }]);
+  });
+
+  it('a Supervision that never answered gives its row, and the pill says unknown', () => {
+    const input = hostFixture('never-supervision');
+    expect(input.detail.host.packs).not.toHaveProperty('supervision');
+    expect(input.sources.supervision.asOf).toBe(0);
+    expect(attentionRows(input).map((r) => r.kind)).toEqual(['stale']);
+    expect(productionOf(input.detail.host)).toEqual({ state: 'unknown', pack: 'supervision' });
   });
 
   it('counts a maintenance only when the pack reports it, as the pill does', () => {

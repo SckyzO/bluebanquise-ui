@@ -30,7 +30,7 @@ export function attentionRows({ detail, alerts, events, sources }: HostInput): A
   // A pack that answers has `unknown` for a stale host; one that never answered has no summary,
   // so no key on the host and a tile with asOf 0. A host with no Slurm summary is not a node.
   const stale = (pack: 'supervision' | 'operation' | 'slurm') =>
-    host.packs[pack] === 'unknown' || (pack === 'operation' && sources.operation.asOf === 0);
+    host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 
   // A stale pack's row replaces every row that pack would give.
   if (stale('supervision')) {
