@@ -1,6 +1,10 @@
+import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { DEFAULT_PREFERENCES } from '../../app/preferences';
+import { PreferencesContext } from '../../app/preferencesContext';
 import { DirectorProvider } from '../../app/directorContext';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import type { Director } from '../../sim/director';
@@ -8,6 +12,11 @@ import { createSimulatorSource } from '../../sim';
 import { clusterSeries } from '../../sim/metrics';
 import { createWorld } from '../../sim/world';
 import { PowerChart } from './PowerChart';
+
+vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@sckyzo/cosmos-charts')>();
+  return { ...actual, LineAreaChart: vi.fn(actual.LineAreaChart) };
+});
 
 // The simulator, with the range queries spied on.
 function spied() {
@@ -38,6 +47,34 @@ function mount(
 }
 
 describe('the power chart', () => {
+  it('titles the time axis "Time (UTC)" in UTC only', async () => {
+    const chart = (times: 'local' | 'utc') => (
+      <DataSourceProvider source={createSimulatorSource()}>
+        <PreferencesContext
+          value={{
+            preferences: { ...DEFAULT_PREFERENCES, times },
+            setPreference: () => {},
+            appearance: DEFAULT_APPEARANCE,
+            setAppearance: () => {},
+          }}
+        >
+          <MemoryRouter>
+            <PowerChart paused={false} />
+          </MemoryRouter>
+        </PreferencesContext>
+      </DataSourceProvider>
+    );
+    const xTitle = () => vi.mocked(LineAreaChart).mock.lastCall?.[0].xTitle;
+    const utc = render(chart('utc'));
+    await screen.findByLabelText(/Cluster power over the/);
+    expect(xTitle()).toBe('Time (UTC)');
+    utc.unmount();
+    vi.mocked(LineAreaChart).mockClear();
+    render(chart('local'));
+    await screen.findByLabelText(/Cluster power over the/);
+    expect(xTitle()).toBeUndefined();
+  });
+
   it('follows the range', async () => {
     const { source, queryRange } = spied();
     mount(source, '/?range=6h', null);

@@ -33,6 +33,7 @@ Every entry was checked against the code and the 0.12.0 type declarations. Two t
 | `LineAreaChart` has no y-axis domain | None. `src/pages/overview/PowerChart.tsx` takes the automatic domain. `RealtimeChart` has `min` and `max` | `min` and `max` on `LineAreaChart` | Nothing to remove |
 | `LogViewer` has no click on a line | `onOpenLine` opens the detail from an expanded line only, in `src/pages/Logs.tsx` | `onLineClick` on a collapsed line | The expand step goes |
 | `Toggle` puts its description in the `<label>` | None. The switch is named "Sound Two short tones for…", in `src/pages/settings/NotificationsSection.tsx` | The description in `aria-describedby`, the label alone as the name | Nothing to remove |
+| `LogViewer` and `LogEntryDetail` write their times without the zone | "Times in UTC." beside the viewer, "Time in UTC" in the drawer's header | `showZone` on both, as `DateTime` has | Yes |
 
 ## Drawn wrong or not at all
 

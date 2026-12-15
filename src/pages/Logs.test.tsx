@@ -408,6 +408,19 @@ describe('the logs page', () => {
     expect(dialog).not.toHaveTextContent('09:06:40');
   });
 
+  it('in UTC the status says "Times in UTC." and the oldest time ends with UTC; in Local, neither', async () => {
+    const lines = [line(1, { ts: NOW - 600_000 }), line(2)];
+    const utc = controlled(lines);
+    const view = await renderLogs(utc.source, 'utc');
+    expect(status()).toHaveTextContent(/^Times in UTC\. /);
+    expect(status()).toHaveTextContent(/back to \d{2}:\d{2}:\d{2} UTC\./);
+    view.unmount();
+    const local = controlled(lines);
+    await renderLogs(local.source, 'local');
+    expect(status()).not.toHaveTextContent('Times in UTC.');
+    expect(status()).not.toHaveTextContent('UTC');
+  });
+
   it('the query limit help sits right after the Host logs title', async () => {
     const { source } = controlled();
     await renderLogs(source);

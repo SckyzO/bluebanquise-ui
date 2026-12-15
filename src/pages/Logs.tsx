@@ -183,6 +183,7 @@ export function Logs() {
           >
             {error === null && (
               <span>
+                {timeZone === 'UTC' && 'Times in UTC. '}
                 {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
                 {MAX_LINES} at most
                 {startsLate &&

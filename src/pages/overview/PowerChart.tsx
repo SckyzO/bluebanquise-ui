@@ -58,6 +58,7 @@ export function PowerChart({ paused }: { paused: boolean }) {
             categories={categories}
             variant="line"
             height={200}
+            xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
             yTitle="kW"
             formatValue={axisKw}
             ariaLabel={`Cluster power over the ${phrase}, in kilowatts`}
