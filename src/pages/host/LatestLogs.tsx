@@ -1,6 +1,6 @@
 import { Button, EmptyState } from '@sckyzo/cosmos-react';
 import { FileText } from 'lucide-react';
-import { formatWhen, useTimeZone } from '../../app/time';
+import { formatClock, useTimeZone } from '../../app/time';
 import { Panel } from '../../components/Panel';
 import type { LogLine } from '../../data/model';
 import type { HostTab } from './tabs';
@@ -11,13 +11,11 @@ const SHOWN = 3;
 export function LatestLogs({
   host,
   logs,
-  now,
   onTab,
 }: {
   host: string;
   /** The lines of the host, oldest first. */
   logs: LogLine[];
-  now: number;
   onTab: (tab: HostTab) => void;
 }) {
   const timeZone = useTimeZone();
@@ -38,7 +36,12 @@ export function LatestLogs({
     );
   }
   return (
-    <Panel title="Latest logs" sub="Loki, newest first" action={action} fill>
+    <Panel
+      title="Latest logs"
+      sub={`Loki, newest first${timeZone === 'UTC' ? '. Times in UTC.' : ''}`}
+      action={action}
+      fill
+    >
       <ul className="space-y-2 text-sm">
         {logs
           .slice(-SHOWN)
@@ -46,7 +49,7 @@ export function LatestLogs({
           .map((line) => (
             <li key={line.id} className="flex gap-2">
               <span className="shrink-0 font-mono text-(--color-text-secondary)">
-                {formatWhen(line.ts, now, timeZone)}
+                {formatClock(line.ts, timeZone)}
               </span>
               {line.unit !== null && (
                 <span className="shrink-0 font-mono text-(--color-text-secondary)">

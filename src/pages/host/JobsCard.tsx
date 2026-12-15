@@ -51,7 +51,7 @@ export function JobsCard({
         {jobs.slice(0, SHOWN).map((job) => (
           <li key={job.id}>
             <JobId id={job.id} /> {job.name}, {job.user},{' '}
-            {job.start === null ? 'start unknown' : <RelativeTime value={job.start} now={now} />}
+            {job.start !== null && <RelativeTime value={job.start} now={now} />}
           </li>
         ))}
       </ul>

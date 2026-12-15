@@ -12,6 +12,9 @@ import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
 import { ProbesSummary } from './ProbesSummary';
 import { createJobsOn } from './jobsOn';
+import { DEFAULT_PREFERENCES } from '../../app/preferences';
+import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { PreferencesContext } from '../../app/preferencesContext';
 
 const NOW = Date.UTC(2026, 11, 14, 9, 0, 0);
 
@@ -86,7 +89,7 @@ describe('ProbesSummary', () => {
       lastProbe: NOW,
       probes: detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' })),
     };
-    render(<ProbesSummary supervision={supervision} now={NOW} onTab={vi.fn()} />);
+    render(<ProbesSummary supervision={supervision} onTab={vi.fn()} />);
     expect(screen.getByText('All passed')).toBeInTheDocument();
     expect(screen.queryByText(/failed$/)).toBeNull();
   });
@@ -186,7 +189,7 @@ describe('LatestLogs', () => {
   it('shows the three newest lines, newest first, with time, unit and text', () => {
     const onTab = vi.fn();
     const logs = [line(1, 'one'), line(2, 'two'), line(3, 'three'), line(4, 'four')];
-    render(<LatestLogs host="c017" logs={logs} now={NOW} onTab={onTab} />);
+    render(<LatestLogs host="c017" logs={logs} onTab={onTab} />);
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(3);
     expect(items[0]).toHaveTextContent('four');
@@ -198,7 +201,35 @@ describe('LatestLogs', () => {
   });
 
   it('says "No line from c017 in what Loki holds now."', () => {
-    render(<LatestLogs host="c017" logs={[]} now={NOW} onTab={vi.fn()} />);
+    render(<LatestLogs host="c017" logs={[]} onTab={vi.fn()} />);
     expect(screen.getByText('No line from c017 in what Loki holds now.')).toBeInTheDocument();
+  });
+
+  const inZone = (times: 'local' | 'utc') =>
+    render(
+      <PreferencesContext
+        value={{
+          preferences: { ...DEFAULT_PREFERENCES, times },
+          setPreference: () => {},
+          appearance: DEFAULT_APPEARANCE,
+          setAppearance: () => {},
+        }}
+      >
+        <LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} onTab={vi.fn()} />
+      </PreferencesContext>
+    );
+
+  it('says "Times in UTC." once under the title in UTC, and no line carries " UTC"', () => {
+    inZone('utc');
+    expect(screen.getAllByText(/Times in UTC\./)).toHaveLength(1);
+    for (const item of screen.getAllByRole('listitem')) {
+      expect(item).not.toHaveTextContent(' UTC');
+      expect(item).toHaveTextContent(/\d\d:\d\d:\d\d/);
+    }
+  });
+
+  it('has no UTC note in local time', () => {
+    inZone('local');
+    expect(screen.queryByText(/UTC/)).toBeNull();
   });
 });

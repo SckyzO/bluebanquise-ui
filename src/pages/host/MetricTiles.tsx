@@ -5,7 +5,7 @@ import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
 import { Panel } from '../../components/Panel';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
-import { METRICS, type Metric } from './Metrics';
+import { METRICS, type Metric } from './metrics';
 import type { HostTab } from './tabs';
 
 function Tile({
