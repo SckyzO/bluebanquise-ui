@@ -16,6 +16,7 @@ import { Download, Lock, RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { configFile } from '../../app/configOverrides';
 import { useDirector } from '../../app/directorContext';
+import { usePreferences } from '../../app/preferencesContext';
 import { useRole } from '../../app/role';
 import { SOURCES, type SourceKey } from '../../app/sources';
 import {
@@ -36,6 +37,7 @@ import {
   PARTITIONS_LAYOUT,
   kpiField,
   draftFromStyle,
+  isStyleField,
   linkField,
   sourceField,
   useConfigDraft,
@@ -111,6 +113,9 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
   const { draft, style, set, errors, dirty, save, discard, backToDeployed } = configDraft;
   const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number>>>({});
   const invalid = Object.keys(errors).length > 0;
+  // A style error has no text field to be red: the footer names it.
+  const styleOnly = invalid && Object.keys(errors).every(isStyleField);
+  const ownStyle = usePreferences().preferences.nodeMapStyle !== null;
   const [askBack, setAskBack] = useState(false);
 
   // Save and Discard remove the bar that has the focus. It goes to the field last edited, which is
@@ -200,6 +205,12 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           {...SECTIONS.of('node-map-style')}
           description="How the maps, their legends, the partition bars and the host badges draw each state, for everyone. Each person can pick their own in Preferences."
         >
+          {ownStyle && (
+            <p className="text-sm text-(--color-text-secondary)">
+              You use your own style (Settings, Preferences), so your maps do not show the site
+              style.
+            </p>
+          )}
           <NodeMapStyleEditor
             idPrefix="config-style"
             value={style}
@@ -341,7 +352,9 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
                     id="save-reason"
                     className="basis-full text-sm text-(--color-text-secondary) sm:basis-auto"
                   >
-                    Fix the fields in red to save
+                    {styleOnly
+                      ? 'Two node map states look the same: change one of them to save.'
+                      : 'Fix the fields in red to save'}
                   </span>
                 )}
               </div>

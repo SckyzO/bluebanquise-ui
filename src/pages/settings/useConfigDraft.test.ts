@@ -184,6 +184,47 @@ describe('useConfigDraft', () => {
       expect(result.current.dirty).toBe(true);
     });
 
+    describe('a pair inherited from the deployed style', () => {
+      const IDLE = 'nodeMapStyle.slurm.idle';
+      const inherited = () =>
+        renderHook(() => useConfigDraft(), {
+          wrapper: ({ children }: { children: ReactNode }) =>
+            createElement(ConfigOverridesProvider, {
+              loaded: {
+                config: {
+                  ...DEFAULT_CONFIG,
+                  nodeMapStyle: {
+                    preset: 'bluebanquise',
+                    states: {
+                      slurm: { mix: { intent: 'violet', fill: 'solid', shape: 'square' } },
+                    },
+                  },
+                },
+                warning: null,
+              },
+              children,
+            }),
+        });
+
+      it('blocks saving a style edit of another state', () => {
+        const { result } = inherited();
+        act(() => result.current.set(IDLE, 'orange solid circle'));
+        expect(result.current.errors[MIX]).toBe('Looks the same as Allocated');
+        expect(result.current.errors[ALLOC]).toBe('Looks the same as Mixed');
+        act(() => result.current.save());
+        expect(localStorage.getItem('bbui.config')).toBeNull();
+        expect(result.current.dirty).toBe(true);
+      });
+
+      it('lets a non-style edit save, and writes no nodeMapStyle', () => {
+        const { result } = inherited();
+        act(() => result.current.set('clusterName', 'orion'));
+        expect(result.current.errors).toEqual({});
+        act(() => result.current.save());
+        expect(stored('bbui.config')).toEqual({ clusterName: 'orion' });
+      });
+    });
+
     it('a color-alone pair is no error', () => {
       const { result } = draft();
       act(() => result.current.set(MIX, 'teal solid square'));

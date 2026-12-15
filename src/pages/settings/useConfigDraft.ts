@@ -3,7 +3,7 @@ import type { ConfigOverrides } from '../../app/configOverrides';
 import { useConfigOverrides } from '../../app/configOverridesContext';
 import { SOURCES, loadSources, saveSources, type SourceKey } from '../../app/sources';
 import type { MarkStyle } from '@sckyzo/cosmos-react';
-import { LAYER_LABELS, LAYER_STATES, type Layer } from '../../components/mapLayers';
+import { LAYER_LABELS, LAYER_STATES, stateLabel, type Layer } from '../../components/mapLayers';
 import {
   PRESET_IDS,
   PUBLIC_LAYER,
@@ -42,6 +42,8 @@ const SOURCE_PREFIX = 'sources.';
 const KPI_PREFIX = 'kpis.';
 const STYLE_PREFIX = 'nodeMapStyle.';
 
+export const isStyleField = (field: string) => field.startsWith(STYLE_PREFIX);
+
 const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
 
 const lookText = (look: MarkStyle) => `${look.intent} ${look.fill} ${look.shape}`;
@@ -79,19 +81,18 @@ export function styleFromDraft(draft: Record<string, string>): NodeMapStyle {
 }
 
 /**
- * An identical pair is an error on both of its fields, when one of them was edited: a style from
+ * An identical pair is an error on both of its fields once the style is being saved, whichever
+ * field of it was edited: what is saved is the whole style, so a pair inherited from config.json
+ * cannot go with it. While no style field changed the style is not written, and a pair from
  * config.json has its own warning and does not block saving the rest.
  */
-function styleErrors(style: NodeMapStyle, edited: Set<string>): Record<string, string> {
+function styleErrors(style: NodeMapStyle, styleChanged: boolean): Record<string, string> {
   const out: Record<string, string> = {};
-  const label = (layer: Layer, id: string) => LAYER_STATES[layer].find((s) => s.id === id)?.label;
+  if (!styleChanged) return out;
   for (const layer of LAYERS) {
     for (const f of findings(style, layer).filter((x) => x.identical)) {
-      const a = styleField(layer, f.a);
-      const b = styleField(layer, f.b);
-      if (!edited.has(a) && !edited.has(b)) continue;
-      out[a] = `Looks the same as ${label(layer, f.b)}`;
-      out[b] = `Looks the same as ${label(layer, f.a)}`;
+      out[styleField(layer, f.a)] = `Looks the same as ${stateLabel(layer, f.b)}`;
+      out[styleField(layer, f.b)] = `Looks the same as ${stateLabel(layer, f.a)}`;
     }
   }
   return out;
@@ -169,18 +170,19 @@ export function useConfigDraft() {
   // Only what was typed: a value from config.json is the deployer's choice, and the form's own
   // limits (999 cards, say) do not block saving the rest.
   const style = useMemo(() => styleFromDraft(draft), [draft]);
+  const changed = Object.keys(edits).filter(
+    (field) => normalize(field, edits[field]) !== applied[field]
+  );
+  const styleChanged = changed.some((field) => field.startsWith(STYLE_PREFIX));
   const errors = useMemo(() => {
     const out: Record<string, string> = {};
     for (const [field, text] of Object.entries(edits)) {
       const message = check(field, text);
       if (message !== null) out[field] = message;
     }
-    return { ...out, ...styleErrors(style, new Set(Object.keys(edits))) };
-  }, [edits, style]);
+    return { ...out, ...styleErrors(style, styleChanged) };
+  }, [edits, style, styleChanged]);
 
-  const changed = Object.keys(edits).filter(
-    (field) => normalize(field, edits[field]) !== applied[field]
-  );
   const dirty = changed.length > 0;
   const valid = Object.keys(errors).length === 0;
 
@@ -232,7 +234,7 @@ export function useConfigDraft() {
       }
     }
     // The style is one value: what is saved is the whole style, the preset and its edits.
-    if (changed.some((field) => field.startsWith(STYLE_PREFIX))) {
+    if (styleChanged) {
       nextOverrides = { ...nextOverrides, nodeMapStyle: style };
       overridesChanged = true;
     }
