@@ -26,11 +26,16 @@ test(`on c017, take over mlefevre's claim (it asks first), then "I'm done", then
 }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
-  await expect(page.getByText(/^mlefevre is on it since \d\d:\d\d/)).toBeVisible();
+  // The seeded claim is 20 minutes old: just after midnight, its time carries the day.
+  await expect(
+    page.getByText(/^mlefevre is on it since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d/)
+  ).toBeVisible();
 
   await page.getByRole('button', { name: 'Take over', exact: true }).click();
   const ask = page.getByRole('alertdialog');
-  await expect(ask).toContainText(/mlefevre is on c017 since \d\d:\d\d.*\. Take over\?/);
+  await expect(ask).toContainText(
+    /mlefevre is on c017 since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d\. Take over\?/
+  );
   await ask.getByRole('button', { name: 'Take over', exact: true }).click();
   await expect(ask).toBeHidden();
   await expect(page.getByText(/^You are on it since \d\d:\d\d/)).toBeVisible();
