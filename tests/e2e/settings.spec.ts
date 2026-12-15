@@ -321,3 +321,82 @@ test('a colorblind config.json paints Allocated in blue', async ({ page }) => {
   // Not the default's violet.
   expect(allocFill).not.toBe(await colorOf(page, 'var(--color-category-violet)'));
 });
+
+// A viewer or an operator can do this: the section reads no role.
+async function chooseOwnStyle(page: Page) {
+  await page.getByText('My own style', { exact: true }).click();
+}
+
+test('a personal style shows after a reload, and a fresh browser context still has the site style', async ({
+  page,
+  browser,
+}) => {
+  await page.goto('/settings');
+  await chooseOwnStyle(page);
+  await page
+    .getByRole('radiogroup', { name: 'Preset' })
+    .getByRole('radio', { name: /Shapes only/ })
+    .click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole('radio', { name: /^My own style/ })).toBeChecked();
+  await expect(
+    page.getByRole('radiogroup', { name: 'Preset' }).getByRole('radio', { name: /Shapes only/ })
+  ).toBeChecked();
+
+  // Another browser has its own storage: the site style, with no own style.
+  const fresh = await browser.newContext();
+  try {
+    const other = await fresh.newPage();
+    await other.goto('/settings');
+    await expect(other.getByRole('radio', { name: /^Site style/ })).toBeChecked();
+    await expect(other.getByRole('radiogroup', { name: 'Preset' })).toHaveCount(0);
+  } finally {
+    await fresh.close();
+  }
+});
+
+test('leaving Settings with an unsaved own style asks first', async ({ page }) => {
+  await page.goto('/settings');
+  await chooseOwnStyle(page);
+  await page
+    .getByRole('radiogroup', { name: 'Preset' })
+    .getByRole('radio', { name: /High contrast/ })
+    .click();
+  await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Alerts' }).first().click();
+  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Alerts' }).first().click();
+  await page
+    .getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Discard' })
+    .click();
+  await expect(page).toHaveURL(/\/alerts/);
+});
+
+test('the own style editor at 390 px, picker open, has no sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/settings');
+  await chooseOwnStyle(page);
+  await page.getByRole('radio', { name: /^Slurm/ }).click();
+  await page.getByRole('button', { name: /^Mixed\b/ }).click();
+  await expect(page.getByRole('radiogroup', { name: 'Fill' })).toBeVisible();
+  const wide = await page.evaluate(() => {
+    const out: string[] = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > 390) out.push(`html (${root.scrollWidth})`);
+    for (let el = document.querySelector('main'); el; el = el.parentElement) {
+      if (el.scrollWidth > 390) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
+    }
+    return out;
+  });
+  expect(wide).toEqual([]);
+});

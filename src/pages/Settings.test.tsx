@@ -218,10 +218,17 @@ describe('the Settings page', () => {
     expect(screen.getByTestId('navtype')).toHaveTextContent('REPLACE');
   });
 
-  it('the Preferences tab lists Time, Notifications, Keyboard, Saved filters, Appearance, in that order', () => {
+  it('the Preferences tab lists Time, Notifications, Keyboard, Saved filters, Node map style, Appearance, in that order', () => {
     show('admin', '/settings');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']);
+    expect(headings).toEqual([
+      'Time',
+      'Notifications',
+      'Keyboard',
+      'Saved filters',
+      'Node map style',
+      'Appearance',
+    ]);
   });
 
   it('Time holds the times and the default chart range', () => {
@@ -248,7 +255,14 @@ describe('the Settings page', () => {
     const names = within(nav)
       .getAllByRole('button')
       .map((button) => button.textContent);
-    expect(names).toEqual(['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']);
+    expect(names).toEqual([
+      'Time',
+      'Notifications',
+      'Keyboard',
+      'Saved filters',
+      'Node map style',
+      'Appearance',
+    ]);
     fireEvent.click(within(nav).getByRole('button', { name: 'Keyboard' }));
     expect(window.scrollBy).toHaveBeenCalledOnce();
     // The jump moves the focus to the section, for a keyboard or a screen reader.
@@ -258,7 +272,14 @@ describe('the Settings page', () => {
   it('the section list marks the section being read', () => {
     // jsdom has no layout: the page is laid out here, each section 100 px under the one before,
     // and the list at the top.
-    const order = ['time', 'notifications', 'keyboard', 'saved-filters', 'appearance'];
+    const order = [
+      'time',
+      'notifications',
+      'keyboard',
+      'saved-filters',
+      'node-map-style',
+      'appearance',
+    ];
     const rect = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
