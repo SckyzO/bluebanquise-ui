@@ -3,6 +3,7 @@ import {
   CUSTOMIZER_SECTIONS,
   CommandPaletteTrigger,
   Customizer,
+  IconButton,
   PageContainer,
   Shell as CosmosShell,
   Sidebar,
@@ -70,12 +71,6 @@ const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [
   },
 ];
 
-// The frame of NotificationsPanel.Trigger, so the Customize button sits in the same box as the bell
-// next to it. Cosmos 0.12.0 has no bordered 40px icon button to reuse: Button stops at 36 and 44px,
-// and PageActionIconButton is filled.
-const TOPBAR_ICON_BUTTON =
-  'focus-visible:focus-indicator h-ctrl-40 w-ctrl-40 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white';
-
 // The Customizer's `layout` section stays out: the app has no top-navigation layout.
 const SECTIONS = CUSTOMIZER_SECTIONS.filter((section) => section !== 'layout');
 
@@ -132,14 +127,14 @@ export function Shell() {
                 <Badge intent="warning" appearance="outline">
                   Simulated cluster
                 </Badge>
-                <button
-                  type="button"
+                <IconButton
+                  variant="outline"
+                  size="lg"
                   aria-label="Customize"
-                  className={TOPBAR_ICON_BUTTON}
                   onClick={() => setCustomizerOpen(true)}
                 >
-                  <SlidersHorizontal aria-hidden className="size-5" />
-                </button>
+                  <SlidersHorizontal aria-hidden />
+                </IconButton>
                 <Notifications />
                 <AlertNotifier />
                 <UserMenu>

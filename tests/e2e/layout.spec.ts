@@ -478,3 +478,14 @@ test.describe('the KPI row at 1 280 px', () => {
     });
   }
 });
+
+test("the Customize button has the bell's size and border color", async ({ page }) => {
+  await page.goto('/');
+  const customize = page.getByRole('button', { name: 'Customize' });
+  const bell = page.getByRole('button', { name: /^Notifications/ });
+  await expect(customize).toBeVisible();
+  const [c, b] = [await box(customize, 'Customize'), await box(bell, 'the bell')];
+  expect([c.width, c.height]).toEqual([b.width, b.height]);
+  const border = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(await border(customize)).toBe(await border(bell));
+});
