@@ -148,9 +148,11 @@ export function HostActionDialogs({
       );
     }
     return (
+      // Aligned to the start, as the run's reason dialog is: one action, one look.
       <RunConfirm
         open
         intent="info"
+        layout="horizontal"
         title={title}
         message={text}
         cancelLabel="Cancel"
