@@ -106,6 +106,23 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
+  it('the GPU swap writes its logbook entry on g042', () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    step(5);
+    expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
+    step(1);
+    expect(source.hostDetail('g042')!.store.logbook).toEqual([
+      expect.objectContaining({
+        text: 'GPU 2 swapped',
+        part: 'NVIDIA H100 SXM',
+        serial: '1652GPU0042',
+        ticket: 'RMA #4471',
+        by: 'jdoe',
+      }),
+    ]);
+    unsubscribe();
+  });
+
   it('presenter steps go through Actions: they leave jobs and AUDIT lines', () => {
     const { source, step, unsubscribe } = demo('gpu');
     step(5);
@@ -213,6 +230,7 @@ describe('the Director', () => {
     const director = createDirector({
       world: () => world,
       act,
+      store: act,
       publish: () => {},
       rebuild: () => {},
     });

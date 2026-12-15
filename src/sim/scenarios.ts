@@ -2,7 +2,7 @@
 // overheating, a log line, a rack losing power) acts on the world; a step the presenter does in
 // the UI goes through the same Actions as a click, by `jdoe`.
 import { expand } from '../data/nodeset';
-import type { Actions } from '../data/source';
+import type { Actions, StoreActions } from '../data/source';
 import { bootSequence, consolePush } from './operation';
 import { loseNode, restoreNode } from './slurm';
 import { probePass } from './supervision';
@@ -16,6 +16,7 @@ const GPU_HOST = 'g042';
 interface ScenarioContext {
   w: World;
   act: Actions;
+  store: StoreActions;
   /**
    * Runs `run` in `ms` of world time, or at once when the next step comes first, so the step
    * always reaches its end state. Another scenario or a reset drops what is pending.
@@ -145,11 +146,21 @@ const gpu: Scenario = {
     {
       label: 'GPU swapped, power reset through the BMC',
       view: `/hosts/${GPU_HOST}`,
-      run: ({ w, act }) => {
+      run: ({ w, act, store }) => {
         const h = host(w, GPU_HOST);
         for (const probe of Object.keys(GPU_FAULTS)) delete h.faults[probe];
         h.heat = 0;
         act.power([GPU_HOST], 'reset', PRESENTER);
+        store.addLogbookEntry(
+          GPU_HOST,
+          {
+            text: 'GPU 2 swapped',
+            part: 'NVIDIA H100 SXM',
+            serial: '1652GPU0042',
+            ticket: 'RMA #4471',
+          },
+          PRESENTER
+        );
       },
     },
     {

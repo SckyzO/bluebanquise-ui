@@ -170,6 +170,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   const director = createDirector({
     world: () => world,
     act,
+    store,
     publish,
     rebuild() {
       world = createWorld(Date.now());
