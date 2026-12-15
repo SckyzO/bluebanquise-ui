@@ -58,7 +58,11 @@ function useRunOn(name: string) {
   return useStepRun(input, steps);
 }
 
-function mount(source: DataSource, name: string) {
+/**
+ * `strict` mounts it under StrictMode, which runs its effects twice at mount. A StrictMode inside
+ * the wrapper would not: Testing Library has to put it around everything.
+ */
+function mount(source: DataSource, name: string, { strict = false } = {}) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
       <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
@@ -66,7 +70,11 @@ function mount(source: DataSource, name: string) {
       </RoleContext>
     </DataSourceProvider>
   );
-  return renderHook(({ host }) => useRunOn(host), { wrapper, initialProps: { host: name } });
+  return renderHook(({ host }) => useRunOn(host), {
+    wrapper,
+    initialProps: { host: name },
+    reactStrictMode: strict,
+  });
 }
 
 /** Plays the cluster `ms` further, a tick at a time. */
@@ -79,7 +87,8 @@ describe('useStepRun', () => {
       const { real, source, acts } = spied();
       // Step 1: the repair is written down, so the last pass, older, no longer counts.
       real.store.addNote('c211', 'DIMM B2 replaced', 'jdoe');
-      const { result } = mount(source, 'c211');
+      // Under StrictMode, so that "one send per step" holds against effects run twice.
+      const { result } = mount(source, 'c211', { strict: true });
       expect(result.current.view).toBeNull();
 
       act(() => result.current.start('back', 'DIMM B2 replaced'));
