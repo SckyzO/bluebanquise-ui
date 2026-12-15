@@ -854,6 +854,25 @@ describe('the host page', () => {
     expect(screen.getByRole('button', { name: "I'm on it" })).toHaveFocus();
   });
 
+  it('closes the Take over confirmation, writing nothing, when someone else takes the claim meanwhile', () => {
+    const real = createSimulatorSource();
+    const { source, store } = spied(real);
+    mount('/hosts/c017', { source });
+    const takeOver = screen.getByRole('button', { name: 'Take over' });
+    reactAct(() => takeOver.focus());
+    fireEvent.click(takeOver);
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(/^mlefevre is on c017 since /)
+    ).toBeInTheDocument();
+    // akim takes it over from another page: the question was about mlefevre.
+    reactAct(() => real.store.claim('c017', 'akim'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(store.claim).not.toHaveBeenCalled();
+    expect(source.hostDetail('c017')!.store.claim?.by).toBe('akim');
+    expect(screen.getByText(/^akim is on it since /)).toBeInTheDocument();
+    expect(takeOver).toHaveFocus();
+  });
+
   it('a downgrade with the Take over confirmation open closes it and writes nothing', () => {
     const { source, store } = spied();
     mount('/hosts/c017', { source });

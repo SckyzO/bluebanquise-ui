@@ -1,5 +1,5 @@
 import { Modal, RelativeTime } from '@sckyzo/cosmos-react';
-import { useEffect, type ComponentProps, type RefObject } from 'react';
+import { useEffect, useState, type ComponentProps, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { USER, useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -108,13 +108,21 @@ export function HostActionDialogs({
   const hosts = [name];
   const left = stepsLeft(steps);
   const { claim } = detail.store;
+  // Take over asks about one holder, the one on the host when the dialog opened: kept with the
+  // request it came with, and taken again for a new one.
+  const [asked, setAsked] = useState<{ request: DialogRequest | null; holder: string | null }>({
+    request: null,
+    holder: null,
+  });
+  if (asked.request !== request) setAsked({ request, holder: claim?.by ?? null });
+  const holder = asked.request === request ? asked.holder : (claim?.by ?? null);
   // Someone else did the steps, or took the host back, while the run's dialog was open; or took
-  // it out (or lost its data) while the take-out's was; or the claim to take over ended, or became
-  // the user's: what the dialog asks no longer applies.
+  // it out (or lost its data) while the take-out's was; or the claim to take over ended, became
+  // the user's or another holder's: what the dialog asks no longer applies.
   const stale =
     (request?.kind === 'run' && (left.length === 0 || production !== 'out')) ||
     (request?.kind === 'takeOut' && production !== 'in') ||
-    (request?.kind === 'takeOver' && (claim === null || claim.by === USER));
+    (request?.kind === 'takeOver' && (claim === null || claim.by === USER || claim.by !== holder));
 
   useEffect(() => {
     if ((!canAct || stale) && request !== null) onClose();
@@ -193,7 +201,7 @@ export function HostActionDialogs({
   }
 
   if (kind === 'takeOver') {
-    // Not stale: someone else holds the claim. Their name and time are read as they are now.
+    // Not stale: the holder asked about still holds the claim, and it is not the user.
     const { by, since } = claim!;
     return (
       <GoneOpenerConfirm
