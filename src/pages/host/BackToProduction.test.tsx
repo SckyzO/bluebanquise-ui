@@ -126,7 +126,7 @@ describe('BackToProduction', () => {
       { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' },
     ];
     const { onOpen, onDirect } = show('c017-mockup', { steps });
-    expect(row(1)).toHaveTextContent(/^1Repair it, then write down what was done/);
+    expect(row(1)).toHaveTextContent(/^1Step 1: Repair it, then write down what was done/);
     expect(row(1)).toHaveTextContent('Next');
     expect(row(1)).toHaveTextContent('No start time is known: any note counts.');
     fireEvent.click(within(row(1)).getByRole('button', { name: 'Add note…' }));
@@ -362,5 +362,44 @@ describe('BackToProduction', () => {
     expect(document.activeElement).toBe(
       within(row(3)).getByRole('button', { name: 'Acknowledge error…' })
     );
+  });
+
+  it('leaves the focus to the band once a failed direct action is behind: no steal', () => {
+    const record: ProductionStep = {
+      id: 'record',
+      state: 'done',
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+    };
+    const todo: ProductionStep[] = [
+      record,
+      { id: 'probe', state: 'todo' },
+      { id: 'ack', state: 'blocked', blockedBy: 'b' },
+    ];
+    const { again } = show('c017', { steps: todo });
+    const probe = within(row(2)).getByRole('button', { name: 'Probe now' });
+    probe.focus();
+    fireEvent.click(probe);
+    // The action fails: the step and its button stay.
+    again([...todo]);
+    // The band's Resume takes the focus, then goes with its row, and the page focus is lost.
+    const band = document.createElement('button');
+    document.body.append(band);
+    band.focus();
+    again([...todo]);
+    band.remove();
+    // Someone else did the step: the card's button goes. The band decides where the focus goes.
+    again([record, { id: 'probe', state: 'done' }, { id: 'ack', state: 'todo' }]);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('names each step row "Step N: title" for a screen reader, with the rank hidden', () => {
+    show('c017', {
+      steps: [
+        { id: 'record', state: 'todo' },
+        { id: 'probe', state: 'todo' },
+      ],
+    });
+    expect(row(2)).toHaveTextContent(/^2Step 2: Probe now: every probe passes/);
+    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveTextContent('2');
   });
 });

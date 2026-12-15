@@ -11,6 +11,7 @@ import {
 } from '@sckyzo/cosmos-react';
 import { Check, CircleX } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { focusIsLost } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import type { DirectKey } from '../../components/actionAsks';
@@ -134,6 +135,7 @@ export function BackToProduction({
   const next = steps.find((s) => s.state !== 'done');
   const section = useRef<HTMLElement>(null);
   const pending = useRef<StepId | null>(null);
+  const stateAtClick = useRef<ProductionStep['state'] | null>(null);
 
   // Where the focus goes when the button of a step is gone: the button of the next step that has
   // one, else Run, else the card's heading. Read from the page when it is needed.
@@ -163,11 +165,21 @@ export function BackToProduction({
   // its button goes, the focus would fall to the page, so it moves on.
   useEffect(() => {
     const id = pending.current;
-    if (id === null || stepButton(id) !== null) return;
-    pending.current = null;
-    if (document.activeElement === null || document.activeElement === document.body) {
-      focusAfter(id)?.focus();
+    if (id === null) return;
+    const button = stepButton(id);
+    if (button !== null) {
+      // The button stays: the action failed, or the step is not done yet. Once the focus has left
+      // it, or the step is no longer what was clicked, the page owns the focus again.
+      if (
+        document.activeElement !== button ||
+        stateAtClick.current !== steps.find((s) => s.id === id)?.state
+      ) {
+        pending.current = null;
+      }
+      return;
     }
+    pending.current = null;
+    if (focusIsLost()) focusAfter(id)?.focus();
   });
 
   const factOf = (
@@ -350,7 +362,12 @@ export function BackToProduction({
                       </Mark>
                     </span>
                   }
-                  title={TITLES[step.id]}
+                  title={
+                    <>
+                      <span className="sr-only">{`Step ${i + 1}: `}</span>
+                      {TITLES[step.id]}
+                    </>
+                  }
                   badge={
                     inFlight ? (
                       <Badge size="sm" intent="brand">
@@ -382,6 +399,7 @@ export function BackToProduction({
                           if ('dialog' in button) onOpen(button.dialog, returnFocusFor(step.id));
                           else {
                             pending.current = step.id;
+                            stateAtClick.current = step.state;
                             onDirect(button.direct);
                           }
                         }}
