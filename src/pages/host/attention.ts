@@ -1,5 +1,5 @@
 // What needs attention on a host: the rows of the band under the header (spec section 4).
-import type { Alert, ClusterEvent, ProbeResult } from '../../data/model';
+import type { Alert, ProbeResult } from '../../data/model';
 import {
   dataAt,
   inMaintenance,
