@@ -220,7 +220,7 @@ From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host 
 
 ### 4. Needs attention
 
-A section between the header and the tabs, on every tab. Its `h2` reads "Needs attention". It is hidden when it has no row. Each row is an item of a Cosmos `StackedList`: a chip, a title line, a reason line, and its one action at the end.
+A section between the header and the tabs, on every tab. Its `h2` reads "Needs attention". It is hidden when it has no row. The band is an amber frame, its `h2` and its status in an amber header line, then one row per thing to handle: a chip in a column of its own, a title line, a reason line, and its one action at the end, with the action's icon (amended 2026-12-16, as the mockup draws it: `StackedList` cannot put the chip first or the action under the reason on a phone, so the band draws its own list, see `docs/cosmos-ports.md`).
 
 | Row | When | Chip | Title (who, when) | Reason | Action | In N |
 |---|---|---|---|---|---|---|
