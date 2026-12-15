@@ -240,20 +240,13 @@ describe('createSimulatorSource actions', () => {
     unsubscribe();
   });
 
-  it('throws on a reason the packs refuse, and publishes nothing', () => {
-    const source = createSimulatorSource();
-    const before = source.getSnapshot();
-    expect(() => source.act.note('c017', 'two\nlines', 'jdoe')).toThrow(/one line/i);
-    expect(source.getSnapshot()).toBe(before);
-  });
-
   it('adds a note through store.addNote, publishes, and the host detail lists it by jdoe', () => {
     const source = createSimulatorSource();
     const listener = vi.fn();
     const unsubscribe = source.subscribe(listener);
     const before = source.getSnapshot();
     const id = source.store.addNote('c017', '  Swapped the DIMM ', 'jdoe');
-    expect(id).toBe('n-1');
+    expect(id).toBe('n-2');
     expect(source.getSnapshot()).not.toBe(before);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(source.hostDetail('c017')?.store.notes).toEqual([

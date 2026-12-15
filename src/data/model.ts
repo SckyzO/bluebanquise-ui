@@ -205,7 +205,6 @@ export interface ClusterEvent {
     | 'Acknowledge'
     | 'MaintenanceStart'
     | 'MaintenanceEnd'
-    | 'Note'
     | 'Firing'
     | 'Resolved'
     | 'AUDIT';

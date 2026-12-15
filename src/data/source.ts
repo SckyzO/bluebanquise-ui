@@ -14,7 +14,7 @@ import type { RangeQuery } from './range';
 
 /**
  * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
- * host names. A text is a reason or a note: one line of at most 1000 characters. An action throws,
+ * host names. A text is a reason: one line of at most 1000 characters. An action throws,
  * and changes nothing, for an unknown host (or one the pack does not manage), an empty set, or a text the packs would refuse; one the
  * pack refuses on a host (not latched, already in maintenance…) fails that host in its job. Each
  * gives the id of the job it started, one of `Snapshot.actions`; each pack brings its actions with
@@ -27,8 +27,6 @@ export interface Actions {
   maintStart(hosts: string[], reason: string, user: string): string;
   /** Supervision: take the hosts out of maintenance. */
   maintStop(hosts: string[], reason: string, user: string): string;
-  /** Supervision: add a note to the events of a host. */
-  note(host: string, text: string, user: string): string;
   /** Supervision: probe the hosts now; the job ends when the last host is probed. */
   probe(hosts: string[], user: string): string;
   /**

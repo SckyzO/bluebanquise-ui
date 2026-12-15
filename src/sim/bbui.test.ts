@@ -13,24 +13,25 @@ describe('addNote', () => {
     w.now += 60_000;
     const second = addNote(w, 'c017', 'Back in production', 'mlefevre');
     expect(first).toEqual({
-      id: 'n-1',
+      id: 'n-2',
       host: 'c017',
       text: 'Swapped the DIMM',
       by: 'jdoe',
       at: NOW,
     });
-    expect(second.id).toBe('n-2');
+    expect(second.id).toBe('n-3');
     expect(second.at).toBe(NOW + 60_000);
-    expect(w.bbui.notes.map((n) => n.id)).toEqual(['n-2', 'n-1']);
+    expect(w.bbui.notes.slice(0, 2).map((n) => n.id)).toEqual(['n-3', 'n-2']);
   });
 
   it('refuses an unknown host, a blank or two-line text, and changes nothing', () => {
     const w = createWorld(NOW);
+    const before = structuredClone(w.bbui);
     expect(() => addNote(w, 'nope', 'text', 'jdoe')).toThrow('nope');
     expect(() => addNote(w, 'c017', '   ', 'jdoe')).toThrow('A reason is required.');
     expect(() => addNote(w, 'c017', 'one\ntwo', 'jdoe')).toThrow('One line only');
     expect(() => addNote(w, 'c017', 'text', '  ')).toThrow();
-    expect(w.bbui).toEqual({ notes: [], nextId: 1 });
+    expect(w.bbui).toEqual(before);
   });
 
   it('the same world gives the same ids and times', () => {
@@ -48,12 +49,21 @@ describe('addNote', () => {
     const w = createWorld(NOW);
     for (let i = 0; i < w.caps.store + 1; i++) addNote(w, 'c017', `note ${i}`, 'jdoe');
     expect(w.bbui.notes).toHaveLength(200);
-    expect(w.bbui.notes.some((n) => n.id === 'n-1')).toBe(false);
-    expect(w.bbui.notes[0].id).toBe('n-201');
+    // The seed was the oldest, then the first two notes.
+    expect(w.bbui.notes.some((n) => n.id === 'n-1' || n.id === 'n-2')).toBe(false);
+    expect(w.bbui.notes[0].id).toBe('n-202');
   });
 
-  it('a new world has no note', () => {
-    expect(createWorld(NOW).bbui.notes).toEqual([]);
+  it('a new world has only the seeds', () => {
+    expect(createWorld(NOW).bbui.notes).toEqual([
+      {
+        id: 'n-1',
+        host: 'g013',
+        text: 'Firmware 96.00.AF staged, waiting for vendor ack',
+        by: 'mlefevre',
+        at: NOW - 4 * 3_600_000,
+      },
+    ]);
   });
 });
 
@@ -67,8 +77,8 @@ describe('bbuiHost', () => {
     expect(bbuiHost(w, 'c017')).toEqual({
       host: 'c017',
       notes: [
-        { id: 'n-2', text: 'new', author: 'mlefevre', created_at: '2026-12-11T09:01:00.000Z' },
-        { id: 'n-1', text: 'old', author: 'jdoe', created_at: '2026-12-11T09:00:00.000Z' },
+        { id: 'n-3', text: 'new', author: 'mlefevre', created_at: '2026-12-11T09:01:00.000Z' },
+        { id: 'n-2', text: 'old', author: 'jdoe', created_at: '2026-12-11T09:00:00.000Z' },
       ],
     });
   });

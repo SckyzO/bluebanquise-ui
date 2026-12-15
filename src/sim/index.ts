@@ -17,7 +17,7 @@ import { queryLines, tailLines } from './query';
 import { createDirector, type Director } from './director';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
-import { ack, maintStart, maintStop, note, probe } from './supervision';
+import { ack, maintStart, maintStop, probe } from './supervision';
 import { advance, createWorld, nextDue, tick, type SimLog, type World } from './world';
 
 const TICK_MS = 1000;
@@ -143,7 +143,6 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     ack: (hosts, reason, user) => done(ack(world, hosts, reason, user).id),
     maintStart: (hosts, reason, user) => done(maintStart(world, hosts, reason, user).id),
     maintStop: (hosts, reason, user) => done(maintStop(world, hosts, reason, user).id),
-    note: (host, text, user) => done(note(world, host, text, user).id),
     probe: (hosts, user) => done(probe(world, hosts, user).id),
     drain: (hosts, reason, user) => refusable(() => drain(world, hosts, reason, user).id),
     resume: (hosts, user) => refusable(() => resume(world, hosts, user).id),

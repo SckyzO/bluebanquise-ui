@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromWire } from '../data/normalize';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { ack, maintStart, maintStop, note, probe, probePass } from './supervision';
+import { ack, maintStart, maintStop, probe, probePass } from './supervision';
 import { STEPS } from './steps';
 import { advance, createWorld, host, tick, type World } from './world';
 
@@ -14,6 +14,12 @@ const kinds = (w: World, name: string) =>
     .filter((e) => e.host === name)
     .map((e) => e.kind)
     .reverse();
+
+describe('the baseline', () => {
+  it('the events of a new world hold no Note', () => {
+    expect(createWorld(NOW).events.filter((e) => (e.kind as string) === 'Note')).toEqual([]);
+  });
+});
 
 describe('probePass', () => {
   it('an error stays latched after the probe passes again', () => {
@@ -258,18 +264,15 @@ describe('actions', () => {
   it('what a screen reads went through the wire: events, jobs and AUDIT lines', () => {
     const w = createWorld(NOW);
     ack(w, ['c017'], 'disk replaced', 'jdoe');
-    note(w, 'c017', 'swapped nvme0n1', 'jdoe');
     const { events, actions } = snapshot(w);
     expect(events.slice(0, 4).map((e) => `${e.kind}:${e.text}`)).toEqual(
       expect.arrayContaining([
         'Acknowledge:disk replaced',
-        'Note:swapped nvme0n1',
         'AUDIT:acknowledge: c017 acknowledged (disk replaced)',
-        'AUDIT:note: Note added to c017 (swapped nvme0n1)',
       ])
     );
-    expect(actions.slice(0, 2).map((a) => a.action)).toEqual(['note', 'acknowledge']);
-    expect(actions).toHaveLength(5);
+    expect(actions[0].action).toBe('acknowledge');
+    expect(actions).toHaveLength(4);
   });
 
   it('a probe job writes its AUDIT line when it starts, with the job id', () => {
@@ -289,7 +292,7 @@ describe('actions', () => {
     const before = JSON.stringify([w.events, w.actions, w.journal, w.hosts.map((h) => h.sup)]);
     const nextEvent = w.nextEvent;
     expect(() => ack(w, ['c017'], 'one\ntwo', 'jdoe')).toThrow(/one line/i);
-    expect(() => note(w, 'c017', 'tab\there', 'jdoe')).toThrow(/control character/i);
+    expect(() => maintStart(w, ['c017'], 'tab\there', 'jdoe')).toThrow(/control character/i);
     expect(() => maintStart(w, ['c001'], '', 'jdoe')).toThrow(/reason is required/i);
     expect(() => maintStop(w, ['c211'], 'x'.repeat(1001), 'jdoe')).toThrow(/at most 1000/i);
     expect(JSON.stringify([w.events, w.actions, w.journal, w.hosts.map((h) => h.sup)])).toBe(
@@ -306,7 +309,7 @@ describe('actions', () => {
     expect(() => ack(w, [], 'x', 'jdoe')).toThrow(/host/i);
     expect(() => ack(w, ['c017'], 'x', ' ')).toThrow(/user/i);
     expect(() => probe(w, ['zz9'], 'jdoe')).toThrow(/zz9/);
-    expect(() => note(w, 'zz9', 'x', 'jdoe')).toThrow(/zz9/);
+    expect(() => maintStart(w, ['zz9'], 'x', 'jdoe')).toThrow(/zz9/);
     expect(JSON.stringify([w.events, w.actions, w.journal, w.hosts.map((h) => h.sup)])).toBe(
       before
     );

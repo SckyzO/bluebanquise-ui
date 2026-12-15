@@ -118,7 +118,6 @@ const WIRE_KINDS: readonly string[] = [
   'Acknowledge',
   'MaintenanceStart',
   'MaintenanceEnd',
-  'Note',
 ];
 
 // events.yml of each host, oldest first. The pack numbers a host's events from 1: the simulator

@@ -107,7 +107,7 @@ export interface SupervisionHosts {
 export interface SupervisionEvents {
   events: {
     number: number;
-    kind: 'Error' | 'Action' | 'Acknowledge' | 'MaintenanceStart' | 'MaintenanceEnd' | 'Note';
+    kind: 'Error' | 'Action' | 'Acknowledge' | 'MaintenanceStart' | 'MaintenanceEnd';
     time: string;
     /** Missing for the events of the probe daemon (Error, Action). */
     by?: string;

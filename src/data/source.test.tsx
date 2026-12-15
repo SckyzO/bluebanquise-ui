@@ -30,7 +30,6 @@ function fakeSource(first: Snapshot) {
       ack: unused,
       maintStart: unused,
       maintStop: unused,
-      note: unused,
       probe: unused,
       drain: unused,
       resume: unused,
