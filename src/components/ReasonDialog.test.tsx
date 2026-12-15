@@ -35,6 +35,22 @@ describe('ReasonDialog', () => {
     expect(confirm()).toBeEnabled();
   });
 
+  it('opens with its initial value, valid at once', () => {
+    const { confirm } = renderDialog({ initialValue: 'DIMM B2 replaced' });
+    expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveValue('DIMM B2 replaced');
+    expect(screen.getByText('16/1000')).toBeInTheDocument();
+    expect(confirm()).toBeEnabled();
+  });
+
+  it('shows the hint under the field', () => {
+    renderDialog({ hint: <>From jdoe's note, 20 min ago</> });
+    const hint = screen.getByText("From jdoe's note, 20 min ago");
+    expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveAccessibleDescription(
+      "From jdoe's note, 20 min ago"
+    );
+    expect(hint).toBeInTheDocument();
+  });
+
   it('counts the characters against the limit as the user types', () => {
     const { type } = renderDialog({ max: 50 });
     expect(screen.getByText('0/50')).toBeInTheDocument();
