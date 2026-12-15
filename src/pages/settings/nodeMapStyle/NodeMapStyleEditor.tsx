@@ -11,7 +11,7 @@ import {
 } from '@sckyzo/cosmos-react';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { LAYER_LABELS, LAYER_STATES, type Layer } from '../../../components/mapLayers';
+import { LAYER_LABELS, LAYER_STATES, stateLabel, type Layer } from '../../../components/mapLayers';
 import {
   editedCount,
   findings,
@@ -21,6 +21,7 @@ import {
   PRESET_IDS,
   PRESETS,
   resetLayer,
+  sameLook,
   withLook,
   type Finding,
   type NodeMapStyle,
@@ -31,8 +32,6 @@ import { NodeMapStylePreview } from './NodeMapStylePreview';
 import { STATE_MEANINGS } from './stateMeanings';
 
 const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
-const stateLabel = (layer: Layer, id: string) =>
-  LAYER_STATES[layer].find((s) => s.id === id)?.label ?? id;
 
 const colorWord = (style: NodeMapStyle, layer: Layer, state: string) =>
   lookWords(lookOf(style, layer, state))
@@ -243,10 +242,7 @@ export function NodeMapStyleEditor({
             {LAYER_STATES[layer].map((s) => {
               const look = lookOf(value, layer, s.id);
               const preset = presetLook(value.preset, layer, s.id);
-              const isEdited =
-                look.intent !== preset.intent ||
-                look.fill !== preset.fill ||
-                look.shape !== preset.shape;
+              const isEdited = !sameLook(look, preset);
               const warning = rowWarning(layer, s.id, list);
               const warnId = `${idPrefix}-warn-${layer}-${s.id}`;
               return (
