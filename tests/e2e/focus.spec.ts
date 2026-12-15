@@ -131,7 +131,7 @@ test('Power reset from the palette and the help give the focus back to the opene
   await expect(customize).toBeFocused();
 });
 
-test('Drain from the palette opens on its field, and a jump to another page gives the focus back to the opener', async ({
+test('Drain from the palette opens on its field, and a jump to another page puts the focus on its h1', async ({
   page,
 }) => {
   await page.goto('/slurm');
@@ -150,6 +150,14 @@ test('Drain from the palette opens on its field, and a jump to another page give
   await page.getByRole('combobox').fill('Hosts');
   await page.getByRole('option', { name: /Hosts/ }).first().click();
   await expect(page).toHaveURL(/\/hosts$/);
-  // Cosmos's palette gives the focus back to its opener on every close, a jump included.
-  await expect(customize).toBeFocused();
+  // Cosmos's palette gives the focus back to its opener on every close; the route focus follows.
+  await expect(page.getByRole('heading', { name: 'Hosts', level: 1 })).toBeFocused();
+});
+
+test("a sidebar link puts the focus on the new page's h1", async ({ page }) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Hosts', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/hosts$/);
+  await expect(page.getByRole('heading', { name: 'Hosts', level: 1 })).toBeFocused();
 });
