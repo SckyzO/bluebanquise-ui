@@ -2,6 +2,7 @@
 // time, in ms since 1970: nothing here reads the real clock or Math.random.
 import type { ActionJob, ClusterEvent, InventoryHost, PowerState } from '../data/model';
 import { baseline } from './baseline';
+import type { SimNote } from './bbui';
 import { GROUPS, INVENTORY, type Group } from './inventory';
 import { backfillMetrics, createMetricStore, type MetricStore } from './metrics';
 import { int, mulberry32, type Rng } from './rng';
@@ -156,7 +157,14 @@ export interface World {
   /** The seed the world was made from. */
   seed: number;
   /** Memory caps: a demo left running for hours stays bounded. */
-  caps: { logs: number; events: number; actions: number; console: number; notifications: number };
+  caps: {
+    logs: number;
+    events: number;
+    actions: number;
+    console: number;
+    notifications: number;
+    store: number;
+  };
   /** In inventory order. */
   hosts: SimHost[];
   byName: Map<string, SimHost>;
@@ -176,6 +184,8 @@ export interface World {
   nextEvent: number;
   alerts: SimAlert[];
   silences: SimSilence[];
+  /** BBUI's store: the notes of every host, newest first, at most `caps.store`. */
+  bbui: { notes: SimNote[]; nextId: number };
   /** Loki, at most `caps.logs` lines, the oldest first. */
   logs: SimLog[];
   /** The series Prometheus holds: bounded rings, see metrics.ts. */
@@ -313,7 +323,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
     runStart: now,
     rand,
     seed,
-    caps: { logs: 2000, events: 400, actions: 60, console: 400, notifications: 40 },
+    caps: { logs: 2000, events: 400, actions: 60, console: 400, notifications: 40, store: 200 },
     hosts,
     byName: new Map(hosts.map((h) => [h.inv.name, h])),
     // Refresh periods are the pack defaults (bluebanquise_<pack>/defaults/main.yml); the
@@ -333,6 +343,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
     alerts: [],
     silences: [],
     logs: [],
+    bbui: { notes: [], nextId: 1 },
     metrics: createMetricStore(hosts),
     timers: [],
   };
