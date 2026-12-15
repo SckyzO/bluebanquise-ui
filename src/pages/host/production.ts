@@ -88,12 +88,12 @@ export function latchedAt(events: ClusterEvent[]): number | null {
   return errors.length === 0 ? null : Math.max(...errors.map((e) => e.ts));
 }
 
-/** Supervision says maintenance: the one test of it, for the pill's count and the band's row. */
 /** Slurm holds the node out: draining, or down. */
 export function slurmOut(host: Host): boolean {
   return host.slurm === 'drain' || host.slurm === 'down';
 }
 
+/** Supervision says maintenance: the one test of it, for the pill's count and the band's row. */
 export function inMaintenance(host: Host): boolean {
   return host.packs.supervision === 'maintenance';
 }
