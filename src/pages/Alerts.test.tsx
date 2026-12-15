@@ -1,4 +1,4 @@
-import { LinkProvider, toast } from '@sckyzo/cosmos-react';
+import { LinkProvider, Modal, toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
@@ -741,10 +741,10 @@ describe('the alert list keys', () => {
     const rows = rowButtons();
     rows[0]!.focus();
     render(
-      <div role="alertdialog" aria-modal="true" aria-label="Power reset">
-        <button>Cancel</button>
-      </div>
+      <Modal.Alert open onClose={() => {}} title="Power reset" cancelLabel="Cancel" />
     );
+    // The modal took the focus in; the keys are pressed from the list behind it.
+    act(() => rows[0]!.focus());
     press('j');
     press('s');
     press('g');

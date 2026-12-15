@@ -126,12 +126,8 @@ test('Power reset from the palette and the help give the focus back to the opene
   await page.getByRole('option', { name: /Keyboard shortcuts/ }).click();
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close keyboard shortcuts' })).toBeFocused();
-  // The help hooks up its Escape listener a moment after it opens: press until it is heard.
-  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-  await expect(async () => {
-    await page.keyboard.press('Escape');
-    await expect(help).toBeHidden({ timeout: 500 });
-  }).toPass();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeHidden();
   await expect(customize).toBeFocused();
 });
 
