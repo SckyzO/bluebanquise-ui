@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromWire } from '../data/normalize';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { ack, maintStart, maintStop, note, probe, probePass } from './supervision';
+import { ack, maintStart, maintStop, probe, probePass } from './supervision';
 import { STEPS } from './steps';
 import { advance, createWorld, host, tick, type World } from './world';
 
@@ -15,11 +15,17 @@ const kinds = (w: World, name: string) =>
     .map((e) => e.kind)
     .reverse();
 
+describe('the baseline', () => {
+  it('the events of a new world hold no Note', () => {
+    expect(createWorld(NOW).events.filter((e) => (e.kind as string) === 'Note')).toEqual([]);
+  });
+});
+
 describe('probePass', () => {
   it('an error stays latched after the probe passes again', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c001');
-    h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
+    h.faults = { services: 'slurmd inactive (failed)' };
     expect(probePass(w, h, NOW)).toBe(false);
     expect(h.sup.latched).toBe(true);
 
@@ -35,11 +41,11 @@ describe('probePass', () => {
   it('writes the Error event with the failed probes, once', () => {
     const w = createWorld(NOW);
     const h = host(w, 'g001');
-    h.faults = { ssh_check_gpu_nvidia: 'GPU 2: 91 C', drift: 'kernel differs' };
+    h.faults = { gpu_nvidia: 'GPU 2: 91 C', drift: 'kernel differs' };
     probePass(w, h, NOW);
     probePass(w, h, NOW + 1000);
     expect(w.events.filter((e) => e.host === 'g001')).toMatchObject([
-      { ts: NOW, kind: 'Error', text: 'Failed: ssh_check_gpu_nvidia, drift', user: 'supervision' },
+      { ts: NOW, kind: 'Error', text: 'Failed: gpu_nvidia, drift', user: 'supervision' },
     ]);
   });
 
@@ -48,19 +54,19 @@ describe('probePass', () => {
     const h = host(w, 'g001');
     h.inv = { ...h.inv, probes: [...h.inv.probes].reverse() };
     h.power = { state: 'off', detail: '' };
-    h.faults = { check_bmc: 'no answer' };
+    h.faults = { bmc: 'no answer' };
     probePass(w, h, NOW);
-    const names = h.inv.probes.map(([n]) => n);
+    const names = h.inv.probes.map((p) => p.id);
     const middle = names.filter((n) => n !== 'ssh' && n !== 'drift').sort();
     expect(Object.keys(h.sup.failed)).toEqual(['ssh', ...middle, 'drift']);
-    expect(middle[0]).toBe('check_bmc');
+    expect(middle[0]).toBe('bmc');
     expect(w.events[0].text).toBe(`Failed: ssh, ${middle.join(', ')}, drift`);
   });
 
   it('acknowledging an error still present writes a new Error on the next pass', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c001');
-    h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
+    h.faults = { services: 'slurmd inactive (failed)' };
     probePass(w, h, NOW);
     ack(w, ['c001'], 'looking at it', 'jdoe');
     expect(h.sup.latched).toBe(false);
@@ -69,21 +75,24 @@ describe('probePass', () => {
     expect(kinds(w, 'c001')).toEqual(['Error', 'Acknowledge', 'Error']);
   });
 
-  it('the ssh gate fails every ssh_ probe but check_bmc still runs', () => {
+  it('a host that is off fails the gate and skips every via-SSH check, drift included, not bmc', () => {
     const w = createWorld(NOW);
     const h = host(w, 'g001');
     h.power = { state: 'off', detail: '' };
     probePass(w, h, NOW);
-    const names = h.inv.probes.map(([name]) => name);
-    expect(Object.keys(h.sup.failed)).toEqual(
-      names.filter((n) => n === 'ssh' || n.startsWith('ssh_') || n === 'drift')
-    );
-    expect(h.sup.failed).not.toHaveProperty('check_bmc');
-    expect(names).toContain('check_bmc');
+    const names = h.inv.probes.map((p) => p.id);
+    expect(h.inv.probes.filter((p) => p.viaSsh).map((p) => p.id)).toContain('drift');
+    expect(Object.keys(h.sup.failed)).toEqual([
+      'ssh',
+      ...h.inv.probes.filter((p) => p.viaSsh && p.id !== 'drift').map((p) => p.id),
+      'drift',
+    ]);
+    expect(h.sup.failed).not.toHaveProperty('bmc');
+    expect(names).toContain('bmc');
 
     h.power = { state: 'bmc', detail: 'Redfish timeout after 10 s' };
     probePass(w, h, NOW + 1000);
-    expect(Object.keys(h.sup.failed)).toEqual(['check_bmc']);
+    expect(Object.keys(h.sup.failed)).toEqual(['bmc']);
   });
 });
 
@@ -95,15 +104,15 @@ describe('on_fail', () => {
     return h;
   };
 
-  it('drains a Slurm node 1.6 s after the first error, with reason "supervision: <probes>"', () => {
+  it('drains a Slurm node 1.6 s after the first error, with reason "[supervision] <ids>"', () => {
     const w = createWorld(NOW);
-    const h = failing(w, 'g001', { ssh_check_gpu_nvidia: 'GPU 2: 91 C', drift: 'kernel differs' });
+    const h = failing(w, 'g001', { gpu_nvidia: 'GPU 2: 91 C', drift: 'kernel differs' });
     advance(w, NOW + 1599);
     expect(h.slurm!.drain).toBe(false);
     advance(w, NOW + 1600);
     expect(h.slurm).toMatchObject({
       drain: true,
-      reason: 'supervision: ssh_check_gpu_nvidia,drift',
+      reason: '[supervision] gpu_nvidia,drift',
     });
     expect(w.events[0]).toMatchObject({
       ts: NOW + 1600,
@@ -114,16 +123,24 @@ describe('on_fail', () => {
     expect(snapshot(w).hosts.find((x) => x.name === 'g001')?.slurm).toBe('drain');
   });
 
+  it('on_fail drains c017 with "[supervision] dmesg"', () => {
+    const w = createWorld(NOW);
+    expect(host(w, 'c017').slurm).toMatchObject({ drain: true, reason: '[supervision] dmesg' });
+    expect(
+      w.events.some((e) => e.host === 'c017' && e.text.includes('reason="[supervision] dmesg"'))
+    ).toBe(true);
+  });
+
   it('does nothing for a host that is not a Slurm node', () => {
     const w = createWorld(NOW);
-    failing(w, 'io01', { ssh_check_disk_smart: 'FAILED' });
+    failing(w, 'io01', { disk_smart: 'FAILED' });
     advance(w, NOW + 5000);
     expect(kinds(w, 'io01')).toEqual(['Error']);
   });
 
   it('does nothing for a host that went into maintenance before it ran', () => {
     const w = createWorld(NOW);
-    const h = failing(w, 'c001', { ssh_check_services: 'down' });
+    const h = failing(w, 'c001', { services: 'down' });
     maintStart(w, ['c001'], 'DIMM swap', 'jdoe');
     advance(w, NOW + 5000);
     expect(h.slurm!.drain).toBe(false);
@@ -134,9 +151,9 @@ describe('on_fail', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c001');
     Object.assign(h.slurm!, { drain: true, reason: '[jdoe] IB flapping' });
-    failing(w, 'c001', { ssh_check_services: 'down' });
+    failing(w, 'c001', { services: 'down' });
     advance(w, NOW + 5000);
-    expect(h.slurm!.reason).toBe('supervision: ssh_check_services');
+    expect(h.slurm!.reason).toBe('[supervision] services');
     expect(kinds(w, 'c001')).toEqual(['Error', 'Action']);
   });
 });
@@ -146,7 +163,7 @@ describe('maintenance', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c001');
     maintStart(w, ['c001'], 'DIMM swap', 'jdoe');
-    h.faults = { ssh_check_services: 'down' };
+    h.faults = { services: 'down' };
     const last = h.sup.last;
     h.sup.last = NOW - 3 * 1800e3;
     for (let t = 1; t <= 5; t++) tick(w, NOW + t * 1000, STEPS);
@@ -179,14 +196,14 @@ describe('maintenance', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c001');
     maintStart(w, ['c001'], 'DIMM swap', 'jdoe');
-    h.faults = { ssh_check_services: 'down' };
+    h.faults = { services: 'down' };
     const job = probe(w, ['c001'], 'jdoe');
     advance(w, NOW + 2599);
     expect(job.state).toBe('running');
     advance(w, NOW + 2600);
     expect(job).toMatchObject({ state: 'failed', ended: NOW + 2600, done: 1 });
-    expect(job.results.c001).toEqual({ ok: false, detail: 'failed: ssh_check_services' });
-    expect(h.sup.failed).toHaveProperty('ssh_check_services');
+    expect(job.results.c001).toEqual({ ok: false, detail: 'failed: services' });
+    expect(h.sup.failed).toHaveProperty('services');
     expect(h.sup.last).toBe(NOW + 2600);
     expect(h.sup.latched).toBe(false);
     advance(w, NOW + 10_000);
@@ -258,18 +275,15 @@ describe('actions', () => {
   it('what a screen reads went through the wire: events, jobs and AUDIT lines', () => {
     const w = createWorld(NOW);
     ack(w, ['c017'], 'disk replaced', 'jdoe');
-    note(w, 'c017', 'swapped nvme0n1', 'jdoe');
     const { events, actions } = snapshot(w);
     expect(events.slice(0, 4).map((e) => `${e.kind}:${e.text}`)).toEqual(
       expect.arrayContaining([
         'Acknowledge:disk replaced',
-        'Note:swapped nvme0n1',
         'AUDIT:acknowledge: c017 acknowledged (disk replaced)',
-        'AUDIT:note: Note added to c017 (swapped nvme0n1)',
       ])
     );
-    expect(actions.slice(0, 2).map((a) => a.action)).toEqual(['note', 'acknowledge']);
-    expect(actions).toHaveLength(5);
+    expect(actions[0].action).toBe('acknowledge');
+    expect(actions).toHaveLength(4);
   });
 
   it('a probe job writes its AUDIT line when it starts, with the job id', () => {
@@ -289,7 +303,7 @@ describe('actions', () => {
     const before = JSON.stringify([w.events, w.actions, w.journal, w.hosts.map((h) => h.sup)]);
     const nextEvent = w.nextEvent;
     expect(() => ack(w, ['c017'], 'one\ntwo', 'jdoe')).toThrow(/one line/i);
-    expect(() => note(w, 'c017', 'tab\there', 'jdoe')).toThrow(/control character/i);
+    expect(() => maintStart(w, ['c017'], 'tab\there', 'jdoe')).toThrow(/control character/i);
     expect(() => maintStart(w, ['c001'], '', 'jdoe')).toThrow(/reason is required/i);
     expect(() => maintStop(w, ['c211'], 'x'.repeat(1001), 'jdoe')).toThrow(/at most 1000/i);
     expect(JSON.stringify([w.events, w.actions, w.journal, w.hosts.map((h) => h.sup)])).toBe(
@@ -306,7 +320,7 @@ describe('actions', () => {
     expect(() => ack(w, [], 'x', 'jdoe')).toThrow(/host/i);
     expect(() => ack(w, ['c017'], 'x', ' ')).toThrow(/user/i);
     expect(() => probe(w, ['zz9'], 'jdoe')).toThrow(/zz9/);
-    expect(() => note(w, 'zz9', 'x', 'jdoe')).toThrow(/zz9/);
+    expect(() => maintStart(w, ['zz9'], 'x', 'jdoe')).toThrow(/zz9/);
     expect(JSON.stringify([w.events, w.actions, w.journal, w.hosts.map((h) => h.sup)])).toBe(
       before
     );

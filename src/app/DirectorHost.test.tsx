@@ -1,4 +1,4 @@
-import { SegmentedControl } from '@sckyzo/cosmos-react';
+import { Modal, SegmentedControl } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -9,7 +9,8 @@ import { DirectorHost } from './DirectorHost';
 afterEach(() => vi.useRealTimers());
 
 function Where() {
-  return <p data-testid="where">{useLocation().pathname}</p>;
+  const { pathname, search } = useLocation();
+  return <p data-testid="where">{pathname + search}</p>;
 }
 
 function Layers({ onChange }: { onChange: (value: string) => void }) {
@@ -126,6 +127,22 @@ describe('the Director', () => {
     expect(onLayer).toHaveBeenCalledWith('b');
   });
 
+  it('stays silent under a modal dialog', () => {
+    const { source, next } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    render(
+      <Modal open onClose={() => {}} ariaLabel="Detail">
+        <button>Close</button>
+      </Modal>
+    );
+    press('ArrowRight');
+    press('PageDown');
+    press('D', { shiftKey: true });
+    expect(next).not.toHaveBeenCalled();
+    expect(source.director.getState().step).toBe(-1);
+    expect(panel()).toBeInTheDocument();
+  });
+
   it('follows the view of each step, until Follow is off', () => {
     show('/?director=1');
     fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
@@ -135,6 +152,22 @@ describe('the Director', () => {
     fireEvent.click(screen.getByRole('switch', { name: /Follow/ }));
     press('PageDown');
     expect(screen.getByTestId('where')).toHaveTextContent('/alerts');
+  });
+
+  it('stays on the page of a step it is already on, its parameters kept', () => {
+    show('/hosts/g042?tab=inventory&director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'GPU failure on g042' }));
+    // Steps 1 and 2 show g042: the page keeps its tab.
+    press('PageDown');
+    press('PageDown');
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      /^\/hosts\/g042\?tab=inventory&director=1$/
+    );
+    // Step 3 shows the Overview, step 4 g042 again: both go there, as a bare path.
+    press('PageDown');
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/);
+    press('PageDown');
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/hosts\/g042$/);
   });
 
   it('moves the focus to Reset cluster when the last step disables Next step', () => {

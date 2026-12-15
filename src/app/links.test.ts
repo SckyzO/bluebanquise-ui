@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../config';
-import { alertmanagerAlertUrl, alertmanagerUrl, exploreUrl, grafanaUrl } from './links';
+import { alertmanagerAlertUrl, alertmanagerUrl, exploreUrl, grafanaUrl, prometheusUrl } from './links';
 
 const { links } = DEFAULT_CONFIG;
 
@@ -45,5 +45,17 @@ describe('deep links', () => {
       filter('{alertname="NodeDown", host="c017"}')
     );
     expect(alertmanagerAlertUrl(links, 'NodeDown', null)).toBe(filter('{alertname="NodeDown"}'));
+  });
+});
+
+describe('prometheusUrl', () => {
+  const expected = 'http://mg1:9090/query?g0.expr=%7Binstance%3D%22c017%22%7D';
+
+  it('queries the instance of the host', () => {
+    expect(prometheusUrl(links, 'c017')).toBe(expected);
+  });
+
+  it('ignores a trailing slash on the link', () => {
+    expect(prometheusUrl({ ...links, prometheus: 'http://mg1:9090/' }, 'c017')).toBe(expected);
   });
 });

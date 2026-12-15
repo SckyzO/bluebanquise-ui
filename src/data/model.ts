@@ -60,8 +60,17 @@ export interface InventoryHost {
   /** null for a host without InfiniBand. */
   ibIp: string | null;
   bmcIp: string;
-  /** Supervision probes of its group, [name, args], the SSH gate first. */
-  probes: [string, string][];
+  /** Supervision probes of its group, the SSH gate first, then by id, the drift check last. */
+  probes: ProbeDef[];
+}
+
+/** A Supervision probe as its group's `probes.yml` defines it. */
+export interface ProbeDef {
+  /** The check's short id: `dmesg`, `fs_usage`, `drift`. */
+  id: string;
+  args: string;
+  /** True when the check runs over SSH, so the host's SSH gate must pass first. */
+  viaSsh: boolean;
 }
 
 /**
@@ -87,12 +96,30 @@ export interface Series {
 
 /** One Supervision probe of a host, as its last pass left it. */
 export interface ProbeResult {
-  name: string;
+  id: string;
+  /** What the UI calls the check, from `checkLabel`. */
+  label: string;
   args: string;
   /** null when the host was never probed. */
   ok: boolean | null;
   /** What the probe printed when it failed; empty otherwise. */
   output: string;
+}
+
+/** A note on a host, kept by BBUI's own store. */
+export interface HostNote {
+  id: string;
+  text: string;
+  /** Who wrote it. */
+  by: string;
+  /** When, in ms. */
+  at: number;
+}
+
+/** What BBUI keeps about a host. */
+export interface HostStore {
+  /** Newest first. */
+  notes: HostNote[];
 }
 
 /** What the host page reads beyond the snapshot. */
@@ -109,6 +136,8 @@ export interface HostDetail {
   };
   /** The conman console log of the host, the oldest line first. */
   console: ConsoleLine[];
+  /** What BBUI's own store keeps about the host. */
+  store: HostStore;
 }
 
 export interface Alert {
@@ -144,6 +173,8 @@ export interface Notification {
   tone: 'ok' | 'warn' | 'err' | 'brand';
   title: string;
   body: string;
+  /** The id of the pack job it reports, null for an alert. */
+  job: string | null;
   /** The route of the page it is about, null when there is none. */
   href: string | null;
 }
@@ -187,7 +218,6 @@ export interface ClusterEvent {
     | 'Acknowledge'
     | 'MaintenanceStart'
     | 'MaintenanceEnd'
-    | 'Note'
     | 'Firing'
     | 'Resolved'
     | 'AUDIT';

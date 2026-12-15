@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expand, fold, NodesetError } from './nodeset';
+import { expand, expandBounded, fold, NodesetError, NODESET_TEXT_MAX } from './nodeset';
 
 describe('expand', () => {
   it('expands ranges and single numbers, keeping the zero padding', () => {
@@ -16,6 +16,16 @@ describe('expand', () => {
 
   it('refuses a reversed range', () => {
     expect(() => expand('c[010-001]')).toThrow(NodesetError);
+  });
+
+  it('refuses a number beyond the safe integer range, instead of looping on it', () => {
+    expect(() => expand('c[100000000000000000000-100000000000000000000]')).toThrow(NodesetError);
+    expect(() => expand('c[1-100000000000000000000]')).toThrow(NodesetError);
+  });
+
+  it('refuses a bracket whose ranges add up to more than the limit', () => {
+    const inner = Array<string>(1000).fill('1-10000').join(',');
+    expect(() => expand(`c[${inner}]`)).toThrow(/^The bracket has more than/);
   });
 
   it('refuses an unclosed bracket', () => {
@@ -48,5 +58,21 @@ describe('fold', () => {
   it('is the inverse of expand', () => {
     const names = expand('c[001-384],g[001-064],mds[1-2],io[01-24]');
     expect(expand(fold(names))).toEqual(names);
+  });
+});
+
+describe('the size of what expand builds', () => {
+  const heavy = `c[1-10000]${'1'.repeat(1000)}a1`;
+
+  it('refuses a set whose names would fill megabytes, though it is under the text cap', () => {
+    expect(heavy.length).toBeLessThan(NODESET_TEXT_MAX);
+    expect(() => expand(heavy)).toThrow(NodesetError);
+  });
+
+  it('expandBounded refuses a text over the cap before reading it', () => {
+    const chain = `c[1-10000]${'[1]'.repeat(800)}`;
+    expect(chain.length).toBeGreaterThan(NODESET_TEXT_MAX);
+    expect(() => expandBounded(chain)).toThrow(NodesetError);
+    expect(expandBounded('c[001-003]')).toEqual(['c001', 'c002', 'c003']);
   });
 });

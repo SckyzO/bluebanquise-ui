@@ -1,5 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '../data/model';
@@ -10,7 +11,6 @@ import { DEFAULT_PREFERENCES } from './preferences';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { PreferencesContext } from './preferencesContext';
 import { RoleContext, type Role } from './role';
-import { formatClock } from './time';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -35,6 +35,7 @@ const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
   title: `NodeDown ${n}`,
   body: `body ${n}`,
   href: '/alerts',
+  job: null,
 });
 
 // The simulator's snapshot, with the notifications of the test, which it can add to.
@@ -50,7 +51,7 @@ function bell(initial: Notification[], role: Role = 'operator', times: 'local' |
       return () => listeners.delete(listener);
     },
   };
-  render(
+  const view = render(
     <DataSourceProvider source={source}>
       <PreferencesContext
         value={{
@@ -69,6 +70,7 @@ function bell(initial: Notification[], role: Role = 'operator', times: 'local' |
     </DataSourceProvider>
   );
   return {
+    unmount: view.unmount,
     push: (n: Notification) =>
       act(() => {
         snapshot = { ...snapshot, notifications: [n, ...snapshot.notifications] };
@@ -89,14 +91,17 @@ describe('the notifications bell', () => {
     expect(trigger()).not.toHaveTextContent('2');
   });
 
-  it('shows the times in UTC when the preference says so', () => {
+  it('the bell writes "09:00:07 UTC" in UTC and "09:00:07" in Local', () => {
     // The runner's own zone is UTC: move the browser's zone so that local and UTC differ.
     vi.stubEnv('TZ', 'Asia/Tokyo');
-    const n = note(7);
-    bell([n], 'operator', 'utc');
+    const first = bell([note(7)], 'operator', 'utc');
     fireEvent.click(trigger());
-    expect(screen.getByText(formatClock(n.ts, 'UTC'))).toBeInTheDocument();
-    expect(formatClock(n.ts, 'UTC')).toBe('09:00:07');
+    expect(screen.getByText('09:00:07 UTC')).toBeInTheDocument();
+    first.unmount();
+    bell([note(7)], 'operator', 'local');
+    fireEvent.click(trigger());
+    expect(screen.queryByText(/UTC/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^\d\d:00:07$/)).toBeInTheDocument();
   });
 
   it('counts again what arrives after the panel was read, and toasts it once', () => {
@@ -128,6 +133,40 @@ describe('the notifications bell', () => {
     fireEvent.click(trigger());
     expect(screen.getByText('NodeDown 1')).toBeInTheDocument();
     expect(screen.queryByText('Operation: power off done')).toBeNull();
+  });
+
+  it('the toast of a finished job writes its id in mono, after the node set', () => {
+    const { push } = bell([note(1)]);
+    push({
+      ...note(2, 'ok'),
+      kind: 'job',
+      title: 'Operation: Power off done',
+      body: 'c[001-004]',
+      href: null,
+      job: '4f2a1c',
+    });
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
+      description: ReactNode;
+    };
+    const { container } = render(<>{description}</>);
+    expect(container).toHaveTextContent('c[001-004], job 4f2a1c');
+    expect(container.querySelector('.font-mono')).toHaveTextContent('4f2a1c');
+  });
+
+  it('the bell writes "Job 4f2a1c" as the row\'s caption', () => {
+    bell([
+      {
+        ...note(1, 'ok'),
+        kind: 'job',
+        title: 'Operation: Power off done',
+        body: 'c[001-004]',
+        href: null,
+        job: '4f2a1c',
+      },
+    ]);
+    fireEvent.click(trigger());
+    expect(screen.getByText('c[001-004]')).toBeInTheDocument();
+    expect(screen.getByText('Job 4f2a1c')).toBeInTheDocument();
   });
 
   it('says an empty panel is empty', () => {

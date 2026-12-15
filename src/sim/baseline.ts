@@ -2,6 +2,7 @@
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
 import type { ActionJob, ClusterEvent } from '../data/model';
 import { computeAlerts } from './alerts';
+import { addNote } from './bbui';
 import { genLogs } from './logs';
 import { initialConsole } from './operation';
 import { hex, uuid } from './rng';
@@ -22,7 +23,7 @@ const supervisionEvent = (
 // The probe passes fail on these probes since `since`: the error is latched.
 function latch(w: World, name: string, failed: Record<string, string>, since: number): void {
   const h = host(w, name);
-  h.faults = Object.fromEntries(Object.entries(failed).filter(([n]) => n !== 'check_bmc'));
+  h.faults = Object.fromEntries(Object.entries(failed).filter(([n]) => n !== 'bmc'));
   h.sup.failed = failed;
   h.sup.latched = true;
   const text = `failed: ${Object.keys(failed).join(', ')}`;
@@ -154,7 +155,7 @@ function baselineAlerts(w: World, now: number): void {
 /** Puts a new world in the baseline state. */
 export function baseline(w: World, now: number): void {
   for (const h of w.hosts) h.console = initialConsole(h.inv.name);
-  const dmesg = 'ssh_check_dmesg_errors';
+  const dmesg = 'dmesg';
   host(w, 'c017').console.push(
     '[10834.551902] EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0'
   );
@@ -167,13 +168,13 @@ export function baseline(w: World, now: number): void {
     },
     now - 3 * HOUR
   );
-  drain(w, 'c017', `supervision: ${dmesg}`, now - 3 * HOUR + 2000);
+  drain(w, 'c017', `[supervision] ${dmesg}`, now - 3 * HOUR + 2000);
   pushEvent(
     w,
     supervisionEvent(
       'c017',
       'Action',
-      `on_fail: scontrol update nodename=c017 state=drain reason="supervision: ${dmesg}" → exit 0`,
+      `on_fail: scontrol update nodename=c017 state=drain reason="[supervision] ${dmesg}" → exit 0`,
       'supervision',
       now - 3 * HOUR + 2000
     )
@@ -183,18 +184,12 @@ export function baseline(w: World, now: number): void {
     w,
     'io07',
     {
-      ssh_check_disk_smart:
-        '/dev/sdk: SMART overall-health FAILED, 8 currently unreadable (pending) sectors',
+      disk_smart: '/dev/sdk: SMART overall-health FAILED, 8 currently unreadable (pending) sectors',
     },
     now - 52 * MINUTE
   );
 
-  latch(
-    w,
-    'c145',
-    { ssh_check_services: 'slurmd inactive (failed), sshd active' },
-    now - 41 * MINUTE
-  );
+  latch(w, 'c145', { services: 'slurmd inactive (failed), sshd active' }, now - 41 * MINUTE);
   Object.assign(host(w, 'c145').slurm!, {
     down: true,
     reason: 'Not responding',
@@ -205,7 +200,7 @@ export function baseline(w: World, now: number): void {
   latch(
     w,
     'c330',
-    { check_bmc: `Redfish: no answer from c330-bmc (${host(w, 'c330').inv.bmcIp}) after 10 s` },
+    { bmc: `Redfish: no answer from c330-bmc (${host(w, 'c330').inv.bmcIp}) after 10 s` },
     now - 2.2 * HOUR
   );
 
@@ -218,15 +213,12 @@ export function baseline(w: World, now: number): void {
 
   maintenance(w, 'g013', 'GPU firmware update', 'mlefevre', now - 5 * HOUR);
   drain(w, 'g013', '[mlefevre] GPU firmware update', now - 5 * HOUR);
-  pushEvent(
+  addNote(
     w,
-    supervisionEvent(
-      'g013',
-      'Note',
-      'Firmware 96.00.AF staged, waiting for vendor ack',
-      'mlefevre',
-      now - 4 * HOUR
-    )
+    'g013',
+    'Firmware 96.00.AF staged, waiting for vendor ack',
+    'mlefevre',
+    now - 4 * HOUR
   );
 
   drain(w, 'c098', '[mlefevre] IB link flapping, investigating', now - 26 * HOUR);

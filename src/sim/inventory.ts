@@ -1,5 +1,5 @@
 // The simulated BlueBanquise inventory: function groups, their hosts, and what each host is.
-import type { InventoryHost } from '../data/model';
+import type { InventoryHost, ProbeDef } from '../data/model';
 import { expand } from '../data/nodeset';
 
 export interface Group {
@@ -104,9 +104,10 @@ export function partitionsOf(name: string, g: Group): string[] {
 
 /**
  * The probes of a group, as `bluebanquise_supervision_checks` would define them: the SSH gate
- * first, the checks by name, then the drift check on Slurm nodes.
+ * first, the checks by id, then the drift check on Slurm nodes. Every check but the gate and the
+ * BMC runs over SSH.
  */
-export function probesFor(g: Group): [string, string][] {
+export function probesFor(g: Group): ProbeDef[] {
   const services =
     g.partition !== null
       ? `sshd,slurmd${g.gpus > 0 ? ',nvidia-persistenced' : ''}`
@@ -115,34 +116,24 @@ export function probesFor(g: Group): [string, string][] {
         : g.id === 'fn_management'
           ? 'sshd,httpd,slurmctld'
           : 'sshd,chronyd';
-  const checks: [string, string][] = [
-    ['check_bmc', ''],
-    ['ssh_check_dmesg_errors', 'crit'],
-    ['ssh_check_fs_usage', '/ 90'],
-    ['ssh_check_services', services],
+  const direct = (id: string, args = ''): ProbeDef => ({ id, args, viaSsh: false });
+  const overSsh = (id: string, args = ''): ProbeDef => ({ id, args, viaSsh: true });
+  const checks: ProbeDef[] = [
+    direct('bmc'),
+    overSsh('dmesg', 'crit'),
+    overSsh('fs_usage', '/ 90'),
+    overSsh('services', services),
   ];
   if (g.id === 'fn_compute') {
-    checks.push(
-      ['ssh_check_ib_errors', ''],
-      ['ssh_check_mce_errors', ''],
-      ['ssh_check_ram_ecc_errors', '']
-    );
+    checks.push(overSsh('ib_errors'), overSsh('mce'), overSsh('ram_ecc'));
   }
   if (g.gpus > 0) {
-    checks.push(
-      ['ssh_check_gpu_nvidia', '85'],
-      ['ssh_check_ib_errors', ''],
-      ['ssh_check_pcie_aer_errors', '']
-    );
+    checks.push(overSsh('gpu_nvidia', '85'), overSsh('ib_errors'), overSsh('pcie_aer'));
   }
-  if (g.id === 'fn_storage') checks.push(['ssh_check_disk_smart', ''], ['ssh_check_ib_errors', '']);
-  if (g.id === 'fn_login') checks.push(['ssh_check_fs_mount', '/scratch 10.20.5.1@o2ib:/scratch']);
-  checks.sort((a, b) => a[0].localeCompare(b[0]));
-  return [
-    ['ssh', ''],
-    ...checks,
-    ...(g.partition !== null ? [['drift', ''] as [string, string]] : []),
-  ];
+  if (g.id === 'fn_storage') checks.push(overSsh('disk_smart'), overSsh('ib_errors'));
+  if (g.id === 'fn_login') checks.push(overSsh('fs_mount', '/scratch 10.20.5.1@o2ib:/scratch'));
+  checks.sort((a, b) => a.id.localeCompare(b.id));
+  return [direct('ssh'), ...checks, ...(g.partition !== null ? [overSsh('drift')] : [])];
 }
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');

@@ -5,12 +5,16 @@ import {
   SegmentedControl,
   nodeGridStateClass,
   type ColumnDef,
+  type MarkStyle,
 } from '@sckyzo/cosmos-react';
 import { Layers } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { useConfig } from '../../config';
-import { LAYER_STATES, legendStates } from '../../components/mapLayers';
+import { legendStates } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
+import { lookOf as styleLook } from '../../components/nodeMapStyle';
+import { StateMark } from '../../components/StateMark';
 import type { PartitionRow } from './partitions';
 import {
   loadLayoutChoice,
@@ -19,19 +23,19 @@ import {
   type PartitionsLayout,
 } from './partitionsLayout';
 
-// The Slurm states as the node map draws them, from NodeGrid's own classes. The color is the data:
-// forced colors leave it alone, as they leave the map's marks.
-const FILL = new Map<string, string>(
-  LAYER_STATES.slurm.map((s) => [s.id, `forced-color-adjust-none ${nodeGridStateClass(s)}`])
-);
-
 const OPTIONS: { value: PartitionsLayout; label: string }[] = [
   { value: 'cards', label: 'Cards' },
   { value: 'table', label: 'Table' },
 ];
 
 /** The nodes of a partition in one bar, a segment per non-zero state, and each state in words. */
-function StateBar({ states }: { states: PartitionRow['states'] }) {
+export function StateBar({
+  states,
+  lookOf,
+}: {
+  states: PartitionRow['states'];
+  lookOf: (id: string) => MarkStyle;
+}) {
   return (
     <div
       role="img"
@@ -44,13 +48,23 @@ function StateBar({ states }: { states: PartitionRow['states'] }) {
       {states
         .filter((e) => e.count > 0)
         .map((e) => (
-          <div key={e.key} className={FILL.get(e.key)} style={{ flexGrow: e.count }} />
+          <div
+            key={e.key}
+            // The color is the data: forced colors leave it alone, as they leave the map's marks.
+            className={`forced-color-adjust-none ${nodeGridStateClass(lookOf(e.key))}`}
+            style={{ flexGrow: e.count }}
+          />
         ))}
     </div>
   );
 }
 
-function PartitionCard({ name, nodes, states }: PartitionRow) {
+function PartitionCard({
+  name,
+  nodes,
+  states,
+  lookOf,
+}: PartitionRow & { lookOf: (id: string) => MarkStyle }) {
   return (
     <section aria-label={`Partition ${name}`} className="h-full">
       <Card className="h-full">
@@ -59,13 +73,13 @@ function PartitionCard({ name, nodes, states }: PartitionRow) {
             <b className="font-mono">{name}</b>{' '}
             <span className="text-(--color-text-secondary)">{nodes} nodes</span>
           </p>
-          <StateBar states={states} />
+          <StateBar states={states} lookOf={lookOf} />
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
             {states
               .filter((e) => e.count > 0)
               .map((e) => (
                 <li key={e.key} className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className={`size-3 rounded-[3px] ${FILL.get(e.key)}`} />
+                  <StateMark look={lookOf(e.key)} />
                   {e.label} <b>{e.count}</b>
                 </li>
               ))}
@@ -93,8 +107,8 @@ function stateColumn(key: string, label: string): ColumnDef<PartitionRow> {
   };
 }
 
-/** The labels never change with the data: the columns are built once. */
-const COLUMNS: ColumnDef<PartitionRow>[] = [
+/** The columns follow the style only through the bar. */
+const columnsFor = (lookOf: (id: string) => MarkStyle): ColumnDef<PartitionRow>[] => [
   {
     key: 'name',
     label: 'Partition',
@@ -115,7 +129,7 @@ const COLUMNS: ColumnDef<PartitionRow>[] = [
     key: 'states',
     label: 'States',
     width: '16rem',
-    render: (r) => <StateBar states={r.states} />,
+    render: (r) => <StateBar states={r.states} lookOf={lookOf} />,
   },
   ...legendStates('slurm')
     .filter((e) => e.key !== 'none')
@@ -125,6 +139,9 @@ const COLUMNS: ColumnDef<PartitionRow>[] = [
 /** The partitions as cards or as a table: the site's setting, until the user's switch says otherwise. */
 export function Partitions({ rows }: { rows: PartitionRow[] }) {
   const { slurm } = useConfig();
+  const { style } = useNodeMapStyle();
+  const lookOf = useCallback((id: string) => styleLook(style, 'slurm', id), [style]);
+  const columns = useMemo(() => columnsFor(lookOf), [lookOf]);
   const [choice, setChoice] = useState(() => loadLayoutChoice(slurm));
   const layout = resolveLayout(slurm, rows.length, choice);
   const choose = (next: PartitionsLayout) => {
@@ -147,20 +164,26 @@ export function Partitions({ rows }: { rows: PartitionRow[] }) {
       flush={layout === 'table' && rows.length > 0}
     >
       {rows.length === 0 ? (
-        <EmptyState icon={Layers} title="No partition in the Slurm data" />
+        <EmptyState
+          compact
+          icon={Layers}
+          title="No partition in the Slurm data"
+          description="slurmrestd lists no partition for this cluster."
+        />
       ) : layout === 'cards' ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4">
           {rows.map((r) => (
-            <PartitionCard key={r.name} {...r} />
+            <PartitionCard key={r.name} {...r} lookOf={lookOf} />
           ))}
         </div>
       ) : (
         <DataTable
           aria-label="Partitions"
           rows={rows}
-          columns={COLUMNS}
+          columns={columns}
           rowKey={(r) => r.name}
           pagination={false}
+          card={false}
         />
       )}
     </Panel>

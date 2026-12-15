@@ -1,7 +1,9 @@
-import { DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
+import { DataTable, EmptyState, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
+import { Zap } from 'lucide-react';
 import { useMemo } from 'react';
+import { JobId } from '../../components/JobId';
 import { JobResult } from '../../components/JobResult';
-import { cap } from '../../components/cap';
+import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
 import { Panel } from '../../components/Panel';
 
@@ -15,14 +17,14 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
   );
   const columns = useMemo<ColumnDef<ActionJob>[]>(
     () => [
-      { key: 'id', label: 'Job', render: (j) => <span className="font-mono">{j.id}</span> },
+      { key: 'id', label: 'Job', render: (j) => <JobId id={j.id} /> },
       {
         key: 'action',
         label: 'Action',
         render: (j) => (
           <>
-            <span className="text-(--color-text-secondary)">{cap(j.pack)}: </span>
-            {j.action}
+            <span className="text-(--color-text-secondary)">{PACK_NAMES[j.pack]}: </span>
+            {actionName(j.pack, j.action)}
           </>
         ),
       },
@@ -35,7 +37,12 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
   if (rows.length === 0) {
     return (
       <Panel title="Actions" sub="Jobs of the packs on this host" fill>
-        <p className="text-sm text-(--color-text-secondary)">No action on this host yet.</p>
+        <EmptyState
+          compact
+          icon={Zap}
+          title="No action on this host yet"
+          description="Probes, maintenances, drains and power actions run on it show up here."
+        />
       </Panel>
     );
   }
@@ -47,6 +54,7 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
         columns={columns}
         rowKey={(j) => j.id}
         pagination="auto"
+        card={false}
       />
     </Panel>
   );

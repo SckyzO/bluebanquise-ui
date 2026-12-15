@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { focusHeading } from '../../app/focus';
 import { USER } from '../../app/role';
 import { Panel } from '../../components/Panel';
-import { SlurmBadge } from '../../components/SlurmBadge';
+import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { useRunAction } from '../../components/useRunAction';
 import type { Host, Snapshot } from '../../data/model';
 import { useActions, useSnapshot } from '../../data/source';
@@ -60,7 +60,11 @@ export function OutOfProduction() {
           </Link>
         ),
       },
-      { key: 'state', label: 'State', render: (h) => <SlurmBadge state={h.slurm!} /> },
+      {
+        key: 'state',
+        label: 'State',
+        render: (h) => <NodeStateBadge layer="slurm" state={h.slurm!} />,
+      },
       {
         key: 'reason',
         label: 'Reason',
@@ -113,7 +117,9 @@ export function OutOfProduction() {
           columns={columns}
           rowKey={(h) => h.name}
           emptyTitle="Every node is in production"
+          emptyDescription="No node is drained or down in Slurm."
           pagination="auto"
+          card={false}
         />
       </Panel>
     </div>

@@ -6,7 +6,7 @@ import { ActionsTable } from './ActionsTable';
 const job = (n: number): ActionJob => ({
   id: `job${n}`,
   pack: 'supervision',
-  action: 'Probe',
+  action: 'probe',
   hosts: ['c001'],
   by: 'jdoe',
   reason: '',
@@ -35,5 +35,62 @@ describe('ActionsTable', () => {
       />
     );
     expect(screen.getByText(/^Showing/)).toBeInTheDocument();
+  });
+
+  it('the Job cell is a JobId', () => {
+    render(<ActionsTable rows={[job(1)]} now={5000} label="Recent actions" />);
+    expect(screen.getByText('job1')).toHaveClass('font-mono');
+  });
+
+  it('names each job by its action name', () => {
+    render(
+      <ActionsTable
+        rows={[
+          { ...job(1), action: 'acknowledge' },
+          { ...job(2), action: 'note' },
+        ]}
+        now={5000}
+        label="Recent actions"
+      />
+    );
+    const cells = screen.getAllByRole('cell').map((c) => c.textContent);
+    expect(cells).toContain('Supervision: Acknowledge error');
+    expect(cells).toContain('Supervision: note');
+  });
+
+  it('without page size props it pages as before', () => {
+    render(
+      <ActionsTable
+        rows={Array.from({ length: 30 }, (_, i) => job(i))}
+        now={5000}
+        label="Recent actions"
+      />
+    );
+    expect(screen.queryByRole('combobox', { name: /rows per page/i })).toBeNull();
+    expect(screen.getAllByRole('row')).toHaveLength(1 + 25);
+  });
+
+  it('says why it is empty', () => {
+    render(<ActionsTable rows={[]} now={5000} label="Recent actions" />);
+    expect(screen.getByText('No action yet')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Probes, maintenances, drains and power actions show up here once someone runs one.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('says its own sentence when the caller gives one', () => {
+    render(
+      <ActionsTable
+        rows={[]}
+        now={5000}
+        label="Last Slurm actions"
+        emptyDescription="Drains and resumes show up here as soon as one is run."
+      />
+    );
+    expect(
+      screen.getByText('Drains and resumes show up here as soon as one is run.')
+    ).toBeInTheDocument();
   });
 });

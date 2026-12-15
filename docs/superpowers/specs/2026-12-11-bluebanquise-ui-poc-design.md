@@ -118,6 +118,8 @@ Q4). Embedded Grafana panels were rejected (style mismatch, `allow_embedding` ne
 phase 2: HttpSource + nginx reverse proxy to /webui/<pack>/api, Alertmanager, Prometheus, Loki
 ```
 
+> No pack has a note call. Notes moved to BBUI's own store (2026-12-15 host page spec).
+
 - **Layers**: screens never know where data comes from; they call hooks backed by a
   `DataSource`. The POC ships one implementation, `SimulatorSource`. No `HttpSource` and no
   proxy config in the POC (no dead code): they are phase 2.
@@ -213,8 +215,8 @@ step by step (presenter clicks "Next") or on autoplay.
 
 1. **GPU failure on g042** — GPU temperature climbs on the host sparkline → Loki log
    `NVRM: Xid 79, GPU has fallen off the bus` → alert `GPUXidError` pending then firing →
-   `ssh_check_gpu_nvidia` fails, host latched in error, Error event → `on_fail` action drains the
-   node in Slurm (`[supervision] ssh_check_gpu_nvidia`), its job is requeued → *presenter*:
+   `gpu_nvidia` fails, host latched in error, Error event → `on_fail` action drains the
+   node in Slurm (`[supervision] gpu_nvidia,drift`), its job is requeued → *presenter*:
    acknowledge, start maintenance "GPU swap", power reset, console shows the boot → probe now:
    ok → stop maintenance → resume in Slurm → alert resolved. One incident followed end to end
    without leaving the UI.

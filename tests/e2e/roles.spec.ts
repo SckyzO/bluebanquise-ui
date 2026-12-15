@@ -19,10 +19,14 @@ async function setRole(page: Page, role: Role, { behindDialog = false } = {}) {
 
 const lock = (page: Page, what: string) => page.getByText(`${what} need the operator level`);
 
-test('viewer sees the lock on /hosts/c017, /slurm and /logs', async ({ page }) => {
+test('viewer sees the lock on /hosts/c017, /hosts_oldpage/c017, /slurm and /logs', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
 
+  await setRole(page, 'Viewer');
+  await expect(lock(page, 'Host pages')).toBeVisible();
+
+  await page.goto('/hosts_oldpage/c017');
   await setRole(page, 'Viewer');
   await expect(lock(page, 'Host pages')).toBeVisible();
 
@@ -40,20 +44,22 @@ test('viewer sees the lock on /hosts/c017, /slurm and /logs', async ({ page }) =
 test('switching to viewer with the Drain dialog open closes it and sends nothing', async ({
   page,
 }) => {
-  await page.goto('/hosts/c001');
+  await page.goto('/hosts/c001?tab=events');
   // The jobs of the host, newest first: a job sent would take the first row, whatever the cap.
   const jobIds = () =>
     page
-      .getByRole('region', { name: 'Actions' })
+      .getByRole('region', { name: 'Actions', exact: true })
       .getByRole('row')
       .filter({ has: page.getByRole('cell') })
       .getByRole('cell')
       .first()
       .allInnerTexts();
-  await expect(page.getByRole('button', { name: 'Drain' })).toBeVisible();
+  const actions = page.getByRole('button', { name: /^Actions/ });
+  await expect(actions).toBeVisible();
   const before = await jobIds();
 
-  await page.getByRole('button', { name: 'Drain' }).click();
+  await actions.click();
+  await page.getByRole('menuitem', { name: /^Drain/ }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Reason').fill('disk swap');
   await expect(dialog.getByRole('button', { name: 'Drain' })).toBeEnabled();
@@ -65,7 +71,7 @@ test('switching to viewer with the Drain dialog open closes it and sends nothing
   // Nothing was sent: the simulator takes an action at once, so a job would be listed as soon as
   // the page is back.
   await setRole(page, 'Operator');
-  await expect(page.getByRole('button', { name: 'Drain' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Actions/ })).toBeVisible();
   expect(await jobIds()).toEqual(before);
 });
 

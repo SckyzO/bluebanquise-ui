@@ -206,15 +206,20 @@ describe('the logs page', () => {
     expect(screen.queryByDisplayValue(query.textContent!)).not.toBeInTheDocument();
   });
 
-  it('holds the time range and Pause in the panel header, not in the filter row', async () => {
+  it('the time range control sits in the page header, before Saved', async () => {
     const { source } = controlled();
     await renderLogs(source);
     const range = screen.getByRole('combobox', { name: 'Time range' });
     expect(range).toHaveDisplayValue('Last 30 minutes');
-    const pause = screen.getByRole('button', { name: 'Pause' });
     expect(screen.getAllByRole('button', { name: 'Pause' })).toHaveLength(1);
-    expect(pause.parentElement).toContainElement(range);
-    expect(pause.parentElement).not.toContainElement(screen.getByLabelText('Hosts'));
+    const saved = screen.getByRole('button', { name: /Saved/ });
+    const explore = screen.getByRole('button', { name: /Open in Explore/ });
+    const heading = screen.getByRole('heading', { level: 1, name: 'Logs' });
+    const header = heading.closest('header') ?? heading.parentElement!.parentElement!;
+    expect(header).toContainElement(range);
+    expect(range.compareDocumentPosition(saved) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(saved.compareDocumentPosition(explore) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header).not.toContainElement(screen.getByLabelText('Hosts'));
   });
 
   it('draws the Loki warning level as the viewer WARN', async () => {
@@ -298,6 +303,7 @@ describe('the logs page', () => {
     });
     await waitFor(() => expect(status()).toHaveTextContent(/of the last 24 hours shown/));
     expect(status()).toHaveTextContent(/, back to \d{2}:\d{2}:\d{2}\./);
+    expect(status()).not.toHaveTextContent('UTC');
   });
 
   it('does not claim a start it does not know when the lines reach the window', async () => {
@@ -400,20 +406,50 @@ describe('the logs page', () => {
     await renderLogs(c.source, 'utc');
     const log = screen.getByRole('log', { name: 'Host logs' });
     expect(log).toHaveTextContent('00:06:40');
-    expect(status()).toHaveTextContent('back to 00:06:40');
-    fireEvent.click(within(log).getAllByRole('button', { name: 'Show details' })[0]!);
-    fireEvent.click(screen.getByRole('button', { name: /open details/i }));
+    expect(status()).toHaveTextContent('back to 00:06:40 UTC.');
+    fireEvent.click(within(log).getByText(/test line 1/));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('00:06:40');
     expect(dialog).not.toHaveTextContent('09:06:40');
+  });
+
+  it('in UTC the status says "Times in UTC." and the oldest time ends with UTC; in Local, neither', async () => {
+    const lines = [line(1, { ts: NOW - 600_000 }), line(2)];
+    const utc = controlled(lines);
+    const view = await renderLogs(utc.source, 'utc');
+    expect(status()).toHaveTextContent(/^Times in UTC\. /);
+    expect(status()).toHaveTextContent(/back to \d{2}:\d{2}:\d{2} UTC\./);
+    view.unmount();
+    const local = controlled(lines);
+    await renderLogs(local.source, 'local');
+    expect(status()).not.toHaveTextContent('Times in UTC.');
+    expect(status()).not.toHaveTextContent('UTC');
+  });
+
+  it('the query limit help sits right after the Host logs title', async () => {
+    const { source } = controlled();
+    await renderLogs(source);
+    const title = screen.getByRole('heading', { name: 'Host logs', level: 2 });
+    const help = screen.getByRole('button', {
+      name: 'Loki is asked for at most 1000 lines per query',
+    });
+    expect(title.nextElementSibling).toContainElement(help);
+  });
+
+  it('a click on a line opens its drawer', async () => {
+    const c = controlled([line(1), line(2, { host: 'g002', text: 'gpu line' })]);
+    await renderLogs(c.source);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const log = screen.getByRole('log', { name: 'Host logs' });
+    fireEvent.click(within(log).getByText(/gpu line/));
+    expect(screen.getByRole('dialog')).toHaveTextContent('gpu line');
   });
 
   it('filters on the host of a line from its details', async () => {
     const c = controlled([line(1, { host: 'c001' }), line(2, { host: 'g002', text: 'gpu line' })]);
     await renderLogs(c.source);
     const log = screen.getByRole('log', { name: 'Host logs' });
-    fireEvent.click(within(log).getAllByRole('button', { name: 'Show details' })[1]!);
-    fireEvent.click(screen.getByRole('button', { name: /open details/i }));
+    fireEvent.click(within(log).getByText(/gpu line/));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Filter on host' }));
     expect(screen.getByLabelText('Hosts')).toHaveValue('g002');

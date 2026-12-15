@@ -30,7 +30,6 @@ function fakeSource(first: Snapshot) {
       ack: unused,
       maintStart: unused,
       maintStop: unused,
-      note: unused,
       probe: unused,
       drain: unused,
       resume: unused,
@@ -38,6 +37,7 @@ function fakeSource(first: Snapshot) {
       silence: unused,
       expireSilence: unused,
     },
+    store: { addNote: unused },
   };
   const publish = (next: Snapshot) => {
     snapshot = next;

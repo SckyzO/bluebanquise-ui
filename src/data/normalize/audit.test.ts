@@ -56,13 +56,13 @@ describe('fromAudit', () => {
   });
 
   it('reads the JSON escapes of Python (quotes, non-ASCII) in the message', () => {
-    const raw = String.raw`AUDIT user="jdoe" pack="supervision" action="note" hosts="c001" result="ok" job="" message="say \"hi\" caf\u00e9"`;
+    const raw = String.raw`AUDIT user="jdoe" pack="supervision" action="acknowledge" hosts="c001" result="ok" job="" message="say \"hi\" caf\u00e9"`;
     const [event] = fromAudit(audit([['1', raw]]));
-    expect(event.text).toBe('note: say "hi" café');
+    expect(event.text).toBe('acknowledge: say "hi" café');
   });
 
   it('skips a malformed line without throwing, and keeps the others', () => {
-    const good = line('jdoe', 'supervision', 'note', 'c001', 'ok', 'fine');
+    const good = line('jdoe', 'supervision', 'acknowledge', 'c001', 'ok', 'fine');
     const events = fromAudit(
       audit([
         ['1', 'not an audit line'],
@@ -72,15 +72,15 @@ describe('fromAudit', () => {
           '3',
           String.raw`AUDIT user="jdoe" pack="supervision" action="x\q" hosts="c001" result="ok" job="" message="m"`,
         ],
-        ['4', line('jdoe', 'unknown-pack', 'note', 'c001', 'ok', 'm')],
+        ['4', line('jdoe', 'unknown-pack', 'acknowledge', 'c001', 'ok', 'm')],
         ['5', good],
       ])
     );
-    expect(events.map((e) => e.text)).toEqual(['note: fine']);
+    expect(events.map((e) => e.text)).toEqual(['acknowledge: fine']);
   });
 
   it('gives every line a unique id, and newest first', () => {
-    const a = line('jdoe', 'supervision', 'note', 'c001', 'ok', 'same');
+    const a = line('jdoe', 'supervision', 'acknowledge', 'c001', 'ok', 'same');
     const events = fromAudit(
       audit([
         ['1000000', a],

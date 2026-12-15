@@ -8,18 +8,20 @@ This is a proof of concept. It runs on a simulated 488-host cluster, in the brow
 
 Screens:
 
-- **Overview**: the cluster map and the KPIs, the firing alerts, an event feed and one tile per source.
+- **Overview**: the cluster map and the KPIs, the firing alerts, an event feed and one tile per source. Recent actions shows 5, 10 or 20 rows, 10 by default; the choice is kept with the preferences.
   - The CPU allocated, GPU allocated and Power state tiles follow the time range and the Pause of the page. The GPU tile is hidden on a cluster with no GPU.
   - A tile, the Cluster power chart or a Slurm tile whose expression in Settings is not the default says "Simulated", and its help shows the expression.
   - The firing alerts are listed most severe first, then newest. Each links to its detail on Alerts.
   - For an operator, each feed event links to its host.
-  - Each source tile has a small dot that shows only whether its data still comes in: green when fresh, amber once older than three refresh intervals, gray when the source never answered. It says nothing about the state of the hosts. Hover or focus the dot for the time of the data, the refresh period and the pack version.
+  - Each source tile says, on a line under its title, whether its data still comes in: "Updated 12 seconds ago" while it is fresh, "Stale" with the age once it is older than three refresh intervals, "No data yet" when the source never answered. Hover or focus the time for the full time of the data. A pack's tile has an info mark after its title with its refresh period and version. A stale or silent source shows no state badge. None of it says anything about the state of the hosts.
 - **Hosts**: every host, by state, group, rack and pack.
-- **Host page**: one host, with its probes, metrics, logs, console and actions.
+- **Host page**: one host. The header says whether it is in production and holds Probe now, Power and Actions (Supervision, Slurm and, for an admin, inventory). Under it, a Needs attention band lists what is left to handle, each row with its action. Eight tabs follow, kept in the URL as `?tab=`: Overview (two columns: probes, metrics, jobs and latest logs, then State, identity, Open in, notes and a short timeline), Probes, Metrics, Jobs, Events, Logs, Console and Inventory. Notes are kept in the simulated BBUI store.
+  - **Take out of production** (Actions menu) asks a reason, drains the node in Slurm, then starts maintenance.
+  - **Back to production**: while the host is out of production, a card on Overview lists the steps back (write down what was done, probe, acknowledge the error, end maintenance, resume) with the facts of how it was taken out. Each step has its own button, or **Run the remaining steps** sends them in order, stops at the first one that fails, and can be stopped from the card or from the band, on any tab.
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.
 - **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label.
 - **Logs**: Loki, with filters and a live view.
-- **Settings** (user menu or command palette): one column of sections, with a list on the left on wide screens whose links jump to each.
+- **Settings** (user menu or command palette): one column of sections, with a list on the left on wide screens (a jump select below `lg`) whose buttons mark the section being read and jump to it.
   - For everyone: Time (the time zone and the default range of the charts), Notifications, Keyboard, Saved filters, and Appearance, a button that opens the Customize drawer of the top bar, the one place to change the theme and the rest. Notifications are a browser notification and a sound for new firing alerts, one per burst, both off until you turn them on. Browser notifications need HTTPS or localhost.
   - For the admin: the cluster name, the Slurm layout, the tool links, the PromQL expression behind each Prometheus tile and the simulated data sources, with a download of the resulting `config.json`.
 
@@ -51,24 +53,53 @@ make run     # builds bluebanquise-ui:latest, runs it read-only on http://localh
 
 One image for every environment. At start, `/config.json` is rendered from these variables:
 
-| Variable                          | Meaning                                                                  | Default                          |
-| --------------------------------- | ------------------------------------------------------------------------ | -------------------------------- |
-| `BBUI_CLUSTER_NAME`               | Cluster name shown in the topbar                                         | `atlas`                          |
-| `BBUI_GRAFANA_URL`                | Deep link to a Grafana dashboard                                         | `http://mg1:3000/d/bb-node/node` |
-| `BBUI_EXPLORE_URL`                | Deep link to Grafana Explore (logs)                                      | `http://mg1:3000/explore`        |
-| `BBUI_ALERTMANAGER_URL`           | Deep link to Alertmanager                                                | `http://mg1:9093`                |
-| `BBUI_PROMETHEUS_URL`             | Deep link to Prometheus                                                  | `http://mg1:9090`                |
-| `BBUI_THANOS_URL`                 | Deep link to Thanos Query                                                | `http://mg1:10902`               |
-| `BBUI_SLURM_PARTITIONS_LAYOUT`    | How the Slurm page shows partitions: `auto`, `cards` or `table`          | `auto`                           |
-| `BBUI_SLURM_PARTITIONS_CARDS_MAX` | With `auto`, the most partitions shown as cards; more than that, a table | `4`                              |
+| Variable                          | Meaning                                                                           | Default                          |
+| --------------------------------- | --------------------------------------------------------------------------------- | -------------------------------- |
+| `BBUI_CLUSTER_NAME`               | Cluster name shown in the topbar                                                  | `atlas`                          |
+| `BBUI_GRAFANA_URL`                | Deep link to a Grafana dashboard                                                  | `http://mg1:3000/d/bb-node/node` |
+| `BBUI_EXPLORE_URL`                | Deep link to Grafana Explore (logs)                                               | `http://mg1:3000/explore`        |
+| `BBUI_ALERTMANAGER_URL`           | Deep link to Alertmanager                                                         | `http://mg1:9093`                |
+| `BBUI_PROMETHEUS_URL`             | Deep link to Prometheus                                                           | `http://mg1:9090`                |
+| `BBUI_THANOS_URL`                 | Deep link to Thanos Query                                                         | `http://mg1:10902`               |
+| `BBUI_SLURM_PARTITIONS_LAYOUT`    | How the Slurm page shows partitions: `auto`, `cards` or `table`                   | `auto`                           |
+| `BBUI_SLURM_PARTITIONS_CARDS_MAX` | With `auto`, the most partitions shown as cards; more than that, a table          | `4`                              |
+| `BBUI_NODE_MAP_PRESET`            | The node map style's preset: `bluebanquise`, `colorblind`, `contrast` or `shapes` | `bluebanquise`                   |
 
 ```bash
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
 ```
 
-In the demo, an admin can change these values in Settings, Configuration. The fields edit a draft: nothing is applied until Save, and a footer with "Unsaved changes", Discard and Save shows while the draft differs from what is applied. Leaving the tab, the page or the browser with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use, and waits while a draft is open. The image does not read an edited file back, so copy the values of the other keys into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start. The `kpis` are the exception: the downloaded `config.json` is already a valid template, and you can mount it as one (see Tile expressions below). Two catches. A literal `${BBUI_...}` in an expression would be substituted. And the downloaded file holds `clusterName`, `links` and `slurm` as plain values, not as `${BBUI_...}`, so once you mount it the `BBUI_*` variables no longer apply to them: edit those back to `${BBUI_...}` in the template if you still want them.
+In the demo, an admin can change these values in Settings, Configuration. The fields edit a draft: nothing is applied until Save, and a footer with "Unsaved changes", Discard and Save shows while the draft differs from what is applied. Leaving the tab, the page or the browser, or switching the role, with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use, and waits while a draft is open. The image does not read an edited file back, so copy the values of the other keys into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start. The `kpis` are the exception: the downloaded `config.json` is already a valid template, and you can mount it as one (see Tile expressions below). Two catches. A literal `${BBUI_...}` in an expression would be substituted. And the downloaded file holds `clusterName`, `links` and `slurm` as plain values, not as `${BBUI_...}`, so once you mount it the `BBUI_*` variables no longer apply to them: edit those back to `${BBUI_...}` in the template if you still want them. The same goes for `nodeMapStyle`: the file holds the preset as a plain value, so a mounted download ignores `BBUI_NODE_MAP_PRESET`.
 
-Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key.
+Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links`, `slurm` or `nodeMapStyle` shows the banner too, and is ignored.
+
+### Node map style
+
+How the maps, their legends, the partition bars and the host badges draw each state: a color, a fill and a shape per state. Four presets, set by `BBUI_NODE_MAP_PRESET`:
+
+- `bluebanquise`: the default.
+- `colorblind`: blue and orange in place of green and red, occupancy in one color told by its fill.
+- `contrast`: gray for what is fine, color only for what needs a look.
+- `shapes`: everything in gray, the fill and the shape carry the state.
+
+Every preset tells the states of a layer apart by more than color. `config.json` takes a `nodeMapStyle` key: the preset, and optionally edits to single states, written with the public ids below.
+
+```json
+"nodeMapStyle": {
+  "preset": "colorblind",
+  "states": { "slurm": { "mix": { "intent": "teal", "fill": "half", "shape": "square" } } }
+}
+```
+
+- Layers: `federated`, `supervision`, `power`, `slurm`, `alerts`.
+- States: `federated` and `supervision` have `ok`, `error`, `maintenance`, `unknown`; `power` has `on`, `off`, `bmc`, `unknown`; `slurm` has `idle`, `mix`, `alloc`, `drain`, `down`, `unknown`, `none`; `alerts` has `critical`, `warning`, `none`.
+- A look is `intent` (`success`, `warning`, `danger`, `info`, `neutral`, `teal`, `violet`, `orange`, `pink` or `indigo`), `fill` (`solid`, `hatched`, `half`, `hollow` or `dashed`) and `shape` (`square`, `diamond` or `circle`). Any part left out takes the preset's.
+
+A bad value shows the banner and takes the preset's value for that part. Two states of a layer drawn the same cannot be refused in a deployed file: the banner names them ("nodeMapStyle draws Mixed and Allocated the same.") and the map draws them as written.
+
+There is no `BBUI_*` variable for the edits. Deploy them by mounting a template over `/etc/nginx/templates/config.json.template`, as for `kpis`, with the `nodeMapStyle` object written in it. In the demo, an admin's override replaces the deployed style whole, in that browser only.
+
+Each person can pick their own style in Settings, Preferences, Node map style. It is kept in this browser, and once saved the admin's changes to the site style no longer reach it; "Site style" goes back to following them.
 
 ### Tile expressions
 
@@ -96,24 +127,24 @@ Your template replaces the whole file, so copy the other keys from `docker/confi
 
 ## Presenter keys and the Director
 
-| Key              | Action                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| Ctrl+K / Cmd+K   | Command palette: jump to a page or a host (Enter on an exact host name opens it), run an action on a node set |
-| Shift+D          | Show or hide the Director                                                                                     |
-| `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                   |
-| Esc              | Close the Director when it has focus                                                                          |
+| Key              | Action                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ctrl+K / Cmd+K   | Command palette: jump to a page or a host (Enter on an exact host name opens it, Enter on a node set shows its hosts), run an action on a node set |
+| Shift+D          | Show or hide the Director                                                                                                                          |
+| `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                                                        |
+| Esc              | Close the Director when it has focus                                                                                                               |
 
-The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
+The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field or while a dialog is open, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
 
 ### Filters in the URL, and saved filters
 
-The filters of Alerts (severity, state, search and the rack, group, hardware group and partition), Hosts (states and search) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
+The filters of Alerts (severity, state, search and the rack, group, hardware group and partition), Hosts (states, node set and search) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
 
 Each of these pages has a Save filter button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a Saved menu that opens one again. The saved filters are also in the command palette (Ctrl + K) and in Settings, Preferences, Saved filters, with Open and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Settings still lists it, so it can be deleted.
 
 The time range is one value shared by Overview, Host and Logs, from 5 minutes to 7 days. The page header picks it, and it stays in the URL (`?range=`): a reload or a shared link keeps it, a page you reach after picking one opens at it, and a range that arrives in a link becomes the range of the session. The default (30 minutes, or the default chart range of Settings, Preferences, Time) never goes into the URL. Logs opens at that default range too. A saved Logs filter always keeps the range in effect.
 
-The charts of Overview (the cluster power) and of a host page (load, memory, temperature and BMC power) follow the range and draw at most 360 points: the step grows with the range. The value above each chart is the newest sample on the 5-second grid of a 30 s query (at most 5 s old, as Prometheus steps), whatever the range; paused, it is the value at the chart's frozen end. Pause freezes a chart at the end it shows, and the time of that end replaces "now" under a host's sparklines; Resume asks again, and the pause lifts when you leave the page. The demo has no recorded past, so a chart that reaches back before the start of its series' measured history (the start of the run, or the oldest sample the ring still holds, which is 15 minutes for a host and 30 for the cluster) draws a generated history there: a daily rhythm that joins the measured samples without a jump and stays where it was drawn. A series with no sample at all, such as a BMC that does not answer, has no generated past. A help icon in the chart's header says "Before HH:MM: generated history (demo)". A real Prometheus has no such note.
+The charts of Overview (the cluster power) and of a host page (load, memory, temperature and BMC power) follow the range and draw at most 360 points: the step grows with the range. The value above each chart is the newest sample on the 5-second grid of a 30 s query (at most 5 s old, as Prometheus steps), whatever the range; paused, it is the value at the chart's frozen end. Pause freezes a chart at the end it shows, and the time of that end replaces "now" under a host's sparklines; Resume asks again, and the pause lifts when you leave the page. The demo has no recorded past, so a chart that reaches back before the start of its series' measured history (the start of the run, or the oldest sample the ring still holds, which is 15 minutes for a host and 30 for the cluster) draws a generated history there: a daily rhythm that joins the measured samples without a jump and stays where it was drawn. A series with no sample at all, such as a BMC that does not answer, has no generated past. An info mark after the chart's title says "Before HH:MM: generated history (demo)". A real Prometheus has no such note.
 
 A notification for several alerts that share a rack, a group, a hardware group or a partition opens the Alerts page filtered on it.
 
@@ -149,6 +180,7 @@ People who know BlueBanquise will check these first, so the simulator follows th
 - In Slurm, drained and draining nodes are maintenance, down nodes are error.
 - A drain reason is stored as `[<user>] <reason>`.
 - A viewer gets the summaries only.
+- A status is never told by color alone. With an editable node map style, the presets keep the rule, an edit that breaks it (two states of a layer that differ by color alone) shows a warning in Settings, and two states drawn the same cannot be saved.
 
 Roles (switcher in the user menu):
 
@@ -200,23 +232,17 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 - the packs' APIs (summary contract v1), Alertmanager v2, the Prometheus HTTP API and Loki;
 - the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
 - an nginx reverse proxy enabled by environment variables;
-- authentication with the user's own login, never a service secret in the browser.
+- authentication with the user's own login, never a service secret in the browser;
+- BBUI's own store (notes, claims, logbook), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
 
 The simulator already speaks the wire formats of these sources, so phase 2 is a change of transport, not a rewrite of the screens.
 
 ## Known limitations
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
-- Cosmos 0.12.0 lacks some pieces the UI needed, so it builds them or works around them. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists each one with its file, the API I would propose and whether the workaround can go. The ones a user can notice:
-  - `NodeGrid` draws group names in capitals (`FN_COMPUTE`), where everywhere else it is `fn_compute`;
-  - `NodeGridFill` has no partial fill, so on the Slurm map Idle, Mixed and Allocated differ by color alone. Danger states are diamonds and unknown ones circles;
-  - `HelpOverlay` draws a letter key in capitals and shows `PageDown` as typed, so the help cannot tell `s` from Shift + S except by the Shift key it draws;
-  - `Toggle` puts its description inside the label, so a switch's accessible name includes it ("Sound Two short tones for…");
-  - `Modal.Alert` does not link its message to the dialog with `aria-describedby`, so a screen reader reads the title only;
-  - `DataTable` keeps its page number, clamped to the last page, when `searchValue` changes from outside, so a filter opened from the Saved menu can land on a later page;
-  - `LineAreaChart` has no prop for the y-axis domain, and `LogViewer` has no callback for a click on a line (details open only from an expanded line);
-  - `KpiCard.label` is a string only, so the "Simulated" badge sits beside the value, not in the label.
-- The UI builds these itself, each a Cosmos candidate: a skip link, the top-bar icon button, a styled `Menu.Trigger`, a `KpiRow` for four or five cards, a time-range control, single-key shortcuts, and a sticky footer whose Save points at the reason it is disabled.
+- Notes live in the simulated BBUI store, which resets with the cluster.
+- `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs tab say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
+- On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 and 0.14.0 closed.
 
 ## Documentation
 

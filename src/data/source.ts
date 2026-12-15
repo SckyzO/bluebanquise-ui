@@ -14,7 +14,7 @@ import type { RangeQuery } from './range';
 
 /**
  * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
- * host names. A text is a reason or a note: one line of at most 1000 characters. An action throws,
+ * host names. A text is a reason: one line of at most 1000 characters. An action throws,
  * and changes nothing, for an unknown host (or one the pack does not manage), an empty set, or a text the packs would refuse; one the
  * pack refuses on a host (not latched, already in maintenance…) fails that host in its job. Each
  * gives the id of the job it started, one of `Snapshot.actions`; each pack brings its actions with
@@ -27,8 +27,6 @@ export interface Actions {
   maintStart(hosts: string[], reason: string, user: string): string;
   /** Supervision: take the hosts out of maintenance. */
   maintStop(hosts: string[], reason: string, user: string): string;
-  /** Supervision: add a note to the events of a host. */
-  note(host: string, text: string, user: string): string;
   /** Supervision: probe the hosts now; the job ends when the last host is probed. */
   probe(hosts: string[], user: string): string;
   /**
@@ -55,6 +53,17 @@ export interface Actions {
   silence(matchers: { alertname?: string; host?: string }, hours: number, user: string): string;
   /** Alertmanager: end a silence now. Throws, and changes nothing, for an unknown or expired one. */
   expireSilence(id: string): void;
+}
+
+/**
+ * The writes to BBUI's own store, each by a user (`user`). A text is one line of at most 1000
+ * characters. A write throws, and changes nothing, for an unknown host or a text the store
+ * refuses; on success it publishes a new snapshot, so `useHostDetail` reads again. They start no
+ * pack job, so they are apart from `Actions` and give no job id.
+ */
+export interface StoreActions {
+  /** Adds a note to a host; gives the id of the note. */
+  addNote(host: string, text: string, user: string): string;
 }
 
 export interface DataSource {
@@ -84,6 +93,7 @@ export interface DataSource {
    */
   queryRange(q: RangeQuery): Promise<Series>;
   act: Actions;
+  store: StoreActions;
 }
 
 const SourceContext = createContext<DataSource | null>(null);

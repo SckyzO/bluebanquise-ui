@@ -1,6 +1,6 @@
 import { Button, Modal, Textarea, type ButtonProps } from '@sckyzo/cosmos-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { restoreFocus } from '../app/focus';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { focusIfLost } from '../app/focus';
 import { validateReason } from '../data/validate';
 
 type Props = {
@@ -15,6 +15,12 @@ type Props = {
   intent?: ButtonProps['intent'];
   /** A Slurm reason cannot start with "-": scontrol would read it as an option. */
   noLeadingDash?: boolean;
+  /** What the field holds when it opens, such as a reason taken from a record. */
+  initialValue?: string;
+  /** Under the field: where the initial value comes from. */
+  hint?: ReactNode;
+  /** Where the focus goes back to when it closes; by default, what had it when it opened. */
+  returnFocus?: RefObject<HTMLElement | null>;
   /** Called with the text as the packs take it: without the spaces around it. */
   onConfirm: (reason: string) => void;
   onClose: () => void;
@@ -32,28 +38,24 @@ export function ReasonDialog({
   confirmLabel,
   intent,
   noLeadingDash,
+  initialValue = '',
+  hint,
+  returnFocus,
   onConfirm,
   onClose,
 }: Props) {
-  const [value, setValue] = useState('');
-  // Cosmos 0.12's Modal moves the focus to its first control, over `autoFocus` (see SavedFilters):
-  // this effect runs after that and puts it on the field. The opener is read first, by a layout
-  // effect, and gets the focus back on close: the Modal's own trap would give it to a field that
-  // is gone. From the palette the opener is gone too, and the page heading takes it.
+  const [value, setValue] = useState(initialValue);
+  const hintId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const opener = useRef<Element | null>(null);
-  useLayoutEffect(() => {
-    opener.current = document.activeElement;
-  }, []);
-  useEffect(() => {
-    field.current?.focus();
-    return () => restoreFocus(opener.current);
-  }, []);
+  // Cosmos's Modal gives the focus back to what opened it as it closes. When the opener went away
+  // with the action, or the action disabled it, the page heading takes the focus. A passive
+  // cleanup: it runs after the Modal's, once the whole update that closed the dialog is on the page.
+  useEffect(() => focusIfLost, []);
   const error = validateReason(value, max, { noLeadingDash });
   // An empty field is not an error yet: Confirm is disabled, and the label says what is expected.
   const shown = value.trim() === '' ? undefined : (error ?? undefined);
   return (
-    <Modal open onClose={onClose} size="md">
+    <Modal open onClose={onClose} size="md" initialFocus={field} returnFocus={returnFocus}>
       <Modal.Header title={title} description={text} onClose={onClose} />
       <Modal.Body>
         <Textarea
@@ -66,9 +68,15 @@ export function ReasonDialog({
           rows={3}
           value={value}
           error={shown}
+          aria-describedby={hint === undefined ? undefined : hintId}
           ref={field}
           onChange={(e) => setValue(e.target.value)}
         />
+        {hint !== undefined && (
+          <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
+            {hint}
+          </p>
+        )}
       </Modal.Body>
       <Modal.Footer>
         <Button variant="secondary" onClick={onClose}>

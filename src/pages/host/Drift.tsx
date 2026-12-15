@@ -2,14 +2,7 @@ import { Badge, DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-rea
 import { CircleCheck, CircleX, Scale } from 'lucide-react';
 import type { HostDetail } from '../../data/model';
 import { Panel } from '../../components/Panel';
-
-const NO_OUTPUT = 'The drift check failed and printed nothing.';
-
-// What the drift probe reported, one finding per line of its output.
-function findingsOf(output: string): string[] {
-  const lines = output.split('\n').filter((line) => line.trim() !== '');
-  return lines.length > 0 ? lines : [NO_OUTPUT];
-}
+import { findingsOf } from './findings';
 
 const COLUMNS: ColumnDef<string>[] = [
   {
@@ -30,7 +23,7 @@ const COLUMNS: ColumnDef<string>[] = [
 
 /** The drift check of the host, as the last probe pass left it. */
 export function Drift({ supervision }: { supervision: HostDetail['supervision'] }) {
-  const drift = supervision.probes.find((p) => p.name === 'drift');
+  const drift = supervision.probes.find((p) => p.id === 'drift');
   return (
     <Panel title="Drift" sub="Host against inventory" flush={drift?.ok === false} fill>
       {drift === undefined ? (
@@ -61,6 +54,7 @@ export function Drift({ supervision }: { supervision: HostDetail['supervision'] 
           columns={COLUMNS}
           rowKey={(f) => f}
           pagination="auto"
+          card={false}
         />
       )}
     </Panel>

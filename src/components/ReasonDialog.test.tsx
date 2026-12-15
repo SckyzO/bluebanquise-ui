@@ -35,6 +35,22 @@ describe('ReasonDialog', () => {
     expect(confirm()).toBeEnabled();
   });
 
+  it('opens with its initial value, valid at once', () => {
+    const { confirm } = renderDialog({ initialValue: 'DIMM B2 replaced' });
+    expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveValue('DIMM B2 replaced');
+    expect(screen.getByText('16/1000')).toBeInTheDocument();
+    expect(confirm()).toBeEnabled();
+  });
+
+  it('shows the hint under the field', () => {
+    renderDialog({ hint: <>From jdoe's note, 20 min ago</> });
+    const hint = screen.getByText("From jdoe's note, 20 min ago");
+    expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveAccessibleDescription(
+      "From jdoe's note, 20 min ago"
+    );
+    expect(hint).toBeInTheDocument();
+  });
+
   it('counts the characters against the limit as the user types', () => {
     const { type } = renderDialog({ max: 50 });
     expect(screen.getByText('0/50')).toBeInTheDocument();
@@ -82,13 +98,24 @@ describe('ReasonDialog', () => {
   });
 
   describe('focus', () => {
-    function Opener({ removeOpener = false }: { removeOpener?: boolean }) {
+    function Opener({
+      removeOpener = false,
+      disableOpener = false,
+    }: {
+      removeOpener?: boolean;
+      disableOpener?: boolean;
+    }) {
       const [open, setOpen] = useState(false);
       const [gone, setGone] = useState(false);
+      const [done, setDone] = useState(false);
       return (
         <>
           <h1>Host c017</h1>
-          {!gone && <button onClick={() => setOpen(true)}>Start maintenance</button>}
+          {!gone && (
+            <button disabled={done} onClick={() => setOpen(true)}>
+              Start maintenance
+            </button>
+          )}
           {open && (
             <ReasonDialog
               title="Start maintenance"
@@ -98,6 +125,7 @@ describe('ReasonDialog', () => {
               onConfirm={() => {
                 setOpen(false);
                 if (removeOpener) setGone(true);
+                if (disableOpener) setDone(true);
               }}
               onClose={() => setOpen(false)}
             />
@@ -145,6 +173,29 @@ describe('ReasonDialog', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Start' }));
       expect(screen.queryByRole('button', { name: 'Start maintenance' })).toBeNull();
       expect(screen.getByRole('heading', { name: 'Host c017' })).toHaveFocus();
+    });
+
+    it('gives the focus to the page heading when its opener was disabled by the action', () => {
+      render(<Opener disableOpener />);
+      openFrom();
+      fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), {
+        target: { value: 'fans' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+      expect(screen.getByRole('button', { name: 'Start maintenance' })).toBeDisabled();
+      expect(screen.getByRole('heading', { name: 'Host c017' })).toHaveFocus();
+    });
+
+    it('leaves the focus where a click puts it, right after the dialog has given it back', () => {
+      render(<Opener />);
+      const opener = openFrom();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(opener).toHaveFocus();
+      // A click on the page, away from any control, takes the focus off the button: the click
+      // decides, not the dialog that closed a moment ago.
+      act(() => opener.blur());
+      expect(screen.getByRole('heading', { name: 'Host c017' })).not.toHaveFocus();
+      expect(document.body).toHaveFocus();
     });
   });
 });

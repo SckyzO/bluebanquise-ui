@@ -218,10 +218,17 @@ describe('the Settings page', () => {
     expect(screen.getByTestId('navtype')).toHaveTextContent('REPLACE');
   });
 
-  it('the Preferences tab lists Time, Notifications, Keyboard, Saved filters, Appearance, in that order', () => {
+  it('the Preferences tab lists Time, Notifications, Keyboard, Saved filters, Node map style, Appearance, in that order', () => {
     show('admin', '/settings');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']);
+    expect(headings).toEqual([
+      'Time',
+      'Notifications',
+      'Keyboard',
+      'Saved filters',
+      'Node map style',
+      'Appearance',
+    ]);
   });
 
   it('Time holds the times and the default chart range', () => {
@@ -241,20 +248,69 @@ describe('the Settings page', () => {
     expect(openCustomizer).toHaveBeenCalledOnce();
   });
 
-  it('the section list lists the sections, and a link jumps to its section', () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
+  it('the section list lists the sections, and a button jumps to its section', () => {
+    vi.stubGlobal('scrollBy', vi.fn());
     show('admin', '/settings');
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     const names = within(nav)
-      .getAllByRole('link')
-      .map((link) => link.textContent);
-    expect(names).toEqual(['Time', 'Notifications', 'Keyboard', 'Saved filters', 'Appearance']);
-    fireEvent.click(within(nav).getByRole('link', { name: 'Keyboard' }));
-    expect(scrollIntoView).toHaveBeenCalledOnce();
-    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById('keyboard'));
-    // The link only scrolls: the focus follows it to the section, for a keyboard or a screen reader.
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Keyboard' }));
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    expect(names).toEqual([
+      'Time',
+      'Notifications',
+      'Keyboard',
+      'Saved filters',
+      'Node map style',
+      'Appearance',
+    ]);
+    fireEvent.click(within(nav).getByRole('button', { name: 'Keyboard' }));
+    expect(window.scrollBy).toHaveBeenCalledOnce();
+    // The jump moves the focus to the section, for a keyboard or a screen reader.
+    expect(document.activeElement).toBe(document.getElementById('keyboard'));
+  });
+
+  it('the section list marks the section being read', () => {
+    // jsdom has no layout: the page is laid out here, each section 100 px under the one before,
+    // and the list at the top.
+    const order = [
+      'time',
+      'notifications',
+      'keyboard',
+      'saved-filters',
+      'node-map-style',
+      'appearance',
+    ];
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = order.includes(this.id) ? (order.indexOf(this.id) - scrolled) * 100 : 0;
+        return {
+          top,
+          bottom: top,
+          left: 0,
+          right: 0,
+          width: 0,
+          height: 0,
+          x: 0,
+          y: top,
+          toJSON() {},
+        };
+      });
+    let scrolled = 0;
+    try {
+      show('admin', '/settings');
+      const reading = () =>
+        within(screen.getByRole('navigation', { name: 'Sections' }))
+          .getAllByRole('button')
+          .filter((button) => button.getAttribute('aria-current') === 'location')
+          .map((button) => button.textContent);
+      expect(reading()).toEqual(['Time']);
+      scrolled = 2;
+      fireEvent.scroll(window);
+      expect(reading()).toEqual(['Keyboard']);
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it('there is no appearance control on the Settings page', () => {
@@ -331,12 +387,20 @@ describe('the Settings page', () => {
 
   it('the sections are rows in the frame of Preferences, with their own list', () => {
     show('admin');
-    const names = ['Cluster', 'Slurm', 'Links', 'Tile expressions', 'Data sources', 'config.json'];
+    const names = [
+      'Cluster',
+      'Slurm',
+      'Node map style',
+      'Links',
+      'Tile expressions',
+      'Data sources',
+      'config.json',
+    ];
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       within(nav)
-        .getAllByRole('link')
-        .map((link) => link.textContent)
+        .getAllByRole('button')
+        .map((button) => button.textContent)
     ).toEqual(names);
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
@@ -419,16 +483,6 @@ describe('the Settings page', () => {
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });
 
-  it('a role switch away from admin and back keeps the draft', () => {
-    show('admin');
-    type('Cluster name', 'orion');
-    fireEvent.click(screen.getByRole('button', { name: 'become operator' }));
-    expect(screen.getByText(LOCK)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'become admin' }));
-    expect(field('Cluster name')).toHaveValue('orion');
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-  });
-
   it('Discard restores the applied values', () => {
     show('admin');
     type('Cluster name', 'orion');
@@ -445,10 +499,11 @@ describe('the Settings page', () => {
     expect(screen.getByTestId('grafana')).toHaveTextContent(DEFAULT_CONFIG.links.grafana);
   });
 
-  it('a disabled Save says why, and Save is described by it', () => {
+  it('Save is described by the reason it is disabled', () => {
     show('admin');
     type('Cluster name', 'orion');
     expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-describedby');
     expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAccessibleDescription();
     type('Grafana', 'ftp://nope');
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
@@ -456,6 +511,47 @@ describe('the Settings page', () => {
     );
     type('Grafana', 'http://g:3000');
     expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+  });
+
+  it('names the style as the reason Save is disabled when only the style is in error', () => {
+    // Saved earlier: Mixed and Allocated look the same, and Idle has its own look.
+    localStorage.setItem(
+      'bbui.config',
+      JSON.stringify({
+        nodeMapStyle: {
+          preset: 'bluebanquise',
+          states: {
+            slurm: {
+              mix: { intent: 'violet', fill: 'solid', shape: 'square' },
+              idle: { intent: 'orange', fill: 'solid', shape: 'circle' },
+            },
+          },
+        },
+      })
+    );
+    show('admin');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Idle to the preset' }));
+    const message = 'Two node map states look the same: change one of them to save.';
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(message);
+    type('Grafana', 'ftp://nope');
+    expect(screen.getByText('Fix the fields in red to save')).toBeInTheDocument();
+  });
+
+  it('tells an admin with a personal style that the site style is not on their maps', () => {
+    const note =
+      'You use your own style (Settings, Preferences), so your maps do not show the site style.';
+    const first = show('admin');
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    first.unmount();
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({ nodeMapStyle: { preset: 'contrast', states: {} } })
+    );
+    show('admin');
+    expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it('trims a URL when it is saved', () => {
@@ -563,12 +659,14 @@ describe('the Settings page', () => {
     expect(within(sourceRow('Loki API')).getByRole('status')).toHaveTextContent(/ms, simulated/);
   });
 
-  it('describes the text inputs by their row, for a screen reader', () => {
+  it('a field is named by its row and described by its description, with no hidden copy', () => {
     show('admin');
     expect(field('Cluster name')).toHaveAccessibleDescription('Shown in the sidebar');
     expect(field('Cards limit')).toHaveAccessibleDescription(
       'With Auto, the most partitions shown as cards. More than that, a table.'
     );
+    // Said once: no element is there only to be pointed at.
+    expect(field('Cluster name').closest('form')!.querySelectorAll('[hidden]')).toHaveLength(0);
   });
 
   it('Download config.json waits for a save, and says so', () => {
@@ -604,17 +702,18 @@ describe('the Settings page', () => {
     );
   });
 
-  it('every section link of both tabs leads to a section', () => {
+  it('every section button of both tabs leads to a section', () => {
+    vi.stubGlobal('scrollBy', vi.fn());
     const first = show('admin', '/settings');
     const check = () => {
-      const links = within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole(
-        'link'
+      const buttons = within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole(
+        'button'
       );
-      expect(links.length).toBeGreaterThan(0);
-      for (const link of links) {
-        const target = document.getElementById(link.getAttribute('href')!.slice(1));
-        expect(target).not.toBeNull();
-        expect(within(target!).getByRole('heading', { name: link.textContent! })).toBeTruthy();
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const button of buttons) {
+        fireEvent.click(button);
+        const target = document.activeElement as HTMLElement;
+        expect(within(target).getByRole('heading', { name: button.textContent! })).toBeTruthy();
       }
     };
     check();
@@ -892,18 +991,6 @@ describe('leaving the Configuration tab with unsaved changes', () => {
     expect(where()).toBe('/alerts');
   });
 
-  it('a hash change on the same page is not a leave', () => {
-    show('admin');
-    type('Cluster name', 'orion');
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', {
-        name: 'Links',
-      })
-    );
-    expect(asked()).toBeNull();
-    expect(field('Cluster name')).toHaveValue('orion');
-  });
-
   it('a hash on the same page is not a leave, when it is the router that goes there', () => {
     show('admin');
     type('Cluster name', 'orion');
@@ -1088,6 +1175,16 @@ describe('the Notifications section', () => {
     expect(saved().sound).toBe(true);
   });
 
+  it('the Sound switch is named "Sound" and described by its sentence', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    show('admin', '/settings');
+    const sound = screen.getByRole('switch', { name: 'Sound' });
+    expect(sound).toHaveAccessibleDescription(
+      'Two short tones for a critical alert, one for a warning'
+    );
+  });
+
   it('a suspended sound says "Sound starts after your first click on the page"', () => {
     secure(true);
     stubNotification('default', 'default');
@@ -1200,10 +1297,17 @@ describe('the Saved filters section', () => {
   // A row is found by its visible name.
   const row = (name: string) => screen.getByText(name).closest('li')!;
 
-  it('says so when nothing is saved', () => {
+  it.each([
+    [
+      'Saved filters',
+      'Nothing saved yet',
+      'Set filters on Alerts, Hosts or Logs, then use Save filter.',
+    ],
+  ])('says why %s is empty', (name, title, sentence) => {
     show('admin', '/settings');
-    const card = screen.getByRole('heading', { name: 'Saved filters' }).closest('section')!;
-    expect(within(card).getByText(/Nothing saved yet/)).toBeInTheDocument();
+    const card = screen.getByRole('heading', { name }).closest('section')!;
+    expect(within(card).getByText(title)).toBeInTheDocument();
+    expect(within(card).getByText(sentence)).toBeInTheDocument();
   });
 
   it('lists every saved filter with its page, and Open goes to it', () => {
@@ -1232,7 +1336,7 @@ describe('the Saved filters section', () => {
     fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
     expect(within(row('Boot errors')).getByRole('button', { name: /^Open/ })).toHaveFocus();
     fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
-    expect(screen.getByText(/Nothing saved yet/)).toHaveFocus();
+    expect(screen.getByRole('group', { name: 'Nothing saved yet' })).toHaveFocus();
   });
 
   it('Delete of the last row focuses the previous one', () => {

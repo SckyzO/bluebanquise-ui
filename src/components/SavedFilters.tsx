@@ -1,6 +1,6 @@
 import { Button, Input, Menu, Modal } from '@sckyzo/cosmos-react';
-import { Bookmark, ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Bookmark } from 'lucide-react';
+import { useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { usePreferences } from '../app/preferencesContext';
 import { useTimeRange } from '../app/timeRangeContext';
@@ -11,13 +11,16 @@ import {
   NAME_MAX,
   type FilterPage,
 } from '../app/savedFilters';
+import type { Snapshot } from '../data/model';
+import { useSnapshot } from '../data/source';
 import { pageSearch } from '../pages/filterSearch';
-import { MENU_TRIGGER } from './menuTrigger';
+
+const selectHosts = (s: Snapshot) => s.hosts;
 
 // What each page keeps in a saved filter: its own parameters, as pageSearch writes them.
 const KEEPS: Record<FilterPage, string> = {
   alerts: 'the severities, the state, the label filters and the search',
-  hosts: 'the states and the search',
+  hosts: 'the states, the node set and the search',
   logs: 'the filters and the time range',
 };
 
@@ -29,18 +32,18 @@ const ERRORS = {
 function SaveDialog({
   page,
   search,
+  returnFocus,
   onClose,
 }: {
   page: FilterPage;
   search: string;
+  /** What takes the focus back on close: Save filter, which a click does not focus in Safari. */
+  returnFocus: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
   const { preferences, setPreference } = usePreferences();
   const [name, setName] = useState(() => defaultFilterName(page, search));
-  // Cosmos 0.12's Modal moves the focus to its first control, over `autoFocus`: this effect runs
-  // after that and puts it on the name.
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => field.current?.focus(), []);
   // Checked as the name is typed, so that the refusal shows before Save is pressed.
   const attempt = addFilter(preferences.savedFilters, { page, name, search }, 0);
   const error = 'error' in attempt ? ERRORS[attempt.error] : undefined;
@@ -53,7 +56,7 @@ function SaveDialog({
     onClose();
   };
   return (
-    <Modal open onClose={onClose} size="md">
+    <Modal open onClose={onClose} size="md" initialFocus={field} returnFocus={returnFocus}>
       <Modal.Header
         title="Save filter"
         description={`Keeps ${KEEPS[page]} now set on this page, to open again from the Saved menu.`}
@@ -96,22 +99,15 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   const [params] = useSearchParams();
   const { range } = useTimeRange();
   const [saving, setSaving] = useState(false);
-  // The dialog's own trap would restore the focus to the name field, which closing removes: the
-  // focus goes back to the button that opened it.
   const saveButton = useRef<HTMLButtonElement>(null);
-  const wasSaving = useRef(false);
-  useEffect(() => {
-    if (wasSaving.current && !saving) saveButton.current?.focus();
-    wasSaving.current = saving;
-  }, [saving]);
+  const hosts = useSnapshot(selectHosts);
+  const known = useMemo(() => new Set(hosts.map((h) => h.name)), [hosts]);
   const saved = preferences.savedFilters.filter((f) => f.page === page);
   return (
     <div className="flex items-center gap-2">
       <Menu>
-        <Menu.Trigger className={MENU_TRIGGER}>
-          <Bookmark className="size-4" aria-hidden />
+        <Menu.Trigger variant="secondary" icon={Bookmark}>
           Saved
-          <ChevronDown className="size-4" aria-hidden />
         </Menu.Trigger>
         <Menu.Content aria-label="Saved filters" width="w-64">
           {saved.length === 0 ? (
@@ -131,7 +127,8 @@ export function SavedFilters({ page }: { page: FilterPage }) {
       {saving && (
         <SaveDialog
           page={page}
-          search={pageSearch(page, params, range)}
+          search={pageSearch(page, params, range, known)}
+          returnFocus={saveButton}
           onClose={() => setSaving(false)}
         />
       )}

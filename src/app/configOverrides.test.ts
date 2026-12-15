@@ -135,4 +135,53 @@ describe('config overrides', () => {
     expect(JSON.parse(text).kpis).toEqual(config.kpis);
     expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
   });
+
+  it('an override replaces the deployed nodeMapStyle whole', () => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      nodeMapStyle: {
+        preset: 'colorblind' as const,
+        states: {
+          slurm: {
+            mix: { intent: 'pink' as const, fill: 'half' as const, shape: 'circle' as const },
+          },
+        },
+      },
+    };
+    const override = { preset: 'shapes' as const, states: {} };
+    expect(applyOverrides(deployed, { nodeMapStyle: override }).nodeMapStyle).toEqual(override);
+  });
+
+  it('a bad nodeMapStyle override is repaired part by part, never thrown', () => {
+    const bad = {
+      preset: 'nope',
+      states: { slurm: { mix: { intent: 'pink', fill: 'zigzag', shape: 'circle' } } },
+    };
+    const merged = applyOverrides(DEFAULT_CONFIG, { nodeMapStyle: bad } as never);
+    expect(merged.nodeMapStyle).toEqual({
+      preset: 'bluebanquise',
+      states: { slurm: { mix: { intent: 'pink', fill: 'half', shape: 'circle' } } },
+    });
+  });
+
+  it('loadOverrides keeps nodeMapStyle', () => {
+    const style = { preset: 'contrast', states: {} };
+    localStorage.setItem('bbui.config', JSON.stringify({ nodeMapStyle: style }));
+    expect(loadOverrides().nodeMapStyle).toEqual(style);
+  });
+
+  it('configFile writes nodeMapStyle with its edits only', () => {
+    const style = {
+      preset: 'colorblind' as const,
+      states: {
+        slurm: {
+          mix: { intent: 'pink' as const, fill: 'half' as const, shape: 'circle' as const },
+        },
+      },
+    };
+    const config = applyOverrides(DEFAULT_CONFIG, { nodeMapStyle: style });
+    const written = JSON.parse(configFile(config));
+    expect(written.nodeMapStyle).toEqual(style);
+    expect(validateConfig(written)).toEqual({ config, warning: null });
+  });
 });

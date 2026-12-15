@@ -1,6 +1,7 @@
 // What the client makes of the snapshots it reads: the Firing and Resolved events and the
 // notifications. Alertmanager and the packs tell neither, so the simulator and the phase-2
 // adapters share this. Time is the time of the snapshot, so it is the same demo every time.
+import { jobTitle } from './actionNames';
 import type { ActionJob, Alert, ClusterEvent, Notification, Snapshot } from './model';
 import { fold } from './nodeset';
 import { byNewest } from './normalize/supervision';
@@ -33,8 +34,9 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
     ts: now,
     kind: 'job',
     tone: ok ? 'ok' : 'err',
-    title: `${job.pack.charAt(0).toUpperCase()}${job.pack.slice(1)}: ${job.action} ${ok ? 'done' : 'failed'}`,
-    body: ok ? `${fold(job.hosts)}, job ${job.id}` : `failed on ${fold(failed)}, job ${job.id}`,
+    title: `${jobTitle(job)} ${ok ? 'done' : 'failed'}`,
+    body: ok ? fold(job.hosts) : `failed on ${fold(failed)}`,
+    job: job.id,
     href: null,
   };
 }
@@ -116,6 +118,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
         body: many
           ? `Grouped by Alertmanager${a.rack !== undefined ? ` (rack="${a.rack}")` : ''}: ${fold(hosts)}`
           : a.summary,
+        job: null,
         href: many || a.host === null ? '/alerts' : `/hosts/${a.host}`,
       },
       caps.notifications

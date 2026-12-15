@@ -1,0 +1,270 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// The new host page at /hosts/:name. What the unit tests cannot say: a reload, real widths, and
+// where the focus lands in a real browser.
+
+const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) });
+
+test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page }) => {
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  const notes = page.getByRole('region', { name: 'Notes', exact: true });
+  await notes.getByLabel('Add a note for the team').fill('swapped the fan, watching it');
+  await notes.getByRole('button', { name: 'Add', exact: true }).click();
+  const note = notes.getByRole('listitem').filter({ hasText: 'swapped the fan, watching it' });
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('jdoe');
+
+  // The store lives in the tab: a reload is a fresh simulated store.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  await expect(page.getByText('swapped the fan, watching it')).toHaveCount(0);
+});
+
+test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', async ({ page }) => {
+  await page.goto('/hosts/c017?tab=probes');
+  await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');
+  await page.reload();
+  await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');
+
+  await page.goto('/hosts/c017');
+  await expect(tab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('link', { name: 'All 9' }).click();
+  await expect(page).toHaveURL(/tab=probes/);
+  await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'Probes')).toBeFocused();
+});
+
+test.describe('at 390 px', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('every tab has no horizontal scroll, and the three header buttons are visible', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+    const tabs = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Events', 'Logs', 'Console', 'Inventory'];
+    for (const name of tabs) {
+      await tab(page, name).click();
+      await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
+      // The page itself never scrolls sideways: the tab strip scrolls inside its own box.
+      const wide = await page.evaluate(() => {
+        const out: string[] = [];
+        if (document.documentElement.scrollWidth > window.innerWidth) out.push('html');
+        for (let el = document.querySelector('main'); el; el = el.parentElement) {
+          if (el.scrollWidth > window.innerWidth) out.push(el.tagName.toLowerCase());
+        }
+        return out;
+      });
+      expect(wide, `${name}: elements wider than the screen`).toEqual([]);
+      // The header is above the tabs: a click on a tab may have scrolled it out of sight.
+      await page.getByRole('heading', { name: 'c017', level: 1 }).evaluate((h) => h.scrollIntoView());
+      for (const button of ['Probe now', 'Power', 'Actions']) {
+        // The header's, first on the page: on the Overview, the Back to production card has its
+        // own Probe now.
+        await expect(
+          page.getByRole('button', { name: new RegExp(`^${button}`) }).first(),
+          `${name}: ${button}`
+        ).toBeInViewport({ ratio: 1 });
+      }
+    }
+  });
+});
+
+for (const width of [1280, 1440]) {
+  test.describe(`at ${width} px`, () => {
+    test.use({ viewport: { width, height: 1000 } });
+
+    test(`two columns, no card over another, nothing clipped, right cards at least 18rem`, async ({
+      page,
+    }) => {
+      await page.goto('/hosts/c017');
+      const overview = page.getByRole('tabpanel');
+      const cards = overview.locator(
+        'xpath=.//*[contains(concat(" ", @class, " "), " rounded-2xl ")][not(ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")])]'
+      );
+      await expect(cards.first()).toBeVisible();
+      const n = await cards.count();
+      expect(n).toBeGreaterThan(6);
+      const boxes = [];
+      for (let i = 0; i < n; i++) {
+        const b = await cards.nth(i).boundingBox();
+        expect(b, `card ${i}`).not.toBeNull();
+        boxes.push(b!);
+      }
+      // Two columns: the cards start at two distinct left edges.
+      const lefts = [...new Set(boxes.map((b) => Math.round(b.x)))];
+      expect(lefts.length, `left edges ${lefts.join(', ')}`).toBeGreaterThanOrEqual(2);
+      // No card over another.
+      for (const [i, a] of boxes.entries()) {
+        for (const [j, b] of boxes.slice(i + 1).entries()) {
+          const apart =
+            a.y + a.height <= b.y + 1 ||
+            b.y + b.height <= a.y + 1 ||
+            a.x + a.width <= b.x + 1 ||
+            b.x + b.width <= a.x + 1;
+          expect(apart, `card ${i} and card ${i + 1 + j} must not overlap`).toBe(true);
+        }
+      }
+      // The right column's cards: the ones at the rightmost left edge, 18rem (288 px) at least.
+      const rightEdge = Math.max(...lefts);
+      const right = boxes.filter((b) => Math.round(b.x) === rightEdge);
+      expect(right.length).toBeGreaterThan(1);
+      for (const b of right) expect(b.width).toBeGreaterThanOrEqual(288);
+      // Nothing clipped: no card reaches past the screen, and none holds a child wider than itself.
+      for (const b of boxes) expect(b.x + b.width).toBeLessThanOrEqual(width + 0.5);
+      const clipped = await cards.evaluateAll((els) =>
+        els
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.querySelector('h2,h3')?.textContent ?? '?')
+      );
+      expect(clipped).toEqual([]);
+    });
+  });
+}
+
+test("the band's Acknowledge error on c017 moves the focus to the next row's action; on a host with one row, to the h1", async ({
+  page,
+}) => {
+  // Resume waits for Slurm to show the node back, which takes up to one refresh (30 s).
+  test.setTimeout(60_000);
+  const band = page.getByRole('region', { name: 'Needs attention' });
+
+  // c017: the error, the drain and an alert. The row after the error is the drain's Resume.
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  await band.getByRole('button', { name: 'Acknowledge error…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^Reason/).fill('fixed');
+  await dialog.getByRole('button', { name: 'Acknowledge error', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(band.getByRole('button', { name: 'Acknowledge error…' })).toHaveCount(0);
+  await expect(band.getByRole('button', { name: 'Resume' })).toBeFocused();
+
+  // c098 has one row, the drain: once it is gone there is no action left, and the focus goes to the h1.
+  await page.goto('/hosts/c098');
+  await expect(band.getByRole('listitem')).toHaveCount(1);
+  await band.getByRole('button', { name: 'Resume' }).click();
+  await expect(band).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'c098', level: 1 })).toBeFocused();
+});
+
+// Back to production and Take out of production. The card's list and the Director's list are both
+// named "Steps": the card is scoped by its heading.
+const card = (page: Page) => page.getByRole('region', { name: 'Back to production', exact: true });
+const cardSteps = (page: Page) => card(page).getByRole('list', { name: 'Steps' });
+
+async function writeNote(page: Page, text: string) {
+  await page.getByRole('button', { name: 'Add note…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill(text);
+  await dialog.getByRole('button', { name: 'Add note', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test('c211 back to production: a note, then the remaining steps, followed from the Logs tab', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/hosts/c211');
+  await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
+  await writeNote(page, 'replaced the DIMM, memtest clean');
+  await expect(cardSteps(page)).toContainText('by jdoe');
+
+  await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  const dialog = page.getByRole('dialog');
+  // The reason is prefilled from step 1's record.
+  await expect(dialog.getByLabel(/^Reason/)).toHaveValue('replaced the DIMM, memtest clean');
+  await dialog.getByRole('button', { name: /^Run \d+ steps?$/ }).click();
+  await expect(dialog).toBeHidden();
+
+  // The band's line follows the run from any tab.
+  await tab(page, 'Logs').click();
+  await expect(tab(page, 'Logs')).toHaveAttribute('aria-selected', 'true');
+  const band = page.getByRole('region', { name: 'Needs attention' });
+  await expect(band.getByRole('status')).toContainText(/Back to production: step \d+ of \d+/);
+
+  await expect(page.getByRole('status').filter({ hasText: 'c211 is back in production' }).first()).toBeVisible({
+    timeout: 45_000,
+  });
+  await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+});
+
+test('c017: Run is disabled until a note is written, step 1 then shows "by jdoe", and the run stops at step 2 naming Kernel errors (dmesg)', async ({
+  page,
+}) => {
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  const run = card(page).getByRole('button', { name: 'Run the remaining steps' });
+  await expect(run).toBeDisabled();
+  await expect(card(page)).toContainText('Write down what was done first (step 1).');
+
+  await writeNote(page, 'cleaned the fan filter');
+  await expect(cardSteps(page).getByRole('listitem').first()).toContainText('by jdoe');
+  await expect(run).toBeEnabled();
+
+  await run.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel(/^Reason/)).toHaveValue('cleaned the fan filter');
+  await dialog.getByRole('button', { name: /^Run \d+ steps?$/ }).click();
+  await expect(dialog).toBeHidden();
+
+  // Probe now finds the kernel errors still there: the run stops and says which check.
+  const band = page.getByRole('region', { name: 'Needs attention' });
+  await expect(band.getByRole('status')).toContainText('Kernel errors (dmesg) still fails', {
+    timeout: 20_000,
+  });
+  await expect(band.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+});
+
+test('c001 taken out of production, then brought back', async ({ page }) => {
+  // Slurm first reads about 21 s after the world is made, then every 30 s: on a slow runner the
+  // test ends about 52 s in, past the boot.
+  test.setTimeout(90_000);
+  await page.goto('/hosts/c001');
+  await expect(page.getByRole('heading', { name: 'c001', level: 1 })).toBeVisible();
+  await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
+
+  await page.getByRole('button', { name: /^Actions/ }).click();
+  await page.getByRole('menuitem', { name: /^Take out of production…/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^Reason/).fill('swapping the PSU');
+  await dialog.getByRole('button', { name: 'Take out', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // Maintenance and the end toast come at once; Slurm shows the drain at its next refresh.
+  await expect(page.getByText('c001 is out of production').first()).toBeVisible();
+  await expect(card(page)).toContainText('In maintenance since');
+  await expect(page.getByText(/^Out of production/).first()).toBeVisible();
+  await expect(card(page)).toContainText('Drained in Slurm', { timeout: 40_000 });
+  await expect(page.getByText('Out of production: 2 to handle')).toBeVisible({ timeout: 40_000 });
+
+  // And back: write the record, run the steps.
+  await writeNote(page, 'PSU swapped');
+  await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Run \d+ steps?$/ }).click();
+  await expect(page.getByText('c001 is back in production').first()).toBeVisible({ timeout: 45_000 });
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
+});
+
+test('Stop from the band: start on c211, open Events, press Stop, then read the last step', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/hosts/c211');
+  await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
+  await writeNote(page, 'replaced the DIMM');
+  await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Run \d+ steps?$/ }).click();
+
+  await tab(page, 'Events').click();
+  const band = page.getByRole('region', { name: 'Needs attention' });
+  await band.getByRole('button', { name: 'Stop' }).click();
+  // The step in flight when Stop lands is a probe, an end of maintenance or a resume.
+  await expect(band.getByRole('status')).toHaveText(
+    /^Stopped by you after (Probe now|End maintenance|Resume)\.$/,
+    { timeout: 30_000 }
+  );
+});

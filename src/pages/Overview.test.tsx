@@ -180,7 +180,44 @@ function withoutFiringAlerts(): DataSource {
   };
 }
 
+// A snapshot stub must give the same object while the world has not moved.
+function reshaped(source: DataSource, shape: (s: Snapshot) => Snapshot): DataSource {
+  let last: { from: Snapshot; to: Snapshot } | null = null;
+  return {
+    ...source,
+    getSnapshot() {
+      const from = source.getSnapshot();
+      if (last?.from !== from) last = { from, to: shape(from) };
+      return last.to;
+    },
+  };
+}
+
+// The simulator, with the events taken away.
+function withoutEvents(): DataSource {
+  return reshaped(createSimulatorSource(), (s) => ({ ...s, events: [] }));
+}
+
 describe('Overview', () => {
+  it.each([
+    [
+      'the firing alerts',
+      withoutFiringAlerts,
+      'No alert is firing',
+      'Alertmanager has no firing alert for this cluster.',
+    ],
+    [
+      'the activity',
+      withoutEvents,
+      'No event yet',
+      'The packs and the audit trail write their events here.',
+    ],
+  ])('says why %s is empty', (_place, source, title, sentence) => {
+    renderOverview('operator', source());
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+
   it('shows the four KPIs', () => {
     renderOverview();
     for (const label of ['Hosts OK', 'Firing alerts', 'CPU allocated', 'Power state']) {
@@ -238,7 +275,7 @@ describe('Overview', () => {
     const operation = within(screen.getByRole('list', { name: 'Data sources' }))
       .getByText('Operation')
       .closest('li');
-    expect(within(operation as HTMLElement).getByText('Stale')).toBeInTheDocument();
+    expect(within(operation as HTMLElement).getByText(/^Stale/)).toBeInTheDocument();
   });
 
   it('does not show the power counts as current when Operation is stale', () => {
@@ -257,7 +294,7 @@ describe('Overview', () => {
     );
     expect(screen.getAllByText('No data').length).toBeGreaterThan(0);
     expect(screen.queryByText(/\d+ on$/)).toBeNull();
-    // Neutral, as the gray dot: the amber is for a source that answered and went quiet.
+    // Neutral: the amber is for a source that answered and went quiet.
     expect(screen.getByText('Operation has not answered').closest('[class*="amber"]')).toBeNull();
     expect(screen.getByText('Operation has not answered')).toBeInTheDocument();
     expect(screen.queryByText('Operation data is stale')).toBeNull();
@@ -343,7 +380,7 @@ describe('Overview', () => {
     const slurm = within(screen.getByRole('list', { name: 'Data sources' }))
       .getAllByRole('listitem')
       .find((li) => li.textContent?.startsWith('Slurm'))!;
-    expect(within(slurm).queryByRole('button')).toBeNull();
+    expect(within(slurm).queryByRole('button', { name: 'Slurm' })).toBeNull();
   });
 
   it('keeps the whole source text as the title of its two lines', () => {
@@ -402,10 +439,20 @@ describe('Overview', () => {
     const ends = new Set(asked.mock.calls.slice(before).map(([q]) => q.end));
     expect(ends.size).toBe(1);
     const [end] = ends;
-    const frozen = formatAxis(end, 0, undefined);
+    const frozen = formatAxis(end, 86_400_000, undefined);
     for (const label of ['CPU allocated', 'GPU allocated', 'Power state']) {
       expect(within(tile(label, SPARK[label])).getByText(frozen)).toBeInTheDocument();
     }
+  });
+
+  it('asks Prometheus for the cluster power twice per refresh, for the tile and the chart together', async () => {
+    const real = createSimulatorSource();
+    const asked = vi.fn(real.queryRange);
+    renderTiles({ source: { ...real, queryRange: asked } });
+    await waitFor(() => expect(within(tile('Power state', 'Cluster power')).getByText('now')).toBeInTheDocument());
+    await screen.findByLabelText(/Cluster power over the/);
+    const power = asked.mock.calls.filter(([q]) => q.metric === 'clusterPowerW');
+    expect(power).toHaveLength(2);
   });
 
   it('hides the GPU tile when the exporter answers NaN, as it does with slurm_gpus_total 0', async () => {
@@ -543,7 +590,7 @@ describe('Overview', () => {
     expect(within(title).getByText('Simulated')).toBeInTheDocument();
   });
 
-  it('badges the Power state tile too, beside its sparkline and not its count', async () => {
+  it('badges the Power state tile too, after its label and not in its count', async () => {
     renderTiles({ kpis: { clusterPower: 'sum(my_power)' } });
     await waitFor(() =>
       expect(within(tile('Power state', 'Cluster power')).getByText('now')).toBeVisible()
@@ -567,6 +614,23 @@ describe('Overview', () => {
       expect(help[0]).toHaveAccessibleName(
         /^Prometheus expression: sum\(.*\)( \/ sum\(.*\))?\. Before \d\d:\d\d: generated history \(demo\)$/
       );
+    }
+  });
+
+  it("a tile's help and Simulated badge sit right after its label", async () => {
+    renderTiles({ kpis: { gpuAllocated: 'sum(gpu_alloc)', clusterPower: 'sum(my_power)' } });
+    await screen.findByText('GPU allocated');
+    for (const [label, spark] of [
+      ['CPU allocated', undefined],
+      ['GPU allocated', undefined],
+      ['Power state', 'Cluster power'],
+    ] as const) {
+      const title = within(tile(label, spark)).getByText(label);
+      const trailing = title.parentElement!.nextElementSibling as HTMLElement;
+      expect(
+        within(trailing).getByRole('button', { name: /Prometheus expression|would run/ })
+      ).toBeInTheDocument();
+      if (label !== 'CPU allocated') expect(within(trailing).getByText('Simulated')).toBeVisible();
     }
   });
 

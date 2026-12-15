@@ -1,0 +1,213 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { Outlet, RouterProvider, createMemoryRouter, useLocation } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfigOverridesProvider } from '../../app/ConfigOverridesProvider';
+import { CustomizerContext } from '../../app/customizerContext';
+import { PreferencesProvider } from '../../app/PreferencesProvider';
+import { useRole, useRoleSwitchGuard } from '../../app/role';
+import { RoleProvider } from '../../app/RoleProvider';
+import { DEFAULT_CONFIG } from '../../config';
+import { DataSourceProvider } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { Settings } from '../Settings';
+import { LeaveGuard } from './LeaveGuard';
+
+// The real role provider, so the guard and the switch meet as they do in the Shell.
+function RoleButtons() {
+  const { role, setRole } = useRole();
+  const { pathname, search } = useLocation();
+  return (
+    <>
+      <p data-testid="role">{role}</p>
+      <p data-testid="where">{pathname + search}</p>
+      {(['viewer', 'operator', 'admin'] as const).map((r) => (
+        <button key={r} type="button" onClick={() => setRole(r)}>
+          become {r}
+        </button>
+      ))}
+    </>
+  );
+}
+
+function Harness() {
+  const source = useState(() => createSimulatorSource())[0];
+  const router = useState(() =>
+    createMemoryRouter(
+      [
+        {
+          path: '/',
+          element: (
+            <>
+              <RoleButtons />
+              <button type="button" onClick={() => void router.navigate('/alerts')}>
+                go to alerts
+              </button>
+              <Outlet />
+            </>
+          ),
+          children: [
+            { path: 'settings', element: <Settings /> },
+            { path: '*', element: null },
+          ],
+        },
+      ],
+      { initialEntries: ['/settings?tab=configuration'] }
+    )
+  )[0];
+  return (
+    <RoleProvider>
+      <CustomizerContext value={{ openCustomizer: () => {} }}>
+        <PreferencesProvider>
+          <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
+            <DataSourceProvider source={source}>
+              <RouterProvider router={router} useTransitions={false} />
+            </DataSourceProvider>
+          </ConfigOverridesProvider>
+        </PreferencesProvider>
+      </CustomizerContext>
+    </RoleProvider>
+  );
+}
+
+const asked = () => screen.queryByRole('alertdialog', { name: 'Discard unsaved changes?' });
+const role = () => screen.getByTestId('role').textContent;
+const become = (r: string) => fireEvent.click(screen.getByRole('button', { name: `become ${r}` }));
+const field = () => screen.getByRole('textbox', { name: 'Cluster name' });
+
+function showAsAdmin() {
+  localStorage.clear();
+  render(<Harness />);
+  become('admin');
+}
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+// A guard that comes and goes, and a reader of what the provider holds.
+function Guard() {
+  useRoleSwitchGuard(true);
+  return null;
+}
+function Pending() {
+  return <p data-testid="pending">{String(useRoleSwitchGuard(false).pending)}</p>;
+}
+
+function Switch() {
+  const { setRole } = useRole();
+  return (
+    <button type="button" onClick={() => setRole('viewer')}>
+      become viewer
+    </button>
+  );
+}
+
+describe('a held switch', () => {
+  it('is dropped when the guard unmounts, so a later guard opens no stale dialog', () => {
+    const view = render(
+      <RoleProvider>
+        <Switch />
+        <Guard />
+      </RoleProvider>
+    );
+    become('viewer');
+    view.rerender(
+      <RoleProvider>
+        <Switch />
+        <Pending />
+      </RoleProvider>
+    );
+    expect(screen.getByTestId('pending').textContent).toBe('null');
+  });
+});
+
+describe('switching the role with unsaved configuration changes', () => {
+  it('asks first; Keep editing keeps the admin role and the draft', () => {
+    showAsAdmin();
+    fireEvent.change(field(), { target: { value: 'orion' } });
+    become('operator');
+    expect(asked()).toBeInTheDocument();
+    expect(role()).toBe('admin');
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Keep editing' }));
+    expect(asked()).toBeNull();
+    expect(role()).toBe('admin');
+    expect(field()).toHaveValue('orion');
+  });
+
+  it('Discard drops the draft and switches to operator', () => {
+    showAsAdmin();
+    fireEvent.change(field(), { target: { value: 'orion' } });
+    become('operator');
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    expect(asked()).toBeNull();
+    expect(role()).toBe('operator');
+    become('admin');
+    expect(field()).not.toHaveValue('orion');
+  });
+
+  it('a clean draft switches at once', () => {
+    showAsAdmin();
+    become('operator');
+    expect(asked()).toBeNull();
+    expect(role()).toBe('operator');
+  });
+
+  it('picking the role already held asks nothing', () => {
+    showAsAdmin();
+    fireEvent.change(field(), { target: { value: 'orion' } });
+    become('admin');
+    expect(asked()).toBeNull();
+    expect(role()).toBe('admin');
+  });
+
+  it('leaving for another page still asks, as before', () => {
+    showAsAdmin();
+    fireEvent.change(field(), { target: { value: 'orion' } });
+    fireEvent.click(screen.getByRole('button', { name: 'go to alerts' }));
+    expect(asked()).toBeInTheDocument();
+    expect(screen.getByTestId('where').textContent).toBe('/settings?tab=configuration');
+    fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByTestId('where').textContent).toBe('/alerts');
+    expect(role()).toBe('admin');
+  });
+});
+
+describe('the tab the guard sits on', () => {
+  function TabHarness({ tab }: { tab?: 'preferences' | 'configuration' }) {
+    const router = useState(() =>
+      createMemoryRouter(
+        [
+          {
+            path: '/settings',
+            element: (
+              <>
+                <LeaveGuard dirty onDiscard={() => {}} tab={tab} />
+                <button
+                  type="button"
+                  onClick={() => void router.navigate('/settings?tab=configuration')}
+                >
+                  go to Configuration
+                </button>
+              </>
+            ),
+          },
+        ],
+        { initialEntries: [tab === 'preferences' ? '/settings' : '/settings?tab=configuration'] }
+      )
+    )[0];
+    return <RouterProvider router={router} useTransitions={false} />;
+  }
+
+  it('tab="preferences" asks on navigating to ?tab=configuration', () => {
+    render(<TabHarness tab="preferences" />);
+    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
+    expect(asked()).toBeInTheDocument();
+  });
+
+  it('the default lets ?tab=configuration through', () => {
+    render(<TabHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
+    expect(asked()).toBeNull();
+  });
+});

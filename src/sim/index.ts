@@ -3,11 +3,13 @@
 import { createFeed } from '../data/feed';
 import { compileLogQuery } from '../data/logQuery';
 import type { LogLine, Snapshot } from '../data/model';
-import { fromPromRange, fromSupervisionHost, fromWire } from '../data/normalize';
+import { fromBbuiHost, fromPromRange, fromSupervisionHost, fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { expireSilence, silence } from './alerts';
+import { addNote } from './bbui';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
+import { bbuiHost } from './serialize/bbui';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
@@ -15,7 +17,7 @@ import { queryLines, tailLines } from './query';
 import { createDirector, type Director } from './director';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
-import { ack, maintStart, maintStop, note, probe } from './supervision';
+import { ack, maintStart, maintStop, probe } from './supervision';
 import { advance, createWorld, nextDue, tick, type SimLog, type World } from './world';
 
 const TICK_MS = 1000;
@@ -141,7 +143,6 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     ack: (hosts, reason, user) => done(ack(world, hosts, reason, user).id),
     maintStart: (hosts, reason, user) => done(maintStart(world, hosts, reason, user).id),
     maintStop: (hosts, reason, user) => done(maintStop(world, hosts, reason, user).id),
-    note: (host, text, user) => done(note(world, host, text, user).id),
     probe: (hosts, user) => done(probe(world, hosts, user).id),
     drain: (hosts, reason, user) => refusable(() => drain(world, hosts, reason, user).id),
     resume: (hosts, user) => refusable(() => resume(world, hosts, user).id),
@@ -151,6 +152,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       expireSilence(world, id);
       publish();
     },
+  };
+
+  const store: DataSource['store'] = {
+    addNote: (host, text, user) => done(addNote(world, host, text, user).id),
   };
 
   const director = createDirector({
@@ -186,6 +191,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
             inventory,
             supervision: fromSupervisionHost(supervisionHost(world, name), inventory.probes),
             console: consoleOf(world, name),
+            store: fromBbuiHost(bbuiHost(world, name)),
           };
     },
     queryLogs: (q) => Promise.resolve(queryLines(world.logs, q, groupOf(), world.now)),
@@ -206,5 +212,6 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     queryRange: (q) => new Promise((resolve) => resolve(fromPromRange(rangeMatrix(world, q))[0])),
     // An action changes the world at once: the snapshot follows without waiting for the tick.
     act,
+    store,
   };
 }

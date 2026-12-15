@@ -17,29 +17,48 @@ test('the palette gives the focus back to what had it, on Escape', async ({ page
   await expect(save).toBeFocused();
 });
 
-test('a reason dialog opens on its field and gives the focus back to its button', async ({
+test('a reason dialog opens on its field and gives the focus back to the Actions button', async ({
   page,
 }) => {
   await page.goto('/hosts/c017');
-  const note = page.getByRole('button', { name: 'Add note' });
-  await note.click();
+  const actions = page.getByRole('button', { name: /^Actions/ });
+  await actions.click();
+  await page.getByRole('menuitem', { name: /^Add note…/ }).click();
   await expect(page.getByRole('dialog').getByLabel(/^Note/)).toBeFocused();
   await expect(async () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden({ timeout: 500 });
   }).toPass();
-  await expect(note).toBeFocused();
+  await expect(actions).toBeFocused();
 });
 
-test('the skip link is the first tab stop and moves the focus to the content', async ({ page }) => {
+test('the page has one "Skip to content" link, the first tab stop, and it moves the focus to main', async ({
+  page,
+}) => {
   await page.goto('/slurm');
   await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
-  await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).toHaveCount(1);
+  await page.keyboard.press('Tab');
   await expect(skip).toBeFocused();
   await expect(skip).toBeInViewport();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#content')).toBeFocused();
+  await expect(page.getByRole('main')).toBeFocused();
+});
+
+test('Escape pressed once, right after a palette item opens its dialog, closes it', async ({
+  page,
+}) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('c[001-002]');
+  await page.getByRole('option', { name: 'Drain…' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Drain/ });
+  await expect(dialog).toBeVisible();
+  // One press, no retry: the dialog must hear it from the moment it opens.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
 });
 
 test('the focus stays in the list when silencing takes the focused row out of it', async ({
@@ -67,23 +86,6 @@ test('the focus stays in the list when silencing takes the focused row out of it
     .toBe(true);
 });
 
-test('Acknowledge hands the focus to the page heading once it has nothing left to do', async ({
-  page,
-}) => {
-  await page.goto('/hosts/c017');
-  const ack = page.getByRole('button', { name: 'Acknowledge' });
-  await ack.focus();
-  await page.keyboard.press('Enter');
-  await page
-    .getByRole('dialog')
-    .getByLabel(/^Reason/)
-    .fill('fixed');
-  await page.getByRole('dialog').getByRole('button', { name: 'Acknowledge' }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(ack).toBeDisabled();
-  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeFocused();
-});
-
 test('Power reset from the palette and the help give the focus back to the opener', async ({
   page,
 }) => {
@@ -105,16 +107,12 @@ test('Power reset from the palette and the help give the focus back to the opene
   await page.getByRole('option', { name: /Keyboard shortcuts/ }).click();
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close keyboard shortcuts' })).toBeFocused();
-  // The help hooks up its Escape listener a moment after it opens: press until it is heard.
-  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-  await expect(async () => {
-    await page.keyboard.press('Escape');
-    await expect(help).toBeHidden({ timeout: 500 });
-  }).toPass();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeHidden();
   await expect(customize).toBeFocused();
 });
 
-test('Drain from the palette opens on its field, and a jump to another page leaves the focus', async ({
+test('Drain from the palette opens on its field, and a jump to another page puts the focus on its h1', async ({
   page,
 }) => {
   await page.goto('/slurm');
@@ -133,5 +131,14 @@ test('Drain from the palette opens on its field, and a jump to another page leav
   await page.getByRole('combobox').fill('Hosts');
   await page.getByRole('option', { name: /Hosts/ }).first().click();
   await expect(page).toHaveURL(/\/hosts$/);
-  await expect(customize).not.toBeFocused();
+  // Cosmos's palette gives the focus back to its opener on every close; the route focus follows.
+  await expect(page.getByRole('heading', { name: 'Hosts', level: 1 })).toBeFocused();
+});
+
+test("a sidebar link puts the focus on the new page's h1", async ({ page }) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Hosts', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/hosts$/);
+  await expect(page.getByRole('heading', { name: 'Hosts', level: 1 })).toBeFocused();
 });

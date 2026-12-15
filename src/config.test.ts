@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, loadConfig } from './config';
+import { DEFAULT_NODE_MAP_STYLE } from './components/nodeMapStyle';
 
 const respond = (body: string, init: { status?: number; type?: string } = {}) =>
   vi.stubGlobal(
@@ -159,6 +160,90 @@ describe('loadConfig', () => {
       const { config, warning } = await loadConfig();
       expect(config.kpis).toEqual(DEFAULT_CONFIG.kpis);
       expect(warning).toMatch(/kpis/);
+    });
+  });
+
+  describe('unknown keys', () => {
+    it('warns on an unknown key under links, slurm or kpis, and keeps the known values', async () => {
+      respond(
+        JSON.stringify({
+          links: { grafna: 'http://x', grafana: 'http://g:3000' },
+          slurm: { partitionsLayout: 'table', layout: 'x' },
+          kpis: { cpu: 'sum(x)', cpuAllocated: 'sum(y)' },
+        })
+      );
+      const { config, warning } = await loadConfig();
+      expect(warning).toBe(
+        'config.json has unknown keys (links.grafna, slurm.layout, kpis.cpu): they are ignored.'
+      );
+      expect(config.links.grafana).toBe('http://g:3000');
+      expect(config.slurm.partitionsLayout).toBe('table');
+      expect(config.kpis.cpuAllocated).toBe('sum(y)');
+      expect(config.links).not.toHaveProperty('grafna');
+    });
+
+    it('says both kinds in one banner', async () => {
+      respond(JSON.stringify({ links: { grafana: 'nope', grafna: 'http://x' } }));
+      const { warning } = await loadConfig();
+      expect(warning).toBe(
+        'config.json has invalid values (links.grafana must be an http(s) URL): the defaults are used for them. It also has unknown keys (links.grafna): they are ignored.'
+      );
+    });
+
+    it('warns on a key named like an Object.prototype member', async () => {
+      respond('{"links":{"constructor":"x"},"slurm":{"toString":1},"kpis":{"__proto__":"y"}}');
+      const { warning } = await loadConfig();
+      expect(warning).toBe(
+        'config.json has unknown keys (links.constructor, slurm.toString, kpis.__proto__): they are ignored.'
+      );
+    });
+
+    it('an unknown top-level key stays silent', async () => {
+      respond(JSON.stringify({ clusterName: 'hpc', theme: 'dark' }));
+      const { config, warning } = await loadConfig();
+      expect(config.clusterName).toBe('hpc');
+      expect(warning).toBeNull();
+    });
+  });
+
+  describe('nodeMapStyle', () => {
+    it('defaults to the BlueBanquise preset', () => {
+      expect(DEFAULT_CONFIG.nodeMapStyle).toEqual(DEFAULT_NODE_MAP_STYLE);
+    });
+
+    it('reads nodeMapStyle', async () => {
+      respond(JSON.stringify({ nodeMapStyle: { preset: 'colorblind' } }));
+      const { config, warning } = await loadConfig();
+      expect(config.nodeMapStyle.preset).toBe('colorblind');
+      expect(warning).toBeNull();
+    });
+
+    it('reports a bad nodeMapStyle and keeps the rest', async () => {
+      respond(JSON.stringify({ clusterName: 'hpc', nodeMapStyle: { preset: 'neon' } }));
+      const { config, warning } = await loadConfig();
+      expect(config.clusterName).toBe('hpc');
+      expect(config.nodeMapStyle.preset).toBe('bluebanquise');
+      expect(warning).toMatch(/invalid values \(nodeMapStyle: .*neon/);
+    });
+
+    it('reports an unknown key under nodeMapStyle with the unknown keys', async () => {
+      respond(JSON.stringify({ nodeMapStyle: { preset: 'shapes', presets: 'x' } }));
+      const { warning } = await loadConfig();
+      expect(warning).toBe(
+        'config.json has unknown keys (nodeMapStyle.presets): they are ignored.'
+      );
+    });
+
+    it('names an identical pair of a deployed nodeMapStyle', async () => {
+      const edit = { intent: 'violet', fill: 'solid', shape: 'square' };
+      respond(
+        JSON.stringify({
+          nodeMapStyle: { preset: 'bluebanquise', states: { slurm: { mix: edit } } },
+        })
+      );
+      const { config, warning } = await loadConfig();
+      expect(warning).toContain('nodeMapStyle draws Mixed and Allocated the same.');
+      expect(config.nodeMapStyle.states.slurm?.mix).toEqual(edit);
     });
   });
 });

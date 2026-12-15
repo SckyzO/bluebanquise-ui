@@ -13,9 +13,10 @@ import {
   toast,
 } from '@sckyzo/cosmos-react';
 import { Download, Lock, RotateCcw } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { configFile } from '../../app/configOverrides';
 import { useDirector } from '../../app/directorContext';
+import { usePreferences } from '../../app/preferencesContext';
 import { useRole } from '../../app/role';
 import { SOURCES, type SourceKey } from '../../app/sources';
 import {
@@ -25,7 +26,9 @@ import {
   type KpiKey,
   type PartitionsLayoutSetting,
 } from '../../config';
+import { SAME_LOOK_REASON } from '../../components/nodeMapStyle';
 import { LeaveGuard } from './LeaveGuard';
+import { NodeMapStyleEditor } from './nodeMapStyle/NodeMapStyleEditor';
 import { SettingsLayout } from './SettingsLayout';
 import { defineSections } from './sections';
 import { SettingsSection } from './SettingsSection';
@@ -34,6 +37,8 @@ import {
   CLUSTER_NAME,
   PARTITIONS_LAYOUT,
   kpiField,
+  draftFromStyle,
+  isStyleField,
   linkField,
   sourceField,
   useConfigDraft,
@@ -42,6 +47,7 @@ import {
 const SECTIONS = defineSections({
   cluster: 'Cluster',
   slurm: 'Slurm',
+  'node-map-style': 'Node map style',
   links: 'Links',
   'tile-expressions': 'Tile expressions',
   'data-sources': 'Data sources',
@@ -86,7 +92,8 @@ function download(content: string) {
 
 export function ConfigurationTab() {
   const { role } = useRole();
-  // Above the role gate: a switch to operator and back keeps what was typed.
+  // Above the role gate, so the draft belongs to the page and not to the form that the gate
+  // unmounts. A switch away from admin with a draft asks first (LeaveGuard); Discard drops it.
   const configDraft = useConfigDraft();
   if (role !== 'admin') {
     return (
@@ -104,9 +111,12 @@ export function ConfigurationTab() {
 function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof useConfigDraft> }) {
   const config = useConfig();
   const director = useDirector();
-  const { draft, set, errors, dirty, save, discard, backToDeployed } = configDraft;
+  const { draft, style, set, errors, dirty, save, discard, backToDeployed } = configDraft;
   const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number>>>({});
   const invalid = Object.keys(errors).length > 0;
+  // A style error has no text field to be red: the footer names it.
+  const styleOnly = invalid && Object.keys(errors).every(isStyleField);
+  const ownStyle = usePreferences().preferences.nodeMapStyle !== null;
   const [askBack, setAskBack] = useState(false);
 
   // Save and Discard remove the bar that has the focus. It goes to the field last edited, which is
@@ -133,24 +143,9 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
     toast.success('Configuration saved');
   };
 
-  // One text row: the field's label is the input's name, as FormRow asks of a control it does not
-  // know. FormRow describes only its own Cosmos controls, so the description is repeated, hidden,
-  // for the input to point at.
-  const rowId = useId();
-  const text = (
-    field: string,
-    label: string,
-    description?: string,
-    width = 'w-full sm:w-80',
-    expression = false
-  ) => {
-    const shared = {
-      id: inputId(field),
-      'aria-label': label,
-      'aria-describedby': description === undefined ? undefined : `${rowId}-${field}`,
-      value: draft[field],
-      error: errors[field],
-    };
+  // One text field. Its row names it and describes it, whatever the row's own description says.
+  const text = (field: string, width = 'w-full sm:w-80', expression = false) => {
+    const shared = { id: inputId(field), value: draft[field], error: errors[field] };
     return (
       <div className={width}>
         {expression ? (
@@ -166,26 +161,19 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
         ) : (
           <Input {...shared} onChange={(e) => edit(field, e.target.value)} />
         )}
-        {description !== undefined && (
-          <span id={`${rowId}-${field}`} hidden>
-            {description}
-          </span>
-        )}
       </div>
     );
   };
 
   return (
     <SettingsLayout sections={SECTIONS.list}>
-      {/* The sticky footer covers the last rows: whatever takes the focus, or is scrolled to, keeps
-          room below it (WCAG 2.2, 2.4.11). */}
       <form
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
-        className="flex flex-col gap-6 [&_:is(input,button,a,select,[tabindex])]:scroll-mb-24"
+        className="flex flex-col gap-6"
       >
         <AlertBanner intent="warning">
           Demo. Changes are saved in this browser only. A real deployment reads{' '}
@@ -193,7 +181,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
         </AlertBanner>
         <SettingsSection {...SECTIONS.of('cluster')} headingRef={firstHeading}>
           <FormRow label="Cluster name" description={CLUSTER_DESCRIPTION}>
-            {text(CLUSTER_NAME, 'Cluster name', CLUSTER_DESCRIPTION)}
+            {text(CLUSTER_NAME)}
           </FormRow>
         </SettingsSection>
         <SettingsSection
@@ -211,8 +199,30 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
             />
           </FormRow>
           <FormRow label="Cards limit" description={CARDS_DESCRIPTION}>
-            {text(CARDS_MAX, 'Cards limit', CARDS_DESCRIPTION)}
+            {text(CARDS_MAX)}
           </FormRow>
+        </SettingsSection>
+        <SettingsSection
+          {...SECTIONS.of('node-map-style')}
+          description="How the maps, their legends, the partition bars and the host badges draw each state, for everyone. Each person can pick their own in Preferences."
+        >
+          {ownStyle && (
+            <p className="text-sm text-(--color-text-secondary)">
+              You use your own style (Settings, Preferences), so your maps do not show the site
+              style.
+            </p>
+          )}
+          <NodeMapStyleEditor
+            idPrefix="config-style"
+            value={style}
+            onChange={(next) => {
+              lastEdited.current = null;
+              const fields = draftFromStyle(next);
+              for (const field of Object.keys(fields)) {
+                if (fields[field] !== draft[field]) set(field, fields[field]);
+              }
+            }}
+          />
         </SettingsSection>
         <SettingsSection
           {...SECTIONS.of('links')}
@@ -220,7 +230,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
         >
           {LINKS.map(({ key, label }) => (
             <FormRow key={key} label={label}>
-              {text(linkField(key), label)}
+              {text(linkField(key))}
             </FormRow>
           ))}
         </SettingsSection>
@@ -237,7 +247,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
             const description = `The default is ${DEFAULT_KPI_EXPRESSIONS[key]}`;
             return (
               <FormRow key={key} label={label} description={description}>
-                {text(kpiField(key), label, description, 'w-full sm:w-96', true)}
+                {text(kpiField(key), 'w-full sm:w-96', true)}
               </FormRow>
             );
           })}
@@ -258,7 +268,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
                 {/* The width of the other rows: the field and Test on a line, the result under them. */}
                 <div className="w-full sm:w-80" data-source={key}>
                   <div className="flex items-start gap-2">
-                    {text(field, label, undefined, 'min-w-0 flex-1')}
+                    {text(field, 'min-w-0 flex-1')}
                     {director !== null && (
                       <div className="h-ctrl-36 flex items-center">
                         <Button
@@ -324,12 +334,17 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           </FormRow>
         </SettingsSection>
         {dirty && (
-          // The frame is Cosmos's `FormFooter`; its own submit button cannot carry the link to the
-          // reason, so the two buttons are passed as children.
+          // Sticky, it keeps room for what takes the focus under it (WCAG 2.2, 2.4.11).
           <FormFooter
+            sticky
             align="between"
-            bordered={false}
-            className="sticky bottom-4 z-10 flex-wrap rounded-lg border border-(--color-border) bg-(--color-bg-elevated) px-4 pt-3! pb-3 shadow-lg"
+            onCancel={() => {
+              settleFocus();
+              discard();
+            }}
+            submitDisabled={invalid}
+            submitDescribedBy={invalid ? 'save-reason' : undefined}
+            labels={{ cancel: 'Discard', submit: 'Save' }}
             extra={
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <UnsavedIndicator visible />
@@ -338,29 +353,12 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
                     id="save-reason"
                     className="basis-full text-sm text-(--color-text-secondary) sm:basis-auto"
                   >
-                    Fix the fields in red to save
+                    {styleOnly ? SAME_LOOK_REASON : 'Fix the fields in red to save'}
                   </span>
                 )}
               </div>
             }
-          >
-            <Button
-              variant="secondary"
-              onClick={() => {
-                settleFocus();
-                discard();
-              }}
-            >
-              Discard
-            </Button>
-            <Button
-              type="submit"
-              disabled={invalid}
-              aria-describedby={invalid ? 'save-reason' : undefined}
-            >
-              Save
-            </Button>
-          </FormFooter>
+          />
         )}
       </form>
       <LeaveGuard dirty={dirty} onDiscard={discard} />

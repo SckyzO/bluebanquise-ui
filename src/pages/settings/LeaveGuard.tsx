@@ -1,43 +1,57 @@
 import { Modal } from '@sckyzo/cosmos-react';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
+import { focusIsLost } from '../../app/focus';
+import { useRoleSwitchGuard } from '../../app/role';
 
-// Leaving is a change of page, or of the Settings tab away from Configuration. A hash or another
-// parameter on the same page (the section list scrolls with a hash) is not.
-const leaves = (current: { pathname: string }, next: { pathname: string; search: string }) =>
-  current.pathname !== next.pathname ||
-  new URLSearchParams(next.search).get('tab') !== 'configuration';
+// Leaving is a change of page, or of the Settings tab away from the one the guard sits on
+// (anything but `configuration` is Preferences, as the page reads it). A hash or another
+// parameter on the same page (a link to a #section) is not.
+type Tab = 'preferences' | 'configuration';
+const tabOf = (search: string): Tab =>
+  new URLSearchParams(search).get('tab') === 'configuration' ? 'configuration' : 'preferences';
+const leaves = (
+  tab: Tab,
+  current: { pathname: string },
+  next: { pathname: string; search: string }
+) => current.pathname !== next.pathname || tabOf(next.search) !== tab;
 
 /**
  * Asks before the admin leaves with unsaved changes: a page or tab change goes through the
  * router's blocker (the palette, the `g` keys and the Director navigate through it), a reload or
- * a closed tab through the browser's own prompt. "Keep editing" stays, "Discard" drops the draft
- * and goes on.
+ * a closed tab through the browser's own prompt, and a role switch through the role provider.
+ * "Keep editing" stays, "Discard" drops the draft and goes on.
  */
-export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: () => void }) {
+export function LeaveGuard({
+  dirty,
+  onDiscard,
+  tab = 'configuration',
+}: {
+  dirty: boolean;
+  onDiscard: () => void;
+  /** The Settings tab the guarded draft lives on. */
+  tab?: Tab;
+}) {
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => dirty && leaves(currentLocation, nextLocation)
+    ({ currentLocation, nextLocation }) => dirty && leaves(tab, currentLocation, nextLocation)
   );
 
-  // "Keep editing" closes the dialog, which gives the focus back to what had it when it opened.
-  // From the palette that is gone, and the focus would fall to the page: it goes to the
-  // Configuration tab instead. A layout effect reads it before the dialog moves the focus.
-  const before = useRef<Element | null>(null);
-  const wasBlocked = useRef(false);
-  const blocked = blocker.state === 'blocked';
-  useLayoutEffect(() => {
-    if (blocked) before.current = document.activeElement;
-  }, [blocked]);
+  const roleSwitch = useRoleSwitchGuard(dirty);
+
+  // "Keep editing" gives the focus back to what had it (the field the palette was opened from,
+  // another tab). When nothing has it, the selected tab takes it, as the page heading would. A
+  // passive cleanup runs after the dialog's own return.
+  const blocked = blocker.state === 'blocked' || roleSwitch.pending !== null;
+  const keep = useRef(false);
   useEffect(() => {
-    const was = before.current;
-    if (
-      wasBlocked.current &&
-      !blocked &&
-      (was === null || was === document.body || !was.isConnected)
-    ) {
-      document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
-    }
-    wasBlocked.current = blocked;
+    if (!blocked) return;
+    return () => {
+      if (!keep.current) return;
+      keep.current = false;
+      if (focusIsLost()) {
+        document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+      }
+    };
   }, [blocked]);
 
   useEffect(() => {
@@ -58,10 +72,15 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
       title="Discard unsaved changes?"
       cancelLabel="Keep editing"
       labels={{ confirm: 'Discard' }}
-      onClose={() => blocker.reset?.()}
+      onClose={() => {
+        keep.current = true;
+        blocker.reset?.();
+        roleSwitch.cancel();
+      }}
       onConfirm={() => {
         onDiscard();
         blocker.proceed?.();
+        roleSwitch.proceed();
       }}
     />
   );

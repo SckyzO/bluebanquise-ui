@@ -6,6 +6,7 @@ import {
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { useMemo, useState } from 'react';
+import { JobId } from '../../components/JobId';
 import { Panel } from '../../components/Panel';
 import type { SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
@@ -19,7 +20,6 @@ const OPTIONS = [
   { value: 'pending' as const, label: 'Pending' },
 ];
 
-const mono = (text: string | number) => <span className="font-mono">{text}</span>;
 const time = (at: number | null, now: number) =>
   at === null ? '—' : <RelativeTime value={at} now={now} />;
 
@@ -40,7 +40,7 @@ export function Jobs() {
   const [view, setView] = useState<View>('running');
   const columns = useMemo<ColumnDef<SlurmJob>[]>(() => {
     const head: ColumnDef<SlurmJob>[] = [
-      { key: 'id', label: 'Job', render: (j) => mono(j.id) },
+      { key: 'id', label: 'Job', render: (j) => <JobId id={j.id} /> },
       { key: 'name', label: 'Name', render: (j) => j.name },
       { key: 'user', label: 'User', render: (j) => j.user },
       { key: 'partition', label: 'Partition', render: (j) => j.partition },
@@ -87,7 +87,11 @@ export function Jobs() {
         columns={columns}
         rowKey={(j) => j.id}
         pageSize={10}
+        card={false}
         emptyTitle={view === 'running' ? 'No running job' : 'No pending job'}
+        emptyDescription={
+          view === 'running' ? 'Slurm runs no job right now.' : 'Every job submitted has started.'
+        }
       />
     </Panel>
   );

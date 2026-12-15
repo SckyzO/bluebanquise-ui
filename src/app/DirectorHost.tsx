@@ -1,6 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { Director as DirectorModel } from '../sim/director';
 import { Director } from './Director';
 import { useDirectorState } from './directorContext';
@@ -25,9 +25,19 @@ export function DirectorHost({ director }: { director: DirectorModel }) {
     if (error !== null) toast.error('Step refused', { description: error });
   }, [error]);
 
+  // Where the app is, for the step effect below: it must not run again when the user moves on.
+  const { pathname } = useLocation();
+  const here = useRef(pathname);
   useEffect(() => {
-    // Only a new step navigates: switching Follow on does not.
-    if (view !== undefined && director.getState().follow) void navigate(view);
+    here.current = pathname;
+  }, [pathname]);
+
+  useEffect(() => {
+    // Only a new step navigates: switching Follow on does not. A step on the page already open
+    // leaves the URL as it is, so a host page keeps its tab.
+    if (view === undefined || !director.getState().follow) return;
+    if (view.split(/[?#]/)[0] === here.current) return;
+    void navigate(view);
   }, [director, scenario, step, view, navigate]);
 
   return shown ? (

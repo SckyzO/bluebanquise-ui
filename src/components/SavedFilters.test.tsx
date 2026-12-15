@@ -1,4 +1,4 @@
-import { LinkProvider } from '@sckyzo/cosmos-react';
+import { Button, LinkProvider } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -184,6 +184,20 @@ describe('opening saved filters', () => {
     );
   });
 
+  it('the Saved trigger is a secondary button with a chevron', () => {
+    show('/alerts');
+    const trigger = screen.getByRole('button', { name: /^Saved/ });
+    // The size of the Save filter button beside it.
+    const { getByRole } = render(<Button variant="secondary">Look</Button>);
+    expect(trigger).toHaveClass(getByRole('button', { name: 'Look' }).className, { exact: true });
+    // The chevron, after the label, is not read out.
+    expect(trigger.lastElementChild?.tagName).toBe('svg');
+    expect(trigger.lastElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    openSaved();
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('says so when nothing is saved', () => {
     show('/alerts');
     openSaved();
@@ -260,6 +274,6 @@ describe('the Save dialog and the focus', () => {
 
   it('describes what each page saves', () => {
     show('/hosts');
-    expect(within(openDialog()).getByText(/states and the search/)).toBeInTheDocument();
+    expect(within(openDialog()).getByText(/states, the node set and the search/)).toBeInTheDocument();
   });
 });

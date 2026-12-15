@@ -1,6 +1,6 @@
-import { ActivityFeed, Card, Link, RelativeTime } from '@sckyzo/cosmos-react';
+import { ActivityFeed, Card, EmptyState, Link, RelativeTime } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
-import { CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { BellOff, CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { Alert, Snapshot } from '../../data/model';
 import { ScrollRegion } from '../../components/ScrollRegion';
 import { useSnapshot } from '../../data/source';
@@ -36,7 +36,12 @@ export function FiringAlerts({ fill = false }: { fill?: boolean }) {
       </Card.Header>
       <Card.Body className={fill ? 'flex min-h-0 flex-1 flex-col' : undefined}>
         {firing.length === 0 ? (
-          <p className="text-sm text-(--color-text-secondary)">No alert is firing.</p>
+          <EmptyState
+            compact
+            icon={BellOff}
+            title="No alert is firing"
+            description="Alertmanager has no firing alert for this cluster."
+          />
         ) : (
           <MaybeScroll fill={fill}>
             <ActivityFeed aria-label="Firing alerts">

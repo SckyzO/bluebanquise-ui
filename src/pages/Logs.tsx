@@ -29,7 +29,7 @@ import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/line
 import { withParams } from '../app/withParams';
 import { exploreUrl } from '../app/links';
 import { toLogQL } from './logql';
-import { formatClock, useTimeZone } from '../app/time';
+import { formatClock, useTimeZone, zoneSuffix } from '../app/time';
 
 const selectLogs = (s: Snapshot) => s.logs;
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -124,6 +124,7 @@ export function Logs() {
         description="Loki, with the systemd journal of every host"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <TimeRangeControls paused={paused} onPaused={setPaused} />
             <SavedFilters page="logs" />
             <ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />
           </div>
@@ -131,8 +132,8 @@ export function Logs() {
       />
       <Panel
         title="Host logs"
+        help={<TooltipHelp text={limitNote} labels={{ label: limitNote }} />}
         sub="Filters apply to the lines below and to the LogQL query"
-        action={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       >
         <div className="flex flex-col gap-4">
           <LogFilters
@@ -145,7 +146,7 @@ export function Logs() {
           <p className="text-sm text-(--color-text-secondary)">
             <span className="sr-only">LogQL query: </span>
             <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for the{' '}
-            {rangeLabel} <TooltipHelp text={limitNote} labels={{ label: limitNote }} />
+            {rangeLabel}
           </p>
           {error !== null ? (
             <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
@@ -171,7 +172,7 @@ export function Logs() {
                 follow={!paused}
                 onFollowChange={(follow) => setPaused(!follow)}
                 search={filters.contains}
-                onOpenLine={setOpened}
+                onLineClick={setOpened}
               />
             </>
           )}
@@ -182,17 +183,17 @@ export function Logs() {
           >
             {error === null && (
               <span>
+                {timeZone === 'UTC' && 'Times in UTC. '}
                 {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
                 {MAX_LINES} at most
-                {startsLate && `, back to ${formatClock(oldest, timeZone)}`}.{' '}
+                {startsLate &&
+                  `, back to ${formatClock(oldest, timeZone)}${zoneSuffix(timeZone)}`}.{' '}
                 {paused
                   ? `Stopped, ${fresh} new line${fresh === 1 ? '' : 's'} since.`
                   : 'Following: new lines come in as Loki gets them.'}
               </span>
             )}
-            <span>
-              Newest at the bottom. Expand a line and open its details to filter on its host.
-            </span>
+            <span>Click a line to open it, and filter on its host from there.</span>
           </div>
         </div>
       </Panel>

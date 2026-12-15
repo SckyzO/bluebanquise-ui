@@ -1,12 +1,20 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
+import {
+  MemoryRouter,
+  RouterProvider,
+  createMemoryRouter,
+  useBlocker,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { Palette } from './Palette';
+import { useRouteFocus } from './routeFocus';
 import { DEFAULT_PREFERENCES } from './preferences';
 import { PreferencesContext } from './preferencesContext';
 import type { SavedFilter } from './savedFilters';
@@ -23,19 +31,58 @@ beforeAll(() => {
 });
 afterEach(() => vi.clearAllMocks());
 
-function Host({ onShortcuts, startOpen }: { onShortcuts: () => void; startOpen: boolean }) {
+// A leave guard, as Settings has when it holds unsaved changes, and a button that navigates as the
+// Director does: it marks itself `data-keep-focus`.
+function Gate() {
+  const [on, setOn] = useState(true);
+  const blocker = useBlocker(on);
+  const navigate = useNavigate();
+  return (
+    <>
+      {blocker.state === 'blocked' && (
+        <div role="alertdialog" aria-label="Discard?">
+          <button onClick={() => blocker.reset?.()}>Stay</button>
+        </div>
+      )}
+      <button onClick={() => setOn(false)}>Lift the guard</button>
+      <button data-keep-focus onClick={() => void navigate('/hosts')}>
+        Director step
+      </button>
+    </>
+  );
+}
+
+function Host({
+  onShortcuts,
+  startOpen,
+  guarded = false,
+}: {
+  onShortcuts: () => void;
+  startOpen: boolean;
+  guarded?: boolean;
+}) {
+  useRouteFocus();
   const [open, setOpen] = useState(startOpen);
   return (
     <>
       <button onClick={() => setOpen(true)}>Open the palette</button>
       <Palette open={open} onOpenChange={setOpen} onShowShortcuts={onShortcuts} />
+      <main>
+        {useLocation().pathname === '/hosts' ? <h1 key="hosts">Hosts</h1> : <h1>Overview</h1>}
+      </main>
+      {guarded && <Gate />}
       <p data-testid="path">{useLocation().pathname}</p>
       <p data-testid="search">{useLocation().search}</p>
     </>
   );
 }
 
-function open(role: Role = 'operator', savedFilters: SavedFilter[] = [], startOpen = true) {
+function open(
+  role: Role = 'operator',
+  savedFilters: SavedFilter[] = [],
+  startOpen = true,
+  guarded = false
+) {
   const source = createSimulatorSource();
   const acts = {
     ...source.act,
@@ -56,9 +103,22 @@ function open(role: Role = 'operator', savedFilters: SavedFilter[] = [], startOp
         }}
       >
         <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-          <MemoryRouter>
-            <Host onShortcuts={onShortcuts} startOpen={startOpen} />
-          </MemoryRouter>
+          {guarded ? (
+            // `useBlocker` needs a data router.
+            <RouterProvider
+              router={createMemoryRouter([
+                {
+                  path: '*',
+                  element: <Host onShortcuts={onShortcuts} startOpen={startOpen} guarded />,
+                },
+              ])}
+              useTransitions={false}
+            />
+          ) : (
+            <MemoryRouter>
+              <Host onShortcuts={onShortcuts} startOpen={startOpen} />
+            </MemoryRouter>
+          )}
         </RoleContext>
       </PreferencesContext>
     </DataSourceProvider>
@@ -88,7 +148,7 @@ describe('the command palette', () => {
     act(() => opener.focus());
     fireEvent.click(opener);
     type('c001');
-    fireEvent.click(item('Probe'));
+    fireEvent.click(item('Probe now'));
     expect(opener).toHaveFocus();
   });
 
@@ -163,22 +223,43 @@ describe('the command palette', () => {
     expect(acts.probe).not.toHaveBeenCalled();
   });
 
-  it('keeps the actions one arrow key away from the host that is typed', () => {
+  it('opens /hosts?nodes=c%5B001-004%5D on Enter on a node set, and runs nothing', () => {
+    const { acts } = open();
+    type('c[001-004]');
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Show these hosts');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
+    expect(screen.getByTestId('search')).toHaveTextContent('?nodes=c%5B001-004%5D');
+    for (const spy of [acts.probe, acts.drain, acts.power]) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('probes the set on ArrowDown then Enter', () => {
+    const { acts } = open();
+    type('c[001-004]');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Probe now');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    expect(acts.probe).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'jdoe');
+  });
+
+  it('keeps Show these hosts one arrow key away from the host typed, the actions two', () => {
     open();
     type('c017');
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
-    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Probe');
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Show these hosts');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Probe now');
   });
 
-  it('offers Probe, Drain, Start maintenance and Power reset on a node set', () => {
+  it('offers Probe now, Drain…, Start maintenance… and Power reset… on a node set', () => {
     const { acts } = open();
     type('c[001-004]');
-    for (const name of ['Probe', 'Drain…', 'Start maintenance…', 'Power reset…']) {
+    for (const name of ['Probe now', 'Drain…', 'Start maintenance…', 'Power reset…']) {
       expect(item(name)).toBeInTheDocument();
     }
-    fireEvent.click(item('Probe'));
+    fireEvent.click(item('Probe now'));
     expect(acts.probe).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Probe c[001-004]', expect.anything());
+    expect(toast.success).toHaveBeenCalledWith('Probe now c[001-004]', expect.anything());
   });
 
   it('asks a reason before it drains', () => {
@@ -200,21 +281,50 @@ describe('the command palette', () => {
     fireEvent.click(item('Power reset…'));
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Power reset c[001-002]?');
     expect(acts.power).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Power reset' }));
     expect(acts.power).toHaveBeenCalledWith(['c001', 'c002'], 'reset', 'jdoe');
   });
 
-  it('gives the focus back to the opener when Power reset is cancelled', () => {
-    open('operator', [], false);
-    const opener = screen.getByRole('button', { name: 'Open the palette' });
-    act(() => opener.focus());
-    fireEvent.click(opener);
+  it('the Power reset confirmation is described by its message', () => {
+    open();
     type('c[001-002]');
     fireEvent.click(item('Power reset…'));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(opener).toHaveFocus();
+    const dialog = screen.getByRole('alertdialog');
+    const id = dialog.getAttribute('aria-describedby');
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id as string)).toHaveTextContent(/\S/);
+    expect(dialog).toHaveAccessibleDescription(/\S/);
   });
+
+  it.each(['Power reset…', 'Drain…'])(
+    'gives the focus back to the opener when %s is cancelled',
+    (name) => {
+      open('operator', [], false);
+      const opener = screen.getByRole('button', { name: 'Open the palette' });
+      act(() => opener.focus());
+      fireEvent.click(opener);
+      type('c[001-002]');
+      fireEvent.click(item(name));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(opener).toHaveFocus();
+    }
+  );
+
+  it.each(['Power reset…', 'Drain…'])(
+    'gives the focus to the page heading when %s is cancelled and nothing had the focus',
+    (name) => {
+      // Opened at once, with the focus on <body>: Cosmos has nothing to give it back to.
+      open();
+      type('c[001-002]');
+      fireEvent.click(item(name));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Overview' })).toHaveFocus();
+    }
+  );
 
   it('gives the focus back to the opener when a jump stays on the same page', () => {
     open('operator', [], false);
@@ -227,14 +337,33 @@ describe('the command palette', () => {
     expect(opener).toHaveFocus();
   });
 
-  it('leaves the focus alone when a jump goes to another page', () => {
+  it("puts the focus on the new page's h1 on a jump to another page, once the palette has closed", () => {
     open('operator', [], false);
     const opener = screen.getByRole('button', { name: 'Open the palette' });
     act(() => opener.focus());
     fireEvent.click(opener);
     fireEvent.click(item(/Hosts/));
+    expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
-    expect(opener).not.toHaveFocus();
+    // As the jump commits, not a frame later: nothing is left to race the palette's own close.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('takes no focus from the Director when a later page change reaches a jump the guard stopped', () => {
+    open('operator', [], false, true);
+    const opener = screen.getByRole('button', { name: 'Open the palette' });
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    fireEvent.click(item(/Hosts/));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByTestId('path')).toHaveTextContent('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lift the guard' }));
+    const step = screen.getByRole('button', { name: 'Director step' });
+    act(() => step.focus());
+    fireEvent.click(step);
+    expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
+    expect(step).toHaveFocus();
   });
 
   it.each(['Power reset…', 'Drain…'])('keeps the focus in the dialog %s opens', (name) => {
@@ -251,7 +380,7 @@ describe('the command palette', () => {
   it('offers no Drain on a set that holds a host Slurm does not run', () => {
     open();
     type('io[01-02]');
-    expect(item('Probe')).toBeInTheDocument();
+    expect(item('Probe now')).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Drain…' })).toBeNull();
   });
 
@@ -261,7 +390,7 @@ describe('the command palette', () => {
     expect(item(/Alerts/)).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /Slurm/ })).toBeNull();
     type('c[001-004]');
-    expect(screen.queryByRole('option', { name: 'Probe' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Probe now' })).toBeNull();
     expect(screen.queryByRole('option', { name: /c001/ })).toBeNull();
   });
 });

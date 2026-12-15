@@ -3,32 +3,42 @@ import {
   Bookmark,
   CirclePause,
   Keyboard,
+  List,
   RefreshCw,
   RotateCw,
   Server,
   Settings,
   Wrench,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import {
+  CONFIRM_ASKS,
+  DIRECT_ASKS,
+  REASON_ASKS,
+  actionToast,
+  menuLabel,
+} from '../components/actionAsks';
 import { ReasonDialog } from '../components/ReasonDialog';
 import { useRunAction } from '../components/useRunAction';
 import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useActions, useSnapshot } from '../data/source';
-import { SUPERVISION_MAX, drainReasonMax, parseNodeset } from '../data/validate';
-import { restoreFocus } from './focus';
+import { parseNodeset } from '../data/validate';
+import { focusIfLost, focusPageHeading } from './focus';
+import { keepsFocus } from './routeFocus';
 import { PAGES, operatorOnly } from './pages';
 import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
-import { USER, useRole } from './role';
+import { useRole } from './role';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 // Hosts listed for what is typed: enough to pick from, few enough to read.
 const HOST_LIMIT = 8;
 const HOTKEY = 'mod+k';
 
-type Ask = { kind: 'drain' | 'maintStart'; hosts: string[] } | { kind: 'reset'; hosts: string[] };
+type Ask =
+  { kind: 'drain' | 'maintStart'; hosts: string[] } | { kind: 'powerReset'; hosts: string[] };
 
 /**
  * The command palette: the pages, the hosts that match what is typed, and, for a node set, the
@@ -73,51 +83,57 @@ export function Palette({
   const set = 'hosts' in parsed ? parsed.hosts : null;
   const slurmSet = set !== null && set.every((name) => byName.get(name)?.slurm !== null);
 
-  // The palette's own trap gives the focus back to the input it just removed, so the page falls to
-  // `<body>`: what had the focus when it opened gets it back on a close, and again when the dialog
-  // an action opened closes. A jump to another page leaves the focus as it is; one to the page we
-  // are on gives the opener back.
-  const opener = useRef<Element | null>(null);
-  const leaves = useRef(false);
-  const wasOpen = useRef(false);
-  useLayoutEffect(() => {
-    if (open && !wasOpen.current) {
-      opener.current = document.activeElement;
-      leaves.current = false;
-    }
-  }, [open]);
+  // Cosmos gives the focus back to what had it when the palette opened, and so does a dialog that
+  // an item opens. Two cases are left to the palette.
+  // A dialog that opens in the update that closes the palette loses the focus (Cosmos 0.13): the
+  // palette's trap pulls it back, then the palette hands it to its opener, behind the dialog. What
+  // an item opens waits until the palette has closed, and so does a jump: the leave guard of
+  // Settings may stop it with a dialog.
+  const afterClose = useRef<(() => void) | null>(null);
+  const jumpTo = useRef<string | null>(null);
   useEffect(() => {
-    if (wasOpen.current && !open) {
-      const was = opener.current;
-      // Nothing had the focus: there is nothing to give back.
-      if (was !== null && was !== document.body) {
-        if (!leaves.current) restoreFocus(was);
-      }
+    if (open) {
+      // A new palette starts with no jump pending, whatever became of the last one.
+      jumpTo.current = null;
+      return;
     }
-    wasOpen.current = open;
+    const next = afterClose.current;
+    afterClose.current = null;
+    next?.();
   }, [open]);
-  const wasAsking = useRef(false);
+  // A jump to another page gives the focus to its heading once the page is drawn. The palette has
+  // closed by then and given the focus back on the page it left, so nothing takes it afterwards.
+  // A dialog or the Director that has the focus keeps it.
   useEffect(() => {
-    const asking = ask !== null;
-    if (wasAsking.current && !asking) restoreFocus(opener.current);
-    wasAsking.current = asking;
-  }, [ask]);
+    const target = jumpTo.current;
+    jumpTo.current = null;
+    if (target === pathname && !keepsFocus()) focusPageHeading();
+  }, [pathname]);
+
+  // Power reset's confirmation gives the focus back as the reason dialogs do, and when nothing had
+  // it before the palette, the page heading takes it as it does after them.
+  useEffect(() => (ask?.kind === 'powerReset' ? focusIfLost : undefined), [ask]);
 
   const close = () => {
     onOpenChange(false);
     setQuery('');
   };
   const go = (to: string) => {
-    // Decided here: the navigation may not have committed when the close effect runs.
-    leaves.current = new URL(to, window.location.href).pathname !== pathname;
+    const target = new URL(to, window.location.href).pathname;
+    jumpTo.current = target === pathname ? null : target;
+    afterClose.current = () => {
+      void navigate(to);
+      // A leave guard that stopped the jump has a dialog with the focus by the next frame: the
+      // jump is over, and a later change to that page is not it.
+      requestAnimationFrame(() => {
+        if (keepsFocus()) jumpTo.current = null;
+      });
+    };
     close();
-    void navigate(to);
   };
   const choose = (next: Ask) => {
-    // The dialog takes the focus: the opener gets it back when that dialog closes.
-    leaves.current = true;
+    afterClose.current = () => setAsk(next);
     close();
-    setAsk(next);
   };
 
   // The value is what cmdk filters on: the typed set stays in it, so the actions never vanish.
@@ -138,7 +154,7 @@ export function Palette({
         />
         <CommandPalette.List>
           <CommandPalette.Empty>Nothing matches.</CommandPalette.Empty>
-          {/* First, so that Enter on an exact host name opens it; the node-set actions are one arrow key away. */}
+          {/* First, so that Enter on an exact host name opens it; "Show these hosts" is one arrow key away, the node-set actions two. */}
           {matching.length > 0 && (
             <CommandPalette.Group heading="Hosts">
               {matching.map((h) => (
@@ -160,15 +176,25 @@ export function Palette({
             <CommandPalette.Group
               heading={`${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`}
             >
+              {/* The first match of a typed set: a bare Enter changes nothing, it shows the hosts. */}
+              <CommandPalette.Item
+                icon={List}
+                value={valueOf('show these hosts')}
+                onSelect={() => go(`/hosts?nodes=${encodeURIComponent(fold(set))}`)}
+              >
+                Show these hosts
+              </CommandPalette.Item>
               <CommandPalette.Item
                 icon={RefreshCw}
                 value={valueOf('probe')}
                 onSelect={() => {
                   close();
-                  run(`Probe ${fold(set)}`, () => act.probe(set, USER));
+                  run(actionToast(DIRECT_ASKS.probe.name, set), () =>
+                    DIRECT_ASKS.probe.send(act, set)
+                  );
                 }}
               >
-                Probe
+                {DIRECT_ASKS.probe.name}
               </CommandPalette.Item>
               {slurmSet && (
                 <CommandPalette.Item
@@ -176,7 +202,7 @@ export function Palette({
                   value={valueOf('drain')}
                   onSelect={() => choose({ kind: 'drain', hosts: set })}
                 >
-                  Drain…
+                  {menuLabel('drain')}
                 </CommandPalette.Item>
               )}
               <CommandPalette.Item
@@ -184,14 +210,14 @@ export function Palette({
                 value={valueOf('start maintenance')}
                 onSelect={() => choose({ kind: 'maintStart', hosts: set })}
               >
-                Start maintenance…
+                {menuLabel('maintStart')}
               </CommandPalette.Item>
               <CommandPalette.Item
                 icon={RotateCw}
                 value={valueOf('power reset')}
-                onSelect={() => choose({ kind: 'reset', hosts: set })}
+                onSelect={() => choose({ kind: 'powerReset', hosts: set })}
               >
-                Power reset…
+                {menuLabel('powerReset')}
               </CommandPalette.Item>
             </CommandPalette.Group>
           )}
@@ -241,8 +267,8 @@ export function Palette({
                 icon={Keyboard}
                 value="help Keyboard shortcuts keys ?"
                 onSelect={() => {
+                  afterClose.current = onShowShortcuts;
                   close();
-                  onShowShortcuts();
                 }}
               >
                 Keyboard shortcuts
@@ -251,45 +277,40 @@ export function Palette({
           )}
         </CommandPalette.List>
       </CommandPalette>
-      {canAct && ask !== null && ask.kind !== 'reset' && (
+      {canAct && ask !== null && ask.kind !== 'powerReset' && (
         <ReasonDialog
-          title={`${ask.kind === 'drain' ? 'Drain' : 'Start maintenance on'} ${fold(ask.hosts)}`}
-          text={
-            ask.kind === 'drain'
-              ? `Running jobs finish, no new job starts. Slurm records the reason as "[${USER}] <reason>".`
-              : 'The probe loop skips hosts in maintenance: no event and no action until it ends.'
-          }
-          max={ask.kind === 'drain' ? drainReasonMax(USER) : SUPERVISION_MAX}
-          noLeadingDash={ask.kind === 'drain'}
-          intent={ask.kind === 'drain' ? 'danger' : undefined}
-          confirmLabel={ask.kind === 'drain' ? 'Drain' : 'Start maintenance'}
+          title={REASON_ASKS[ask.kind].title(ask.hosts)}
+          text={REASON_ASKS[ask.kind].text}
+          label={REASON_ASKS[ask.kind].field}
+          max={REASON_ASKS[ask.kind].max}
+          noLeadingDash={REASON_ASKS[ask.kind].noLeadingDash}
+          intent={REASON_ASKS[ask.kind].danger ? 'danger' : undefined}
+          confirmLabel={REASON_ASKS[ask.kind].confirm}
           onClose={() => setAsk(null)}
           onConfirm={(reason) => {
             const { kind, hosts: names } = ask;
             setAsk(null);
-            run(
-              kind === 'drain' ? `Drain ${fold(names)}` : `Start maintenance ${fold(names)}`,
-              () =>
-                kind === 'drain'
-                  ? act.drain(names, reason, USER)
-                  : act.maintStart(names, reason, USER)
+            run(actionToast(REASON_ASKS[kind].name, names), () =>
+              REASON_ASKS[kind].send(act, names, reason)
             );
           }}
         />
       )}
-      {canAct && ask?.kind === 'reset' && (
+      {canAct && ask?.kind === 'powerReset' && (
         <Modal.Alert
           open
           intent="danger"
-          title={`Power reset ${fold(ask.hosts)}?`}
-          message={`Running jobs on ${ask.hosts.length > 1 ? 'them' : 'it'} are killed. Operation runs bluebanquise-power ${fold(ask.hosts)} power reset.`}
+          title={CONFIRM_ASKS.powerReset.title(ask.hosts)}
+          message={CONFIRM_ASKS.powerReset.text(ask.hosts)}
           cancelLabel="Cancel"
-          labels={{ confirm: 'Reset' }}
+          labels={{ confirm: CONFIRM_ASKS.powerReset.confirm }}
           onClose={() => setAsk(null)}
           onConfirm={() => {
             const { hosts: names } = ask;
             setAsk(null);
-            run(`Power reset ${fold(names)}`, () => act.power(names, 'reset', USER));
+            run(actionToast(CONFIRM_ASKS.powerReset.name, names), () =>
+              CONFIRM_ASKS.powerReset.send(act, names)
+            );
           }}
         />
       )}

@@ -1,5 +1,5 @@
 // Supervision: the probe loop, the Error events it latches, on_fail, maintenance, and the actions of
-// its API (acknowledge, maintenance, note, probe). Behaviour of bluebanquise-supervision-probe and
+// its API (acknowledge, maintenance, probe). Behaviour of bluebanquise-supervision-probe and
 // lib/common.py of the pack.
 import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
@@ -8,7 +8,7 @@ import { audit, startJob } from './jobs';
 import { drainAndRequeue } from './slurm';
 import { after, host, pushEvent, type SimHost, type World } from './world';
 
-// The pack API limit for a reason or a note.
+// The pack API limit for a reason.
 const MAX_TEXT = 1000;
 // The time between the first Error and the on_fail command (the simulation of the worker).
 const ON_FAIL_DELAY = 1600;
@@ -26,25 +26,26 @@ export function supervisionState(h: SimHost): PackState {
 // ─── The probe pass ──────────────────────────────────────────────────────────────
 
 // What fails in a pass, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
-// name, then the drift check. The gate fails when the host is off, and every ssh_ probe and the
-// drift check behind it; check_bmc fails when the BMC does not answer; then the faults of the host.
+// id, then the drift check. The gate fails when the host is off, and every via-SSH probe, the
+// drift check included, behind it; bmc fails when the BMC does not answer; then the faults of the
+// host.
 function failures(h: SimHost): Record<string, string> {
   const name = h.inv.name;
   const sshDown = h.power.state === 'off';
-  const names = h.inv.probes.map(([probe]) => probe);
+  const ids = h.inv.probes.map((p) => p.id);
   const ordered = [
-    ...names.filter((p) => p === 'ssh'),
-    ...names.filter((p) => p !== 'ssh' && p !== 'drift').sort(),
-    ...names.filter((p) => p === 'drift'),
+    ...ids.filter((p) => p === 'ssh'),
+    ...ids.filter((p) => p !== 'ssh' && p !== 'drift').sort(),
+    ...ids.filter((p) => p === 'drift'),
   ];
+  const viaSsh = new Set(h.inv.probes.filter((p) => p.viaSsh).map((p) => p.id));
   const failed: Record<string, string> = {};
   for (const probe of ordered) {
-    const behindSsh = probe.startsWith('ssh_') || probe === 'drift';
     if (probe === 'ssh' && sshDown) {
       failed[probe] = `ssh: connect to host ${name} port 22: No route to host (powered off)`;
-    } else if (behindSsh && sshDown) {
+    } else if (viaSsh.has(probe) && sshDown) {
       failed[probe] = 'Skipped: SSH connection to the host failed';
-    } else if (probe === 'check_bmc' && h.power.state === 'bmc') {
+    } else if (probe === 'bmc' && h.power.state === 'bmc') {
       failed[probe] = `Redfish: no answer from ${name}-bmc (${h.inv.bmcIp}) after 10 s`;
     } else if (h.faults[probe] !== undefined) {
       failed[probe] = h.faults[probe];
@@ -59,7 +60,7 @@ function failures(h: SimHost): Record<string, string> {
 // left alone.
 function runOnFail(w: World, h: SimHost, probes: string[]): void {
   if (h.slurm === null || h.sup.maintenance !== null) return;
-  drainAndRequeue(w, h, `supervision: ${probes.join(',')}`);
+  drainAndRequeue(w, h, `[supervision] ${probes.join(',')}`);
   pushEvent(w, {
     ts: w.now,
     host: h.inv.name,
@@ -120,8 +121,8 @@ export function probeLoop(w: World, now: number): void {
 
 // ─── Actions ─────────────────────────────────────────────────────────────────────
 
-// The hosts and the user of an action, checked before anything changes; the text (a reason or a
-// note) when the action has one, as the pack checks it: trimmed, one line, 1000 characters.
+// The hosts and the user of an action, checked before anything changes; the reason when the action
+// has one, as the pack checks it: trimmed, one line, 1000 characters.
 function checked(w: World, hosts: string[], user: string, text?: string): string[] {
   if (user.trim() === '') throw new Error('An action needs a user.');
   if (hosts.length === 0) throw new Error('An action needs a host.');
@@ -178,7 +179,7 @@ function write(w: World, hosts: string[], user: string, a: Write) {
 const event = (
   w: World,
   h: SimHost,
-  kind: 'Acknowledge' | 'MaintenanceStart' | 'MaintenanceEnd' | 'Note',
+  kind: 'Acknowledge' | 'MaintenanceStart' | 'MaintenanceEnd',
   text: string,
   user: string
 ) => pushEvent(w, { ts: w.now, host: h.inv.name, src: 'supervision', kind, text, user });
@@ -241,21 +242,6 @@ export function maintStop(w: World, hosts: string[], reason: string, user: strin
       h.sup.maintenance = null;
       event(w, h, 'MaintenanceEnd', text, user);
       return { ok: true, detail: 'out of maintenance' };
-    },
-  });
-}
-
-/** Adds a note to the events of a host. */
-export function note(w: World, name: string, text: string, user: string) {
-  const list = checked(w, [name], user, text);
-  const trimmed = text.trim();
-  return write(w, list, user, {
-    action: 'note',
-    text: trimmed,
-    done: `Note added to ${name}`,
-    apply: (h) => {
-      event(w, h, 'Note', trimmed, user);
-      return { ok: true, detail: 'noted' };
     },
   });
 }

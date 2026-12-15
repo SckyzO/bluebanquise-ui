@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatAxis, formatClock, timeZoneOf } from './time';
+import { formatAxis, formatClock, formatWhen, timeZoneOf, zoneSuffix } from './time';
 
 describe('the time zone preference', () => {
   it('formats a clock time in UTC', () => {
@@ -48,5 +48,42 @@ describe('formatAxis', () => {
     }
     expect(spy.mock.calls.length).toBeLessThanOrEqual(3);
     spy.mockRestore();
+  });
+});
+
+describe('zoneSuffix', () => {
+  it('says UTC for UTC only', () => {
+    expect(zoneSuffix('UTC')).toBe(' UTC');
+    expect(zoneSuffix(undefined)).toBe('');
+    expect(zoneSuffix('Europe/Paris')).toBe('');
+  });
+});
+
+describe('formatWhen', () => {
+  const now = Date.UTC(2026, 11, 15, 12, 0, 0);
+
+  it('gives the time on the same day, the date before it, and UTC after it', () => {
+    expect(formatWhen(Date.UTC(2026, 11, 15, 9, 12), now, 'UTC')).toBe('09:12 UTC');
+    expect(formatWhen(Date.UTC(2026, 11, 14, 9, 12), now, 'UTC')).toBe('14 Dec 09:12 UTC');
+    expect(formatWhen(Date.UTC(2026, 11, 15, 9, 12), now, 'Europe/Paris')).toBe('10:12');
+  });
+
+  it('compares the day in the chosen zone', () => {
+    const t = Date.UTC(2026, 11, 14, 23, 50);
+    const later = Date.UTC(2026, 11, 15, 0, 10);
+    expect(formatWhen(t, later, 'UTC')).toBe('14 Dec 23:50 UTC');
+    expect(formatWhen(t, later, 'Asia/Tokyo')).toBe('08:50');
+  });
+
+  it('writes September as Sep, whatever the locale data says', () => {
+    expect(formatWhen(Date.UTC(2026, 8, 14, 9, 12), Date.UTC(2026, 8, 15, 12), 'UTC')).toBe(
+      '14 Sep 09:12 UTC'
+    );
+  });
+
+  it('does not take the same day of another year for today', () => {
+    expect(formatWhen(Date.UTC(2025, 11, 15, 9, 12), Date.UTC(2026, 11, 15, 12), 'UTC')).toBe(
+      '15 Dec 09:12 UTC'
+    );
   });
 });

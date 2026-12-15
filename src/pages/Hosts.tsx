@@ -1,18 +1,19 @@
-import { DataTable, PageHeader, type ColumnDef } from '@sckyzo/cosmos-react';
+import { DataTable, PageHeader, Tag, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleHelp, CircleX, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { WORST_FIRST, statesParam } from '../app/watchList';
-import { SlurmBadge } from '../components/SlurmBadge';
+import { SLURM_LOOKS } from '../components/slurmLooks';
 import { SavedFilters } from '../components/SavedFilters';
-import { StateBadge } from '../components/StateBadge';
+import { NodeStateBadge } from '../components/NodeStateBadge';
 import { ToggleChip } from '../components/ToggleChip';
 import { POWER_LABEL } from '../components/mapLayers';
-import type { Host, Snapshot } from '../data/model';
+import type { Host, SlurmState, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
+import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
-import { hostsInStates, parseStates } from './hosts/hostRows';
+import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
 import { withParams } from '../app/withParams';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
@@ -22,13 +23,19 @@ const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
   ok: { label: 'OK', icon: CircleCheck },
 };
 
+const NOT_IN_SUPERVISION = 'Not in Supervision';
+const NOT_A_SLURM_NODE = 'Not a Slurm node';
+
+/** Down first, then what needs a look, then what works; a host without Slurm comes last. */
+const SLURM_ORDER: SlurmState[] = ['down', 'drain', 'alloc', 'mix', 'idle'];
+
 const selectHosts = (s: Snapshot) => s.hosts;
 
 const distinct = (hosts: Host[], value: (h: Host) => string) =>
   [...new Set(hosts.map(value))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
 const packBadge = (state: PackState | undefined) =>
-  state === undefined ? '—' : <StateBadge state={state} />;
+  state === undefined ? '—' : <NodeStateBadge layer="sup" state={state} />;
 
 /**
  * Every host of the cluster, in a table that sorts, searches and filters. The `state` parameter
@@ -41,7 +48,13 @@ export function Hosts() {
   const [params, setParams] = useSearchParams();
   const stateParam = params.get('state');
   const states = useMemo(() => parseStates(stateParam), [stateParam]);
-  const shown = useMemo(() => hostsInStates(hosts, states), [hosts, states]);
+  const nodeParam = params.get('nodes');
+  const names = useMemo(() => parseNodesParam(nodeParam), [nodeParam]);
+  const nodes = useMemo(
+    () => inInventory(names, new Set(hosts.map((h) => h.name))),
+    [names, hosts]
+  );
+  const shown = useMemo(() => hostsInStates(hosts, states, nodes), [hosts, states, nodes]);
 
   const counts = useMemo(() => {
     const byState = { error: 0, unknown: 0, maintenance: 0, ok: 0 } satisfies Record<
@@ -65,7 +78,7 @@ export function Hosts() {
       {
         key: 'state',
         label: 'State',
-        render: (h) => <StateBadge state={h.fed} />,
+        render: (h) => <NodeStateBadge layer="fed" state={h.fed} />,
         sortable: true,
         sortValue: (h) => WORST_FIRST.indexOf(h.fed),
       },
@@ -89,7 +102,23 @@ export function Hosts() {
         filterValue: (h) => h.rack,
         filterOptions: distinct(hosts, (h) => h.rack),
       },
-      { key: 'supervision', label: 'Supervision', render: (h) => packBadge(h.packs.supervision) },
+      {
+        key: 'supervision',
+        label: 'Supervision',
+        render: (h) => packBadge(h.packs.supervision),
+        sortable: true,
+        // A host the pack does not report comes after the ones it reports as OK.
+        sortValue: (h) =>
+          h.packs.supervision === undefined
+            ? WORST_FIRST.length
+            : WORST_FIRST.indexOf(h.packs.supervision),
+        filterable: true,
+        filterValue: (h) =>
+          h.packs.supervision === undefined
+            ? NOT_IN_SUPERVISION
+            : STATE_CHIPS[h.packs.supervision].label,
+        filterOptions: [...WORST_FIRST.map((s) => STATE_CHIPS[s].label), NOT_IN_SUPERVISION],
+      },
       {
         key: 'power',
         label: 'Power',
@@ -101,7 +130,12 @@ export function Hosts() {
       {
         key: 'slurm',
         label: 'Slurm',
-        render: (h) => (h.slurm === null ? '—' : <SlurmBadge state={h.slurm} />),
+        render: (h) => (h.slurm === null ? '—' : <NodeStateBadge layer="slurm" state={h.slurm} />),
+        sortable: true,
+        sortValue: (h) => (h.slurm === null ? SLURM_ORDER.length : SLURM_ORDER.indexOf(h.slurm)),
+        filterable: true,
+        filterValue: (h) => (h.slurm === null ? NOT_A_SLURM_NODE : SLURM_LOOKS[h.slurm].label),
+        filterOptions: [...SLURM_ORDER.map((s) => SLURM_LOOKS[s].label), NOT_A_SLURM_NODE],
       },
     ],
     [hosts]
@@ -124,9 +158,12 @@ export function Hosts() {
     );
   };
 
+  const dropNodes = () =>
+    setParams((current) => withParams(current, ['nodes'], new URLSearchParams()), {});
+
   const total = hosts.length;
   const attention = total - counts.ok;
-  const description = `${states.size === 0 ? `${total} hosts` : `${shown.length} of ${total} hosts`}, ${attention} need a look${
+  const description = `${states.size === 0 && nodes === null ? `${total} hosts` : `${shown.length} of ${total} hosts`}, ${attention} need a look${
     canAct ? '' : '. Host pages need the operator level, as in the BlueBanquise packs.'
   }`;
 
@@ -138,30 +175,32 @@ export function Hosts() {
         description={description}
         actions={<SavedFilters page="hosts" />}
       />
-      <div role="group" aria-label="State" className="flex flex-wrap gap-2">
-        {WORST_FIRST.map((state) => (
-          <ToggleChip
-            key={state}
-            label={`${STATE_CHIPS[state].label} (${counts[state]})`}
-            icon={STATE_CHIPS[state].icon}
-            pressed={states.has(state)}
-            onToggle={() => toggle(state)}
-          />
-        ))}
+      <div className="flex flex-wrap gap-2">
+        <div role="group" aria-label="State" className="flex flex-wrap gap-2">
+          {WORST_FIRST.map((state) => (
+            <ToggleChip
+              key={state}
+              label={`${STATE_CHIPS[state].label} (${counts[state]})`}
+              icon={STATE_CHIPS[state].icon}
+              pressed={states.has(state)}
+              onToggle={() => toggle(state)}
+            />
+          ))}
+        </div>
+        {nodes !== null && <Tag onRemove={dropNodes}>Nodes {fold(nodes)}</Tag>}
       </div>
-      {/* The marker sits on a wrapper: DataTable's own search box takes no data attribute. */}
-      <div data-shortcut-filter="">
-        <DataTable
-          rows={shown}
-          columns={columns}
-          rowKey={(h) => h.name}
-          rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
-          searchValue={search}
-          onSearchChange={setSearch}
-          pageSize={50}
-          emptyTitle="No host matches these filters"
-        />
-      </div>
+      <DataTable
+        data-shortcut-filter=""
+        rows={shown}
+        columns={columns}
+        rowKey={(h) => h.name}
+        rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
+        searchValue={search}
+        onSearchChange={setSearch}
+        pageSize={50}
+        emptyTitle="No host matches these filters"
+        emptyDescription="Clear the search, the node set, the state chips or the column filters to see more."
+      />
     </div>
   );
 }
