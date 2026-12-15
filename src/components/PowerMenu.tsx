@@ -10,7 +10,7 @@ import { menuLabel } from './actionAsks';
 export function PowerMenu({ onPick }: { onPick: (action: PowerAction) => void }) {
   return (
     <Menu>
-      <Menu.Trigger variant="secondary" size="sm" icon={Power}>
+      <Menu.Trigger variant="secondary" icon={Power}>
         Power
       </Menu.Trigger>
       <Menu.Content aria-label="Power actions" width="w-64">

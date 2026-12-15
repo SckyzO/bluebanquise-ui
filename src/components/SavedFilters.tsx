@@ -100,7 +100,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   return (
     <div className="flex items-center gap-2">
       <Menu>
-        <Menu.Trigger variant="secondary" size="sm" icon={Bookmark}>
+        <Menu.Trigger variant="secondary" icon={Bookmark}>
           Saved
         </Menu.Trigger>
         <Menu.Content aria-label="Saved filters" width="w-64">

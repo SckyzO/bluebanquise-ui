@@ -187,18 +187,15 @@ describe('opening saved filters', () => {
   it('the Saved trigger is a secondary button with a chevron', () => {
     show('/alerts');
     const trigger = screen.getByRole('button', { name: /^Saved/ });
-    const { getByRole } = render(
-      <Button variant="secondary" size="sm">
-        Look
-      </Button>
-    );
+    // The size of the Save filter button beside it.
+    const { getByRole } = render(<Button variant="secondary">Look</Button>);
     expect(trigger).toHaveClass(getByRole('button', { name: 'Look' }).className, { exact: true });
-    const chevron = trigger.querySelector('svg.lucide-chevron-down');
-    expect(chevron).toHaveAttribute('aria-hidden', 'true');
-    // It turns while the menu is open.
-    expect(chevron).not.toHaveClass('rotate-180');
+    // The chevron, after the label, is not read out.
+    expect(trigger.lastElementChild?.tagName).toBe('svg');
+    expect(trigger.lastElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
     openSaved();
-    expect(chevron).toHaveClass('rotate-180');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('says so when nothing is saved', () => {
