@@ -50,6 +50,19 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
   });
 
+  it('shows the old host page at /hosts_oldpage/c017, titled "c017 (old page)"', () => {
+    renderAt('/hosts_oldpage/c017');
+    expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
+    expect(screen.getByText('c017 (old page)')).toBeInTheDocument();
+  });
+
+  it('gives a viewer the lock at /hosts_oldpage/c017', () => {
+    renderAt('/hosts_oldpage/c017');
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Viewer/ }));
+    expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
+  });
+
   it('opens the Hosts page from the sidebar, for a viewer too', () => {
     renderAt('/');
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));

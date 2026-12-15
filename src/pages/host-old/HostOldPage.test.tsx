@@ -3,15 +3,15 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_APPEARANCE } from '../app/appearance';
-import { DEFAULT_PREFERENCES } from '../app/preferences';
-import { PreferencesContext } from '../app/preferencesContext';
-import { RequireOperator } from '../app/RoleProvider';
-import { RoleContext, type Role } from '../app/role';
-import type { Snapshot } from '../data/model';
-import { DataSourceProvider, type DataSource } from '../data/source';
-import { createSimulatorSource } from '../sim';
-import { Host } from './Host';
+import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { DEFAULT_PREFERENCES } from '../../app/preferences';
+import { PreferencesContext } from '../../app/preferencesContext';
+import { RequireOperator } from '../../app/RoleProvider';
+import { RoleContext, type Role } from '../../app/role';
+import type { Snapshot } from '../../data/model';
+import { DataSourceProvider, type DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { HostOldPage } from './HostOldPage';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -58,7 +58,7 @@ function Page({
         <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter initialEntries={[url]}>
             <Routes>
-              <Route path="/hosts/:name" element={<Host />} />
+              <Route path="/hosts/:name" element={<HostOldPage />} />
             </Routes>
           </MemoryRouter>
         </RoleContext>
@@ -417,7 +417,7 @@ describe('the host page', () => {
                 path="/hosts/:name"
                 element={
                   <RequireOperator what="Host pages">
-                    <Host />
+                    <HostOldPage />
                   </RequireOperator>
                 }
               />
@@ -454,7 +454,7 @@ describe('the host page', () => {
           <MemoryRouter initialEntries={['/hosts/c017']}>
             <Go />
             <Routes>
-              <Route path="/hosts/:name" element={<Host />} />
+              <Route path="/hosts/:name" element={<HostOldPage />} />
             </Routes>
           </MemoryRouter>
         </RoleContext>

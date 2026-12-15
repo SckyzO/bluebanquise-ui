@@ -19,10 +19,14 @@ async function setRole(page: Page, role: Role, { behindDialog = false } = {}) {
 
 const lock = (page: Page, what: string) => page.getByText(`${what} need the operator level`);
 
-test('viewer sees the lock on /hosts/c017, /slurm and /logs', async ({ page }) => {
+test('viewer sees the lock on /hosts/c017, /hosts_oldpage/c017, /slurm and /logs', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
 
+  await setRole(page, 'Viewer');
+  await expect(lock(page, 'Host pages')).toBeVisible();
+
+  await page.goto('/hosts_oldpage/c017');
   await setRole(page, 'Viewer');
   await expect(lock(page, 'Host pages')).toBeVisible();
 
