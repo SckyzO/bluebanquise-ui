@@ -365,7 +365,8 @@ export function BackToProduction({
             {steps.map((step, i) => {
               const inFlight = going && running.step === step.id;
               const button = BUTTONS[step.id];
-              const disabled = step.state === 'blocked' || step.state === 'unknown';
+              // The step in flight keeps its button, disabled and described by what it does.
+              const disabled = inFlight || step.state === 'blocked' || step.state === 'unknown';
               const isNext = step === next && (step.state === 'todo' || step.state === 'failed');
               return (
                 <StackedList.Item

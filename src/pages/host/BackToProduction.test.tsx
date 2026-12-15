@@ -256,6 +256,22 @@ describe('BackToProduction', () => {
     expect(row(2)).toHaveTextContent('Probing…');
   });
 
+  it('disables the button of the step in flight, described by what it does', () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      { id: 'probe', state: 'todo' },
+      { id: 'ack', state: 'todo' },
+    ];
+    const { onDirect } = show('c017', { steps, running: { kind: 'back', step: 'probe' } });
+    const probe = within(row(2)).getByRole('button', { name: 'Probe now' });
+    expect(probe).toBeDisabled();
+    expect(probe).toHaveAccessibleDescription('Probing…');
+    fireEvent.click(probe);
+    expect(onDirect).not.toHaveBeenCalled();
+    // The steps after it keep their buttons.
+    expect(within(row(3)).getByRole('button', { name: 'Acknowledge error…' })).toBeEnabled();
+  });
+
   it('puts the facts above the steps', () => {
     show('c211');
     const facts = screen.getByRole('list', { name: 'How it was taken out' });
