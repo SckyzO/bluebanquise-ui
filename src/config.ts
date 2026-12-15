@@ -1,4 +1,11 @@
 import { createContext, useContext } from 'react';
+import { LAYER_STATES, type Layer } from './components/mapLayers';
+import {
+  DEFAULT_NODE_MAP_STYLE,
+  findings,
+  validateNodeMapStyle,
+  type NodeMapStyle,
+} from './components/nodeMapStyle';
 
 const PARTITIONS_LAYOUTS = ['auto', 'cards', 'table'] as const;
 export type PartitionsLayoutSetting = (typeof PARTITIONS_LAYOUTS)[number];
@@ -28,6 +35,7 @@ export type Config = {
     partitionsCardsMax: number;
   };
   kpis: Record<KpiKey, string>;
+  nodeMapStyle: NodeMapStyle;
 };
 
 export type LoadedConfig = { config: Config; warning: string | null };
@@ -44,6 +52,7 @@ export const DEFAULT_CONFIG: Config = {
   },
   slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4 },
   kpis: DEFAULT_KPI_EXPRESSIONS,
+  nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
 };
 
 const CONFIG_URL = '/config.json';
@@ -153,6 +162,16 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     }
   }
 
+  // `nodeMapStyle` is checked by its own module. Its unknown layers and states come back in its
+  // problems; the keys of the object itself are reported with the unknown keys below.
+  const rawStyle = parsed.nodeMapStyle;
+  let nodeMapStyle = DEFAULT_CONFIG.nodeMapStyle;
+  if (rawStyle !== undefined) {
+    const checked = validateNodeMapStyle(rawStyle);
+    nodeMapStyle = checked.style;
+    problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
+  }
+
   // Keys that no field reads, under the three objects that have a fixed set. A typo there would
   // otherwise leave the default in place with no sign of it. A top-level key stays silent.
   const unknown = [
@@ -167,6 +186,25 @@ export function validateConfig(parsed: unknown): LoadedConfig {
       : []
   );
 
+  if (isRecord(rawStyle)) {
+    unknown.push(
+      ...Object.keys(rawStyle)
+        .filter((key) => key !== 'preset' && key !== 'states')
+        .map((key) => `nodeMapStyle.${key}`)
+    );
+  }
+
+  // A deployed style cannot be refused for drawing two states the same: it is drawn as written
+  // and the banner names each pair.
+  const identical = (Object.keys(LAYER_STATES) as Layer[]).flatMap((layer) =>
+    findings(nodeMapStyle, layer)
+      .filter((finding) => finding.identical)
+      .map((finding) => {
+        const label = (id: string) => LAYER_STATES[layer].find((s) => s.id === id)?.label ?? id;
+        return `nodeMapStyle draws ${label(finding.a)} and ${label(finding.b)} the same.`;
+      })
+  );
+
   const sentences = [
     problems.length
       ? `config.json has invalid values (${problems.join('; ')}): the defaults are used for them.`
@@ -174,9 +212,10 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     unknown.length
       ? `${problems.length ? 'It also has' : 'config.json has'} unknown keys (${unknown.join(', ')}): they are ignored.`
       : null,
+    ...identical,
   ].filter((sentence) => sentence !== null);
   const warning = sentences.length ? sentences.join(' ') : null;
-  return { config: { clusterName, links, slurm, kpis }, warning };
+  return { config: { clusterName, links, slurm, kpis, nodeMapStyle }, warning };
 }
 
 // A 404, or a page that is not JSON (the Vite dev server answers unknown paths with
