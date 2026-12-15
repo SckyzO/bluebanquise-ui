@@ -85,7 +85,7 @@ test.describe('overview at 1 600 px', () => {
     const tiles = page.getByRole('list', { name: 'Data sources' }).getByRole('listitem');
     const footer = (name: string) =>
       tiles.filter({ hasText: name }).locator(':scope > * > :last-child');
-    await expect(tiles.filter({ hasText: 'Slurm' }).getByRole('button')).toHaveCount(0);
+    await expect(tiles.filter({ hasText: 'Slurm' }).getByRole('button', { name: 'Slurm' })).toHaveCount(0);
     const empty = await box(footer('Slurm'), 'the Slurm footer');
     const filled = await box(footer('Supervision'), 'the Supervision footer');
     expect(Math.abs(empty.height - filled.height)).toBeLessThanOrEqual(0.5);

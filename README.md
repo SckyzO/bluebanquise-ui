@@ -13,7 +13,7 @@ Screens:
   - A tile, the Cluster power chart or a Slurm tile whose expression in Settings is not the default says "Simulated", and its help shows the expression.
   - The firing alerts are listed most severe first, then newest. Each links to its detail on Alerts.
   - For an operator, each feed event links to its host.
-  - Each source tile has a small dot that shows only whether its data still comes in: green when fresh, amber once older than three refresh intervals, gray when the source never answered. It says nothing about the state of the hosts. Hover or focus the dot for the time of the data, the refresh period and the pack version.
+  - Each source tile says, on a line under its title, whether its data still comes in: "Updated 12 seconds ago" while it is fresh, "Stale" with the age once it is older than three refresh intervals, "No data yet" when the source never answered. Hover or focus the time for the full time of the data. A pack's tile has an info mark after its title with its refresh period and version. A stale or silent source shows no state badge. None of it says anything about the state of the hosts.
 - **Hosts**: every host, by state, group, rack and pack.
 - **Host page**: one host, with its probes, metrics, logs, console and actions.
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.

@@ -238,7 +238,7 @@ describe('Overview', () => {
     const operation = within(screen.getByRole('list', { name: 'Data sources' }))
       .getByText('Operation')
       .closest('li');
-    expect(within(operation as HTMLElement).getByText('Stale')).toBeInTheDocument();
+    expect(within(operation as HTMLElement).getByText(/^Stale/)).toBeInTheDocument();
   });
 
   it('does not show the power counts as current when Operation is stale', () => {
@@ -343,7 +343,7 @@ describe('Overview', () => {
     const slurm = within(screen.getByRole('list', { name: 'Data sources' }))
       .getAllByRole('listitem')
       .find((li) => li.textContent?.startsWith('Slurm'))!;
-    expect(within(slurm).queryByRole('button')).toBeNull();
+    expect(within(slurm).queryByRole('button', { name: 'Slurm' })).toBeNull();
   });
 
   it('keeps the whole source text as the title of its two lines', () => {
