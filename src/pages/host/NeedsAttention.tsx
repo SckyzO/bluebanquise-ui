@@ -48,15 +48,16 @@ function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
         reason: 'Its state is unknown until it answers again.',
       };
     case 'latched': {
-      const what = row.checks.length > 0 ? <Checks checks={row.checks} /> : 'latched error';
-      const verb = row.checks.length > 0 ? ' failed' : '';
+      // "Kernel errors (dmesg) failed 15 min ago"; with no check failing now, "error latched".
+      const failed = row.checks.length > 0;
+      const what = failed ? <><Checks checks={row.checks} /> failed</> : 'error latched';
       return {
         chip: { label: 'Error', intent: 'danger' },
         title:
           row.at === null ? (
-            <>Supervision: {what}{verb}, latched, not acknowledged</>
+            <>Supervision: {what}{failed ? ', latched' : ''}, not acknowledged</>
           ) : (
-            <>Supervision: {what}{verb} <RelativeTime value={row.at} now={now} /></>
+            <>Supervision: {what} <RelativeTime value={row.at} now={now} /></>
           ),
         reason: row.output === null ? 'It passes now: acknowledge it to clear it.' : firstLine(row.output),
       };
