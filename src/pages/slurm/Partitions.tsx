@@ -148,6 +148,7 @@ export function Partitions({ rows }: { rows: PartitionRow[] }) {
     >
       {rows.length === 0 ? (
         <EmptyState
+          compact
           icon={Layers}
           title="No partition in the Slurm data"
           description="slurmrestd lists no partition for this cluster."

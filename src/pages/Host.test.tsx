@@ -163,6 +163,7 @@ describe('the host page', () => {
     renderHost('c017');
     const actions = within(screen.getByRole('region', { name: 'Actions' }));
     expect(actions.getByText('No action on this host yet')).toBeInTheDocument();
+    expect(actions.queryByRole('table', { name: 'Actions on this host' })).not.toBeInTheDocument();
   });
 
   // The simulator, with no alert and no event on any host.

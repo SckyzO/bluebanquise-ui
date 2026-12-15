@@ -1276,7 +1276,7 @@ describe('the Saved filters section', () => {
     fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
     expect(within(row('Boot errors')).getByRole('button', { name: /^Open/ })).toHaveFocus();
     fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
-    expect(screen.getByText('Nothing saved yet').closest('[tabindex="-1"]')).toHaveFocus();
+    expect(screen.getByRole('group', { name: 'Nothing saved yet' })).toHaveFocus();
   });
 
   it('Delete of the last row focuses the previous one', () => {

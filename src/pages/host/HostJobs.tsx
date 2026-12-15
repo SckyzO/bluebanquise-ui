@@ -1,4 +1,5 @@
-import { DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
+import { DataTable, EmptyState, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
+import { Zap } from 'lucide-react';
 import { useMemo } from 'react';
 import { JobId } from '../../components/JobId';
 import { JobResult } from '../../components/JobResult';
@@ -33,6 +34,18 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
     ],
     [now]
   );
+  if (rows.length === 0) {
+    return (
+      <Panel title="Actions" sub="Jobs of the packs on this host" fill>
+        <EmptyState
+          compact
+          icon={Zap}
+          title="No action on this host yet"
+          description="Probes, maintenances, drains and power actions run on it show up here."
+        />
+      </Panel>
+    );
+  }
   return (
     <Panel title="Actions" sub="Jobs of the packs on this host" flush fill>
       <DataTable
@@ -42,8 +55,6 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
         rowKey={(j) => j.id}
         pagination="auto"
         card={false}
-        emptyTitle="No action on this host yet"
-        emptyDescription="Probes, maintenances, drains and power actions run on it show up here."
       />
     </Panel>
   );

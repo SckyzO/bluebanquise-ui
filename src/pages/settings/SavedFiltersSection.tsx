@@ -47,7 +47,7 @@ export function SavedFiltersSection(identity: SectionIdentity) {
       description="Saved from the Save filter button of Alerts, Hosts and Logs, and opened from their Saved menu or the command palette"
     >
       {savedFilters.length === 0 ? (
-        <div ref={empty} tabIndex={-1}>
+        <div ref={empty} tabIndex={-1} role="group" aria-label="Nothing saved yet">
           <EmptyState
             compact
             icon={Bookmark}
