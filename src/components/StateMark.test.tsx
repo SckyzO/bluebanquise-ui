@@ -1,4 +1,5 @@
 import { render } from '@testing-library/react';
+import { nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { describe, expect, it } from 'vitest';
 import { StateMark } from './StateMark';
 
@@ -27,6 +28,17 @@ describe('StateMark', () => {
     expect(dashed.className).toMatch(/size-\[75%\]/);
   });
 
+  it('sizes each shape as NodeGrid does, in proportion to the box', () => {
+    const size = (look: Parameters<typeof draw>[0]) =>
+      [...draw(look).mark.classList].find((c) => c.startsWith('size-'));
+    expect(size({ intent: 'neutral' })).toBe('size-full');
+    expect(size({ intent: 'neutral', shape: 'circle' })).toBe('size-[88%]');
+    expect(size({ intent: 'danger', shape: 'diamond' })).toBe('size-[70%]');
+    expect(size({ intent: 'neutral', fill: 'dashed' })).toBe('size-[75%]');
+    expect(size({ intent: 'neutral', fill: 'dashed', shape: 'circle' })).toBe('size-[69%]');
+    expect(size({ intent: 'neutral', fill: 'dashed', shape: 'diamond' })).toBe('size-[56%]');
+  });
+
   it('keeps its colors in forced colors and hides from screen readers', () => {
     const { box, mark } = draw({ intent: 'success', fill: 'hollow' });
     expect(box.getAttribute('aria-hidden')).toBe('true');
@@ -35,7 +47,9 @@ describe('StateMark', () => {
 
   it('reads a missing fill and shape as solid square', () => {
     const { mark } = draw({ intent: 'success' });
-    expect(mark.classList.contains('bg-green-600')).toBe(true);
+    for (const c of nodeGridStateClass({ intent: 'success' }).split(' ')) {
+      expect(mark.classList.contains(c), c).toBe(true);
+    }
     expect(mark.classList.contains('rounded-[3px]')).toBe(true);
     expect(mark.classList.contains('rotate-45')).toBe(false);
   });
