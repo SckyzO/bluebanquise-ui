@@ -36,7 +36,7 @@ function Page({
   role,
   source,
   name,
-  url = `/hosts/${name}`,
+  url = `/hosts_oldpage/${name}`,
   times = 'local',
 }: {
   role: Role;
@@ -58,7 +58,7 @@ function Page({
         <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter initialEntries={[url]}>
             <Routes>
-              <Route path="/hosts/:name" element={<HostOldPage />} />
+              <Route path="/hosts_oldpage/:name" element={<HostOldPage />} />
             </Routes>
           </MemoryRouter>
         </RoleContext>
@@ -160,7 +160,7 @@ describe('the host page', () => {
         role="operator"
         source={{ ...source, queryRange } as DataSource}
         name="c017"
-        url="/hosts/c017?range=6h"
+        url="/hosts_oldpage/c017?range=6h"
       />
     );
     const metrics = within(screen.getByRole('region', { name: 'Metrics' }));
@@ -406,10 +406,10 @@ describe('the host page', () => {
       return (
         <RoleContext value={{ role, setRole, canAct: role !== 'viewer' }}>
           <button onClick={() => setRole('viewer')}>Become viewer</button>
-          <MemoryRouter initialEntries={['/hosts/c001']}>
+          <MemoryRouter initialEntries={['/hosts_oldpage/c001']}>
             <Routes>
               <Route
-                path="/hosts/:name"
+                path="/hosts_oldpage/:name"
                 element={
                   <RequireOperator what="Host pages">
                     <HostOldPage />
@@ -441,15 +441,15 @@ describe('the host page', () => {
   it('lifts the pause when another host is opened', () => {
     function Go() {
       const navigate = useNavigate();
-      return <button onClick={() => void navigate('/hosts/c018')}>next host</button>;
+      return <button onClick={() => void navigate('/hosts_oldpage/c018')}>next host</button>;
     }
     render(
       <DataSourceProvider source={createSimulatorSource()}>
         <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-          <MemoryRouter initialEntries={['/hosts/c017']}>
+          <MemoryRouter initialEntries={['/hosts_oldpage/c017']}>
             <Go />
             <Routes>
-              <Route path="/hosts/:name" element={<HostOldPage />} />
+              <Route path="/hosts_oldpage/:name" element={<HostOldPage />} />
             </Routes>
           </MemoryRouter>
         </RoleContext>

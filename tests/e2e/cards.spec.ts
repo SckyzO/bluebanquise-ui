@@ -42,7 +42,7 @@ const INSIDE_A_CARD: [string, string, (page: Page) => Locator][] = [
   ['Slurm jobs', '/slurm', (p) => p.getByRole('table', { name: 'Running jobs' })],
   ['Out of production', '/slurm', (p) => p.getByRole('table', { name: 'Out of production' })],
   ['Slurm actions', '/slurm', (p) => p.getByRole('table', { name: 'Last Slurm actions' })],
-  ['Probes', '/hosts/c001', (p) => p.getByRole('group', { name: 'Probes' })],
+  ['Probes', '/hosts/c001?tab=probes', (p) => p.getByRole('group', { name: 'Probes' })],
 ];
 
 for (const [name, url, find] of INSIDE_A_CARD) {
@@ -64,10 +64,12 @@ test('no table or check list inside a card draws a frame of its own: Partitions'
 
 test('the Drift findings draw no frame of their own', async ({ page }) => {
   test.setTimeout(60_000);
-  await page.goto('/hosts/g042');
+  // The findings are on the Inventory tab. Follow off: a step that opens its page would drop the tab.
+  await page.goto('/hosts/g042?tab=inventory');
   await expect(page.getByRole('heading', { name: 'g042', level: 1 })).toBeVisible();
   await page.keyboard.press('Shift+D');
   await page.getByRole('button', { name: 'GPU failure on g042' }).click();
+  await page.getByLabel('Follow').click();
   const next = page.getByRole('button', { name: /^(Start|Next step)$/ });
   const findings = page.getByRole('table', { name: 'Drift findings' });
   const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
@@ -81,9 +83,10 @@ test('the Drift findings draw no frame of their own', async ({ page }) => {
 });
 
 test('the Actions of a host draw no frame of their own', async ({ page }) => {
-  await page.goto('/hosts/c001');
-  // An action puts a job in the host's Actions table.
-  await page.getByRole('button', { name: 'Drain…' }).click();
+  // The host's Actions table is on the Events tab; an action puts a job in it.
+  await page.goto('/hosts/c001?tab=events');
+  await page.getByRole('button', { name: /^Actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Drain…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Reason').fill('disk swap');
   await dialog.getByRole('button', { name: 'Drain', exact: true }).click();

@@ -15,15 +15,17 @@ async function setRole(page: Page, role: 'Operator' | 'Admin') {
  * What does not fit inside `roots` at 390 px, as "tag.class (why)": a box that ends past the root's
  * edge or the screen's, and a box that clips or scrolls its own content (any overflow but visible)
  * with more inside than it shows. A box with `text-overflow: ellipsis` cuts a long name on
- * purpose. Three kinds of box may scroll sideways on their own, with all they hold: the one a
- * DataTable puts around its table (the parent of a `table`), a log viewer (`role="log"`) and a
- * code block (`pre`). Everything else must hold its content.
+ * purpose. Four kinds of box may scroll sideways on their own, with all they hold: the one a
+ * DataTable puts around its table (the parent of a `table`), the strip Cosmos puts around a tab
+ * list (the parent of a `tablist`), a log viewer (`role="log"`) and a code block (`pre`).
+ * Everything else must hold its content.
  */
 async function misfits(page: Page, roots: string): Promise<string[]> {
   return page.evaluate(
     ({ width, roots }) => {
       const isScroller = (el: Element) =>
-        el.matches('[role="log"], pre') || el.querySelector(':scope > table') !== null;
+        el.matches('[role="log"], pre') ||
+        el.querySelector(':scope > table, :scope > [role="tablist"]') !== null;
       const inScroller = (el: Element) => {
         for (let p = el.parentElement; p; p = p.parentElement) if (isScroller(p)) return true;
         return false;
@@ -104,6 +106,7 @@ const visits: Visit[] = [
   { name: 'hosts', url: '/hosts', ready: heading('Hosts') },
   { name: 'hosts-node-set', url: '/hosts?nodes=c[001-004]', ready: heading('Hosts') },
   { name: 'host', url: '/hosts/c017', ready: heading('c017') },
+  { name: 'host-oldpage', url: '/hosts_oldpage/c017', ready: heading('c017') },
   { name: 'slurm', url: '/slurm', ready: heading('Slurm') },
   {
     name: 'alert',
