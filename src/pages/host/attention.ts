@@ -1,6 +1,14 @@
 // What needs attention on a host: the rows of the band under the header (spec section 4).
-import type { Alert, ClusterEvent, ProbeResult } from '../../data/model';
-import { dataAt, inMaintenance, isStale, type HostInput, type Pack } from './production';
+import type { Alert, ProbeResult } from '../../data/model';
+import {
+  dataAt,
+  inMaintenance,
+  isStale,
+  latchedAt,
+  slurmReasonParts,
+  type HostInput,
+  type Pack,
+} from './production';
 
 export const ALERT_ROWS = 3;
 
@@ -17,12 +25,6 @@ export type AttentionRow =
 
 export type RowAction = 'ack' | 'maintStop' | 'resume' | 'alertmanager' | 'alerts';
 
-/** Slurm stores a drain reason as `[<user>] <reason>`; one with no brackets has no author. */
-export function slurmReasonParts(reason: string): { by: string | null; reason: string } {
-  const match = /^\[([^\]]+)\]\s*(.*)$/s.exec(reason);
-  return match === null ? { by: null, reason } : { by: match[1]!, reason: match[2]! };
-}
-
 export const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
 
 /** How long an alert has fired: "3 h", "12 min". */
@@ -31,12 +33,6 @@ export function firingFor(since: number, now: number): string {
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
-}
-
-/** When the host's latched error was written: its newest Supervision error, null when none is left. */
-export function latchedAt(events: ClusterEvent[]): number | null {
-  const errors = events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
-  return errors.length === 0 ? null : Math.max(...errors.map((e) => e.ts));
 }
 
 export function attentionRows(input: HostInput): AttentionRow[] {

@@ -29,7 +29,7 @@ test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', a
 
   await page.goto('/hosts/c017');
   await expect(tab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('button', { name: 'All 9' }).click();
+  await page.getByRole('link', { name: 'All 9' }).click();
   await expect(page).toHaveURL(/tab=probes/);
   await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');
   await expect(tab(page, 'Probes')).toBeFocused();
@@ -60,8 +60,10 @@ test.describe('at 390 px', () => {
       // The header is above the tabs: a click on a tab may have scrolled it out of sight.
       await page.getByRole('heading', { name: 'c017', level: 1 }).evaluate((h) => h.scrollIntoView());
       for (const button of ['Probe now', 'Power', 'Actions']) {
+        // The header's, first on the page: on the Overview, the Back to production card has its
+        // own Probe now.
         await expect(
-          page.getByRole('button', { name: new RegExp(`^${button}`) }),
+          page.getByRole('button', { name: new RegExp(`^${button}`) }).first(),
           `${name}: ${button}`
         ).toBeInViewport({ ratio: 1 });
       }
@@ -145,4 +147,124 @@ test("the band's Acknowledge error on c017 moves the focus to the next row's act
   await band.getByRole('button', { name: 'Resume' }).click();
   await expect(band).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'c098', level: 1 })).toBeFocused();
+});
+
+// Back to production and Take out of production. The card's list and the Director's list are both
+// named "Steps": the card is scoped by its heading.
+const card = (page: Page) => page.getByRole('region', { name: 'Back to production', exact: true });
+const cardSteps = (page: Page) => card(page).getByRole('list', { name: 'Steps' });
+
+async function writeNote(page: Page, text: string) {
+  await page.getByRole('button', { name: 'Add note…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill(text);
+  await dialog.getByRole('button', { name: 'Add note', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test('c211 back to production: a note, then the remaining steps, followed from the Logs tab', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/hosts/c211');
+  await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
+  await writeNote(page, 'replaced the DIMM, memtest clean');
+  await expect(cardSteps(page)).toContainText('by jdoe');
+
+  await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  const dialog = page.getByRole('dialog');
+  // The reason is prefilled from step 1's record.
+  await expect(dialog.getByLabel(/^Reason/)).toHaveValue('replaced the DIMM, memtest clean');
+  await dialog.getByRole('button', { name: /^Run \d+ steps?$/ }).click();
+  await expect(dialog).toBeHidden();
+
+  // The band's line follows the run from any tab.
+  await tab(page, 'Logs').click();
+  await expect(tab(page, 'Logs')).toHaveAttribute('aria-selected', 'true');
+  const band = page.getByRole('region', { name: 'Needs attention' });
+  await expect(band.getByRole('status')).toContainText(/Back to production: step \d+ of \d+/);
+
+  await expect(page.getByRole('status').filter({ hasText: 'c211 is back in production' }).first()).toBeVisible({
+    timeout: 45_000,
+  });
+  await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+});
+
+test('c017: Run is disabled until a note is written, step 1 then shows "by jdoe", and the run stops at step 2 naming Kernel errors (dmesg)', async ({
+  page,
+}) => {
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  const run = card(page).getByRole('button', { name: 'Run the remaining steps' });
+  await expect(run).toBeDisabled();
+  await expect(card(page)).toContainText('Write down what was done first (step 1).');
+
+  await writeNote(page, 'cleaned the fan filter');
+  await expect(cardSteps(page).getByRole('listitem').first()).toContainText('by jdoe');
+  await expect(run).toBeEnabled();
+
+  await run.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel(/^Reason/)).toHaveValue('cleaned the fan filter');
+  await dialog.getByRole('button', { name: /^Run \d+ steps?$/ }).click();
+  await expect(dialog).toBeHidden();
+
+  // Probe now finds the kernel errors still there: the run stops and says which check.
+  const band = page.getByRole('region', { name: 'Needs attention' });
+  await expect(band.getByRole('status')).toContainText('Kernel errors (dmesg) still fails', {
+    timeout: 20_000,
+  });
+  await expect(band.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+});
+
+test('c001 taken out of production, then brought back', async ({ page }) => {
+  // Slurm first reads about 21 s after the world is made, then every 30 s: on a slow runner the
+  // test ends about 52 s in, past the boot.
+  test.setTimeout(90_000);
+  await page.goto('/hosts/c001');
+  await expect(page.getByRole('heading', { name: 'c001', level: 1 })).toBeVisible();
+  await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
+
+  await page.getByRole('button', { name: /^Actions/ }).click();
+  await page.getByRole('menuitem', { name: /^Take out of production…/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^Reason/).fill('swapping the PSU');
+  await dialog.getByRole('button', { name: 'Take out', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // Maintenance and the end toast come at once; Slurm shows the drain at its next refresh.
+  await expect(page.getByText('c001 is out of production').first()).toBeVisible();
+  await expect(card(page)).toContainText('In maintenance since');
+  await expect(page.getByText(/^Out of production/).first()).toBeVisible();
+  await expect(card(page)).toContainText('Drained in Slurm', { timeout: 40_000 });
+  await expect(page.getByText('Out of production: 2 to handle')).toBeVisible({ timeout: 40_000 });
+
+  // And back: write the record, run the steps.
+  await writeNote(page, 'PSU swapped');
+  await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Run \d+ steps?$/ }).click();
+  await expect(page.getByText('c001 is back in production').first()).toBeVisible({ timeout: 45_000 });
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
+});
+
+test('Stop from the band: start on c211, open Events, press Stop, then read the last step', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/hosts/c211');
+  await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
+  await writeNote(page, 'replaced the DIMM');
+  await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Run \d+ steps?$/ }).click();
+
+  await tab(page, 'Events').click();
+  const band = page.getByRole('region', { name: 'Needs attention' });
+  await band.getByRole('button', { name: 'Stop' }).click();
+  // The step in flight when Stop lands is a probe, an end of maintenance or a resume.
+  await expect(band.getByRole('status')).toHaveText(
+    /^Stopped by you after (Probe now|End maintenance|Resume)\.$/,
+    { timeout: 30_000 }
+  );
 });

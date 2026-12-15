@@ -1,9 +1,10 @@
-import { Badge, DescriptionList, Link } from '@sckyzo/cosmos-react';
+import { Badge, DescriptionList } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Panel } from '../../components/Panel';
 import type { HostDetail, InventoryHost } from '../../data/model';
 import { findingsOf } from './findings';
+import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
 function Drift({
@@ -27,17 +28,10 @@ function Drift({
   const findings = findingsOf(drift.output).length;
   const text = `Differs: ${findings} ${findings === 1 ? 'finding' : 'findings'}`;
   return (
-    <Link
-      intent="danger"
-      href="?tab=inventory"
-      onClick={(e) => {
-        e.preventDefault();
-        onTab('inventory');
-      }}
-    >
+    <TabLink tab="inventory" onTab={onTab} intent="danger">
       <CircleX aria-hidden className="me-1 inline size-4" />
       {text}
-    </Link>
+    </TabLink>
   );
 }
 

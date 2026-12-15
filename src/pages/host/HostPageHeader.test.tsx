@@ -18,7 +18,7 @@ import { createWorld, type World } from '../../sim/world';
 import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
 import { hostFixture } from './fixtures/hosts';
 import { HostPageHeader } from './HostPageHeader';
-import type { HostInput } from './production';
+import { productionOf, type HostInput } from './production';
 import { useDirectAction } from './useDirectAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -50,7 +50,15 @@ function Page({ name }: { name: string }) {
         onOpen={(kind, returnFocus) => setRequest({ kind, returnFocus })}
         onDirect={direct}
       />
-      <HostActionDialogs detail={detail} request={request} onClose={onClose} />
+      <HostActionDialogs
+        detail={detail}
+        steps={[]}
+        production={productionOf({ detail, sources }).state}
+        record={null}
+        request={request}
+        onClose={onClose}
+        onRun={() => {}}
+      />
     </>
   );
 }
@@ -194,6 +202,7 @@ describe('HostPageHeader', () => {
   it('the Actions menu follows the state: c001', () => {
     mount('c001');
     const menu = openActions();
+    expect(menu.getByRole('group', { name: 'Production' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Slurm' })).toBeInTheDocument();
     const ack = menu.getByRole('menuitem', { name: 'Acknowledge error…' });
@@ -204,10 +213,68 @@ describe('HostPageHeader', () => {
     expect(menu.getByRole('menuitem', { name: 'Drain…' })).toBeInTheDocument();
     expect(menu.queryByRole('img', { name: 'to handle' })).toBeNull();
     expect(menu.queryByText('Edit inventory')).toBeNull();
-    const names = ['Acknowledge error…', 'Start maintenance…', 'Add note…', 'Drain…'];
+    const names = [
+      'Take out of production…',
+      'Acknowledge error…',
+      'Start maintenance…',
+      'Add note…',
+      'Drain…',
+    ];
     const items = menu.getAllByRole('menuitem');
     expect(items).toHaveLength(names.length);
     items.forEach((el, i) => expect(el).toHaveAccessibleName(names[i]));
+    // A line between two groups, none before the first or after the last.
+    expect(menu.getAllByRole('separator')).toHaveLength(2);
+  });
+
+  it('the Production group shows on a Slurm node in production only', () => {
+    mount('c001');
+    const group = within(openActions().getByRole('group', { name: 'Production' }));
+    expect(group.getAllByRole('menuitem')).toHaveLength(1);
+    expect(
+      group.getByRole('menuitem', { name: 'Take out of production…' })
+    ).toHaveAccessibleDescription(
+      'Drains it in Slurm, then starts maintenance. Asks a reason first.'
+    );
+    cleanup();
+
+    // Out of production, not a Slurm node, or a state unknown: no group.
+    mount('c017');
+    expect(openActions().queryByRole('group', { name: 'Production' })).toBeNull();
+    cleanup();
+    mount('io01');
+    expect(openActions().queryByRole('group', { name: 'Production' })).toBeNull();
+    cleanup();
+    const world = createWorld(Date.now());
+    stale(world, 'slurm');
+    mount('c001', { source: createSimulatorSource(world) });
+    expect(screen.getByText('State unknown')).toBeInTheDocument();
+    expect(openActions().queryByRole('group', { name: 'Production' })).toBeNull();
+  });
+
+  it("Take out of production… is disabled with the run back's reason while one goes", () => {
+    // A run back ends as the host reads in production: for that moment, the item says why.
+    const source = createSimulatorSource();
+    const snap = source.getSnapshot();
+    render(
+      <DataSourceProvider source={source}>
+        <MemoryRouter>
+          <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+            <HostPageHeader
+              input={{ detail: source.hostDetail('c001')!, sources: snap.sources }}
+              paused={false}
+              onPaused={() => {}}
+              onOpen={() => {}}
+              onDirect={() => {}}
+              running="back"
+            />
+          </RoleContext>
+        </MemoryRouter>
+      </DataSourceProvider>
+    );
+    const item = openActions().getByRole('menuitem', { name: /^Take out of production…/ });
+    expect(item).toBeDisabled();
+    expect(item).toHaveAccessibleDescription('Back to production is still running.');
   });
 
   it('the Actions menu follows the state: c017 has two dots', () => {
@@ -230,6 +297,7 @@ describe('HostPageHeader', () => {
     expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Inventory' })).toBeInTheDocument();
     expect(menu.queryByRole('group', { name: 'Slurm' })).toBeNull();
+    expect(menu.getAllByRole('separator')).toHaveLength(1);
     expect(menu.getByRole('menuitem', { name: /End maintenance….*to handle/ })).toBeInTheDocument();
     expect(menu.queryByRole('menuitem', { name: /Start maintenance/ })).toBeNull();
     const edit = menu.getByRole('menuitem', { name: /Edit inventory/ });

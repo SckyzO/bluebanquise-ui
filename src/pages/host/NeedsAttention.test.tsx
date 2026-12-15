@@ -7,6 +7,8 @@ import type { Alert } from '../../data/model';
 import { attentionRows, type AttentionRow } from './attention';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { NeedsAttention } from './NeedsAttention';
+import { RunLine } from './RunLine';
+import type { RunView } from './useStepRun';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -37,7 +39,49 @@ describe('NeedsAttention', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("draws the mockup's c017 under an h2 \"Needs attention\", each row with its chip, title, reason and action, in order", () => {
+  it('with no row left after a run, is one line in the tone of its end, its live region kept', () => {
+    const { rows, now } = rowsOf('c211');
+    const going: RunView = {
+      kind: 'back',
+      going: true,
+      done: false,
+      step: 'resume',
+      message: 'Back to production: step 5 of 5, Resume…',
+    };
+    const done: RunView = {
+      ...going,
+      going: false,
+      done: true,
+      step: null,
+      message: 'c211 is back in production',
+    };
+    const band = (list: AttentionRow[], view: RunView, tone: 'info' | 'success' | 'danger') => (
+      <MemoryRouter>
+        <NeedsAttention
+          rows={list}
+          now={now}
+          onAction={() => {}}
+          status={<RunLine view={view} onStop={() => {}} />}
+          tone={tone}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(band(rows, going, 'info'));
+    const heading = screen.getByRole('heading', { name: 'Needs attention' });
+    const status = screen.getByRole('status');
+    expect(heading).not.toHaveClass('sr-only');
+
+    // The rows go as the run ends: no heading over an empty band, a line that says it went well.
+    rerender(band([], done, 'success'));
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Needs attention' })).toHaveClass('sr-only');
+    expect(status.closest('[data-band-line]')!.className).toMatch(/green/);
+    // The same live region: a screen reader reads the message put in it.
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent(/^c211 is back in production$/);
+  });
+
+  it('draws the mockup\'s c017 under an h2 "Needs attention", each row with its chip, title, reason and action, in order', () => {
     const { rows, now } = rowsOf('c017-mockup');
     show(rows, now + 2 * 3_600_000);
     expect(screen.getByRole('heading', { level: 2, name: 'Needs attention' })).toBeInTheDocument();
@@ -60,7 +104,9 @@ describe('NeedsAttention', () => {
 
   it('says "It passes now: acknowledge it to clear it."', () => {
     const { rows, now } = rowsOf('c017');
-    const passing = rows.map((r) => (r.kind === 'latched' ? { ...r, checks: [], output: null } : r));
+    const passing = rows.map((r) =>
+      r.kind === 'latched' ? { ...r, checks: [], output: null } : r
+    );
     show(passing, now);
     expect(screen.getByText('It passes now: acknowledge it to clear it.')).toBeInTheDocument();
   });
@@ -85,7 +131,10 @@ describe('NeedsAttention', () => {
 
   it('names the failed checks, latched, not acknowledged, once its event has left the feed', () => {
     const { rows, now } = rowsOf('c017');
-    show(rows.map((r) => (r.kind === 'latched' ? { ...r, at: null } : r)), now);
+    show(
+      rows.map((r) => (r.kind === 'latched' ? { ...r, at: null } : r)),
+      now
+    );
     expect(items()[0]).toHaveTextContent(
       /Supervision: Kernel errors \(dmesg\) failed, latched, not acknowledged/
     );
@@ -110,11 +159,20 @@ describe('NeedsAttention', () => {
   it('"2 more firing alerts" links to /alerts?q=<host>; an alert row opens Alertmanager on the alert', () => {
     const { input, now } = rowsOf('c001');
     const alert = (i: number): Alert => ({
-      fp: `fp${i}`, name: `Alert${i}`, severity: 'warning', host: 'c001', summary: `s${i}`, since: now - i * 3_600_000, state: 'firing',
+      fp: `fp${i}`,
+      name: `Alert${i}`,
+      severity: 'warning',
+      host: 'c001',
+      summary: `s${i}`,
+      since: now - i * 3_600_000,
+      state: 'firing',
     });
     input.alerts = [1, 2, 3, 4, 5].map(alert);
     show(attentionRows(input), now);
-    expect(screen.getByRole('link', { name: '2 more firing alerts' })).toHaveAttribute('href', '/alerts?q=c001');
+    expect(screen.getByRole('link', { name: '2 more firing alerts' })).toHaveAttribute(
+      'href',
+      '/alerts?q=c001'
+    );
     fireEvent.click(within(items()[0]!).getByRole('button', { name: 'Alertmanager: Alert1' }));
     expect(toast).toHaveBeenCalledWith('Alertmanager', {
       description: expect.stringMatching(/alertname%3D%22Alert1%22/),
@@ -143,7 +201,11 @@ describe('NeedsAttention', () => {
     // The row is gone: the focus goes to the action of the row that took its place.
     view.rerender(
       <MemoryRouter>
-        <NeedsAttention rows={rows.filter((r) => r.kind !== 'latched')} now={now} onAction={onAction} />
+        <NeedsAttention
+          rows={rows.filter((r) => r.kind !== 'latched')}
+          now={now}
+          onAction={onAction}
+        />
       </MemoryRouter>
     );
     expect(ref.current).toBe(screen.getByRole('button', { name: 'Resume' }));
@@ -190,7 +252,11 @@ describe('NeedsAttention', () => {
     view.rerender(
       <MemoryRouter>
         {false}
-        <NeedsAttention rows={rows.filter((r) => r.kind !== 'latched')} now={now} onAction={onAction} />
+        <NeedsAttention
+          rows={rows.filter((r) => r.kind !== 'latched')}
+          now={now}
+          onAction={onAction}
+        />
       </MemoryRouter>
     );
     expect(read.target).toBe(screen.getByRole('button', { name: 'Resume' }));
@@ -198,15 +264,22 @@ describe('NeedsAttention', () => {
 
   const alertsOf = (now: number, n: number): Alert[] =>
     Array.from({ length: n }, (_, k) => ({
-      fp: `fp${k + 1}`, name: `Alert${k + 1}`, severity: 'warning', host: 'c001', summary: `s${k + 1}`,
-      since: now - (k + 1) * 90 * 60_000, state: 'firing',
+      fp: `fp${k + 1}`,
+      name: `Alert${k + 1}`,
+      severity: 'warning',
+      host: 'c001',
+      summary: `s${k + 1}`,
+      since: now - (k + 1) * 90 * 60_000,
+      state: 'firing',
     }));
 
   it('gives each Alertmanager button its own name', () => {
     const { input, now } = rowsOf('c001');
     input.alerts = alertsOf(now, 3);
     show(attentionRows(input), now);
-    const names = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    const names = screen
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label') ?? b.textContent);
     expect(names).toEqual(['Alertmanager: Alert1', 'Alertmanager: Alert2', 'Alertmanager: Alert3']);
   });
 
@@ -221,7 +294,11 @@ describe('NeedsAttention', () => {
     const ref = onAction.mock.calls[0]![1] as React.RefObject<HTMLElement | null>;
     view.rerender(
       <MemoryRouter>
-        <NeedsAttention rows={rows.filter((r) => r.kind !== 'latched')} now={now} onAction={onAction} />
+        <NeedsAttention
+          rows={rows.filter((r) => r.kind !== 'latched')}
+          now={now}
+          onAction={onAction}
+        />
       </MemoryRouter>
     );
     const target = screen.getByRole('button', { name: 'Alertmanager: Alert1' });
