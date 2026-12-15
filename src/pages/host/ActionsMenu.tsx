@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useRole } from '../../app/role';
 import { menuDescription, menuLabel, type DirectKey } from '../../components/actionAsks';
+import { MenuLabel } from '../../components/MenuLabel';
 import type { OpenDialog } from './HostActionDialogs';
 import {
   inMaintenance,
@@ -21,11 +22,6 @@ import {
   toHandle,
   type PackInput,
 } from './production';
-
-/** An item's name, in the weight and color of the mockup's menu. */
-function Label({ children }: { children: string }) {
-  return <span className="font-medium text-(--color-text-primary)">{children}</span>;
-}
 
 /** The dot of an item that the count of the button includes: a bare dot, named for a screen reader. */
 function ToHandle() {
@@ -71,7 +67,7 @@ export function ActionsMenu({
           }
           onSelect={() => onOpen('takeOut')}
         >
-          <Label>Take out of production…</Label>
+          <MenuLabel>Take out of production…</MenuLabel>
         </Menu.Item>
       </Menu.Group>
     ),
@@ -85,7 +81,7 @@ export function ActionsMenu({
         badge={host.latched && supervisionFresh ? <ToHandle /> : undefined}
         onSelect={() => onOpen('ack')}
       >
-        <Label>{menuLabel('ack')}</Label>
+        <MenuLabel>{menuLabel('ack')}</MenuLabel>
       </Menu.Item>
       {inMaintenance(host) ? (
         <Menu.Item
@@ -94,7 +90,7 @@ export function ActionsMenu({
           badge={<ToHandle />}
           onSelect={() => onOpen('maintStop')}
         >
-          <Label>{menuLabel('maintStop')}</Label>
+          <MenuLabel>{menuLabel('maintStop')}</MenuLabel>
         </Menu.Item>
       ) : (
         <Menu.Item
@@ -102,7 +98,7 @@ export function ActionsMenu({
           description={menuDescription('maintStart')}
           onSelect={() => onOpen('maintStart')}
         >
-          <Label>{menuLabel('maintStart')}</Label>
+          <MenuLabel>{menuLabel('maintStart')}</MenuLabel>
         </Menu.Item>
       )}
       <Menu.Item
@@ -110,7 +106,7 @@ export function ActionsMenu({
         description={menuDescription('note')}
         onSelect={() => onOpen('note')}
       >
-        <Label>{menuLabel('note')}</Label>
+        <MenuLabel>{menuLabel('note')}</MenuLabel>
       </Menu.Item>
     </Menu.Group>,
     host.slurm !== null && (
@@ -122,7 +118,7 @@ export function ActionsMenu({
             badge={slurmFresh ? <ToHandle /> : undefined}
             onSelect={() => onDirect('resume')}
           >
-            <Label>{menuLabel('resume')}</Label>
+            <MenuLabel>{menuLabel('resume')}</MenuLabel>
           </Menu.Item>
         ) : (
           <Menu.Item
@@ -130,7 +126,7 @@ export function ActionsMenu({
             description={menuDescription('drain')}
             onSelect={() => onOpen('drain')}
           >
-            <Label>{menuLabel('drain')}</Label>
+            <MenuLabel>{menuLabel('drain')}</MenuLabel>
           </Menu.Item>
         )}
       </Menu.Group>
@@ -143,7 +139,7 @@ export function ActionsMenu({
           description="Edits this host in the BlueBanquise inventory."
           badge={<Badge size="sm">Coming next</Badge>}
         >
-          <Label>Edit inventory</Label>
+          <MenuLabel>Edit inventory</MenuLabel>
         </Menu.Item>
       </Menu.Group>
     ),

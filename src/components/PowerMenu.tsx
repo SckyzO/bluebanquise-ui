@@ -2,6 +2,7 @@ import { Menu, Tooltip } from '@sckyzo/cosmos-react';
 import { CircleOff, HardDrive, Network, Power, RotateCw, Settings } from 'lucide-react';
 import type { PowerAction } from '../data/model';
 import { menuDescription, menuLabel } from './actionAsks';
+import { MenuLabel } from './MenuLabel';
 
 /**
  * The Operation actions of a host, through bluebanquise-power: power, and the device of the next
@@ -26,7 +27,12 @@ export function PowerMenu({
   return (
     <Menu>
       {tooltip === undefined ? trigger : <Tooltip content={tooltip}>{trigger}</Tooltip>}
-      <Menu.Content aria-label="Power actions" width="w-80">
+      {/* The width of the host's Actions menu: each description holds on one line. */}
+      <Menu.Content
+        aria-label="Power actions"
+        width="w-[27rem]"
+        className="max-w-[calc(100vw-1rem)]"
+      >
         <Menu.Group label="Through bluebanquise-power (BMC)">
           <Menu.Item
             icon={Power}
@@ -34,7 +40,7 @@ export function PowerMenu({
             description={power === 'on' ? 'Already on.' : menuDescription('powerOn')}
             onSelect={() => onPick('on')}
           >
-            {menuLabel('powerOn')}
+            <MenuLabel>{menuLabel('powerOn')}</MenuLabel>
           </Menu.Item>
           <Menu.Item
             icon={CircleOff}
@@ -43,7 +49,7 @@ export function PowerMenu({
             description={power === 'off' ? 'Already off.' : menuDescription('powerOff')}
             onSelect={() => onPick('off')}
           >
-            {menuLabel('powerOff')}
+            <MenuLabel danger>{menuLabel('powerOff')}</MenuLabel>
           </Menu.Item>
           <Menu.Item
             icon={RotateCw}
@@ -51,7 +57,7 @@ export function PowerMenu({
             description={menuDescription('powerReset')}
             onSelect={() => onPick('reset')}
           >
-            {menuLabel('powerReset')}
+            <MenuLabel danger>{menuLabel('powerReset')}</MenuLabel>
           </Menu.Item>
         </Menu.Group>
         <Menu.Separator />
@@ -61,21 +67,21 @@ export function PowerMenu({
             description={menuDescription('bootPxe')}
             onSelect={() => onPick('pxe')}
           >
-            {menuLabel('bootPxe')}
+            <MenuLabel>{menuLabel('bootPxe')}</MenuLabel>
           </Menu.Item>
           <Menu.Item
             icon={HardDrive}
             description={menuDescription('bootDisk')}
             onSelect={() => onPick('disk')}
           >
-            {menuLabel('bootDisk')}
+            <MenuLabel>{menuLabel('bootDisk')}</MenuLabel>
           </Menu.Item>
           <Menu.Item
             icon={Settings}
             description={menuDescription('bootBios')}
             onSelect={() => onPick('bios')}
           >
-            {menuLabel('bootBios')}
+            <MenuLabel>{menuLabel('bootBios')}</MenuLabel>
           </Menu.Item>
         </Menu.Group>
       </Menu.Content>
