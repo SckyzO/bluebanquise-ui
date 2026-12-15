@@ -378,9 +378,12 @@ describe('the partitions panel', () => {
     // The partitions take each look from nodeGridStateClass: this checks they pass it the map's
     // Slurm states, and that NodeGrid's own legend agrees.
     renderSlurm({ partitionsLayout: 'cards' });
-    // The fill of a mark: its colors, light and dark, and the stripes of a hatched one.
+    // The paint of a mark: its colors, light and dark, its border (hollow, half, dashed), the half
+    // gradient and the stripes of a hatched one. Not its size or shape.
     const paint = (el: Element | null | undefined) =>
-      [...(el?.classList ?? [])].filter((c) => /^(dark:)?bg-|^\[mask-image:/.test(c)).sort();
+      [...(el?.classList ?? [])]
+        .filter((c) => /^(dark:)?(bg|border)-|^\[mask-image:|^(dark:)?\[--node-grid-color:/.test(c))
+        .sort();
     const map = within(screen.getByRole('group', { name: 'Cluster map, Slurm layer' }));
     const mapLegend = within(map.getByRole('list', { name: 'Legend' }));
     const mapSwatch = (label: string) =>
@@ -397,12 +400,14 @@ describe('the partitions panel', () => {
     ]);
     items.forEach((item, i) => {
       const label = item.textContent?.replace(/ \d+$/, '') ?? '';
-      const swatch = paint(item.querySelector('span'));
+      // StateMark: a box, and the mark inside it.
+      const mark = item.querySelector('span > span');
+      const swatch = paint(mark);
       expect(swatch.length, label).toBeGreaterThan(0);
       expect(swatch, label).toEqual(paint(mapSwatch(label)));
       expect(paint(segments[i]), label).toEqual(swatch);
       // The color is the data: forced colors leave it alone, as they leave NodeGrid's marks.
-      for (const el of [item.querySelector('span'), segments[i]]) {
+      for (const el of [mark, segments[i]]) {
         expect(el?.classList.contains('forced-color-adjust-none'), label).toBe(true);
       }
     });
