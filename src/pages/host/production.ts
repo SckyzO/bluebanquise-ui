@@ -89,6 +89,11 @@ export function latchedAt(events: ClusterEvent[]): number | null {
 }
 
 /** Supervision says maintenance: the one test of it, for the pill's count and the band's row. */
+/** Slurm holds the node out: draining, or down. */
+export function slurmOut(host: Host): boolean {
+  return host.slurm === 'drain' || host.slurm === 'down';
+}
+
 export function inMaintenance(host: Host): boolean {
   return host.packs.supervision === 'maintenance';
 }
@@ -104,7 +109,7 @@ export function toHandle(input: PackInput): number {
     if (host.latched) n++;
     if (inMaintenance(host)) n++;
   }
-  if (!isStale(input, 'slurm') && (host.slurm === 'drain' || host.slurm === 'down')) n++;
+  if (!isStale(input, 'slurm') && slurmOut(host)) n++;
   return n;
 }
 
@@ -167,7 +172,7 @@ export function leftProductionAt(input: HostInput): number | null {
     const errorAt = productionOf(input).state === 'out' ? latchedAt(input.events) : null;
     if (errorAt !== null) marks.push(errorAt);
   }
-  const drained = host.slurm === 'drain' || host.slurm === 'down';
+  const drained = slurmOut(host);
   if (drained && !isStale(input, 'slurm') && host.slurmReasonAt !== null) {
     marks.push(host.slurmReasonAt);
   }
