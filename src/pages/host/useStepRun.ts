@@ -141,14 +141,7 @@ function createRunner() {
     for (;;) {
       const { run } = going;
       const id = run.ids[run.index];
-      let steps = stepsOf(run, s);
-      // A job the run sent and no longer sees (a reset of the cluster, the job cap): the run can
-      // no longer tell the step's state from its own work, so a step that reads done does not
-      // move it on. The reducer then says it lost track.
-      const sent = run.job;
-      if (sent !== null && !s.snapshot.actions.some((j) => j.id === sent.id)) {
-        steps = steps.map((step) => (step.id === id ? { ...step, done: false } : step));
-      }
+      const steps = stepsOf(run, s);
       const move = nextRunMove(run, steps, s.snapshot.actions, s.snapshot.now, refresh);
       switch (move.move) {
         case 'wait':

@@ -609,7 +609,12 @@ describe('the run reducer', () => {
     expect(move(run(), back({ done: true }), [])).toEqual({ move: 'advance' });
     const failed = job({ state: 'failed', ended: 1500, results: { c017: { ok: false, detail: 'x' } } });
     expect(move(run({ job: sent }), back({ done: true }), [failed])).toEqual({ move: 'advance' });
-    expect(move(run({ job: sent }), back({ done: true }), [])).toEqual({ move: 'advance' });
+    // Its job gone, a done step says nothing of the run's work: after the Director's Reset
+    // cluster, a fresh c211 reads Probe now done, and the run must not go on to End maintenance.
+    expect(move(run({ job: sent }), back({ done: true }), [])).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 2: Lost track of Probe now: its job is no longer listed.',
+    });
   });
 
   it('a blocked step stops with its reason', () => {
