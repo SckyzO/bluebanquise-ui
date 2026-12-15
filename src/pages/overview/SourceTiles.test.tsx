@@ -58,7 +58,8 @@ describe('the source tiles', () => {
     const time = li.querySelector('time') as HTMLElement;
     const tip = document.getElementById(time.getAttribute('aria-describedby') as string);
     expect(tip).toHaveAttribute('role', 'tooltip');
-    expect(tip?.textContent).toMatch(/\d\d:\d\d:\d\d/);
+    // The tooltip is in the browser's locale: 13:04:56 in one, 1:04:56 PM in another.
+    expect(tip?.textContent).toMatch(/\b\d{1,2}:\d\d:\d\d\b/);
   });
 
   it('says "Stale" and shows no state badge when the data stopped coming in', () => {
