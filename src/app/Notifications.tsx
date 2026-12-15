@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import type { Notification, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { useRole } from './role';
-import { formatClock, useTimeZone } from './time';
+import { formatClock, useTimeZone, zoneSuffix } from './time';
 
 const selectNotifications = (s: Snapshot) => s.notifications;
 
@@ -82,7 +82,7 @@ export function Notifications() {
                 intent={INTENTS[n.tone]}
                 title={n.title}
                 subtitle={n.body}
-                time={formatClock(n.ts, timeZone)}
+                time={`${formatClock(n.ts, timeZone)}${zoneSuffix(timeZone)}`}
                 unread={fresh.has(keyOf(n))}
                 onClick={n.href === null ? undefined : () => void navigate(n.href!)}
               />

@@ -1,4 +1,4 @@
-import { formatAxis, useTimeZone } from '../app/time';
+import { formatAxis, useTimeZone, zoneSuffix } from '../app/time';
 import { windowLabel } from './chartWindow';
 
 /**
@@ -22,7 +22,9 @@ export function SparkAxis({
       className="text-2xs mt-1 flex justify-between text-(--color-text-secondary) tabular-nums"
     >
       <span>{start}</span>
-      <span>{pausedAt === null ? 'now' : formatAxis(pausedAt, 0, timeZone)}</span>
+      <span>
+        {pausedAt === null ? 'now' : `${formatAxis(pausedAt, 0, timeZone)}${zoneSuffix(timeZone)}`}
+      </span>
     </div>
   );
 }

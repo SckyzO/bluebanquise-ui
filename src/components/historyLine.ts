@@ -1,4 +1,4 @@
-import { formatAxis } from '../app/time';
+import { formatAxis, zoneSuffix } from '../app/time';
 
 const DAY_MS = 86_400_000;
 
@@ -15,5 +15,5 @@ export function historyLine(
   timeZone: string | undefined
 ): string | null {
   if (since === null || start === null || start >= since) return null;
-  return `Before ${formatAxis(since, DAY_MS, timeZone)}: generated history (demo)`;
+  return `Before ${formatAxis(since, DAY_MS, timeZone)}${zoneSuffix(timeZone)}: generated history (demo)`;
 }
