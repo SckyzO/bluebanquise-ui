@@ -1,5 +1,5 @@
 import { Button, Input, Menu, Modal } from '@sckyzo/cosmos-react';
-import { Bookmark, ChevronDown } from 'lucide-react';
+import { Bookmark } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { usePreferences } from '../app/preferencesContext';
@@ -12,7 +12,6 @@ import {
   type FilterPage,
 } from '../app/savedFilters';
 import { pageSearch } from '../pages/filterSearch';
-import { MENU_TRIGGER } from './menuTrigger';
 
 // What each page keeps in a saved filter: its own parameters, as pageSearch writes them.
 const KEEPS: Record<FilterPage, string> = {
@@ -101,10 +100,8 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   return (
     <div className="flex items-center gap-2">
       <Menu>
-        <Menu.Trigger className={MENU_TRIGGER}>
-          <Bookmark className="size-4" aria-hidden />
+        <Menu.Trigger variant="secondary" size="sm" icon={Bookmark}>
           Saved
-          <ChevronDown className="size-4" aria-hidden />
         </Menu.Trigger>
         <Menu.Content aria-label="Saved filters" width="w-64">
           {saved.length === 0 ? (
