@@ -94,6 +94,27 @@ docker run --read-only --tmpfs /tmp -p 8080:8080 \
 
 Your template replaces the whole file, so copy the other keys from `docker/config.json.template` into it. Do not mount a file on `/tmp/config.json` itself: the start script renders to that path, so a read-only mount stops the container, and a writable one is overwritten. The demo answers the default expressions only; Settings shows them for an admin, and "Download config.json" writes them.
 
+### Operations thresholds
+
+`config.json` also takes an `operations` object: the five thresholds of the Operations page. Each is a whole number, as a JSON number or as a string of digits (what a template writes with `"${VAR}"`). One outside its range, or not a number, shows the warning banner and falls back to the default for that key. An amber age that is not below the red one does the same for both ages.
+
+| Key                | Default | Range                        | What it sets                                                         |
+| ------------------ | ------- | ---------------------------- | -------------------------------------------------------------------- |
+| `stormWindowMin`   | `5`     | 1 to 60                      | Minutes within which alerts of the same cause group                  |
+| `stormRackPercent` | `75`    | 50 to 99                     | Share of a rack, in percent, past which a group is named by its rack |
+| `ageAmberMin`      | `30`    | 1 to 1440, below the red one | Age, in minutes, at which an item turns amber                        |
+| `ageRedMin`        | `120`   | 2 to 2880                    | Age, in minutes, at which an item turns red                          |
+| `noUpdateMin`      | `120`   | 10 to 2880                   | Minutes without an update after which an item is flagged             |
+
+There is no `BBUI_*` variable for them: a deployment sets `operations` in its own template, mounted as for `kpis` above, and an admin can change them in Settings, Configuration, then download the file.
+
+```json
+{
+  "clusterName": "${BBUI_CLUSTER_NAME}",
+  "operations": { "stormWindowMin": 10, "ageRedMin": "240" }
+}
+```
+
 ## Presenter keys and the Director
 
 | Key              | Action                                                                                                        |

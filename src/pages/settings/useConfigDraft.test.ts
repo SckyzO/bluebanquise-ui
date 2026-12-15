@@ -138,4 +138,71 @@ describe('useConfigDraft', () => {
     expect(result.current.draft['sources.loki']).toBe('http://loki:3100');
     expect(result.current.dirty).toBe(false);
   });
+
+  describe('operations', () => {
+    it('starts from the applied thresholds', () => {
+      const { result } = draft();
+      expect(result.current.draft['operations.stormWindowMin']).toBe('5');
+      expect(result.current.draft['operations.ageRedMin']).toBe('120');
+    });
+
+    it('refuses a value out of range, and a text that is not a whole number', () => {
+      const { result } = draft();
+      act(() => {
+        result.current.set('operations.stormWindowMin', '61');
+        result.current.set('operations.stormRackPercent', '75.5');
+        result.current.set('operations.noUpdateMin', '9');
+      });
+      expect(result.current.errors['operations.stormWindowMin']).toBe(
+        'Enter a whole number from 1 to 60'
+      );
+      expect(result.current.errors['operations.stormRackPercent']).toBe(
+        'Enter a whole number from 50 to 99'
+      );
+      expect(result.current.errors['operations.noUpdateMin']).toBe(
+        'Enter a whole number from 10 to 2880'
+      );
+    });
+
+    it.each([
+      ['operations.ageAmberMin', '120', 'Enter a number below the red age'],
+      ['operations.ageRedMin', '30', 'Enter a number above the amber age'],
+    ])('an amber age not below the red one is an error on %s', (field, text, message) => {
+      const { result } = draft();
+      act(() => result.current.set(field, text));
+      expect(result.current.errors[field]).toBe(message);
+      act(() => result.current.save());
+      expect(localStorage.getItem('bbui.config')).toBeNull();
+    });
+
+    it('clears the error once the pair is in order again', () => {
+      const { result } = draft();
+      act(() => result.current.set('operations.ageAmberMin', '200'));
+      expect(result.current.errors['operations.ageAmberMin']).toBeDefined();
+      act(() => result.current.set('operations.ageRedMin', '300'));
+      expect(result.current.errors).toEqual({});
+    });
+
+    it('save stores the thresholds as numbers', () => {
+      const { result } = draft();
+      act(() => {
+        result.current.set('operations.stormWindowMin', '10');
+        result.current.set('operations.ageAmberMin', '45');
+      });
+      act(() => result.current.save());
+      expect(stored('bbui.config')).toEqual({
+        operations: { stormWindowMin: 10, ageAmberMin: 45 },
+      });
+      expect(result.current.dirty).toBe(false);
+    });
+
+    it('back to deployed clears the thresholds', () => {
+      const { result } = draft();
+      act(() => result.current.set('operations.noUpdateMin', '60'));
+      act(() => result.current.save());
+      act(() => result.current.backToDeployed());
+      expect(localStorage.getItem('bbui.config')).toBeNull();
+      expect(result.current.draft['operations.noUpdateMin']).toBe('120');
+    });
+  });
 });

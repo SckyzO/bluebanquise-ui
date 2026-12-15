@@ -331,7 +331,15 @@ describe('the Settings page', () => {
 
   it('the sections are rows in the frame of Preferences, with their own list', () => {
     show('admin');
-    const names = ['Cluster', 'Slurm', 'Links', 'Tile expressions', 'Data sources', 'config.json'];
+    const names = [
+      'Cluster',
+      'Slurm',
+      'Operations',
+      'Links',
+      'Tile expressions',
+      'Data sources',
+      'config.json',
+    ];
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       within(nav)
@@ -825,6 +833,73 @@ describe('the Tile expressions section', () => {
     show(role);
     expect(screen.queryByRole('heading', { name: 'Tile expressions' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'GPU allocated' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the Operations thresholds', () => {
+  const AMBER = 'Age turns amber at (minutes)';
+  const RED = 'Age turns red at (minutes)';
+
+  it('shows the five fields with their defaults, in the order of the spec', () => {
+    show('admin');
+    const labels = [
+      'Group the same cause within (minutes)',
+      'Name a group by its rack past (percent of the rack)',
+      AMBER,
+      RED,
+      'No update after (minutes)',
+    ];
+    expect(labels.map((label) => (field(label) as HTMLInputElement).value)).toEqual([
+      '5',
+      '75',
+      '30',
+      '120',
+      '120',
+    ]);
+    const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+    expect(headings.indexOf('Operations')).toBeGreaterThan(headings.indexOf('Slurm'));
+    expect(headings.indexOf('Operations')).toBeLessThan(headings.indexOf('Links'));
+  });
+
+  it('the admin edits Operations and saves', () => {
+    show('admin');
+    type('Group the same cause within (minutes)', '10');
+    type(RED, '240');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toEqual({
+      operations: { stormWindowMin: 10, ageRedMin: 240 },
+    });
+    expect(field('Group the same cause within (minutes)')).toHaveValue('10');
+  });
+
+  it('keeps Save disabled while the amber age is not below the red one', () => {
+    show('admin');
+    type(AMBER, '120');
+    expect(screen.getByText('Enter a number below the red age')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    type(RED, '121');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('Download config.json carries the saved thresholds', async () => {
+    const create = vi.fn(() => 'blob:config');
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    show('admin');
+    type('No update after (minutes)', '60');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
+    const calls = create.mock.calls as unknown as [Blob][];
+    const file = JSON.parse(await calls[0][0].text()) as { operations: Record<string, number> };
+    expect(file.operations.noUpdateMin).toBe(60);
+  });
+
+  // Already true through the gate of the whole tab: kept as a guard.
+  it('an operator sees the lock', () => {
+    show('operator');
+    expect(screen.getByText(LOCK)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Operations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: AMBER })).not.toBeInTheDocument();
   });
 });
 

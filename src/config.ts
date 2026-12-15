@@ -14,6 +14,32 @@ export const DEFAULT_KPI_EXPRESSIONS: Record<KpiKey, string> = {
 
 export const KPI_EXPRESSION_MAX_LENGTH = 1000;
 
+// The thresholds of the Operations page.
+export type OperationsConfig = {
+  stormWindowMin: number;
+  stormRackPercent: number;
+  ageAmberMin: number;
+  ageRedMin: number;
+  noUpdateMin: number;
+};
+
+export const DEFAULT_OPERATIONS: OperationsConfig = {
+  stormWindowMin: 5,
+  stormRackPercent: 75,
+  ageAmberMin: 30,
+  ageRedMin: 120,
+  noUpdateMin: 120,
+};
+
+// The whole numbers each key accepts. The amber age must also stay below the red one.
+export const OPERATIONS_RANGES: Record<keyof OperationsConfig, { min: number; max: number }> = {
+  stormWindowMin: { min: 1, max: 60 },
+  stormRackPercent: { min: 50, max: 99 },
+  ageAmberMin: { min: 1, max: 1440 },
+  ageRedMin: { min: 2, max: 2880 },
+  noUpdateMin: { min: 10, max: 2880 },
+};
+
 export type Config = {
   clusterName: string;
   links: {
@@ -28,6 +54,7 @@ export type Config = {
     partitionsCardsMax: number;
   };
   kpis: Record<KpiKey, string>;
+  operations: OperationsConfig;
 };
 
 export type LoadedConfig = { config: Config; warning: string | null };
@@ -44,6 +71,7 @@ export const DEFAULT_CONFIG: Config = {
   },
   slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4 },
   kpis: DEFAULT_KPI_EXPRESSIONS,
+  operations: DEFAULT_OPERATIONS,
 };
 
 const CONFIG_URL = '/config.json';
@@ -80,6 +108,12 @@ const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
 const toPositiveInt = (value: unknown): number | null => {
   const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : null;
+};
+
+// A whole number in a range, as a number or as a string of digits (the template's way).
+export const toIntInRange = (value: unknown, min: number, max: number): number | null => {
+  const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  return typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max ? n : null;
 };
 
 // An expression: a string, trimmed, non-empty and at most 1000 characters. Null otherwise.
@@ -153,10 +187,30 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     }
   }
 
+  const rawOperations = parsed.operations ?? {};
+  if (!isRecord(rawOperations)) {
+    problems.push('operations must be an object');
+  }
+  const operations = { ...DEFAULT_OPERATIONS };
+  if (isRecord(rawOperations)) {
+    for (const key of Object.keys(operations) as (keyof OperationsConfig)[]) {
+      if (rawOperations[key] === undefined) continue;
+      const { min, max } = OPERATIONS_RANGES[key];
+      const value = toIntInRange(rawOperations[key], min, max);
+      if (value !== null) operations[key] = value;
+      else problems.push(`operations.${key} must be a whole number from ${min} to ${max}`);
+    }
+    if (operations.ageAmberMin >= operations.ageRedMin) {
+      problems.push('operations.ageAmberMin must be below operations.ageRedMin');
+      operations.ageAmberMin = DEFAULT_OPERATIONS.ageAmberMin;
+      operations.ageRedMin = DEFAULT_OPERATIONS.ageRedMin;
+    }
+  }
+
   const warning = problems.length
     ? `config.json has invalid values (${problems.join('; ')}): the defaults are used for them.`
     : null;
-  return { config: { clusterName, links, slurm, kpis }, warning };
+  return { config: { clusterName, links, slurm, kpis, operations }, warning };
 }
 
 // A 404, or a page that is not JSON (the Vite dev server answers unknown paths with

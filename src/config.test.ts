@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG, loadConfig } from './config';
+import { DEFAULT_CONFIG, DEFAULT_OPERATIONS, loadConfig } from './config';
 
 const respond = (body: string, init: { status?: number; type?: string } = {}) =>
   vi.stubGlobal(
@@ -159,6 +159,90 @@ describe('loadConfig', () => {
       const { config, warning } = await loadConfig();
       expect(config.kpis).toEqual(DEFAULT_CONFIG.kpis);
       expect(warning).toMatch(/kpis/);
+    });
+  });
+
+  describe('operations', () => {
+    it('defaults to 5, 75, 30, 120 and 120', () => {
+      expect(DEFAULT_OPERATIONS).toEqual({
+        stormWindowMin: 5,
+        stormRackPercent: 75,
+        ageAmberMin: 30,
+        ageRedMin: 120,
+        noUpdateMin: 120,
+      });
+      expect(DEFAULT_CONFIG.operations).toEqual(DEFAULT_OPERATIONS);
+    });
+
+    it('reads the five keys', async () => {
+      const operations = {
+        stormWindowMin: 10,
+        stormRackPercent: 90,
+        ageAmberMin: 15,
+        ageRedMin: 60,
+        noUpdateMin: 240,
+      };
+      respond(JSON.stringify({ operations }));
+      expect(await loadConfig()).toEqual({
+        config: { ...DEFAULT_CONFIG, operations },
+        warning: null,
+      });
+    });
+
+    it('falls back per key out of range, with the banner', async () => {
+      respond(
+        JSON.stringify({
+          operations: {
+            stormWindowMin: 61,
+            stormRackPercent: 49,
+            ageAmberMin: 0,
+            ageRedMin: 2881,
+            noUpdateMin: 9.5,
+          },
+        })
+      );
+      const { config, warning } = await loadConfig();
+      expect(config.operations).toEqual(DEFAULT_OPERATIONS);
+      expect(warning).toMatch(/operations\.stormWindowMin/);
+      expect(warning).toMatch(/operations\.noUpdateMin/);
+    });
+
+    it('keeps the valid keys next to an invalid one', async () => {
+      respond(JSON.stringify({ operations: { stormWindowMin: 0, noUpdateMin: 30 } }));
+      const { config, warning } = await loadConfig();
+      expect(config.operations).toEqual({ ...DEFAULT_OPERATIONS, noUpdateMin: 30 });
+      expect(warning).toMatch(/operations\.stormWindowMin/);
+    });
+
+    it.each([
+      [60, 60],
+      [90, 60],
+    ])('amber at %i and red at %i take both defaults, with the banner', async (amber, red) => {
+      respond(JSON.stringify({ operations: { ageAmberMin: amber, ageRedMin: red } }));
+      const { config, warning } = await loadConfig();
+      expect(config.operations.ageAmberMin).toBe(DEFAULT_OPERATIONS.ageAmberMin);
+      expect(config.operations.ageRedMin).toBe(DEFAULT_OPERATIONS.ageRedMin);
+      expect(warning).toMatch(/ageAmberMin must be below/);
+    });
+
+    it('takes digit strings, as the template writes them', async () => {
+      respond(JSON.stringify({ operations: { stormWindowMin: '7', ageRedMin: '240' } }));
+      const { config, warning } = await loadConfig();
+      expect(config.operations).toEqual({
+        ...DEFAULT_OPERATIONS,
+        stormWindowMin: 7,
+        ageRedMin: 240,
+      });
+      expect(warning).toBeNull();
+    });
+
+    it('refuses a non-digit string, and an operations that is not an object', async () => {
+      respond(JSON.stringify({ operations: { stormWindowMin: '7 min' } }));
+      expect((await loadConfig()).warning).toMatch(/operations\.stormWindowMin/);
+      respond(JSON.stringify({ operations: 'fast' }));
+      const { config, warning } = await loadConfig();
+      expect(config.operations).toEqual(DEFAULT_OPERATIONS);
+      expect(warning).toMatch(/operations must be an object/);
     });
   });
 });

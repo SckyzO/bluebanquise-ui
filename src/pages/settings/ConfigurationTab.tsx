@@ -26,6 +26,7 @@ import {
   type PartitionsLayoutSetting,
 } from '../../config';
 import { LeaveGuard } from './LeaveGuard';
+import { OperationsSection } from './OperationsSection';
 import { SettingsLayout } from './SettingsLayout';
 import { defineSections } from './sections';
 import { SettingsSection } from './SettingsSection';
@@ -42,6 +43,7 @@ import {
 const SECTIONS = defineSections({
   cluster: 'Cluster',
   slurm: 'Slurm',
+  operations: 'Operations',
   links: 'Links',
   'tile-expressions': 'Tile expressions',
   'data-sources': 'Data sources',
@@ -213,6 +215,12 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           <FormRow label="Cards limit" description={CARDS_DESCRIPTION}>
             {text(CARDS_MAX, 'Cards limit', CARDS_DESCRIPTION)}
           </FormRow>
+        </SettingsSection>
+        <SettingsSection
+          {...SECTIONS.of('operations')}
+          description="The thresholds of the Operations page. A deployment sets them in its config.json template (see the README)."
+        >
+          <OperationsSection text={text} />
         </SettingsSection>
         <SettingsSection
           {...SECTIONS.of('links')}
