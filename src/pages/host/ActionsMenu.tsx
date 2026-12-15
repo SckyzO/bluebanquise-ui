@@ -1,4 +1,4 @@
-import { Badge, Menu, Tooltip } from '@sckyzo/cosmos-react';
+import { Badge, HealthDot, Menu, Tooltip } from '@sckyzo/cosmos-react';
 import {
   Check,
   CirclePause,
@@ -14,13 +14,9 @@ import type { HostDetail } from '../../data/model';
 import type { OpenDialog } from './HostActionDialogs';
 import { inMaintenance, toHandle } from './production';
 
-/** The dot of an item that the count of the button includes. */
+/** The dot of an item that the count of the button includes: a bare dot, named for a screen reader. */
 function ToHandle() {
-  return (
-    <Badge size="sm" appearance="dot" intent="warning">
-      <span className="sr-only">to handle</span>
-    </Badge>
-  );
+  return <HealthDot status="WARN" size="sm" label="to handle" />;
 }
 
 /**

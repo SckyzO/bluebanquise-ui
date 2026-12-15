@@ -42,7 +42,7 @@ const INSIDE_A_CARD: [string, string, (page: Page) => Locator][] = [
   ['Slurm jobs', '/slurm', (p) => p.getByRole('table', { name: 'Running jobs' })],
   ['Out of production', '/slurm', (p) => p.getByRole('table', { name: 'Out of production' })],
   ['Slurm actions', '/slurm', (p) => p.getByRole('table', { name: 'Last Slurm actions' })],
-  ['Probes', '/hosts/c001', (p) => p.getByRole('group', { name: 'Probes' })],
+  ['Probes', '/hosts/c001?tab=probes', (p) => p.getByRole('group', { name: 'Probes' })],
 ];
 
 for (const [name, url, find] of INSIDE_A_CARD) {
@@ -69,21 +69,25 @@ test('the Drift findings draw no frame of their own', async ({ page }) => {
   await page.keyboard.press('Shift+D');
   await page.getByRole('button', { name: 'GPU failure on g042' }).click();
   const next = page.getByRole('button', { name: /^(Start|Next step)$/ });
-  const findings = page.getByRole('table', { name: 'Drift findings' });
+  // The steps follow their views: the probe that finds the drift brings the page back to g042's
+  // Overview, where Identity says it, and its link opens the Inventory tab with the findings.
+  const differs = page.getByRole('link', { name: /^Differs: / });
   const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
   // A click lands once the indicator is on its step: the next one waits for that.
-  for (let i = 0; i < 12 && (await findings.count()) === 0; i++) {
+  for (let i = 0; i < 12 && (await differs.count()) === 0; i++) {
     if (await next.isDisabled()) break;
     await next.click();
     await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
   }
-  await expectNoFrame(findings);
+  await differs.click();
+  await expectNoFrame(page.getByRole('table', { name: 'Drift findings' }));
 });
 
 test('the Actions of a host draw no frame of their own', async ({ page }) => {
-  await page.goto('/hosts/c001');
-  // An action puts a job in the host's Actions table.
-  await page.getByRole('button', { name: 'Drain…' }).click();
+  // The host's Actions table is on the Events tab; an action puts a job in it.
+  await page.goto('/hosts/c001?tab=events');
+  await page.getByRole('button', { name: /^Actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Drain…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Reason').fill('disk swap');
   await dialog.getByRole('button', { name: 'Drain', exact: true }).click();

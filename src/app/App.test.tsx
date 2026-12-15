@@ -45,9 +45,12 @@ describe('App', () => {
     );
   });
 
-  it('opens a host page for an operator', () => {
+  it('opens the new host page for an operator at /hosts/c017, titled "c017"', () => {
     renderAt('/hosts/c017');
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByText('c017', { exact: true })).toBeVisible();
+    expect(screen.queryByText('c017 (old page)')).toBeNull();
   });
 
   it('shows the old host page at /hosts_oldpage/c017, titled "c017 (old page)"', () => {

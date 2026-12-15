@@ -142,7 +142,7 @@ describe('HostPageHeader', () => {
     expect(menu.getByRole('menuitem', { name: 'Start maintenance…' })).toBeInTheDocument();
     expect(menu.getByRole('menuitem', { name: 'Add note…' })).toBeInTheDocument();
     expect(menu.getByRole('menuitem', { name: 'Drain…' })).toBeInTheDocument();
-    expect(menu.queryByText('to handle')).toBeNull();
+    expect(menu.queryByRole('img', { name: 'to handle' })).toBeNull();
     expect(menu.queryByText('Edit inventory')).toBeNull();
     const names = ['Acknowledge error…', 'Start maintenance…', 'Add note…', 'Drain…'];
     const items = menu.getAllByRole('menuitem');
@@ -157,7 +157,8 @@ describe('HostPageHeader', () => {
       menu.getByRole('menuitem', { name: /Acknowledge error….*to handle/ })
     ).toBeInTheDocument();
     expect(menu.getByRole('menuitem', { name: /Resume.*to handle/ })).toBeInTheDocument();
-    expect(menu.getAllByText('to handle')).toHaveLength(2);
+    // The mark is a bare dot, named for a screen reader.
+    expect(menu.getAllByRole('img', { name: 'to handle' })).toHaveLength(2);
   });
 
   it('the Actions menu follows the state: io01 has no Slurm group and End maintenance with its dot', () => {

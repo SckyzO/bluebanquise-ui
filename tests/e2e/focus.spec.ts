@@ -20,7 +20,7 @@ test('the palette gives the focus back to what had it, on Escape', async ({ page
 test('a reason dialog opens on its field and gives the focus back to its button', async ({
   page,
 }) => {
-  await page.goto('/hosts/c017');
+  await page.goto('/hosts_oldpage/c017');
   const note = page.getByRole('button', { name: 'Add note…' });
   await note.click();
   await expect(page.getByRole('dialog').getByLabel(/^Note/)).toBeFocused();
@@ -88,7 +88,7 @@ test('the focus stays in the list when silencing takes the focused row out of it
 test('Acknowledge error hands the focus to the page heading once it has nothing left to do', async ({
   page,
 }) => {
-  await page.goto('/hosts/c017');
+  await page.goto('/hosts_oldpage/c017');
   const ack = page.getByRole('button', { name: 'Acknowledge error…' });
   await ack.focus();
   await page.keyboard.press('Enter');

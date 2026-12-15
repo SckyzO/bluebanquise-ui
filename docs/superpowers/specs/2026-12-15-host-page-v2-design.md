@@ -211,7 +211,7 @@ From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host 
 | Slurm | Drain…, or Resume when drained or down | A Slurm node |
 | Inventory | Edit inventory, disabled, with a "Coming next" badge. Description: "Edits this host in the BlueBanquise inventory." | The admin only, as today (maintainer) |
 
-- The items that N counts (Acknowledge error when latched, End maintenance, Resume) carry a small dot: Cosmos `Badge` with `appearance="dot"`, `intent="warning"`, and the text "to handle" hidden from the eye but read out. There is no "Suggested" section (maintainer).
+- The items that N counts (Acknowledge error when latched, End maintenance, Resume) carry a small dot: Cosmos `HealthDot` with `status="WARN"`, `size="sm"` and `label="to handle"`, the bare dot of the mockup, read out by its label (amended 2026-12-15: a `Badge` with `appearance="dot"` drew a pill). There is no "Suggested" section (maintainer).
 - Cosmos skips a disabled item with the arrow keys. Its description is then out of a keyboard user's reach. The State card and the band say the same thing, so nothing is lost.
 
 **One place for the dialogs.** `HostActionDialogs` holds the page's one open dialog: the reason dialogs, the power confirmations, the note dialog, and later the run and take-out dialogs. The header, the band and the card open them through one `open(kind)`. A role change closes the open dialog and sends nothing, as today.
@@ -509,7 +509,7 @@ In PR 9.2:
 ### 12. Narrow screens
 
 **390 px:**
-- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. The time range takes the full width. Probe now, Power and Actions follow on one line, each with its text.
+- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. The controls wrap on two lines: the time range, Pause and Probe now, then Power and Actions, each with its text, all visible and nothing clipped (amended 2026-12-15, the wrap the page has).
 - Band: each row stacks the chip and the title, then the reason, then the action at full width.
 - Tabs: the list scrolls sideways inside itself, the active tab kept in view (Cosmos `Tabs` does it).
 - Overview: one column in DOM order, the left column then the right one. State is not moved up with CSS `order`: the reading order and the focus order would then differ from what the eye sees. On a phone, the pill and the band already say what matters.
@@ -580,7 +580,7 @@ The page uses 0.12 where it has what is needed, and these pieces of the wave 1 r
 | 10 StaleBadge | `StaleBadge` with `since`, `staleAfter`, `now` | State rows |
 | 11 TimeRangeSelect | `TimeRangeSelect` with the pause | Header (8.4 brings it) |
 
-From 0.12, unchanged: `Tabs` (`badge`, the list that scrolls), `Menu.Group` with its `label`, `Menu.Item` `badge` and `disabled`, `Badge` `appearance="dot"`, `Tooltip`, `StackedList`, `Timeline`, `ProgressBar`, `Avatar`, `DescriptionList`, `EmptyState`, `ErrorState`, `Spinner`, `Input`, `Textarea`, `Sparkline`, `LogViewer`.
+From 0.12, unchanged: `Tabs` (`badge`, the list that scrolls), `Menu.Group` with its `label`, `Menu.Item` `badge` and `disabled`, `HealthDot`, `Tooltip`, `StackedList`, `Timeline`, `ProgressBar`, `Avatar`, `DescriptionList`, `EmptyState`, `ErrorState`, `Spinner`, `Input`, `Textarea`, `Sparkline`, `LogViewer`.
 
 The Back to production steps and the band are `StackedList` items. If `StackedList` cannot carry a step's state and button as the mockup draws them, the builder writes the gap in `docs/cosmos-ports.md`, as for every gap.
 

@@ -203,7 +203,6 @@ export function NeedsAttention({
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="w-full sm:w-auto"
                     data-row-action={id}
                     onClick={() => onAction(action, returnFocusFor(id, withAction))}
                   >
