@@ -72,7 +72,11 @@ test('the Drift findings draw no frame of their own', async ({ page }) => {
   // The steps follow their views: the probe that finds the drift brings the page back to g042's
   // Overview, where Identity says it, and its link opens the Inventory tab with the findings.
   const differs = page.getByRole('link', { name: /^Differs: / });
-  const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  // The Director's steps: out of production, the host's Back to production card has its own.
+  const steps = page
+    .getByRole('region', { name: 'Director' })
+    .getByRole('list', { name: 'Steps' })
+    .getByRole('listitem');
   // A click lands once the indicator is on its step: the next one waits for that.
   for (let i = 0; i < 12 && (await differs.count()) === 0; i++) {
     if (await next.isDisabled()) break;

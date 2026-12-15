@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
@@ -50,25 +50,31 @@ function show(
     onRun: vi.fn(),
     onStop: vi.fn(),
   };
-  const card = (list: ProductionStep[]) => (
+  const card = (list: ProductionStep[], running: CardRun, shown = true) => (
     <InUtc now={now}>
-      <BackToProduction
-        input={input}
-        steps={list}
-        facts={facts}
-        suggestions={suggestions}
-        running={opts.running ?? null}
-        {...handlers}
-      />
+      <h1>{input.detail.host.name}</h1>
+      {shown && (
+        <BackToProduction
+          input={input}
+          steps={list}
+          facts={facts}
+          suggestions={suggestions}
+          running={running}
+          {...handlers}
+        />
+      )}
     </InUtc>
   );
-  const { rerender } = render(card(steps));
+  const { rerender } = render(card(steps, opts.running ?? null));
   return {
     input,
     steps,
     now,
     ...handlers,
-    again: (list: ProductionStep[]) => rerender(card(list)),
+    again: (list: ProductionStep[], running: CardRun = opts.running ?? null) =>
+      rerender(card(list, running)),
+    /** The card goes, as when the host is back in production. */
+    gone: () => rerender(card(steps, null, false)),
   };
 }
 
@@ -390,6 +396,38 @@ describe('BackToProduction', () => {
     // Someone else did the step: the card's button goes. The band decides where the focus goes.
     again([record, { id: 'probe', state: 'done' }, { id: 'ack', state: 'todo' }]);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("when a run ends with its Stop focused, the focus goes to Run, else the card's heading, else the page's", () => {
+    const record: ProductionStep = {
+      id: 'record',
+      state: 'done',
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+    };
+    const going: CardRun = { kind: 'back', step: 'probe' };
+    const stop = () => screen.getByRole('button', { name: 'Stop' });
+
+    // Stopped with a step left: Run.
+    const todo: ProductionStep[] = [record, { id: 'probe', state: 'todo' }];
+    const first = show('c017', { steps: todo, running: going });
+    act(() => stop().focus());
+    first.again(todo, null);
+    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toHaveFocus();
+    first.again(todo, going);
+    act(() => stop().focus());
+    // Supervision went silent during the run: Run is disabled, the heading takes the focus.
+    const unknown: ProductionStep[] = [
+      record,
+      { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
+    ];
+    first.again(unknown, null);
+    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
+    expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+    first.again(todo, going);
+    act(() => stop().focus());
+    // Done: the card goes with the host back in production, and the page's heading takes it.
+    first.gone();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
   it('names each step row "Step N: title" for a screen reader, with the rank hidden', () => {

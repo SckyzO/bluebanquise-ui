@@ -1,5 +1,7 @@
 // The run's line, at the end of the Needs attention band's heading line (spec sections 4 and 13):
-// its progress, then its last status, in the band's one live region, with Stop while it goes.
+// its progress, then its last status, in the band's one live region, with Stop while it goes. The
+// region stays on the page, empty, while the band shows with no run: a screen reader reads a
+// message put in a region it already knows, and may skip one that comes with its region.
 import { Button, Spinner } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { focusHeading, focusIsLost } from '../../app/focus';
@@ -15,7 +17,8 @@ function focusBand(line: HTMLElement) {
   else focusHeading(line.closest('section')?.querySelector<HTMLElement>('h2'));
 }
 
-export function RunLine({ view, onStop }: { view: RunView; onStop(): void }) {
+export function RunLine({ view, onStop }: { view: RunView | null; onStop(): void }) {
+  const going = view?.going === true;
   const line = useRef<HTMLDivElement>(null);
   // Set when Stop leaves the page with the focus: the run ended under it.
   const stopHadFocus = useRef(false);
@@ -34,16 +37,16 @@ export function RunLine({ view, onStop }: { view: RunView; onStop(): void }) {
 
   return (
     <div ref={line} className="flex flex-wrap items-center gap-2">
-      {view.going && (
+      {going && (
         // The line says it: the spinner's own status would say "Loading" a second time.
         <div aria-hidden="true">
           <Spinner size="sm" />
         </div>
       )}
       <p role="status" className="text-sm">
-        {view.message}
+        {view?.message}
       </p>
-      {view.going && (
+      {going && (
         <Button ref={stopRef} variant="secondary" size="sm" onClick={onStop}>
           Stop
         </Button>

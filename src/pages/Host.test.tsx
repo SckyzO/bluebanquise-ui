@@ -22,8 +22,10 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RequireOperator } from '../app/RoleProvider';
 import { RoleContext, type Role } from '../app/role';
+import { drainReasonMax } from '../data/validate';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { addNote } from '../sim/bbui';
 import { probePass } from '../sim/supervision';
 import { createWorld } from '../sim/world';
 import { Host } from './Host';
@@ -43,12 +45,38 @@ Element.prototype.scrollIntoView = () => {};
 function spied(source: DataSource = createSimulatorSource()) {
   const acts = {
     ...source.act,
+    probe: vi.fn(source.act.probe),
     ack: vi.fn(source.act.ack),
+    maintStart: vi.fn(source.act.maintStart),
     maintStop: vi.fn(source.act.maintStop),
     drain: vi.fn(source.act.drain),
     resume: vi.fn(source.act.resume),
   };
   return { source: { ...source, act: acts } as DataSource, acts };
+}
+
+// A run plays a minute of the simulated cluster, a tick a second, with the page on it.
+const RUN_TIMEOUT = 30_000;
+const MIN = 60_000;
+
+/** Plays the cluster `ms` further, a tick at a time. */
+const play = (ms: number) => reactAct(() => void vi.advanceTimersByTime(ms));
+
+/**
+ * c211, drained and in maintenance since 2 h, its repair written down by jdoe 20 min ago, after
+ * its last pass: three steps are left, Probe now, End maintenance and Resume.
+ */
+function c211Repaired() {
+  const world = createWorld(Date.now());
+  world.byName.get('c211')!.sup.last = world.now - 60 * MIN;
+  addNote(world, 'c211', 'DIMM B2 replaced', 'jdoe', world.now - 20 * MIN);
+  return spied(createSimulatorSource(world));
+}
+
+/** Runs the remaining steps from the card, with the reason the dialog is prefilled with. */
+function runSteps(confirm: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirm }));
 }
 
 /** Where the router is, and how it got there; buttons to go back and to open another host. */
@@ -115,6 +143,7 @@ function mount(
 const tab = (name: string | RegExp) => screen.getByRole('tab', { name });
 const selected = () => screen.getByRole('tab', { selected: true });
 const band = () => within(screen.getByRole('region', { name: 'Needs attention' }));
+const card = () => within(screen.getByRole('region', { name: 'Back to production' }));
 const openActions = () => {
   fireEvent.click(screen.getByRole('button', { name: /^Actions/ }));
   return within(screen.getByRole('menu', { name: 'Host actions' }));
@@ -175,15 +204,15 @@ describe('the host page', () => {
 
   it('All 9, Metrics tab, Jobs tab, Logs tab, All events and the drift row open their tab and focus its trigger', () => {
     const links = [
-      ['All 9', 'button', /^Probes/, '?tab=probes'],
-      ['Metrics tab', 'button', 'Metrics', '?tab=metrics'],
-      ['Jobs tab', 'button', /^Jobs/, '?tab=jobs'],
-      ['Logs tab', 'button', 'Logs', '?tab=logs'],
-      ['All events', 'link', 'Events', '?tab=events'],
+      ['All 9', /^Probes/, '?tab=probes'],
+      ['Metrics tab', 'Metrics', '?tab=metrics'],
+      ['Jobs tab', /^Jobs/, '?tab=jobs'],
+      ['Logs tab', 'Logs', '?tab=logs'],
+      ['All events', 'Events', '?tab=events'],
     ] as const;
-    for (const [name, role, target, search] of links) {
+    for (const [name, target, search] of links) {
       mount('/hosts/c017');
-      fireEvent.click(screen.getByRole(role, { name }));
+      fireEvent.click(screen.getByRole('link', { name }));
       expect(selected(), name).toHaveAccessibleName(target);
       expect(selected(), name).toHaveFocus();
       expect(at()).toBe(`/hosts/c017${search}`);
@@ -201,6 +230,40 @@ describe('the host page', () => {
     expect(selected()).toHaveFocus();
     expect(at()).toBe('/hosts/c001?tab=inventory');
     expect(screen.getByRole('region', { name: 'Drift' })).toBeInTheDocument();
+  });
+
+  it('a link to a tab keeps the range in its href, so a middle-click opens that tab on the same range', () => {
+    const world = createWorld(Date.now());
+    const c001 = world.byName.get('c001')!;
+    c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
+    probePass(world, c001, world.now);
+    mount('/hosts/c001?range=6h', { source: createSimulatorSource(world) });
+    const hrefs = ['All 9', 'Metrics tab', 'Jobs tab', 'Logs tab', 'All events', /^Differs/].map(
+      (name) => screen.getByRole('link', { name }).getAttribute('href')
+    );
+    expect(hrefs).toEqual(
+      ['probes', 'metrics', 'jobs', 'logs', 'events', 'inventory'].map(
+        (t) => `/hosts/c001?range=6h&tab=${t}`
+      )
+    );
+    // A plain click stays on the page; a click with a modifier is the browser's, as on any link.
+    const logs = screen.getByRole('link', { name: 'Logs tab' });
+    let prevented: boolean | null = null;
+    const after = (e: MouseEvent) => {
+      prevented = e.defaultPrevented;
+      e.preventDefault();
+    };
+    document.addEventListener('click', after);
+    try {
+      fireEvent.click(logs, { ctrlKey: true });
+      expect(prevented).toBe(false);
+      expect(selected()).toHaveAccessibleName('Overview');
+      fireEvent.click(logs);
+      expect(prevented).toBe(true);
+      expect(at()).toBe('/hosts/c001?range=6h&tab=logs');
+    } finally {
+      document.removeEventListener('click', after);
+    }
   });
 
   it('the band shows on every tab, and its Acknowledge error… opens the dialog the menu opens', () => {
@@ -288,7 +351,7 @@ describe('the host page', () => {
     }
   });
 
-  it("the controls come in the spec's tab order: breadcrumb, time range, Pause, Probe now, Power, Actions, band actions, tab list", () => {
+  it("the controls come in the spec's tab order: breadcrumb, time range, Pause, Probe now, Power, Actions, the band's link, its row actions, tab list", () => {
     mount('/hosts/c017');
     const controls = [
       within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole('link', {
@@ -296,9 +359,12 @@ describe('the host page', () => {
       }),
       screen.getByLabelText('Time range'),
       screen.getByRole('button', { name: 'Pause' }),
-      screen.getByRole('button', { name: 'Probe now' }),
+      // The header's, first in the page: the card has its own for step 2.
+      screen.getAllByRole('button', { name: 'Probe now' })[0]!,
       screen.getByRole('button', { name: 'Power' }),
       screen.getByRole('button', { name: /^Actions/ }),
+      // The link, or while a run goes its Stop, ends the band's heading line: before the rows.
+      band().getByRole('link', { name: /steps to production$/ }),
       ...band().getAllByRole('button'),
       selected(),
     ];
@@ -325,7 +391,9 @@ describe('the host page', () => {
       .getAllByRole('region')
       .map((r) => r.getAttribute('aria-labelledby'))
       .map((id) => document.getElementById(id!)!.textContent);
+    // c017 is out of production: the card heads the left column.
     expect(regions).toEqual([
+      'Back to production',
       'Probes',
       'Metrics',
       'Jobs',
@@ -337,6 +405,311 @@ describe('the host page', () => {
       'Timeline',
     ]);
   });
+
+  it(
+    'a run survives a tab switch: its progress and Stop show in the band on the Logs tab',
+    () => {
+      vi.useFakeTimers();
+      try {
+        const { source, acts } = c211Repaired();
+        mount('/hosts/c211', { source });
+        runSteps('Run 3 steps');
+        expect(acts.probe).toHaveBeenCalledWith(['c211'], 'jdoe');
+
+        fireEvent.click(tab('Logs'));
+        expect(screen.queryByRole('region', { name: 'Back to production' })).toBeNull();
+        expect(band().getByRole('status')).toHaveTextContent(
+          /^Back to production: step 2 of 5, Probe now…$/
+        );
+        expect(band().getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+
+        // The run goes on with no card on the page.
+        play(5_000);
+        expect(acts.maintStop).toHaveBeenCalledWith(['c211'], 'DIMM B2 replaced', 'jdoe');
+        expect(band().getByRole('status')).toHaveTextContent(
+          /^Back to production: step 5 of 5, Resume…$/
+        );
+        play(35_000);
+        expect(band().getByRole('status')).toHaveTextContent(/^c211 is back in production$/);
+        expect(screen.getByText('In production')).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+    RUN_TIMEOUT
+  );
+
+  it(
+    'a run ends on Stop, on another host, and on a downgrade, after the step in flight',
+    () => {
+      vi.useFakeTimers();
+      try {
+        // Stop, from the band on the Events tab: the probe in flight ends, nothing follows it.
+        let { source, acts } = c211Repaired();
+        mount('/hosts/c211', { source });
+        runSteps('Run 3 steps');
+        fireEvent.click(tab('Events'));
+        fireEvent.click(band().getByRole('button', { name: 'Stop' }));
+        play(5_000);
+        expect(band().getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
+        expect(band().queryByRole('button', { name: 'Stop' })).toBeNull();
+        expect(acts.maintStop).not.toHaveBeenCalled();
+        cleanup();
+
+        // Another host: the page of c211 goes, and its run with it. Its job is not cancelled.
+        ({ source, acts } = c211Repaired());
+        mount('/hosts/c211', { source });
+        runSteps('Run 3 steps');
+        fireEvent.click(screen.getByRole('button', { name: 'Open c018' }));
+        expect(screen.getByRole('heading', { name: 'c018', level: 1 })).toBeInTheDocument();
+        play(60_000);
+        expect(screen.queryByText(/^Back to production: step/)).toBeNull();
+        expect(acts.probe).toHaveBeenCalledTimes(1);
+        expect(acts.maintStop).not.toHaveBeenCalled();
+        expect(acts.resume).not.toHaveBeenCalled();
+        const probe = source
+          .getSnapshot()
+          .actions.find((j) => j.action === 'probe' && j.hosts.includes('c211'));
+        expect(probe?.state).toBe('success');
+        cleanup();
+
+        // A downgrade: the page lock takes the page, and nothing more is sent.
+        ({ source, acts } = c211Repaired());
+        mount('/hosts/c211', { source });
+        runSteps('Run 3 steps');
+        fireEvent.click(screen.getByText('Become viewer'));
+        expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
+        play(60_000);
+        expect(acts.probe).toHaveBeenCalledTimes(1);
+        expect(acts.maintStop).not.toHaveBeenCalled();
+        expect(acts.resume).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+    RUN_TIMEOUT
+  );
+
+  it('"5 steps to production" opens the Overview and focuses the card\'s heading', () => {
+    // c017, latched and drained, goes into maintenance too: none of its five steps is done.
+    const source = createSimulatorSource();
+    source.act.maintStart(['c017'], 'disk swap', 'mlefevre');
+    mount('/hosts/c017?range=6h&tab=logs', { source });
+    const link = band().getByRole('link', { name: '5 steps to production' });
+    // A middle-click opens the Overview on the same range.
+    expect(link).toHaveAttribute('href', '/hosts/c017?range=6h');
+    fireEvent.click(link);
+    expect(selected()).toHaveAccessibleName('Overview');
+    expect(at()).toBe('/hosts/c017?range=6h');
+    expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+
+    // From the Overview itself, too.
+    reactAct(() => tab('Overview').focus());
+    fireEvent.click(band().getByRole('link', { name: '5 steps to production' }));
+    expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+  });
+
+  it('the run dialog is prefilled from step 1 and says whose record and when', () => {
+    const { source, acts } = c211Repaired();
+    mount('/hosts/c211', { source });
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    const dialog = screen.getByRole('dialog', { name: 'Back to production: c211' });
+    // It names the steps left only: c211 is not latched.
+    expect(
+      within(dialog).getByText(
+        'Runs Probe now, End maintenance and Resume, in this order. It stops at the first step that fails. The reason goes to End maintenance.'
+      )
+    ).toBeInTheDocument();
+    const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
+    expect(reason).toHaveValue('DIMM B2 replaced');
+    expect(reason).toHaveAccessibleDescription("From jdoe's note, 20 minutes ago");
+    expect(within(dialog).getByText('16/1000')).toBeInTheDocument();
+    fireEvent.change(reason, { target: { value: 'DIMM B2 replaced, memtest clean' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Run 3 steps' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(acts.probe).toHaveBeenCalledWith(['c211'], 'jdoe');
+    cleanup();
+
+    // All four left: the spec's words.
+    const real = createSimulatorSource();
+    real.act.maintStart(['c017'], 'disk swap', 'mlefevre');
+    real.store.addNote('c017', 'Kernel updated', 'jdoe');
+    mount('/hosts/c017', { source: real });
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    const four = screen.getByRole('dialog', { name: 'Back to production: c017' });
+    expect(
+      within(four).getByText(
+        'Runs Probe now, Acknowledge error, End maintenance and Resume, in this order. It stops at the first step that fails. The reason goes to Acknowledge error and End maintenance.'
+      )
+    ).toBeInTheDocument();
+    expect(within(four).getByRole('textbox', { name: /Reason/ })).toHaveValue('Kernel updated');
+    expect(within(four).getByRole('button', { name: 'Run 4 steps' })).toBeEnabled();
+  });
+
+  it('with no Supervision step left, the run asks a confirmation', () => {
+    // c098 is drained alone: once its repair is written down, Probe now and Resume are left.
+    const { source, acts } = spied();
+    source.store.addNote('c098', 'IB cable reseated', 'jdoe');
+    mount('/hosts/c098', { source });
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    const dialog = within(screen.getByRole('alertdialog'));
+    expect(dialog.getByText('Back to production: c098')).toBeInTheDocument();
+    expect(
+      dialog.getByText(
+        'Runs Probe now and Resume, in this order. It stops at the first step that fails.'
+      )
+    ).toBeInTheDocument();
+    expect(dialog.queryByRole('textbox')).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Run 2 steps' }));
+    expect(acts.probe).toHaveBeenCalledWith(['c098'], 'jdoe');
+  });
+
+  it(
+    'the run dialog closes, and runs nothing, once someone else has done the steps',
+    () => {
+      vi.useFakeTimers();
+      try {
+        const { source, acts } = spied();
+        source.store.addNote('c098', 'IB cable reseated', 'jdoe');
+        mount('/hosts/c098', { source });
+        fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+        expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+        // A colleague probes it and resumes it from another page while the dialog is open.
+        reactAct(() => {
+          source.act.probe(['c098'], 'mlefevre');
+          source.act.resume(['c098'], 'mlefevre');
+        });
+        play(35_000);
+        expect(screen.getByText('In production')).toBeInTheDocument();
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        // The card and its Run went with the dialog: the page's heading takes the focus.
+        expect(screen.getByRole('heading', { name: 'c098', level: 1 })).toHaveFocus();
+        expect(acts.probe).toHaveBeenCalledTimes(1);
+        expect(toast.success).not.toHaveBeenCalledWith('c098 is back in production');
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+    RUN_TIMEOUT
+  );
+
+  it("Take out of production asks its reason with the drain's limit, then drains and starts maintenance", () => {
+    vi.useFakeTimers();
+    try {
+      const { source, acts } = spied();
+      mount('/hosts/c001', { source });
+      // A healthy node: no band yet.
+      expect(screen.queryByRole('region', { name: 'Needs attention' })).toBeNull();
+      fireEvent.click(openActions().getByRole('menuitem', { name: /^Take out of production…/ }));
+      const dialog = screen.getByRole('dialog', { name: 'Take c001 out of production' });
+      expect(
+        within(dialog).getByText(
+          'Drains it in Slurm (running jobs finish, no new job starts), then starts maintenance (the probe loop skips it). It stops if a step fails.'
+        )
+      ).toBeInTheDocument();
+      const max = drainReasonMax('jdoe');
+      expect(within(dialog).getByText(`0/${max}`)).toBeInTheDocument();
+      const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
+      const takeOut = within(dialog).getByRole('button', { name: 'Take out' });
+      fireEvent.change(reason, { target: { value: '-disk swap' } });
+      expect(takeOut).toBeDisabled();
+      fireEvent.change(reason, { target: { value: 'x'.repeat(max + 1) } });
+      expect(takeOut).toBeDisabled();
+      fireEvent.change(reason, { target: { value: 'disk swap' } });
+      fireEvent.click(takeOut);
+      expect(acts.drain).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
+      // The band shows for the run alone.
+      expect(band().getByRole('status')).toHaveTextContent(/^Taking out of production: Drain…$/);
+      expect(band().getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+
+      // The drain job ends in 160 ms: Start maintenance goes on it, before Slurm shows it.
+      play(1_000);
+      expect(acts.maintStart).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
+      expect(toast.success).toHaveBeenCalledWith('c001 is out of production');
+      expect(band().getByRole('status')).toHaveTextContent(/^c001 is out of production$/);
+      // Supervision shows the maintenance: the card is there.
+      expect(card().getByRole('heading', { name: 'Back to production' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Take out of production… stays in the menu, disabled with its reason, while a run goes', () => {
+    vi.useFakeTimers();
+    try {
+      const { source, acts } = spied();
+      mount('/hosts/c001', { source });
+      fireEvent.click(openActions().getByRole('menuitem', { name: /^Take out of production…/ }));
+      const dialog = within(screen.getByRole('dialog'));
+      fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+        target: { value: 'disk swap' },
+      });
+      fireEvent.click(dialog.getByRole('button', { name: 'Take out' }));
+      // The drain job runs: Slurm does not show the drain yet, the node still reads in production.
+      expect(screen.getByText('In production')).toBeInTheDocument();
+      const item = openActions().getByRole('menuitem', { name: /^Take out of production…/ });
+      expect(item).toBeDisabled();
+      expect(item).toHaveAccessibleDescription('Taking out of production is still running.');
+      fireEvent.click(item);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(acts.drain).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it(
+    "when a card action resolves its step, the focus goes to the next step's button, else Run, else the heading",
+    () => {
+      vi.useFakeTimers();
+      try {
+        // Probe now passes on c211: End maintenance… is next.
+        const { source } = c211Repaired();
+        mount('/hosts/c211', { source });
+        const probe = card().getByRole('button', { name: 'Probe now' });
+        reactAct(() => probe.focus());
+        fireEvent.click(probe);
+        play(5_000);
+        expect(card().queryByRole('button', { name: 'Probe now' })).toBeNull();
+        const endMaint = card().getByRole('button', { name: 'End maintenance…' });
+        expect(endMaint).toHaveFocus();
+
+        // Its dialog ends the maintenance: Resume is next.
+        fireEvent.click(endMaint);
+        const dialog = within(screen.getByRole('dialog'));
+        fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+          target: { value: 'DIMM B2 replaced' },
+        });
+        fireEvent.click(dialog.getByRole('button', { name: 'End maintenance' }));
+        play(1_000);
+        expect(card().getByRole('button', { name: 'Resume' })).toHaveFocus();
+        cleanup();
+
+        // With Supervision silent on c017, the note leaves no step to do and Run disabled: the
+        // heading. (Run takes the focus when it is enabled: BackToProduction.test.tsx pins it,
+        // as no state of the simulator leaves Run enabled with no step button.) The cluster does
+        // not tick here: the probe loop would take c017 back at once.
+        const world = createWorld(Date.now());
+        world.byName.get('c017')!.sup.last = world.now - 2 * 60 * MIN;
+        mount('/hosts/c017', { source: createSimulatorSource(world) });
+        fireEvent.click(card().getByRole('button', { name: 'Add note…' }));
+        const note = within(screen.getByRole('dialog'));
+        fireEvent.change(note.getByRole('textbox', { name: /Note/ }), {
+          target: { value: 'Kernel updated' },
+        });
+        fireEvent.click(note.getByRole('button', { name: 'Add note' }));
+        const record = within(card().getByRole('list', { name: 'Steps' })).getAllByRole(
+          'listitem'
+        )[0];
+        expect(record).toHaveTextContent(/Written .* by jdoe: Kernel updated/);
+        expect(card().getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
+        expect(card().getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+    RUN_TIMEOUT
+  );
 
   it('locks the page at once on a downgrade, closing the open dialog and sending nothing', () => {
     const { source, acts } = spied();

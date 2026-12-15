@@ -305,6 +305,13 @@ export function stepsDone(steps: ProductionStep[]): number {
   return steps.filter((s) => s.state === 'done').length;
 }
 
+/** Why no other run starts while one goes: one run at a time on a page. */
+export function stillRunning(kind: 'back' | 'takeOut'): string {
+  return kind === 'takeOut'
+    ? 'Taking out of production is still running.'
+    : 'Back to production is still running.';
+}
+
 /** Why "Run the remaining steps" is disabled, in the spec's order; null when it is not. */
 export function runBlockedReason(steps: ProductionStep[], takingOut: boolean): string | null {
   if (steps[0]?.state !== 'done') return 'Write down what was done first (step 1).';
@@ -312,7 +319,7 @@ export function runBlockedReason(steps: ProductionStep[], takingOut: boolean): s
   if (stale !== undefined) {
     return `${PACK_NAMES[stale.pack]} has no fresh data: the steps cannot be checked.`;
   }
-  return takingOut ? 'Taking out of production is still running.' : null;
+  return takingOut ? stillRunning('takeOut') : null;
 }
 
 export type RunStepId = Exclude<StepId, 'record'> | 'drain' | 'maintStart';
@@ -396,12 +403,14 @@ export type RunMove =
 /** A job running longer than this stops the run; the job goes on. */
 export const RUN_JOB_LIMIT_MS = 120_000;
 
-const stepName = (id: RunStepId) => {
+/** A run step under its one name: "Probe now", "End maintenance". */
+export const stepName = (id: RunStepId) => {
   const { pack, action } = RUN_ACTIONS[id];
   return actionName(pack, action);
 };
 
-function joinNames(names: string[]): string {
+/** "Probe now, End maintenance and Resume". */
+export function joinNames(names: string[]): string {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 

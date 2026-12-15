@@ -29,7 +29,7 @@ test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', a
 
   await page.goto('/hosts/c017');
   await expect(tab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('button', { name: 'All 9' }).click();
+  await page.getByRole('link', { name: 'All 9' }).click();
   await expect(page).toHaveURL(/tab=probes/);
   await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');
   await expect(tab(page, 'Probes')).toBeFocused();
@@ -60,8 +60,10 @@ test.describe('at 390 px', () => {
       // The header is above the tabs: a click on a tab may have scrolled it out of sight.
       await page.getByRole('heading', { name: 'c017', level: 1 }).evaluate((h) => h.scrollIntoView());
       for (const button of ['Probe now', 'Power', 'Actions']) {
+        // The header's, first on the page: on the Overview, the Back to production card has its
+        // own Probe now.
         await expect(
-          page.getByRole('button', { name: new RegExp(`^${button}`) }),
+          page.getByRole('button', { name: new RegExp(`^${button}`) }).first(),
           `${name}: ${button}`
         ).toBeInViewport({ ratio: 1 });
       }
