@@ -7,13 +7,17 @@ export interface HostInput {
   alerts: Alert[];
   events: ClusterEvent[];
   sources: Snapshot['sources'];
-  now: number;
 }
 
 export type Production =
   | { state: 'in' }
   | { state: 'out'; toHandle: number }
   | { state: 'unknown'; pack: 'supervision' | 'slurm' };
+
+/** Supervision says maintenance: the one test of it, for the pill's count and the band's row. */
+export function inMaintenance(host: Host): boolean {
+  return host.packs.supervision === 'maintenance';
+}
 
 /**
  * The states that have an item in the Actions menu: a latched error, a Slurm drain or down, a
@@ -24,7 +28,7 @@ export function toHandle(host: Host): number {
   let n = 0;
   if (supervision !== 'unknown') {
     if (host.latched) n++;
-    if (supervision === 'maintenance') n++;
+    if (inMaintenance(host)) n++;
   }
   if (slurm !== undefined && slurm !== 'unknown' && (host.slurm === 'drain' || host.slurm === 'down')) n++;
   return n;

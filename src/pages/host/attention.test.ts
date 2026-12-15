@@ -12,7 +12,7 @@ import { hostFixture, type FixtureName } from './hostFixtures';
 import { toHandle } from './production';
 
 const NAMES: FixtureName[] = [
-  'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed',
+  'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed', 'never-operation',
 ];
 
 describe('attentionRows', () => {
@@ -22,8 +22,8 @@ describe('attentionRows', () => {
   });
 
   it('reads who and when', () => {
-    expect(slurmReasonParts('[mlefevre] disk swap')).toEqual({ by: 'mlefevre', text: 'disk swap' });
-    expect(slurmReasonParts('Not responding')).toEqual({ by: null, text: 'Not responding' });
+    expect(slurmReasonParts('[mlefevre] disk swap')).toEqual({ by: 'mlefevre' });
+    expect(slurmReasonParts('Not responding')).toEqual({ by: null });
     const input = hostFixture('c017-mockup');
     const drained = attentionRows(input).find((r) => r.kind === 'drained');
     expect(drained).toMatchObject({ by: 'mlefevre', reason: '[mlefevre] disk swap' });
@@ -77,12 +77,25 @@ describe('attentionRows', () => {
   });
 
   it('a pack that never answered has a stale row with since null', () => {
-    const slurm = hostFixture('stale-slurm');
-    slurm.sources = { ...slurm.sources, slurm: { ...slurm.sources.slurm, asOf: 0 } };
-    expect(attentionRows(slurm)).toEqual([{ kind: 'stale', pack: 'slurm', since: null }]);
     expect(attentionRows(hostFixture('never-probed'))).toEqual([
       { kind: 'stale', pack: 'supervision', since: null },
     ]);
+    const input = hostFixture('never-operation');
+    expect(input.detail.host.packs).not.toHaveProperty('operation');
+    expect(input.sources.operation.asOf).toBe(0);
+    expect(attentionRows(input)).toEqual([{ kind: 'stale', pack: 'operation', since: null }]);
+  });
+
+  it('counts a maintenance only when the pack reports it, as the pill does', () => {
+    const input = hostFixture('c001');
+    input.detail = {
+      ...input.detail,
+      supervision: {
+        ...input.detail.supervision,
+        maintenance: { since: 1, by: 'jdoe', reason: 'x' },
+      },
+    };
+    expect(attentionRows(input).filter(counted)).toHaveLength(toHandle(input.detail.host));
   });
 
   it('counts the rows as toHandle does', () => {

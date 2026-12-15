@@ -1,6 +1,6 @@
 // What needs attention on a host: the rows of the band under the header (spec section 4).
 import type { Alert, ProbeResult } from '../../data/model';
-import type { HostInput } from './production';
+import { inMaintenance, type HostInput } from './production';
 
 export const ALERT_ROWS = 3;
 
@@ -18,9 +18,8 @@ export type AttentionRow =
 export type RowAction = 'ack' | 'maintStop' | 'resume' | 'alertmanager' | 'alerts';
 
 /** Slurm stores a drain reason as `[<user>] <reason>`; one with no brackets has no author. */
-export function slurmReasonParts(reason: string): { by: string | null; text: string } {
-  const m = /^\[([^\]]+)\]\s*(.*)$/.exec(reason);
-  return m ? { by: m[1], text: m[2] } : { by: null, text: reason };
+export function slurmReasonParts(reason: string): { by: string | null } {
+  return { by: /^\[([^\]]+)\]/.exec(reason)?.[1] ?? null };
 }
 
 const SEVERITY = { critical: 0, warning: 1, info: 2 } as const;
@@ -28,7 +27,10 @@ const SEVERITY = { critical: 0, warning: 1, info: 2 } as const;
 export function attentionRows({ detail, alerts, events, sources }: HostInput): AttentionRow[] {
   const { host, supervision } = detail;
   const rows: AttentionRow[] = [];
-  const stale = (pack: 'supervision' | 'operation' | 'slurm') => host.packs[pack] === 'unknown';
+  // A pack that answers has `unknown` for a stale host; one that never answered has no summary,
+  // so no key on the host and a tile with asOf 0. A host with no Slurm summary is not a node.
+  const stale = (pack: 'supervision' | 'operation' | 'slurm') =>
+    host.packs[pack] === 'unknown' || (pack === 'operation' && sources.operation.asOf === 0);
 
   // A stale pack's row replaces every row that pack would give.
   if (stale('supervision')) {
@@ -48,7 +50,7 @@ export function attentionRows({ detail, alerts, events, sources }: HostInput): A
       const errors = events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
       const at = errors.length === 0 ? null : Math.max(...errors.map((e) => e.ts));
       rows.push({ kind: 'latched', checks, at, output });
-    } else if (supervision.maintenance !== null && output !== null) {
+    } else if (inMaintenance(host) && supervision.maintenance !== null && output !== null) {
       rows.push({ kind: 'failing', checks, output });
     }
   }
@@ -66,7 +68,7 @@ export function attentionRows({ detail, alerts, events, sources }: HostInput): A
     }
   }
 
-  if (!stale('supervision') && supervision.maintenance !== null) {
+  if (!stale('supervision') && inMaintenance(host) && supervision.maintenance !== null) {
     rows.push({ kind: 'maintenance', ...supervision.maintenance });
   }
 

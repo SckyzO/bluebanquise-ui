@@ -1,7 +1,10 @@
 // Test helper: the hosts the host page's tests read, taken from the seeded simulator and bent
-// where a case needs it.
-import type { Alert, ClusterEvent, Host, HostDetail } from '../../data/model';
+// where a case needs it: through the world and the wire formats, never by patching the model.
+import { fromWire } from '../../data/normalize';
 import { createSimulatorSource } from '../../sim';
+import { INVENTORY } from '../../sim/inventory';
+import { serialize } from '../../sim/serialize';
+import { createWorld } from '../../sim/world';
 import type { HostInput } from './production';
 
 export type FixtureName =
@@ -14,7 +17,8 @@ export type FixtureName =
   | 'io01'
   | 'c001'
   | 'stale-slurm'
-  | 'never-probed';
+  | 'never-probed'
+  | 'never-operation';
 
 const HOST_OF: Record<FixtureName, string> = {
   c017: 'c017',
@@ -27,56 +31,35 @@ const HOST_OF: Record<FixtureName, string> = {
   c001: 'c001',
   'stale-slurm': 'c098',
   'never-probed': 'c301',
+  'never-operation': 'c001',
 };
 
 export function hostFixture(name: FixtureName): HostInput {
-  const source = createSimulatorSource();
-  const snap = source.getSnapshot();
+  const world = createWorld(Date.now());
   const host = HOST_OF[name];
-  const seeded = source.hostDetail(host) as HostDetail;
-  let detail: HostDetail = seeded;
-  let sources = snap.sources;
-  const patchHost = (patch: Partial<Host>) => {
-    detail = { ...detail, host: { ...detail.host, ...patch } };
-  };
-
+  const node = world.byName.get(host)!;
   if (name === 'c017-mockup') {
-    patchHost({
-      slurmReason: '[mlefevre] disk swap',
-      packs: { ...detail.host.packs, supervision: 'maintenance' },
-    });
-    detail = {
-      ...detail,
-      supervision: {
-        ...detail.supervision,
-        maintenance: { since: snap.now - 2 * 3600e3, by: 'mlefevre', reason: 'disk swap' },
-      },
-    };
-  }
-  if (name === 'io01') {
-    patchHost({ packs: { ...detail.host.packs, supervision: 'maintenance' } });
-    detail = {
-      ...detail,
-      supervision: {
-        ...detail.supervision,
-        maintenance: { since: snap.now - 3600e3, by: 'jdoe', reason: 'RAID rebuild' },
-      },
-    };
+    (node.slurm as NonNullable<typeof node.slurm>).reason = '[mlefevre] disk swap';
   }
   if (name === 'stale-slurm') {
-    const slurm = snap.sources.slurm;
-    sources = {
-      ...sources,
-      slurm: { ...slurm, asOf: snap.now - 4 * slurm.refresh * 1000 },
-    };
-    patchHost({ packs: { ...detail.host.packs, slurm: 'unknown' } });
+    // Slurm's summary is four refresh periods old: normalize turns its hosts to unknown.
+    world.packs.slurm.asOf = world.now - 4 * world.packs.slurm.refresh * 1000;
   }
-
+  const source = createSimulatorSource(world);
+  if (name === 'c017-mockup') source.act.maintStart([host], 'disk swap', 'mlefevre');
+  if (name === 'io01') source.act.maintStart([host], 'RAID rebuild', 'jdoe');
+  let snap = source.getSnapshot();
+  if (name === 'never-operation') {
+    // Operation did not answer: no summary, so no `operation` key on the host.
+    const wire = serialize(world, world.now);
+    wire.summaries = wire.summaries.filter((s) => s.pack !== 'operation');
+    snap = fromWire(wire, INVENTORY, world.now, 1);
+  }
+  const detail = source.hostDetail(host)!;
   return {
-    detail,
-    alerts: snap.alerts.filter((a: Alert) => a.host === host),
-    events: snap.events.filter((e: ClusterEvent) => e.host === host),
-    sources,
-    now: snap.now,
+    detail: { ...detail, host: snap.hosts.find((h) => h.name === host)! },
+    alerts: snap.alerts.filter((a) => a.host === host),
+    events: snap.events.filter((e) => e.host === host),
+    sources: snap.sources,
   };
 }
