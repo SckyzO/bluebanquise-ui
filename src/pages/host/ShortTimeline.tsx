@@ -1,8 +1,9 @@
-import { EmptyState, Link, RelativeTime, Timeline } from '@sckyzo/cosmos-react';
+import { EmptyState, RelativeTime, Timeline } from '@sckyzo/cosmos-react';
 import { History } from 'lucide-react';
 import { EVENT_LOOKS, kindLabel } from '../../components/eventLooks';
 import { Panel } from '../../components/Panel';
 import type { ClusterEvent } from '../../data/model';
+import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
 const SHOWN = 3;
@@ -39,15 +40,9 @@ export function ShortTimeline({
               };
             })}
           />
-          <Link
-            href="?tab=events"
-            onClick={(e) => {
-              e.preventDefault();
-              onTab('events');
-            }}
-          >
+          <TabLink tab="events" onTab={onTab}>
             All events
-          </Link>
+          </TabLink>
         </div>
       )}
     </Panel>

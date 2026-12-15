@@ -175,15 +175,15 @@ describe('the host page', () => {
 
   it('All 9, Metrics tab, Jobs tab, Logs tab, All events and the drift row open their tab and focus its trigger', () => {
     const links = [
-      ['All 9', 'button', /^Probes/, '?tab=probes'],
-      ['Metrics tab', 'button', 'Metrics', '?tab=metrics'],
-      ['Jobs tab', 'button', /^Jobs/, '?tab=jobs'],
-      ['Logs tab', 'button', 'Logs', '?tab=logs'],
-      ['All events', 'link', 'Events', '?tab=events'],
+      ['All 9', /^Probes/, '?tab=probes'],
+      ['Metrics tab', 'Metrics', '?tab=metrics'],
+      ['Jobs tab', /^Jobs/, '?tab=jobs'],
+      ['Logs tab', 'Logs', '?tab=logs'],
+      ['All events', 'Events', '?tab=events'],
     ] as const;
-    for (const [name, role, target, search] of links) {
+    for (const [name, target, search] of links) {
       mount('/hosts/c017');
-      fireEvent.click(screen.getByRole(role, { name }));
+      fireEvent.click(screen.getByRole('link', { name }));
       expect(selected(), name).toHaveAccessibleName(target);
       expect(selected(), name).toHaveFocus();
       expect(at()).toBe(`/hosts/c017${search}`);
@@ -201,6 +201,40 @@ describe('the host page', () => {
     expect(selected()).toHaveFocus();
     expect(at()).toBe('/hosts/c001?tab=inventory');
     expect(screen.getByRole('region', { name: 'Drift' })).toBeInTheDocument();
+  });
+
+  it('a link to a tab keeps the range in its href, so a middle-click opens that tab on the same range', () => {
+    const world = createWorld(Date.now());
+    const c001 = world.byName.get('c001')!;
+    c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
+    probePass(world, c001, world.now);
+    mount('/hosts/c001?range=6h', { source: createSimulatorSource(world) });
+    const hrefs = ['All 9', 'Metrics tab', 'Jobs tab', 'Logs tab', 'All events', /^Differs/].map(
+      (name) => screen.getByRole('link', { name }).getAttribute('href')
+    );
+    expect(hrefs).toEqual(
+      ['probes', 'metrics', 'jobs', 'logs', 'events', 'inventory'].map(
+        (t) => `/hosts/c001?range=6h&tab=${t}`
+      )
+    );
+    // A plain click stays on the page; a click with a modifier is the browser's, as on any link.
+    const logs = screen.getByRole('link', { name: 'Logs tab' });
+    let prevented: boolean | null = null;
+    const after = (e: MouseEvent) => {
+      prevented = e.defaultPrevented;
+      e.preventDefault();
+    };
+    document.addEventListener('click', after);
+    try {
+      fireEvent.click(logs, { ctrlKey: true });
+      expect(prevented).toBe(false);
+      expect(selected()).toHaveAccessibleName('Overview');
+      fireEvent.click(logs);
+      expect(prevented).toBe(true);
+      expect(at()).toBe('/hosts/c001?range=6h&tab=logs');
+    } finally {
+      document.removeEventListener('click', after);
+    }
   });
 
   it('the band shows on every tab, and its Acknowledge error… opens the dialog the menu opens', () => {

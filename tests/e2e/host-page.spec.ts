@@ -29,7 +29,7 @@ test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', a
 
   await page.goto('/hosts/c017');
   await expect(tab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('button', { name: 'All 9' }).click();
+  await page.getByRole('link', { name: 'All 9' }).click();
   await expect(page).toHaveURL(/tab=probes/);
   await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');
   await expect(tab(page, 'Probes')).toBeFocused();

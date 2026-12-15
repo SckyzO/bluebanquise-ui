@@ -1,10 +1,11 @@
-import { Button, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
+import { EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
 import { Briefcase } from 'lucide-react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { JobId } from '../../components/JobId';
 import { Panel } from '../../components/Panel';
 import type { SlurmJob } from '../../data/model';
 import { dataAt, isStale, noFreshData, type PackInput } from './production';
+import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
 const SHOWN = 3;
@@ -48,9 +49,9 @@ export function JobsCard({
   onTab: (tab: HostTab) => void;
 }) {
   const action = (
-    <Button variant="ghost" size="sm" onClick={() => onTab('jobs')}>
+    <TabLink tab="jobs" onTab={onTab} className="text-sm">
       Jobs tab
-    </Button>
+    </TabLink>
   );
   if (jobs.length === 0) {
     return (

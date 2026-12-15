@@ -1,6 +1,14 @@
 import { nodeGridStateClass, toast } from '@sckyzo/cosmos-react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  within,
+} from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
@@ -22,6 +30,9 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 }));
 
 afterEach(() => vi.clearAllMocks());
+
+/** Identity and Timeline link to a tab with the page's parameters: they render under a router. */
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
 function InUtc({ now, children }: { now: number; children: ReactNode }) {
