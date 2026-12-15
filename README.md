@@ -209,16 +209,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
 - Notes live in the simulated BBUI store, which resets with the cluster.
-- Cosmos 0.12.0 lacks some pieces the UI needed, so it builds them or works around them. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists each one with its file, the API I would propose and whether the workaround can go. The ones a user can notice:
-  - `NodeGrid` draws group names in capitals (`FN_COMPUTE`), where everywhere else it is `fn_compute`;
-  - `NodeGridFill` has no partial fill, so on the Slurm map Idle, Mixed and Allocated differ by color alone. Danger states are diamonds and unknown ones circles;
-  - `HelpOverlay` draws a letter key in capitals and shows `PageDown` as typed, so the help cannot tell `s` from Shift + S except by the Shift key it draws;
-  - `Toggle` puts its description inside the label, so a switch's accessible name includes it ("Sound Two short tones for…");
-  - `Modal.Alert` does not link its message to the dialog with `aria-describedby`, so a screen reader reads the title only;
-  - `DataTable` keeps its page number, clamped to the last page, when `searchValue` changes from outside, so a filter opened from the Saved menu can land on a later page;
-  - `LineAreaChart` has no prop for the y-axis domain, and `LogViewer` has no callback for a click on a line (details open only from an expanded line);
-  - `KpiCard.label` is a string only, so the "Simulated" badge sits beside the value, not in the label.
-- The UI builds these itself, each a Cosmos candidate: a skip link, the top-bar icon button, a styled `Menu.Trigger`, a `KpiRow` for four or five cards, a time-range control, single-key shortcuts, and a sticky footer whose Save points at the reason it is disabled.
+- `NodeGridFill` has no partial fill in Cosmos 0.13.0, so on the Slurm map Idle, Mixed and Allocated differ by color alone. Danger states are diamonds and unknown ones circles. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 closed.
 
 ## Documentation
 
