@@ -445,15 +445,16 @@ A node whose probe fails stays in maintenance and drained, and shows in Now, as 
 ### 9. Preferences, configuration, filters, watch list, following, comments
 
 **Preferences: all in the database, appearance included** (maintainer).
-- **The document** holds today's `Preferences`, the Customizer's appearance (`bbui.appearance`) and the Slurm partitions layout of the user (`bbui.slurm.partitionsLayout`).
+- **The document** holds today's `Preferences`, the Customizer's appearance (`bbui.appearance`) and the Slurm partitions layout of the user (`bbui.slurm.partitionsLayout`). `Preferences` includes the user's own node map style (`nodeMapStyle`, null to follow the site's), which viewers can set too.
 - **Validation.** The server checks it with the same validation as the UI, which moves to shared code (section 14).
+- **Node map style, site and personal.** The server reads a style through `validateNodeMapStyle` (`src/components/nodeMapStyle.ts`), which fills a missing or unknown part from the preset and never throws. It refuses with 400 a style where two states of one layer look the same (`blocksSave`), the rule that turns Save off in Settings. Two states that differ only by color are accepted. `useNodeMapStyle` resolves the personal style, else the site's: it and its two providers are the readers that move from `localStorage` to the server.
 - **What stays in the browser.** The memory of the alerts already notified (`bbui.notified`) is about this device's notifications, not a preference.
 - **First login.** When the server has no document yet and the browser holds `bbui.preferences` or `bbui.appearance`, the UI asks once: "Use the settings saved in this browser?", with "Use them" and "Start from the defaults". Either way the server then holds a document, and the browser keys are left alone, for demo mode (my call).
 - **Painting with no flash** (my call). The UI keeps a copy of the last appearance it got from the server in `localStorage` and paints with it first, then takes the server's.
 
 **The site configuration: Settings over Ansible** (maintainer).
 - **What is what.** The `BBUI_*` variables give the deployed configuration. An admin's overrides go to `config_overrides`, shared by everyone, in place of today's per-browser `bbui.config`. "Back to the deployed config" deletes them, after asking.
-- **What an override holds:** today's `ConfigOverrides` (cluster name, links, Slurm layout, tile expressions), the Operations thresholds of #52, and the history retention (section 10).
+- **What an override holds:** today's `ConfigOverrides` (cluster name, links, Slurm layout, tile expressions, the site's node map style `nodeMapStyle`), the Operations thresholds of #52, and the history retention (section 10). An admin's node map style replaces the deployed one whole, as it does today.
 - **Drift stays visible.** Rerunning Ansible with a new value changes the deployed value but not an override. Settings therefore shows, under each overridden field, "Deployed: atlas", so the admin sees the difference (my call). Today's README already warns about this, per browser.
 - **Demo mode** keeps today's overrides in the browser.
 
