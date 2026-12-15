@@ -9,8 +9,11 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<Role | null>(null);
   // Whether the page guard holds unsaved changes. A ref: it only matters when a switch is asked.
   const dirty = useRef(false);
+  // A guard that is clean or gone holds nothing: a switch it was holding is dropped, so that a
+  // later guard never opens a dialog for it.
   const setDirty = useCallback((next: boolean) => {
     dirty.current = next;
+    if (!next) setPending(null);
   }, []);
   const setRole = useCallback(
     (next: Role) => {

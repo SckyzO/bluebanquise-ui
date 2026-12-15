@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../../app/ConfigOverridesProvider';
 import { CustomizerContext } from '../../app/customizerContext';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
-import { useRole } from '../../app/role';
+import { useRole, useRoleSwitchGuard } from '../../app/role';
 import { RoleProvider } from '../../app/RoleProvider';
 import { DEFAULT_CONFIG } from '../../config';
 import { DataSourceProvider } from '../../data/source';
@@ -82,6 +82,43 @@ function showAsAdmin() {
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
+});
+
+// A guard that comes and goes, and a reader of what the provider holds.
+function Guard() {
+  useRoleSwitchGuard(true);
+  return null;
+}
+function Pending() {
+  return <p data-testid="pending">{String(useRoleSwitchGuard(false).pending)}</p>;
+}
+
+function Switch() {
+  const { setRole } = useRole();
+  return (
+    <button type="button" onClick={() => setRole('viewer')}>
+      become viewer
+    </button>
+  );
+}
+
+describe('a held switch', () => {
+  it('is dropped when the guard unmounts, so a later guard opens no stale dialog', () => {
+    const view = render(
+      <RoleProvider>
+        <Switch />
+        <Guard />
+      </RoleProvider>
+    );
+    become('viewer');
+    view.rerender(
+      <RoleProvider>
+        <Switch />
+        <Pending />
+      </RoleProvider>
+    );
+    expect(screen.getByTestId('pending').textContent).toBe('null');
+  });
 });
 
 describe('switching the role with unsaved configuration changes', () => {
