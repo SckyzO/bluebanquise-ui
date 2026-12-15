@@ -11,16 +11,12 @@ const GOING: RunView = {
   kind: 'back',
   going: true,
   step: 'probe',
-  number: 2,
-  total: 5,
   message: 'Back to production: step 2 of 5, Probe now…',
 };
 const STOPPED: RunView = {
   kind: 'back',
   going: false,
   step: null,
-  number: 2,
-  total: 5,
   message: 'Stopped by you after Probe now.',
 };
 
