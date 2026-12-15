@@ -16,6 +16,7 @@ import {
   inMaintenance,
   isStale,
   productionOf,
+  slurmOut,
   stillRunning,
   toHandle,
   type PackInput,
@@ -49,7 +50,7 @@ export function ActionsMenu({
   // A pack with no fresh data counts nothing, as `toHandle` does: no dot on what it cannot vouch for.
   const supervisionFresh = !isStale(input, 'supervision');
   const slurmFresh = !isStale(input, 'slurm');
-  const outOfProduction = host.slurm === 'drain' || host.slurm === 'down';
+  const outOfProduction = slurmOut(host);
   const canTakeOut = host.slurm !== null && productionOf(input).state === 'in';
   return (
     <Menu>

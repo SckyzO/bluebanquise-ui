@@ -634,6 +634,47 @@ describe('the host page', () => {
     }
   });
 
+  it('closes the run dialog, sending nothing, when a colleague takes the node back meanwhile', () => {
+    vi.useFakeTimers();
+    try {
+      const { source, acts } = c211Repaired();
+      mount('/hosts/c211', { source });
+      fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      // A colleague resumes the node, then ends the maintenance, without probing: Probe now is
+      // left, but the host is back in production.
+      reactAct(() => void source.act.resume(['c211'], 'colleague'));
+      play(35_000);
+      reactAct(() => void source.act.maintStop(['c211'], 'DIMM B2 replaced', 'colleague'));
+      play(500);
+      expect(screen.getByText('In production')).toBeInTheDocument();
+      // With one step left the run asks in an alert dialog, not a dialog.
+      expect(screen.queryByRole('dialog') ?? screen.queryByRole('alertdialog')).toBeNull();
+      expect(acts.probe).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes the take-out dialog, sending nothing, when a colleague takes the node out first', () => {
+    vi.useFakeTimers();
+    try {
+      const { source, acts } = spied();
+      mount('/hosts/c001', { source });
+      fireEvent.click(openActions().getByRole('menuitem', { name: /^Take out of production…/ }));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      reactAct(() => {
+        source.act.drain(['c001'], 'colleague', 'colleague');
+      });
+      play(35_000);
+      expect(screen.queryByText('In production')).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(acts.maintStart).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('Take out of production… stays in the menu, disabled with its reason, while a run goes', () => {
     vi.useFakeTimers();
     try {

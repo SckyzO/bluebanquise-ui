@@ -25,9 +25,6 @@ export interface RunView {
   going: boolean;
   /** The step in flight; null once the run has ended. */
   step: RunStepId | null;
-  /** The place in the list of the step the run is at ("step 2"), and of the last step. */
-  number: number;
-  total: number;
   message: string;
 }
 
@@ -120,19 +117,19 @@ function createRunner() {
         ? `Back to production: step ${number} of ${total}, ${name}…`
         : `Taking out of production: ${name}…`;
     const shown = state.view;
-    if (shown?.going && shown.step === id && shown.number === number && shown.message === message) {
+    if (shown?.going && shown.step === id && shown.message === message) {
       return;
     }
-    set({ view: { kind: run.kind, going: true, step: id, number, total, message }, on: null });
+    set({ view: { kind: run.kind, going: true, step: id, message }, on: null });
   }
 
-  function end(s: Seen, message: string | null, number: number) {
-    const { run, total } = going!;
+  function end(s: Seen, message: string | null) {
+    const { run } = going!;
     going = null;
     set(
       message === null
         ? { view: null, on: null }
-        : { view: { kind: run.kind, going: false, step: null, number, total, message }, on: s.mark }
+        : { view: { kind: run.kind, going: false, step: null, message }, on: s.mark }
     );
   }
 
@@ -147,7 +144,6 @@ function createRunner() {
     };
     for (;;) {
       const { run } = going;
-      const id = run.ids[run.index];
       const steps = stepsOf(run, s);
       const move = nextRunMove(run, steps, s.snapshot.actions, s.snapshot.now, refresh);
       switch (move.move) {
@@ -159,24 +155,24 @@ function createRunner() {
         case 'send': {
           const sentNow = s.send(going.host, move.step, going.reason);
           // The role can no longer act: nothing more goes, and the page lock takes the page.
-          if (sentNow === null) return end(s, null, 0);
+          if (sentNow === null) return end(s, null);
           if ('refused' in sentNow) {
             const at = { id: move.step, number: numberOf(steps, move.step) };
-            return end(s, stoppedAt(run.kind, at, sentNow.refused), at.number);
+            return end(s, stoppedAt(run.kind, at, sentNow.refused));
           }
           going.run = { ...run, job: { id: sentNow.job, sentAt: s.snapshot.now } };
           going.sentFrom = s.snapshot;
           return show(s);
         }
         case 'stop':
-          return end(s, move.message, numberOf(steps, id));
+          return end(s, move.message);
         case 'done': {
           const message =
             run.kind === 'back'
               ? `${going.host} is back in production`
               : `${going.host} is out of production`;
           toast.success(message);
-          return end(s, message, going.total);
+          return end(s, message);
         }
       }
     }

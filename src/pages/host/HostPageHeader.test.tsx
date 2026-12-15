@@ -18,7 +18,7 @@ import { createWorld, type World } from '../../sim/world';
 import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
 import { hostFixture } from './fixtures/hosts';
 import { HostPageHeader } from './HostPageHeader';
-import type { HostInput } from './production';
+import { productionOf, type HostInput } from './production';
 import { useDirectAction } from './useDirectAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -53,6 +53,7 @@ function Page({ name }: { name: string }) {
       <HostActionDialogs
         detail={detail}
         steps={[]}
+        production={productionOf({ detail, sources }).state}
         record={null}
         request={request}
         onClose={onClose}

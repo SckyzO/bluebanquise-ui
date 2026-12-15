@@ -3,6 +3,7 @@ import { Badge, Button, Link, RelativeTime, StackedList, type Intent } from '@sc
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { menuLabel } from '../../components/actionAsks';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { useConfig } from '../../config';
 import type { ProbeResult } from '../../data/model';
@@ -16,9 +17,9 @@ const SEVERITY_LABEL: Record<string, string> = { critical: 'Critical', warning: 
 
 // The page's own words for the button of each action the band runs itself.
 const BUTTON: Record<BandAction, string> = {
-  ack: 'Acknowledge error…',
-  maintStop: 'End maintenance…',
-  resume: 'Resume',
+  ack: menuLabel('ack'),
+  maintStop: menuLabel('maintStop'),
+  resume: menuLabel('resume'),
 };
 
 const firstLine = (output: string): string => output.split('\n')[0] ?? '';

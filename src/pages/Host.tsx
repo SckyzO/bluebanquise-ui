@@ -71,7 +71,8 @@ function HostPage({ detail }: { detail: HostDetail }) {
 
   // The way back to production, computed from the state, and the page's one run: it goes on
   // whatever the tab, and the band and the card read it.
-  const out = productionOf(input).state === 'out';
+  const production = productionOf(input).state;
+  const out = production === 'out';
   const steps = productionSteps(input);
   const run = useStepRun(
     input,
@@ -259,6 +260,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
       <HostActionDialogs
         detail={detail}
         steps={steps}
+        production={production}
         record={steps[0]?.record ?? null}
         request={request}
         onClose={close}

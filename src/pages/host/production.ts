@@ -88,6 +88,11 @@ export function latchedAt(events: ClusterEvent[]): number | null {
   return errors.length === 0 ? null : Math.max(...errors.map((e) => e.ts));
 }
 
+/** Slurm holds the node out: draining, or down. */
+export function slurmOut(host: Host): boolean {
+  return host.slurm === 'drain' || host.slurm === 'down';
+}
+
 /** Supervision says maintenance: the one test of it, for the pill's count and the band's row. */
 export function inMaintenance(host: Host): boolean {
   return host.packs.supervision === 'maintenance';
@@ -104,7 +109,7 @@ export function toHandle(input: PackInput): number {
     if (host.latched) n++;
     if (inMaintenance(host)) n++;
   }
-  if (!isStale(input, 'slurm') && (host.slurm === 'drain' || host.slurm === 'down')) n++;
+  if (!isStale(input, 'slurm') && slurmOut(host)) n++;
   return n;
 }
 
@@ -167,7 +172,7 @@ export function leftProductionAt(input: HostInput): number | null {
     const errorAt = productionOf(input).state === 'out' ? latchedAt(input.events) : null;
     if (errorAt !== null) marks.push(errorAt);
   }
-  const drained = host.slurm === 'drain' || host.slurm === 'down';
+  const drained = slurmOut(host);
   if (drained && !isStale(input, 'slurm') && host.slurmReasonAt !== null) {
     marks.push(host.slurmReasonAt);
   }
@@ -210,7 +215,9 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 
   // A step on a pack with no fresh data is unknown: not done, not blocked.
   const unknown = (id: StepId, pack: 'supervision' | 'slurm'): ProductionStep | null =>
-    isStale(input, pack) ? { id, state: 'unknown', stale: { pack, since: dataAt(input, pack) } } : null;
+    isStale(input, pack)
+      ? { id, state: 'unknown', stale: { pack, since: dataAt(input, pack) } }
+      : null;
   const doneBefore = (n: number) => steps.slice(1, n).every((s) => s.state === 'done');
 
   const passing = supervision.probes.length > 0 && supervision.probes.every((p) => p.ok === true);
@@ -295,7 +302,8 @@ export function productionFacts(
     facts.push({ kind: 'maintenance', ...supervision.maintenance });
   }
   if (steps[0]?.state !== 'done') {
-    if (slurmFresh && host.slurm !== null && SLURM_UP.includes(host.slurm)) suggestions.push('drain');
+    if (slurmFresh && host.slurm !== null && SLURM_UP.includes(host.slurm))
+      suggestions.push('drain');
     if (supervisionFresh && !inMaintenance(host)) suggestions.push('maintStart');
   }
   return { facts, suggestions };
@@ -411,7 +419,9 @@ export const stepName = (id: RunStepId) => {
 
 /** "Probe now, End maintenance and Resume". */
 export function joinNames(names: string[]): string {
-  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 /**
@@ -467,7 +477,9 @@ export function nextRunMove(
   if (sent === null || job === null) {
     if (run.stopping) {
       const previous = run.ids[run.index - 1];
-      return previous === undefined ? { move: 'stop', message: 'Stopped by you.' } : byYou(previous);
+      return previous === undefined
+        ? { move: 'stop', message: 'Stopped by you.' }
+        : byYou(previous);
     }
     return step.stop !== null ? stop(step.stop) : { move: 'send', step: id };
   }

@@ -14,7 +14,7 @@ import { useCallback, useEffect, useId, useRef, type ReactNode, type RefObject }
 import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
-import type { DirectKey } from '../../components/actionAsks';
+import { menuLabel, type DirectKey } from '../../components/actionAsks';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import type { HostDialog } from './HostActionDialogs';
@@ -51,11 +51,11 @@ const WHILE_RUNNING: Record<Exclude<StepId, 'record'>, string> = {
 type StepButton = { label: string; dialog: HostDialog } | { label: string; direct: DirectKey };
 
 const BUTTONS: Record<StepId, StepButton> = {
-  record: { label: 'Add note…', dialog: 'note' },
-  probe: { label: 'Probe now', direct: 'probe' },
-  ack: { label: 'Acknowledge error…', dialog: 'ack' },
-  endMaint: { label: 'End maintenance…', dialog: 'maintStop' },
-  resume: { label: 'Resume', direct: 'resume' },
+  record: { label: menuLabel('note'), dialog: 'note' },
+  probe: { label: menuLabel('probe'), direct: 'probe' },
+  ack: { label: menuLabel('ack'), dialog: 'ack' },
+  endMaint: { label: menuLabel('maintStop'), dialog: 'maintStop' },
+  resume: { label: menuLabel('resume'), direct: 'resume' },
 };
 
 const STATE_WORDS: Record<ProductionStep['state'], string> = {
@@ -69,12 +69,12 @@ const STATE_WORDS: Record<ProductionStep['state'], string> = {
 const SUGGESTIONS = {
   drain: {
     text: 'Still takes jobs. Drain it before the repair.',
-    label: 'Drain…',
+    label: menuLabel('drain'),
     dialog: 'drain',
   },
   maintStart: {
     text: 'Not in maintenance. Starting it keeps the probe loop away during the repair.',
-    label: 'Start maintenance…',
+    label: menuLabel('maintStart'),
     dialog: 'maintStart',
   },
 } as const;

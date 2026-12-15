@@ -97,8 +97,6 @@ describe('useStepRun', () => {
         kind: 'back',
         going: true,
         step: 'probe',
-        number: 2,
-        total: 5,
         message: 'Back to production: step 2 of 5, Probe now…',
       });
 
@@ -112,7 +110,6 @@ describe('useStepRun', () => {
       expect(result.current.view).toMatchObject({
         going: true,
         step: 'resume',
-        number: 5,
         message: 'Back to production: step 5 of 5, Resume…',
       });
 
@@ -122,8 +119,6 @@ describe('useStepRun', () => {
         kind: 'back',
         going: false,
         step: null,
-        number: 5,
-        total: 5,
         message: 'c211 is back in production',
       });
       expect(toast.success).toHaveBeenCalledWith('c211 is back in production');
@@ -155,8 +150,6 @@ describe('useStepRun', () => {
       kind: 'takeOut',
       going: false,
       step: null,
-      number: 1,
-      total: 2,
       message: 'Stopped at Drain: Already in a running job, wait for its end: c001',
     });
     expect(toast.error).toHaveBeenCalledWith('Drain c001: refused', {
@@ -176,8 +169,6 @@ describe('useStepRun', () => {
       kind: 'takeOut',
       going: true,
       step: 'drain',
-      number: 1,
-      total: 2,
       message: 'Taking out of production: Drain…',
     });
     // The drain job ends in 160 ms; Slurm shows the drain up to 30 s later.
