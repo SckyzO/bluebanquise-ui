@@ -4,7 +4,7 @@ Status: approved by the maintainer (2026-12-15)
 
 The target is the approved mockup `host-page-v2.html` and its render `host-page-v2.png`. The Actions menu comes from variant D of `host-actions-mockup.html`, and Back to production from R5 of `host-page-mockup-2.html`. All three are in `.superpowers/sdd/2026-12-15-host-page-v2/` (local, git-ignored), copied from the session scratchpad. The mockups fix the structure and the content, not the pixels: the page uses Cosmos components.
 
-The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choices.md`, sections "Host page actions", "HOST PAGE DECISIONS", "BBUI STORE DECISIONS", "COMPLIANCE IDEA" and "NEXT". Below, "(maintainer)" marks his decisions and "(my call)" marks mine. He answered the draft's questions on 2026-12-15; each answer is written where it applies, and they are listed at the end with my calls. My calls are listed again at the end.
+The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choices.md`, sections "Host page actions", "HOST PAGE DECISIONS", "BBUI STORE DECISIONS", "COMPLIANCE IDEA" and "NEXT". Below, "(maintainer)" marks the maintainer's decisions and "(my call)" marks mine. The maintainer answered the draft's questions on 2026-12-15: each answer is written where it applies, and the answers are listed at the end with my calls.
 
 ## Why
 
