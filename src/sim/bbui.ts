@@ -1,11 +1,6 @@
 // BBUI's own store, as the world plays its backend: the notes, the logbook and the claim of each
 // host. Times come from the world clock, ids from a counter.
-import {
-  LOGBOOK_FIELD_MAX,
-  STORE_TEXT_MAX,
-  validateOptionalLine,
-  validateReason,
-} from '../data/validate';
+import { STORE_TEXT_MAX, validateLogbookField, validateReason } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
 import { suppressions } from './alerts';
 import { host, type World } from './world';
@@ -72,7 +67,8 @@ export function addNote(w: World, name: string, text: string, user: string, at =
 /**
  * Adds a logbook entry to a host, as `addNote` does. The text is required; a part, serial or
  * ticket is one line of at most `LOGBOOK_FIELD_MAX` characters, and a blank one is stored as null.
- * Throws, and changes nothing, for an unknown host, an empty user or a refused field.
+ * Throws, and changes nothing, for an unknown host, an empty user or a refused field, with a
+ * message that names the field (`validateLogbookField`).
  */
 export function addLogbookEntry(
   w: World,
@@ -83,17 +79,17 @@ export function addLogbookEntry(
 ): SimLogbookEntry {
   host(w, name);
   needUser(user, 'A logbook entry');
-  const error = validateReason(entry.text, STORE_TEXT_MAX);
+  const error = validateLogbookField('text', entry.text);
   if (error !== null) throw new Error(error);
-  const optional = (value: string | null): string | null => {
-    const text = value ?? '';
-    const refused = validateOptionalLine(text, LOGBOOK_FIELD_MAX);
+  const optional = (field: 'part' | 'serial' | 'ticket'): string | null => {
+    const text = entry[field] ?? '';
+    const refused = validateLogbookField(field, text);
     if (refused !== null) throw new Error(refused);
     return text.trim() === '' ? null : text.trim();
   };
-  const part = optional(entry.part);
-  const serial = optional(entry.serial);
-  const ticket = optional(entry.ticket);
+  const part = optional('part');
+  const serial = optional('serial');
+  const ticket = optional('ticket');
   const made: SimLogbookEntry = {
     id: `l-${w.bbui.nextId++}`,
     host: name,

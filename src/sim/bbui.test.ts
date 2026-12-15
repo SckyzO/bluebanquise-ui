@@ -168,10 +168,18 @@ describe('addLogbookEntry', () => {
     const w = createWorld(NOW);
     const before = structuredClone(w.bbui);
     const ok = { text: 'text', part: null, serial: null, ticket: null };
-    expect(() => addLogbookEntry(w, 'c017', { ...ok, text: '  ' }, 'jdoe')).toThrow();
-    expect(() => addLogbookEntry(w, 'c017', { ...ok, serial: 'a\nb' }, 'jdoe')).toThrow('One line');
+    // Each refusal names its field, as the dialog does.
+    expect(() => addLogbookEntry(w, 'c017', { ...ok, text: '  ' }, 'jdoe')).toThrow(
+      'An entry is required.'
+    );
+    expect(() => addLogbookEntry(w, 'c017', { ...ok, serial: 'a\nb' }, 'jdoe')).toThrow(
+      'One line only: the serial holds a line break.'
+    );
     expect(() => addLogbookEntry(w, 'c017', { ...ok, part: 'x'.repeat(101) }, 'jdoe')).toThrow(
-      '100'
+      'At most 100 characters: this part has 101.'
+    );
+    expect(() => addLogbookEntry(w, 'c017', { ...ok, ticket: 'a\tb' }, 'jdoe')).toThrow(
+      'No control character (tab, escape…) in a ticket.'
     );
     expect(() => addLogbookEntry(w, 'nope', ok, 'jdoe')).toThrow('nope');
     expect(() => addLogbookEntry(w, 'c017', ok, ' ')).toThrow();
