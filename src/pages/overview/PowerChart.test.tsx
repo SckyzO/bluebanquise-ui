@@ -12,6 +12,12 @@ import { createSimulatorSource } from '../../sim';
 import { clusterSeries } from '../../sim/metrics';
 import { createWorld } from '../../sim/world';
 import { PowerChart } from './PowerChart';
+import { useTile } from './useTile';
+
+// The chart as the Overview mounts it: with the tile of the cluster power.
+function Chart() {
+  return <PowerChart tile={useTile('clusterPower', false, 1 / 1000)} />;
+}
 
 vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sckyzo/cosmos-charts')>();
@@ -33,7 +39,7 @@ function mount(
   const chart = (
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
-        <PowerChart paused={false} />
+        <Chart />
       </MemoryRouter>
     </DataSourceProvider>
   );
@@ -59,7 +65,7 @@ describe('the power chart', () => {
           }}
         >
           <MemoryRouter>
-            <PowerChart paused={false} />
+            <Chart />
           </MemoryRouter>
         </PreferencesContext>
       </DataSourceProvider>
@@ -162,5 +168,19 @@ describe('the power chart', () => {
     mount(failing as DataSource, '/?range=30m', null);
     expect(await screen.findByText('Prometheus is down')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('shows the error of the failed query', async () => {
+    const source = createSimulatorSource();
+    // Only the headline's question (the last 30 s) fails: the chart's own answers.
+    const failing = {
+      ...source,
+      queryRange: (q: Parameters<DataSource['queryRange']>[0]) =>
+        q.end - q.start <= 30_000
+          ? Promise.reject(new Error('The headline query failed'))
+          : source.queryRange(q),
+    };
+    mount(failing as DataSource, '/?range=30m', null);
+    expect(await screen.findByText('The headline query failed')).toBeInTheDocument();
   });
 });

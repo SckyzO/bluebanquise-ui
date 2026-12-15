@@ -408,6 +408,16 @@ describe('Overview', () => {
     }
   });
 
+  it('asks Prometheus for the cluster power twice per refresh, for the tile and the chart together', async () => {
+    const real = createSimulatorSource();
+    const asked = vi.fn(real.queryRange);
+    renderTiles({ source: { ...real, queryRange: asked } });
+    await waitFor(() => expect(within(tile('Power state', 'Cluster power')).getByText('now')).toBeInTheDocument());
+    await screen.findByLabelText(/Cluster power over the/);
+    const power = asked.mock.calls.filter(([q]) => q.metric === 'clusterPowerW');
+    expect(power).toHaveLength(2);
+  });
+
   it('hides the GPU tile when the exporter answers NaN, as it does with slurm_gpus_total 0', async () => {
     // 0 / 0: Prometheus answers samples of "NaN", which normalize drops.
     const nan: PromQueryRangeResponse = {
