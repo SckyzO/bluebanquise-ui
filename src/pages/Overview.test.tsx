@@ -257,7 +257,7 @@ describe('Overview', () => {
     );
     expect(screen.getAllByText('No data').length).toBeGreaterThan(0);
     expect(screen.queryByText(/\d+ on$/)).toBeNull();
-    // Neutral, as the gray dot: the amber is for a source that answered and went quiet.
+    // Neutral: the amber is for a source that answered and went quiet.
     expect(screen.getByText('Operation has not answered').closest('[class*="amber"]')).toBeNull();
     expect(screen.getByText('Operation has not answered')).toBeInTheDocument();
     expect(screen.queryByText('Operation data is stale')).toBeNull();
