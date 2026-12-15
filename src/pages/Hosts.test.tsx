@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
-import { DataSourceProvider } from '../data/source';
+import type { Host, Snapshot } from '../data/model';
+import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import { Hosts } from './Hosts';
@@ -17,9 +18,13 @@ function SetSearch() {
   return <button onClick={() => void navigate('/hosts?q=c')}>Set the search</button>;
 }
 
-function renderHosts(path = '/hosts', role: Role = 'operator') {
+function renderHosts(
+  path = '/hosts',
+  role: Role = 'operator',
+  source: DataSource = createSimulatorSource()
+) {
   return render(
-    <DataSourceProvider source={createSimulatorSource()}>
+    <DataSourceProvider source={source}>
       <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
@@ -170,5 +175,57 @@ describe('the Supervision and Slurm columns', () => {
     expect(
       screen.getByText('Clear the search, the node set or the state chips to see more.')
     ).toBeInTheDocument();
+  });
+
+  // The simulator with hosts given by `shape`, so one page holds them all.
+  const withHosts = (shape: (hosts: Host[]) => Host[]): DataSource => {
+    const source = createSimulatorSource();
+    let last: { from: Snapshot; to: Snapshot } | null = null;
+    return {
+      ...source,
+      getSnapshot() {
+        const from = source.getSnapshot();
+        if (last?.from !== from) last = { from, to: { ...from, hosts: shape(from.hosts) } };
+        return last.to;
+      },
+    };
+  };
+  const sortOn = (name: string) =>
+    fireEvent.click(
+      within(screen.getAllByRole('columnheader')[column(name)] as HTMLElement).getByRole('button', {
+        name,
+      })
+    );
+
+  it('puts the hosts Supervision does not report last when it sorts', () => {
+    const source = withHosts((hosts) => {
+      const pick = (state: string) => hosts.find((h) => h.packs.supervision === state) as Host;
+      const unreported = (h: Host | undefined): Host => {
+        const { supervision: _s, ...packs } = (h as Host).packs;
+        void _s;
+        return { ...(h as Host), name: 'zz-' + (h as Host).name, packs };
+      };
+      return [
+        unreported(hosts[0]),
+        pick('ok'),
+        unreported(hosts[1]),
+        pick('maintenance'),
+        pick('unknown'),
+        pick('error'),
+      ];
+    });
+    renderHosts('/hosts', 'operator', source);
+    sortOn('Supervision');
+    expect(cellsOf('Supervision')).toEqual(['Error', 'Unknown', 'Maintenance', 'OK', '—', '—']);
+  });
+
+  it('sorts the Slurm column Down, Drained, Allocated, Mixed, Idle, then no Slurm', () => {
+    const source = withHosts((hosts) => {
+      const pick = (state: Host['slurm']) => hosts.find((h) => h.slurm === state) as Host;
+      return ['idle', null, 'mix', 'alloc', 'drain', 'down'].map((s) => pick(s as Host['slurm']));
+    });
+    renderHosts('/hosts', 'operator', source);
+    sortOn('Slurm');
+    expect(cellsOf('Slurm')).toEqual(['Down', 'Drained', 'Allocated', 'Mixed', 'Idle', '—']);
   });
 });
