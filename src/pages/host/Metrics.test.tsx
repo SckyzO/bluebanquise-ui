@@ -1,7 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { DirectorProvider } from '../../app/directorContext';
 import type { DataSource } from '../../data/source';
+import type { Director } from '../../sim/director';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { hostSeries } from '../../sim/metrics';
@@ -59,5 +61,29 @@ describe('the host metrics', () => {
     mount(failing as DataSource, 'c001', '/?range=30m');
     expect((await screen.findAllByText('Prometheus is down')).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+  });
+
+  it('the generated-history note sits right after the Metrics title, as an info mark', async () => {
+    const source = createSimulatorSource(createWorld(NOW + 1234));
+    const { now } = source.getSnapshot();
+    const director = {
+      measuredSince: () => now - 10 * 60_000,
+      runStart: () => 0,
+      subscribe: () => () => {},
+    } as unknown as Director;
+    render(
+      <DirectorProvider director={director}>
+        <DataSourceProvider source={source}>
+          <MemoryRouter initialEntries={['/?range=30m']}>
+            <Metrics host="c001" paused={false} />
+          </MemoryRouter>
+        </DataSourceProvider>
+      </DirectorProvider>
+    );
+    const note = await screen.findByRole('button', { name: /generated history/ });
+    const title = screen.getByRole('heading', { name: 'Metrics', level: 2 });
+    expect(title.nextElementSibling).toContainElement(note);
+    expect(within(note).queryByText('?')).toBeNull();
+    expect(note).toHaveAccessibleName(/^Before \d\d:\d\d: generated history \(demo\)$/);
   });
 });

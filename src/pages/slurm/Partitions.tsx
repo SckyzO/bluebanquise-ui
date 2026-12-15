@@ -161,6 +161,7 @@ export function Partitions({ rows }: { rows: PartitionRow[] }) {
           columns={COLUMNS}
           rowKey={(r) => r.name}
           pagination={false}
+          card={false}
         />
       )}
     </Panel>

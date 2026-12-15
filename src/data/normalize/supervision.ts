@@ -1,5 +1,6 @@
 // Supervision events of a host.
-import type { ClusterEvent, HostDetail, InventoryHost } from '../model';
+import { checkLabel } from '../checks';
+import type { ClusterEvent, HostDetail, ProbeDef } from '../model';
 import type { SupervisionEvents, SupervisionHostDetail } from '../wire';
 
 export const byNewest = (a: { ts: number }, b: { ts: number }) => b.ts - a.ts;
@@ -34,27 +35,28 @@ export function fromSupervisionEvents(byHost: Record<string, SupervisionEvents>)
  */
 export function fromSupervisionHost(
   detail: SupervisionHostDetail,
-  probes: InventoryHost['probes']
+  probes: ProbeDef[]
 ): HostDetail['supervision'] {
   const pass = detail.probes;
   const { maintenance } = detail;
   return {
     lastProbe: detail.summary.last_probe === null ? null : Date.parse(detail.summary.last_probe),
-    probes: probes.map(([name, args]) => {
-      if (pass === null) return { name, args, ok: null, output: '' };
+    probes: probes.map(({ id, args }) => {
+      const label = checkLabel(id);
+      if (pass === null) return { id, label, args, ok: null, output: '' };
       const found =
-        name === 'drift'
+        id === 'drift'
           ? pass.drift && {
               error: pass.drift.error,
               output: [...pass.drift.findings, pass.drift.stderr].filter(Boolean).join('\n'),
             }
-          : pass.probes[name] && {
-              error: pass.probes[name].error,
-              output: pass.probes[name].stderr || pass.probes[name].stdout,
+          : pass.probes[id] && {
+              error: pass.probes[id].error,
+              output: pass.probes[id].stderr || pass.probes[id].stdout,
             };
       return found
-        ? { name, args, ok: !found.error, output: found.error ? found.output : '' }
-        : { name, args, ok: null, output: '' };
+        ? { id, label, args, ok: !found.error, output: found.error ? found.output : '' }
+        : { id, label, args, ok: null, output: '' };
     }),
     maintenance: maintenance.active
       ? {

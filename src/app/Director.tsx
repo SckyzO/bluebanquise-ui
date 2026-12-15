@@ -56,7 +56,11 @@ export function Director({
 
   if (collapsed) {
     return (
-      <div role="group" aria-label="Director controls" className={`${FLOAT} flex gap-1.5`}>
+      <div
+        role="group"
+        aria-label="Director controls"
+        data-keep-focus
+        className={`${FLOAT} flex gap-1.5`}>
         {scenario !== null && (
           <Button
             icon={SkipForward}
@@ -83,6 +87,7 @@ export function Director({
   return (
     <section
       aria-label="Director"
+      data-keep-focus
       className={`${FLOAT} w-[380px] max-w-[calc(100vw-2rem)]`}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >

@@ -401,19 +401,36 @@ describe('the logs page', () => {
     const log = screen.getByRole('log', { name: 'Host logs' });
     expect(log).toHaveTextContent('00:06:40');
     expect(status()).toHaveTextContent('back to 00:06:40');
-    fireEvent.click(within(log).getAllByRole('button', { name: 'Show details' })[0]!);
-    fireEvent.click(screen.getByRole('button', { name: /open details/i }));
+    fireEvent.click(within(log).getByText(/test line 1/));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('00:06:40');
     expect(dialog).not.toHaveTextContent('09:06:40');
+  });
+
+  it('the query limit help sits right after the Host logs title', async () => {
+    const { source } = controlled();
+    await renderLogs(source);
+    const title = screen.getByRole('heading', { name: 'Host logs', level: 2 });
+    const help = screen.getByRole('button', {
+      name: 'Loki is asked for at most 1000 lines per query',
+    });
+    expect(title.nextElementSibling).toContainElement(help);
+  });
+
+  it('a click on a line opens its drawer', async () => {
+    const c = controlled([line(1), line(2, { host: 'g002', text: 'gpu line' })]);
+    await renderLogs(c.source);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const log = screen.getByRole('log', { name: 'Host logs' });
+    fireEvent.click(within(log).getByText(/gpu line/));
+    expect(screen.getByRole('dialog')).toHaveTextContent('gpu line');
   });
 
   it('filters on the host of a line from its details', async () => {
     const c = controlled([line(1, { host: 'c001' }), line(2, { host: 'g002', text: 'gpu line' })]);
     await renderLogs(c.source);
     const log = screen.getByRole('log', { name: 'Host logs' });
-    fireEvent.click(within(log).getAllByRole('button', { name: 'Show details' })[1]!);
-    fireEvent.click(screen.getByRole('button', { name: /open details/i }));
+    fireEvent.click(within(log).getByText(/gpu line/));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Filter on host' }));
     expect(screen.getByLabelText('Hosts')).toHaveValue('g002');

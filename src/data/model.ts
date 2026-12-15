@@ -60,8 +60,17 @@ export interface InventoryHost {
   /** null for a host without InfiniBand. */
   ibIp: string | null;
   bmcIp: string;
-  /** Supervision probes of its group, [name, args], the SSH gate first. */
-  probes: [string, string][];
+  /** Supervision probes of its group, the SSH gate first, then by id, the drift check last. */
+  probes: ProbeDef[];
+}
+
+/** A Supervision probe as its group's `probes.yml` defines it. */
+export interface ProbeDef {
+  /** The check's short id: `dmesg`, `fs_usage`, `drift`. */
+  id: string;
+  args: string;
+  /** True when the check runs over SSH, so the host's SSH gate must pass first. */
+  viaSsh: boolean;
 }
 
 /**
@@ -87,7 +96,9 @@ export interface Series {
 
 /** One Supervision probe of a host, as its last pass left it. */
 export interface ProbeResult {
-  name: string;
+  id: string;
+  /** What the UI calls the check, from `checkLabel`. */
+  label: string;
   args: string;
   /** null when the host was never probed. */
   ok: boolean | null;

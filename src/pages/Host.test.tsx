@@ -72,10 +72,21 @@ describe('the host page', () => {
     for (const region of ['Probes', 'Metrics', 'Events', 'Drift', 'Inventory', 'Actions']) {
       expect(screen.getByRole('region', { name: region })).toBeInTheDocument();
     }
-    // The failed probe is named by the Supervision tile and by the list of probes.
-    expect(screen.getAllByText('ssh_check_dmesg_errors')).toHaveLength(2);
     expect(screen.getByRole('tab', { name: /Logs/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
+  });
+
+  it('names a failed check by its label, then its id in mono', () => {
+    renderHost('c017');
+    const tiles = screen.getByRole('list', { name: 'States by source' });
+    // The tile reads "failed: Kernel errors (dmesg)", the id in mono.
+    expect(within(tiles).getByText(/failed:\s*Kernel errors/)).toBeInTheDocument();
+    expect(within(tiles).getByText('dmesg')).toHaveClass('font-mono');
+    // The list names the check by its label; its target is the id, then the arguments.
+    const probes = screen.getByRole('region', { name: 'Probes' });
+    expect(within(probes).getByText('Kernel errors')).toBeInTheDocument();
+    const target = within(probes).getByText('dmesg crit');
+    expect(target.closest('[class*="mono"]')).not.toBeNull();
   });
 
   it('says no data, not stale, on the Operation tile when Operation never answered', () => {
@@ -100,12 +111,12 @@ describe('the host page', () => {
     expect(within(tiles).queryByText('Stale')).toBeNull();
   });
 
-  it('lists the failed probe first', () => {
+  it('lists the failed check first, by its label', () => {
     renderHost('c017');
     const probes = screen.getByRole('region', { name: 'Probes' });
     const names = [...probes.querySelectorAll('li')].map((li) => li.textContent ?? '');
     expect(names.length).toBeGreaterThan(1);
-    expect(names[0]).toContain('ssh_check_dmesg_errors');
+    expect(names[0]).toContain('Kernel errors');
   });
 
   it('puts Hosts in the breadcrumb, and no link that goes nowhere', () => {

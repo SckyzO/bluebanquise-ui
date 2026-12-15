@@ -3,6 +3,7 @@ import {
   CUSTOMIZER_SECTIONS,
   CommandPaletteTrigger,
   Customizer,
+  IconButton,
   PageContainer,
   Shell as CosmosShell,
   Sidebar,
@@ -36,6 +37,7 @@ import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
 import { PAGES } from './pages';
+import { useRouteFocus } from './routeFocus';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { useGlobalShortcuts } from './shortcuts';
 import { THEMES } from './themes';
@@ -70,12 +72,6 @@ const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [
   },
 ];
 
-// The frame of NotificationsPanel.Trigger, so the Customize button sits in the same box as the bell
-// next to it. Cosmos 0.12.0 has no bordered 40px icon button to reuse: Button stops at 36 and 44px,
-// and PageActionIconButton is filled.
-const TOPBAR_ICON_BUTTON =
-  'focus-visible:focus-indicator h-ctrl-40 w-ctrl-40 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white';
-
 // The Customizer's `layout` section stays out: the app has no top-navigation layout.
 const SECTIONS = CUSTOMIZER_SECTIONS.filter((section) => section !== 'layout');
 
@@ -87,23 +83,6 @@ const isActive = (to: string, pathname: string) =>
 function AlertNotifier() {
   useAlertNotifier();
   return null;
-}
-
-// Cosmos 0.12 has no skip link. The first tab stop of every page, visible only while it has the
-// focus: it moves the focus to the content, past the 20-odd stops of the sidebar and the top bar.
-function SkipLink() {
-  return (
-    <a
-      href="#content"
-      className="focus-visible:focus-indicator sr-only rounded-lg bg-(--color-bg-elevated) px-4 py-2 text-sm font-medium text-(--color-text-primary) focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2"
-      onClick={(e) => {
-        e.preventDefault();
-        document.getElementById('content')?.focus();
-      }}
-    >
-      Skip to content
-    </a>
-  );
 }
 
 export function Shell() {
@@ -119,6 +98,7 @@ export function Shell() {
   const [helpOpen, setHelpOpen] = useState(false);
   const director = useDirector();
   useGlobalShortcuts(() => setHelpOpen(true));
+  useRouteFocus();
 
   const { sidebar = 'expanded', container = 'fluid' } = appearance;
   const last = matches.at(-1);
@@ -126,7 +106,6 @@ export function Shell() {
 
   return (
     <>
-      <SkipLink />
       <CosmosShell
         container={container}
         sidebarCollapsed={sidebar === 'collapsed' || sidebar === 'hover'}
@@ -150,14 +129,14 @@ export function Shell() {
                 <Badge intent="warning" appearance="outline">
                   Simulated cluster
                 </Badge>
-                <button
-                  type="button"
+                <IconButton
+                  variant="outline"
+                  size="lg"
                   aria-label="Customize"
-                  className={TOPBAR_ICON_BUTTON}
                   onClick={() => setCustomizerOpen(true)}
                 >
-                  <SlidersHorizontal aria-hidden className="size-5" />
-                </button>
+                  <SlidersHorizontal aria-hidden />
+                </IconButton>
                 <Notifications />
                 <AlertNotifier />
                 <UserMenu>
@@ -222,15 +201,12 @@ export function Shell() {
           </Sidebar>
         }
       >
-        {/* The target of the skip link: Cosmos's <main> is not ours to give a tabindex. */}
-        <div id="content" tabIndex={-1} className="outline-none">
-          <PageContainer width="full">
-            <ConfigBanner />
-            <CustomizerContext value={customizer}>
-              <Outlet />
-            </CustomizerContext>
-          </PageContainer>
-        </div>
+        <PageContainer width="full">
+          <ConfigBanner />
+          <CustomizerContext value={customizer}>
+            <Outlet />
+          </CustomizerContext>
+        </PageContainer>
       </CosmosShell>
       <Customizer
         open={customizerOpen}

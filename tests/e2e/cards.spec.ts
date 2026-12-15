@@ -1,0 +1,97 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+// A table or a check list inside a card keeps no frame of its own: Cosmos draws one by default
+// (`card`), which shows as a second rounded border under the card's header.
+
+test.use({ viewport: { width: 1600, height: 1000 } });
+
+// The frames between `inner` and the card holding it: every ancestor, `inner` included, below the
+// card's root, the first one that holds the card's title, an h2.
+async function framesInside(inner: Locator) {
+  await expect(inner).toBeVisible();
+  return inner.evaluate((el) => {
+    const frames: string[] = [];
+    for (
+      let n: HTMLElement | null = el as HTMLElement;
+      n && n.querySelector('h2') === null;
+      n = n.parentElement
+    ) {
+      const s = getComputedStyle(n);
+      const border = ['Top', 'Right', 'Bottom', 'Left'].some(
+        (side) => parseFloat(s.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0
+      );
+      const round = ['top-left', 'top-right', 'bottom-left', 'bottom-right'].some(
+        (c) => parseFloat(s.getPropertyValue(`border-${c}-radius`)) > 0
+      );
+      if (border || round) frames.push(`${n.tagName}.${n.className}`);
+    }
+    return frames;
+  });
+}
+
+async function expectNoFrame(inner: Locator) {
+  expect(await framesInside(inner)).toEqual([]);
+}
+
+const INSIDE_A_CARD: [string, string, (page: Page) => Locator][] = [
+  ['Recent actions', '/', (p) => p.getByRole('table', { name: 'Recent actions' })],
+  ['Slurm jobs', '/slurm', (p) => p.getByRole('table', { name: 'Running jobs' })],
+  ['Out of production', '/slurm', (p) => p.getByRole('table', { name: 'Out of production' })],
+  ['Slurm actions', '/slurm', (p) => p.getByRole('table', { name: 'Last Slurm actions' })],
+  ['Probes', '/hosts/c001', (p) => p.getByRole('group', { name: 'Probes' })],
+];
+
+for (const [name, url, find] of INSIDE_A_CARD) {
+  test(`no table or check list inside a card draws a frame of its own: ${name}`, async ({
+    page,
+  }) => {
+    await page.goto(url);
+    await expectNoFrame(find(page));
+  });
+}
+
+test('no table or check list inside a card draws a frame of its own: Partitions', async ({
+  page,
+}) => {
+  await page.goto('/slurm');
+  await page.getByRole('radio', { name: 'Table' }).click();
+  await expectNoFrame(page.getByRole('table', { name: 'Partitions' }));
+});
+
+test('the Drift findings draw no frame of their own', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/hosts/g042');
+  await expect(page.getByRole('heading', { name: 'g042', level: 1 })).toBeVisible();
+  await page.keyboard.press('Shift+D');
+  await page.getByRole('button', { name: 'GPU failure on g042' }).click();
+  const next = page.getByRole('button', { name: /^(Start|Next step)$/ });
+  const findings = page.getByRole('table', { name: 'Drift findings' });
+  for (let i = 0; i < 12 && (await findings.count()) === 0; i++) {
+    if (await next.isDisabled()) break;
+    await next.click();
+  }
+  await expectNoFrame(findings);
+});
+
+test('the Actions of a host draw no frame of their own', async ({ page }) => {
+  await page.goto('/hosts/c001');
+  // An action puts a job in the host's Actions table.
+  await page.getByRole('button', { name: 'Drain…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Reason').fill('disk swap');
+  await dialog.getByRole('button', { name: 'Drain', exact: true }).click();
+  await expectNoFrame(page.getByRole('table', { name: 'Actions on this host' }));
+});
+
+async function groupLabelCase(page: Page) {
+  const label = page.getByText('fn_compute', { exact: true }).first();
+  await expect(label).toBeVisible();
+  return label.evaluate((el) => getComputedStyle(el).textTransform);
+}
+
+test('the maps write fn_compute as the inventory does', async ({ page }) => {
+  await page.goto('/');
+  expect(await groupLabelCase(page)).toBe('none');
+  await page.goto('/slurm');
+  expect(await groupLabelCase(page)).toBe('none');
+});

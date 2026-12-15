@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
 
 // Leaving is a change of page, or of the Settings tab away from Configuration. A hash or another
-// parameter on the same page (the section list scrolls with a hash) is not.
+// parameter on the same page (a link to a #section) is not.
 const leaves = (current: { pathname: string }, next: { pathname: string; search: string }) =>
   current.pathname !== next.pathname ||
   new URLSearchParams(next.search).get('tab') !== 'configuration';
