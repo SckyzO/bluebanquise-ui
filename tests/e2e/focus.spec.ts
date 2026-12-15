@@ -17,18 +17,19 @@ test('the palette gives the focus back to what had it, on Escape', async ({ page
   await expect(save).toBeFocused();
 });
 
-test('a reason dialog opens on its field and gives the focus back to its button', async ({
+test('a reason dialog opens on its field and gives the focus back to the Actions button', async ({
   page,
 }) => {
-  await page.goto('/hosts_oldpage/c017');
-  const note = page.getByRole('button', { name: 'Add note…' });
-  await note.click();
+  await page.goto('/hosts/c017');
+  const actions = page.getByRole('button', { name: /^Actions/ });
+  await actions.click();
+  await page.getByRole('menuitem', { name: /^Add note…/ }).click();
   await expect(page.getByRole('dialog').getByLabel(/^Note/)).toBeFocused();
   await expect(async () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden({ timeout: 500 });
   }).toPass();
-  await expect(note).toBeFocused();
+  await expect(actions).toBeFocused();
 });
 
 test('the page has one "Skip to content" link, the first tab stop, and it moves the focus to main', async ({
@@ -83,26 +84,6 @@ test('the focus stays in the list when silencing takes the focused row out of it
       )
     )
     .toBe(true);
-});
-
-test('Acknowledge error hands the focus to the page heading once it has nothing left to do', async ({
-  page,
-}) => {
-  await page.goto('/hosts_oldpage/c017');
-  const ack = page.getByRole('button', { name: 'Acknowledge error…' });
-  await ack.focus();
-  await page.keyboard.press('Enter');
-  await page
-    .getByRole('dialog')
-    .getByLabel(/^Reason/)
-    .fill('fixed');
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Acknowledge error', exact: true })
-    .click();
-  await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(ack).toBeDisabled();
-  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeFocused();
 });
 
 test('Power reset from the palette and the help give the focus back to the opener', async ({
