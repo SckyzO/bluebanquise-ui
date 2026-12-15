@@ -385,15 +385,10 @@ describe('the host page', () => {
   it('lists the Power items by their names', () => {
     renderHost('c001', 'operator');
     fireEvent.click(button('Power'));
-    const names = screen.getAllByRole('menuitem').map((i) => i.textContent);
-    expect(names).toEqual([
-      'Power on',
-      'Power off…',
-      'Power reset…',
-      'Network (PXE)',
-      'Disk',
-      'BIOS setup',
-    ]);
+    // An item is named by its label alone: its description is linked, not part of the name.
+    const names = ['Power on', 'Power off…', 'Power reset…', 'Network (PXE)', 'Disk', 'BIOS setup'];
+    expect(screen.getAllByRole('menuitem')).toHaveLength(names.length);
+    screen.getAllByRole('menuitem').forEach((el, i) => expect(el).toHaveAccessibleName(names[i]));
   });
 
   it('shows the target of a deep link in a toast', () => {

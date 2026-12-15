@@ -1,5 +1,5 @@
 import { Button, Modal, Textarea, type ButtonProps } from '@sckyzo/cosmos-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { focusIfLost } from '../app/focus';
 import { validateReason } from '../data/validate';
 
@@ -15,6 +15,8 @@ type Props = {
   intent?: ButtonProps['intent'];
   /** A Slurm reason cannot start with "-": scontrol would read it as an option. */
   noLeadingDash?: boolean;
+  /** Where the focus goes back to when it closes; by default, what had it when it opened. */
+  returnFocus?: RefObject<HTMLElement | null>;
   /** Called with the text as the packs take it: without the spaces around it. */
   onConfirm: (reason: string) => void;
   onClose: () => void;
@@ -32,6 +34,7 @@ export function ReasonDialog({
   confirmLabel,
   intent,
   noLeadingDash,
+  returnFocus,
   onConfirm,
   onClose,
 }: Props) {
@@ -45,7 +48,7 @@ export function ReasonDialog({
   // An empty field is not an error yet: Confirm is disabled, and the label says what is expected.
   const shown = value.trim() === '' ? undefined : (error ?? undefined);
   return (
-    <Modal open onClose={onClose} size="md" initialFocus={field}>
+    <Modal open onClose={onClose} size="md" initialFocus={field} returnFocus={returnFocus}>
       <Modal.Header title={title} description={text} onClose={onClose} />
       <Modal.Body>
         <Textarea
