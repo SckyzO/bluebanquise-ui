@@ -265,6 +265,55 @@ describe('createSimulatorSource actions', () => {
     expect(source.hostDetail('c017')?.store.notes).toEqual([]);
   });
 
+  it('each store write publishes', () => {
+    const source = createSimulatorSource();
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    const post = { text: ' Swapped the DIMM ', part: 'DIMM A3', serial: '  ', ticket: null };
+    let before = source.getSnapshot();
+    source.store.claim('c017', 'jdoe');
+    expect(source.getSnapshot()).not.toBe(before);
+    expect(source.hostDetail('c017')?.store.claim).toEqual({ by: 'jdoe', since: NOW });
+    before = source.getSnapshot();
+    const id = source.store.addLogbookEntry('c017', post, 'jdoe');
+    expect(source.getSnapshot()).not.toBe(before);
+    expect(source.hostDetail('c017')?.store.logbook).toEqual([
+      {
+        id,
+        text: 'Swapped the DIMM',
+        part: 'DIMM A3',
+        serial: null,
+        ticket: null,
+        by: 'jdoe',
+        at: NOW,
+      },
+    ]);
+    before = source.getSnapshot();
+    source.store.release('c017', 'jdoe');
+    expect(source.getSnapshot()).not.toBe(before);
+    expect(source.hostDetail('c017')?.store.claim).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(3);
+    unsubscribe();
+  });
+
+  it("a release of another's claim throws and publishes nothing", () => {
+    const source = createSimulatorSource();
+    source.store.claim('c017', 'mlefevre');
+    const before = source.getSnapshot();
+    expect(() => source.store.release('c017', 'jdoe')).toThrow('mlefevre');
+    expect(() => source.store.release('c018', 'jdoe')).toThrow(/no claim/i);
+    expect(() => source.store.claim('nope', 'jdoe')).toThrow('nope');
+    expect(() =>
+      source.store.addLogbookEntry(
+        'c017',
+        { text: '', part: null, serial: null, ticket: null },
+        'jdoe'
+      )
+    ).toThrow();
+    expect(source.getSnapshot()).toBe(before);
+    expect(source.hostDetail('c017')?.store.claim).toMatchObject({ by: 'mlefevre' });
+  });
+
   it("empties the notes on the Director's Reset cluster", () => {
     const source = createSimulatorSource();
     source.store.addNote('c017', 'Swapped the DIMM', 'jdoe');

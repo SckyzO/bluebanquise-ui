@@ -79,10 +79,8 @@ describe('caps', () => {
           {
             ...source.act,
             addNote: source.store.addNote,
-            // The source has no logbook write yet: the world takes it.
             addLogbookEntry: (host, text, user) =>
-              void addLogbookEntry(
-                world,
+              void source.store.addLogbookEntry(
                 host,
                 { text, part: null, serial: null, ticket: null },
                 user

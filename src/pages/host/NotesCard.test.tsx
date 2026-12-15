@@ -27,7 +27,8 @@ const notes = (n: number): HostNote[] =>
   }));
 
 function renderCard(list: HostNote[], addNote = vi.fn(() => 'n-99')) {
-  const source = { ...createSimulatorSource(), store: { addNote } } as DataSource;
+  const real = createSimulatorSource();
+  const source = { ...real, store: { ...real.store, addNote } } as DataSource;
   render(
     <DataSourceProvider source={source}>
       <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
