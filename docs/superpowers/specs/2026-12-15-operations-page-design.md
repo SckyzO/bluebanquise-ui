@@ -1,6 +1,6 @@
 # The Operations page
 
-Status: draft for the maintainer (2026-12-15)
+Status: answers folded in (2026-12-15); waiting for the maintainer's review in its pull request
 
 The targets are three mockups in `.superpowers/sdd/2026-12-15-operations/` (local, git-ignored), as HTML and PNG:
 
@@ -10,7 +10,7 @@ The targets are three mockups in `.superpowers/sdd/2026-12-15-operations/` (loca
 
 The mockups fix the structure and the content, not the pixels: the page uses Cosmos components.
 
-The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choices.md`, sections "HOST PAGE DECISIONS", "BBUI STORE DECISIONS", "LATER", "OPERATIONS PAGE brainstorm", "OPERATIONS", "OPERATIONS NOW" and "OPERATIONS ACTIONS". Below, "(maintainer)" marks the maintainer's decisions and "(my call)" marks mine. My calls are listed at the end, then the open questions.
+The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choices.md`, sections "HOST PAGE DECISIONS", "BBUI STORE DECISIONS", "LATER", "OPERATIONS PAGE brainstorm", "OPERATIONS", "OPERATIONS NOW" and "OPERATIONS ACTIONS". Below, "(maintainer)" marks the maintainer's decisions and "(my call)" marks mine. The maintainer answered the draft's questions on 2026-12-15: each answer is written where it applies, and the answers are listed at the end with my calls.
 
 This spec builds on the host page spec, `docs/superpowers/specs/2026-12-15-host-page-v2-design.md` (PR #51), called "the host spec" below. It reuses its action names, its menus, its simulated BBUI store and its Back to production steps. Where Operations changes something the host spec defines, section 15 says so.
 
@@ -88,7 +88,7 @@ All seven are my calls.
 | On the node, as the host spec's "I'm on it" | Chosen |
 | On the item, under a key of its own | An item is computed: it regroups as nodes come and go, by two settings. A node never moves, the host page already shows its claim, and phase 2's store need not know the grouping |
 
-So a claim survives a refresh and any regrouping. An item is Taken when one of its nodes is claimed (section 4).
+So a claim survives a refresh and any regrouping. An item is Taken when one of its nodes is claimed, and a claim ends when its item ends (section 4).
 
 **Whether a node can be in two items.**
 
@@ -167,13 +167,13 @@ The entry records what was sent; the result stays in the pack's job.
 
 **Since your last visit.** A band under the header, on every tab.
 
-- Text: "Since your last visit, yesterday 18:04 UTC:", then four counts, each a link:
-  - "4 new issues" opens Now with `?new=1`, the items that started after the last visit, each marked "New";
-  - "2 back in production" opens Now on Back today;
-  - "3 notes" opens Journal, kind Notes, since the last visit;
-  - "1 maintenance started" opens Journal, kind Maintenances, since the last visit.
-- A count of 0 is left out; with none, "Nothing new since your last visit". At the end: "See what changed" (Journal since the last visit) and "Mark as read".
-- New issues are Detected and Taken items that started after the last visit. Back counts the Back today rows after it. Notes and maintenances count the journal entries after it written by someone else: my own writes are not news to me (my call).
+- Text: "Since your visit, yesterday 18:04 UTC:", then four counts:
+  - "4 new issues" opens Now with `?since=visit`, where the items that started after the visit are marked "New";
+  - "2 returned to production" opens Now with `?since=visit&stage=back`;
+  - "3 notes" and "1 maintenance started" open Journal, kind Notes or Maintenances, since the visit. For a viewer they are plain text: the Journal is locked.
+- A count of 0 is left out; with none, "Nothing new since your visit". At the end: "See what changed", which opens Now with `?since=visit` (my call), and "Mark as read".
+- New issues are Detected and Taken items that started after the visit. Returned counts the board's back entries after it (section 4). Notes and maintenances are the board's `since_last_visit` counts: entries written by someone else, as my own writes are not news to me (my call).
+- **Two windows, two names** (my call). The band counts since my visit; the Back today counter and tile count since midnight. They never share a word: the band and the `?since=visit` view say "since your visit", "new" and "returned", the default view and Overview say "today" and "Back today". With `?since=visit`, a removable chip "Since your visit, yesterday 18:04" sits above the table, the counters count that window, and the fourth reads "Returned since your visit".
 - **The last visit** is the time of my last "Mark as read", kept per user by the store (section 11). It moves only on that click, so a reload or a visit does not lose the news (my call). With no record, the band counts the last 24 hours and says "In the last 24 hours".
 - "Mark as read" sets it to now. A viewer can mark as read: it is a personal marker, not an action on the cluster (my call).
 
@@ -181,7 +181,7 @@ The entry records what was sent; the result stays in the pack's job.
 
 ### 3. Items: signals, causes and the storm rule
 
-The items are computed by a pure function, `itemsOf(snapshot, details, config)` in `src/pages/operations/issues.ts`. It reads the snapshot (hosts, alerts, silences, the board), the host details of the nodes in maintenance, and the thresholds.
+The items are computed by a pure function, `itemsOf(snapshot, board, details, config)` in `src/pages/operations/issues.ts` (signature in section 11). It reads the snapshot (hosts, alerts, silences), the board (claims, first-seen times), the host details of the nodes in maintenance, and the thresholds.
 
 **Signals.** A pack with no fresh data gives none (three refresh periods, the BlueBanquise rule).
 
@@ -191,8 +191,8 @@ The items are computed by a pure function, `itemsOf(snapshot, details, config)` 
 | Alertmanager | `NodeDown`, firing or silenced | `alert:NodeDown` | "Node down" | the alert's `since` | critical |
 | Supervision | a failed or latched check | `check:<id>` | "Kernel errors (`dmesg`)" | the newest `Error` event of the host, else its last pass | error |
 | Alertmanager | another alert with a `host` label, firing or silenced | `alert:<alertname>` | the alert name | the alert's `since` | its severity |
-| Slurm | down | `slurm:down:<reason>` | "Slurm: down, Not responding" | `slurmReasonAt` | error |
-| Slurm | drained or draining | `slurm:drain:<reason>` | "Slurm: drained, IB link flapping" | `slurmReasonAt` | info |
+| Slurm | down | `slurm:down:<reason>` | "Slurm: down, Not responding" | `slurmReasonAt`, else first seen (below) | error |
+| Slurm | drained or draining | `slurm:drain:<reason>` | "Slurm: drained, IB link flapping" | `slurmReasonAt`, else first seen | info |
 
 - **Which check.** When several checks fail, the cause is the first in the pack's order: the SSH gate, then the checks by name, then `drift`. A latched error whose checks pass now takes the first check named by the host's newest `Error` event ("Failed: …"). When that event has left the feed, the cause is `check:latched`, "Latched error".
 - **The Slurm reason** is read without its `[<user>]` prefix, so `[supervision] dmesg` and `[jdoe] dmesg` are the same cause.
@@ -217,12 +217,13 @@ Why: a maintenance says why someone took the node out; a node that is gone expla
 
 **Grouping.**
 
-1. The nodes with the same cause key are sorted by the time of their signal. Nodes with no time go last.
+1. The nodes with the same cause key are sorted by the time of their signal.
 2. The first node starts a group. A node joins the current group when its time is at most `stormWindowMin` (5 minutes) after the group's first node. Otherwise it starts the next group (maintainer). The window is anchored on the first node, not chained, so a slow cascade over an hour does not become one row (my call).
-3. The nodes with no time form one group per cause.
-4. Maintenance groups the same way: same `by`, same reason, started within the window.
+3. Maintenance groups the same way: same `by`, same reason, started within the window.
 
-**The rack rule** (maintainer). For each rack a group touches, the share is the group's nodes in that rack divided by the rack's hosts in the inventory. A share strictly above `stormRackPercent` (75) names the group by the rack:
+**A signal with no time of its own** (a Slurm reason with no `reason_time`) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, with the snapshot's `now`; the store keeps the first time of each key and drops the keys no longer sent (section 11). So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
+
+**The rack rule** (maintainer). For each rack a group touches, the share is the group's nodes in that rack divided by every inventory host with that `rack`, whatever its type: a PDU takes them all (my call). In the simulator `r00` holds 40 service, storage, login and management hosts. A share strictly above `stormRackPercent` (75) names the group by the rack. The rule applies to issue groups only, never to maintenance items, and an issue keeps its rack name once someone takes it (my call):
 
 - `NodeDown`: "Rack r05 is down";
 - any other cause: "Kernel errors (`dmesg`) in rack r05";
@@ -257,10 +258,11 @@ A stage comes from the state, never from a click. "Take it" changes a claim, whi
 | Back today | A node that came back to production today (below) | Who brought it back |
 
 - **A partial claim** keeps the item whole. The item is Taken, and its Who cell reads "jdoe, on 21 of 32 nodes" (my call).
-- **Back today** comes from the journal, as the packs keep no "back" event:
-  - Each journal entry of the action End maintenance or Resume, written today, is a candidate. Today starts at midnight in the zone of the Times preference. Plan endings write these entries too (section 9).
+- **A claim ends when its item ends** (maintainer): when all its nodes are back in production. A claim holds the nodes taken together by one "Take it" (my call). It ends when every one of them is clear: `productionOf` says in production and no alert fires on it, so an alert-only issue ends when its alert does (my call). The store writes the end in the journal ("claim ended: c[301-304] back in production", by `bbui`). In the POC the simulator checks it in a step of the tick, with no draw; in phase 2 the BBUI backend does, as it does for silences. A new problem on the same node starts again from Detected. "I'm done" still ends a claim at once.
+- **Back today** comes from the board's `back` entries (section 11), as the packs keep no "back" event:
+  - Each End maintenance or Resume entry written since midnight, in the zone of the Times preference, is a candidate. Plan endings write these entries too (section 9).
   - Its nodes count when `productionOf` (host spec) says they are in production now and they are in no item. A node counts once, in its newest entry.
-  - Title: the newest logbook entry on those nodes written while they were out, else the newest note, else the entry's reason.
+  - Title: the entry's `title`, which the store picks: the newest logbook entry on those nodes written while they were out, else the newest note, else the entry's reason. A viewer gets "Back in production".
   - Back at: the entry's time.
   - Out: the entry's time minus its `out_since` (section 7), or "time out unknown".
   - Actions run outside BBUI leave no entry, so their nodes do not show here. The README says so.
@@ -300,8 +302,8 @@ A node is "ready to finish" when steps 1 and 2 of its Back to production are don
 
 - **Age colors** (maintainer): green under 30 minutes, amber under 2 hours, red beyond. These are the defaults of `ageAmberMin` and `ageRedMin` (section 13). The color is a dot before the text, and the text carries the value, so the color is never alone. They apply to Detected and Taken only: a maintenance is planned work (my call).
 - **Last update:**
-  - The newest of: a note, a logbook entry, an action or a claim on the item's nodes since its start (journal); a drain by a person (`[mlefevre] …` at `slurmReasonAt`).
-  - It reads "25 min · "rebooting it"", or nothing.
+  - The newest of: the board's `last_updates` entry of each of the item's nodes, when written after the item's start; a drain by a person (`[mlefevre] …` at `slurmReasonAt`). Now never reads the paged journal (my call).
+  - It reads "25 min · "rebooting it"", or nothing. A viewer gets who, when and the kind: "25 min · note by jdoe".
   - Maintenance: "step 2 of 5 · waiting for the NVMe" for one node, the first step not done (host spec, section 7), "2 of 4 ready to finish" for more.
   - Back: "out 3 h 12".
 - **No update for 2 h** (maintainer). A Taken item whose last update is older than `noUpdateMin` (120) reads, in amber, "No update for 2 h 10".
@@ -344,7 +346,7 @@ A Cosmos `Drawer`, side `end`, size `lg`, non-modal. It opens on a row click and
 5. The same cause elsewhere: other items with the same cause key. For example "Kernel errors (`dmesg`) also on c017, for 3 h, mlefevre is on it" (O3's "c017 had the same").
 6. Silences that match: "Silenced until 15:00 by akim: chrony rework on svc4", with "Expire…" for an operator.
 
-**Thread.** A Cosmos `CommentThread`, oldest first. It holds the journal entries on the item's nodes since the item's start: notes, logbook entries, actions and claims, each with its author and time. Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", one line of 1000 characters. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
+**Thread.** A Cosmos `CommentThread`, oldest first, for operators only. It holds the entries on the item's nodes since the item's start (notes, logbook entries, actions and claims, each with its author and time), from the thread read of section 11, not from the paged journal (my call). Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", one line of 1000 characters. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
 
 **Footer:** "Show these hosts" opens `/hosts?q=<node set>`.
 
@@ -385,7 +387,7 @@ The names, descriptions and limits stay in the host spec's `actionAsks.ts` (host
 | Inventory | Edit inventory | One node, for the admin, as in the host spec | Always ("Coming next") |
 
 - **One node** gets the host page's menu as the host spec draws it: Start or End maintenance, Drain or Resume, whichever applies, and its disabled texts ("Already on.").
-- **Admin only** (maintainer). With two nodes or more, every power item (on, off, reset) is disabled for an operator: "Admin only on more than one node." An operator keeps power on one node.
+- **Admin only** (maintainer). On more than one node, every power change is the admin's: on, off, cycle and reset. The menu has no separate cycle item: Power reset is the host spec's name for it. With two nodes or more, Power on, Power off… and Power reset… are disabled for an operator: "Admin only on more than one node." An operator keeps them on one node, and Next boot device stays open to operators on any number of nodes (maintainer).
 - **The dots** are the host spec's: Acknowledge error, End maintenance and Resume, when one of the checked nodes has that state. N is the number of dotted items, as on the host page. Silence… carries no dot, so N stays a count of production states, as the host spec defines it (my call).
 - **Probe now** stays a button, as on the host page. It sends `act.probe` on the checked nodes, with no dialog: it changes nothing (my call).
 - **The Alertmanager group** joins the host page's Actions menu too, so the menus are the same everywhere (my call, section 15).
@@ -452,7 +454,7 @@ The names, descriptions and limits stay in the host spec's `actionAsks.ts` (host
   - Custom shows a date and a time, in the zone of the Times preference, prefilled with the end the selected chip gave. It takes 5 minutes to 30 days from now (my call).
 - **Comment, required,** prefilled like a reason, 1000 characters. Alertmanager keeps it.
 - **Confirm:** "Create silence". The result: "Silence 3f2a… created, ends 15:20", and the alerts it mutes now.
-- **Until the maintenance ends** (my call). Alertmanager has no such end. BBUI gives the silence an `endsAt`: the end of the running plan that covers its nodes, else 7 days. It records a link in the store (section 11). BBUI's worker expires the silence when the last of its nodes leaves maintenance, and writes the journal line "Silence expired: the maintenance of c[211-212] ended".
+- **Until the maintenance ends** (my call). Alertmanager has no such end. BBUI gives the silence an `endsAt` 7 days ahead, a safety expiry, and records a link in the store (section 11). When the last of its nodes leaves maintenance, the silence is expired and the journal says "Silence expired: the maintenance of c[211-212] ended". In the POC the simulator does it, in a step of the tick; in phase 2 the BBUI backend does. The 7-day expiry stays in both, for a maintenance that never ends.
 
 **The palette** opens the same dialog for Drain…, Start maintenance… and Power reset… on a node set, so it bypasses no guard.
 
@@ -468,7 +470,7 @@ What was done through BBUI, searchable (maintainer, approved mockup).
 - Kind chips: All, Notes, Maintenances, Logbook, Actions (`?kind=`).
 - A period `Select`: Last 24 hours, 7 days, 30 days, 90 days. The default is 90 days, as in the mockup (`?period=`).
 - Three filters: Node, a node set field (`?node=`); Group, a `Select` of the function groups (`?group=`); Person, a `Select` of the authors (`?by=`).
-- The band's links add `?since=<time>`, shown as a removable chip "Since your last visit".
+- The band's links add `?since=<time>`, shown as a removable chip "Since your visit".
 
 **Kinds:**
 
@@ -536,7 +538,7 @@ Probe now is not written: it changes nothing (my call).
 - Each step writes a journal entry of kind Maintenances, by `bbui`, naming the plan's author. The End maintenance and Resume entries carry `out_since`, the start of the drain, so Back today shows the plan's nodes.
 - A node already in maintenance, or already drained, at the start is left as it is and named in the journal entry.
 - A plan schedules its timers when it is created. A cancelled plan's timers do nothing when they fire. "End now" runs the end at once. Reset cluster rebuilds the world, plans included.
-- The return needs no written record: the plan is the record (my call; open question 3).
+- **The plan's signed reason is the written record** (maintainer). Nodes whose probes pass return to production on their own; the others stay in maintenance and appear in Now. This keeps the host page's rule for "Run the remaining steps", which needs a record first.
 
 **Seeds** (`baseline.ts`, store only, fixed texts). Times start from the next UTC midnight after `now`, so they are at least 8 hours away and no test that runs the cluster for hours meets them:
 
@@ -550,7 +552,7 @@ Each drains at its start, so no seeded timer fires within 8 hours.
 
 A section under the KPI row: the handover line, then four tiles in the wave 1 `KpiGrid`. Each tile is a `KpiCard` with an `href` to Operations, filtered (maintainer).
 
-**Handover line:** "Since your last visit (yesterday 18:04 UTC): 4 new issues · 2 back · 3 notes", and "Operations →" at the end. The counts are the band's, and each is a link to the same place.
+**Handover line:** "Since your visit (yesterday 18:04 UTC): 4 new issues · 2 returned · 3 notes", and "Operations →" at the end. The counts are the band's, each a link to the same place, and the line keeps the band's words, so "2 returned" since the visit never reads like the tile's "Back in production today".
 
 | Tile | Value | Sub | Link |
 |---|---|---|---|
@@ -559,7 +561,7 @@ A section under the KPI row: the handover line, then four tiles in the wave 1 `K
 | Back in production today | Back today rows | "median time out 2 h 06" | `?stage=back` |
 | Planned, next 7 days | Plans running now or starting within 7 days | "next: Tue 08:00, rack r02 (32 nodes)" | `?tab=planned` |
 
-- The values are those of the stage counters, so a click lands on as many rows as the tile says.
+- The values are those of the stage counters, in the same windows (Back today since midnight), so a click lands on as many rows as the tile says. They read the snapshot and the board, never the journal.
 - A viewer sees the tiles and the counts. The Planned sub reads "next: Tue 08:00, 32 nodes", without the plan's reason (section 12).
 
 ### 11. Data
@@ -578,23 +580,56 @@ A section under the KPI row: the handover line, then four tiles in the wave 1 `K
 
 **The BBUI store,** extending the host spec's (its section 9). A new part of the "BBUI store, API v1" section of `src/data/wire.ts`. Times are ISO 8601 in UTC, and phase 2 takes the user from the login, never from the body.
 
+Three reads, each for one use (my call):
+
+| Read | For | Who |
+|---|---|---|
+| `GET /api/v1/board?today=<ISO>` | Now, the band, the Overview tiles: exactly what they need | Everyone, filtered by role |
+| `GET /api/v1/thread?hosts=<set>&since=<ISO>` | The panel's thread: entries on those nodes since then, oldest first, at most 200 | Operators; 403 for a viewer |
+| `GET /api/v1/journal?…` | The Journal tab only, paged | Operators; 403 for a viewer |
+
+**The board** is light: no page, no search. `today` is midnight in the user's zone. The answer carries `ETag: "<revision>-<today>"`, and the client reads it with every refresh with `If-None-Match`: the store answers 304 while its revision has not moved, so it updates when the revision changes. For a viewer every `text`, `title` and `reason` is null: who, when, node and kind stay, so Last update and Back today work for viewers without the journal.
+
 ```ts
-/** `GET /api/v1/board`: read with every refresh, with the other sources. */
+/** `GET /api/v1/board?today=<ISO>`: what Now, the band and the Overview tiles need. */
 export interface BbuiBoard {
-  /** Goes up with every write: the client reads the journal again when it changes. */
+  /** Goes up with every write, the store's own included: a claim ended, a plan step. */
   revision: number;
-  claims: { host: string; user: string; since: string }[];
+  /** One per "Take it": the nodes taken together. */
+  claims: { id: string; hosts: string; user: string; since: string }[];
   /** Scheduled and running plans, and those that ended or were cancelled in the last 7 days. */
   plans: BbuiPlan[];
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
+  /** By host: the newest entry on that node in the last 7 days. An item's last update. */
+  last_updates: Record<string, BbuiBoardEntry>;
+  /** End maintenance and Resume entries since the earlier of `today` and the last visit, 7 days at most. */
+  back: (BbuiBoardEntry & { title: string | null })[];
+  /** Entries written by someone else since the last visit, or in the last 24 hours with none. */
+  since_last_visit: { notes: number; maintenances: number };
+  /** By `<host>|<cause>`: when a UI first saw a signal that has no time of its own. */
+  first_seen: Record<string, string>;
+}
+/** A journal entry as the board gives it. */
+export interface BbuiBoardEntry {
+  id: string;
+  kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan';
+  hosts: string;
+  action: string | null;
+  author: string;
+  created_at: string;
+  /** End maintenance and Resume: when the nodes left production. */
+  out_since: string | null;
+  /** The text or the reason; null for a viewer. */
+  text: string | null;
 }
 export interface BbuiPlan {
   id: string;
   kind: 'maintenance' | 'drain' | 'update';
   /** A node set, `c[065-068]`. */
   hosts: string;
-  reason: string;
+  /** Null for a viewer. */
+  reason: string | null;
   drain_at: string;
   starts_at: string;
   ends_at: string;
@@ -605,7 +640,7 @@ export interface BbuiPlan {
   /** The nodes that did not come back, as a node set; null otherwise. */
   held: string | null;
 }
-/** `GET /api/v1/journal?q=&kinds=&hosts=&group=&by=&since=&until=&offset=&limit=`, newest first. */
+/** `GET /api/v1/journal?q=&kinds=&hosts=&group=&by=&since=&until=&offset=&limit=`, newest first. The thread read answers `{ entries }`, oldest first. */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
   total: number;
@@ -639,8 +674,9 @@ The writes. The POC calls the same operations on the simulated world. The host s
 
 | Call | Body | Answer |
 |---|---|---|
-| `PUT /api/v1/claims` | `{ hosts, take_over }` | 200, the claims: takes the nodes nobody holds; with `take_over`, every node |
-| `POST /api/v1/claims/release` | `{ hosts }` | 204: releases the user's claims among them |
+| `PUT /api/v1/claims` | `{ hosts, take_over }` | 200, the new claim: the nodes nobody holds; with `take_over`, every node, taken out of their old claims |
+| `POST /api/v1/claims/release` | `{ hosts }` | 204: releases the user's claims on them; a claim left with no node ends |
+| `PUT /api/v1/first-seen` | `{ at, keys }` | 204: keeps the time of a key it holds, sets `at` for a new one, drops the keys not sent |
 | `POST /api/v1/notes` | `{ hosts, text }` | 201, `BbuiNote` |
 | `POST /api/v1/journal` | `{ hosts, action, text, out_since, batches }` | 201, the entry: the record of an action |
 | `PUT /api/v1/me/last-visit` | none | 200, `{ last_visit }`, now |
@@ -654,14 +690,25 @@ An error answers `{ "error": "<message>" }`: 400 for a text or a window the chec
 **Model** (`src/data/model.ts`). `Claim`, `Plan` and `JournalEntry` mirror the wire, with times in ms, node sets expanded to lists, camelCase fields, and `by` and `at` for the author and the time, as the host spec's records have. The snapshot gains:
 
 ```ts
-board: { revision: number; claims: Record<string, Claim>; plans: Plan[]; me: { user: string; lastVisit: number | null } };
+board: Board; // BbuiBoard in ms and camelCase; claims also indexed by host
 ```
 
-**Normalize** (`normalize/bbui.ts`): `fromBbuiBoard` and `fromBbuiJournal`. They drop an entry whose time does not parse or whose node set does not expand, and sort newest first.
+The Now tab's pure functions take the board as an argument, so the tests build one by hand:
+
+```ts
+// src/pages/operations/issues.ts. `details` are the host details of the nodes in maintenance.
+export function itemsOf(snapshot: Snapshot, board: Board, details: ReadonlyMap<string, HostDetail>, config: OperationsConfig): Item[];
+// src/pages/operations/stages.ts. `window` is midnight today, or the last visit with ?since=visit.
+export function stagesOf(items: readonly Item[], board: Board, snapshot: Snapshot, window: { kind: 'today' | 'visit'; from: number }): Stages;
+export function handoverOf(items: readonly Item[], board: Board): Handover;
+```
+
+**Normalize** (`normalize/bbui.ts`): `fromBbuiBoard`, `fromBbuiJournal` and `fromBbuiThread`. They drop an entry whose time does not parse or whose node set does not expand, and sort newest first.
 
 **Source** (`src/data/source.ts`):
 
-- `DataSource.queryJournal(q: JournalQuery): Promise<JournalPage>`, like `queryLogs`. `useJournal(q)` asks again when `board.revision` changes.
+- The board comes with the snapshot. `DataSource.queryJournal(q)` and `DataSource.queryThread(hosts, since)` return promises, like `queryLogs`, and are asked again when `board.revision` changes.
+- `DataSource.identify({ user, role })`, called by the role switcher, is the demo's stand-in for the login: the simulated store filters the board and refuses the journal and the thread for a viewer, as phase 2's backend will from the session (my call).
 - The host spec's `store` gains `recordAction`, `markRead`, `plan`, `cancelPlan`, `endPlan` and `linkSilence`.
 - `claim`, `release` and `addNote` take a node list. The host page passes one node.
 - Each throws, and changes nothing, on a refused input; `useStoreWrite` gates them by role (host spec).
@@ -670,15 +717,16 @@ board: { revision: number; claims: Record<string, Claim>; plans: Plan[]; me: { u
 
 **Simulator:**
 
-- `src/sim/bbui.ts` (host spec) grows `World.bbui`: claims per host, notes with their node set, the journal, `lastVisit` per user, plans, silence links, and `revision`.
+- `src/sim/bbui.ts` (host spec) grows `World.bbui`: claims with their nodes, notes with their node set, the journal, `lastVisit` per user, plans, silence links, first-seen times and `revision`.
+- One step appended at the end of `STEPS`, with no random draw, plays the BBUI backend's worker: it ends the claims whose nodes are all clear and expires the silences whose maintenance ended, each with its journal entry.
 - Times come from `w.now`, ids from counters (`p-<n>` for plans, `j-<n>` for journal entries).
-- `serialize/bbui.ts` writes `BbuiBoard` into the wire bundle, and answers `queryJournal`.
-- `src/sim/planner.ts` runs the plans (section 9). A step appended at the end of `STEPS`, in `bbui.ts`, with no random draw, expires the silences whose links say so.
+- `serialize/bbui.ts` writes `BbuiBoard` into the wire bundle, rebuilt only when the revision or `today` moves, and answers the journal and the thread.
+- `src/sim/planner.ts` runs the plans (section 9).
 - A new cap, `caps.journal: 500` entries, the oldest dropped first (`caps.test.ts`). The host spec's `caps.store` still bounds notes and logbook entries.
 
 **Seeds** (`baseline.ts`, store only). Fixed texts, times from `now`, no draw, no change to a pack's state, so no pinned figure moves:
 
-- Claims:
+- Claims, on nodes that are not clear, so the end check keeps them:
   - c017 by mlefevre, 20 min ago (host spec);
   - c098 by alice, 2 h 40 min ago, with no note since: "No update for 2 h" shows;
   - io11 by jdoe, 30 min ago, with jdoe's note "Purging old scratch, 4 TB to go", 25 min ago: Mine shows;
@@ -692,7 +740,7 @@ board: { revision: number; claims: Record<string, Claim>; plans: Plan[]; me: { u
 - jdoe's last visit: 16 hours ago.
 - The three plans of section 9.
 
-**What resets.** The whole simulated store (claims, notes, journal, last visits, plans, silence links) and the silences reset on reload and on Reset cluster, as the host spec decided. The thresholds stay in the admin's config overrides (`localStorage`), the filters in the URL. In phase 2 the store keeps it all.
+**What resets.** The whole simulated store (claims, notes, journal, last visits, plans, silence links, first-seen times) and the silences reset on reload and on Reset cluster, as the host spec decided. The thresholds stay in the admin's config overrides (`localStorage`), the filters in the URL. In phase 2 the store keeps it all.
 
 **Director:**
 
@@ -709,11 +757,11 @@ board: { revision: number; claims: Record<string, Claim>; plans: Plan[]; me: { u
 
 | Role | Operations |
 |---|---|
-| Viewer | The page and Now: counters, items, nodes, ages, who. No free text: no Last update column, no thread, no reasons, no comments, no plan reasons. The Journal tab shows its lock. The panel's actions, the header buttons and "Take it" are disabled with "Operator role needed." (actions mockup). Mark as read works |
+| Viewer | States and names only (maintainer): the page and Now, counters, items, nodes, ages, who, and Last update as who, when and kind. No free text: no reasons, notes, comments, records or plan reasons, and no thread. The Journal tab is locked (maintainer). The panel's actions, the header buttons and "Take it" are disabled with "Operator role needed." (actions mockup). Mark as read works (my call) |
 | Operator | Everything, except power on more than one node |
 | Admin | Everything, and the Operations section of Settings, Configuration |
 
-- **No free text for viewers** (my call). The README rule "A viewer gets the summaries only" already hides the Overview's Activity feed from them. Operations shows them states, counts, names and times. A maintenance item reads "In maintenance", a drain "Slurm: drained", a Back today row "Back in production", without the reason or the record.
+- **No free text for viewers** (maintainer). This matches the README rule "A viewer gets the summaries only", which already hides the Overview's Activity feed from them. The board and the store enforce it, not only the screens (section 11). A maintenance item reads "In maintenance", a drain "Slurm: drained", a Back today row "Back in production", without the reason or the record.
 - A role change closes an open dialog and sends nothing, as in the host spec.
 
 ### 13. Settings
@@ -744,11 +792,12 @@ The guards are fixed by the maintainer and are not settings: the count above 16,
 2. **The dialog shows the result per node** with Retry and the journal line, on the host page too (maintainer).
 3. **"Run the remaining steps"** (host spec, section 7) passes its one reason to every step it sends, Resume included.
 4. **The Actions menu** is built by `NodeMenus` for a node list, and gains the Alertmanager group (my call). Its N does not change.
-5. **Claims show on Operations** (maintainer: team claim). The host spec kept them to the host page (its "Out of scope"). They still never expire (host spec, my call 13).
-6. **Notes can name several nodes.** One note on several nodes shows on each host page with "on c[301-304]".
-7. **The store holds an action journal and plans,** two parts of the full store the host spec left out.
-8. **The palette** uses the shared dialog and its guards.
-9. **The Back to production card takes the focus** when the URL's hash is `#back-to-production`, for Operations' Finish.
+5. **Claims show on Operations** (maintainer: team claim). The host spec kept them to the host page (its "Out of scope").
+6. **A claim ends when its item ends** (maintainer, section 4). This replaces the host spec's my call 13, "the claim never expires". The host page's "I'm on it" shows only while the host is not clear, as a claim on a clear host would end at the next check (my call).
+7. **Notes can name several nodes.** One note on several nodes shows on each host page with "on c[301-304]".
+8. **The store holds an action journal and plans,** two parts of the full store the host spec left out.
+9. **The palette** uses the shared dialog and its guards.
+10. **The Back to production card takes the focus** when the URL's hash is `#back-to-production`, for Operations' Finish.
 
 ## Cosmos
 
@@ -775,11 +824,11 @@ Gaps, for `docs/cosmos-ports.md`:
 
 | File | What it pins |
 |---|---|
-| `src/pages/operations/issues.test.ts` | Each signal, none from a stale pack. The cause order on one node. The first failed check, a latched error that passes now, `check:latched`. The `[user]` prefix dropped. Silenced, inhibited and host-less alerts. The window: 5 min joins, 5 min 1 s starts a new group, a chain over 12 min gives three groups. Maintenance groups. The rack rule: 24 of 32 not named, 25 named, two racks, "+ 3 nodes". `?issue=` finding the item after its first node recovers. The seeded world gives the table of section 3 |
-| `stages.test.ts` | Detected and Taken by claims, a partial claim, maintenance; Mine and Unclaimed; the counters' lines; "ready to finish" |
+| `src/pages/operations/issues.test.ts` | Each signal, none from a stale pack. The cause order on one node. The first failed check, a latched error that passes now, `check:latched`. The `[user]` prefix dropped. Silenced, inhibited and host-less alerts. The window: 5 min joins, 5 min 1 s starts a new group, a chain over 12 min gives three groups. Maintenance groups. A signal with no time placed by its first-seen time. The rack rule: 24 of 32 not named, 25 named, two racks, "+ 3 nodes", `r00` counted with all its host types, never on a maintenance item, kept once taken. `?issue=` finding the item after its first node recovers. The seeded world gives the table of section 3 |
+| `stages.test.ts` | Detected and Taken by claims, a partial claim, maintenance; Mine and Unclaimed; the counters' lines; "ready to finish"; the two windows: Back today since midnight, "Returned since your visit" with `?since=visit` |
 | `backToday.test.ts` | An End maintenance or Resume entry today on nodes in production; yesterday's left out; a node in an item left out; a node in two entries counted once; title from logbook, note, reason; out time and "unknown"; the median |
 | `age.test.ts` | 29:59 green, 30:00 amber, 1:59:59 amber, 2:00:00 red, with other thresholds; "No update for 2 h 10" for Taken only |
-| `handover.test.ts` | The four counts since a time, my own writes left out, no record means 24 h |
+| `handover.test.ts` | The four counts from the items and the board, no record means 24 h; a board built by hand, no journal |
 | `facts.test.ts` | Each fact, the same cause elsewhere |
 | `src/components/actions/menuItems.test.ts` | Each item's nodes and disabled reason for mixed sets; the admin rule on 1 and 2 nodes; the dots and N equal to the host page's on one node; Inventory on one node only |
 | `impact.test.ts` | Each line of the impact table |
@@ -787,17 +836,17 @@ Gaps, for `docs/cosmos-ports.md`:
 | `useBatches.test.ts` | With fake timers: batches 10 s apart, a role lost stops the rest, a page change does not |
 | `ActionDialog.test.tsx`, `SilenceDialog.test.tsx` | Prefill, left-out nodes, typed count, result rows, Retry, refusal; scope, matchers, durations, Custom limits |
 | `src/data/runAction.test.ts` | Journal entry written after the pack accepts, none on refusal, `out_since` |
-| `src/data/normalize/bbui.test.ts` | Board and journal wire to model; bad entries dropped |
-| `src/sim/bbui.test.ts` | Claims on lists, take over, release; one note on several hosts; the journal query (search, kinds, node in a set, paging); last visit; ids and times the same for the same world; the cap |
+| `src/data/normalize/bbui.test.ts` | Board, journal and thread wire to model; a viewer's nulls; bad entries dropped |
+| `src/sim/bbui.test.ts` | Claims on lists, take over, release. A claim ends when all its nodes are clear, not when one is; an alert-only claim ends with its alert; the end's journal entry; a new problem then is Detected. One note on several hosts. The board: role filter (no text, title or reason for a viewer), the same board while the revision holds, `last_updates`, `back`, `since_last_visit`. First-seen keys kept, set, dropped. Journal and thread refused to a viewer. The journal query (search, kinds, node in a set, paging). Ids and times the same for the same world; the cap |
 | `src/sim/planner.test.ts` | Drain, start, end on the world clock; passing nodes back, a failing one held; Drain only; cancel; end now; overlap refused; the same run for the same world; no seeded timer within 8 h |
-| `src/sim/alerts.test.ts` | A silence on a host list mutes those hosts only; the link expires it when the last node leaves maintenance |
+| `src/sim/alerts.test.ts` | A silence on a host list mutes those hosts only; the link expires it when the last node leaves maintenance; its 7-day `endsAt` |
 | `src/config.test.ts` | The five keys, their ranges, amber below red, the banner |
 
 **Director scenarios:**
 
 - **Rack r05 power loss:** after step 1, one item "Rack r05 is down", `c[129-160]`, 32 nodes, "Also on these nodes: BMC answers (32), Slurm down (32)". After power returns, "BMC answers (`bmc`) in rack r05"; after step 5, none. `RACK_PLAY_TIMEOUT`.
-- **GPU failure:** g042 is Detected (GPUXidError), Taken after step 5, In maintenance, then Back today after the last step.
-- **Planned maintenance:** c[065-068] drained, then in maintenance, then back, with the journal entries.
+- **GPU failure:** g042 is Detected (GPUXidError), Taken after step 5, In maintenance, then Back today after the last step, when jdoe's claim ends with its journal entry.
+- **Planned maintenance:** c[065-068] drained, then in maintenance, then back on the plan's record, with the journal entries; a node made to fail stays in maintenance and shows in Now.
 
 **End to end** (`tests/e2e/operations.spec.ts`). Each waits on the page, never on a sleep:
 
@@ -811,8 +860,8 @@ Gaps, for `docs/cosmos-ports.md`:
 8. Silence on c145 for 1 h, scope "Every alert of these nodes". The Alerts page shows its alert silenced.
 9. Journal: "NVMe" finds the c145 logbook entry. The Notes chip filters. A viewer sees the lock.
 10. Planned: the three seeded plans in their weeks. Plan an Update on `c[065-068]` from the dialog. It shows in the calendar.
-11. Overview: the four tiles and the handover line. "Issues, nobody on it" opens Now on Detected with as many rows as it says. "Mark as read" on Operations clears the band.
-12. Viewer: no Last update column, no thread, "Take it" disabled with its reason.
+11. Overview: the four tiles and the handover line. "Issues, nobody on it" opens Now on Detected with as many rows as it says. "See what changed" opens Now with the "Since your visit" chip. "Mark as read" clears the band.
+12. Viewer: Last update reads who, when and kind with no text; no thread; the Journal locked; "Take it" disabled with its reason.
 13. 390 px: Now, Journal and Planned with no horizontal scroll. 1280 and 1440 px: the table's seven columns and the panel open, nothing clipped.
 
 **Changed:** the host page's dialog tests (reasons, result view), `Palette.test.tsx`, the Alerts silence tests, `caps.test.ts`, `scenarios.test.ts`, `normalize/index.test.ts`.
@@ -849,9 +898,10 @@ Gaps, for `docs/cosmos-ports.md`:
 - 10.1:
   - Screens: "Operations", with the Journal tab first.
   - Known limitations: "The journal lives in the simulated BBUI store, which resets with the cluster, and holds only what was done through BBUI."
-- 10.2: the Now tab under Screens; Configuration, the `operations` keys; the roles table, Operations per role; Known limitations, claims too.
-- 10.3: Known limitations, "Power on more than 8 nodes goes in batches from the browser: closing the tab stops the batches not sent yet."; the roles table, power on more than one node is the admin's.
-- 10.5: the Planned tab; Phase 2, "BBUI's backend runs the planned maintenances, and expires the silences set until a maintenance ends."; the Director's third scenario.
+- 10.2: the Now tab under Screens; Configuration, the `operations` keys; the roles table, Operations per role; Known limitations, claims too; Phase 2, "BBUI's backend ends the claims whose nodes are back in production."
+- 10.3: Known limitations, "A power change on more than 8 nodes goes in batches from the browser: closing the tab stops the batches not sent yet."; the roles table, power on more than one node is the admin's.
+- 10.4: Phase 2, "BBUI's backend expires the silences set until a maintenance ends."
+- 10.5: the Planned tab; Phase 2, "BBUI's backend runs the planned maintenances."; the Director's third scenario.
 - "The BlueBanquise rules the UI keeps" does not change.
 
 ## Delivery
@@ -861,9 +911,9 @@ Six pull requests, each with a working app at its end, and none adding code that
 | PR | Title | Content | Cosmos | Needs |
 |---|---|---|---|---|
 | 10.1 | `feat(operations): the page and its journal` | Route, sidebar, header with Add a note, the Journal tab; the journal in the store (wire, normalize, `queryJournal`), the board with its `revision` only, notes on several nodes, `runAction` on every surface and in the Director, the history seeds, `caps.journal`; e2e 9 | 0.12 | 9.5 |
-| 10.2 | `feat(operations): the Now tab` | `Host.failed`; claims on lists and the last visit, in the board; `itemsOf`, stages, Back today, counters, table, filters, Take it, Finish, the band; the Settings section and keys; the claim and back seeds; e2e 1 to 4, 12, 13 | 0.12 | 10.1 |
+| 10.2 | `feat(operations): the Now tab` | `Host.failed`; the board's claims (with their end), last visit, `last_updates`, `back`, `since_last_visit`, `first_seen`, role filter and `identify`; `itemsOf`, stages, Back today, counters, table, filters, Take it, Finish, the band; the Settings section and keys; the claim and back seeds; e2e 1 to 4, 12, 13 | 0.12 | 10.1 |
 | 10.3 | `feat(actions): one dialog for an action on one node or many` | `src/components/actions/`; the host page and the palette move to it (section 15) | Wave 1: Modal focus, Menu.Item description | 10.1 |
-| 10.4 | `feat(operations): the issue panel` | Panel, facts, thread, menus on the checked nodes, acting claims, the silence dialog and its Alertmanager changes, "until the maintenance ends" and its link step; e2e 5 to 8 | Wave 1: Menu.Item description, DataTable `card={false}` | 10.2, 10.3 |
+| 10.4 | `feat(operations): the issue panel` | Panel, facts, the thread read and thread, menus on the checked nodes, acting claims, the silence dialog and its Alertmanager changes, "until the maintenance ends" and its link step; e2e 5 to 8 | Wave 1: Menu.Item description, DataTable `card={false}` | 10.2, 10.3 |
 | 10.5 | `feat(operations): planned maintenances` | Planner, plan wire and writes, seeds, the Planned tab, Plan a maintenance, dialog, panel, Director scenario; e2e 10 | 0.12 | 10.2 |
 | 10.6 | `feat(overview): Operations tiles and the handover line` | Four tiles, the line; e2e 11 | Wave 1: KpiGrid | 10.2, 10.5 |
 
@@ -879,13 +929,13 @@ The tab list shows only the tabs that exist: Journal from 10.1, Now from 10.2 (i
 
 ## My calls
 
-1. Claims live on nodes, not on items.
+1. Claims live on nodes, not on items; a claim holds the nodes taken together by one "Take it".
 2. One item per node; the node's other signals go under "Also on these nodes".
 3. The panel is a non-modal `Drawer`, in the URL as `?issue=<node>`.
 4. Power batches run in the browser, with the user's own login.
 5. The client writes an action's journal entry once the pack accepts it; the result stays in the pack's job.
 6. The thresholds are team-wide, in Settings, Configuration, with no `BBUI_*` variable.
-7. The thread is the journal of the item's nodes; a comment is a note on every node of the item.
+7. The thread is the entries of the item's nodes; a comment is a note on every node of the item.
 8. The cause order on a node: maintenance, NodeDown, check, other alerts, Slurm down, Slurm drain.
 9. The 5-minute window is anchored on the group's first node.
 10. An alert with no `host` label is not an item; a line links to Alerts.
@@ -895,7 +945,7 @@ The tab list shows only the tabs that exist: Journal from 10.1, Now from 10.2 (i
 14. An action sent from the panel claims the free nodes it acted on, except Silence, Expire silence and Add note.
 15. Age colors apply to Detected and Taken only.
 16. The last visit moves only with Mark as read; my own writes are not news; no record means 24 hours.
-17. Viewers get no free text, and the Journal tab is locked for them; they can mark as read.
+17. Viewers can mark as read.
 18. Silence… carries no dot, so N stays the host page's count.
 19. The Alertmanager group joins the host page's Actions menu.
 20. An action applies to the checked nodes it can act on, and lists the others as left out.
@@ -903,26 +953,34 @@ The tab list shows only the tabs that exist: Journal from 10.1, Now from 10.2 (i
 22. Next boot device is never batched.
 23. The reason's prefill: the item's title on Operations, the first band row on the host page, empty elsewhere.
 24. The journal holds what was done through BBUI; Probe now is not written.
-25. Silence defaults and limits: 4 h, or "Until the maintenance ends" when every node is in maintenance; Custom from 5 minutes to 30 days; a maintenance-bound silence ends at the plan's end or in 7 days, and BBUI expires it when the last node leaves maintenance.
+25. Silence defaults and limits: 4 h, or "Until the maintenance ends" when every node is in maintenance; Custom from 5 minutes to 30 days. A maintenance-bound silence gets a 7-day `endsAt` as a safety expiry, and is expired when the last node leaves maintenance: by the simulator in the POC, by the BBUI backend in phase 2.
 26. The Alerts page keeps its one-click 2 h silence and its keys.
 27. Plans run as `bbui`, drain 4 h before the start by default, refuse overlaps, cannot be edited, and hold the nodes that fail at the end.
-28. A plan's return needs no written record.
-29. No job end times in the impact.
-30. Planned shows a list below `md`.
-31. One "Demo" badge in the page header.
-32. Group by Person or Rack splits rows instead of drawing section headers.
-33. Finish links to the host page's Back to production, for a one-node item only.
-34. Back today comes from the journal's End maintenance and Resume entries, with an `out_since` the client records.
-35. The board (claims, plans, last visit, revision) is read with every refresh; the journal on demand.
+28. No job end times in the impact.
+29. Planned shows a list below `md`.
+30. One "Demo" badge in the page header.
+31. Group by Person or Rack splits rows instead of drawing section headers.
+32. Finish links to the host page's Back to production, for a one-node item only.
+33. Back today and Last update come from the board, which the store builds from its journal; End maintenance and Resume carry an `out_since` the client records.
+34. Three reads: a light board for Now, the band and the tiles, sent with every refresh behind an ETag on the revision; a thread read for the panel; the paged journal for the Journal tab only.
+35. The board, the thread and the journal are filtered by role in the store; `identify` stands in for the login in the POC.
 36. A note on several nodes is one note with a node set.
 37. `caps.journal` is 500.
 38. Plans and their timers live in the world; the Director moves a plan's start and end for the demo.
 39. Assigning an item to someone else is out of scope.
 40. The panel's checked nodes are not in the URL: every node is checked when it opens.
 41. Probe now stays a button with no dialog, on several nodes too.
+42. The band counts since the visit and says "since your visit", "new" and "returned"; Back today counts since midnight and says "today". "See what changed" opens Now with `?since=visit`, where the counters count that window.
+43. The rack share counts every inventory host of the rack, whatever its type; the rule names issue groups only, never maintenance items, and an issue keeps its rack name once taken.
+44. A signal with no time takes the first time a UI saw it, kept in the store by key, and goes into the window like any other.
+45. A claim ends when every node it holds is clear: in production and with no firing alert. The simulator's worker step checks it in the POC, the BBUI backend in phase 2.
+46. The host page's "I'm on it" shows only while the host is not clear.
 
-## Open questions for the maintainer
+## The maintainer's answers (2026-12-15)
 
-1. **Admin only.** "Power on more than one node is admin only": I read it as Power on, Power off and Power reset, and not Next boot device. Is that right, or is it Power on alone?
-2. **Viewers.** I keep every text someone wrote (notes, reasons, comments, plan reasons) from viewers and lock the Journal tab, after the rule "A viewer gets the summaries only". Should Operations show viewers the texts instead?
-3. **A plan's return.** At its end a plan probes the nodes, then ends the maintenance and resumes the nodes that pass, with no written record. The host page's "Run the remaining steps" requires one. Is the plan its own record, or should its nodes wait for a note?
+Each is written where it applies:
+
+1. Power on more than one node is admin only for every power change: on, off, cycle and reset. Next boot device stays open to operators (section 7).
+2. Viewers see states and names only: no free text, and the Journal tab is locked, as the README rule "A viewer gets the summaries only" says (sections 2, 5, 8 and 12).
+3. At the end of a planned maintenance, the plan's signed reason is the written record. Nodes whose probes pass return to production on their own; the others stay in maintenance and appear in Now (section 9).
+4. A claim ends when its item ends, when all its nodes are back in production, and the end is logged in the Journal. A new problem on the same node starts again from Detected (sections 4 and 15).
