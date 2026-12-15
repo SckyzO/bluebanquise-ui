@@ -434,6 +434,23 @@ describe('ShortTimeline', () => {
     expect(onTab).toHaveBeenCalledWith('events');
   });
 
+  it("writes an event as its pack, then its title and the pack's own words, the time under it", () => {
+    const text =
+      'on_fail: scontrol update nodename=c017 state=drain reason="[supervision] dmesg" → exit 0';
+    render(
+      <ShortTimeline
+        events={[{ ...event(1), kind: 'Action', text }]}
+        now={1_000_000}
+        onTab={() => {}}
+      />
+    );
+    // Cut to two lines by CSS: the full text stays in the DOM, and the title gives it to the mouse.
+    const line = screen.getByTitle(`Action: ${text}`);
+    expect(line.textContent).toBe(`supervision Action: ${text}`);
+    const item = line.closest('li')!;
+    expect(item.textContent).toBe(`${line.textContent}1 minute ago`);
+  });
+
   it('writes an audit line as "Audit line", as the feed does', () => {
     render(
       <ShortTimeline events={[{ ...event(1), kind: 'AUDIT' }]} now={1_000_000} onTab={() => {}} />
