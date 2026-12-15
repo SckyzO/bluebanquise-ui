@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -218,17 +218,21 @@ describe('the command palette', () => {
     expect(dialog).toHaveAccessibleDescription(/\S/);
   });
 
-  it('gives the focus back to the opener when Power reset is cancelled', () => {
-    open('operator', [], false);
-    const opener = screen.getByRole('button', { name: 'Open the palette' });
-    act(() => opener.focus());
-    fireEvent.click(opener);
-    type('c[001-002]');
-    fireEvent.click(item('Power reset…'));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(opener).toHaveFocus();
-  });
+  it.each(['Power reset…', 'Drain…'])(
+    'gives the focus back to the opener when %s is cancelled',
+    (name) => {
+      open('operator', [], false);
+      const opener = screen.getByRole('button', { name: 'Open the palette' });
+      act(() => opener.focus());
+      fireEvent.click(opener);
+      type('c[001-002]');
+      fireEvent.click(item(name));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(opener).toHaveFocus();
+    }
+  );
 
   it('gives the focus back to the opener when a jump stays on the same page', () => {
     open('operator', [], false);
@@ -241,14 +245,16 @@ describe('the command palette', () => {
     expect(opener).toHaveFocus();
   });
 
-  it("puts the focus on the new page's h1 on a jump to another page", async () => {
+  it("puts the focus on the new page's h1 on a jump to another page, once the palette has closed", () => {
     open('operator', [], false);
     const opener = screen.getByRole('button', { name: 'Open the palette' });
     act(() => opener.focus());
     fireEvent.click(opener);
     fireEvent.click(item(/Hosts/));
+    expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    // As the jump commits, not a frame later: nothing is left to race the palette's own close.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
   it.each(['Power reset…', 'Drain…'])('keeps the focus in the dialog %s opens', (name) => {

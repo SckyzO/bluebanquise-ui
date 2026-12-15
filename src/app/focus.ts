@@ -11,17 +11,14 @@ export function focusHeading(heading: HTMLElement | null | undefined) {
 }
 
 /**
- * Gives the focus back to `element`, what had it before a dialog or the palette opened. When it
- * is gone (its row went away, the palette was its opener) the focus goes to the page heading
- * instead of falling to the page.
+ * The last resort once a dialog has given the focus back: when nothing has it, the page heading
+ * takes it rather than `<body>`. A disabled element counts as nothing. Cosmos gives the focus back
+ * before the rest of the update lands, so an opener the confirmed action disables (an acknowledged
+ * host's Acknowledge) has it at that point; the browser drops it a frame later, and jsdom never.
  */
-export function restoreFocus(element: Element | null) {
-  if (element instanceof HTMLElement && element.isConnected && element !== document.body) {
-    // Cosmos's dialog has just given it the focus, and a disabled button keeps it in jsdom.
-    if (element.matches(':disabled')) return focusPageHeading();
-    element.focus();
-    // A disabled, hidden or inert element takes no focus (an acknowledged host's Acknowledge).
-    if (document.activeElement === element) return;
+export function focusIfLost(): void {
+  const active = document.activeElement;
+  if (active === null || active === document.body || active.matches(':disabled')) {
+    focusPageHeading();
   }
-  focusPageHeading();
 }
