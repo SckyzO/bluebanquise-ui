@@ -17,10 +17,12 @@ export function RecentActions() {
   return (
     <Card padding="none">
       <Card.Header>
-        <h2 className="text-base font-semibold">Recent actions</h2>
-        <p className="text-sm text-(--color-text-secondary)">
-          Jobs of the Supervision, Operation and Slurm packs, with who asked for them
-        </p>
+        <div>
+          <h2 className="text-base font-semibold">Recent actions</h2>
+          <p className="text-sm text-(--color-text-secondary)">
+            Jobs of the Supervision, Operation and Slurm packs, with who asked for them
+          </p>
+        </div>
       </Card.Header>
       <ActionsTable
         rows={rows}

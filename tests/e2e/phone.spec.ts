@@ -204,3 +204,12 @@ test('the Probes badge stays on one line at 390 px', async ({ page }) => {
   const box = await badge.boundingBox();
   expect(box!.height).toBeLessThan(26);
 });
+
+test('Recent actions puts its description under its title at 390 px', async ({ page }) => {
+  await page.goto('/');
+  const title = page.getByRole('heading', { name: 'Recent actions', level: 2 });
+  const sub = page.getByText('Jobs of the Supervision, Operation and Slurm packs');
+  await expect(sub).toBeVisible();
+  const [t, s] = [await title.boundingBox(), await sub.boundingBox()];
+  expect(s!.y).toBeGreaterThanOrEqual(t!.y + t!.height - 1);
+});
