@@ -322,6 +322,93 @@ test('a colorblind config.json paints Allocated in blue', async ({ page }) => {
   expect(allocFill).not.toBe(await colorOf(page, 'var(--color-category-violet)'));
 });
 
+// A viewer or an operator can do this: the section reads no role.
+async function chooseOwnStyle(page: Page) {
+  await page.getByText('My own style', { exact: true }).click();
+}
+
+test('a personal style shows after a reload, and a fresh browser context still has the site style', async ({
+  page,
+  browser,
+}) => {
+  await page.goto('/settings');
+  await chooseOwnStyle(page);
+  await page
+    .getByRole('radiogroup', { name: 'Preset' })
+    .getByRole('radio', { name: /Shapes only/ })
+    .click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole('radio', { name: /^My own style/ })).toBeChecked();
+  await expect(
+    page.getByRole('radiogroup', { name: 'Preset' }).getByRole('radio', { name: /Shapes only/ })
+  ).toBeChecked();
+
+  // Another browser has its own storage: the site style, with no own style.
+  const fresh = await browser.newContext();
+  try {
+    const other = await fresh.newPage();
+    await other.goto('/settings');
+    await expect(other.getByRole('radio', { name: /^Site style/ })).toBeChecked();
+    await expect(other.getByRole('radiogroup', { name: 'Preset' })).toHaveCount(0);
+  } finally {
+    await fresh.close();
+  }
+});
+
+test('leaving Settings with an unsaved own style asks first', async ({ page }) => {
+  await page.goto('/settings');
+  await chooseOwnStyle(page);
+  await page
+    .getByRole('radiogroup', { name: 'Preset' })
+    .getByRole('radio', { name: /High contrast/ })
+    .click();
+  await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Alerts' }).first().click();
+  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Alerts' }).first().click();
+  await page
+    .getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Discard' })
+    .click();
+  await expect(page).toHaveURL(/\/alerts/);
+});
+
+// The app scrolls inside the shell, not the document: every ancestor of the section that holds
+// more than the screen, no box of the section ending past the screen, and the open panel in it.
+async function expectNoSidewaysScroll(section: Locator, panel: Locator) {
+  const wide = await section.evaluate((el) => {
+    const out: string[] = [];
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      if (e.scrollWidth > e.clientWidth + 1) {
+        out.push(`${e.tagName.toLowerCase()} ${e.scrollWidth} > ${e.clientWidth}`);
+      }
+    }
+    // A table scrolls sideways on its own, in its own box (as phone.spec.ts allows), with all it holds.
+    for (const box of el.querySelectorAll('*')) {
+      if (box.closest('table') !== null) continue;
+      const r = box.getBoundingClientRect();
+      if (r.width > 1 && r.right > window.innerWidth + 0.5) {
+        out.push(`${box.tagName.toLowerCase()} ends at ${Math.round(r.right)}`);
+      }
+    }
+    return out.slice(0, 8);
+  });
+  expect(wide).toEqual([]);
+  const box = await panel.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+}
+
 // Settings, Configuration, Node map style.
 async function openStyleSection(page: Page) {
   await page.goto('/settings?tab=configuration');
@@ -402,31 +489,20 @@ test.describe('on a phone', () => {
     await section.getByRole('button', { name: /^Mixed\b/ }).click();
     const fill = page.getByRole('radiogroup', { name: 'Fill' });
     await expect(fill).toBeVisible();
-    // The app scrolls inside the shell, not the document: every ancestor of the section that holds
-    // more than the screen, and the open panel, are measured.
-    const wide = await section.evaluate((el) => {
-      const out: string[] = [];
-      for (let e: Element | null = el; e; e = e.parentElement) {
-        if (e.scrollWidth > e.clientWidth + 1) {
-          out.push(`${e.tagName.toLowerCase()} ${e.scrollWidth} > ${e.clientWidth}`);
-        }
-      }
-      // And no box of the section ends past the screen. A table scrolls sideways on its own, in its
-      // own box (as phone.spec.ts allows), with all it holds.
-      for (const box of el.querySelectorAll('*')) {
-        if (box.closest('table') !== null) continue;
-        const r = box.getBoundingClientRect();
-        if (r.width > 1 && r.right > window.innerWidth + 0.5) {
-          out.push(`${box.tagName.toLowerCase()} ends at ${Math.round(r.right)}`);
-        }
-      }
-      return out.slice(0, 8);
-    });
-    expect(wide).toEqual([]);
-    const panel = await page.getByRole('dialog').filter({ has: fill }).boundingBox();
-    expect(panel).not.toBeNull();
-    expect(panel!.x).toBeGreaterThanOrEqual(0);
-    expect(panel!.x + panel!.width).toBeLessThanOrEqual(390);
+    await expectNoSidewaysScroll(section, page.getByRole('dialog').filter({ has: fill }));
+  });
+
+  test('the own style editor does not scroll sideways at 390 px with a picker open', async ({
+    page,
+  }) => {
+    await page.goto('/settings');
+    await chooseOwnStyle(page);
+    // Slurm is the layer the editor opens on.
+    const section = page.getByRole('region', { name: 'Node map style' });
+    await section.getByRole('button', { name: /^Mixed\b/ }).click();
+    const fill = page.getByRole('radiogroup', { name: 'Fill' });
+    await expect(fill).toBeVisible();
+    await expectNoSidewaysScroll(section, page.getByRole('dialog').filter({ has: fill }));
   });
 
   test('Reset a layer keeps the focus on the layer menu', async ({ page }) => {
