@@ -11,11 +11,13 @@ async function framesInside(inner: Locator) {
   await expect(inner).toBeVisible();
   return inner.evaluate((el) => {
     const frames: string[] = [];
+    let walked = 0;
     for (
       let n: HTMLElement | null = el as HTMLElement;
       n && n.querySelector('h2') === null;
       n = n.parentElement
     ) {
+      walked++;
       const s = getComputedStyle(n);
       const border = ['Top', 'Right', 'Bottom', 'Left'].some(
         (side) => parseFloat(s.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0
@@ -25,6 +27,8 @@ async function framesInside(inner: Locator) {
       );
       if (border || round) frames.push(`${n.tagName}.${n.className}`);
     }
+    // Walking no node would pass for "no frame": the element would already be the card's own.
+    if (walked === 0) throw new Error('framesInside walked no node: it holds the card title');
     return frames;
   });
 }
@@ -66,9 +70,12 @@ test('the Drift findings draw no frame of their own', async ({ page }) => {
   await page.getByRole('button', { name: 'GPU failure on g042' }).click();
   const next = page.getByRole('button', { name: /^(Start|Next step)$/ });
   const findings = page.getByRole('table', { name: 'Drift findings' });
+  const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  // A click lands once the indicator is on its step: the next one waits for that.
   for (let i = 0; i < 12 && (await findings.count()) === 0; i++) {
     if (await next.isDisabled()) break;
     await next.click();
+    await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
   }
   await expectNoFrame(findings);
 });
