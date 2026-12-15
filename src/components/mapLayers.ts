@@ -9,7 +9,6 @@ import type {
   HealthStatus,
   NodeGridMarker,
   NodeGridNode,
-  NodeGridState,
 } from '@sckyzo/cosmos-react';
 import type { Alert, Host, Snapshot } from '../data/model';
 
@@ -57,13 +56,13 @@ export const STATE_STATUS: Record<StateKey, HealthStatus> = {
   unknown: 'UNKNOWN',
 };
 
-type LayerState = NodeGridState & { id: StateKey };
+type LayerState = { id: StateKey; label: string };
 
 const PACK_STATES = (unknown: string): LayerState[] => [
-  { id: 'ok', label: 'OK', intent: 'success' },
-  { id: 'error', label: 'Error', intent: 'danger', shape: 'diamond' },
-  { id: 'maintenance', label: 'Maintenance', intent: 'info', fill: 'hatched' },
-  { id: 'unknown', label: unknown, intent: 'neutral', shape: 'circle' },
+  { id: 'ok', label: 'OK' },
+  { id: 'error', label: 'Error' },
+  { id: 'maintenance', label: 'Maintenance' },
+  { id: 'unknown', label: unknown },
 ];
 
 /** The states each layer can show, in legend order, as NodeGrid draws them. */
@@ -71,24 +70,24 @@ export const LAYER_STATES: Record<Layer, readonly LayerState[]> = {
   fed: PACK_STATES('Unknown or old data'),
   sup: PACK_STATES('Never probed'),
   power: [
-    { id: 'ok', label: 'On', intent: 'success' },
-    { id: 'off', label: 'Off', intent: 'neutral', fill: 'hollow' },
-    { id: 'error', label: 'BMC error', intent: 'danger', shape: 'diamond' },
-    { id: 'unknown', label: 'Unknown or old data', intent: 'neutral', shape: 'circle' },
+    { id: 'ok', label: 'On' },
+    { id: 'off', label: 'Off' },
+    { id: 'error', label: 'BMC error' },
+    { id: 'unknown', label: 'Unknown or old data' },
   ],
   slurm: [
-    { id: 'idle', label: 'Idle', intent: 'success', fill: 'hollow' },
-    { id: 'mix', label: 'Mixed', intent: 'teal', fill: 'half' },
-    { id: 'alloc', label: 'Allocated', intent: 'violet' },
-    { id: 'drain', label: 'Drained', intent: 'warning', fill: 'hatched' },
-    { id: 'down', label: 'Down', intent: 'danger', shape: 'diamond' },
-    { id: 'unknown', label: 'Unknown or old data', intent: 'neutral', shape: 'circle' },
-    { id: 'none', label: 'Not a Slurm node', intent: 'neutral', fill: 'dashed' },
+    { id: 'idle', label: 'Idle' },
+    { id: 'mix', label: 'Mixed' },
+    { id: 'alloc', label: 'Allocated' },
+    { id: 'drain', label: 'Drained' },
+    { id: 'down', label: 'Down' },
+    { id: 'unknown', label: 'Unknown or old data' },
+    { id: 'none', label: 'Not a Slurm node' },
   ],
   alerts: [
-    { id: 'error', label: 'Critical', intent: 'danger', shape: 'diamond' },
-    { id: 'warning', label: 'Warning', intent: 'warning' },
-    { id: 'none', label: 'No alert', intent: 'neutral', fill: 'hollow' },
+    { id: 'error', label: 'Critical' },
+    { id: 'warning', label: 'Warning' },
+    { id: 'none', label: 'No alert' },
   ],
 };
 

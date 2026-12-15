@@ -413,6 +413,31 @@ describe('the partitions panel', () => {
     });
   });
 
+  it('draws the bar and the swatches from the style, not from the BlueBanquise looks', () => {
+    const config = {
+      ...DEFAULT_CONFIG,
+      slurm: { ...DEFAULT_CONFIG.slurm, partitionsLayout: 'cards' as const },
+      nodeMapStyle: { preset: 'shapes' as const, states: {} },
+    };
+    render(
+      <ConfigContext value={{ config, warning: null }}>
+        <DataSourceProvider source={createSimulatorSource()}>
+          <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+            <MemoryRouter>
+              <Slurm />
+            </MemoryRouter>
+          </RoleContext>
+        </DataSourceProvider>
+      </ConfigContext>
+    );
+    const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
+    const segments = [...card.getByRole('img').children];
+    const classes = segments.map((el) => el.className).join(' ');
+    // Gray everywhere: no success, violet or teal segment.
+    expect(classes).not.toMatch(/violet|teal|green|success/);
+    expect(classes).toMatch(/gray/);
+  });
+
   it('names only the non-zero states of a bar', () => {
     renderSlurm({ partitionsLayout: 'cards' });
     for (const bar of screen.getAllByRole('img')) {
