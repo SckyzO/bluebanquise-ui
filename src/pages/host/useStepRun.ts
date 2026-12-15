@@ -69,7 +69,11 @@ interface Seen {
   steps: readonly RunStep[];
   mark: Mark;
   /** The step's job id; the pack's message when it refused; null when nothing was sent. */
-  send(step: RunStepId, reason: string | null): { job: string } | { refused: string } | null;
+  send(
+    host: string,
+    step: RunStepId,
+    reason: string | null
+  ): { job: string } | { refused: string } | null;
 }
 
 interface RunState {
@@ -90,6 +94,8 @@ function createRunner() {
   let seen: Seen | null = null;
   let going: {
     run: Run;
+    /** The host the run started on: it acts on that one, whatever the page reads next. */
+    host: string;
     reason: string | null;
     total: number;
     /** The snapshot the job in flight was sent from. */
@@ -151,7 +157,7 @@ function createRunner() {
           going.run = { ...run, index: run.index + 1, job: null };
           continue;
         case 'send': {
-          const sentNow = s.send(move.step, going.reason);
+          const sentNow = s.send(going.host, move.step, going.reason);
           // The role can no longer act: nothing more goes, and the page lock takes the page.
           if (sentNow === null) return end(s, null, 0);
           if ('refused' in sentNow) {
@@ -167,8 +173,8 @@ function createRunner() {
         case 'done': {
           const message =
             run.kind === 'back'
-              ? `${s.host} is back in production`
-              : `${s.host} is out of production`;
+              ? `${going.host} is back in production`
+              : `${going.host} is out of production`;
           toast.success(message);
           return end(s, message, going.total);
         }
@@ -207,6 +213,7 @@ function createRunner() {
           job: null,
           stopping: false,
         },
+        host: seen.host,
         reason,
         total: steps.at(-1)?.number ?? 0,
         sentFrom: null,
@@ -246,9 +253,9 @@ export function useStepRun(input: PackInput, backSteps: readonly RunStep[]): Ste
       host,
       steps: backSteps,
       mark,
-      send(step, reason) {
+      send(on, step, reason) {
         const { name, send } = STEP_ASKS[step];
-        const hosts = [host];
+        const hosts = [on];
         const refusal: { message?: string } = {};
         const job = runAction(
           actionToast(name, hosts),

@@ -66,7 +66,7 @@ function mount(source: DataSource, name: string) {
       </RoleContext>
     </DataSourceProvider>
   );
-  return renderHook(() => useRunOn(name), { wrapper });
+  return renderHook(({ host }) => useRunOn(host), { wrapper, initialProps: { host: name } });
 }
 
 /** Plays the cluster `ms` further, a tick at a time. */
@@ -179,6 +179,18 @@ describe('useStepRun', () => {
       message: 'c001 is out of production',
     });
     expect(toast.success).toHaveBeenCalledWith('c001 is out of production');
+  });
+
+  it('a run acts on the host it started on, whatever host the page reads next', () => {
+    const { source, acts } = spied();
+    const { result, rerender } = mount(source, 'c001');
+    act(() => result.current.start('takeOut', 'disk swap'));
+    rerender({ host: 'c002' });
+    play(1_000);
+    expect(acts.drain).toHaveBeenCalledTimes(1);
+    expect(acts.maintStart).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
+    expect(acts.maintStart).toHaveBeenCalledTimes(1);
+    expect(result.current.view?.message).toBe('c001 is out of production');
   });
 
   it(
