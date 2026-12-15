@@ -8,7 +8,6 @@ import {
   MessageSquare,
   Wrench,
 } from 'lucide-react';
-import { useRef } from 'react';
 import { useRole } from '../../app/role';
 import { menuDescription, menuLabel, type DirectKey } from '../../components/actionAsks';
 import type { HostDetail } from '../../data/model';
@@ -39,7 +38,6 @@ export function ActionsMenu({
 }) {
   const { host, supervision } = detail;
   const { role } = useRole();
-  const trigger = useRef<HTMLButtonElement>(null);
   const n = toHandle(host);
   // A pack with no fresh data counts nothing, as `toHandle` does: no dot on what it cannot vouch for.
   const supervisionFresh = host.packs.supervision !== 'unknown';
@@ -56,7 +54,6 @@ export function ActionsMenu({
         }
       >
         <Menu.Trigger
-          ref={trigger}
           variant="secondary"
           icon={Ellipsis}
           aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
@@ -78,7 +75,7 @@ export function ActionsMenu({
               host.latched ? menuDescription('ack') : 'Nothing to acknowledge: no latched error.'
             }
             badge={host.latched && supervisionFresh ? <ToHandle /> : undefined}
-            onSelect={() => onOpen('ack', trigger)}
+            onSelect={() => onOpen('ack')}
           >
             {menuLabel('ack')}
           </Menu.Item>
@@ -87,7 +84,7 @@ export function ActionsMenu({
               icon={Wrench}
               description={menuDescription('maintStop')}
               badge={inMaintenance(host) ? <ToHandle /> : undefined}
-              onSelect={() => onOpen('maintStop', trigger)}
+              onSelect={() => onOpen('maintStop')}
             >
               {menuLabel('maintStop')}
             </Menu.Item>
@@ -95,7 +92,7 @@ export function ActionsMenu({
             <Menu.Item
               icon={Wrench}
               description={menuDescription('maintStart')}
-              onSelect={() => onOpen('maintStart', trigger)}
+              onSelect={() => onOpen('maintStart')}
             >
               {menuLabel('maintStart')}
             </Menu.Item>
@@ -103,7 +100,7 @@ export function ActionsMenu({
           <Menu.Item
             icon={MessageSquare}
             description={menuDescription('note')}
-            onSelect={() => onOpen('note', trigger)}
+            onSelect={() => onOpen('note')}
           >
             {menuLabel('note')}
           </Menu.Item>
@@ -123,7 +120,7 @@ export function ActionsMenu({
               <Menu.Item
                 icon={CirclePause}
                 description={menuDescription('drain')}
-                onSelect={() => onOpen('drain', trigger)}
+                onSelect={() => onOpen('drain')}
               >
                 {menuLabel('drain')}
               </Menu.Item>

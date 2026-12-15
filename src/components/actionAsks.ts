@@ -2,6 +2,7 @@ import { USER } from '../app/role';
 import { actionName } from '../data/actionNames';
 import { fold } from '../data/nodeset';
 import type { Actions } from '../data/source';
+import type { PowerAction } from '../data/model';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../data/validate';
 
 export type ReasonKey = 'ack' | 'maintStart' | 'maintStop' | 'drain';
@@ -161,6 +162,16 @@ export const DIRECT_ASKS: Record<DirectKey, DirectAsk> = {
 
 /** The Probe now button's tooltip. While a probe job holds the host the button reads "Probing…". */
 export const PROBE_TOOLTIP = "Runs this host's probes now, outside the regular loop.";
+
+/** The ask each item of the Power menu stands for. */
+export const POWER_KEYS: Record<PowerAction, DirectKey | ConfirmKey> = {
+  on: 'powerOn',
+  off: 'powerOff',
+  reset: 'powerReset',
+  pxe: 'bootPxe',
+  disk: 'bootDisk',
+  bios: 'bootBios',
+};
 
 /** What a menu item or button says: the name, ending with "…" when a dialog follows. */
 export function menuLabel(key: ActionKey): string {

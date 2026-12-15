@@ -1,24 +1,16 @@
-import { Badge, Breadcrumb, Button, PageHeader, Spinner, Tooltip } from '@sckyzo/cosmos-react';
+import { Badge, Breadcrumb, Button, PageHeader, Tooltip } from '@sckyzo/cosmos-react';
 import { Cpu, Network, RefreshCw, Server } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
+import { focusIfLost } from '../../app/focus';
 import { useTimeZone, formatWhen } from '../../app/time';
-import { PROBE_TOOLTIP, menuLabel, type DirectKey } from '../../components/actionAsks';
+import { POWER_KEYS, PROBE_TOOLTIP, menuLabel, type DirectKey } from '../../components/actionAsks';
 import { PowerMenu } from '../../components/PowerMenu';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
-import type { HostDetail, PowerAction, Snapshot } from '../../data/model';
+import type { HostDetail, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { ActionsMenu } from './ActionsMenu';
 import type { OpenDialog } from './HostActionDialogs';
 import { productionOf, type Production } from './production';
-
-const POWER_KEYS: Record<PowerAction, DirectKey | 'powerOff' | 'powerReset'> = {
-  on: 'powerOn',
-  off: 'powerOff',
-  reset: 'powerReset',
-  pxe: 'bootPxe',
-  disk: 'bootDisk',
-  bios: 'bootBios',
-};
 
 const selectNow = (s: Snapshot) => s.now;
 const selectSources = (s: Snapshot) => s.sources;
@@ -90,6 +82,10 @@ export function HostPageHeader({
       [host.name]
     )
   );
+  // Probe now disables itself while the job runs: the focus goes to the heading, not to <body>.
+  useEffect(() => {
+    if (probing) focusIfLost();
+  }, [probing]);
   // With stale Operation data nothing is disabled: the pack answers for itself.
   const operationFresh = host.packs.operation !== 'unknown' && sources.operation.asOf !== 0;
   const power = operationFresh && (host.power === 'on' || host.power === 'off') ? host.power : null;
@@ -114,11 +110,7 @@ export function HostPageHeader({
         <div className="flex flex-wrap items-center gap-2">
           <TimeRangeControls paused={paused} onPaused={onPaused} />
           <Tooltip content={PROBE_TOOLTIP}>
-            <Button
-              icon={probing ? Spinner : RefreshCw}
-              disabled={probing}
-              onClick={() => onDirect('probe')}
-            >
+            <Button icon={RefreshCw} loading={probing} onClick={() => onDirect('probe')}>
               {probing ? 'Probing…' : menuLabel('probe')}
             </Button>
           </Tooltip>

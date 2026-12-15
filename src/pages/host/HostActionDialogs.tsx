@@ -70,6 +70,7 @@ export function HostActionDialogs({
   }
   if (kind === 'powerOff' || kind === 'powerReset') {
     const ask = CONFIRM_ASKS[kind];
+    // Cosmos's Modal.Alert has no `returnFocus`: the focus goes back through its own chain.
     return (
       <Modal.Alert
         open

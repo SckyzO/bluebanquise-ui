@@ -344,7 +344,7 @@ describe('the host page', () => {
     // An item is named by its label alone: its description is linked, not part of the name.
     const names = ['Power on', 'Power off…', 'Power reset…', 'Network (PXE)', 'Disk', 'BIOS setup'];
     expect(screen.getAllByRole('menuitem')).toHaveLength(names.length);
-    for (const name of names) expect(screen.getByRole('menuitem', { name })).toBeInTheDocument();
+    screen.getAllByRole('menuitem').forEach((el, i) => expect(el).toHaveAccessibleName(names[i]));
   });
 
   it('shows the target of a deep link in a toast', () => {

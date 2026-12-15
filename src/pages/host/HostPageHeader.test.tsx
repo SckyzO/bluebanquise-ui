@@ -51,6 +51,7 @@ function mount(
     return (
       <RoleContext value={{ role: r, setRole: setR, canAct: r !== 'viewer' }}>
         <button onClick={() => setR('viewer')}>Become viewer</button>
+        <button onClick={() => setR('operator')}>Become operator</button>
         <Page name={name} />
       </RoleContext>
     );
@@ -125,7 +126,7 @@ describe('HostPageHeader', () => {
     reactAct(() => {
       source.act.probe(['c001'], 'jdoe');
     });
-    const busy = screen.getByRole('button', { name: /Probing…/ });
+    const busy = screen.getByRole('button', { name: 'Probing…' });
     expect(busy).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Probe now' })).toBeNull();
   });
@@ -143,6 +144,10 @@ describe('HostPageHeader', () => {
     expect(menu.getByRole('menuitem', { name: 'Drain…' })).toBeInTheDocument();
     expect(menu.queryByText('to handle')).toBeNull();
     expect(menu.queryByText('Edit inventory')).toBeNull();
+    const names = ['Acknowledge error…', 'Start maintenance…', 'Add note…', 'Drain…'];
+    const items = menu.getAllByRole('menuitem');
+    expect(items).toHaveLength(names.length);
+    items.forEach((el, i) => expect(el).toHaveAccessibleName(names[i]));
   });
 
   it('the Actions menu follows the state: c017 has two dots', () => {
@@ -300,5 +305,23 @@ describe('HostPageHeader', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: /^Actions/ })).toHaveFocus();
+  });
+
+  it('does not reopen a dialog closed by a downgrade when the role comes back', () => {
+    mount('c017');
+    fireEvent.click(openActions().getByRole('menuitem', { name: /Acknowledge error…/ }));
+    fireEvent.click(screen.getByText('Become viewer'));
+    fireEvent.click(screen.getByText('Become operator'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('moves the focus to the heading when Probe now disables itself', () => {
+    mount('c001');
+    const probe = screen.getByRole('button', { name: 'Probe now' });
+    reactAct(() => probe.focus());
+    fireEvent.click(probe);
+    expect(screen.getByRole('button', { name: 'Probing…' })).toBeDisabled();
+    expect(document.body).not.toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: 'c001' })).toHaveFocus();
   });
 });
