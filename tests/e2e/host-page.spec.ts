@@ -71,6 +71,58 @@ test.describe('at 390 px', () => {
   });
 });
 
+// The band's rows, as boxes: the chip, the title and reason, the action.
+async function bandRows(page: Page) {
+  const band = page.getByRole('region', { name: 'Needs attention' });
+  await expect(band.getByRole('listitem').first()).toBeVisible();
+  return band.getByRole('listitem').evaluateAll((items) =>
+    items.map((li) => {
+      const [chip, what, action] = [...li.children].map((el) => el.getBoundingClientRect());
+      const row = li.getBoundingClientRect();
+      const button = li.querySelector('button')!.getBoundingClientRect();
+      return { row, chip: chip!, what: what!, action: action!, button };
+    })
+  );
+}
+
+test.describe('the band at 390 px', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('each row stacks its chip, its title and reason, then its action at full width (spec section 12)', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    const rows = await bandRows(page);
+    expect(rows.length).toBeGreaterThan(1);
+    for (const { row, chip, what, button } of rows) {
+      expect(chip.bottom).toBeLessThanOrEqual(what.top + 1);
+      expect(what.bottom).toBeLessThanOrEqual(button.top + 1);
+      // The row's width, its padding aside.
+      expect(button.width).toBeGreaterThan(row.width - 40);
+    }
+  });
+});
+
+test.describe('the band at 1340 px', () => {
+  test.use({ viewport: { width: 1340, height: 1000 } });
+
+  test('its chips make one column, the text and the actions beside them on one line', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    const rows = await bandRows(page);
+    expect(rows.length).toBeGreaterThan(1);
+    const [first] = rows;
+    for (const { chip, what, action } of rows) {
+      expect(Math.round(chip.left)).toBe(Math.round(first!.chip.left));
+      expect(Math.round(chip.width)).toBe(Math.round(first!.chip.width));
+      expect(Math.round(what.left)).toBe(Math.round(first!.what.left));
+      expect(what.left).toBeGreaterThanOrEqual(chip.right);
+      expect(action.left).toBeGreaterThanOrEqual(what.right);
+    }
+  });
+});
+
 for (const width of [1280, 1440]) {
   test.describe(`at ${width} px`, () => {
     test.use({ viewport: { width, height: 1000 } });
