@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { silence } from './alerts';
 import { addLogbookEntry, addNote, claim, endClaims, release } from './bbui';
 import { STEPS } from './steps';
 import { bbuiHost } from './serialize/bbui';
@@ -65,6 +66,22 @@ describe('addNote', () => {
     expect(w.bbui.logbook[0].id).toBe('l-204');
   });
 
+  it('breaks a tie on the time by the id: the lower one goes first', () => {
+    const w = createWorld(NOW);
+    w.caps.store = 4;
+    const post = { text: 'entry', part: null, serial: null, ticket: null };
+    addLogbookEntry(w, 'c017', post, 'jdoe'); // l-3
+    addNote(w, 'c017', 'same time', 'jdoe'); // n-4
+    for (let i = 0; i < 3; i++) addNote(w, 'c017', `later ${i}`, 'jdoe', NOW + 1 + i);
+    // The seeds went first, then l-3 before n-4, which were written at the same time.
+    expect([...w.bbui.notes, ...w.bbui.logbook].map((e) => e.id).sort()).toEqual([
+      'n-4',
+      'n-5',
+      'n-6',
+      'n-7',
+    ]);
+  });
+
   it('a new world has only the seeds', () => {
     const w = createWorld(NOW);
     expect(w.bbui.notes).toEqual([
@@ -99,6 +116,9 @@ describe('claim and release', () => {
     expect(w.bbui.claims.get('c018')).toEqual({ by: 'jdoe', since: NOW });
     w.now += 60_000;
     claim(w, 'c018', 'mlefevre');
+    expect(w.bbui.claims.get('c018')).toEqual({ by: 'mlefevre', since: NOW + 60_000 });
+    w.now += 60_000;
+    claim(w, 'c018', 'mlefevre'); // the holder again: since stays
     expect(w.bbui.claims.get('c018')).toEqual({ by: 'mlefevre', since: NOW + 60_000 });
     expect(() => claim(w, 'nope', 'jdoe')).toThrow('nope');
     expect(() => claim(w, 'c018', ' ')).toThrow();
@@ -208,6 +228,25 @@ describe('endClaims', () => {
     endClaims(w);
     expect(w.bbui.claims.has('c018')).toBe(false);
     expect(w.bbui.claims.has('c017')).toBe(true); // still drained
+  });
+
+  it('a silenced alert does not hold it', () => {
+    const w = createWorld(NOW);
+    claim(w, 'c018', 'jdoe');
+    w.alerts.push({
+      name: 'Probe',
+      severity: 'warning',
+      host: 'c018',
+      summary: 'x',
+      since: NOW,
+      state: 'firing',
+      derived: false,
+    });
+    endClaims(w);
+    expect(w.bbui.claims.has('c018')).toBe(true);
+    silence(w, { alertname: 'Probe', host: 'c018' }, 1, 'jdoe');
+    endClaims(w);
+    expect(w.bbui.claims.has('c018')).toBe(false);
   });
 });
 

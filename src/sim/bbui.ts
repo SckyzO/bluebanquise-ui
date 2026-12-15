@@ -7,6 +7,7 @@ import {
   validateReason,
 } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
+import { suppressions } from './alerts';
 import { host, type World } from './world';
 
 export interface SimNote {
@@ -34,13 +35,20 @@ function needUser(user: string, what: string): void {
   if (user.trim() === '') throw new Error(`${what} needs a user.`);
 }
 
-// Keeps notes and entries within `caps.store` in all: the oldest of either goes first. Both lists
-// are newest first, so the oldest of each is its last.
+// The number of an id, `n-<n>` or `l-<n>`: the shared counter, so it orders what was written at the
+// same time.
+const seq = (id: string): number => Number(id.slice(2));
+
+// Keeps notes and entries within `caps.store` in all: the oldest of either goes first, by time then
+// by id. Both lists are newest first, so the oldest of each is its last.
 function trimStore({ bbui, caps }: World): void {
   while (bbui.notes.length + bbui.logbook.length > caps.store) {
     const note = bbui.notes.at(-1);
     const entry = bbui.logbook.at(-1);
-    if (entry === undefined || (note !== undefined && note.at <= entry.at)) bbui.notes.pop();
+    const noteFirst =
+      entry === undefined ||
+      (note !== undefined && (note.at - entry.at || seq(note.id) - seq(entry.id)) < 0);
+    if (noteFirst) bbui.notes.pop();
     else bbui.logbook.pop();
   }
 }
@@ -101,10 +109,12 @@ export function addLogbookEntry(
   return made;
 }
 
-/** The user is on the host: takes a free claim, or takes over another user's. */
+/** The user is on the host: takes a free claim, or takes over another user's. Their own keeps its `since`. */
 export function claim(w: World, name: string, user: string, at = w.now): void {
   host(w, name);
   needUser(user, 'A claim');
+  // The holder again changes nothing, so a repeated PUT is idempotent.
+  if (w.bbui.claims.get(name)?.by === user) return;
   w.bbui.claims.set(name, { by: user, since: at });
 }
 
@@ -119,17 +129,23 @@ export function release(w: World, name: string, user: string): void {
 
 /**
  * A claim ends on its own once its host has nothing to handle: no latched error, maintenance,
- * Slurm drain or down, and no firing alert. A new problem on the host then starts with no claim.
+ * Slurm drain or down, and no firing alert (a silenced one is not firing). A new problem on the host then starts with no claim.
  * Draws no random number.
  */
 export const endClaims = (w: World): void => {
+  if (w.bbui.claims.size === 0) return;
+  const held = suppressions(w, w.now);
+  const firing = (name: string) =>
+    w.alerts.some(
+      (a) => a.host === name && a.state === 'firing' && held.get(a)?.silencedBy.length === 0
+    );
   for (const name of w.bbui.claims.keys()) {
     const { sup, slurm } = host(w, name);
     const toHandle =
       sup.latched ||
       sup.maintenance !== null ||
       (slurm !== null && (slurm.drain || slurm.down)) ||
-      w.alerts.some((a) => a.host === name && a.state === 'firing');
+      firing(name);
     if (!toHandle) w.bbui.claims.delete(name);
   }
 };

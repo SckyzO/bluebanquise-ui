@@ -328,12 +328,12 @@ export interface BbuiLogbookPost {
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text the checks refuse, 404
  * for an unknown host):
  *
- * | Call                                | Body                             | Answer                                      |
- * | ----------------------------------- | -------------------------------- | ------------------------------------------- |
- * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`                       | 201, `BbuiNote`                             |
- * | `PUT /api/v1/hosts/<host>/claim`    | none                             | 200, `BbuiClaim`: takes it, or takes it over |
- * | `DELETE /api/v1/hosts/<host>/claim` | none                             | 204; 409 when the claim is someone else's   |
- * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`                | 201, `BbuiLogbookEntry`                     |
+ * | Call                                | Body              | Answer                                                  |
+ * | ----------------------------------- | ----------------- | ------------------------------------------------------- |
+ * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`        | 201, `BbuiNote`                                         |
+ * | `PUT /api/v1/hosts/<host>/claim`    | none              | 200, `BbuiClaim`: takes it, or takes it over            |
+ * | `DELETE /api/v1/hosts/<host>/claim` | none              | 204; 409 when there is no claim or it is someone else's |
+ * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost` | 201, `BbuiLogbookEntry`                                 |
  */
 export interface BbuiHostRecord {
   host: string;
