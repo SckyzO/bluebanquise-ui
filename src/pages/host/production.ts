@@ -1,7 +1,9 @@
 // A node's production state, from what its packs say, and the one rule for a pack that says
 // nothing fresh of it; from that state, the steps back to production and the facts of how the
 // host was taken out.
+import { actionName } from '../../data/actionNames';
 import type {
+  ActionJob,
   Alert,
   ClusterEvent,
   Host,
@@ -311,4 +313,151 @@ export function runBlockedReason(steps: ProductionStep[], takingOut: boolean): s
     return `${PACK_NAMES[stale.pack]} has no fresh data: the steps cannot be checked.`;
   }
   return takingOut ? 'Taking out of production is still running.' : null;
+}
+
+export type RunStepId = Exclude<StepId, 'record'> | 'drain' | 'maintStart';
+
+/** One step of a run, as the reducer reads it. */
+export interface RunStep {
+  id: RunStepId;
+  /** The step's place in the list: "step 2". */
+  number: number;
+  pack: 'supervision' | 'slurm';
+  /** 'state': done when the pack shows the target; 'job': done when the job succeeded. */
+  after: 'state' | 'job';
+  /** The target already holds: the step is never sent. */
+  done: boolean;
+  /** Why the step cannot be sent: a blocked or unknown step's reason. */
+  stop: string | null;
+  /** Probe now: the checks the last pass found failing, by label. */
+  failing?: string[];
+}
+
+const RUN_ACTIONS: Record<RunStepId, { pack: RunStep['pack']; action: string }> = {
+  probe: { pack: 'supervision', action: 'probe' },
+  ack: { pack: 'supervision', action: 'acknowledge' },
+  endMaint: { pack: 'supervision', action: 'maintenance stop' },
+  resume: { pack: 'slurm', action: 'resume' },
+  drain: { pack: 'slurm', action: 'drain' },
+  maintStart: { pack: 'supervision', action: 'maintenance start' },
+};
+
+/** Steps 2 to 5 of the way back, each done when the pack shows its target. */
+export function runStepsOf(steps: ProductionStep[], when: (t: number) => string): RunStep[] {
+  const out: RunStep[] = [];
+  steps.forEach((s, i) => {
+    if (s.id === 'record') return;
+    const { pack } = RUN_ACTIONS[s.id];
+    const stop =
+      s.state === 'blocked'
+        ? (s.blockedBy ?? null)
+        : s.state === 'unknown' && s.stale !== undefined
+          ? noFreshData(s.stale.pack, s.stale.since, when)
+          : null;
+    out.push({
+      id: s.id,
+      number: i + 1,
+      pack,
+      after: 'state',
+      done: s.state === 'done',
+      stop,
+      ...(s.failing !== undefined && s.failing.length > 0
+        ? { failing: s.failing.map((p) => `${p.label} (${p.id})`) }
+        : {}),
+    });
+  });
+  return out;
+}
+
+/** Taking out of production: Drain, then Start maintenance, each done when its job succeeds. */
+export const TAKE_OUT_STEPS: readonly RunStep[] = [
+  { id: 'drain', number: 1, pack: 'slurm', after: 'job', done: false, stop: null },
+  { id: 'maintStart', number: 2, pack: 'supervision', after: 'job', done: false, stop: null },
+];
+
+export interface Run {
+  kind: 'back' | 'takeOut';
+  ids: RunStepId[];
+  /** The step in `ids` the run is at. */
+  index: number;
+  /** The job sent for that step, and when. */
+  job: { id: string; sentAt: number } | null;
+  /** Stop was pressed: end once the job in flight has ended. */
+  stopping: boolean;
+}
+
+export type RunMove =
+  | { move: 'send'; step: RunStepId }
+  | { move: 'wait' }
+  | { move: 'advance' }
+  | { move: 'stop'; message: string }
+  | { move: 'done' };
+
+/** A job running longer than this stops the run; the job goes on. */
+export const RUN_JOB_LIMIT_MS = 120_000;
+
+const stepName = (id: RunStepId) => {
+  const { pack, action } = RUN_ACTIONS[id];
+  return actionName(pack, action);
+};
+
+function joinNames(names: string[]): string {
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+const failingMessage = (names: string[]) =>
+  `${joinNames(names)} still ${names.length === 1 ? 'fails' : 'fail'}.`;
+
+/**
+ * What a run does next, from the steps as they are now and the jobs listed. It reads no clock:
+ * `now` is the snapshot's. `refresh` is each pack's refresh period in seconds, as its source tile
+ * gives it. A step the list no longer has counts as nothing to do.
+ */
+export function nextRunMove(
+  run: Run,
+  steps: readonly RunStep[],
+  jobs: ActionJob[],
+  now: number,
+  refresh: { supervision: number; slurm: number }
+): RunMove {
+  const id = run.ids[run.index];
+  if (id === undefined) return { move: 'done' };
+  const step = steps.find((s) => s.id === id);
+  if (step === undefined || step.done) return { move: 'advance' };
+
+  const stop = (reason: string): RunMove => ({
+    move: 'stop',
+    message: `Stopped at ${run.kind === 'back' ? `step ${step.number}` : stepName(id)}: ${reason}`,
+  });
+  const byYou = (after: RunStepId): RunMove => ({
+    move: 'stop',
+    message: `Stopped by you after ${stepName(after)}.`,
+  });
+  const name = stepName(id);
+
+  if (run.job === null) {
+    if (run.stopping) {
+      const previous = run.ids[run.index - 1];
+      return previous === undefined ? { move: 'stop', message: 'Stopped by you.' } : byYou(previous);
+    }
+    return step.stop !== null ? stop(step.stop) : { move: 'send', step: id };
+  }
+
+  const job = jobs.find((j) => j.id === run.job?.id);
+  if (job === undefined) return stop(`Lost track of ${name}: its job is no longer listed.`);
+  if (job.state === 'failed') {
+    if (step.failing !== undefined) return stop(failingMessage(step.failing));
+    const result = job.hosts[0] === undefined ? undefined : job.results[job.hosts[0]];
+    return stop(result?.detail || `${name} failed.`);
+  }
+  if (job.state === 'running') {
+    return now - run.job.sentAt >= RUN_JOB_LIMIT_MS
+      ? stop(`${name} is still running after 2 minutes: the run stops, the job goes on.`)
+      : { move: 'wait' };
+  }
+  if (run.stopping) return byYou(id);
+  if (step.after === 'job') return { move: 'advance' };
+  const endedAt = job.ended ?? job.started;
+  if (now - endedAt <= 3 * refresh[step.pack] * 1000) return { move: 'wait' };
+  return stop(`The job succeeded, but ${PACK_NAMES[step.pack]} does not show it yet.`);
 }
