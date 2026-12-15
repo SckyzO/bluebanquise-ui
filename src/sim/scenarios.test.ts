@@ -123,6 +123,16 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
+  it('Reset cluster drops the GPU swap entry: only the seeds remain', () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    step(6);
+    expect(source.hostDetail('g042')!.store.logbook).toHaveLength(1);
+    source.director.reset();
+    // The seeded world has no logbook entry.
+    expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
+    unsubscribe();
+  });
+
   it('presenter steps go through Actions: they leave jobs and AUDIT lines', () => {
     const { source, step, unsubscribe } = demo('gpu');
     step(5);
