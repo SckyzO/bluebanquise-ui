@@ -281,6 +281,14 @@ describe('loadConfig', () => {
       );
     });
 
+    it('warns on an unknown key under operations, and keeps the known values', async () => {
+      respond(JSON.stringify({ operations: { ageAmber: 10, ageAmberMin: 15 } }));
+      const { config, warning } = await loadConfig();
+      expect(warning).toBe('config.json has unknown keys (operations.ageAmber): they are ignored.');
+      expect(config.operations.ageAmberMin).toBe(15);
+      expect(config.operations).not.toHaveProperty('ageAmber');
+    });
+
     it('an unknown top-level key stays silent', async () => {
       respond(JSON.stringify({ clusterName: 'hpc', theme: 'dark' }));
       const { config, warning } = await loadConfig();
