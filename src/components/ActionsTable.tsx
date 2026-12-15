@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { PACK_NAMES, actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
 import { fold } from '../data/nodeset';
+import { JobId } from './JobId';
 import { JobResult } from './JobResult';
 
 /** The pack jobs of `rows`, as given: who asked for them, on which hosts, and where they are. */
@@ -17,7 +18,7 @@ export function ActionsTable({
 }) {
   const columns: ColumnDef<ActionJob>[] = useMemo(
     () => [
-      { key: 'id', label: 'Job', render: (j) => <span className="font-mono">{j.id}</span> },
+      { key: 'id', label: 'Job', render: (j) => <JobId id={j.id} /> },
       {
         key: 'action',
         label: 'Action',

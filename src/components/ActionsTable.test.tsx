@@ -37,6 +37,11 @@ describe('ActionsTable', () => {
     expect(screen.getByText(/^Showing/)).toBeInTheDocument();
   });
 
+  it('the Job cell is a JobId', () => {
+    render(<ActionsTable rows={[job(1)]} now={5000} label="Recent actions" />);
+    expect(screen.getByText('job1')).toHaveClass('font-mono');
+  });
+
   it('names each job by its action name', () => {
     render(
       <ActionsTable

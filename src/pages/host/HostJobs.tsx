@@ -1,5 +1,6 @@
 import { DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
+import { JobId } from '../../components/JobId';
 import { JobResult } from '../../components/JobResult';
 import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
@@ -15,7 +16,7 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
   );
   const columns = useMemo<ColumnDef<ActionJob>[]>(
     () => [
-      { key: 'id', label: 'Job', render: (j) => <span className="font-mono">{j.id}</span> },
+      { key: 'id', label: 'Job', render: (j) => <JobId id={j.id} /> },
       {
         key: 'action',
         label: 'Action',

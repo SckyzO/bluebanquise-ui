@@ -35,6 +35,7 @@ const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
   title: `NodeDown ${n}`,
   body: `body ${n}`,
   href: '/alerts',
+  job: null,
 });
 
 // The simulator's snapshot, with the notifications of the test, which it can add to.
@@ -128,6 +129,22 @@ describe('the notifications bell', () => {
     fireEvent.click(trigger());
     expect(screen.getByText('NodeDown 1')).toBeInTheDocument();
     expect(screen.queryByText('Operation: power off done')).toBeNull();
+  });
+
+  it('the bell writes "Job 4f2a1c" as the row\'s caption', () => {
+    bell([
+      {
+        ...note(1, 'ok'),
+        kind: 'job',
+        title: 'Operation: Power off done',
+        body: 'c[001-004]',
+        href: null,
+        job: '4f2a1c',
+      },
+    ]);
+    fireEvent.click(trigger());
+    expect(screen.getByText('c[001-004]')).toBeInTheDocument();
+    expect(screen.getByText('Job 4f2a1c')).toBeInTheDocument();
   });
 
   it('says an empty panel is empty', () => {

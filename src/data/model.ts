@@ -173,6 +173,8 @@ export interface Notification {
   tone: 'ok' | 'warn' | 'err' | 'brand';
   title: string;
   body: string;
+  /** The id of the pack job it reports, null for an alert. */
+  job: string | null;
   /** The route of the page it is about, null when there is none. */
   href: string | null;
 }

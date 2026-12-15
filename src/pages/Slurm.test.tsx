@@ -1,5 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
@@ -138,8 +139,10 @@ describe('the drain and resume form', () => {
     expect(drain).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'disk swap', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith(
       'Drain c[001-002]',
-      expect.objectContaining({ description: expect.stringMatching(/^Job .+ started$/) })
+      expect.objectContaining({ description: expect.anything() })
     );
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as { description: ReactNode };
+    expect(render(<>{description}</>).container).toHaveTextContent(/^Job .+ started$/);
     expect(reason()).toHaveValue('');
     expect(nodes().value).toBe('c[001-002],c001');
   });

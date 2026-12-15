@@ -1,6 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RequireOperator } from '../app/RoleProvider';
@@ -280,9 +280,22 @@ describe('the host page', () => {
     expect(acts.drain).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith(
       'Drain c001',
-      expect.objectContaining({ description: expect.stringContaining('started') })
+      expect.objectContaining({ description: expect.anything() })
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('the toast of an action writes its job id in mono', () => {
+    const { source } = spied();
+    renderHost('c001', 'operator', source);
+    fireEvent.click(button('Drain…'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as { description: ReactNode };
+    const { container } = render(<>{description}</>);
+    expect(container).toHaveTextContent(/^Job \S+ started$/);
+    expect(container.querySelector('.font-mono')).not.toBeNull();
   });
 
   it('Add note… writes to the store, and the Notes panel lists the note', () => {

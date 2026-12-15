@@ -82,6 +82,7 @@ export function Notifications() {
                 intent={INTENTS[n.tone]}
                 title={n.title}
                 subtitle={n.body}
+                caption={n.job === null ? undefined : `Job ${n.job}`}
                 time={formatClock(n.ts, timeZone)}
                 unread={fresh.has(keyOf(n))}
                 onClick={n.href === null ? undefined : () => void navigate(n.href!)}
