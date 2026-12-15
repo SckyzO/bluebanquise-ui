@@ -817,7 +817,8 @@ describe('the host page', () => {
     const at = formatWhen(since, source.getSnapshot().now, undefined);
     const takeOver = screen.getByRole('button', { name: 'Take over' });
 
-    // Cancel writes nothing.
+    // Cancel writes nothing, and gives the focus back to Take over.
+    reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     const ask = within(screen.getByRole('alertdialog'));
     expect(ask.getByText('Take over c017')).toBeInTheDocument();
@@ -826,8 +827,8 @@ describe('the host page', () => {
     fireEvent.click(ask.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).not.toHaveBeenCalled();
+    expect(takeOver).toHaveFocus();
 
-    reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     fireEvent.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
@@ -871,6 +872,30 @@ describe('the host page', () => {
     expect(source.hostDetail('c017')!.store.claim?.by).toBe('akim');
     expect(screen.getByText(/^akim is on it since /)).toBeInTheDocument();
     expect(takeOver).toHaveFocus();
+  });
+
+  it('hands the focus to the h1 when the store ends the claim, with nothing left to handle, under Take over', () => {
+    vi.useFakeTimers();
+    try {
+      // mlefevre is on c001, which has nothing to handle: the store ends the claim at its next tick.
+      const real = createSimulatorSource();
+      real.store.claim('c001', 'mlefevre');
+      const { source, store } = spied(real);
+      mount('/hosts/c001', { source });
+      const takeOver = screen.getByRole('button', { name: 'Take over' });
+      reactAct(() => takeOver.focus());
+      fireEvent.click(takeOver);
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+      play(2_000);
+      expect(source.hostDetail('c001')!.store.claim).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(store.claim).not.toHaveBeenCalled();
+      // The line went with its button: the page's heading takes the focus, not <body>.
+      expect(screen.queryByRole('button', { name: /^(I'm on it|Take over)$/ })).toBeNull();
+      expect(screen.getByRole('heading', { name: 'c001', level: 1 })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a downgrade with the Take over confirmation open closes it and writes nothing', () => {
