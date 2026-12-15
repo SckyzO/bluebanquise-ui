@@ -11,10 +11,17 @@ export function ActionsTable({
   rows,
   now,
   label,
+  pageSize,
+  pageSizeOptions,
+  onPageSizeChange,
 }: {
   rows: ActionJob[];
   now: number;
   label: string;
+  /** Rows per page, with the sizes to pick from and what to do when one is picked. */
+  pageSize?: number;
+  pageSizeOptions?: readonly number[];
+  onPageSizeChange?: (size: number) => void;
 }) {
   const columns: ColumnDef<ActionJob>[] = useMemo(
     () => [
@@ -51,6 +58,10 @@ export function ActionsTable({
       columns={columns}
       rowKey={(j) => j.id}
       emptyTitle="No action yet"
+      emptyDescription="Probes, maintenances, drains and power actions show up here once someone runs one."
+      pageSize={pageSize}
+      pageSizeOptions={pageSizeOptions === undefined ? undefined : [...pageSizeOptions]}
+      onPageSizeChange={onPageSizeChange}
       pagination="auto"
       card={false}
     />

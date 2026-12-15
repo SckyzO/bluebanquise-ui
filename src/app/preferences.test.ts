@@ -53,7 +53,15 @@ describe('preferences', () => {
     const savedFilters = [
       { id: '1', page: 'logs', name: 'Errors', search: 'level=error', createdAt: 7 },
     ] as const;
-    savePreferences({ version: 1, times: 'utc', notifications, keyboard, charts, savedFilters });
+    savePreferences({
+      version: 1,
+      times: 'utc',
+      notifications,
+      keyboard,
+      charts,
+      savedFilters,
+      recentActions: 20,
+    });
     expect(loadPreferences()).toEqual({
       version: 1,
       times: 'utc',
@@ -61,6 +69,7 @@ describe('preferences', () => {
       keyboard,
       charts,
       savedFilters,
+      recentActions: 20,
     });
   });
 
@@ -216,5 +225,29 @@ describe('preferences', () => {
       (loadPreferences().savedFilters as unknown[]).push({});
     }).toThrow();
     expect(DEFAULT_PREFERENCES.savedFilters).toEqual([]);
+  });
+
+  it('reads recentActions 5, 10 and 20, and anything else as 10', () => {
+    for (const rows of [5, 10, 20]) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, recentActions: rows }));
+      expect(loadPreferences().recentActions).toBe(rows);
+    }
+    for (const bad of [7, 0, -5, '20', null, true, [5], {}, 5.5]) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, recentActions: bad }));
+      expect(loadPreferences().recentActions).toBe(10);
+    }
+    expect(DEFAULT_PREFERENCES.recentActions).toBe(10);
+  });
+
+  it('preferences stored without it read 10 and keep the rest', () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ version: 1, times: 'utc', keyboard: { single: false } })
+    );
+    const loaded = loadPreferences();
+    expect(loaded.recentActions).toBe(10);
+    expect(loaded.times).toBe('utc');
+    expect(loaded.keyboard.single).toBe(false);
+    expect(loaded.version).toBe(1);
   });
 });

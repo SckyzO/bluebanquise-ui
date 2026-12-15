@@ -57,4 +57,26 @@ describe('ActionsTable', () => {
     expect(cells).toContain('Supervision: Acknowledge error');
     expect(cells).toContain('Supervision: note');
   });
+
+  it('without page size props it pages as before', () => {
+    render(
+      <ActionsTable
+        rows={Array.from({ length: 30 }, (_, i) => job(i))}
+        now={5000}
+        label="Recent actions"
+      />
+    );
+    expect(screen.queryByRole('combobox', { name: /rows per page/i })).toBeNull();
+    expect(screen.getAllByRole('row')).toHaveLength(1 + 25);
+  });
+
+  it('says why it is empty', () => {
+    render(<ActionsTable rows={[]} now={5000} label="Recent actions" />);
+    expect(screen.getByText('No action yet')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Probes, maintenances, drains and power actions show up here once someone runs one.'
+      )
+    ).toBeInTheDocument();
+  });
 });
