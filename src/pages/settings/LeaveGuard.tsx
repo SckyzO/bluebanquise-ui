@@ -1,6 +1,7 @@
 import { Modal } from '@sckyzo/cosmos-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
+import { useRoleSwitchGuard } from '../../app/role';
 
 // Leaving is a change of page, or of the Settings tab away from Configuration. A hash or another
 // parameter on the same page (the section list scrolls with a hash) is not.
@@ -11,20 +12,22 @@ const leaves = (current: { pathname: string }, next: { pathname: string; search:
 /**
  * Asks before the admin leaves with unsaved changes: a page or tab change goes through the
  * router's blocker (the palette, the `g` keys and the Director navigate through it), a reload or
- * a closed tab through the browser's own prompt. "Keep editing" stays, "Discard" drops the draft
- * and goes on.
+ * a closed tab through the browser's own prompt, and a role switch through the role provider.
+ * "Keep editing" stays, "Discard" drops the draft and goes on.
  */
 export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: () => void }) {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) => dirty && leaves(currentLocation, nextLocation)
   );
 
+  const roleSwitch = useRoleSwitchGuard(dirty);
+
   // "Keep editing" closes the dialog, which gives the focus back to what had it when it opened.
   // From the palette that is gone, and the focus would fall to the page: it goes to the
   // Configuration tab instead. A layout effect reads it before the dialog moves the focus.
   const before = useRef<Element | null>(null);
   const wasBlocked = useRef(false);
-  const blocked = blocker.state === 'blocked';
+  const blocked = blocker.state === 'blocked' || roleSwitch.pending !== null;
   useLayoutEffect(() => {
     if (blocked) before.current = document.activeElement;
   }, [blocked]);
@@ -58,10 +61,14 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
       title="Discard unsaved changes?"
       cancelLabel="Keep editing"
       labels={{ confirm: 'Discard' }}
-      onClose={() => blocker.reset?.()}
+      onClose={() => {
+        blocker.reset?.();
+        roleSwitch.cancel();
+      }}
       onConfirm={() => {
         onDiscard();
         blocker.proceed?.();
+        roleSwitch.proceed();
       }}
     />
   );
