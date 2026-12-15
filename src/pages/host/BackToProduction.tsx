@@ -10,7 +10,7 @@ import {
   StackedList,
 } from '@sckyzo/cosmos-react';
 import { Check, CircleX } from 'lucide-react';
-import { useId, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import type { DirectKey } from '../../components/actionAsks';
@@ -20,16 +20,13 @@ import type { HostDialog } from './HostActionDialogs';
 import {
   noFreshData,
   runBlockedReason,
+  type RunStepId,
   stepsDone,
   type HostInput,
   type ProductionFact,
   type ProductionStep,
   type StepId,
 } from './production';
-
-// The steps a run sends: the five of the card, minus the record, and the two of Take out of
-// production. Task 21 owns the type in production.ts; this one is the same set.
-type RunStepId = Exclude<StepId, 'record'> | 'drain' | 'maintStart';
 
 /** The run the page holds, as the card needs to see it. */
 export type CardRun = { kind: 'back' | 'takeOut'; step: RunStepId | null } | null;
@@ -43,17 +40,14 @@ const TITLES: Record<StepId, string> = {
 };
 
 // What a step says while its job runs.
-const WHILE_RUNNING: Record<StepId, string> = {
-  record: 'Writing…',
+const WHILE_RUNNING: Record<Exclude<StepId, 'record'>, string> = {
   probe: 'Probing…',
   ack: 'Acknowledging…',
   endMaint: 'Ending maintenance…',
   resume: 'Resuming…',
 };
 
-type StepButton =
-  | { label: string; dialog: HostDialog }
-  | { label: string; direct: DirectKey };
+type StepButton = { label: string; dialog: HostDialog } | { label: string; direct: DirectKey };
 
 const BUTTONS: Record<StepId, StepButton> = {
   record: { label: 'Add note…', dialog: 'note' },
@@ -88,12 +82,13 @@ const selectNow = (s: Snapshot) => s.now;
 
 // Cosmos colors a mark through a badge: `success` for what is ticked, `danger` for a red mark.
 function Mark({ children, tone }: { children: ReactNode; tone?: 'success' | 'danger' }) {
-  if (tone !== undefined) return <Badge size="sm" intent={tone}>{children}</Badge>;
-  return (
-    <span className="inline-flex size-6 items-center justify-center">
-      {children}
-    </span>
-  );
+  if (tone !== undefined)
+    return (
+      <Badge size="sm" intent={tone}>
+        {children}
+      </Badge>
+    );
+  return <span className="inline-flex size-6 items-center justify-center">{children}</span>;
 }
 
 /**
@@ -127,6 +122,7 @@ export function BackToProduction({
 }) {
   const titleId = useId();
   const reasonId = useId();
+  const reasonBase = useId();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const when = (t: number) => formatWhen(t, now, timeZone);
@@ -136,8 +132,47 @@ export function BackToProduction({
   const going = running?.kind === 'back';
   const blocked = runBlockedReason(steps, running?.kind === 'takeOut');
   const next = steps.find((s) => s.state !== 'done');
+  const section = useRef<HTMLElement>(null);
+  const pending = useRef<StepId | null>(null);
 
-  const factOf = (fact: ProductionFact): { key: string; mark: ReactNode; text: ReactNode; tone: 'success' | 'danger' } => {
+  // Where the focus goes when the button of a step is gone: the button of the next step that has
+  // one, else Run, else the card's heading. Read from the page when it is needed.
+  const stepButton = (id: StepId) =>
+    section.current?.querySelector<HTMLElement>(`[data-step-button="${id}"]`) ?? null;
+  const focusAfter = (id: StepId): HTMLElement | null => {
+    const order = steps.map((s) => s.id);
+    const later = [...order.slice(order.indexOf(id) + 1), ...order.slice(0, order.indexOf(id))];
+    for (const other of later) {
+      const button = stepButton(other);
+      if (button !== null && !(button as HTMLButtonElement).disabled) return button;
+    }
+    return (
+      section.current?.querySelector<HTMLElement>('[data-run]:not(:disabled)') ??
+      section.current?.querySelector<HTMLElement>('h2') ??
+      null
+    );
+  };
+  const returnFocusFor = (id: StepId): RefObject<HTMLElement | null> => ({
+    get current() {
+      return stepButton(id) ?? focusAfter(id);
+    },
+    set current(_) {},
+  });
+
+  // An action that asks nothing has no dialog to give the focus back: when its step is done and
+  // its button goes, the focus would fall to the page, so it moves on.
+  useEffect(() => {
+    const id = pending.current;
+    if (id === null || stepButton(id) !== null) return;
+    pending.current = null;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      focusAfter(id)?.focus();
+    }
+  });
+
+  const factOf = (
+    fact: ProductionFact
+  ): { key: string; mark: ReactNode; text: ReactNode; tone: 'success' | 'danger' } => {
     switch (fact.kind) {
       case 'drained':
         return {
@@ -221,7 +256,7 @@ export function BackToProduction({
   };
 
   return (
-    <section aria-labelledby={titleId}>
+    <section ref={section} aria-labelledby={titleId}>
       <Card padding="none">
         <Card.Header>
           <div className="flex w-full flex-col gap-2">
@@ -242,6 +277,7 @@ export function BackToProduction({
                 ) : (
                   <Button
                     size="sm"
+                    data-run
                     disabled={blocked !== null}
                     aria-describedby={blocked === null ? undefined : reasonId}
                     onClick={onRun}
@@ -256,7 +292,7 @@ export function BackToProduction({
                 )}
               </div>
             </div>
-            <ProgressBar aria-label="Steps done" size="sm" value={(done / steps.length) * 100} />
+            <ProgressBar aria-label="Steps done" size="sm" value={done} max={steps.length} />
           </div>
         </Card.Header>
         <Card.Body className="flex flex-col gap-3">
@@ -265,11 +301,7 @@ export function BackToProduction({
               {facts.map((fact) => {
                 const { key, mark, text, tone } = factOf(fact);
                 return (
-                  <StackedList.Item
-                    key={key}
-                    rank={<Mark tone={tone}>{mark}</Mark>}
-                    title={text}
-                  />
+                  <StackedList.Item key={key} rank={<Mark tone={tone}>{mark}</Mark>} title={text} />
                 );
               })}
               {suggestions.map((key) => {
@@ -296,24 +328,29 @@ export function BackToProduction({
             {steps.map((step, i) => {
               const inFlight = going && running.step === step.id;
               const button = BUTTONS[step.id];
+              const disabled = step.state === 'blocked' || step.state === 'unknown';
               const isNext = step === next && (step.state === 'todo' || step.state === 'failed');
               return (
                 <StackedList.Item
                   key={step.id}
                   rank={
-                    <Mark>
-                      {inFlight ? (
-                        <Spinner size="sm" />
-                      ) : step.state === 'done' ? (
-                        <Check className="size-4" />
-                      ) : step.state === 'failed' ? (
-                        <CircleX className="size-4" />
-                      ) : (
-                        <span className="text-sm text-(--color-text-secondary)">{i + 1}</span>
-                      )}
-                    </Mark>
+                    <span aria-hidden="true">
+                      <Mark>
+                        {inFlight ? (
+                          <span aria-hidden="true">
+                            <Spinner size="sm" />
+                          </span>
+                        ) : step.state === 'done' ? (
+                          <Check className="size-4" />
+                        ) : step.state === 'failed' ? (
+                          <CircleX className="size-4" />
+                        ) : (
+                          <span className="text-sm text-(--color-text-secondary)">{i + 1}</span>
+                        )}
+                      </Mark>
+                    </span>
                   }
-                  title={`${i + 1}. ${TITLES[step.id]}`}
+                  title={TITLES[step.id]}
                   badge={
                     inFlight ? (
                       <Badge size="sm" intent="brand">
@@ -322,24 +359,32 @@ export function BackToProduction({
                     ) : (
                       <Badge
                         size="sm"
-                        intent={isNext ? 'brand' : step.state === 'failed' ? 'danger' : 'neutral'}
+                        intent={step.state === 'failed' ? 'danger' : isNext ? 'brand' : 'neutral'}
                       >
                         {isNext && step.state === 'todo' ? 'Next' : STATE_WORDS[step.state]}
                       </Badge>
                     )
                   }
-                  description={inFlight ? WHILE_RUNNING[step.id] : reasonOf(step)}
+                  description={
+                    <span id={`${reasonBase}-${step.id}`}>
+                      {inFlight && step.id !== 'record' ? WHILE_RUNNING[step.id] : reasonOf(step)}
+                    </span>
+                  }
                   trailing={
                     step.state === 'done' ? undefined : (
                       <Button
                         variant="secondary"
                         size="sm"
-                        disabled={step.state === 'blocked' || step.state === 'unknown'}
-                        onClick={(e) =>
-                          'dialog' in button
-                            ? onOpen(button.dialog, { current: e.currentTarget })
-                            : onDirect(button.direct)
-                        }
+                        data-step-button={step.id}
+                        disabled={disabled}
+                        aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
+                        onClick={() => {
+                          if ('dialog' in button) onOpen(button.dialog, returnFocusFor(step.id));
+                          else {
+                            pending.current = step.id;
+                            onDirect(button.direct);
+                          }
+                        }}
                       >
                         {button.label}
                       </Button>
