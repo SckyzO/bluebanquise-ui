@@ -89,7 +89,7 @@ describe('ProbesSummary', () => {
       lastProbe: NOW,
       probes: detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' })),
     };
-    render(<ProbesSummary supervision={supervision} onTab={vi.fn()} />);
+    render(<ProbesSummary supervision={supervision} now={NOW} onTab={vi.fn()} />);
     expect(screen.getByText('All passed')).toBeInTheDocument();
     expect(screen.queryByText(/failed$/)).toBeNull();
   });
