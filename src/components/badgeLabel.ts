@@ -1,4 +1,4 @@
-import { LAYER_STATES, type Layer } from './mapLayers';
+import { LAYER_STATES, stateLabel, type Layer, type StateKey } from './mapLayers';
 
 /**
  * The words a state's badge says: its name on the map's legend, "Unknown" for every unknown (the
@@ -6,7 +6,8 @@ import { LAYER_STATES, type Layer } from './mapLayers';
  */
 export function badgeLabel(layer: Layer, state: string): string {
   if (state === 'unknown') return 'Unknown';
-  const found = LAYER_STATES[layer].find((s) => s.id === state);
-  if (found === undefined) throw new Error(`no state ${layer}.${state}`);
-  return found.label;
+  if (!LAYER_STATES[layer].some((s) => s.id === state)) {
+    throw new Error(`no state ${layer}.${state}`);
+  }
+  return stateLabel(layer, state as StateKey);
 }

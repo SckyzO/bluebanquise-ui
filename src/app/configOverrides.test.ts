@@ -152,6 +152,18 @@ describe('config overrides', () => {
     expect(applyOverrides(deployed, { nodeMapStyle: override }).nodeMapStyle).toEqual(override);
   });
 
+  it('a bad nodeMapStyle override is repaired part by part, never thrown', () => {
+    const bad = {
+      preset: 'nope',
+      states: { slurm: { mix: { intent: 'pink', fill: 'zigzag', shape: 'circle' } } },
+    };
+    const merged = applyOverrides(DEFAULT_CONFIG, { nodeMapStyle: bad } as never);
+    expect(merged.nodeMapStyle).toEqual({
+      preset: 'bluebanquise',
+      states: { slurm: { mix: { intent: 'pink', fill: 'half', shape: 'circle' } } },
+    });
+  });
+
   it('loadOverrides keeps nodeMapStyle', () => {
     const style = { preset: 'contrast', states: {} };
     localStorage.setItem('bbui.config', JSON.stringify({ nodeMapStyle: style }));

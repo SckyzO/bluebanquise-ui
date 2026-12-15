@@ -6,11 +6,12 @@ import {
   IconButton,
   MarkStylePicker,
   OptionPicker,
+  Select,
   SegmentedControl,
 } from '@sckyzo/cosmos-react';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { LAYER_LABELS, LAYER_STATES, type Layer } from '../../../components/mapLayers';
+import { LAYER_LABELS, LAYER_STATES, stateLabel, type Layer } from '../../../components/mapLayers';
 import {
   editedCount,
   findings,
@@ -20,6 +21,7 @@ import {
   PRESET_IDS,
   PRESETS,
   resetLayer,
+  sameLook,
   withLook,
   type Finding,
   type NodeMapStyle,
@@ -30,8 +32,6 @@ import { NodeMapStylePreview } from './NodeMapStylePreview';
 import { STATE_MEANINGS } from './stateMeanings';
 
 const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
-const stateLabel = (layer: Layer, id: string) =>
-  LAYER_STATES[layer].find((s) => s.id === id)?.label ?? id;
 
 const colorWord = (style: NodeMapStyle, layer: Layer, state: string) =>
   lookWords(lookOf(style, layer, state))
@@ -138,6 +138,7 @@ export function NodeMapStyleEditor({
   // A reset removes the button that was pressed: the focus goes to what stays, not to the page.
   const pickers = useRef(new Map<string, HTMLButtonElement>());
   const layerControl = useRef<HTMLButtonElement>(null);
+  const layerSelect = useRef<HTMLSelectElement>(null);
   const resetAll = () => {
     onChange({ preset: value.preset, states: {} });
     document
@@ -191,23 +192,38 @@ export function NodeMapStyleEditor({
         }}
       />
 
-      <SegmentedControl
-        id={`${idPrefix}-layer`}
-        aria-label="Layer"
-        value={layer}
-        onChange={setLayer}
-        ref={layerControl}
-        options={LAYERS.map((l) => ({
-          value: l,
-          label: LAYER_LABELS[l],
-          badge:
-            all[l].length > 0 ? (
-              <TriangleAlert aria-label="Warning" role="img" className="size-3.5" />
-            ) : undefined,
-        }))}
-      />
+      {/* Five layers do not fit a phone's width as a segmented control: a menu there. */}
+      <div className="sm:hidden">
+        <Select
+          ref={layerSelect}
+          aria-label="Layer menu"
+          options={LAYERS.map((l) => ({
+            value: l,
+            label: all[l].length > 0 ? `${LAYER_LABELS[l]} (warning)` : LAYER_LABELS[l],
+          }))}
+          value={layer}
+          onChange={(e) => setLayer(e.target.value as Layer)}
+        />
+      </div>
+      <div className="hidden sm:block">
+        <SegmentedControl
+          id={`${idPrefix}-layer`}
+          aria-label="Layer"
+          value={layer}
+          onChange={setLayer}
+          ref={layerControl}
+          options={LAYERS.map((l) => ({
+            value: l,
+            label: LAYER_LABELS[l],
+            badge:
+              all[l].length > 0 ? (
+                <TriangleAlert aria-label="Warning" role="img" className="size-3.5" />
+              ) : undefined,
+          }))}
+        />
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="flex min-w-0 flex-col gap-3">
           <div ref={region} role="status" className="flex flex-col gap-2 empty:hidden">
             {alone.length > 0 && (
@@ -226,10 +242,7 @@ export function NodeMapStyleEditor({
             {LAYER_STATES[layer].map((s) => {
               const look = lookOf(value, layer, s.id);
               const preset = presetLook(value.preset, layer, s.id);
-              const isEdited =
-                look.intent !== preset.intent ||
-                look.fill !== preset.fill ||
-                look.shape !== preset.shape;
+              const isEdited = !sameLook(look, preset);
               const warning = rowWarning(layer, s.id, list);
               const warnId = `${idPrefix}-warn-${layer}-${s.id}`;
               return (
@@ -291,7 +304,9 @@ export function NodeMapStyleEditor({
                 size="sm"
                 onClick={() => {
                   onChange(resetLayer(value, layer));
+                  // One of the two controls is hidden, by width: the one that takes the focus is shown.
                   layerControl.current?.focus();
+                  if (document.activeElement !== layerControl.current) layerSelect.current?.focus();
                 }}
               >
                 {`Reset ${LAYER_LABELS[layer]} to the preset`}

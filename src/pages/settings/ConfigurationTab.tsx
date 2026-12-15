@@ -16,6 +16,7 @@ import { Download, Lock, RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { configFile } from '../../app/configOverrides';
 import { useDirector } from '../../app/directorContext';
+import { usePreferences } from '../../app/preferencesContext';
 import { useRole } from '../../app/role';
 import { SOURCES, type SourceKey } from '../../app/sources';
 import {
@@ -26,6 +27,7 @@ import {
   type PartitionsLayoutSetting,
 } from '../../config';
 import { LeaveGuard } from './LeaveGuard';
+import { NodeMapStyleEditor } from './nodeMapStyle/NodeMapStyleEditor';
 import { SettingsLayout } from './SettingsLayout';
 import { defineSections } from './sections';
 import { SettingsSection } from './SettingsSection';
@@ -34,6 +36,8 @@ import {
   CLUSTER_NAME,
   PARTITIONS_LAYOUT,
   kpiField,
+  draftFromStyle,
+  isStyleField,
   linkField,
   sourceField,
   useConfigDraft,
@@ -42,6 +46,7 @@ import {
 const SECTIONS = defineSections({
   cluster: 'Cluster',
   slurm: 'Slurm',
+  'node-map-style': 'Node map style',
   links: 'Links',
   'tile-expressions': 'Tile expressions',
   'data-sources': 'Data sources',
@@ -105,9 +110,12 @@ export function ConfigurationTab() {
 function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof useConfigDraft> }) {
   const config = useConfig();
   const director = useDirector();
-  const { draft, set, errors, dirty, save, discard, backToDeployed } = configDraft;
+  const { draft, style, set, errors, dirty, save, discard, backToDeployed } = configDraft;
   const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number>>>({});
   const invalid = Object.keys(errors).length > 0;
+  // A style error has no text field to be red: the footer names it.
+  const styleOnly = invalid && Object.keys(errors).every(isStyleField);
+  const ownStyle = usePreferences().preferences.nodeMapStyle !== null;
   const [askBack, setAskBack] = useState(false);
 
   // Save and Discard remove the bar that has the focus. It goes to the field last edited, which is
@@ -192,6 +200,28 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           <FormRow label="Cards limit" description={CARDS_DESCRIPTION}>
             {text(CARDS_MAX)}
           </FormRow>
+        </SettingsSection>
+        <SettingsSection
+          {...SECTIONS.of('node-map-style')}
+          description="How the maps, their legends, the partition bars and the host badges draw each state, for everyone. Each person can pick their own in Preferences."
+        >
+          {ownStyle && (
+            <p className="text-sm text-(--color-text-secondary)">
+              You use your own style (Settings, Preferences), so your maps do not show the site
+              style.
+            </p>
+          )}
+          <NodeMapStyleEditor
+            idPrefix="config-style"
+            value={style}
+            onChange={(next) => {
+              lastEdited.current = null;
+              const fields = draftFromStyle(next);
+              for (const field of Object.keys(fields)) {
+                if (fields[field] !== draft[field]) set(field, fields[field]);
+              }
+            }}
+          />
         </SettingsSection>
         <SettingsSection
           {...SECTIONS.of('links')}
@@ -322,7 +352,9 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
                     id="save-reason"
                     className="basis-full text-sm text-(--color-text-secondary) sm:basis-auto"
                   >
-                    Fix the fields in red to save
+                    {styleOnly
+                      ? 'Two node map states look the same: change one of them to save.'
+                      : 'Fix the fields in red to save'}
                   </span>
                 )}
               </div>

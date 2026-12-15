@@ -220,6 +220,21 @@ describe('validateNodeMapStyle', () => {
     ]);
   });
 
+  it('a part left out takes the preset part with no problem', () => {
+    const { style, problems } = validateNodeMapStyle({
+      preset: 'bluebanquise',
+      states: { slurm: { mix: { intent: 'pink' } } },
+    });
+    expect(style.states).toEqual({ slurm: { mix: look('pink', 'half', 'square') } });
+    expect(problems).toEqual([]);
+  });
+
+  it('a missing preset takes the default with no problem, an unknown one still reports', () => {
+    const { style, problems } = validateNodeMapStyle({ states: {} });
+    expect(style).toEqual(DEFAULT_NODE_MAP_STYLE);
+    expect(problems).toEqual([]);
+  });
+
   it('null, an array or a string give the default with a problem', () => {
     for (const raw of [null, [], 'x', undefined, 3]) {
       const { style, problems } = validateNodeMapStyle(raw);

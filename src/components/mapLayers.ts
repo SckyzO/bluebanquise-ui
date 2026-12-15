@@ -179,6 +179,11 @@ export function legend(
   }));
 }
 
+/** The words a state goes by on the map's legend. */
+export function stateLabel(layer: Layer, id: StateKey): string {
+  return LAYER_STATES[layer].find((s) => s.id === id)?.label ?? id;
+}
+
 /** The states a layer can show, in legend order, whatever the snapshot. */
 export function legendStates(layer: Layer): { key: string; label: string }[] {
   return LAYER_STATES[layer].map((s) => ({ key: s.id, label: s.label }));
