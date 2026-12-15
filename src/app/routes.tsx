@@ -1,6 +1,6 @@
 import type { Params, RouteObject } from 'react-router';
 import { Alerts } from '../pages/Alerts';
-import { Host } from '../pages/Host';
+import { HostOldPage } from '../pages/host-old/HostOldPage';
 import { Hosts } from '../pages/Hosts';
 import { Logs } from '../pages/Logs';
 import { NotFound } from '../pages/NotFound';
@@ -44,10 +44,21 @@ export const routes: RouteObject[] = [
         path: 'hosts/:name',
         element: (
           <RequireOperator what="Host pages">
-            <Host />
+            <HostOldPage />
           </RequireOperator>
         ),
         handle: { title: (params) => params.name ?? 'Host' } satisfies RouteHandle,
+      },
+      {
+        path: 'hosts_oldpage/:name',
+        element: (
+          <RequireOperator what="Host pages">
+            <HostOldPage />
+          </RequireOperator>
+        ),
+        handle: {
+          title: (params) => `${params.name ?? 'Host'} (old page)`,
+        } satisfies RouteHandle,
       },
       { path: 'settings', element: <Settings />, handle: titled('Settings') },
       { path: '*', element: <NotFound />, handle: titled('Not found') },

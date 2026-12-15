@@ -2,20 +2,20 @@ import { EmptyState, Link } from '@sckyzo/cosmos-react';
 import { CircleHelp } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useParams } from 'react-router';
-import type { HostDetail, Snapshot } from '../data/model';
-import { useHostDetail, useSnapshot } from '../data/source';
-import { Drift } from './host/Drift';
-import { HostActions } from './host/HostActions';
-import { HostAlerts } from './host/HostAlerts';
-import { HostEvents } from './host/HostEvents';
-import { HostHeader } from './host/HostHeader';
-import { HostJobs } from './host/HostJobs';
-import { HostStates } from './host/HostStates';
-import { HostTabs } from './host/HostTabs';
-import { Inventory } from './host/Inventory';
-import { Metrics } from './host/Metrics';
-import { NotesCard } from './host/NotesCard';
-import { Probes } from './host/Probes';
+import type { HostDetail, Snapshot } from '../../data/model';
+import { useHostDetail, useSnapshot } from '../../data/source';
+import { Drift } from '../host/Drift';
+import { HostActions } from './HostActions';
+import { HostAlerts } from './HostAlerts';
+import { HostEvents } from '../host/HostEvents';
+import { HostHeader } from './HostHeader';
+import { HostJobs } from '../host/HostJobs';
+import { HostStates } from './HostStates';
+import { HostTabs } from './HostTabs';
+import { Inventory } from '../host/Inventory';
+import { Metrics } from '../host/Metrics';
+import { NotesCard } from '../host/NotesCard';
+import { Probes } from '../host/Probes';
 
 const selectNow = (s: Snapshot) => s.now;
 const selectSources = (s: Snapshot) => s.sources;
@@ -87,7 +87,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   );
 }
 
-export function Host() {
+export function HostOldPage() {
   const { name = '' } = useParams();
   const detail = useHostDetail(name);
   if (detail === null) {

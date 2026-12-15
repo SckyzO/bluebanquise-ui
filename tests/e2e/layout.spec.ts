@@ -149,7 +149,7 @@ test('a scroll region is a tab stop only where it scrolls', async ({ page }) => 
   await expect(activity).toHaveAttribute('tabindex', '0');
 
   await page.setViewportSize({ width: 1279, height: 900 });
-  await page.goto('/hosts/c330');
+  await page.goto('/hosts_oldpage/c330');
   for (const label of ['Alerts, scrollable', 'Events, scrollable']) {
     const region = page.getByRole('region', { name: label, exact: true });
     await expect(region).toBeVisible();
@@ -173,7 +173,7 @@ test.describe('host page at 1 920 px', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
 
   test('the longest check label keeps one line', async ({ page }) => {
-    await page.goto('/hosts/g001');
+    await page.goto('/hosts_oldpage/g001');
     const name = panel(page, 'Probes').getByText('Matches the inventory', { exact: true });
     await expect(name).toBeVisible();
     expect(await lineCount(name)).toBe(1);
@@ -215,7 +215,7 @@ test.describe('host page at 1 600 px', () => {
 
   for (const host of ['c145', 'mg1', 'login1']) {
     test(`host page rows end together on ${host}`, async ({ page }) => {
-      await page.goto(`/hosts/${host}`);
+      await page.goto(`/hosts_oldpage/${host}`);
       await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
       for (const [a, b] of [
         ['Probes', 'Inventory'],
@@ -233,7 +233,7 @@ test.describe('host page at 1 600 px', () => {
   test('on a host with several alerts the first row still ends with Inventory', async ({
     page,
   }) => {
-    await page.goto('/hosts/c330');
+    await page.goto('/hosts_oldpage/c330');
     await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
     const [probes, inventory] = await bottoms(page, ['Probes', 'Inventory']);
     expect(Math.abs(probes - inventory)).toBeLessThanOrEqual(1);
@@ -244,7 +244,7 @@ test.describe('host page at 1 600 px', () => {
 
 test('just below xl the host page flows, with no overlap and nothing clipped', async ({ page }) => {
   await page.setViewportSize({ width: 1279, height: 900 });
-  await page.goto('/hosts/c330');
+  await page.goto('/hosts_oldpage/c330');
   await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
   const names = ['Probes', 'Alerts', 'Inventory', 'Metrics', 'Events', 'Actions', 'Drift'];
   const cards = names.map((n) => panel(page, n));

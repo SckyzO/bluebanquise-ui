@@ -8,7 +8,7 @@ import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { exploreUrl } from '../../app/links';
 import { useTimeZone } from '../../app/time';
 import { toLogQL } from '../logql';
-import { logHeight } from './logHeight';
+import { logHeight } from '../host/logHeight';
 
 const SHOWN = 200;
 
