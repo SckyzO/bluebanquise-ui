@@ -40,7 +40,8 @@ function ProductionPill({ input }: { input: PackInput }) {
 
 /**
  * The header of the host page: breadcrumb, name, production pill, meta, and at the end of the line
- * the time range, Probe now, Power and Actions. The dialogs are the page's (`HostActionDialogs`).
+ * the time range, Probe now, Power and Actions. The dialogs are the page's (`HostActionDialogs`);
+ * `running`, the kind of the page's run while one goes, is the Actions menu's.
  */
 export function HostPageHeader({
   input,
@@ -48,12 +49,14 @@ export function HostPageHeader({
   onPaused,
   onOpen,
   onDirect,
+  running,
 }: {
   input: PackInput;
   paused: boolean;
   onPaused: (paused: boolean) => void;
   onOpen: OpenDialog;
   onDirect: (key: DirectKey) => void;
+  running?: 'back' | 'takeOut' | null;
 }) {
   const { host, inventory: h } = input.detail;
   // A Supervision probe job that runs on this host holds it.
@@ -113,7 +116,7 @@ export function HostPageHeader({
               else onDirect(key);
             }}
           />
-          <ActionsMenu input={input} onOpen={onOpen} onDirect={onDirect} />
+          <ActionsMenu input={input} onOpen={onOpen} onDirect={onDirect} running={running} />
         </div>
       }
     />

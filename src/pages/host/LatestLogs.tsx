@@ -1,8 +1,9 @@
-import { Button, EmptyState } from '@sckyzo/cosmos-react';
+import { EmptyState } from '@sckyzo/cosmos-react';
 import { FileText } from 'lucide-react';
 import { formatClock, useTimeZone } from '../../app/time';
 import { Panel } from '../../components/Panel';
 import type { LogLine } from '../../data/model';
+import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
 const SHOWN = 3;
@@ -20,9 +21,9 @@ export function LatestLogs({
 }) {
   const timeZone = useTimeZone();
   const action = (
-    <Button variant="ghost" size="sm" onClick={() => onTab('logs')}>
+    <TabLink tab="logs" onTab={onTab} className="text-sm">
       Logs tab
-    </Button>
+    </TabLink>
   );
   if (logs.length === 0) {
     return (

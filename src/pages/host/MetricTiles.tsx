@@ -1,11 +1,12 @@
 import { Sparkline } from '@sckyzo/cosmos-charts';
-import { Button, ErrorState } from '@sckyzo/cosmos-react';
+import { ErrorState } from '@sckyzo/cosmos-react';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
 import { Panel } from '../../components/Panel';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { METRICS, type Metric } from './metrics';
+import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
 function Tile({
@@ -79,9 +80,9 @@ export function MetricTiles({
       sub={`Prometheus, ${phrase}`}
       help={<HistoryNote start={cpu.start} since={cpu.since} />}
       action={
-        <Button variant="ghost" size="sm" onClick={() => onTab('metrics')}>
+        <TabLink tab="metrics" onTab={onTab} className="text-sm">
           Metrics tab
-        </Button>
+        </TabLink>
       }
     >
       <div className="@container">

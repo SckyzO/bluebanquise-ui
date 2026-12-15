@@ -1,8 +1,9 @@
-import { Badge, Button, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
+import { Badge, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
 import { ClipboardCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Panel } from '../../components/Panel';
 import type { HostDetail, ProbeResult } from '../../data/model';
+import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
 function Row({
@@ -66,9 +67,9 @@ export function ProbesSummary({
       ) : lastProbe !== null ? (
         <Badge intent="success">All passed</Badge>
       ) : undefined}
-      <Button variant="ghost" size="sm" onClick={() => onTab('probes')}>
+      <TabLink tab="probes" onTab={onTab} className="text-sm">
         All {probes.length}
-      </Button>
+      </TabLink>
     </div>
   );
   if (lastProbe === null) {

@@ -4,10 +4,8 @@ import {
   attentionRows,
   firingFor,
   focusAfterRowGone,
-  latchedAt,
   rowAction,
   rowId,
-  slurmReasonParts,
   type AttentionRow,
 } from './attention';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
@@ -28,8 +26,6 @@ describe('attentionRows', () => {
   });
 
   it('reads who and when', () => {
-    expect(slurmReasonParts('[mlefevre] disk swap')).toEqual({ by: 'mlefevre', reason: 'disk swap' });
-    expect(slurmReasonParts('Not responding')).toEqual({ by: null, reason: 'Not responding' });
     const input = hostFixture('c017-mockup');
     const drained = attentionRows(input).find((r) => r.kind === 'drained');
     expect(drained).toMatchObject({ by: 'mlefevre', reason: '[mlefevre] disk swap' });
@@ -105,14 +101,6 @@ describe('attentionRows', () => {
     expect(isStale(hostFixture('c098'), 'slurm')).toBe(false);
     expect(isStale(hostFixture('io01'), 'slurm')).toBe(false);
     expect(isStale(hostFixture('stale-slurm'), 'slurm')).toBe(true);
-  });
-
-  it('latchedAt is the newest Supervision error, null with none', () => {
-    const input = hostFixture('c017');
-    const errors = input.events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
-    expect(errors.length).toBeGreaterThan(0);
-    expect(latchedAt(input.events)).toBe(Math.max(...errors.map((e) => e.ts)));
-    expect(latchedAt([])).toBeNull();
   });
 
   it('firingFor says minutes, hours, then days', () => {

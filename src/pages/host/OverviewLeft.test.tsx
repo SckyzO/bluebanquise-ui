@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { DataSource } from '../../data/source';
@@ -17,6 +18,9 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
 
 const NOW = Date.UTC(2026, 11, 14, 9, 0, 0);
+
+/** The cards link to a tab with the page's parameters: they render under a router. */
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 describe('ProbesSummary', () => {
   const show = (name: Parameters<typeof hostFixture>[0], onTab = vi.fn()) => {
@@ -78,7 +82,7 @@ describe('ProbesSummary', () => {
     const { supervision, onTab } = show('c017');
     const failed = supervision.probes.filter((p) => p.ok === false).length;
     expect(screen.getByText(`${failed} failed`)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: `All ${supervision.probes.length}` }));
+    fireEvent.click(screen.getByRole('link', { name: `All ${supervision.probes.length}` }));
     expect(onTab).toHaveBeenCalledWith('probes');
   });
 
@@ -106,7 +110,7 @@ describe('ProbesSummary', () => {
 
 function mountTiles(source: DataSource, host: string, url: string, paused = false) {
   const onTab = vi.fn();
-  render(
+  rtlRender(
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
         <MetricTiles host={host} paused={paused} onTab={onTab} />
@@ -124,7 +128,7 @@ describe('MetricTiles', () => {
     }
     expect(await screen.findAllByRole('img', { name: /, last 6 hours$/ })).toHaveLength(4);
     expect(screen.getByRole('heading', { level: 2, name: 'Metrics' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Metrics tab' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Metrics tab' }));
     expect(onTab).toHaveBeenCalledWith('metrics');
   });
 
@@ -153,7 +157,7 @@ describe('JobsCard', () => {
       new RegExp(`^${jobs[0]!.id} ${jobs[0]!.name}, ${jobs[0]!.user}, .* ago$`)
     );
     expect(within(items[0]!).getByText(String(jobs[0]!.id))).toHaveClass('font-mono');
-    fireEvent.click(screen.getByRole('button', { name: 'Jobs tab' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Jobs tab' }));
     expect(onTab).toHaveBeenCalledWith('jobs');
   });
 
@@ -218,7 +222,7 @@ describe('LatestLogs', () => {
     expect(items[2]).toHaveTextContent('two');
     expect(items[0]).toHaveTextContent('kernel');
     expect(items[0]).toHaveTextContent(/\d\d:\d\d/);
-    fireEvent.click(screen.getByRole('button', { name: 'Logs tab' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Logs tab' }));
     expect(onTab).toHaveBeenCalledWith('logs');
   });
 

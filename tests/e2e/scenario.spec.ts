@@ -12,7 +12,11 @@ test('the GPU scenario runs to the end and g042 is back to OK', async ({ page })
   // Stay on g042 for the whole run: its page is where the incident ends.
   await page.getByLabel('Follow').click();
 
-  const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  // The Director's steps: out of production, the host's Back to production card has its own.
+  const steps = page
+    .getByRole('region', { name: 'Director' })
+    .getByRole('list', { name: 'Steps' })
+    .getByRole('listitem');
   const total = await steps.count();
   expect(total).toBeGreaterThan(1);
 
@@ -29,6 +33,12 @@ test('the GPU scenario runs to the end and g042 is back to OK', async ({ page })
 
   await expect(page.getByRole('heading', { name: 'g042', level: 1 })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Federated state' })).toContainText('OK', {
+    timeout: 40_000,
+  });
+
+  // The host is back in production: the card is gone and the pill says so.
+  await expect(page.getByRole('region', { name: 'Back to production', exact: true })).toHaveCount(0);
+  await expect(page.getByText('In production', { exact: true }).first()).toBeVisible({
     timeout: 40_000,
   });
 });

@@ -202,7 +202,7 @@ From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host 
 **Actions ▾ (N).** A secondary Button with a count badge when N > 0.
 - Its name is "Actions" or "Actions, 3 to handle".
 - Tooltip: "Supervision, Slurm and inventory actions on this host." When N > 0 it adds "3 to handle: their items carry a dot."
-- Menu width `w-80`, for the descriptions. The groups:
+- Menu width 27 rem, the mockup's, so that each description holds on one line, and a line between two groups (amended 2026-12-15: at `w-80` the descriptions broke on two lines). The groups:
 
 | Group | Items, by state | Shown |
 |---|---|---|
@@ -242,7 +242,7 @@ A section between the header and the tabs, on every tab. Its `h2` reads "Needs a
   - maintenance: `since`, `by` and `reason`.
   - alerts: `since`.
 - **Its link.** Out of production, the end of the heading line has a link "5 steps to production" (PR 9.4): it opens the Overview tab and moves the focus to the heading of the Back to production card.
-- **A run in the band** (my call). While a run of Back to production or of Take out of production goes, the band shows it on every tab, in place of the link: the run's name, its progress ("Back to production: step 2 of 5, Probe now…", "Taking out of production: Drain…") and a Stop button. The band shows for a run even when it has no row, as on a healthy node being taken out. When the run ends, the line gives its last status ("Stopped at step 2: …", "c017 is back in production") until the next run or until the state changes, then the link comes back. This line is the run's live region (section 7).
+- **A run in the band** (my call). While a run of Back to production or of Take out of production goes, the band shows it on every tab, in place of the link: the run's name, its progress ("Back to production: step 2 of 5, Probe now…", "Taking out of production: Drain…") and a Stop button. The band shows for a run even when it has no row, as on a healthy node being taken out: it is then that one line, tinted blue while the run goes, green once it is done and red on a stop, and its heading is for a screen reader only (amended 2026-12-15: a heading over an empty band read as an alert with nothing in it). When the run ends, the line gives its last status ("Stopped at step 2: …", "c017 is back in production") until the next run or until the state changes, then the link comes back. This line is the run's live region (section 7).
 - **Actions** open the same dialogs as the Actions menu. Resume runs at once, as today. The band does not block an action that the card would mark as blocked: the card guides, the band and the menu act, as the packs allow.
 
 ### 5. The tabs
@@ -339,9 +339,9 @@ A card at the top of the Overview's left column, shown while `productionOf` says
 
 - **The record names who wrote it and when** (maintainer). The store keeps both with each note and each logbook entry (`by` and `at` in the model, `author` and `created_at` on the wire), and every place that shows a record shows them: step 1 once done ("Written 20 min ago by jdoe: DIMM B2 replaced", with "note" or "logbook entry"), the Notes card, the Logbook table, and the run's dialog.
 - **A non-Slurm node** has no step 5, so it counts four steps.
-- **When it left production** is the earliest of: the maintenance's `since`, `slurmReasonAt` of a drain or a down, and the time of the newest `Error` event when latched. When none is known, any note or entry counts, and step 1 says so: "No start time is known: any note counts."
+- **When it left production** is the earliest of: the maintenance's `since`, `slurmReasonAt` of a drain or a down, and the time of the newest `Error` event while the host is out of production, acknowledged or not, so that acknowledging does not move the start (a new error moves it forward). When none is known, any note or entry counts, and step 1 says so: "No start time is known: any note counts."
 - **Step 2 asks for a new pass after the record.** A pass from before the repair proves nothing. Writing a note can therefore untick step 2, which is right.
-- **States of a step:** done (a check mark, and what made it so, "No latched error"), next (the first one to do, in the accent color), to do, blocked (its button disabled and the reason under it), running (a spinner, "Probing…"), failed (step 2 only: "Kernel errors (`dmesg`) still fails, 2 min ago"), and unknown ("No fresh data from Slurm since 10:02 UTC": not done, not blocked, its button disabled).
+- **States of a step:** done (a check mark, and what made it so, "No latched error"; step 2 reads "Last pass 2 min ago: every check passed", amended 2026-12-15: "Every probe passes" repeated its title), next (the first one to do, in the accent color), to do, blocked (its button disabled and the reason under it), running (a spinner, "Probing…"), failed (step 2 only: "Kernel errors (`dmesg`) still fails, 2 min ago"), and unknown ("No fresh data from Slurm since 10:02 UTC": not done, not blocked, its button disabled).
 - **Header:** "Back to production", "0 of 5 done", a Cosmos `ProgressBar` of the same value, and "Run the remaining steps".
 - **The band's link** counts the steps not done ("5 steps to production").
 - **The buttons are guides, not locks.** A blocked step's button is disabled in the card. The same action stays in the Actions menu and the band, as the packs allow it.
@@ -524,7 +524,7 @@ In PR 9.2:
 
 ### 13. Keyboard and focus
 
-- **Tab order:** breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's actions in row order, the band's link or, while a run goes, its Stop button, the tab list (arrows between tabs, as Cosmos does), then the panel.
+- **Tab order:** breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's link or, while a run goes, its Stop button, at the end of the band's heading line (amended 2026-12-15, as section 4 places it), the band's actions in row order, the tab list (arrows between tabs, as Cosmos does), then the panel.
 - **Menus:** Cosmos `Menu`. ArrowDown on the trigger opens on the first item, the arrows skip a disabled item, and Escape closes and gives the focus back to the trigger. Each description is linked to its item (`aria-describedby`, Cosmos #699).
 - **Dialogs:** wave 1's `initialFocus` puts the focus on the field. `returnFocus` gives it back to the opener. A dialog opened from a menu item gives it back to the menu's trigger, wave 1's chain past an opener that is gone.
 - **When the opener has gone,** because the action resolved its row or its step:
@@ -532,7 +532,7 @@ In PR 9.2:
   - In the card, the focus goes to the button of the next step, else to "Run the remaining steps", else to the card's heading.
   - With wave 1, BB UI computes that target and passes it as `returnFocus`. `restoreFocus` keeps its last resort, the page heading.
 - **Links to a tab** move the focus to that tab's trigger. "5 steps to production" moves it to the card's heading (`tabIndex={-1}`).
-- **The run's line in the band** is the live region, on every tab. A stop is read out once. When a run ends while its Stop button has the focus, the focus goes to the band's link, else to the band's heading.
+- **The run's line in the band** is the live region, on every tab. A stop is read out once. When a run ends while its Stop button has the focus, the focus goes to the band's link, else to the band's heading; with no row, the band's heading is for a screen reader only, and the page's `h1` takes the focus, as when no row is left (amended 2026-12-15: a hidden heading shows no focus ring).
 - **No new single-key shortcut.**
 
 ### 14. Empty, error and stale states
