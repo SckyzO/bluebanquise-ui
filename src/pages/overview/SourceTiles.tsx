@@ -14,6 +14,7 @@ import { useTimeZone } from '../../app/time';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { useRole } from '../../app/role';
 import { NEEDS_A_LOOK, statesParam } from '../../app/watchList';
+import { STALE_LABELS } from '../../components/staleLabels';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
 import type { Snapshot, SourceId } from '../../data/model';
@@ -94,7 +95,7 @@ export function SourceTiles() {
                   now={now}
                   timeZone={timeZone}
                   tooltip
-                  labels={{ stale: (since) => <>Stale, updated {since}</> }}
+                  labels={STALE_LABELS}
                 />
               </div>
               <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={source.text}>

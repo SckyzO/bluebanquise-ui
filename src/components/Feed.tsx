@@ -1,41 +1,10 @@
-import {
-  ActivityFeed,
-  Badge,
-  EmptyState,
-  Link,
-  RelativeTime,
-  type Intent,
-} from '@sckyzo/cosmos-react';
-import {
-  Bell,
-  CircleCheck,
-  CircleX,
-  History,
-  ShieldCheck,
-  Wrench,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
+import { ActivityFeed, Badge, EmptyState, Link, RelativeTime } from '@sckyzo/cosmos-react';
+import { History } from 'lucide-react';
 import { useMemo, type ReactElement } from 'react';
 import type { ClusterEvent, SourceId } from '../data/model';
 import { fold } from '../data/nodeset';
+import { EVENT_LOOKS, kindLabel } from './eventLooks';
 import { groupEvents, type GroupedEvent } from './groupEvents';
-
-type Look = {
-  icon: LucideIcon;
-  intent: Extract<Intent, 'neutral' | 'info' | 'success' | 'warning' | 'danger'>;
-};
-
-const LOOKS: Record<ClusterEvent['kind'], Look> = {
-  Error: { icon: CircleX, intent: 'danger' },
-  Action: { icon: Zap, intent: 'warning' },
-  Acknowledge: { icon: CircleCheck, intent: 'success' },
-  MaintenanceStart: { icon: Wrench, intent: 'info' },
-  MaintenanceEnd: { icon: Wrench, intent: 'success' },
-  Firing: { icon: Bell, intent: 'danger' },
-  Resolved: { icon: CircleCheck, intent: 'success' },
-  AUDIT: { icon: ShieldCheck, intent: 'neutral' },
-};
 
 const SOURCES: Record<SourceId, string> = {
   supervision: 'Supervision',
@@ -56,10 +25,9 @@ const ROWS = 30;
 // A function, not a component: `ActivityFeed` marks its last direct child, so the row must be the
 // `ActivityFeed.Item` itself.
 function eventRow(ev: GroupedEvent, now: number, hostLinks: boolean): ReactElement {
-  const { icon, intent } = LOOKS[ev.kind];
+  const { icon, intent } = EVENT_LOOKS[ev.kind];
   const many = ev.hosts.length > 1;
   const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` by ${ev.user}`}`;
-  const kind = ev.kind.replace(/([a-z])([A-Z])/g, '$1 $2');
   // The text names the first host: for a group, it names the node set of the group instead, so the
   // sentence stays whole ("BMC of c[001-003] does not answer"); the badge counts the hosts.
   const text = many && ev.host !== null ? ev.text.replaceAll(ev.host, fold(ev.hosts)) : ev.text;
@@ -71,7 +39,7 @@ function eventRow(ev: GroupedEvent, now: number, hostLinks: boolean): ReactEleme
       timestamp={<RelativeTime value={ev.ts} now={now} />}
     >
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span className="font-medium">{ev.kind === 'AUDIT' ? 'Audit line' : kind}</span>
+        <span className="font-medium">{kindLabel(ev.kind)}</span>
         {ev.hosts.length > 0 &&
           (hostLinks && !many ? (
             <Link href={`/hosts/${ev.hosts[0]}`} className="font-mono text-sm">

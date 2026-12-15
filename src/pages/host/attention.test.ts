@@ -3,7 +3,10 @@ import type { Alert } from '../../data/model';
 import {
   attentionRows,
   counted,
+  firingFor,
   focusAfterRowGone,
+  isStale,
+  latchedAt,
   rowAction,
   rowId,
   slurmReasonParts,
@@ -12,7 +15,7 @@ import { hostFixture, type FixtureName } from './hostFixtures';
 import { productionOf, toHandle } from './production';
 
 const NAMES: FixtureName[] = [
-  'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed', 'never-operation', 'never-supervision',
+  'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed', 'never-operation', 'never-slurm', 'never-supervision',
 ];
 
 describe('attentionRows', () => {
@@ -22,8 +25,8 @@ describe('attentionRows', () => {
   });
 
   it('reads who and when', () => {
-    expect(slurmReasonParts('[mlefevre] disk swap')).toEqual({ by: 'mlefevre' });
-    expect(slurmReasonParts('Not responding')).toEqual({ by: null });
+    expect(slurmReasonParts('[mlefevre] disk swap')).toEqual({ by: 'mlefevre', reason: 'disk swap' });
+    expect(slurmReasonParts('Not responding')).toEqual({ by: null, reason: 'Not responding' });
     const input = hostFixture('c017-mockup');
     const drained = attentionRows(input).find((r) => r.kind === 'drained');
     expect(drained).toMatchObject({ by: 'mlefevre', reason: '[mlefevre] disk swap' });
@@ -84,6 +87,35 @@ describe('attentionRows', () => {
     expect(input.detail.host.packs).not.toHaveProperty('operation');
     expect(input.sources.operation.asOf).toBe(0);
     expect(attentionRows(input)).toEqual([{ kind: 'stale', pack: 'operation', since: null }]);
+  });
+
+  it('a Slurm that never answered is stale on every host, and the band says so', () => {
+    const input = hostFixture('never-slurm');
+    expect(input.sources.slurm.asOf).toBe(0);
+    expect(isStale(input, 'slurm')).toBe(true);
+    expect(isStale(input, 'operation')).toBe(false);
+    expect(attentionRows(input)).toEqual([{ kind: 'stale', pack: 'slurm', since: null }]);
+    expect(attentionRows(input).filter(counted)).toHaveLength(0);
+  });
+
+  it('isStale is false for a node of fresh packs, and for a non-Slurm host of a fresh Slurm', () => {
+    expect(isStale(hostFixture('c098'), 'slurm')).toBe(false);
+    expect(isStale(hostFixture('io01'), 'slurm')).toBe(false);
+    expect(isStale(hostFixture('stale-slurm'), 'slurm')).toBe(true);
+  });
+
+  it('latchedAt is the newest Supervision error, null with none', () => {
+    const input = hostFixture('c017');
+    const errors = input.events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
+    expect(errors.length).toBeGreaterThan(0);
+    expect(latchedAt(input.events)).toBe(Math.max(...errors.map((e) => e.ts)));
+    expect(latchedAt([])).toBeNull();
+  });
+
+  it('firingFor says minutes, hours, then days', () => {
+    expect(firingFor(0, 5 * 60_000)).toBe('5 min');
+    expect(firingFor(0, 3 * 3_600_000)).toBe('3 h');
+    expect(firingFor(0, 72 * 3_600_000)).toBe('3 d');
   });
 
   it('a Supervision that never answered gives its row, and the pill says unknown', () => {
