@@ -139,6 +139,7 @@ export function NodeMapStyleEditor({
   // A reset removes the button that was pressed: the focus goes to what stays, not to the page.
   const pickers = useRef(new Map<string, HTMLButtonElement>());
   const layerControl = useRef<HTMLButtonElement>(null);
+  const layerSelect = useRef<HTMLSelectElement>(null);
   const resetAll = () => {
     onChange({ preset: value.preset, states: {} });
     document
@@ -195,6 +196,7 @@ export function NodeMapStyleEditor({
       {/* Five layers do not fit a phone's width as a segmented control: a menu there. */}
       <div className="sm:hidden">
         <Select
+          ref={layerSelect}
           aria-label="Layer menu"
           options={LAYERS.map((l) => ({
             value: l,
@@ -306,7 +308,9 @@ export function NodeMapStyleEditor({
                 size="sm"
                 onClick={() => {
                   onChange(resetLayer(value, layer));
+                  // One of the two controls is hidden, by width: the one that takes the focus is shown.
                   layerControl.current?.focus();
+                  if (document.activeElement !== layerControl.current) layerSelect.current?.focus();
                 }}
               >
                 {`Reset ${LAYER_LABELS[layer]} to the preset`}

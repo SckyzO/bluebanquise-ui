@@ -82,8 +82,7 @@ export function styleFromDraft(draft: Record<string, string>): NodeMapStyle {
  * An identical pair is an error on both of its fields, when one of them was edited: a style from
  * config.json has its own warning and does not block saving the rest.
  */
-function styleErrors(draft: Record<string, string>, edited: Set<string>): Record<string, string> {
-  const style = styleFromDraft(draft);
+function styleErrors(style: NodeMapStyle, edited: Set<string>): Record<string, string> {
   const out: Record<string, string> = {};
   const label = (layer: Layer, id: string) => LAYER_STATES[layer].find((s) => s.id === id)?.label;
   for (const layer of LAYERS) {
@@ -169,14 +168,15 @@ export function useConfigDraft() {
 
   // Only what was typed: a value from config.json is the deployer's choice, and the form's own
   // limits (999 cards, say) do not block saving the rest.
+  const style = useMemo(() => styleFromDraft(draft), [draft]);
   const errors = useMemo(() => {
     const out: Record<string, string> = {};
     for (const [field, text] of Object.entries(edits)) {
       const message = check(field, text);
       if (message !== null) out[field] = message;
     }
-    return { ...out, ...styleErrors(draft, new Set(Object.keys(edits))) };
-  }, [edits, draft]);
+    return { ...out, ...styleErrors(style, new Set(Object.keys(edits))) };
+  }, [edits, style]);
 
   const changed = Object.keys(edits).filter(
     (field) => normalize(field, edits[field]) !== applied[field]
@@ -233,7 +233,7 @@ export function useConfigDraft() {
     }
     // The style is one value: what is saved is the whole style, the preset and its edits.
     if (changed.some((field) => field.startsWith(STYLE_PREFIX))) {
-      nextOverrides = { ...nextOverrides, nodeMapStyle: styleFromDraft(draft) };
+      nextOverrides = { ...nextOverrides, nodeMapStyle: style };
       overridesChanged = true;
     }
     if (overridesChanged) setOverrides(nextOverrides);
@@ -258,5 +258,5 @@ export function useConfigDraft() {
     );
   };
 
-  return { draft, set, errors, dirty, save, discard, backToDeployed };
+  return { draft, style, set, errors, dirty, save, discard, backToDeployed };
 }

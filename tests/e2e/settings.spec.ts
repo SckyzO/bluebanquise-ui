@@ -394,16 +394,47 @@ test('a role switch with an unsaved style asks first', async ({ page }) => {
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
   test('the node map style section does not scroll sideways at 390 px with a picker open', async ({
     page,
   }) => {
     const section = await openStyleSection(page);
     await section.getByRole('button', { name: /^Mixed\b/ }).click();
-    await expect(page.getByRole('radiogroup', { name: 'Fill' })).toBeVisible();
-    const fits = await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth
-    );
-    expect(fits).toBe(true);
+    const fill = page.getByRole('radiogroup', { name: 'Fill' });
+    await expect(fill).toBeVisible();
+    // The app scrolls inside the shell, not the document: every ancestor of the section that holds
+    // more than the screen, and the open panel, are measured.
+    const wide = await section.evaluate((el) => {
+      const out: string[] = [];
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        if (e.scrollWidth > e.clientWidth + 1) {
+          out.push(`${e.tagName.toLowerCase()} ${e.scrollWidth} > ${e.clientWidth}`);
+        }
+      }
+      // And no box of the section ends past the screen. A table scrolls sideways on its own, in its
+      // own box (as phone.spec.ts allows), with all it holds.
+      for (const box of el.querySelectorAll('*')) {
+        if (box.closest('table') !== null) continue;
+        const r = box.getBoundingClientRect();
+        if (r.width > 1 && r.right > window.innerWidth + 0.5) {
+          out.push(`${box.tagName.toLowerCase()} ends at ${Math.round(r.right)}`);
+        }
+      }
+      return out.slice(0, 8);
+    });
+    expect(wide).toEqual([]);
+    const panel = await page.getByRole('dialog').filter({ has: fill }).boundingBox();
+    expect(panel).not.toBeNull();
+    expect(panel!.x).toBeGreaterThanOrEqual(0);
+    expect(panel!.x + panel!.width).toBeLessThanOrEqual(390);
+  });
+
+  test('Reset a layer keeps the focus on the layer menu', async ({ page }) => {
+    const section = await openStyleSection(page);
+    await pickLook(section, 'Mixed', 'Shape', 'Circle');
+    await page.keyboard.press('Escape');
+    await section.getByRole('button', { name: 'Reset Slurm to the preset' }).click();
+    await expect(section.getByRole('combobox', { name: 'Layer menu' })).toBeFocused();
   });
 });
 

@@ -38,7 +38,6 @@ import {
   draftFromStyle,
   linkField,
   sourceField,
-  styleFromDraft,
   useConfigDraft,
 } from './useConfigDraft';
 
@@ -109,7 +108,7 @@ export function ConfigurationTab() {
 function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof useConfigDraft> }) {
   const config = useConfig();
   const director = useDirector();
-  const { draft, set, errors, dirty, save, discard, backToDeployed } = configDraft;
+  const { draft, style, set, errors, dirty, save, discard, backToDeployed } = configDraft;
   const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number>>>({});
   const invalid = Object.keys(errors).length > 0;
   const [askBack, setAskBack] = useState(false);
@@ -203,7 +202,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
         >
           <NodeMapStyleEditor
             idPrefix="config-style"
-            value={styleFromDraft(draft)}
+            value={style}
             onChange={(next) => {
               lastEdited.current = null;
               const fields = draftFromStyle(next);
