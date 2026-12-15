@@ -57,6 +57,17 @@ export interface Actions {
   expireSilence(id: string): void;
 }
 
+/**
+ * The writes to BBUI's own store, each by a user (`user`). A text is one line of at most 1000
+ * characters. A write throws, and changes nothing, for an unknown host or a text the store
+ * refuses; on success it publishes a new snapshot, so `useHostDetail` reads again. They start no
+ * pack job, so they are apart from `Actions` and give no job id.
+ */
+export interface StoreActions {
+  /** Adds a note to a host; gives the id of the note. */
+  addNote(host: string, text: string, user: string): string;
+}
+
 export interface DataSource {
   /** Calls `listener` after each change of the snapshot; gives back the unsubscribe function. */
   subscribe(listener: () => void): () => void;
@@ -84,6 +95,7 @@ export interface DataSource {
    */
   queryRange(q: RangeQuery): Promise<Series>;
   act: Actions;
+  store: StoreActions;
 }
 
 const SourceContext = createContext<DataSource | null>(null);

@@ -36,6 +36,7 @@ function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
       silence: unused,
       expireSilence: () => {},
     },
+    store: { addNote: unused },
   };
   return {
     source,

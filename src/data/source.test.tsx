@@ -38,6 +38,7 @@ function fakeSource(first: Snapshot) {
       silence: unused,
       expireSilence: unused,
     },
+    store: { addNote: unused },
   };
   const publish = (next: Snapshot) => {
     snapshot = next;

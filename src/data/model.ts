@@ -125,6 +125,8 @@ export interface HostDetail {
   };
   /** The conman console log of the host, the oldest line first. */
   console: ConsoleLine[];
+  /** What BBUI's own store keeps about the host. */
+  store: HostStore;
 }
 
 export interface Alert {

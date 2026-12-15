@@ -1,0 +1,70 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RoleContext, type Role } from '../app/role';
+import { useStoreWrite } from './useStoreWrite';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+// The role the test gives, changed by rendering again with another one.
+const asRole =
+  (role: Role) =>
+  ({ children }: { children: ReactNode }) => (
+    <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      {children}
+    </RoleContext>
+  );
+
+describe('useStoreWrite', () => {
+  it('toasts what it did and returns true', () => {
+    const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
+    const write = vi.fn(() => 'n-1');
+    let ok = false;
+    act(() => {
+      ok = result.current('Note added to c017', write);
+    });
+    expect(ok).toBe(true);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith('Note added to c017');
+  });
+
+  it('toasts the refusal and returns false', () => {
+    const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
+    let ok = true;
+    act(() => {
+      ok = result.current('Note added to c017', () => {
+        throw new Error('One line only: the reason holds a line break.');
+      });
+    });
+    expect(ok).toBe(false);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('Not saved', {
+      description: 'One line only: the reason holds a line break.',
+    });
+  });
+
+  it('a handler made before a downgrade writes nothing', () => {
+    let role: Role = 'operator';
+    const { result, rerender } = renderHook(() => useStoreWrite(), {
+      wrapper: ({ children }) => asRole(role)({ children }),
+    });
+    const handler = result.current;
+    role = 'viewer';
+    rerender();
+    const write = vi.fn(() => 'n-1');
+    let ok = true;
+    act(() => {
+      ok = handler('Note added to c017', write);
+    });
+    expect(ok).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});

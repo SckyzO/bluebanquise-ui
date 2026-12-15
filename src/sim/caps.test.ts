@@ -64,14 +64,12 @@ describe('caps', () => {
       const source = createSimulatorSource(world);
       source.subscribe(() => {});
       for (let round = 1; round <= 100; round++) {
-        churn(
-          { ...source.act, addNote: (host, text, user) => void addNote(world, host, text, user) },
-          round
-        );
+        churn({ ...source.act, addNote: source.store.addNote }, round);
         vi.advanceTimersByTime(5000);
       }
       expect(world.now).toBe(NOW + 500_000);
       expectWorldCaps(world);
+      expect(world.bbui.notes).toHaveLength(100);
 
       const s = source.getSnapshot();
       expect(s.logs).toHaveLength(2000);
