@@ -1,10 +1,14 @@
-import { toast } from '@sckyzo/cosmos-react';
+import { nodeGridStateClass, toast, type MarkStyle } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
+import { DEFAULT_PREFERENCES } from '../app/preferences';
+import { PreferencesContext, type PreferencesContextValue } from '../app/preferencesContext';
 import { RoleContext } from '../app/role';
+import { legendStates } from '../components/mapLayers';
+import { DEFAULT_NODE_MAP_STYLE, lookOf, type NodeMapStyle } from '../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
@@ -413,29 +417,82 @@ describe('the partitions panel', () => {
     });
   });
 
-  it('draws the bar and the swatches from the style, not from the BlueBanquise looks', () => {
-    const config = {
-      ...DEFAULT_CONFIG,
-      slurm: { ...DEFAULT_CONFIG.slurm, partitionsLayout: 'cards' as const },
-      nodeMapStyle: { preset: 'shapes' as const, states: {} },
+  describe('under a personal style', () => {
+    // Shapes only, and Mixed edited to a teal half circle.
+    const personal: NodeMapStyle = {
+      preset: 'shapes',
+      states: { slurm: { mix: { intent: 'teal', fill: 'half', shape: 'circle' } } },
     };
-    render(
-      <ConfigContext value={{ config, warning: null }}>
-        <DataSourceProvider source={createSimulatorSource()}>
-          <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-            <MemoryRouter>
-              <Slurm />
-            </MemoryRouter>
-          </RoleContext>
-        </DataSourceProvider>
-      </ConfigContext>
-    );
-    const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
-    const segments = [...card.getByRole('img').children];
-    const classes = segments.map((el) => el.className).join(' ');
-    // Gray everywhere: no success, violet or teal segment.
-    expect(classes).not.toMatch(/violet|teal|green|success/);
-    expect(classes).toMatch(/gray/);
+    const tokens = (look: MarkStyle) => nodeGridStateClass(look).trim().split(/\s+/);
+    const renderStyled = (style: NodeMapStyle | null, layout: 'cards' | 'table') => {
+      const config = {
+        ...DEFAULT_CONFIG,
+        slurm: { ...DEFAULT_CONFIG.slurm, partitionsLayout: layout },
+      };
+      const prefs = {
+        preferences: { ...DEFAULT_PREFERENCES, nodeMapStyle: style },
+      } as PreferencesContextValue;
+      render(
+        <ConfigContext value={{ config, warning: null }}>
+          <PreferencesContext value={prefs}>
+            <DataSourceProvider source={createSimulatorSource()}>
+              <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+                <MemoryRouter>
+                  <Slurm />
+                </MemoryRouter>
+              </RoleContext>
+            </DataSourceProvider>
+          </PreferencesContext>
+        </ConfigContext>
+      );
+    };
+    const idOf = (label: string) =>
+      legendStates('slurm').find((e) => e.label === label)?.key ?? label;
+    const has = (el: Element | null | undefined, look: MarkStyle) => {
+      for (const c of tokens(look)) expect(el?.classList.contains(c), c).toBe(true);
+    };
+
+    it('draws each bar segment with exactly the look of its state', () => {
+      renderStyled(personal, 'cards');
+      const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
+      const labels = card.getAllByRole('listitem').map((i) => i.textContent?.replace(/ \d+$/, ''));
+      const segments = [...card.getByRole('img').children];
+      expect(segments).toHaveLength(labels.length);
+      segments.forEach((seg, i) => {
+        const look = lookOf(personal, 'slurm', idOf(labels[i] ?? ''));
+        has(seg, look);
+        expect(seg.classList.contains('forced-color-adjust-none')).toBe(true);
+      });
+    });
+
+    it('draws each card swatch with the look and the shape of its state', () => {
+      renderStyled(personal, 'cards');
+      const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
+      for (const item of card.getAllByRole('listitem')) {
+        const label = item.textContent?.replace(/ \d+$/, '') ?? '';
+        const look = lookOf(personal, 'slurm', idOf(label));
+        const mark = item.querySelector('span > span');
+        has(mark, look);
+        expect(mark?.classList.contains('rounded-full'), label).toBe(label === 'Mixed');
+      }
+    });
+
+    it('draws the table bar with the look of its state', () => {
+      renderStyled(personal, 'table');
+      const bar = screen.getAllByRole('img')[0];
+      const names = (bar.getAttribute('aria-label') ?? '')
+        .split(', ')
+        .map((x) => x.replace(/ \d+$/, ''));
+      [...bar.children].forEach((seg, i) => has(seg, lookOf(personal, 'slurm', idOf(names[i]))));
+    });
+
+    it('falls back to the site style when there is no personal one', () => {
+      renderStyled(null, 'cards');
+      const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
+      const mixed = card.getByText('Mixed').closest('li')?.querySelector('span > span');
+      has(mixed, lookOf(DEFAULT_NODE_MAP_STYLE, 'slurm', 'mix'));
+      expect(mixed?.classList.contains('rounded-full')).toBe(false);
+    });
   });
 
   it('names only the non-zero states of a bar', () => {

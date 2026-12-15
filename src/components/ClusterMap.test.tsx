@@ -159,11 +159,17 @@ describe('ClusterMap', () => {
       } as PreferencesContextValue;
       renderMap(
         'operator',
-        <PreferencesContext value={prefs}><ClusterMap layer="slurm" /></PreferencesContext>
+        <PreferencesContext value={prefs}>
+          <ClusterMap layer="slurm" />
+        </PreferencesContext>
       );
       const allocated = screen.getAllByRole('button', { name: /, Allocated/ })[0];
-      const classes = nodeGridStateClass({ intent: 'neutral', fill: 'solid' });
-      for (const c of classes.split(' ')) expect(allocated.innerHTML).toContain(c);
+      const mark = allocated.querySelector('span');
+      for (const c of nodeGridStateClass({ intent: 'neutral', fill: 'solid' })
+        .trim()
+        .split(/\s+/)) {
+        expect(mark?.classList.contains(c), c).toBe(true);
+      }
     });
 
     it('draws from a corrupt personal style', () => {
@@ -182,8 +188,10 @@ describe('ClusterMap', () => {
       );
       expect(cells()).toHaveLength(488);
       const mixed = screen.getAllByRole('button', { name: /, Mixed/ })[0];
-      const expected = nodeGridStateClass({ intent: 'teal', fill: 'half' });
-      for (const c of expected.split(' ')) expect(mixed.innerHTML).toContain(c);
+      const mark = mixed.querySelector('span');
+      for (const c of nodeGridStateClass({ intent: 'teal', fill: 'half' }).trim().split(/\s+/)) {
+        expect(mark?.classList.contains(c), c).toBe(true);
+      }
     });
   });
 });
