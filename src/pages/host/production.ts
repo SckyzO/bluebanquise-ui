@@ -215,7 +215,9 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 
   // A step on a pack with no fresh data is unknown: not done, not blocked.
   const unknown = (id: StepId, pack: 'supervision' | 'slurm'): ProductionStep | null =>
-    isStale(input, pack) ? { id, state: 'unknown', stale: { pack, since: dataAt(input, pack) } } : null;
+    isStale(input, pack)
+      ? { id, state: 'unknown', stale: { pack, since: dataAt(input, pack) } }
+      : null;
   const doneBefore = (n: number) => steps.slice(1, n).every((s) => s.state === 'done');
 
   const passing = supervision.probes.length > 0 && supervision.probes.every((p) => p.ok === true);
@@ -300,7 +302,8 @@ export function productionFacts(
     facts.push({ kind: 'maintenance', ...supervision.maintenance });
   }
   if (steps[0]?.state !== 'done') {
-    if (slurmFresh && host.slurm !== null && SLURM_UP.includes(host.slurm)) suggestions.push('drain');
+    if (slurmFresh && host.slurm !== null && SLURM_UP.includes(host.slurm))
+      suggestions.push('drain');
     if (supervisionFresh && !inMaintenance(host)) suggestions.push('maintStart');
   }
   return { facts, suggestions };
@@ -416,7 +419,9 @@ export const stepName = (id: RunStepId) => {
 
 /** "Probe now, End maintenance and Resume". */
 export function joinNames(names: string[]): string {
-  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 /**
@@ -472,7 +477,9 @@ export function nextRunMove(
   if (sent === null || job === null) {
     if (run.stopping) {
       const previous = run.ids[run.index - 1];
-      return previous === undefined ? { move: 'stop', message: 'Stopped by you.' } : byYou(previous);
+      return previous === undefined
+        ? { move: 'stop', message: 'Stopped by you.' }
+        : byYou(previous);
     }
     return step.stop !== null ? stop(step.stop) : { move: 'send', step: id };
   }
