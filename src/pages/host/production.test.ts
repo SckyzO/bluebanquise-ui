@@ -124,6 +124,7 @@ const bend = (
     }));
   }
   const store = {
+    ...detail.store,
     notes: (change.notes ?? detail.store.notes).map((n, i) => ({ id: `n${i}`, ...n })),
   };
   return {
