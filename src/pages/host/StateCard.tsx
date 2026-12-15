@@ -11,7 +11,7 @@ import { STALE_LABELS } from '../../components/staleLabels';
 import type { ProbeResult, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { firingFor, latchedAt, SEVERITY_RANK, slurmReasonParts } from './attention';
-import { inMaintenance, isStale, noFreshData, staleSince, type HostInput } from './production';
+import { dataAt, inMaintenance, isStale, noFreshData, type HostInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
 
@@ -66,7 +66,7 @@ export function StateCard({ input }: { input: HostInput }) {
   const stale = (pack: 'operation' | 'slurm') => isStale(input, pack);
   const freshness = (pack: 'operation' | 'slurm') => (
     <StaleBadge
-      since={staleSince(input, pack)}
+      since={dataAt(input, pack)}
       staleAfter={3 * sources[pack].refresh * 1000}
       now={now}
       timeZone={timeZone}
@@ -75,7 +75,7 @@ export function StateCard({ input }: { input: HostInput }) {
     />
   );
   const noFresh = (pack: 'supervision' | 'operation' | 'slurm') =>
-    noFreshData(pack, staleSince(input, pack), when);
+    noFreshData(pack, dataAt(input, pack), when);
 
   // Supervision.
   const failed = supervision.probes.filter((p) => p.ok === false);

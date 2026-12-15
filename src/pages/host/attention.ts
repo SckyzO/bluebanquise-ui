@@ -1,6 +1,6 @@
 // What needs attention on a host: the rows of the band under the header (spec section 4).
 import type { Alert, ClusterEvent, ProbeResult } from '../../data/model';
-import { inMaintenance, isStale, staleSince, type HostInput, type Pack } from './production';
+import { dataAt, inMaintenance, isStale, type HostInput, type Pack } from './production';
 
 export const ALERT_ROWS = 3;
 
@@ -47,7 +47,7 @@ export function attentionRows(input: HostInput): AttentionRow[] {
 
   // A stale pack's row replaces every row that pack would give.
   for (const pack of ['supervision', 'operation', 'slurm'] as const) {
-    if (stale(pack)) rows.push({ kind: 'stale', pack, since: staleSince(input, pack) });
+    if (stale(pack)) rows.push({ kind: 'stale', pack, since: dataAt(input, pack) });
   }
 
   if (!stale('supervision')) {

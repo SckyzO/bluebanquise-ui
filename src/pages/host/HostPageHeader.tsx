@@ -10,7 +10,7 @@ import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { ActionsMenu } from './ActionsMenu';
 import type { OpenDialog } from './HostActionDialogs';
-import { isStale, noFreshData, productionOf, staleSince, type PackInput } from './production';
+import { dataAt, isStale, noFreshData, productionOf, type PackInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
 
@@ -30,9 +30,7 @@ function ProductionPill({ input }: { input: PackInput }) {
   }
   const { pack } = production;
   return (
-    <Tooltip
-      content={noFreshData(pack, staleSince(input, pack), (t) => formatWhen(t, now, timeZone))}
-    >
+    <Tooltip content={noFreshData(pack, dataAt(input, pack), (t) => formatWhen(t, now, timeZone))}>
       <span tabIndex={0}>
         <Badge intent="neutral">State unknown</Badge>
       </span>

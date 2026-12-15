@@ -4,7 +4,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { JobId } from '../../components/JobId';
 import { Panel } from '../../components/Panel';
 import type { SlurmJob } from '../../data/model';
-import { isStale, noFreshData, staleSince, type PackInput } from './production';
+import { dataAt, isStale, noFreshData, type PackInput } from './production';
 import type { HostTab } from './tabs';
 
 const SHOWN = 3;
@@ -23,7 +23,7 @@ export function NoJobs({ input, now }: { input: PackInput; now: number }) {
       title={`No job runs on ${name}.`}
       description={
         isStale(input, 'slurm')
-          ? noFreshData('slurm', staleSince(input, 'slurm'), (t) => formatWhen(t, now, timeZone))
+          ? noFreshData('slurm', dataAt(input, 'slurm'), (t) => formatWhen(t, now, timeZone))
           : slurm === null
             ? 'Not a Slurm node: no job runs here.'
             : slurm === 'drain'

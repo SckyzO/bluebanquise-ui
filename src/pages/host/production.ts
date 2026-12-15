@@ -30,10 +30,11 @@ export function isStale({ detail, sources }: PackInput, pack: Pack): boolean {
 }
 
 /**
- * When a stale pack last spoke of the host: Supervision's last pass on it, as Supervision has no
- * read time of its own, else the time of the pack's data; null when it never did.
+ * The time of what a pack says of the host, fresh or not: Supervision's last pass on it, as
+ * Supervision has no read time of its own, else the time of the pack's data; null when it never
+ * answered.
  */
-export function staleSince({ detail, sources }: PackInput, pack: Pack): number | null {
+export function dataAt({ detail, sources }: PackInput, pack: Pack): number | null {
   return pack === 'supervision' ? detail.supervision.lastProbe : sources[pack].asOf || null;
 }
 
