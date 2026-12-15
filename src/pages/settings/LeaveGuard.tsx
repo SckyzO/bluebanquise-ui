@@ -1,5 +1,5 @@
 import { Modal } from '@sckyzo/cosmos-react';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
 import { useRoleSwitchGuard } from '../../app/role';
 
@@ -22,25 +22,18 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
 
   const roleSwitch = useRoleSwitchGuard(dirty);
 
-  // "Keep editing" closes the dialog, which gives the focus back to what had it when it opened.
-  // From the palette that is gone, and the focus would fall to the page: it goes to the
-  // Configuration tab instead. A layout effect reads it before the dialog moves the focus.
-  const before = useRef<Element | null>(null);
-  const wasBlocked = useRef(false);
+  // "Keep editing" goes on with the Configuration tab: once the question has given the focus back
+  // to what asked to leave (the palette's opener, another tab), the selected tab takes it. A
+  // passive cleanup runs after the dialog's own return.
   const blocked = blocker.state === 'blocked' || roleSwitch.pending !== null;
-  useLayoutEffect(() => {
-    if (blocked) before.current = document.activeElement;
-  }, [blocked]);
+  const keep = useRef(false);
   useEffect(() => {
-    const was = before.current;
-    if (
-      wasBlocked.current &&
-      !blocked &&
-      (was === null || was === document.body || !was.isConnected)
-    ) {
+    if (!blocked) return;
+    return () => {
+      if (!keep.current) return;
+      keep.current = false;
       document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
-    }
-    wasBlocked.current = blocked;
+    };
   }, [blocked]);
 
   useEffect(() => {
@@ -62,6 +55,7 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
       cancelLabel="Keep editing"
       labels={{ confirm: 'Discard' }}
       onClose={() => {
+        keep.current = true;
         blocker.reset?.();
         roleSwitch.cancel();
       }}

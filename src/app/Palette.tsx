@@ -9,7 +9,7 @@ import {
   Settings,
   Wrench,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
   CONFIRM_ASKS,
@@ -24,7 +24,7 @@ import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useActions, useSnapshot } from '../data/source';
 import { parseNodeset } from '../data/validate';
-import { restoreFocus } from './focus';
+import { focusIfLost, focusPageHeading } from './focus';
 import { PAGES, operatorOnly } from './pages';
 import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
@@ -81,55 +81,47 @@ export function Palette({
   const set = 'hosts' in parsed ? parsed.hosts : null;
   const slurmSet = set !== null && set.every((name) => byName.get(name)?.slurm !== null);
 
-  // The palette's own trap gives the focus back to the input it just removed, so the page falls to
-  // `<body>`: what had the focus when it opened gets it back on a close, and again when the dialog
-  // an action opened closes. A jump to another page leaves the focus as it is; one to the page we
-  // are on gives the opener back.
-  const opener = useRef<Element | null>(null);
-  const leaves = useRef(false);
-  const wasOpen = useRef(false);
-  useLayoutEffect(() => {
-    if (open && !wasOpen.current) {
-      opener.current = document.activeElement;
-      leaves.current = false;
-    }
-  }, [open]);
-  // Cosmos 0.13's palette pulls the focus back from a dialog that opens in the commit that closes
-  // it, then returns it to its opener: what an item opens waits until the palette is gone.
+  // Cosmos gives the focus back to what had it when the palette opened, and so does a dialog that
+  // an item opens. Two cases are left to the palette.
+  // A dialog that opens in the update that closes the palette loses the focus (Cosmos 0.13): the
+  // palette's trap pulls it back, then the palette hands it to its opener, behind the dialog. What
+  // an item opens waits until the palette has closed, and so does a jump: the leave guard of
+  // Settings may stop it with a dialog.
   const afterClose = useRef<(() => void) | null>(null);
+  const jumpTo = useRef<string | null>(null);
   useEffect(() => {
-    if (wasOpen.current && !open) {
-      const was = opener.current;
-      // Nothing had the focus: there is nothing to give back.
-      if (was !== null && was !== document.body) {
-        if (!leaves.current) restoreFocus(was);
-      }
-      const next = afterClose.current;
-      afterClose.current = null;
-      next?.();
+    if (open) {
+      // A jump the leave guard stopped is over: it takes no focus on a later page change.
+      jumpTo.current = null;
+      return;
     }
-    wasOpen.current = open;
+    const next = afterClose.current;
+    afterClose.current = null;
+    next?.();
   }, [open]);
-  const wasAsking = useRef(false);
+  // A jump to another page gives the focus to its heading once the page is drawn. The palette has
+  // closed by then and given the focus back on the page it left, so nothing takes it afterwards.
   useEffect(() => {
-    const asking = ask !== null;
-    if (wasAsking.current && !asking) restoreFocus(opener.current);
-    wasAsking.current = asking;
-  }, [ask]);
+    const target = jumpTo.current;
+    jumpTo.current = null;
+    if (target === pathname) focusPageHeading();
+  }, [pathname]);
+
+  // Power reset's confirmation gives the focus back as the reason dialogs do, and when nothing had
+  // it before the palette, the page heading takes it as it does after them.
+  useEffect(() => (ask?.kind === 'powerReset' ? focusIfLost : undefined), [ask]);
 
   const close = () => {
     onOpenChange(false);
     setQuery('');
   };
   const go = (to: string) => {
-    // Decided here: the navigation may not have committed when the close effect runs.
-    leaves.current = new URL(to, window.location.href).pathname !== pathname;
+    const target = new URL(to, window.location.href).pathname;
+    jumpTo.current = target === pathname ? null : target;
+    afterClose.current = () => void navigate(to);
     close();
-    void navigate(to);
   };
   const choose = (next: Ask) => {
-    // The dialog takes the focus: the opener gets it back when that dialog closes.
-    leaves.current = true;
     afterClose.current = () => setAsk(next);
     close();
   };
