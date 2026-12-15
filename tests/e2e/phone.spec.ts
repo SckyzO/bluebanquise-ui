@@ -213,3 +213,18 @@ test('Recent actions puts its description under its title at 390 px', async ({ p
   const [t, s] = [await title.boundingBox(), await sub.boundingBox()];
   expect(s!.y).toBeGreaterThanOrEqual(t!.y + t!.height - 1);
 });
+
+test('the Cluster map layer control fits the card at 390 px', async ({ page }) => {
+  await page.goto('/');
+  // A phone gets a menu: the segmented control of a wide screen is cut at that width.
+  const control = page.getByRole('combobox', { name: 'Map layer' });
+  await expect(control).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Map layer' })).toHaveCount(0);
+  const card = page
+    .getByRole('heading', { name: 'Cluster map', level: 2 })
+    .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")][1]');
+  const [c, k] = [await control.boundingBox(), await card.boundingBox()];
+  expect(c!.x + c!.width).toBeLessThanOrEqual(k!.x + k!.width);
+  await control.selectOption({ label: 'Alerts' });
+  await expect(page.getByText('Firing alerts from Alertmanager, by host')).toBeVisible();
+});
