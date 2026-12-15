@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ActionJob, Host } from '../../data/model';
+import type { ActionJob, Host, LogbookEntry } from '../../data/model';
 import { hostFixture } from './fixtures/hosts';
 import {
   latchedAt,
@@ -102,11 +102,14 @@ describe('noFreshData', () => {
   });
 });
 
-/** A fixture bent where a case needs it: its notes, its last pass, its probes, its host. */
+type BentEntry = Omit<LogbookEntry, 'id'>;
+
+/** A fixture bent where a case needs it: its notes and logbook, its last pass, its probes, its host. */
 const bend = (
   input: HostInput,
   change: {
     notes?: { text: string; by: string; at: number }[];
+    logbook?: BentEntry[];
     lastProbe?: number | null;
     ok?: boolean;
     host?: Partial<Host>;
@@ -126,6 +129,7 @@ const bend = (
   const store = {
     ...detail.store,
     notes: (change.notes ?? detail.store.notes).map((n, i) => ({ id: `n${i}`, ...n })),
+    logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({ id: `l${i}`, ...e })),
   };
   return {
     ...input,
@@ -231,6 +235,46 @@ describe('productionSteps', () => {
     });
   });
 
+  it('a logbook entry after the host left production ticks step 1, as "logbook entry"', () => {
+    const errorAt = c017.events.find((e) => e.kind === 'Error')!.ts;
+    const entry: BentEntry = {
+      text: 'Fan 3 replaced',
+      part: 'Fan module',
+      serial: 'FN3C017',
+      ticket: null,
+      by: 'mlefevre',
+      at: errorAt,
+    };
+    const old = bend(c017, { logbook: [{ ...entry, at: errorAt - 1 }] });
+    expect(productionSteps(old)[0]).toMatchObject({ id: 'record', state: 'todo' });
+    expect(productionSteps(bend(c017, { logbook: [entry] }))[0]).toEqual({
+      id: 'record',
+      state: 'done',
+      record: { kind: 'logbook', text: 'Fan 3 replaced', by: 'mlefevre', at: errorAt },
+    });
+    // The newest of the notes and the entries is the record, whichever kind it is.
+    const note = { text: 'watching it', by: 'jdoe', at: errorAt + 1 };
+    expect(productionRecord(bend(c017, { notes: [note], logbook: [entry] }))).toMatchObject({
+      kind: 'note',
+      text: 'watching it',
+    });
+    const later = { ...entry, at: errorAt + 2 };
+    expect(productionRecord(bend(c017, { notes: [note], logbook: [later] }))).toMatchObject({
+      kind: 'logbook',
+      text: 'Fan 3 replaced',
+    });
+  });
+
+  it('c211 as seeded has step 1 done by its logbook entry', () => {
+    const c211 = hostFixture('c211');
+    expect(c211.detail.store.notes).toEqual([]);
+    expect(productionSteps(c211)[0]).toMatchObject({
+      id: 'record',
+      state: 'done',
+      record: { kind: 'logbook', text: 'DIMM B2 replaced', by: 'jdoe' },
+    });
+  });
+
   it('keeps the newest of several records', () => {
     const t = Date.now();
     const input = bend(c017, {
@@ -300,8 +344,9 @@ describe('productionSteps', () => {
     // Probes pass: only the acknowledge unblocks.
     const passing = productionSteps(bend(hostFixture('c017-mockup'), { ok: true }));
     expect(passing.map((s) => s.state)).toEqual(['todo', 'done', 'todo', 'blocked', 'blocked']);
-    // A step whose target holds is done, whatever the steps before it say.
-    expect(ids(hostFixture('c211'))).toEqual([
+    // A step whose target holds is done, whatever the steps before it say: c211 without its
+    // seeded logbook entry.
+    expect(ids(bend(hostFixture('c211'), { logbook: [] }))).toEqual([
       'record:todo',
       'probe:done',
       'ack:done',

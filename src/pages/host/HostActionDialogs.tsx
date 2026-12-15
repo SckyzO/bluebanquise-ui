@@ -17,6 +17,7 @@ import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { useActions, useSnapshot, useSource } from '../../data/source';
 import { SUPERVISION_MAX } from '../../data/validate';
+import { LogbookDialog } from './LogbookDialog';
 import {
   joinNames,
   stepName,
@@ -27,10 +28,11 @@ import {
 } from './production';
 
 /**
- * The dialogs of a host: a reason, a note, a confirmation, the run of the steps back to
- * production, taking it out, or taking over someone else's claim on it.
+ * The dialogs of a host: a reason, a note, a logbook entry, a confirmation, the run of the steps
+ * back to production, taking it out, or taking over someone else's claim on it.
  */
-export type HostDialog = ReasonKey | ConfirmKey | 'note' | 'run' | 'takeOut' | 'takeOver';
+export type HostDialog =
+  ReasonKey | ConfirmKey | 'note' | 'logbook' | 'run' | 'takeOut' | 'takeOver';
 
 /** Asks for a dialog; `returnFocus` is where the focus goes back to when it closes. */
 export type OpenDialog = (kind: HostDialog, returnFocus?: RefObject<HTMLElement | null>) => void;
@@ -237,6 +239,9 @@ export function HostActionDialogs({
         }}
       />
     );
+  }
+  if (kind === 'logbook') {
+    return <LogbookDialog host={name} returnFocus={returnFocus} onClose={onClose} />;
   }
   if (kind === 'powerOff' || kind === 'powerReset') {
     const ask = CONFIRM_ASKS[kind];

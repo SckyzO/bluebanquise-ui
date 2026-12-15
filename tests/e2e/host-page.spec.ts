@@ -185,8 +185,13 @@ test("the band's Acknowledge error on c017 moves the focus to the next row's act
 const card = (page: Page) => page.getByRole('region', { name: 'Back to production', exact: true });
 const cardSteps = (page: Page) => card(page).getByRole('list', { name: 'Steps' });
 
-async function writeNote(page: Page, text: string) {
-  await page.getByRole('button', { name: 'Add note…' }).click();
+/** Writes a note from step 1's button, or from the Actions menu once step 1 has no button left. */
+async function writeNote(page: Page, text: string, from: 'card' | 'menu' = 'card') {
+  if (from === 'card') await page.getByRole('button', { name: 'Add note…' }).click();
+  else {
+    await page.getByRole('button', { name: /^Actions/ }).click();
+    await page.getByRole('menuitem', { name: /^Add note…/ }).click();
+  }
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox').fill(text);
   await dialog.getByRole('button', { name: 'Add note', exact: true }).click();
@@ -199,8 +204,12 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   test.setTimeout(60_000);
   await page.goto('/hosts/c211');
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
-  await writeNote(page, 'replaced the DIMM, memtest clean');
-  await expect(cardSteps(page)).toContainText('by jdoe');
+  // The seeded logbook entry already ticks step 1. The test still writes its note, the newer
+  // record, which the run's reason then takes.
+  const record = cardSteps(page).getByRole('listitem').first();
+  await expect(record).toContainText('by jdoe: DIMM B2 replaced logbook entry');
+  await writeNote(page, 'replaced the DIMM, memtest clean', 'menu');
+  await expect(record).toContainText('by jdoe: replaced the DIMM, memtest clean note');
 
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
   const dialog = page.getByRole('dialog');
@@ -289,7 +298,9 @@ test('Stop from the band: start on c211, open Events, press Stop, then read the 
   test.setTimeout(60_000);
   await page.goto('/hosts/c211');
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
-  await writeNote(page, 'replaced the DIMM');
+  // The seeded logbook entry ticks step 1. A newer note asks for a new pass, so the run starts
+  // with Probe now and is still going when Stop lands.
+  await writeNote(page, 'replaced the DIMM', 'menu');
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Run \d+ steps?$/ }).click();
 

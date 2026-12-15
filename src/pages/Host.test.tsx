@@ -43,7 +43,7 @@ afterEach(() => vi.clearAllMocks());
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 Element.prototype.scrollIntoView = () => {};
 
-// The simulator, with the actions and the claim writes the page sends spied on.
+// The simulator, with the actions and the claim and logbook writes the page sends spied on.
 function spied(source: DataSource = createSimulatorSource()) {
   const acts = {
     ...source.act,
@@ -58,6 +58,7 @@ function spied(source: DataSource = createSimulatorSource()) {
     ...source.store,
     claim: vi.fn(source.store.claim),
     release: vi.fn(source.store.release),
+    addLogbookEntry: vi.fn(source.store.addLogbookEntry),
   };
   return { source: { ...source, act: acts, store } as DataSource, acts, store };
 }
@@ -151,6 +152,8 @@ const tab = (name: string | RegExp) => screen.getByRole('tab', { name });
 const selected = () => screen.getByRole('tab', { selected: true });
 const band = () => within(screen.getByRole('region', { name: 'Needs attention' }));
 const card = () => within(screen.getByRole('region', { name: 'Back to production' }));
+const step = (n: number) =>
+  within(card().getByRole('list', { name: 'Steps' })).getAllByRole('listitem')[n - 1]!;
 const openActions = () => {
   fireEvent.click(screen.getByRole('button', { name: /^Actions/ }));
   return within(screen.getByRole('menu', { name: 'Host actions' }));
@@ -559,6 +562,17 @@ describe('the host page', () => {
     expect(within(four).getByRole('button', { name: 'Run 4 steps' })).toBeEnabled();
   });
 
+  it(`the run dialog says "From jdoe's logbook entry, … ago"`, () => {
+    // c211 as seeded: its repair is in the logbook, written by jdoe 90 minutes ago.
+    mount('/hosts/c211');
+    expect(step(1)).toHaveTextContent(/Written .* ago by jdoe: DIMM B2 replaced logbook entry$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    const dialog = screen.getByRole('dialog', { name: 'Back to production: c211' });
+    const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
+    expect(reason).toHaveValue('DIMM B2 replaced');
+    expect(reason).toHaveAccessibleDescription(/^From jdoe's logbook entry, .+ ago$/);
+  });
+
   it('with no Supervision step left, the run asks a confirmation', () => {
     // c098 is drained alone: once its repair is written down, Probe now and Resume are left.
     const { source, acts } = spied();
@@ -909,6 +923,74 @@ describe('the host page', () => {
     expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
     expect(store.claim).not.toHaveBeenCalled();
     expect(source.hostDetail('c017')!.store.claim?.by).toBe('mlefevre');
+  });
+
+  it('the Inventory tab lists the logbook, and Add entry writes one as jdoe', () => {
+    const { source, store } = spied();
+    mount('/hosts/c211?tab=inventory', { source });
+    const logbook = within(screen.getByRole('region', { name: 'Logbook' }));
+    const rows = () => logbook.getAllByRole('row').slice(1);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent(/DIMM B2 replaced32 GB DDR5 RDIMMS2B2C211RMA 88217jdoe$/);
+
+    const add = logbook.getByRole('button', { name: 'Add entry' });
+    reactAct(() => add.focus());
+    fireEvent.click(add);
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a logbook entry for c211' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: /^What was done/ }), {
+      target: { value: 'Memtest clean after 3 passes' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Add entry' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(store.addLogbookEntry).toHaveBeenCalledExactlyOnceWith(
+      'c211',
+      { text: 'Memtest clean after 3 passes', part: null, serial: null, ticket: null },
+      'jdoe'
+    );
+    expect(toast.success).toHaveBeenCalledWith('Logbook entry added to c211');
+    // Newest first, and the focus is back on the button.
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toHaveTextContent(/Memtest clean after 3 passes—+jdoe$/);
+    expect(add).toHaveFocus();
+  });
+
+  it("step 1's Logbook entry… opens the same dialog, and the entry ticks the step", () => {
+    const { source, store } = spied();
+    mount('/hosts/c017', { source });
+    fireEvent.click(card().getByRole('button', { name: 'Logbook entry…' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a logbook entry for c017' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: /^What was done/ }), {
+      target: { value: 'NVMe drive swapped' },
+    });
+    fireEvent.change(dialog.getByRole('textbox', { name: /^Serial/ }), {
+      target: { value: 'NV0017' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Add entry' }));
+    expect(store.addLogbookEntry).toHaveBeenCalledWith(
+      'c017',
+      { text: 'NVMe drive swapped', part: null, serial: 'NV0017', ticket: null },
+      'jdoe'
+    );
+    expect(step(1)).toHaveTextContent(/by jdoe: NVMe drive swapped logbook entry$/);
+    // Step 1's buttons went with it: the focus goes to the next step's.
+    expect(card().getByRole('button', { name: 'Probe now' })).toHaveFocus();
+  });
+
+  it('a downgrade with the logbook dialog open closes it and writes nothing', () => {
+    const { source, store } = spied();
+    mount('/hosts/c017', { source });
+    fireEvent.click(card().getByRole('button', { name: 'Logbook entry…' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a logbook entry for c017' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: /^What was done/ }), {
+      target: { value: 'NVMe drive swapped' },
+    });
+    expect(dialog.getByRole('button', { name: 'Add entry' })).toBeEnabled();
+
+    fireEvent.click(screen.getByText('Become viewer'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
+    expect(store.addLogbookEntry).not.toHaveBeenCalled();
+    expect(source.hostDetail('c017')!.store.logbook).toEqual([]);
   });
 
   it('locks the page at once on a downgrade, closing the open dialog and sending nothing', () => {

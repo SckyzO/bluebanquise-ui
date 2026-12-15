@@ -270,7 +270,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
             <Console host={name} lines={detail.console} />
           </Tabs.Panel>
           <Tabs.Panel value="inventory">
-            <InventoryTab detail={detail} />
+            <InventoryTab detail={detail} onLogbook={() => open('logbook')} />
           </Tabs.Panel>
         </Tabs>
       </div>

@@ -1,0 +1,133 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RoleContext } from '../../app/role';
+import { DataSourceProvider, type DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { LogbookDialog } from './LogbookDialog';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+/** The dialog for c017, the store's logbook write spied on, or replaced by `write`. */
+function renderDialog(write?: DataSource['store']['addLogbookEntry']) {
+  const real = createSimulatorSource();
+  const addLogbookEntry = vi.fn(write ?? real.store.addLogbookEntry);
+  const source = { ...real, store: { ...real.store, addLogbookEntry } } as DataSource;
+  const onClose = vi.fn();
+  render(
+    <DataSourceProvider source={source}>
+      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <LogbookDialog host="c017" onClose={onClose} />
+      </RoleContext>
+    </DataSourceProvider>
+  );
+  const dialog = within(screen.getByRole('dialog', { name: 'Add a logbook entry for c017' }));
+  const field = (name: RegExp) => dialog.getByRole('textbox', { name });
+  const type = (name: RegExp, value: string) =>
+    fireEvent.change(field(name), { target: { value } });
+  const add = () => dialog.getByRole('button', { name: 'Add entry' });
+  return { source: real, addLogbookEntry, onClose, dialog, field, type, add };
+}
+
+describe('LogbookDialog', () => {
+  it('requires What was done, takes the three optional fields, and toasts "Logbook entry added to c017"', () => {
+    const { source, addLogbookEntry, onClose, field, type, add } = renderDialog();
+    // It opens on the field it requires.
+    expect(field(/^What was done/)).toHaveFocus();
+    expect(field(/^What was done/)).toBeRequired();
+    for (const optional of [/^Part/, /^Serial/, /^Ticket or RMA/]) {
+      expect(field(optional)).not.toBeRequired();
+    }
+    expect(add()).toBeDisabled();
+    // The optional fields alone are not an entry; an empty field shows no error yet.
+    type(/^Part/, '32 GB DDR5 RDIMM');
+    expect(add()).toBeDisabled();
+    expect(screen.queryByText(/required/)).toBeNull();
+
+    type(/^What was done/, '  DIMM B2 replaced  ');
+    type(/^Serial/, 'S2B2C211');
+    type(/^Ticket or RMA/, '   ');
+    expect(add()).toBeEnabled();
+    fireEvent.click(add());
+
+    expect(addLogbookEntry).toHaveBeenCalledExactlyOnceWith(
+      'c017',
+      { text: 'DIMM B2 replaced', part: '32 GB DDR5 RDIMM', serial: 'S2B2C211', ticket: null },
+      'jdoe'
+    );
+    expect(toast.success).toHaveBeenCalledWith('Logbook entry added to c017');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(source.hostDetail('c017')!.store.logbook[0]).toMatchObject({
+      text: 'DIMM B2 replaced',
+      part: '32 GB DDR5 RDIMM',
+      serial: 'S2B2C211',
+      ticket: null,
+      by: 'jdoe',
+    });
+  });
+
+  it('shows a refused field in the dialog and sends nothing', () => {
+    const { addLogbookEntry, onClose, field, type, add } = renderDialog();
+    type(/^What was done/, 'DIMM B2 replaced');
+    type(/^Part/, 'x'.repeat(101));
+    // The message names its field, under it, and the field says so to a screen reader.
+    expect(field(/^Part/)).toHaveAccessibleDescription(
+      'At most 100 characters: this part has 101.'
+    );
+    expect(add()).toBeDisabled();
+    fireEvent.click(add());
+    expect(addLogbookEntry).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Each field names itself.
+    type(/^Part/, '');
+    type(/^Serial/, 'a\u0009b');
+    expect(field(/^Serial/)).toHaveAccessibleDescription(
+      'No control character (tab, escape…) in a serial.'
+    );
+    type(/^Serial/, '');
+    type(/^Ticket or RMA/, 'x'.repeat(101));
+    expect(field(/^Ticket or RMA/)).toHaveAccessibleDescription(
+      'At most 100 characters: this ticket has 101.'
+    );
+    type(/^Ticket or RMA/, '');
+    type(/^What was done/, 'x'.repeat(1001));
+    expect(field(/^What was done/)).toHaveAccessibleDescription(
+      'At most 1000 characters: this entry has 1001.'
+    );
+    expect(add()).toBeDisabled();
+    expect(addLogbookEntry).not.toHaveBeenCalled();
+  });
+
+  it('counts the characters of each field against its limit', () => {
+    const { dialog, type } = renderDialog();
+    expect(dialog.getByText('0/1000')).toBeInTheDocument();
+    expect(dialog.getAllByText('0/100')).toHaveLength(3);
+    type(/^Serial/, '  S2B2C211 ');
+    expect(dialog.getByText('8/100')).toBeInTheDocument();
+  });
+
+  it('stays open when the store refuses the entry: the toast says why', () => {
+    const { onClose, type, add } = renderDialog(() => {
+      throw new Error('Unknown host c017.');
+    });
+    type(/^What was done/, 'DIMM B2 replaced');
+    fireEvent.click(add());
+    expect(toast.error).toHaveBeenCalledWith('Not saved', { description: 'Unknown host c017.' });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('Cancel closes it and sends nothing', () => {
+    const { addLogbookEntry, onClose, dialog, type } = renderDialog();
+    type(/^What was done/, 'DIMM B2 replaced');
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(addLogbookEntry).not.toHaveBeenCalled();
+  });
+});

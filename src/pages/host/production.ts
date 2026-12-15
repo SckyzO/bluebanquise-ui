@@ -130,7 +130,7 @@ export function productionOf(input: PackInput): Production {
 
 export type StepId = 'record' | 'probe' | 'ack' | 'endMaint' | 'resume';
 
-/** What step 1 reads: a note on the host, or from 9.5 a logbook entry. */
+/** What step 1 reads: a note on the host, or a logbook entry. */
 export interface ProductionRecord {
   kind: 'note' | 'logbook';
   text: string;
@@ -179,15 +179,21 @@ export function leftProductionAt(input: HostInput): number | null {
   return marks.length === 0 ? null : Math.min(...marks);
 }
 
-/** The newest record at or after `leftProductionAt`; any record when it is null. */
+/**
+ * The newest record, note or logbook entry, at or after `leftProductionAt`; any record when it is
+ * null. A note and an entry written in the same ms: the note.
+ */
 export function productionRecord(input: HostInput): ProductionRecord | null {
   const left = leftProductionAt(input);
+  const { notes, logbook } = input.detail.store;
+  const records: ProductionRecord[] = [
+    ...notes.map(({ text, by, at }) => ({ kind: 'note' as const, text, by, at })),
+    ...logbook.map(({ text, by, at }) => ({ kind: 'logbook' as const, text, by, at })),
+  ];
   let newest: ProductionRecord | null = null;
-  for (const note of input.detail.store.notes) {
-    if (left !== null && note.at < left) continue;
-    if (newest === null || note.at > newest.at) {
-      newest = { kind: 'note', text: note.text, by: note.by, at: note.at };
-    }
+  for (const record of records) {
+    if (left !== null && record.at < left) continue;
+    if (newest === null || record.at > newest.at) newest = record;
   }
   return newest;
 }
