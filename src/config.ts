@@ -162,7 +162,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
   ].flatMap(([name, raw, known]) =>
     isRecord(raw) && isRecord(known)
       ? Object.keys(raw)
-          .filter((key) => !(key in known))
+          .filter((key) => !Object.hasOwn(known, key))
           .map((key) => `${String(name)}.${key}`)
       : []
   );

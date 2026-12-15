@@ -189,6 +189,14 @@ describe('loadConfig', () => {
       );
     });
 
+    it('warns on a key named like an Object.prototype member', async () => {
+      respond('{"links":{"constructor":"x"},"slurm":{"toString":1},"kpis":{"__proto__":"y"}}');
+      const { warning } = await loadConfig();
+      expect(warning).toBe(
+        'config.json has unknown keys (links.constructor, slurm.toString, kpis.__proto__): they are ignored.'
+      );
+    });
+
     it('an unknown top-level key stays silent', async () => {
       respond(JSON.stringify({ clusterName: 'hpc', theme: 'dark' }));
       const { config, warning } = await loadConfig();
