@@ -1,6 +1,6 @@
 import { WORST_FIRST, worstFirst } from '../../app/watchList';
 import type { Host } from '../../data/model';
-import { NodesetError, expand } from '../../data/nodeset';
+import { NodesetError, expandBounded } from '../../data/nodeset';
 import type { PackState } from '../../data/wire';
 
 const isState = (word: string): word is PackState => (WORST_FIRST as string[]).includes(word);
@@ -10,24 +10,26 @@ export function parseStates(param: string | null): Set<PackState> {
   return new Set((param ?? '').split(',').filter(isState));
 }
 
-// A link is no place for more than this: a longer value is ignored before it is expanded.
-const NODES_PARAM_MAX = 2048;
-
 /**
- * The hosts of the Hosts page's `nodes` parameter (`c[001-004]`). A parameter that is absent, does
- * not parse or names a host the inventory lacks (a hand-edited link, an old bookmark) is no set.
+ * The hosts a `nodes` parameter (`c[001-004]`) names. A parameter that is absent, too long or does
+ * not parse is no set. It is read on its own, so a tick of the inventory does not read it again.
  */
-export function parseNodesParam(param: string | null, known: ReadonlySet<string>): string[] | null {
-  if (param === null || param.length > NODES_PARAM_MAX) return null;
+export function parseNodesParam(param: string | null): string[] | null {
+  if (param === null) return null;
   let names: string[];
   try {
-    names = expand(param);
+    names = expandBounded(param);
   } catch (e) {
     if (e instanceof NodesetError) return null;
     throw e;
   }
   const hosts = [...new Set(names)];
-  return hosts.length > 0 && hosts.every((name) => known.has(name)) ? hosts : null;
+  return hosts.length > 0 ? hosts : null;
+}
+
+/** The set when the inventory has every host of it, else none (a hand-edited link, an old bookmark). */
+export function inInventory(names: string[] | null, known: ReadonlySet<string>): string[] | null {
+  return names !== null && names.every((name) => known.has(name)) ? names : null;
 }
 
 /**

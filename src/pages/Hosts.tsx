@@ -13,7 +13,7 @@ import type { Host, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
-import { hostsInStates, parseNodesParam, parseStates } from './hosts/hostRows';
+import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
 import { withParams } from '../app/withParams';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
@@ -43,9 +43,10 @@ export function Hosts() {
   const stateParam = params.get('state');
   const states = useMemo(() => parseStates(stateParam), [stateParam]);
   const nodeParam = params.get('nodes');
+  const names = useMemo(() => parseNodesParam(nodeParam), [nodeParam]);
   const nodes = useMemo(
-    () => parseNodesParam(nodeParam, new Set(hosts.map((h) => h.name))),
-    [nodeParam, hosts]
+    () => inInventory(names, new Set(hosts.map((h) => h.name))),
+    [names, hosts]
   );
   const shown = useMemo(() => hostsInStates(hosts, states, nodes), [hosts, states, nodes]);
 

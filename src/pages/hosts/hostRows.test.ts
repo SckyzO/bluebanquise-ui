@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Host } from '../../data/model';
 import type { PackState } from '../../data/wire';
-import { hostsInStates, parseNodesParam, parseStates } from './hostRows';
+import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hostRows';
 
 const host = (name: string, fed: PackState): Host => ({
   name,
@@ -60,23 +60,23 @@ describe('parseNodesParam', () => {
   const known = new Set(['c001', 'c002', 'c003', 'c004']);
 
   it('reads a node set into its hosts', () => {
-    expect(parseNodesParam('c[001-003]', known)).toEqual(['c001', 'c002', 'c003']);
+    expect(inInventory(parseNodesParam('c[001-003]'), known)).toEqual(['c001', 'c002', 'c003']);
   });
 
   it('reads a set that names a host the inventory lacks as no set', () => {
-    expect(parseNodesParam('c[003-005]', known)).toBeNull();
+    expect(inInventory(parseNodesParam('c[003-005]'), known)).toBeNull();
   });
 
   it('reads a value over 2048 characters as no set, without expanding it', () => {
     const long = `c[${Array<string>(600).fill('1-4').join(',')}]`;
     expect(long.length).toBeGreaterThan(2048);
-    expect(parseNodesParam(long, new Set(['c1', 'c2', 'c3', 'c4']))).toBeNull();
+    expect(parseNodesParam(long)).toBeNull();
   });
 
   it('reads garbage, an empty value and no parameter as no set', () => {
-    expect(parseNodesParam('c[001-', known)).toBeNull();
-    expect(parseNodesParam('', known)).toBeNull();
-    expect(parseNodesParam(null, known)).toBeNull();
+    expect(parseNodesParam('c[001-')).toBeNull();
+    expect(parseNodesParam('')).toBeNull();
+    expect(parseNodesParam(null)).toBeNull();
   });
 });
 
