@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import type { Alert } from '../../data/model';
 import { attentionRows, type AttentionRow } from './attention';
-import { hostFixture, type FixtureName } from './hostFixtures';
+import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { NeedsAttention } from './NeedsAttention';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({

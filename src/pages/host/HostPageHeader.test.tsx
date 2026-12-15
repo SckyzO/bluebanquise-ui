@@ -16,7 +16,7 @@ import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from 
 import { createSimulatorSource } from '../../sim';
 import { createWorld, type World } from '../../sim/world';
 import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
-import { hostFixture } from './hostFixtures';
+import { hostFixture } from './fixtures/hosts';
 import { HostPageHeader } from './HostPageHeader';
 import type { HostInput } from './production';
 import { useDirectAction } from './useDirectAction';

@@ -10,7 +10,7 @@ import {
   slurmReasonParts,
   type AttentionRow,
 } from './attention';
-import { hostFixture, type FixtureName } from './hostFixtures';
+import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { isStale, productionOf, toHandle } from './production';
 
 // The rows the Actions count includes: those with an item in the Actions menu (spec section 4).

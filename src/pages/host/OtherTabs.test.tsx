@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { ActionJob, LogLine, SlurmJob } from '../../data/model';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
-import { hostFixture } from './hostFixtures';
+import { hostFixture } from './fixtures/hosts';
 import { EventsTab } from './EventsTab';
 import { HostLogs } from './HostLogs';
 import { InventoryTab } from './InventoryTab';

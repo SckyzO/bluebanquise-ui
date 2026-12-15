@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Host } from '../../data/model';
-import { hostFixture } from './hostFixtures';
+import { hostFixture } from './fixtures/hosts';
 import { noFreshData, productionOf } from './production';
 
 const of = (name: Parameters<typeof hostFixture>[0], on?: string) =>

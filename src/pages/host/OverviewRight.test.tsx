@@ -10,7 +10,7 @@ import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../../components/nodeMapStyle';
 import type { ClusterEvent, HostDetail } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { attentionRows } from './attention';
-import { hostFixture, type FixtureName } from './hostFixtures';
+import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { IdentityCard } from './IdentityCard';
 import { OpenIn } from './OpenIn';
 import { ShortTimeline } from './ShortTimeline';
