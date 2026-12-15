@@ -10,14 +10,11 @@ import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { ActionsMenu } from './ActionsMenu';
 import type { OpenDialog } from './HostActionDialogs';
-import { isStale, productionOf, type PackInput } from './production';
+import { isStale, noFreshData, productionOf, staleSince, type PackInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
 
-const PACK_LABEL = { supervision: 'Supervision', slurm: 'Slurm' } as const;
-
 function ProductionPill({ input }: { input: PackInput }) {
-  const { detail, sources } = input;
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const production = productionOf(input);
@@ -31,16 +28,10 @@ function ProductionPill({ input }: { input: PackInput }) {
       </Badge>
     );
   }
-  const pack = PACK_LABEL[production.pack];
-  const since =
-    production.pack === 'supervision' ? detail.supervision.lastProbe : sources.slurm.asOf || null;
+  const { pack } = production;
   return (
     <Tooltip
-      content={
-        since === null
-          ? `No data from ${pack} yet`
-          : `No fresh data from ${pack} since ${formatWhen(since, now, timeZone)}`
-      }
+      content={noFreshData(pack, staleSince(input, pack), (t) => formatWhen(t, now, timeZone))}
     >
       <span tabIndex={0}>
         <Badge intent="neutral">State unknown</Badge>

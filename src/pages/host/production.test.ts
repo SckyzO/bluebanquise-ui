@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Host } from '../../data/model';
 import { hostFixture } from './hostFixtures';
-import { productionOf } from './production';
+import { noFreshData, productionOf } from './production';
 
 const of = (name: Parameters<typeof hostFixture>[0], on?: string) =>
   productionOf(hostFixture(name, on));
@@ -58,5 +58,27 @@ describe('productionOf', () => {
   it('ignores Operation and a host that is not a Slurm node', () => {
     const input = withHost('io01', { packs: { supervision: 'ok', operation: 'unknown' } });
     expect(productionOf(input)).toEqual({ state: 'in' });
+  });
+});
+
+describe('noFreshData', () => {
+  const when = () => '10:02 UTC';
+
+  it('says it as a sentence, for the pill and the State card', () => {
+    expect(noFreshData('supervision', null, when)).toBe('Never probed');
+    expect(noFreshData('supervision', 1, when)).toBe(
+      'No fresh data from Supervision, last pass at 10:02 UTC'
+    );
+    expect(noFreshData('slurm', null, when)).toBe('No data yet from Slurm');
+    expect(noFreshData('operation', 1, when)).toBe('No fresh data from Operation since 10:02 UTC');
+  });
+
+  it("says it pack first, for the band's titles", () => {
+    expect(noFreshData('supervision', null, when, 'title')).toBe('Supervision: never probed');
+    expect(noFreshData('supervision', 1, when, 'title')).toBe(
+      'Supervision: no fresh data, last pass at 10:02 UTC'
+    );
+    expect(noFreshData('operation', null, when, 'title')).toBe('Operation: no data yet');
+    expect(noFreshData('slurm', 1, when, 'title')).toBe('Slurm: no fresh data since 10:02 UTC');
   });
 });

@@ -152,7 +152,9 @@ describe('StateCard', () => {
   it('Supervision that never answered says what the band says, never a time in 1970', () => {
     const { input } = state('never-supervision', Date.now());
     expect(attentionRows(input).map((r) => r.kind)).toEqual(['stale']);
-    expect(row('Supervision')).toHaveTextContent(/Never probed|No fresh data, last pass at/);
+    expect(row('Supervision')).toHaveTextContent(
+      /Never probed|No fresh data from Supervision, last pass at/
+    );
     expect(row('Supervision')).not.toHaveTextContent(/1970/);
   });
 
@@ -161,7 +163,7 @@ describe('StateCard', () => {
     expect(row('Supervision')).toHaveTextContent('Never probed');
   });
 
-  it('a stale Supervision says "No fresh data, last pass at", as the band does', () => {
+  it('a stale Supervision says "No fresh data from Supervision, last pass at", as the pill does', () => {
     const input = hostFixture('c098');
     const stale = {
       ...input,
@@ -179,7 +181,7 @@ describe('StateCard', () => {
       </InUtc>
     );
     expect(row('Supervision')).toHaveTextContent(
-      /^SupervisionUnknownNo fresh data, last pass at .* UTC$/
+      /^SupervisionUnknownNo fresh data from Supervision, last pass at .* UTC$/
     );
   });
 

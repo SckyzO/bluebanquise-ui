@@ -29,6 +29,42 @@ export function isStale({ detail, sources }: PackInput, pack: Pack): boolean {
   return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
+/**
+ * When a stale pack last spoke of the host: Supervision's last pass on it, as Supervision has no
+ * read time of its own, else the time of the pack's data; null when it never did.
+ */
+export function staleSince({ detail, sources }: PackInput, pack: Pack): number | null {
+  return pack === 'supervision' ? detail.supervision.lastProbe : sources[pack].asOf || null;
+}
+
+const PACK_NAMES: Record<Pack, string> = {
+  supervision: 'Supervision',
+  operation: 'Operation',
+  slurm: 'Slurm',
+};
+
+/**
+ * What a stale pack leaves of the host, in the words the pill's tooltip and the State card share:
+ * "Never probed", "No data yet from Slurm", "No fresh data from Slurm since 10:02 UTC", "No fresh
+ * data from Supervision, last pass at 09:40 UTC". The band's titles put the pack first (`title`):
+ * "Supervision: never probed", "Slurm: no data yet", "Slurm: no fresh data since 10:02 UTC".
+ */
+export function noFreshData(
+  pack: Pack,
+  since: number | null,
+  when: (t: number) => string,
+  form: 'sentence' | 'title' = 'sentence'
+): string {
+  const name = PACK_NAMES[pack];
+  const title = form === 'title';
+  if (since === null) {
+    if (pack === 'supervision') return title ? `${name}: never probed` : 'Never probed';
+    return title ? `${name}: no data yet` : `No data yet from ${name}`;
+  }
+  const at = pack === 'supervision' ? `, last pass at ${when(since)}` : ` since ${when(since)}`;
+  return title ? `${name}: no fresh data${at}` : `No fresh data from ${name}${at}`;
+}
+
 /** Supervision says maintenance: the one test of it, for the pill's count and the band's row. */
 export function inMaintenance(host: Host): boolean {
   return host.packs.supervision === 'maintenance';

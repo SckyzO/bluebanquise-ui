@@ -1,5 +1,12 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act as reactAct, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  act as reactAct,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { useCallback, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -145,12 +152,23 @@ describe('HostPageHeader', () => {
     ).toHaveAccessibleDescription(/^No fresh data from Slurm since \d\d:\d\d/);
   });
 
-  it('the pill reads State unknown when Slurm never answered', () => {
+  it('the pill reads State unknown, "No data yet from Slurm", when Slurm never answered', () => {
     mountInput(hostFixture('never-slurm'));
     expect(screen.queryByText('In production')).toBeNull();
     expect(
       screen.getByText('State unknown').closest('[aria-describedby]')
-    ).toHaveAccessibleDescription(/Slurm/);
+    ).toHaveAccessibleDescription('No data yet from Slurm');
+  });
+
+  it("the pill gives Supervision's last pass, or Never probed, as the band and State do", () => {
+    const pill = () => screen.getByText('State unknown').closest('[aria-describedby]');
+    mountInput(hostFixture('never-supervision'));
+    expect(pill()).toHaveAccessibleDescription(
+      /^No fresh data from Supervision, last pass at (\d+ \w+ )?\d\d:\d\d/
+    );
+    cleanup();
+    mountInput(hostFixture('never-probed'));
+    expect(pill()).toHaveAccessibleDescription('Never probed');
   });
 
   it('counts and marks nothing of a Supervision that never answered: c017 has its Resume only', () => {
