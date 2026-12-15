@@ -366,7 +366,15 @@ describe('the Settings page', () => {
 
   it('the sections are rows in the frame of Preferences, with their own list', () => {
     show('admin');
-    const names = ['Cluster', 'Slurm', 'Links', 'Tile expressions', 'Data sources', 'config.json'];
+    const names = [
+      'Cluster',
+      'Slurm',
+      'Node map style',
+      'Links',
+      'Tile expressions',
+      'Data sources',
+      'config.json',
+    ];
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       within(nav)
@@ -482,6 +490,47 @@ describe('the Settings page', () => {
     );
     type('Grafana', 'http://g:3000');
     expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+  });
+
+  it('names the style as the reason Save is disabled when only the style is in error', () => {
+    // Saved earlier: Mixed and Allocated look the same, and Idle has its own look.
+    localStorage.setItem(
+      'bbui.config',
+      JSON.stringify({
+        nodeMapStyle: {
+          preset: 'bluebanquise',
+          states: {
+            slurm: {
+              mix: { intent: 'violet', fill: 'solid', shape: 'square' },
+              idle: { intent: 'orange', fill: 'solid', shape: 'circle' },
+            },
+          },
+        },
+      })
+    );
+    show('admin');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Idle to the preset' }));
+    const message = 'Two node map states look the same: change one of them to save.';
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(message);
+    type('Grafana', 'ftp://nope');
+    expect(screen.getByText('Fix the fields in red to save')).toBeInTheDocument();
+  });
+
+  it('tells an admin with a personal style that the site style is not on their maps', () => {
+    const note =
+      'You use your own style (Settings, Preferences), so your maps do not show the site style.';
+    const first = show('admin');
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    first.unmount();
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({ nodeMapStyle: { preset: 'contrast', states: {} } })
+    );
+    show('admin');
+    expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it('trims a URL when it is saved', () => {

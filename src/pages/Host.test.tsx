@@ -274,6 +274,14 @@ describe('the host page', () => {
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
   });
 
+  it('draws "Not a Slurm node" with its mark, as the map does', () => {
+    const source = createSimulatorSource();
+    const notNode = source.getSnapshot().hosts.find((h) => h.slurm === null)!;
+    renderHost(notNode.name, 'operator', source);
+    const badge = screen.getByText('Not a Slurm node').closest('span') as HTMLElement;
+    expect(badge.querySelector('.forced-color-adjust-none')).not.toBeNull();
+  });
+
   it('shows Edit inventory, disabled, to an admin only', () => {
     const { unmount } = renderHost('c001', 'admin');
     expect(button('Edit inventory')).toBeDisabled();
