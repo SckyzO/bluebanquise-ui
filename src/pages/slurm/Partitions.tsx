@@ -5,12 +5,14 @@ import {
   SegmentedControl,
   nodeGridStateClass,
   type ColumnDef,
+  type NodeGridState,
 } from '@sckyzo/cosmos-react';
 import { Layers } from 'lucide-react';
 import { useState } from 'react';
 import { useConfig } from '../../config';
 import { LAYER_STATES, legendStates } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
+import { StateMark } from '../../components/StateMark';
 import type { PartitionRow } from './partitions';
 import {
   loadLayoutChoice,
@@ -24,6 +26,10 @@ import {
 const FILL = new Map<string, string>(
   LAYER_STATES.slurm.map((s) => [s.id, `forced-color-adjust-none ${nodeGridStateClass(s)}`])
 );
+
+// The same states as marks, shape included: the list under a bar tells danger from unknown too.
+const LOOK = new Map<string, NodeGridState>(LAYER_STATES.slurm.map((s) => [s.id, s]));
+const NEUTRAL = { intent: 'neutral' } as const;
 
 const OPTIONS: { value: PartitionsLayout; label: string }[] = [
   { value: 'cards', label: 'Cards' },
@@ -65,7 +71,7 @@ function PartitionCard({ name, nodes, states }: PartitionRow) {
               .filter((e) => e.count > 0)
               .map((e) => (
                 <li key={e.key} className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className={`size-3 rounded-[3px] ${FILL.get(e.key)}`} />
+                  <StateMark look={LOOK.get(e.key) ?? NEUTRAL} />
                   {e.label} <b>{e.count}</b>
                 </li>
               ))}

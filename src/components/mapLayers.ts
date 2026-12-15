@@ -2,7 +2,8 @@
 // states NodeGrid draws, the legend and the rows of the tooltip. Pure functions of the snapshot.
 //
 // Status is never color alone: maintenance and drained are hatched, a powered-off host, a host with
-// no alert and one that is not a Slurm node are hollow, an error under maintenance is a red dot, a
+// no alert and an idle Slurm node are hollow, a mixed one is half filled, a host that is not a
+// Slurm node is a small dashed outline, an error under maintenance is a red dot, a
 // danger state (error, down, critical) is a diamond and an unknown one a circle, among squares.
 import type {
   HealthStatus,
@@ -76,13 +77,13 @@ export const LAYER_STATES: Record<Layer, readonly LayerState[]> = {
     { id: 'unknown', label: 'Unknown or old data', intent: 'neutral', shape: 'circle' },
   ],
   slurm: [
-    { id: 'idle', label: 'Idle', intent: 'success' },
-    { id: 'mix', label: 'Mixed', intent: 'teal' },
+    { id: 'idle', label: 'Idle', intent: 'success', fill: 'hollow' },
+    { id: 'mix', label: 'Mixed', intent: 'teal', fill: 'half' },
     { id: 'alloc', label: 'Allocated', intent: 'violet' },
     { id: 'drain', label: 'Drained', intent: 'warning', fill: 'hatched' },
     { id: 'down', label: 'Down', intent: 'danger', shape: 'diamond' },
     { id: 'unknown', label: 'Unknown or old data', intent: 'neutral', shape: 'circle' },
-    { id: 'none', label: 'Not a Slurm node', intent: 'neutral', fill: 'hollow' },
+    { id: 'none', label: 'Not a Slurm node', intent: 'neutral', fill: 'dashed' },
   ],
   alerts: [
     { id: 'error', label: 'Critical', intent: 'danger', shape: 'diamond' },
