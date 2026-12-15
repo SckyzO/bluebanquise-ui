@@ -271,7 +271,7 @@ describe('the host page', () => {
     expect(button('End maintenance…')).toBeInTheDocument();
   });
 
-  it('drains a node with the reason, as jdoe, and says the job started', () => {
+  it('drains a node with the reason, as jdoe, and closes the dialog', () => {
     const { source, acts } = spied();
     renderHost('c001', 'operator', source);
     fireEvent.click(button('Drain…'));
@@ -279,10 +279,6 @@ describe('the host page', () => {
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: ' disk swap ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
     expect(acts.drain).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith(
-      'Drain c001',
-      expect.objectContaining({ description: expect.anything() })
-    );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

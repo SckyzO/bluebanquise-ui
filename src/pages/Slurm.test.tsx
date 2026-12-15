@@ -258,7 +258,15 @@ describe('the tables', () => {
 describe('the partitions panel', () => {
   const layoutSwitch = () => screen.getByRole('radiogroup', { name: 'Partitions layout' });
 
-  it('says how many partitions the pack reports', () => {
+  it('the Job cell of the Jobs table is a JobId', () => {
+  renderSlurm();
+  const table = screen.getByRole('table', { name: 'Running jobs' });
+  const id = within(table).getAllByRole('row')[1]!.querySelector('td')!.firstElementChild!;
+  expect(id).toHaveClass('font-mono');
+  expect(id.textContent).toMatch(/^\d+$/);
+});
+
+it('says how many partitions the pack reports', () => {
     renderSlurm();
     expect(screen.getByText('6 partitions, read every 30 s by the Slurm pack')).toBeInTheDocument();
   });

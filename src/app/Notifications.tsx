@@ -2,6 +2,7 @@ import { NotificationsPanel, toast } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Notification, Snapshot } from '../data/model';
+import { JobId } from '../components/JobId';
 import { useSnapshot } from '../data/source';
 import { useRole } from './role';
 import { formatClock, useTimeZone } from './time';
@@ -45,7 +46,16 @@ export function Notifications() {
       const show = { ok: toast.success, warn: toast.warning, err: toast.error, brand: toast.info }[
         n.tone
       ];
-      show(n.title, { description: n.body });
+      show(n.title, {
+        description:
+          n.job === null ? (
+            n.body
+          ) : (
+            <>
+              {n.body}, job <JobId id={n.job} />
+            </>
+          ),
+      });
     }
   }, [notifications]);
 

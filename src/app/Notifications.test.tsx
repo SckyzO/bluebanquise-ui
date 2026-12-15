@@ -1,5 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '../data/model';
@@ -129,6 +130,24 @@ describe('the notifications bell', () => {
     fireEvent.click(trigger());
     expect(screen.getByText('NodeDown 1')).toBeInTheDocument();
     expect(screen.queryByText('Operation: power off done')).toBeNull();
+  });
+
+  it('the toast of a finished job writes its id in mono, after the node set', () => {
+    const { push } = bell([note(1)]);
+    push({
+      ...note(2, 'ok'),
+      kind: 'job',
+      title: 'Operation: Power off done',
+      body: 'c[001-004]',
+      href: null,
+      job: '4f2a1c',
+    });
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
+      description: ReactNode;
+    };
+    const { container } = render(<>{description}</>);
+    expect(container).toHaveTextContent('c[001-004], job 4f2a1c');
+    expect(container.querySelector('.font-mono')).toHaveTextContent('4f2a1c');
   });
 
   it('the bell writes "Job 4f2a1c" as the row\'s caption', () => {
