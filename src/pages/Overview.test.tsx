@@ -238,7 +238,7 @@ describe('Overview', () => {
     const operation = within(screen.getByRole('list', { name: 'Data sources' }))
       .getByText('Operation')
       .closest('li');
-    expect(within(operation as HTMLElement).getByText('Stale')).toBeInTheDocument();
+    expect(within(operation as HTMLElement).getByText(/^Stale/)).toBeInTheDocument();
   });
 
   it('does not show the power counts as current when Operation is stale', () => {
@@ -257,7 +257,7 @@ describe('Overview', () => {
     );
     expect(screen.getAllByText('No data').length).toBeGreaterThan(0);
     expect(screen.queryByText(/\d+ on$/)).toBeNull();
-    // Neutral, as the gray dot: the amber is for a source that answered and went quiet.
+    // Neutral: the amber is for a source that answered and went quiet.
     expect(screen.getByText('Operation has not answered').closest('[class*="amber"]')).toBeNull();
     expect(screen.getByText('Operation has not answered')).toBeInTheDocument();
     expect(screen.queryByText('Operation data is stale')).toBeNull();
@@ -343,7 +343,7 @@ describe('Overview', () => {
     const slurm = within(screen.getByRole('list', { name: 'Data sources' }))
       .getAllByRole('listitem')
       .find((li) => li.textContent?.startsWith('Slurm'))!;
-    expect(within(slurm).queryByRole('button')).toBeNull();
+    expect(within(slurm).queryByRole('button', { name: 'Slurm' })).toBeNull();
   });
 
   it('keeps the whole source text as the title of its two lines', () => {
@@ -543,7 +543,7 @@ describe('Overview', () => {
     expect(within(title).getByText('Simulated')).toBeInTheDocument();
   });
 
-  it('badges the Power state tile too, beside its sparkline and not its count', async () => {
+  it('badges the Power state tile too, after its label and not in its count', async () => {
     renderTiles({ kpis: { clusterPower: 'sum(my_power)' } });
     await waitFor(() =>
       expect(within(tile('Power state', 'Cluster power')).getByText('now')).toBeVisible()
@@ -567,6 +567,22 @@ describe('Overview', () => {
       expect(help[0]).toHaveAccessibleName(
         /^Prometheus expression: sum\(.*\)( \/ sum\(.*\))?\. Before \d\d:\d\d: generated history \(demo\)$/
       );
+    }
+  });
+
+  it("a tile's help and Simulated badge sit right after its label", async () => {
+    renderTiles({ kpis: { gpuAllocated: 'sum(gpu_alloc)', clusterPower: 'sum(my_power)' } });
+    await screen.findByText('GPU allocated');
+    for (const [label, spark] of [
+      ['CPU allocated', undefined],
+      ['GPU allocated', undefined],
+      ['Power state', 'Cluster power'],
+    ] as const) {
+      const title = within(tile(label, spark)).getByText(label);
+      const trailing = title.parentElement!.nextElementSibling as HTMLElement;
+      expect(within(trailing).getByRole('button', { name: /Prometheus expression|would run/ }))
+        .toBeInTheDocument();
+      if (label !== 'CPU allocated') expect(within(trailing).getByText('Simulated')).toBeVisible();
     }
   });
 

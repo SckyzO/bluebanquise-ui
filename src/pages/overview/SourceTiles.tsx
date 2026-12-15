@@ -1,4 +1,4 @@
-import { Badge, Button, Card, HealthDot, Tooltip, type HealthStatus } from '@sckyzo/cosmos-react';
+import { Button, Card, StaleBadge, TooltipHelp } from '@sckyzo/cosmos-react';
 import {
   Bell,
   ChevronRight,
@@ -20,12 +20,7 @@ import type { Snapshot, SourceId } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { useConfig } from '../../config';
 import { toLogQL } from '../logql';
-import {
-  freshness,
-  freshnessName,
-  freshnessText,
-  type Freshness,
-} from '../../components/freshness';
+import { freshness, refreshNote } from '../../components/freshness';
 
 // A pack gives its own refresh period and version; a tool only answers.
 const SOURCES: { id: SourceId; label: string; icon: LucideIcon; pack?: true }[] = [
@@ -36,9 +31,6 @@ const SOURCES: { id: SourceId; label: string; icon: LucideIcon; pack?: true }[] 
   { id: 'prometheus', label: 'Prometheus', icon: Flame },
   { id: 'loki', label: 'Loki', icon: ScrollText },
 ];
-
-// The dot says whether the data still comes in, never what the cluster state is.
-const DOT: Record<Freshness, HealthStatus> = { ok: 'OK', stale: 'WARN', none: 'UNKNOWN' };
 
 const selectSources = (s: Snapshot) => s.sources;
 const selectNow = (s: Snapshot) => s.now;
@@ -70,7 +62,6 @@ export function SourceTiles() {
       {SOURCES.map(({ id, label, icon: Icon, pack }) => {
         const source = sources[id];
         const fresh = freshness(source, now);
-        const text = freshnessText(source, now, timeZone, pack ? label : undefined);
         const tool = tools[id];
         const page = pages[id];
         return (
@@ -79,22 +70,29 @@ export function SourceTiles() {
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
                 {label}
-                {/* A Tooltip does not make its trigger focusable: the span is the Tab stop. */}
-                <Tooltip content={text}>
-                  <span tabIndex={0} className="-m-1 inline-flex p-1">
-                    <HealthDot status={DOT[fresh]} size="sm" label={freshnessName(fresh, label)} />
-                  </span>
-                </Tooltip>
-                <span className="ms-auto">
-                  {/* Data that stopped coming in is not a state of the source: say so. */}
-                  {fresh === 'stale' ? (
-                    <Badge intent="warning" appearance="outline">
-                      Stale
-                    </Badge>
-                  ) : (
+                {pack && (
+                  <TooltipHelp
+                    icon="info"
+                    text={refreshNote(source, label)}
+                    labels={{ info: `About ${label} refresh` }}
+                  />
+                )}
+                {/* Data that stopped coming in, or never did, is no state of the source: no badge. */}
+                {fresh === 'ok' && (
+                  <span className="ms-auto">
                     <StateBadge state={source.state} />
-                  )}
-                </span>
+                  </span>
+                )}
+              </div>
+              <div className="mt-1">
+                <StaleBadge
+                  since={source.asOf === 0 ? null : source.asOf}
+                  staleAfter={3 * source.refresh * 1000}
+                  now={now}
+                  timeZone={timeZone}
+                  tooltip
+                  labels={{ stale: (since) => <>Stale, updated {since}</> }}
+                />
               </div>
               <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={source.text}>
                 {source.text}

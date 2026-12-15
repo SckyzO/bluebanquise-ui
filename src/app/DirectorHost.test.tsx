@@ -1,4 +1,4 @@
-import { SegmentedControl } from '@sckyzo/cosmos-react';
+import { Modal, SegmentedControl } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -124,6 +124,22 @@ describe('the Director', () => {
     press('ArrowRight', {}, option);
     expect(source.director.getState().step).toBe(-1);
     expect(onLayer).toHaveBeenCalledWith('b');
+  });
+
+  it('stays silent under a modal dialog', () => {
+    const { source, next } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    render(
+      <Modal open onClose={() => {}} ariaLabel="Detail">
+        <button>Close</button>
+      </Modal>
+    );
+    press('ArrowRight');
+    press('PageDown');
+    press('D', { shiftKey: true });
+    expect(next).not.toHaveBeenCalled();
+    expect(source.director.getState().step).toBe(-1);
+    expect(panel()).toBeInTheDocument();
   });
 
   it('follows the view of each step, until Follow is off', () => {

@@ -85,7 +85,9 @@ test.describe('overview at 1 600 px', () => {
     const tiles = page.getByRole('list', { name: 'Data sources' }).getByRole('listitem');
     const footer = (name: string) =>
       tiles.filter({ hasText: name }).locator(':scope > * > :last-child');
-    await expect(tiles.filter({ hasText: 'Slurm' }).getByRole('button')).toHaveCount(0);
+    await expect(
+      tiles.filter({ hasText: 'Slurm' }).getByRole('button', { name: 'Slurm', exact: true })
+    ).toHaveCount(0);
     const empty = await box(footer('Slurm'), 'the Slurm footer');
     const filled = await box(footer('Supervision'), 'the Supervision footer');
     expect(Math.abs(empty.height - filled.height)).toBeLessThanOrEqual(0.5);
@@ -175,6 +177,22 @@ test.describe('host page at 1 920 px', () => {
     const name = panel(page, 'Probes').getByText('Matches the inventory', { exact: true });
     await expect(name).toBeVisible();
     expect(await lineCount(name)).toBe(1);
+  });
+});
+
+// At 1 440 px the Probes panel is a column of about 46 rem: Cosmos 0.13 lays each check on two
+// lines there (77 px with its padding), where 0.12 stacked its five parts (145 px).
+test.describe('host page at 1 440 px', () => {
+  test.use({ viewport: { width: 1440, height: 1000 } });
+
+  test('a check of the Probes panel takes two lines, not five', async ({ page }) => {
+    await page.goto('/hosts/g001');
+    const name = panel(page, 'Probes').getByText('Matches the inventory', { exact: true });
+    await expect(name).toBeVisible();
+    const row = name.locator('xpath=ancestor::li[1]');
+    const { height } = await box(row, 'the check row');
+    const line = await name.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    expect(height).toBeLessThan(line * 4.5);
   });
 });
 
@@ -321,37 +339,25 @@ test.describe('alerts at phone width', () => {
   });
 });
 
-// The KPI row: the cards of the Overview and of the Slurm page. The row is the nearest `grid`
-// ancestor of the first card's label; its children are the cards.
+// The KPI tiles: those of the Overview and of the Slurm page. The grid is the parent of the cell
+// of the first tile; the tiles are the children of the cells.
 const KPI_PAGES = [
   { path: '/', label: 'GPU allocated', first: 'Hosts OK' },
   { path: '/slurm', label: 'GPUs allocated', first: 'In production' },
 ] as const;
 
-async function kpiCards(page: Page, path: string, label: string, first: string) {
+async function kpiGrid(page: Page, path: string, label: string, first: string) {
   await page.goto(path);
   await expect(page.getByText(label, { exact: true })).toBeVisible();
-  const row = page
+  const cell = page
     .getByText(first, { exact: true })
     .first()
     .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " grid ")][1]');
-  const cards = row.locator(':scope > *');
+  const grid = cell.locator('xpath=..');
+  const cards = grid.locator(':scope > *');
   expect(await cards.count()).toBe(5);
-  return cards;
+  return { grid, cards };
 }
-
-test.describe('the KPI row at 1 600 px', () => {
-  test.use({ viewport: { width: 1600, height: 1000 } });
-  for (const { path, label, first } of KPI_PAGES) {
-    test(`${path} keeps its five cards on one line`, async ({ page }) => {
-      const cards = await kpiCards(page, path, label, first);
-      const tops = await cards.evaluateAll((els) =>
-        els.map((el) => Math.round(el.getBoundingClientRect().top))
-      );
-      expect(new Set(tops).size, `tops: ${tops.join(', ')}`).toBe(1);
-    });
-  }
-});
 
 // The top of the value of each card: the text with the largest font in it.
 function valueTops(cards: Locator) {
@@ -372,69 +378,80 @@ function valueTops(cards: Locator) {
   );
 }
 
-// The widest the row is in two lines (1 536 px, below the one-line breakpoint) is where a card of
-// the Slurm page used to wrap its title: the values of a line share one top.
-test.describe('the KPI row at 1 536 px', () => {
-  test.use({ viewport: { width: 1536, height: 1000 } });
-  for (const { path, label, first } of KPI_PAGES) {
-    test(`${path}: the values of a line share one top`, async ({ page }) => {
-      const cards = await kpiCards(page, path, label, first);
-      const tops = await valueTops(cards);
-      for (const line of new Set(tops.map((t) => t.card))) {
-        const values = tops.filter((t) => t.card === line).map((t) => t.value);
-        expect(
-          Math.max(...values) - Math.min(...values),
-          `values of the line at ${line}: ${values.join(', ')}`
-        ).toBeLessThanOrEqual(1);
-      }
-    });
-  }
-});
+// KpiGrid never leaves a hole: whatever the width, each row of tiles runs from the left edge of the
+// grid to its right edge.
+for (const width of [1280, 1536, 1600]) {
+  test.describe(`the KPI tiles at ${width} px`, () => {
+    test.use({ viewport: { width, height: 1000 } });
+    for (const { path, label, first } of KPI_PAGES) {
+      test(`${path}: every row of tiles is full`, async ({ page }) => {
+        const { grid, cards } = await kpiGrid(page, path, label, first);
+        const g = await box(grid, 'the grid');
+        const boxes = await cards.evaluateAll((els) =>
+          els.map((el) => {
+            const b = el.getBoundingClientRect();
+            return { top: Math.round(b.top), left: b.left, right: b.right };
+          })
+        );
+        for (const top of new Set(boxes.map((b) => b.top))) {
+          const row = boxes.filter((b) => b.top === top);
+          expect(Math.min(...row.map((b) => b.left)), `row at ${top}: left edge`).toBeCloseTo(
+            g.x,
+            0
+          );
+          expect(Math.max(...row.map((b) => b.right)), `row at ${top}: right edge`).toBeCloseTo(
+            g.x + g.width,
+            0
+          );
+        }
+      });
 
-test.describe('the KPI row at 1 600 px, the values and the notes', () => {
-  test.use({ viewport: { width: 1600, height: 1000 } });
-  for (const { path, label, first } of KPI_PAGES) {
-    test(`${path}: the five values share one top`, async ({ page }) => {
-      const cards = await kpiCards(page, path, label, first);
-      const values = (await valueTops(cards)).map((t) => t.value);
-      expect(
-        Math.max(...values) - Math.min(...values),
-        `values: ${values.join(', ')}`
-      ).toBeLessThanOrEqual(1);
-    });
-  }
-});
-
-// The help of a tile has the line under its sparkline to itself: a trough cannot pass under it.
-for (const width of [1536, 1600]) {
-  test(`at ${width} px the help of a tile sits below its sparkline`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 1000 });
-    await page.goto('/');
-    await expect(page.getByText('GPU allocated', { exact: true })).toBeVisible();
-    for (const name of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
-      const spark = page.getByRole('img', { name: new RegExp(`^${name}, `) });
-      await expect(spark).toBeVisible();
-      const sparkBox = await box(spark, `${name} sparkline`);
-      // The card: the widest ancestor of the sparkline that holds one help button.
-      const card = spark.locator(
-        'xpath=ancestor::*[count(.//button[contains(@aria-label, "Prometheus expression")]) = 1][last()]'
-      );
-      const help = await box(
-        card.getByRole('button', { name: /Prometheus expression/ }).first(),
-        `${name} help`
-      );
-      expect(help.y, `${name}: help top against sparkline bottom`).toBeGreaterThanOrEqual(
-        sparkBox.y + sparkBox.height - 1
-      );
+      test(`${path}: the values of a row share one top`, async ({ page }) => {
+        const { cards } = await kpiGrid(page, path, label, first);
+        const tops = await valueTops(cards);
+        for (const line of new Set(tops.map((t) => t.card))) {
+          const values = tops.filter((t) => t.card === line).map((t) => t.value);
+          expect(
+            Math.max(...values) - Math.min(...values),
+            `values of the line at ${line}: ${values.join(', ')}`
+          ).toBeLessThanOrEqual(1);
+        }
+      });
     }
   });
 }
 
-test.describe('the KPI row at 1 280 px', () => {
+// The help of a tile follows its label, on the label's line: nothing is left under the sparkline.
+for (const { path, labels } of [
+  { path: '/', labels: ['CPU allocated', 'GPU allocated', 'Power state'] },
+  { path: '/slurm', labels: ['CPUs allocated', 'GPUs allocated'] },
+]) {
+  for (const width of [1280, 1600]) {
+    test(`${path} at ${width} px: the help of a tile sits on its label's line`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(path);
+      for (const name of labels) {
+        const label = page.getByText(name, { exact: true });
+        await expect(label).toBeVisible();
+        const help = label.locator('xpath=../following-sibling::span//button');
+        const [l, h] = [await box(label, `${name} label`), await box(help, `${name} help`)];
+        expect(h.x, `${name}: help starts after the label`).toBeGreaterThanOrEqual(l.x);
+        expect(h.y + h.height / 2, `${name}: help center against label line`).toBeGreaterThanOrEqual(
+          l.y
+        );
+        expect(h.y + h.height / 2, `${name}: help center against label line`).toBeLessThanOrEqual(
+          l.y + l.height
+        );
+      }
+    });
+  }
+}
+
+test.describe('the KPI tiles at 1 280 px', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
   for (const { path, label, first } of KPI_PAGES) {
     test(`${path}: no card overlaps another, and none clips its content`, async ({ page }) => {
-      const cards = await kpiCards(page, path, label, first);
+      const { cards } = await kpiGrid(page, path, label, first);
       const boxes = await cards.evaluateAll((els) =>
         els.map((el) => {
           const b = el.getBoundingClientRect();
@@ -461,4 +478,26 @@ test.describe('the KPI row at 1 280 px', () => {
       }
     });
   }
+});
+
+test("the Customize button has the bell's size and border color", async ({ page }) => {
+  await page.goto('/');
+  const customize = page.getByRole('button', { name: 'Customize' });
+  const bell = page.getByRole('button', { name: /^Notifications/ });
+  await expect(customize).toBeVisible();
+  const [c, b] = [await box(customize, 'Customize'), await box(bell, 'the bell')];
+  expect([c.width, c.height]).toEqual([b.width, b.height]);
+  const border = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(await border(customize)).toBe(await border(bell));
+});
+
+test("the Customize button has the bell's border color in a dark theme", async ({ page }) => {
+  await page.goto('/');
+  const customize = page.getByRole('button', { name: 'Customize' });
+  const bell = page.getByRole('button', { name: /^Notifications/ });
+  await expect(customize).toBeVisible();
+  // The default theme is the dark deep-blue one: the colors read are not the light ones read twice.
+  await expect(page.locator('html')).toHaveClass(/deep-blue/);
+  const border = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(await border(customize)).toBe(await border(bell));
 });

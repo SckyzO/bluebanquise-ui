@@ -149,19 +149,17 @@ export function Hosts() {
           />
         ))}
       </div>
-      {/* The marker sits on a wrapper: DataTable's own search box takes no data attribute. */}
-      <div data-shortcut-filter="">
-        <DataTable
-          rows={shown}
-          columns={columns}
-          rowKey={(h) => h.name}
-          rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
-          searchValue={search}
-          onSearchChange={setSearch}
-          pageSize={50}
-          emptyTitle="No host matches these filters"
-        />
-      </div>
+      <DataTable
+        data-shortcut-filter=""
+        rows={shown}
+        columns={columns}
+        rowKey={(h) => h.name}
+        rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
+        searchValue={search}
+        onSearchChange={setSearch}
+        pageSize={50}
+        emptyTitle="No host matches these filters"
+      />
     </div>
   );
 }

@@ -69,6 +69,19 @@ describe('HostActions', () => {
     expect(screen.queryByText('Nothing to acknowledge')).toBeNull();
   });
 
+  it('gives the focus back to the Power trigger when the power reset it asked for is cancelled', () => {
+    renderActions('c001');
+    const power = screen.getByRole('button', { name: 'Power' });
+    act(() => power.focus());
+    fireEvent.click(power);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Power reset…' }));
+    const alert = screen.getByRole('alertdialog');
+    expect(alert).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(power).toHaveFocus();
+  });
+
   it('focuses the Reason field, and gives the focus back to the button on Cancel', () => {
     renderActions('c001');
     const start = screen.getByRole('button', { name: 'Start maintenance…' });

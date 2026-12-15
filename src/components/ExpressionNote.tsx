@@ -8,7 +8,7 @@ import { historyLine } from './historyLine';
  * "Simulated", when the expression of a tile is not the default and the demo draws the data
  * itself: the numbers are not what that expression would give. Nothing otherwise.
  */
-export function SimulatedBadge({ kpi }: { kpi: KpiKey }) {
+function SimulatedBadge({ kpi }: { kpi: KpiKey }) {
   const { simulated } = useKpiExpression(kpi);
   return simulated ? (
     <Badge intent="info" size="sm">
@@ -22,7 +22,7 @@ export function SimulatedBadge({ kpi }: { kpi: KpiKey }) {
  * back before the measured history, the line about the generated past (`start` and `since` are
  * those of `HistoryNote`).
  */
-export function ExpressionHelp({
+function ExpressionHelp({
   kpi,
   start = null,
   since = null,
@@ -41,7 +41,7 @@ export function ExpressionHelp({
   return <TooltipHelp text={text} labels={{ label: text }} />;
 }
 
-/** The badge and the help side by side, for a title or a sparkline. */
+/** The badge and the help side by side, for a title. */
 export function ExpressionNote({
   kpi,
   start,

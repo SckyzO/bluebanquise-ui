@@ -1,49 +1,55 @@
 # Cosmos ports
 
-The UI is built on Cosmos 0.12.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one with what the app does today, the Cosmos API I would propose, and whether the workaround can go once that API exists. The short version is in the README, "Known limitations".
+The UI is built on Cosmos 0.13.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what happened to it in 0.13.0. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code and the 0.12.0 type declarations. Two things I first listed turned out not to be gaps, and are at the end.
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. One gap is still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
-| Gap | Workaround, in this repo | Proposed in Cosmos | Workaround goes? |
-| --- | --- | --- | --- |
-| No skip link in `Shell` | `SkipLink` in `src/app/Shell.tsx`: first tab stop, visible on focus, moves the focus to the content wrapper | `Shell` renders a skip link by default, with a `labels.skipToContent` text and an `id` for the target | Yes, the component and its wrapper |
-| No bordered 40 px icon button for a top bar | `TOPBAR_ICON_BUTTON` classes in `src/app/Shell.tsx`, copied from the frame of `NotificationsPanel.Trigger` | `IconButton` with `variant="outline"` and a 40 px `size` (`Button` stops at 36 and 44; `PageActionIconButton` is filled) | Yes |
-| `Menu.Trigger` is an unstyled button | `MENU_TRIGGER` classes in `src/components/menuTrigger.ts`, used by `SavedFilters.tsx` and `PowerMenu.tsx` | `Menu.Trigger` takes the `variant`, `size` and `icon` of `Button`, or `asChild` | Yes, the file goes |
-| `KpiCard.label` is a string | `SimulatedBadge` in `src/components/ExpressionNote.tsx` sits beside the value, not the label | `label: ReactNode`, with the string kept as the accessible name | Partly: the badge moves to the label, `ExpressionNote` stays |
-| No grid for a row of four or five KPI cards | `KpiRow` in `src/components/KpiRow.tsx`: the grid classes, with a six-column trick for five cards from `xl` | `KpiGrid` that lays out `count` cards and never leaves an empty cell | Yes, `KpiRow` goes |
-| `StaleBadgeLabels` is exported, `StaleBadge` is not | `HealthDot` plus a text built in `src/components/freshness.ts`, drawn by `src/pages/overview/SourceTiles.tsx` | Export `StaleBadge` (fresh, stale, never answered, with the time of the data) | Yes, if it takes the 3 × refresh rule as a prop |
-| No single-key shortcut hook | `useShortcut` and the roving focus of the alert list in `src/app/shortcuts.ts` and `src/pages/alerts/AlertGroups.tsx` | A `useShortcut` hook, and export `matchesHotkey` and `isTypingTarget`, which exist in Cosmos (`ui/hotkey`) but are not exported. `useShortcut` itself is the app's own hook | The hook goes, the alert list's roving focus stays |
-| No relative time-range control | `TimeRangeControls` in `src/components/TimeRangeControls.tsx`: a `Select` and a pause `Button` | `TimeRangeSelect` with `ranges`, `value` and an optional pause | Yes |
-| `TooltipHelp` draws a `?` | `HistoryNote` in `src/components/HistoryNote.tsx` uses it for a note about generated history, where an info mark reads better | An `icon` prop on `TooltipHelp` (`help` or `info`) | The component stays, a prop moves in |
+| Gap | Status | In BB UI |
+| --- | --- | --- |
+| No skip link in `Shell` | Closed in 0.13.0 | `Shell` draws its own skip link. The `SkipLink` component and its target wrapper in `src/app/Shell.tsx` are gone. |
+| No bordered 40 px icon button for a top bar | Closed in 0.13.0 | `IconButton` takes `variant="outline"`. The `TOPBAR_ICON_BUTTON` classes are gone, and the Customize button in `src/app/Shell.tsx` is an `IconButton`. |
+| `Menu.Trigger` is an unstyled button | Closed in 0.13.0 | `Menu.Trigger` takes `variant`, `size` and `icon`. `src/components/menuTrigger.ts` is gone, and `SavedFilters.tsx` and `PowerMenu.tsx` use the trigger as is. |
+| `KpiCard.label` is a string | Closed in 0.13.0 | `KpiCard` takes `labelTrailing`. The Simulated badge and the help now sit right after the label, in `src/pages/overview/Kpis.tsx`. `ExpressionNote` stays: it holds the expression logic. |
+| No grid for a row of four or five KPI cards | Closed in 0.13.0 | `KpiGrid`. `src/components/KpiRow.tsx` is gone, and the Overview and the Slurm page use `KpiGrid` in `src/pages/overview/Kpis.tsx` and `src/pages/slurm/Kpis.tsx`. |
+| The stale mark is a dot with a Tooltip | Closed in 0.13.0 | `StaleBadge` is exported and takes `staleAfter`. The dot, its Tooltip, `freshnessName` and `freshnessText` are gone; `freshness()` stays for the Power tile and the host page. |
+| No single-key shortcut hook | Closed in 0.13.0 | `useShortcut` is exported. The app's own hook is gone, and `src/app/shortcuts.ts` calls the one from Cosmos. The alert list keeps its roving focus: it is the app's own list. |
+| No relative time-range control | Closed in 0.13.0 | `TimeRangeSelect`. `src/components/TimeRangeControls.tsx` stays as the app's binding (shared range, URL sync) around it, with the app's labels. |
+| `TooltipHelp` draws a `?` | Closed in 0.13.0 | `TooltipHelp` takes `icon="info"`. `HistoryNote` passes it. |
 
 ## Missing props and attributes
 
-| Gap | Workaround, in this repo | Proposed in Cosmos | Workaround goes? |
-| --- | --- | --- | --- |
-| `SectionCard` takes no `id` | `div#id` around the card in `src/pages/settings/SettingsSection.tsx`, which the section list jumps to | `id` on `SectionCard`, on the root | Yes, the wrapper goes |
-| No scroll-spy list down the side (`StickyScrollNav` is a row) | `VerticalNavigation` with anchor links and a home-built scroll, in `src/pages/settings/SettingsLayout.tsx`, with no active state | `StickyScrollNav` with `orientation="vertical"` and an active item | Yes, the scroll code goes |
-| `FormFooter` is not sticky and its submit button takes no `aria-describedby` | The Discard and Save buttons are passed as children, and the frame is made sticky through `className`, in `src/pages/settings/ConfigurationTab.tsx` | `sticky` and `submitDescribedBy` on `FormFooter` | Yes, the children and the classes go |
-| `FormRow` links its description only to Cosmos controls | The description is repeated, hidden, and the plain `Input` points at it with `aria-describedby`, in `src/pages/settings/ConfigurationTab.tsx` | `FormRow` clones `aria-labelledby` and `aria-describedby` onto any single child, or gives the ids through a render prop | Yes, the repeated text goes |
-| `Modal.Alert` does not link its message with `aria-describedby` | None. A screen reader reads the title only. Used in `src/pages/settings/LeaveGuard.tsx`, `ConfigurationTab.tsx` and `src/app/Palette.tsx` | `aria-describedby` from the dialog to `message` | Nothing to remove |
-| `Modal` has no `initialFocus` and its trap overrides `autoFocus` | An effect focuses the field and another returns the focus to the opener, in `src/components/ReasonDialog.tsx` and `SavedFilters.tsx`, with `restoreFocus` in `src/app/focus.ts` | `initialFocus` (a ref) and `returnFocus` on `Modal` | Yes, the effects go |
-| `CommandPalette` drops the focus to `<body>` on close | `src/app/Palette.tsx` records what had the focus and restores it, also when the dialog an action opened closes | `CommandPalette` returns the focus to the element that had it | Yes |
-| `SearchInput` and `DataTable` forward no `data-*` attributes | Wrapper `div`s with `data-shortcut-filter` around `SearchInput` in `src/pages/logs/LogFilters.tsx` and `AlertFilters.tsx`, and around `DataTable` in `Hosts.tsx`. The `data-row` markers in `AlertGroups.tsx` sit on the app's own `<li>`, so they are not a workaround | Spread the rest props, or a `data-*` pass-through, on both | The three wrappers go |
-| `DataTable` keeps its page number, clamped to the last page, when `searchValue` changes from outside | None. A filter opened from the Saved menu can land on a later page. `DataTable` 0.12 takes a controlled `page` and `onPageChange`, so `src/pages/Hosts.tsx` could reset the page itself today. I left it: the app would then own the page state of the table for one edge case, which the Cosmos change removes | Go back to page 1 when `searchValue` or `filters` change, unless `page` is controlled | Nothing to remove |
-| `LineAreaChart` has no y-axis domain | None. `src/pages/overview/PowerChart.tsx` takes the automatic domain. `RealtimeChart` has `min` and `max` | `min` and `max` on `LineAreaChart` | Nothing to remove |
-| `LogViewer` has no click on a line | `onOpenLine` opens the detail from an expanded line only, in `src/pages/Logs.tsx` | `onLineClick` on a collapsed line | The expand step goes |
-| `Toggle` puts its description in the `<label>` | None. The switch is named "Sound Two short tones for…", in `src/pages/settings/NotificationsSection.tsx` | The description in `aria-describedby`, the label alone as the name | Nothing to remove |
+| Gap | Status | In BB UI |
+| --- | --- | --- |
+| `SectionCard` takes no `id` | Closed in 0.13.0 | `SectionCard` takes `id`. The wrapper `div` in `src/pages/settings/SettingsSection.tsx` is gone. |
+| No scroll-spy list down the side | Closed in 0.13.0 | `StickyScrollNav` takes `orientation="vertical"`. `src/pages/settings/SettingsLayout.tsx` uses it, and the home-built scroll is gone. |
+| `FormFooter` is not sticky and its submit button takes no `aria-describedby` | Closed in 0.13.0 | `FormFooter` takes `sticky` and `submitDescribedBy`. `ConfigurationTab.tsx` passes both, and the children and the sticky classes are gone. |
+| `FormRow` links its description only to Cosmos controls | Closed in 0.13.0 | `FormRow` links its description to the field it wraps. The repeated hidden text and the `aria-describedby` on the plain `Input` in `ConfigurationTab.tsx` are gone. |
+| `Modal.Alert` does not link its message with `aria-describedby` | Closed in 0.13.0 | `Modal.Alert` links its message. There was nothing to remove. |
+| `Modal` has no `initialFocus` and its trap overrides `autoFocus` | Closed in 0.13.0 | `Modal` takes `initialFocus` and `returnFocus`. `ReasonDialog.tsx` passes `initialFocus` only, and `SavedFilters.tsx` passes both. The effects that moved the focus, and the old `restoreFocus` in `src/app/focus.ts`, are gone. `focusIfLost` stays as a last resort, for an opener that a confirmed action disables. |
+| `CommandPalette` drops the focus to `<body>` on close | Closed in 0.13.0 | `CommandPalette` gives the focus back to its opener. The record of the focused element in `src/app/Palette.tsx` is gone. The next row is a bug that is still open. |
+| `SearchInput` and `DataTable` forward no `data-*` attributes | Closed in 0.13.0 | Both forward them. The three wrapper `div`s are gone, and `data-shortcut-filter` sits on `SearchInput` and `DataTable` themselves (`LogFilters.tsx`, `AlertFilters.tsx`, `Hosts.tsx`). |
+| `DataTable` keeps its page number when `searchValue` changes from outside | Closed in 0.13.0 | `DataTable` goes back to page 1 when the search changes. There was nothing to remove. |
+| `LineAreaChart` has no y-axis domain | Closed in 0.13.0 | `LineAreaChart` takes `min` and `max`. BB UI does not use them, see below. |
+| `LogViewer` has no click on a line | Closed in 0.13.0 | `LogViewer` takes `onLineClick`. `src/pages/Logs.tsx` opens the detail from a click on a line, and the expand step is gone. |
+| `Toggle` puts its description in the `<label>` | Closed in 0.13.0 | `Toggle` names the switch by its label alone and describes it with `aria-describedby`. There was nothing to remove. |
 
 ## Drawn wrong or not at all
 
-| Gap | Workaround, in this repo | Proposed in Cosmos | Workaround goes? |
-| --- | --- | --- | --- |
-| `NodeGrid` draws group names in capitals (`FN_COMPUTE`, where everywhere else it is `fn_compute`) | None: the group id is a BlueBanquise identifier and shows in capitals on the maps (`src/components/ClusterMap.tsx`) | Drop `text-transform: uppercase`, or a `groupLabel` formatter in `NodeGridLabels` | Nothing to remove |
-| `NodeGridFill` has no partial fill | Slurm Idle, Mixed and Allocated differ by color only in `src/components/mapLayers.ts` and `slurmLooks.ts`. Danger states are diamonds and unknown ones circles | `fill: 'half'` (and a quarter, a three-quarter), drawn as a pattern | Yes, the shapes can be dropped for Slurm |
-| `HelpOverlay` shows `PageDown` as typed and draws a letter key in capitals (`s` shows as "S", `g` then `o` as "G" then "O") | The shortcut list in `src/app/shortcuts.ts` says "PageDown" and relies on the Shift key it draws for Shift + S | `HelpOverlay.Shortcut` keeps the case of a single letter and renders `PageDown` as a key cap | Nothing to remove, the text is right once Cosmos draws it |
+| Gap | Status | In BB UI |
+| --- | --- | --- |
+| `NodeGrid` draws group names in capitals | Closed in 0.13.0 | `NodeGrid` takes `groupLabelCase="asWritten"`. `src/components/ClusterMap.tsx` passes it, and the maps write `fn_compute`. |
+| `NodeGridFill` has no partial fill | Open, wave 2 | Still open, see below. |
+| `HelpOverlay` shows `PageDown` as typed and draws a letter key in capitals | Closed in 0.13.0 | `HelpOverlay.Shortcut` keeps the case of a letter and draws `PageDown` as a key cap. The text in `src/app/shortcuts.ts` was right already. |
+
+## Still open
+
+- `NodeGridFill` has no partial fill. On the Slurm map, Idle, Mixed and Allocated differ by color only (`src/components/mapLayers.ts`, `slurmLooks.ts`), and danger states are diamonds and unknown ones circles. The proposal is `fill: 'half'`, drawn as a pattern, and the shapes could then go for Slurm. Cosmos plans it for wave 2.
+- `LineAreaChart` takes `min` and `max` now, and the app does not use them. The Cluster power chart in `src/pages/overview/PowerChart.tsx` keeps the automatic domain, as BB UI has no rated power to end the axis at.
+- A bug in Cosmos 0.13.0: a `Modal` that opens in the same update that closes the `CommandPalette` loses the focus. The palette's Radix focus trap pulls it back, then the palette hands the focus to its opener, which sits behind the dialog. In Cosmos, in `DialogFromPaletteChecks` (`CommandPalette.stories.tsx`), assert after `findByRole('dialog', { name: 'Settings' })` that the active element is inside that dialog: it is the "Open palette" button. BB UI waits until the palette has closed before it opens what an item asks for (Drain, Start maintenance, Power reset, the keyboard help): `afterClose` in `src/app/Palette.tsx`. It goes once Cosmos fixes the order.
 
 ## Not gaps
 
-- `Sparkline` takes `min` and `max`, and `src/pages/host/Metrics.tsx` uses them. Only `LineAreaChart` lacks a domain.
+- `Sparkline` takes `min` and `max`, and `src/pages/host/Metrics.tsx` uses them. Only `LineAreaChart` lacked a domain.
 - "DataTable keyboard PageDown": `DataTable` does nothing with PageDown. What I saw was `HelpOverlay` listing the key raw, which is the last row above.
