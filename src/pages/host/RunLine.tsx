@@ -23,7 +23,26 @@ function focusBand(line: HTMLElement) {
   else focusHeading(line.closest('section')?.querySelector<HTMLElement>('h2'));
 }
 
-export function RunLine({ view, onStop }: { view: RunView | null; onStop(): void }) {
+// The text of the band alone, in the color its tint has: an AlertBanner's text, by intent.
+const ALONE_TEXT = {
+  going: 'text-blue-700 dark:text-blue-400',
+  done: 'text-green-700 dark:text-green-400',
+  stopped: 'text-red-700 dark:text-red-400',
+};
+
+/**
+ * `alone` says the band has no row: the line is then the band, and reads in 14 px and in the color
+ * of how the run goes, as the tint around it.
+ */
+export function RunLine({
+  view,
+  onStop,
+  alone = false,
+}: {
+  view: RunView | null;
+  onStop(): void;
+  alone?: boolean;
+}) {
   const going = view?.going === true;
   const line = useRef<HTMLDivElement>(null);
   // Set when Stop leaves the page with the focus: the run ended under it.
@@ -41,13 +60,17 @@ export function RunLine({ view, onStop }: { view: RunView | null; onStop(): void
     if (focusIsLost() && line.current !== null) focusBand(line.current);
   });
 
-  // The line has the look of the band's link, whose place it takes, and the height of its Stop
-  // from the start: the band does not move when a run starts or ends. How it ended is drawn beside
-  // the words, which say it.
+  // Beside the rows, the line has the look of the band's link, whose place it takes. It has the
+  // height of its Stop from the start: the band does not move when a run starts or ends. How it
+  // ended is drawn beside the words, which say it.
+  const look =
+    alone && view !== null
+      ? `text-sm ${ALONE_TEXT[view.going ? 'going' : view.done ? 'done' : 'stopped']}`
+      : 'text-xs text-(--color-text-secondary)';
   return (
     <div
       ref={line}
-      className="min-h-ctrl-28 flex flex-wrap items-center gap-2 text-xs font-medium text-(--color-text-secondary)"
+      className={`min-h-ctrl-28 flex flex-wrap items-center gap-2 font-medium ${look}`}
     >
       {going && (
         // The line says it: the spinner's own status would say "Loading" a second time.

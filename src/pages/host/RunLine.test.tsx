@@ -125,6 +125,20 @@ describe('RunLine', () => {
     expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
   });
 
+  it('reads in 14 px and the color of its end when the band is that line alone', () => {
+    const line = () => screen.getByRole('status').parentElement!;
+    const { rerender } = render(band(<RunLine view={DONE} onStop={() => {}} alone />));
+    expect(line()).toHaveClass('text-sm');
+    expect(line().className).toMatch(/text-green-/);
+    rerender(band(<RunLine view={STOPPED} onStop={() => {}} alone />));
+    expect(line().className).toMatch(/text-red-/);
+    rerender(band(<RunLine view={GOING} onStop={() => {}} alone />));
+    expect(line().className).toMatch(/text-blue-/);
+    // Beside the rows, it keeps the look of the link whose place it takes.
+    rerender(band(<RunLine view={DONE} onStop={() => {}} />, [{ kind: 'bmc' }]));
+    expect(line()).toHaveClass('text-xs', 'text-(--color-text-secondary)');
+  });
+
   it("with the band alone, a run that ends with Stop focused gives the focus to the page's h1", () => {
     // The band's heading is for a screen reader only then: focused, it would show no ring.
     const { rerender } = render(band(<RunLine view={GOING} onStop={() => {}} />));

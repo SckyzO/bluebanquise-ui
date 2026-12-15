@@ -158,7 +158,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   const status =
     rows.length > 0 || run.view !== null || out ? (
       <div className="flex flex-wrap items-center gap-2">
-        <RunLine view={run.view} onStop={run.stop} />
+        <RunLine view={run.view} onStop={run.stop} alone={rows.length === 0} />
         {run.view === null && out && (
           // The mockup's link: small and quiet, with an arrow down to the card.
           <TabLink tab="overview" onTab={toSteps} variant="subtle" className="text-xs">
