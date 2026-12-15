@@ -1,22 +1,16 @@
 import { Badge, RelativeTime, StaleBadge } from '@sckyzo/cosmos-react';
-import { CircleCheck, CircleHelp, CircleX } from 'lucide-react';
+import { CircleX } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
-import { STALE_LABELS } from '../../components/staleLabels';
+import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { Panel } from '../../components/Panel';
 import { POWER_LOOKS } from '../../components/powerLooks';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { SLURM_LOOKS } from '../../components/slurmLooks';
-import { StateBadge } from '../../components/StateBadge';
+import { STALE_LABELS } from '../../components/staleLabels';
 import type { ProbeResult, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import {
-  firingFor,
-  isStale,
-  latchedAt,
-  SEVERITY_RANK,
-  slurmReasonParts,
-} from './attention';
+import { firingFor, isStale, latchedAt, SEVERITY_RANK, slurmReasonParts } from './attention';
 import { inMaintenance, type HostInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
@@ -50,24 +44,16 @@ function Row({
         </span>
         {badge}
       </div>
-      {children !== undefined && (
-        <div className="space-y-0.5 text-sm break-words">{children}</div>
-      )}
+      {children !== undefined && <div className="space-y-0.5 text-sm break-words">{children}</div>}
       {freshness}
     </li>
   );
 }
 
-const unknownBadge = (
-  <Badge intent="neutral" icon={CircleHelp}>
-    Unknown
-  </Badge>
-);
-
 /**
- * One row per system, each with its badge and its reason, under the federated state. A pack row
- * ends with the freshness of its data; Supervision has no read time of its own, its `unknown`
- * state says it.
+ * One row per system, each with its badge and its reason, under the federated state. Each state
+ * is a NodeStateBadge, drawn as the map draws it. A pack row ends with the freshness of its data;
+ * Supervision has no read time of its own, its `unknown` state says it.
  */
 export function StateCard({ input }: { input: HostInput }) {
   const { detail, alerts, events, sources } = input;
@@ -147,15 +133,21 @@ export function StateCard({ input }: { input: HostInput }) {
 
   // Alerts.
   const firing = alerts.filter((a) => a.state === 'firing');
-  const worst = [...firing].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])[0];
+  const worst = [...firing].sort(
+    (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
+  )[0];
   const power = POWER_LOOKS[host.power];
 
   return (
     <Panel title="State">
       <div className="space-y-3">
-        <div role="group" aria-label="Federated state" className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label="Federated state"
+          className="flex flex-wrap items-center gap-2"
+        >
           <span className="text-sm text-(--color-text-secondary)">Federated state</span>
-          <StateBadge state={host.fed} />
+          <NodeStateBadge layer="fed" state={host.fed} />
           {host.hiddenError && (
             <Badge intent="danger" icon={CircleX}>
               Error under maintenance
@@ -163,23 +155,23 @@ export function StateCard({ input }: { input: HostInput }) {
           )}
         </div>
         <ul aria-label="States by system" className="divide-y divide-(--color-border)">
-          <Row title="Supervision" badge={<StateBadge state={supervisionState} />}>
+          <Row title="Supervision" badge={<NodeStateBadge layer="sup" state={supervisionState} />}>
             {supervisionFacts}
           </Row>
           {slurmStale ? (
-            <Row title="Slurm" badge={unknownBadge} freshness={freshness('slurm')}>
+            <Row
+              title="Slurm"
+              badge={<NodeStateBadge layer="slurm" state="unknown" />}
+              freshness={freshness('slurm')}
+            >
               <p>{noFresh('slurm', 'Slurm')}</p>
             </Row>
           ) : slurm === null ? (
-            <Row title="Slurm" badge={<Badge>Not a Slurm node</Badge>} />
+            <Row title="Slurm" badge={<NodeStateBadge layer="slurm" state="none" />} />
           ) : (
             <Row
               title="Slurm"
-              badge={
-                <Badge intent={slurm.intent} icon={slurm.icon}>
-                  {slurm.label}
-                </Badge>
-              }
+              badge={<NodeStateBadge layer="slurm" state={host.slurm!} />}
               freshness={freshness('slurm')}
             >
               {host.slurm === 'drain' ? (
@@ -200,17 +192,17 @@ export function StateCard({ input }: { input: HostInput }) {
             </Row>
           )}
           {stale('operation') ? (
-            <Row title="Power" badge={unknownBadge} freshness={freshness('operation')}>
+            <Row
+              title="Power"
+              badge={<NodeStateBadge layer="power" state="unknown" />}
+              freshness={freshness('operation')}
+            >
               <p>{noFresh('operation', 'Operation')}</p>
             </Row>
           ) : (
             <Row
               title="Power"
-              badge={
-                <Badge intent={power.intent} icon={power.icon}>
-                  {power.label}
-                </Badge>
-              }
+              badge={<NodeStateBadge layer="power" state={power.state} />}
               freshness={freshness('operation')}
             >
               <p>{power.text}</p>
@@ -220,11 +212,15 @@ export function StateCard({ input }: { input: HostInput }) {
             title="Alerts"
             badge={
               worst === undefined ? (
-                <Badge intent="success" icon={CircleCheck}>
-                  None firing
-                </Badge>
+                <NodeStateBadge layer="alerts" state="none" label="None firing" />
+              ) : worst.severity === 'info' ? (
+                // The alerts layer has no state for an info alert: it keeps its blue Info badge.
+                <SeverityBadge severity="info" />
               ) : (
-                <SeverityBadge severity={worst.severity} />
+                <NodeStateBadge
+                  layer="alerts"
+                  state={worst.severity === 'critical' ? 'error' : 'warning'}
+                />
               )
             }
           >

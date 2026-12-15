@@ -51,16 +51,17 @@ make run     # builds bluebanquise-ui:latest, runs it read-only on http://localh
 
 One image for every environment. At start, `/config.json` is rendered from these variables:
 
-| Variable                          | Meaning                                                                  | Default                          |
-| --------------------------------- | ------------------------------------------------------------------------ | -------------------------------- |
-| `BBUI_CLUSTER_NAME`               | Cluster name shown in the topbar                                         | `atlas`                          |
-| `BBUI_GRAFANA_URL`                | Deep link to a Grafana dashboard                                         | `http://mg1:3000/d/bb-node/node` |
-| `BBUI_EXPLORE_URL`                | Deep link to Grafana Explore (logs)                                      | `http://mg1:3000/explore`        |
-| `BBUI_ALERTMANAGER_URL`           | Deep link to Alertmanager                                                | `http://mg1:9093`                |
-| `BBUI_PROMETHEUS_URL`             | Deep link to Prometheus                                                  | `http://mg1:9090`                |
-| `BBUI_THANOS_URL`                 | Deep link to Thanos Query                                                | `http://mg1:10902`               |
-| `BBUI_SLURM_PARTITIONS_LAYOUT`    | How the Slurm page shows partitions: `auto`, `cards` or `table`          | `auto`                           |
-| `BBUI_SLURM_PARTITIONS_CARDS_MAX` | With `auto`, the most partitions shown as cards; more than that, a table | `4`                              |
+| Variable                          | Meaning                                                                           | Default                          |
+| --------------------------------- | --------------------------------------------------------------------------------- | -------------------------------- |
+| `BBUI_CLUSTER_NAME`               | Cluster name shown in the topbar                                                  | `atlas`                          |
+| `BBUI_GRAFANA_URL`                | Deep link to a Grafana dashboard                                                  | `http://mg1:3000/d/bb-node/node` |
+| `BBUI_EXPLORE_URL`                | Deep link to Grafana Explore (logs)                                               | `http://mg1:3000/explore`        |
+| `BBUI_ALERTMANAGER_URL`           | Deep link to Alertmanager                                                         | `http://mg1:9093`                |
+| `BBUI_PROMETHEUS_URL`             | Deep link to Prometheus                                                           | `http://mg1:9090`                |
+| `BBUI_THANOS_URL`                 | Deep link to Thanos Query                                                         | `http://mg1:10902`               |
+| `BBUI_SLURM_PARTITIONS_LAYOUT`    | How the Slurm page shows partitions: `auto`, `cards` or `table`                   | `auto`                           |
+| `BBUI_SLURM_PARTITIONS_CARDS_MAX` | With `auto`, the most partitions shown as cards; more than that, a table          | `4`                              |
+| `BBUI_NODE_MAP_PRESET`            | The node map style's preset: `bluebanquise`, `colorblind`, `contrast` or `shapes` | `bluebanquise`                   |
 
 ```bash
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
@@ -68,7 +69,33 @@ docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-
 
 In the demo, an admin can change these values in Settings, Configuration. The fields edit a draft: nothing is applied until Save, and a footer with "Unsaved changes", Discard and Save shows while the draft differs from what is applied. Leaving the tab, the page or the browser, or switching the role, with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use, and waits while a draft is open. The image does not read an edited file back, so copy the values of the other keys into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start. The `kpis` are the exception: the downloaded `config.json` is already a valid template, and you can mount it as one (see Tile expressions below). Two catches. A literal `${BBUI_...}` in an expression would be substituted. And the downloaded file holds `clusterName`, `links` and `slurm` as plain values, not as `${BBUI_...}`, so once you mount it the `BBUI_*` variables no longer apply to them: edit those back to `${BBUI_...}` in the template if you still want them.
 
-Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links` or `slurm` shows the banner too, and is ignored.
+Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links`, `slurm` or `nodeMapStyle` shows the banner too, and is ignored.
+
+### Node map style
+
+How the maps, their legends and the host badges draw each state: a color, a fill and a shape per state. Four presets, set by `BBUI_NODE_MAP_PRESET`:
+
+- `bluebanquise`: the default.
+- `colorblind`: blue and orange in place of green and red, occupancy in one color told by its fill.
+- `contrast`: gray for what is fine, color only for what needs a look.
+- `shapes`: everything in gray, the fill and the shape carry the state.
+
+Every preset tells the states of a layer apart by more than color. `config.json` takes a `nodeMapStyle` key: the preset, and optionally edits to single states, written with the public ids below.
+
+```json
+"nodeMapStyle": {
+  "preset": "colorblind",
+  "states": { "slurm": { "mix": { "intent": "teal", "fill": "half", "shape": "square" } } }
+}
+```
+
+- Layers: `federated`, `supervision`, `power`, `slurm`, `alerts`.
+- States: `federated` and `supervision` have `ok`, `error`, `maintenance`, `unknown`; `power` has `on`, `off`, `bmc`, `unknown`; `slurm` has `idle`, `mix`, `alloc`, `drain`, `down`, `unknown`, `none`; `alerts` has `critical`, `warning`, `none`.
+- A look is `intent` (`success`, `warning`, `danger`, `info`, `neutral`, `teal`, `violet`, `orange`, `pink` or `indigo`), `fill` (`solid`, `hatched`, `half`, `hollow` or `dashed`) and `shape` (`square`, `diamond` or `circle`). Any part left out takes the preset's.
+
+A bad value shows the banner and takes the preset's value for that part. Two states of a layer drawn the same cannot be refused in a deployed file: the banner names them ("nodeMapStyle draws Mixed and Allocated the same.") and the map draws them as written.
+
+There is no `BBUI_*` variable for the edits. Deploy them by mounting a template over `/etc/nginx/templates/config.json.template`, as for `kpis`, with the `nodeMapStyle` object written in it. In the demo, an admin's override replaces the deployed style whole, in that browser only.
 
 ### Tile expressions
 

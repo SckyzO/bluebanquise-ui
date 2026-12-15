@@ -6,6 +6,8 @@ import type { Host, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
+import { nodeGridStateClass } from '@sckyzo/cosmos-react';
+import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../components/nodeMapStyle';
 import { Hosts } from './Hosts';
 
 function Location() {
@@ -216,7 +218,9 @@ describe('the Supervision and Slurm columns', () => {
     renderHosts('/hosts?q=nosuchhost');
     expect(screen.getByText('No host matches these filters')).toBeInTheDocument();
     expect(
-      screen.getByText('Clear the search, the node set, the state chips or the column filters to see more.')
+      screen.getByText(
+        'Clear the search, the node set, the state chips or the column filters to see more.'
+      )
     ).toBeInTheDocument();
   });
 
@@ -270,5 +274,28 @@ describe('the Supervision and Slurm columns', () => {
     renderHosts('/hosts', 'operator', source);
     sortOn('Slurm');
     expect(cellsOf('Slurm')).toEqual(['Down', 'Drained', 'Allocated', 'Mixed', 'Idle', '—']);
+  });
+});
+
+describe('Hosts Slurm badges', () => {
+  it('shows Mixed and Allocated with their own marks', () => {
+    const source = createSimulatorSource();
+    const slurm = (state: string) =>
+      source.getSnapshot().hosts.find((h) => h.slurm === state)?.name ?? '';
+    renderHosts(`/hosts?nodes=${slurm('mix')},${slurm('alloc')}`, 'operator', source);
+    const cellOf = (word: string) => screen.getByText(word).closest('td') as HTMLElement;
+    const mark = (cell: HTMLElement) =>
+      cell.querySelector('.forced-color-adjust-none') as HTMLElement;
+    const look = (state: string) => lookOf(DEFAULT_NODE_MAP_STYLE, 'slurm', state);
+    for (const [word, state, color] of [
+      ['Mixed', 'mix', /teal/],
+      ['Allocated', 'alloc', /violet/],
+    ] as const) {
+      const m = mark(cellOf(word));
+      for (const c of nodeGridStateClass(look(state)).trim().split(/\s+/)) {
+        expect(m.classList.contains(c), c).toBe(true);
+      }
+      expect(m.className).toMatch(color);
+    }
   });
 });

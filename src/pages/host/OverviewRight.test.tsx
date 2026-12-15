@@ -1,10 +1,12 @@
-import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { nodeGridStateClass, toast } from '@sckyzo/cosmos-react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
+import type { Layer } from '../../components/mapLayers';
+import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../../components/nodeMapStyle';
 import type { ClusterEvent, HostDetail } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { attentionRows } from './attention';
@@ -55,6 +57,18 @@ function state(name: FixtureName, now?: number) {
 // A row of the card, by the pack it names.
 const row = (name: string) => screen.getByRole('listitem', { name });
 
+// A state's badge, by its words: neutral, its icon the mark the map draws for that state.
+function expectMapBadge(scope: HTMLElement, words: string, layer: Layer, state: string) {
+  const badge = within(scope).getByText(words).closest('span') as HTMLElement;
+  expect(badge.className, words).not.toMatch(/green|red|amber|blue|brand/);
+  const mark = badge.querySelector<HTMLElement>('.forced-color-adjust-none');
+  expect(mark, `${words}: no mark`).not.toBeNull();
+  const look = lookOf(DEFAULT_NODE_MAP_STYLE, layer, state);
+  for (const c of nodeGridStateClass(look).trim().split(/\s+/)) {
+    expect(mark!.classList.contains(c), `${words}: ${c}`).toBe(true);
+  }
+}
+
 describe('StateCard', () => {
   it('heads with a "Federated state" group, and "Error under maintenance" when hidden', () => {
     const { input } = state('c017-mockup');
@@ -75,9 +89,7 @@ describe('StateCard', () => {
     const supervision = row('Supervision');
     expect(within(supervision).getByText('Maintenance')).toBeInTheDocument();
     expect(supervision).toHaveTextContent(/In maintenance since .* UTC by mlefevre: disk swap/);
-    expect(supervision).toHaveTextContent(
-      /Error latched .* ago: Kernel errors \(dmesg\) failed/
-    );
+    expect(supervision).toHaveTextContent(/Error latched .* ago: Kernel errors \(dmesg\) failed/);
   });
 
   it('says what the last pass found when the host is not in maintenance', () => {
@@ -87,8 +99,12 @@ describe('StateCard', () => {
 
   it('says what fails at the last pass, with the latched error', () => {
     state('c017');
-    expect(row('Supervision')).toHaveTextContent(/Kernel errors \(dmesg\) fails at the last pass, .* ago/);
-    expect(row('Supervision')).toHaveTextContent(/Error latched .* ago: Kernel errors \(dmesg\) failed/);
+    expect(row('Supervision')).toHaveTextContent(
+      /Kernel errors \(dmesg\) fails at the last pass, .* ago/
+    );
+    expect(row('Supervision')).toHaveTextContent(
+      /Error latched .* ago: Kernel errors \(dmesg\) failed/
+    );
   });
 
   it('says the Slurm, Power and Alerts rows as the spec writes them', () => {
@@ -149,14 +165,22 @@ describe('StateCard', () => {
     const input = hostFixture('c098');
     const stale = {
       ...input,
-      detail: { ...input.detail, host: { ...input.detail.host, packs: { ...input.detail.host.packs, supervision: 'unknown' as const } } },
+      detail: {
+        ...input.detail,
+        host: {
+          ...input.detail.host,
+          packs: { ...input.detail.host.packs, supervision: 'unknown' as const },
+        },
+      },
     };
     render(
       <InUtc now={Date.now()}>
         <StateCard input={stale} />
       </InUtc>
     );
-    expect(row('Supervision')).toHaveTextContent(/^SupervisionUnknownNo fresh data, last pass at .* UTC$/);
+    expect(row('Supervision')).toHaveTextContent(
+      /^SupervisionUnknownNo fresh data, last pass at .* UTC$/
+    );
   });
 
   it('a Slurm that never answered: the band and the card agree, on a Slurm node', () => {
@@ -168,9 +192,38 @@ describe('StateCard', () => {
 
   it('writes its lines as the spec does, with no trailing period', () => {
     state('c017-mockup', Date.now() + 2 * 3_600_000);
-    for (const li of within(screen.getByRole('list', { name: 'States by system' })).getAllByRole('listitem')) {
-      for (const p of li.querySelectorAll('p')) expect(p.textContent, li.textContent!).not.toMatch(/\.$/);
+    for (const li of within(screen.getByRole('list', { name: 'States by system' })).getAllByRole(
+      'listitem'
+    )) {
+      for (const p of li.querySelectorAll('p'))
+        expect(p.textContent, li.textContent!).not.toMatch(/\.$/);
     }
+  });
+
+  it('draws each layer state as the map does: federated, Supervision, Slurm, Power, Alerts', () => {
+    state('c017-mockup', Date.now() + 2 * 3_600_000);
+    expectMapBadge(
+      screen.getByRole('group', { name: 'Federated state' }),
+      'Maintenance',
+      'fed',
+      'maintenance'
+    );
+    expectMapBadge(row('Supervision'), 'Maintenance', 'sup', 'maintenance');
+    expectMapBadge(row('Slurm'), 'Drained', 'slurm', 'drain');
+    expectMapBadge(row('Power'), 'On', 'power', 'ok');
+    expectMapBadge(row('Alerts'), 'Critical', 'alerts', 'error');
+  });
+
+  it('draws "Not a Slurm node", "None firing" and an unknown state as the map does', () => {
+    state('io01');
+    expectMapBadge(row('Slurm'), 'Not a Slurm node', 'slurm', 'none');
+    expectMapBadge(row('Alerts'), 'None firing', 'alerts', 'none');
+    cleanup();
+    state('stale-slurm', Date.now() + 10 * 60_000);
+    expectMapBadge(row('Slurm'), 'Unknown', 'slurm', 'unknown');
+    cleanup();
+    state('never-operation', Date.now());
+    expectMapBadge(row('Power'), 'Unknown', 'power', 'unknown');
   });
 
   it('names a row by its title (aria-labelledby)', () => {
@@ -192,11 +245,11 @@ describe('IdentityCard', () => {
     const { inventory, supervision } = detailOf('c017');
     render(<IdentityCard inventory={inventory} supervision={supervision} onTab={() => {}} />);
     const groups = screen.getByRole('list', { name: 'Groups' });
-    expect(within(groups).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      inventory.group,
-      inventory.hw,
-      inventory.os,
-    ]);
+    expect(
+      within(groups)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual([inventory.group, inventory.hw, inventory.os]);
     expect(groups).toHaveClass('font-mono');
     expect(screen.getByText(inventory.ip)).toBeInTheDocument();
     expect(screen.getByText(`c017-bmc, ${inventory.bmcIp}`)).toBeInTheDocument();
@@ -274,7 +327,10 @@ describe('OpenIn', () => {
     await act(async () => screen.getByRole('button', { name: 'Loki' }).focus());
     const tip = await screen.findByRole('tooltip');
     expect(tip).toHaveTextContent(/Grafana Explore/);
-    expect(screen.getByRole('button', { name: 'Loki' })).toHaveAttribute('aria-describedby', tip.id);
+    expect(screen.getByRole('button', { name: 'Loki' })).toHaveAttribute(
+      'aria-describedby',
+      tip.id
+    );
   });
 });
 
@@ -302,7 +358,9 @@ describe('ShortTimeline', () => {
   });
 
   it('writes an audit line as "Audit line", as the feed does', () => {
-    render(<ShortTimeline events={[{ ...event(1), kind: 'AUDIT' }]} now={1_000_000} onTab={() => {}} />);
+    render(
+      <ShortTimeline events={[{ ...event(1), kind: 'AUDIT' }]} now={1_000_000} onTab={() => {}} />
+    );
     expect(screen.getByText('Audit line')).toBeInTheDocument();
   });
 

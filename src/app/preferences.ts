@@ -1,4 +1,5 @@
 import type { NotifyFrom } from './notify/burst';
+import { validateNodeMapStyle, type NodeMapStyle } from '../components/nodeMapStyle';
 import { DEFAULT_RANGE, findRange } from './timeRange';
 import { FILTER_PAGES, MAX_PER_PAGE, NAME_MAX, type SavedFilter } from './savedFilters';
 
@@ -42,6 +43,8 @@ export interface Preferences {
   savedFilters: readonly SavedFilter[];
   /** How many rows the Overview's Recent actions show per page. */
   recentActions: RecentRows;
+  /** A personal node map style; null follows the site's. */
+  nodeMapStyle: NodeMapStyle | null;
 }
 
 export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
@@ -53,6 +56,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   charts: Object.freeze({ defaultRange: DEFAULT_RANGE }),
   savedFilters: Object.freeze<SavedFilter[]>([]),
   recentActions: 10,
+  nodeMapStyle: null,
 });
 
 const TIME_ZONES: readonly TimeZonePref[] = ['local', 'utc'];
@@ -116,6 +120,11 @@ function loadSavedFilters(stored: unknown): readonly SavedFilter[] {
   return kept;
 }
 
+// Preferences show no banner: what the validation reports is dropped, what it repairs stays.
+function loadNodeMapStyle(stored: unknown): NodeMapStyle | null {
+  return isRecord(stored) ? validateNodeMapStyle(stored).style : null;
+}
+
 // Each field is read on its own: a stored value that is invalid costs that field its default,
 // not the whole record.
 export function loadPreferences(): Preferences {
@@ -139,6 +148,7 @@ export function loadPreferences(): Preferences {
     recentActions:
       RECENT_ROWS.find((rows) => rows === stored.recentActions) ??
       DEFAULT_PREFERENCES.recentActions,
+    nodeMapStyle: loadNodeMapStyle(stored.nodeMapStyle),
   };
 }
 

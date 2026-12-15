@@ -3,7 +3,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PreferencesProvider } from '../app/PreferencesProvider';
+import { PreferencesContext, type PreferencesContextValue } from '../app/preferencesContext';
+import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { RoleContext, type Role } from '../app/role';
+import { nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { ClusterMap } from './ClusterMap';
@@ -14,7 +18,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   toast: Object.assign(vi.fn(), { warning: vi.fn() }),
 }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+});
 
 function renderMap(role: Role, map: ReactNode) {
   return render(
@@ -142,5 +149,49 @@ describe('ClusterMap', () => {
     expect(stops()[0]).not.toBe(first);
     expect(document.activeElement).toBe(stops()[0]);
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  });
+
+  describe('the effective node map style', () => {
+    it('draws the states with the effective style', () => {
+      const personal = { preset: 'shapes', states: {} } as const;
+      const prefs = {
+        preferences: { ...DEFAULT_PREFERENCES, nodeMapStyle: personal },
+      } as PreferencesContextValue;
+      renderMap(
+        'operator',
+        <PreferencesContext value={prefs}>
+          <ClusterMap layer="slurm" />
+        </PreferencesContext>
+      );
+      const allocated = screen.getAllByRole('button', { name: /, Allocated/ })[0];
+      const mark = allocated.querySelector('span');
+      for (const c of nodeGridStateClass({ intent: 'neutral', fill: 'solid' })
+        .trim()
+        .split(/\s+/)) {
+        expect(mark?.classList.contains(c), c).toBe(true);
+      }
+    });
+
+    it('draws from a corrupt personal style', () => {
+      localStorage.setItem(
+        'bbui.preferences',
+        JSON.stringify({
+          version: 1,
+          nodeMapStyle: { preset: 'bluebanquise', states: { slurm: { mix: { intent: 'plaid' } } } },
+        })
+      );
+      renderMap(
+        'operator',
+        <PreferencesProvider>
+          <ClusterMap layer="slurm" />
+        </PreferencesProvider>
+      );
+      expect(cells()).toHaveLength(488);
+      const mixed = screen.getAllByRole('button', { name: /, Mixed/ })[0];
+      const mark = mixed.querySelector('span');
+      for (const c of nodeGridStateClass({ intent: 'teal', fill: 'half' }).trim().split(/\s+/)) {
+        expect(mark?.classList.contains(c), c).toBe(true);
+      }
+    });
   });
 });
