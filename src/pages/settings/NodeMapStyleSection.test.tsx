@@ -185,6 +185,9 @@ describe('NodeMapStyleSection', () => {
     );
     expect(screen.getByRole('status').textContent).toContain('look the same');
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    const reason = 'Two node map states look the same: change one of them to save.';
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(reason);
   });
 
   it('back to Site style asks, then drops the own style', () => {

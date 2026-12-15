@@ -2,7 +2,13 @@ import { ConfirmationModal, FormFooter, RadioGroup, UnsavedIndicator } from '@sc
 import { useEffect, useRef, useState } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
-import { blocksSave, editedCount, PRESETS, type NodeMapStyle } from '../../components/nodeMapStyle';
+import {
+  blocksSave,
+  editedCount,
+  PRESETS,
+  SAME_LOOK_REASON,
+  type NodeMapStyle,
+} from '../../components/nodeMapStyle';
 import { LeaveGuard } from './LeaveGuard';
 import { NodeMapStyleEditor } from './nodeMapStyle/NodeMapStyleEditor';
 import { SettingsSection, type SectionIdentity } from './SettingsSection';
@@ -112,8 +118,21 @@ export function NodeMapStyleSection(identity: SectionIdentity) {
               align="between"
               onCancel={discard}
               submitDisabled={blocked}
+              submitDescribedBy={blocked ? 'own-style-save-reason' : undefined}
               labels={{ cancel: 'Discard', submit: 'Save' }}
-              extra={<UnsavedIndicator visible />}
+              extra={
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <UnsavedIndicator visible />
+                  {blocked && (
+                    <span
+                      id="own-style-save-reason"
+                      className="basis-full text-sm text-(--color-text-secondary) sm:basis-auto"
+                    >
+                      {SAME_LOOK_REASON}
+                    </span>
+                  )}
+                </div>
+              }
             />
           )}
         </form>
