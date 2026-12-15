@@ -509,7 +509,7 @@ In PR 9.2:
 ### 12. Narrow screens
 
 **390 px:**
-- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. The time range takes the full width. Probe now, Power and Actions follow on one line, each with its text.
+- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. The controls wrap on two lines: the time range, Pause and Probe now, then Power and Actions, each with its text, all visible and nothing clipped (amended 2026-12-15, the wrap the page has).
 - Band: each row stacks the chip and the title, then the reason, then the action at full width.
 - Tabs: the list scrolls sideways inside itself, the active tab kept in view (Cosmos `Tabs` does it).
 - Overview: one column in DOM order, the left column then the right one. State is not moved up with CSS `order`: the reading order and the focus order would then differ from what the eye sees. On a phone, the pill and the band already say what matters.
