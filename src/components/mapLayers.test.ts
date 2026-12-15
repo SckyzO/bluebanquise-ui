@@ -50,13 +50,13 @@ describe('LAYER_STATES', () => {
       ['Unknown or old data', 'UNKNOWN', 'neutral', 'solid'],
     ]);
     expect(declared('slurm')).toEqual([
-      ['Idle', 'OK', 'success', 'solid'],
-      ['Mixed', 'OK', 'teal', 'solid'],
+      ['Idle', 'OK', 'success', 'hollow'],
+      ['Mixed', 'OK', 'teal', 'half'],
       ['Allocated', 'OK', 'violet', 'solid'],
       ['Drained', 'WARN', 'warning', 'hatched'],
       ['Down', 'CRIT', 'danger', 'solid'],
       ['Unknown or old data', 'UNKNOWN', 'neutral', 'solid'],
-      ['Not a Slurm node', 'OK', 'neutral', 'hollow'],
+      ['Not a Slurm node', 'OK', 'neutral', 'dashed'],
     ]);
     expect(declared('alerts')).toEqual([
       ['Critical', 'CRIT', 'danger', 'solid'],
@@ -74,6 +74,18 @@ describe('LAYER_STATES', () => {
         if (s.intent !== 'danger' && STATE_STATUS[s.id] !== 'UNKNOWN') continue;
         for (const other of states.filter((o) => o !== s)) {
           expect(differs(s, other), `${layer}: ${s.label} and ${other.label}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('tells every state of a layer from the others by fill or shape', () => {
+    const look = (s: LayerState) => `${s.fill ?? 'solid'}/${s.shape ?? 'square'}`;
+    for (const layer of LAYERS) {
+      const states = LAYER_STATES[layer];
+      for (const [i, a] of states.entries()) {
+        for (const b of states.slice(i + 1)) {
+          expect(look(a), `${layer}: ${a.label} and ${b.label}`).not.toBe(look(b));
         }
       }
     }
