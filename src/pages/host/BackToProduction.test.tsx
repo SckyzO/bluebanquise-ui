@@ -101,6 +101,9 @@ describe('BackToProduction', () => {
     expect(drained).toHaveTextContent(/^Drained in Slurm .* ago by jdoe: DIMM B2 swap$/);
     expect(maintenance).toHaveTextContent(/^In maintenance since .* UTC by \S+: /);
     expect(facts.getAllByLabelText('Done')).toHaveLength(2);
+    // The spec's words in two lines: what was done, then when, by whom and why.
+    expect(within(drained!).getByText('Drained in Slurm')).toBeInTheDocument();
+    expect(within(maintenance!).getByText('In maintenance')).toBeInTheDocument();
   });
 
   it('says Down in Slurm since the time, with a red mark', () => {
@@ -132,13 +135,13 @@ describe('BackToProduction', () => {
       { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' },
     ];
     const { onOpen, onDirect } = show('c017-mockup', { steps });
-    expect(row(1)).toHaveTextContent(/^1Step 1: Repair it, then write down what was done/);
-    expect(row(1)).toHaveTextContent('Next');
+    // The state is in the title, for a screen reader: the mark only draws it.
+    expect(row(1)).toHaveTextContent(/^1Step 1, next: Repair it, then write down what was done/);
     expect(row(1)).toHaveTextContent('No start time is known: any note counts.');
     fireEvent.click(within(row(1)).getByRole('button', { name: 'Add note…' }));
     expect(onOpen).toHaveBeenCalledWith('note', expect.anything());
 
-    expect(row(2)).toHaveTextContent('Failed');
+    expect(row(2)).toHaveTextContent('Step 2, failed: ');
     expect(row(2)).toHaveTextContent(`${failing[0]!.label} (${failing[0]!.id}) still fail`);
     expect(row(2)).toHaveTextContent(/ago/);
     fireEvent.click(within(row(2)).getByRole('button', { name: 'Probe now' }));
@@ -304,8 +307,8 @@ describe('BackToProduction', () => {
       { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
     ];
     show('c017', { steps });
-    expect(row(2)).toHaveTextContent('Unknown');
-    expect(row(3)).toHaveTextContent('Blocked');
+    expect(row(2)).toHaveTextContent('Step 2, unknown: ');
+    expect(row(3)).toHaveTextContent('Step 3, blocked: ');
     expect(within(row(3)).getByRole('button')).toHaveAccessibleDescription(
       'Probes still fail: acknowledge once they pass.'
     );
@@ -320,7 +323,10 @@ describe('BackToProduction', () => {
         { id: 'probe', state: 'failed', failing },
       ],
     });
-    expect(within(row(2)).getByText('Failed').closest('span')).toHaveClass('bg-red-100');
+    // Red, not the accent of the next step.
+    const mark = row(2).querySelector('[aria-hidden="true"]')!;
+    expect(mark.className).toMatch(/red/);
+    expect(mark).not.toHaveClass('bg-brand-500');
   });
 
   it('gives the focus back to the next step once its dialog step is done, else to Run', () => {
@@ -446,14 +452,34 @@ describe('BackToProduction', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
-  it('names each step row "Step N: title" for a screen reader, with the rank hidden', () => {
+  it('names each step row "Step N, state: title" for a screen reader, with the mark hidden', () => {
     show('c017', {
       steps: [
-        { id: 'record', state: 'todo' },
+        { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
         { id: 'probe', state: 'todo' },
+        { id: 'ack', state: 'todo' },
       ],
     });
-    expect(row(2)).toHaveTextContent(/^2Step 2: Probe now: every probe passes/);
+    // An ordered list: a screen reader says the position of each step.
+    expect(screen.getByRole('list', { name: 'Steps' }).tagName).toBe('OL');
+    expect(row(1)).toHaveTextContent(/^Step 1, done: Repair it/);
+    expect(row(2)).toHaveTextContent(/^2Step 2, next: Probe now: every probe passes/);
+    expect(row(3)).toHaveTextContent(/^3Step 3, to do: Acknowledge the error/);
     expect(row(2).querySelector('[aria-hidden="true"]')).toHaveTextContent('2');
+    // The next step is filled with the accent; a step done has a green tick and no number.
+    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveClass('bg-brand-500');
+    expect(row(1).querySelector('[aria-hidden="true"]')!.className).toMatch(/green/);
+    expect(row(1).querySelector('[aria-hidden="true"]')).not.toHaveTextContent('1');
+  });
+
+  it('says the state of the step in flight as running', () => {
+    show('c017', {
+      steps: [
+        { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+        { id: 'probe', state: 'todo' },
+      ],
+      running: { kind: 'back', step: 'probe' },
+    });
+    expect(row(2)).toHaveTextContent(/^Step 2, running: Probe now: every probe passes Probing…/);
   });
 });
