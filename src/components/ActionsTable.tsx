@@ -23,6 +23,10 @@ export function ActionsTable({
   pageSizeOptions?: readonly number[];
   onPageSizeChange?: (size: number) => void;
 }) {
+  const sizes = useMemo(
+    () => (pageSizeOptions === undefined ? undefined : [...pageSizeOptions]),
+    [pageSizeOptions]
+  );
   const columns: ColumnDef<ActionJob>[] = useMemo(
     () => [
       { key: 'id', label: 'Job', render: (j) => <JobId id={j.id} /> },
@@ -60,7 +64,7 @@ export function ActionsTable({
       emptyTitle="No action yet"
       emptyDescription="Probes, maintenances, drains and power actions show up here once someone runs one."
       pageSize={pageSize}
-      pageSizeOptions={pageSizeOptions === undefined ? undefined : [...pageSizeOptions]}
+      pageSizeOptions={sizes}
       onPageSizeChange={onPageSizeChange}
       pagination="auto"
       card={false}

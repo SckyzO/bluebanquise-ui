@@ -29,8 +29,8 @@ export function RecentActions() {
         pageSize={preferences.recentActions}
         pageSizeOptions={RECENT_ROWS}
         onPageSizeChange={(size) => {
-          const rows = RECENT_ROWS.find((n) => n === size);
-          if (rows !== undefined) setPreference('recentActions', rows);
+          const picked = RECENT_ROWS.find((n) => n === size);
+          if (picked !== undefined) setPreference('recentActions', picked);
         }}
       />
     </Card>
