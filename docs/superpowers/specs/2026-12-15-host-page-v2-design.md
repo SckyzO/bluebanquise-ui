@@ -341,7 +341,7 @@ A card at the top of the Overview's left column, shown while `productionOf` says
 - **A non-Slurm node** has no step 5, so it counts four steps.
 - **When it left production** is the earliest of: the maintenance's `since`, `slurmReasonAt` of a drain or a down, and the time of the newest `Error` event while the host is out of production, acknowledged or not, so that acknowledging does not move the start (a new error moves it forward). When none is known, any note or entry counts, and step 1 says so: "No start time is known: any note counts."
 - **Step 2 asks for a new pass after the record.** A pass from before the repair proves nothing. Writing a note can therefore untick step 2, which is right.
-- **States of a step:** done (a check mark, and what made it so, "No latched error"), next (the first one to do, in the accent color), to do, blocked (its button disabled and the reason under it), running (a spinner, "Probing…"), failed (step 2 only: "Kernel errors (`dmesg`) still fails, 2 min ago"), and unknown ("No fresh data from Slurm since 10:02 UTC": not done, not blocked, its button disabled).
+- **States of a step:** done (a check mark, and what made it so, "No latched error"; step 2 reads "Last pass 2 min ago: every check passed", amended 2026-12-15: "Every probe passes" repeated its title), next (the first one to do, in the accent color), to do, blocked (its button disabled and the reason under it), running (a spinner, "Probing…"), failed (step 2 only: "Kernel errors (`dmesg`) still fails, 2 min ago"), and unknown ("No fresh data from Slurm since 10:02 UTC": not done, not blocked, its button disabled).
 - **Header:** "Back to production", "0 of 5 done", a Cosmos `ProgressBar` of the same value, and "Run the remaining steps".
 - **The band's link** counts the steps not done ("5 steps to production").
 - **The buttons are guides, not locks.** A blocked step's button is disabled in the card. The same action stays in the Actions menu and the band, as the packs allow it.
@@ -532,7 +532,7 @@ In PR 9.2:
   - In the card, the focus goes to the button of the next step, else to "Run the remaining steps", else to the card's heading.
   - With wave 1, BB UI computes that target and passes it as `returnFocus`. `restoreFocus` keeps its last resort, the page heading.
 - **Links to a tab** move the focus to that tab's trigger. "5 steps to production" moves it to the card's heading (`tabIndex={-1}`).
-- **The run's line in the band** is the live region, on every tab. A stop is read out once. When a run ends while its Stop button has the focus, the focus goes to the band's link, else to the band's heading.
+- **The run's line in the band** is the live region, on every tab. A stop is read out once. When a run ends while its Stop button has the focus, the focus goes to the band's link, else to the band's heading; with no row, the band's heading is for a screen reader only, and the page's `h1` takes the focus, as when no row is left (amended 2026-12-15: a hidden heading shows no focus ring).
 - **No new single-key shortcut.**
 
 ### 14. Empty, error and stale states
