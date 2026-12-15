@@ -175,6 +175,21 @@ describe('JobsCard', () => {
     expect(screen.getByText('No job runs on io01.')).toBeInTheDocument();
     expect(screen.getByText('Not a Slurm node: no job runs here.')).toBeInTheDocument();
   });
+
+  it('says "No data yet from Slurm", not "Not a Slurm node", when Slurm never answered', () => {
+    render(<JobsCard input={hostFixture('never-slurm')} jobs={[]} now={now} onTab={vi.fn()} />);
+    expect(screen.getByText('No job runs on c001.')).toBeInTheDocument();
+    expect(screen.getByText('No data yet from Slurm')).toBeInTheDocument();
+    expect(screen.queryByText(/Not a Slurm node/)).toBeNull();
+  });
+
+  it('gives no last state of a stale Slurm: no fresh data since, not drained', () => {
+    const input = hostFixture('stale-slurm');
+    expect(input.detail.host.slurm).toBe('drain');
+    render(<JobsCard input={input} jobs={[]} now={now} onTab={vi.fn()} />);
+    expect(screen.getByText(/^No fresh data from Slurm since/)).toBeInTheDocument();
+    expect(screen.queryByText(/drained/)).toBeNull();
+  });
 });
 
 describe('LatestLogs', () => {

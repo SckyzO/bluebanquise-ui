@@ -41,7 +41,7 @@ export function JobsTab({ input, jobs }: { input: PackInput; jobs: SlurmJob[] })
   if (jobs.length === 0) {
     return (
       <Panel title="Jobs">
-        <NoJobs input={input} />
+        <NoJobs input={input} now={now} />
       </Panel>
     );
   }

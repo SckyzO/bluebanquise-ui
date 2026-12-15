@@ -93,6 +93,16 @@ describe('JobsTab', () => {
     expect(screen.getByText('No job runs on io01.')).toBeInTheDocument();
     expect(screen.getByText('Not a Slurm node: no job runs here.')).toBeInTheDocument();
   });
+
+  it('says "No data yet from Slurm", as the card does, when Slurm never answered', () => {
+    render(
+      <WithSource>
+        <JobsTab input={hostFixture('never-slurm')} jobs={[]} />
+      </WithSource>
+    );
+    expect(screen.getByText('No data yet from Slurm')).toBeInTheDocument();
+    expect(screen.queryByText(/Not a Slurm node/)).toBeNull();
+  });
 });
 
 describe('HostLogs', () => {

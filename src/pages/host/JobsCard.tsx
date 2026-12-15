@@ -1,15 +1,20 @@
 import { Button, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
 import { Briefcase } from 'lucide-react';
+import { formatWhen, useTimeZone } from '../../app/time';
 import { JobId } from '../../components/JobId';
 import { Panel } from '../../components/Panel';
 import type { SlurmJob } from '../../data/model';
-import type { PackInput } from './production';
+import { isStale, noFreshData, staleSince, type PackInput } from './production';
 import type { HostTab } from './tabs';
 
 const SHOWN = 3;
 
-/** Why no job runs on the host: the empty state of the Jobs card and of the Jobs tab. */
-export function NoJobs({ input }: { input: PackInput }) {
+/**
+ * Why no job runs on the host: the empty state of the Jobs card and of the Jobs tab. With no fresh
+ * Slurm data it gives no last state: it says so, as the State card does.
+ */
+export function NoJobs({ input, now }: { input: PackInput; now: number }) {
+  const timeZone = useTimeZone();
   const { name, slurm } = input.detail.host;
   return (
     <EmptyState
@@ -17,11 +22,13 @@ export function NoJobs({ input }: { input: PackInput }) {
       icon={Briefcase}
       title={`No job runs on ${name}.`}
       description={
-        slurm === null
-          ? 'Not a Slurm node: no job runs here.'
-          : slurm === 'drain'
-            ? 'It is drained: no new job starts.'
-            : undefined
+        isStale(input, 'slurm')
+          ? noFreshData('slurm', staleSince(input, 'slurm'), (t) => formatWhen(t, now, timeZone))
+          : slurm === null
+            ? 'Not a Slurm node: no job runs here.'
+            : slurm === 'drain'
+              ? 'It is drained: no new job starts.'
+              : undefined
       }
     />
   );
@@ -48,7 +55,7 @@ export function JobsCard({
   if (jobs.length === 0) {
     return (
       <Panel title="Jobs" action={action} fill>
-        <NoJobs input={input} />
+        <NoJobs input={input} now={now} />
       </Panel>
     );
   }
