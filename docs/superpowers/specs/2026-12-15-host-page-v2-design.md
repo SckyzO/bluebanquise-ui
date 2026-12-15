@@ -1,10 +1,10 @@
 # The host page, version 2
 
-Status: draft for the maintainer (2026-12-15)
+Status: approved by the maintainer (2026-12-15)
 
 The target is the approved mockup `host-page-v2.html` and its render `host-page-v2.png`. The Actions menu comes from variant D of `host-actions-mockup.html`, and Back to production from R5 of `host-page-mockup-2.html`. All three are in `.superpowers/sdd/2026-12-15-host-page-v2/` (local, git-ignored), copied from the session scratchpad. The mockups fix the structure and the content, not the pixels: the page uses Cosmos components.
 
-The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choices.md`, sections "Host page actions", "HOST PAGE DECISIONS", "BBUI STORE DECISIONS", "COMPLIANCE IDEA" and "NEXT". Below, "(maintainer)" marks his decisions and "(my call)" marks mine. My calls are listed again at the end, with the questions only he can answer.
+The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choices.md`, sections "Host page actions", "HOST PAGE DECISIONS", "BBUI STORE DECISIONS", "COMPLIANCE IDEA" and "NEXT". Below, "(maintainer)" marks his decisions and "(my call)" marks mine. He answered the draft's questions on 2026-12-15; each answer is written where it applies, and they are listed at the end with my calls. My calls are listed again at the end.
 
 ## Why
 
@@ -35,7 +35,7 @@ The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choic
 - **Hosts bulk actions.** There are none today (checked in `src/pages/Hosts.tsx` and `src/pages/hosts/`). When they come, they take their names from the module of section 2.
 - **Single-key shortcuts on the host page.**
 - **Deleting the old page.** It stays while we iterate.
-- **Edit inventory.** It stays disabled.
+- **Edit inventory.** It stays disabled, and the admin alone sees it, as today (maintainer).
 
 ## Anti-goals
 
@@ -49,13 +49,13 @@ The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choic
 
 ## Before the code
 
-- **Cosmos wave 1 is released, and BB UI is on it (8.4).** PRs 9.3 to 9.5 need it (see "Cosmos"). The code of those PRs starts after the release (maintainer).
+- **Cosmos wave 1 is released, and BB UI is on it (8.4).** PRs 9.3 to 9.5 need it (see "Cosmos"). The code of those PRs starts after the release, and 9.3 waits for it (maintainer).
 - **8.3 is merged.** The page shows each check by its readable label and its short id, as 8.3 defines them: "SSH reachable" `ssh`, "BMC answers" `bmc`, "Kernel errors" `dmesg`, "Filesystem usage" `fs_usage`, "Filesystem mounted" `fs_mount`, "Services running" `services`, "InfiniBand errors" `ib_errors`, "Machine check errors" `mce`, "Memory ECC errors" `ram_ecc`, "NVIDIA GPUs" `gpu_nvidia`, "PCIe errors" `pcie_aer`, "Disk health (SMART)" `disk_smart`, "Matches the inventory" `drift`. After 8.3 the on_fail drain reason is `[supervision] <id>`. This spec reads the label and the id wherever 8.3 puts them, and renames nothing itself.
 - **PRs 9.1 and 9.2 need neither.** They can land on Cosmos 0.12, before the release.
 
 ## Approaches
 
-All five are my calls.
+All seven are my calls.
 
 **Where "Take out of production" lives.**
 
@@ -101,6 +101,22 @@ The mockup's "2 of 7 done" becomes two ticked facts above the list ("Drained…"
 |---|---|
 | One dialog before the run, one reason for Acknowledge error and End maintenance, prefilled with what step 1 wrote down | Chosen |
 | A dialog per step | Two dialogs in a row in a flow meant to run on its own |
+
+**Who owns a run.**
+
+| Approach | Chosen? |
+|---|---|
+| The page, next to `HostActionDialogs`; the band shows the run's progress and a Stop button on every tab | Chosen: a run survives a tab switch, and the user can follow it and stop it from any tab |
+| The Back to production card | The card lives in the Overview tab: opening another tab would end the run |
+
+**When Take out of production sends its second step.**
+
+| Approach | Chosen? |
+|---|---|
+| As soon as the drain job succeeds | Chosen: drain and maintenance do not depend on each other, so nothing is gained by waiting |
+| When Slurm shows the node drained | Up to one Slurm refresh (30 s) of waiting for nothing |
+
+Back to production keeps waiting for the real state, because there a step depends on the ones before it: the probes must pass before Acknowledge error, End maintenance and Resume.
 
 ## Where the page differs from the mockup
 
@@ -153,7 +169,7 @@ Two modules hold every name, so no screen spells an action its own way.
 - **The AUDIT lines** in the event feeds keep the packs' own words (`acknowledge: c017 acknowledged (…)`): they are the journal as the pack writes it.
 - **Menus.** An item that opens a dialog ends with "…" ("Acknowledge error…"). Inside the Power menu's "Next boot device" group, the items read "Network (PXE)", "Disk" and "BIOS setup", as the group already names the action.
 - **The palette** renames "Probe" to "Probe now". Drain…, Start maintenance… and Power reset… keep their names.
-- **The 2026-12-14 open points** put these names in 8.2. PR 9.1 does them, so 8.2 drops that item (my call).
+- **The 2026-12-14 open points** put these names in 8.2. They move to 9.1, the PR that sets one name per action, and 8.2 drops that item (my call).
 
 ### 3. The header
 
@@ -193,12 +209,14 @@ From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host 
 | Production | Take out of production… "Drains it in Slurm, then starts maintenance. Asks a reason first." (PR 9.4) | A Slurm node in production |
 | Supervision | Acknowledge error… (disabled with "Nothing to acknowledge: no latched error." when not latched); Start maintenance… or End maintenance…; Add note… "A note for the team, kept by BBUI." | Always |
 | Slurm | Drain…, or Resume when drained or down | A Slurm node |
-| Inventory | Edit inventory, disabled, with a "Coming next" badge. Description: "Admins only." for an operator, "Edits this host in the BlueBanquise inventory." for an admin | Always |
+| Inventory | Edit inventory, disabled, with a "Coming next" badge. Description: "Edits this host in the BlueBanquise inventory." | The admin only, as today (maintainer) |
 
 - The items that N counts (Acknowledge error when latched, End maintenance, Resume) carry a small dot: Cosmos `Badge` with `appearance="dot"`, `intent="warning"`, and the text "to handle" hidden from the eye but read out. There is no "Suggested" section (maintainer).
 - Cosmos skips a disabled item with the arrow keys. Its description is then out of a keyboard user's reach. The State card and the band say the same thing, so nothing is lost.
 
 **One place for the dialogs.** `HostActionDialogs` holds the page's one open dialog: the reason dialogs, the power confirmations, the note dialog, and later the run and take-out dialogs. The header, the band and the card open them through one `open(kind)`. A role change closes the open dialog and sends nothing, as today.
+
+**One place for a run** (my call). The page owns `useStepRun`, next to `HostActionDialogs`, not the Back to production card. A run of Back to production or of Take out of production therefore goes on when the user opens another tab. The band and the card read its state from the page (sections 4 and 7).
 
 ### 4. Needs attention
 
@@ -223,7 +241,8 @@ A section between the header and the tabs, on every tab. Its `h2` reads "Needs a
   - Slurm: `slurmReason` read as `[<user>] <reason>` and `slurmReasonAt`. A reason without brackets has no "by". A reason with no time has no "when".
   - maintenance: `since`, `by` and `reason`.
   - alerts: `since`.
-- **Its link.** Out of production, the end of the heading line has a link "5 steps to production" (PR 9.4): it opens the Overview tab and moves the focus to the heading of the Back to production card. While a run goes, it reads "Back to production: running".
+- **Its link.** Out of production, the end of the heading line has a link "5 steps to production" (PR 9.4): it opens the Overview tab and moves the focus to the heading of the Back to production card.
+- **A run in the band** (my call). While a run of Back to production or of Take out of production goes, the band shows it on every tab, in place of the link: the run's name, its progress ("Back to production: step 2 of 5, Probe now…", "Taking out of production: Drain…") and a Stop button. The band shows for a run even when it has no row, as on a healthy node being taken out. When the run ends, the line gives its last status ("Stopped at step 2: …", "c017 is back in production") until the next run or until the state changes, then the link comes back. This line is the run's live region (section 7).
 - **Actions** open the same dialogs as the Actions menu. Resume runs at once, as today. The band does not block an action that the card would mark as blocked: the card guides, the band and the menu act, as the packs allow.
 
 ### 5. The tabs
@@ -318,6 +337,7 @@ A card at the top of the Overview's left column, shown while `productionOf` says
 | 4 | End maintenance | `supervision.maintenance` is null | steps 2 and 3 are done: "Once the probes pass and the error is acknowledged: the loop takes the host back at once." | End maintenance… |
 | 5 | Resume in Slurm | Slurm says idle, mixed or allocated | steps 2 to 4 are done: "Once Supervision is clear." | Resume |
 
+- **The record names who wrote it and when** (maintainer). The store keeps both with each note and each logbook entry (`by` and `at` in the model, `author` and `created_at` on the wire), and every place that shows a record shows them: step 1 once done ("Written 20 min ago by jdoe: DIMM B2 replaced", with "note" or "logbook entry"), the Notes card, the Logbook table, and the run's dialog.
 - **A non-Slurm node** has no step 5, so it counts four steps.
 - **When it left production** is the earliest of: the maintenance's `since`, `slurmReasonAt` of a drain or a down, and the time of the newest `Error` event when latched. When none is known, any note or entry counts, and step 1 says so: "No start time is known: any note counts."
 - **Step 2 asks for a new pass after the record.** A pass from before the repair proves nothing. Writing a note can therefore untick step 2, which is right.
@@ -327,9 +347,10 @@ A card at the top of the Overview's left column, shown while `productionOf` says
 - **The buttons are guides, not locks.** A blocked step's button is disabled in the card. The same action stays in the Actions menu and the band, as the packs allow it.
 
 **Run the remaining steps.** It runs steps 2 to 5 in order and stops at the first failure (maintainer).
-- **Disabled, with the reason under it,** when step 1 is not done ("Write down what was done first (step 1).") or when a pack the steps read has no fresh data ("Slurm has no fresh data: the steps cannot be checked.").
-- **It asks first.** When step 3 or 4 is left, a reason dialog: title "Back to production: c017", text "Runs Probe now, Acknowledge error, End maintenance and Resume, in this order. It stops at the first step that fails. The reason goes to Acknowledge error and End maintenance.", a Reason field (1000 characters) prefilled with the text of step 1's record, and the confirm "Run 4 steps". With no reason needed, a confirmation with the same text and no field.
-- **How it goes,** for each step not done, in order:
+- **A written record is required** (maintainer). The button stays disabled until step 1, "Repair it, then write down what was done", has a record. The reason under it reads "Write down what was done first (step 1)."
+- **It is also disabled,** with the reason under it, when a pack the steps read has no fresh data ("Slurm has no fresh data: the steps cannot be checked."), and while Take out of production still runs ("Taking out of production is still running."). One run at a time on a page.
+- **It asks first.** When step 3 or 4 is left, a reason dialog: title "Back to production: c017", text "Runs Probe now, Acknowledge error, End maintenance and Resume, in this order. It stops at the first step that fails. The reason goes to Acknowledge error and End maintenance.", a Reason field (1000 characters) prefilled with the text of step 1's record, and the confirm "Run 4 steps". Under the field, the dialog says whose record it took and when ("From jdoe's note, 20 min ago"). With no reason needed, a confirmation with the same text and no field.
+- **How it goes,** for each step not done, in order. Every step of Back to production waits for the real state before the next one, because each depends on those before it: the probes must pass before Acknowledge error, End maintenance and Resume (my call).
   - a blocked or unknown step stops the run with its reason;
   - otherwise the run sends the step's action through the one gate of `useRunAction`, with its toast;
   - then it waits, and goes to the next step once this one is done;
@@ -338,16 +359,20 @@ A card at the top of the Overview's left column, shown while `productionOf` says
   - its job is still running two minutes after it was sent: it stops with "Probe now is still running after 2 minutes: the run stops, the job goes on."
   - an action the pack refuses stops it, with the pack's message.
 - **When every step is done,** the card goes (the host is in production) and a toast says "c017 is back in production".
-- **"Stop"** replaces the Run button while a run goes. The run ends after the step in flight. A job already sent is never cancelled.
-- **Leaving the page,** opening another host or losing the operator role ends the run after the step in flight. Nothing is undone, and nothing more is sent.
-- **Status line.** The card has one live region (`role="status"`): "Running step 2: Probe now…", then "Stopped at step 2: …" or "Done". A stop message stays until the next run or until the state changes.
-- **The runner is a pure reducer,** `nextRunMove(run, steps, jobs, now, refresh)` in `production.ts`. It gives "send step k", "wait", "stop with a reason" or "done". The hook `useStepRun` applies it on each snapshot, so the logic is tested without React and without timers.
+- **A run survives a tab switch** (my call). The page owns it (section 3), so opening the Probes or the Logs tab does not end it. While it goes, the band shows its progress and a Stop button on every tab (section 4).
+- **A run ends** when the user leaves the page, opens another host, loses the operator role, or presses Stop. It ends after the step in flight. A job already sent is never cancelled, nothing is undone, and nothing more is sent.
+- **Stop** is the band's button, on every tab. On the Overview, the card's Run button turns into a second Stop while the run goes. Once the step in flight is over, the band says "Stopped by you after Probe now."
+- **Status.** The band's run line is the one live region (`role="status"`): "Back to production: step 2 of 5, Probe now…", then "Stopped at step 2: …" or "c017 is back in production". A stop message stays until the next run or until the state changes. The card shows the step in flight with its spinner, and does not announce it a second time.
+- **The runner is a pure reducer,** `nextRunMove(run, steps, jobs, now, refresh)` in `production.ts`. It gives "send step k", "wait", "stop with a reason" or "done". Each step says how the run goes on after it: `'state'`, once the step shows done, or `'job'`, once its job succeeded. The hook `useStepRun`, owned by the page, applies the reducer on each snapshot, so the logic is tested without React and without timers.
 
 **Take out of production.** An Actions item, on a Slurm node in production.
 - A reason dialog: title "Take c017 out of production", text "Drains it in Slurm (running jobs finish, no new job starts), then starts maintenance (the probe loop skips it). It stops if a step fails.", confirm "Take out".
 - The limit is the drain's (`drainReasonMax(USER)`, no leading `-`), shorter than Supervision's 1000.
-- It runs two steps with the same reducer: drain (done when Slurm says drain or down), then Start maintenance (done when in maintenance).
-- Until the card appears, the pill reads "Taking out of production…". Then the card carries the status line. At the end a toast says "c017 is out of production".
+- It runs two steps with the same reducer, both `'job'` steps: Drain, then Start maintenance.
+- **It chains on the job, not on the visible state** (my call). Start maintenance is sent as soon as the drain job succeeds: the two steps do not depend on each other, and Slurm can take one refresh (30 s) to show the drain.
+- The run ends when the Start maintenance job succeeds, and a toast says "c017 is out of production". It stops on a failed job, a refusal, or a job still running two minutes after it was sent, as Back to production does. It has no three-refresh check: it does not wait for the state.
+- The band's run line shows it from the start ("Taking out of production: Drain…"), on every tab, even on a healthy node whose band has no row.
+- The state then follows on its own: the card appears as soon as Supervision shows the maintenance, and the Drained fact ticks when Slurm next reads its data.
 
 ### 8. The other tabs
 
@@ -475,10 +500,10 @@ In PR 9.2:
 ### 11. Roles
 
 - **Viewer:** both routes show the page lock, as today.
-- **Operator:** everything above.
-- **Admin:** the same. Edit inventory stays disabled, with another description (section 3).
+- **Operator:** everything above, without Edit inventory: the Actions menu has no Inventory group.
+- **Admin:** the same, plus the Inventory group with Edit inventory, disabled, "Coming next", as today (maintainer).
 - A role change closes the open dialog, sends nothing, and ends a run after the step in flight. The page lock then replaces the page, as today. Store writes and pack actions check the role when they send, not when their handler was made.
-- The README's roles table changes: an operator now sees Edit inventory, disabled, with "Admins only." (PR 9.3).
+- The README's roles table does not change.
 
 ### 12. Narrow screens
 
@@ -498,7 +523,7 @@ In PR 9.2:
 
 ### 13. Keyboard and focus
 
-- **Tab order:** breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's actions in row order, the band's link, the tab list (arrows between tabs, as Cosmos does), then the panel.
+- **Tab order:** breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's actions in row order, the band's link or, while a run goes, its Stop button, the tab list (arrows between tabs, as Cosmos does), then the panel.
 - **Menus:** Cosmos `Menu`. ArrowDown on the trigger opens on the first item, the arrows skip a disabled item, and Escape closes and gives the focus back to the trigger. Each description is linked to its item (`aria-describedby`, Cosmos #699).
 - **Dialogs:** wave 1's `initialFocus` puts the focus on the field. `returnFocus` gives it back to the opener. A dialog opened from a menu item gives it back to the menu's trigger, wave 1's chain past an opener that is gone.
 - **When the opener has gone,** because the action resolved its row or its step:
@@ -506,7 +531,7 @@ In PR 9.2:
   - In the card, the focus goes to the button of the next step, else to "Run the remaining steps", else to the card's heading.
   - With wave 1, BB UI computes that target and passes it as `returnFocus`. `restoreFocus` keeps its last resort, the page heading.
 - **Links to a tab** move the focus to that tab's trigger. "5 steps to production" moves it to the card's heading (`tabIndex={-1}`).
-- **The run's status line** is a live region. A stop is read out once.
+- **The run's line in the band** is the live region, on every tab. A stop is read out once. When a run ends while its Stop button has the focus, the focus goes to the band's link, else to the band's heading.
 - **No new single-key shortcut.**
 
 ### 14. Empty, error and stale states
@@ -523,7 +548,7 @@ One pattern: Cosmos `EmptyState`, with a sentence that says why (open point 7 of
 | Notes | "No note yet": "Notes are for the team: what you tried, what you wait for." | A refused write: the message under the field, nothing sent |
 | Timeline | "Nothing happened on this host yet." | none |
 | Logbook | "No entry yet": "Write down each part swapped, with its serial and its ticket." | A refused write: the message in the dialog |
-| Back to production | (the card shows only out of production) | The run's stop message in the status line |
+| Back to production | (the card shows only out of production) | The run's stop message in the band's run line |
 | Unknown host | Today's "No host named …" | none |
 
 **Stale data, the three refresh periods rule:**
@@ -560,14 +585,7 @@ The Back to production steps and the band are `StackedList` items. If `StackedLi
 
 **If the release is late:**
 - PRs 9.1 and 9.2 need nothing new, so they go first, on 0.12.
-- PRs 9.3 to 9.5 wait. Nothing in BB UI imitates a prop that is coming: it would be code to delete a week later.
-- If the maintainer wants the page before the release, each gap has a known stand-in, each deleted again at adoption:
-  - the trigger: today's `MENU_TRIGGER` classes;
-  - an item's description: a second line in its children, which then joins its name, as the Toggle gap does;
-  - focus: today's `ReasonDialog` effects and `restoreFocus`;
-  - the tables and the Probes list: they keep their second frame;
-  - stale data: today's freshness text;
-  - the range: `TimeRangeControls`.
+- PRs 9.3 to 9.5 wait for the release (maintainer). Nothing in BB UI imitates a prop that is coming: it would be code to delete a week later.
 
 ## Tests
 
@@ -576,12 +594,12 @@ The Back to production steps and the band are `StackedList` items. If `StackedLi
 | File | What it pins |
 |---|---|
 | `src/data/actionNames.test.ts` | Every row of the names table; an unknown action shown as written |
-| `src/pages/host/production.test.ts` | `productionOf` on each fixture below. The facts and suggestions above the steps. Each step's done, blocked and unknown states and their reasons. Step 2 unticked by a newer record. The count. `nextRunMove`: sends in order, waits, stops on a failed job, on a refusal, on three refresh periods with no change, on a job running for two minutes, ends done, Stop after the step in flight. The take-out steps |
+| `src/pages/host/production.test.ts` | `productionOf` on each fixture below. The facts and suggestions above the steps. Each step's done, blocked and unknown states and their reasons. Step 2 unticked by a newer record. The count. `nextRunMove`: sends in order; after a `'state'` step, waits for the state, even when the job has succeeded; after a `'job'` step, goes on as soon as the job succeeds; stops on a failed job, on a refusal, on three refresh periods with no change (`'state'` steps only), on a job running for two minutes; ends done; Stop after the step in flight. The take-out steps: Start maintenance sent on the drain job's success, before Slurm shows the drain |
 | `src/pages/host/attention.test.ts` | The rows, their order, who and when (with and without brackets, with and without a time), the alert limit and the "more" row, a stale pack replacing its rows, N |
 | `src/data/normalize/bbui.test.ts` | Wire to model, sorting, a bad entry dropped |
 | `src/sim/bbui.test.ts` | Each write and its refusals; the same ids and times for the same world; the cap; a new world from the seed has only the seeds |
-| `src/pages/Host.test.tsx` (new, for the new page) | Header controls and tooltips; Actions groups, dots, count and name per state; disabled items and their descriptions; no Slurm group on a non-Slurm node; Edit inventory per role; the band opens the same dialogs; `?tab=` both ways; links to a tab move the focus; a downgrade with a dialog open sends nothing (moved from the old test); the pause lifts on another host (moved) |
-| `NotesCard.test.tsx`, `BackToProduction.test.tsx`, `Logbook.test.tsx`, `ClaimLine.test.tsx` | Each card's states, its empty state and its refusal |
+| `src/pages/Host.test.tsx` (new, for the new page) | Header controls and tooltips; Actions groups, dots, count and name per state; disabled items and their descriptions; no Slurm group on a non-Slurm node; the Inventory group for the admin only; the band opens the same dialogs; a run survives a tab switch, with its progress and Stop in the band on another tab; a run ends on Stop, on another host and on a downgrade, after the step in flight; `?tab=` both ways; links to a tab move the focus; a downgrade with a dialog open sends nothing (moved from the old test); the pause lifts on another host (moved) |
+| `NotesCard.test.tsx`, `BackToProduction.test.tsx`, `Logbook.test.tsx`, `ClaimLine.test.tsx` | Each card's states, its empty state and its refusal. `BackToProduction`: Run disabled with its reason until step 1 has a record; the record's author and time on step 1 and in the run's dialog |
 
 Fixtures for `production` and `attention`:
 - c017 as seeded: latched `dmesg`, drained by on_fail;
@@ -597,15 +615,16 @@ Fixtures for `production` and `attention`:
 **Vitest, changed:** `Palette.test.tsx` ("Probe now"), `ActionsTable.test.tsx` and `feed.test.ts` (names), the old page's tests (names in 9.1, moved in 9.3), and the tests of section 10.
 
 **End to end, new** (`tests/e2e/host-page.spec.ts`). Each waits on the page, never on a sleep:
-1. c211 back to production. Write a note, run the remaining steps with the prefilled reason, then wait for "In production". The Slurm refresh can take 30 s, so the test gets a 60 s timeout, as the scenario test has. From PR 9.5 the seeded logbook entry ticks step 1, and the test still writes its note.
-2. c017: Run is disabled until a note is written. The run then stops at step 2 and names Kernel errors (`dmesg`).
-3. c001: "Take out of production…". Both facts get ticked and the pill reads "Out of production: 2 to handle".
+1. c211 back to production. Write a note, run the remaining steps with the prefilled reason, then open the Logs tab: the band shows the run's progress there. Wait for "In production". Resume waits for Slurm to show the node back, which can take one refresh (30 s), so the test gets a 60 s timeout, as the scenario test has. From PR 9.5 the seeded logbook entry ticks step 1, and the test still writes its note.
+2. c017: Run is disabled until a note is written, then step 1 shows "by jdoe". The run then stops at step 2 and names Kernel errors (`dmesg`).
+3. c001: "Take out of production…". The run does not wait for Slurm: its end toast, the In maintenance fact and the pill "Out of production" come within the default timeout. The Drained fact and "2 to handle" come with the next Slurm read: that one assertion waits up to 40 s, in a test of 60 s.
 4. Notes: add one on c017. It shows with "jdoe". After a reload it is gone. That test documents the reset decision.
 5. Claim on c017: Take over mlefevre's claim (it asks first), then "I'm done", then "I'm on it" (PR 9.5).
 6. `?tab=probes` survives a reload. "All 9" moves the focus to the Probes tab.
 7. 390 px: every tab with no horizontal scroll, and the three header buttons visible.
 8. 1280 and 1440 px: two columns, no card over another, nothing clipped, right cards at least 18rem.
 9. The band: Acknowledge error on c017 moves the focus to the next row's action. On a host with one row, to the `h1`.
+10. Stop from the band: start the run on c211, open the Events tab, press Stop in the band. The run ends after the step in flight, and the band says "Stopped by you after Probe now."
 
 **End to end, today's flows on the host page:**
 
@@ -637,7 +656,7 @@ The old page's layout tests go when the old page goes.
   - Overview: `OverviewTab.tsx`, `StateCard.tsx`, `IdentityCard.tsx`, `OpenIn.tsx`, `ShortTimeline.tsx`, `ProbesSummary.tsx`, `MetricTiles.tsx`, `JobsCard.tsx`, `LatestLogs.tsx`;
   - the other tabs: `JobsTab.tsx`, `HostLogs.tsx`, `EventsTab.tsx`, `InventoryTab.tsx`;
   - and `tests/e2e/host-page.spec.ts`.
-- 9.4: `src/pages/host/BackToProduction.tsx`, `src/pages/host/useStepRun.ts`. `production.ts` gains the steps and the reducer.
+- 9.4: `src/pages/host/BackToProduction.tsx`, `src/pages/host/useStepRun.ts` (called by the page in `src/pages/Host.tsx`, next to `HostActionDialogs`), `src/pages/host/RunLine.tsx` (the run's line and Stop in the band). `production.ts` gains the steps and the reducer.
 - 9.5: `src/pages/host/Logbook.tsx`, `LogbookDialog.tsx`, `ClaimLine.tsx`.
 - Each with its tests.
 
@@ -659,7 +678,7 @@ The old page's layout tests go when the old page goes.
 - 9.2:
   - Known limitations: "Notes live in the simulated BBUI store, which resets with the cluster."
   - Phase 2: "BBUI's own store (notes, claims, logbook), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`."
-- 9.3: the Host page line under Screens, and the roles table (Edit inventory).
+- 9.3: the Host page line under Screens. The roles table stays as it is: Edit inventory is still the admin's alone.
 - 9.4: Back to production and Take out of production, under the Host page.
 - 9.5: the logbook and "I'm on it". The Known limitations line names claims and logbook too.
 - "The BlueBanquise rules the UI keeps" does not change.
@@ -672,8 +691,8 @@ Five pull requests, each with a working app at its end. 9.1 and 9.2 land before 
 |---|---|---|---|
 | 9.1 | `refactor: name each action the same way everywhere` | The two name modules; the current page, the palette, the toasts, Recent actions and the bell use them | nothing |
 | 9.2 | `feat(store): keep host notes in a simulated BBUI store` | The store with notes (wire, normalize, model, source, simulator, cap, seed); `supervision.note` and the `Note` kind removed; a Notes panel on the current page | nothing |
-| 9.3 | `feat(host): the new host page` | Old page moved to its route; header, Actions and Power menus, band, tabs, Overview without Back to production, the other tabs; e2e moves | Cosmos wave 1, 8.3, 8.4 |
-| 9.4 | `feat(host): walk a node back to production` | The steps, the facts, the run, Take out of production, the band's link | 9.3 |
+| 9.3 | `feat(host): the new host page` | Old page moved to its route; header, Actions and Power menus, band, tabs, Overview without Back to production, the other tabs; e2e moves | Cosmos wave 1 (it waits for the release), 8.3, 8.4 |
+| 9.4 | `feat(host): walk a node back to production` | The steps, the facts, the run owned by the page, its line and Stop in the band, Take out of production, the band's link | 9.3 |
 | 9.5 | `feat(store): a logbook and "I'm on it"` | Claims and logbook in the store, the claim line, the Logbook card and dialog, step 1's second button, the seeds, the GPU scenario's entry | 9.4 |
 
 ## Left to the builder
@@ -692,7 +711,7 @@ Five pull requests, each with a working app at its end. 9.1 and 9.2 land before 
 4. The steps are target states. Drain and maintenance are facts above them, not counted ("0 of 5", not "2 of 7").
 5. Acknowledge error, End maintenance and Resume are blocked in the card until the steps before them are done. The menu and the band never block.
 6. Step 2 needs a pass newer than the record of step 1.
-7. Run needs step 1 done, asks one reason for both Supervision steps, and stops on a job failure, a refusal, three refresh periods with no change, or two minutes of a running job.
+7. Run asks one reason for both Supervision steps, and stops on a job failure, a refusal, three refresh periods with no change, or two minutes of a running job.
 8. Steps 3 to 5 are separate rows, not the mockup's one grouped row: each ticks itself.
 9. The production pill replaces the header's federated state, which moves to the State card.
 10. Firing alerts and BMC errors are rows of the band, but N does not count them.
@@ -700,17 +719,20 @@ Five pull requests, each with a working app at its end. 9.1 and 9.2 land before 
 12. Notes are one line of at most 1000 characters, append only.
 13. The claim never expires, and only its holder releases it. Anyone can take it over, after a confirmation.
 14. Notes, claims and the logbook carry a "Demo" badge.
-15. Edit inventory shows to operators too, disabled, with "Admins only.".
-16. Jobs lists running Slurm jobs only.
-17. "Add note…" in the Actions menu opens a dialog. The Notes card has its own field.
-18. The palette only renames "Probe" to "Probe now".
-19. PR 9.1 does the action names that the open points gave to 8.2.
-20. The GPU scenario writes a logbook entry, and the seeds add a claim on c017 and a logbook entry on c211.
-21. "Open in Prometheus" targets `/query`, Prometheus 3's expression browser.
+15. Jobs lists running Slurm jobs only.
+16. "Add note…" in the Actions menu opens a dialog. The Notes card has its own field.
+17. The palette only renames "Probe" to "Probe now".
+18. The action names move from 8.2 to 9.1, the PR that sets one name per action.
+19. The GPU scenario writes a logbook entry, and the seeds add a claim on c017 and a logbook entry on c211.
+20. "Open in Prometheus" targets `/query`, Prometheus 3's expression browser.
+21. A run survives a tab switch. The page owns `useStepRun`, next to `HostActionDialogs`. While a run goes, the band shows its progress and a Stop button on every tab, for Back to production and for Take out of production. A run ends when the user leaves the page, opens another host, loses the role, or presses Stop.
+22. Take out of production sends Start maintenance as soon as the drain job succeeds, as the two steps do not depend on each other. Back to production still waits for the real state, since its later steps depend on the probes passing.
 
-## Questions for the maintainer
+## The maintainer's answers (2026-12-15)
 
-1. Edit inventory: should an operator see it, disabled, with "Admins only." (my reading of the mockup)? Or the admin only, as today?
-2. Before the release: should 9.3 wait for Cosmos wave 1 (my plan), or ship on 0.12 with the stand-ins of "If the release is late"?
-3. Should the action names move from 8.2 to 9.1 (my plan)?
-4. Is the record of step 1 required before "Run the remaining steps" (my plan), or only advised?
+Each is written where it applies:
+
+1. Edit inventory is shown to the admin only, as today (sections 3 and 11).
+2. A written record is required before "Run the remaining steps". The record keeps its author and its time, and every place that shows it shows them (section 7).
+3. PR 9.3 waits for Cosmos wave 1 ("Before the code", "Cosmos", "Delivery").
+4. The action names move from 8.2 to 9.1. That one stays my call (section 2, my call 18).
