@@ -70,4 +70,21 @@ describe('Feed', () => {
     render(<Feed events={[event(1, 'c001')]} now={100_000} />);
     expect(screen.getByText(/NodeDown firing on c001/)).toBeInTheDocument();
   });
+
+  // Cosmos's ActivityFeedItem draws its connector as an aria-hidden span, unless it is the last row.
+  it('the last row draws no connector', () => {
+    render(
+      <Feed
+        events={[
+          event(1, 'c001'),
+          { ...event(2, 'c002'), kind: 'Resolved', text: 'NodeDown resolved on c002' },
+        ]}
+        now={100_000}
+      />
+    );
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].querySelector('span[aria-hidden="true"]')).not.toBeNull();
+    expect(rows[rows.length - 1].querySelector('span[aria-hidden="true"]')).toBeNull();
+  });
 });

@@ -8,7 +8,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import type { ClusterEvent, SourceId } from '../data/model';
 import { fold } from '../data/nodeset';
 import { groupEvents, type GroupedEvent } from './groupEvents';
@@ -45,7 +45,9 @@ const AUTOMATIC = new Set(['alertmanager', 'supervision']);
 const RAW_EVENTS = 120;
 const ROWS = 30;
 
-function Row({ ev, now, hostLinks }: { ev: GroupedEvent; now: number; hostLinks: boolean }) {
+// A function, not a component: `ActivityFeed` marks its last direct child, so the row must be the
+// `ActivityFeed.Item` itself.
+function eventRow(ev: GroupedEvent, now: number, hostLinks: boolean): ReactElement {
   const { icon, intent } = LOOKS[ev.kind];
   const many = ev.hosts.length > 1;
   const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` by ${ev.user}`}`;
@@ -55,6 +57,7 @@ function Row({ ev, now, hostLinks }: { ev: GroupedEvent; now: number; hostLinks:
   const text = many && ev.host !== null ? ev.text.replaceAll(ev.host, fold(ev.hosts)) : ev.text;
   return (
     <ActivityFeed.Item
+      key={ev.id}
       icon={icon}
       intent={intent}
       timestamp={<RelativeTime value={ev.ts} now={now} />}
@@ -95,9 +98,7 @@ export function Feed({
   const rows = useMemo(() => groupEvents(events.slice(0, RAW_EVENTS)).slice(0, ROWS), [events]);
   return (
     <ActivityFeed aria-label={label}>
-      {rows.map((ev) => (
-        <Row key={ev.id} ev={ev} now={now} hostLinks={hostLinks} />
-      ))}
+      {rows.map((ev) => eventRow(ev, now, hostLinks))}
     </ActivityFeed>
   );
 }
