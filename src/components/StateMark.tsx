@@ -1,8 +1,8 @@
 import { nodeGridStateClass, type NodeGridState } from '@sckyzo/cosmos-react';
 
-// NodeGrid's own marks, in a 16 px cell: a circle is 14 (88 %), a diamond 10, a dashed square 12, circle 11
+// NodeGrid's own marks, in a 16 px cell: a circle is 14 (88 %), a diamond 10 (62.5 %), a dashed square 12, circle 11
 // and diamond 9. Here the same proportions of the box, whatever its size.
-const SOLID_SIZE = { square: 'size-full', circle: 'size-[88%]', diamond: 'size-[70%]' };
+const SOLID_SIZE = { square: 'size-full', circle: 'size-[88%]', diamond: 'size-[62.5%]' };
 const DASHED_SIZE = { square: 'size-[75%]', circle: 'size-[69%]', diamond: 'size-[56%]' };
 const SHAPE = {
   square: 'rounded-[3px]',

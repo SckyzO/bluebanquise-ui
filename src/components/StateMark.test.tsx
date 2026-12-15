@@ -33,7 +33,7 @@ describe('StateMark', () => {
       [...draw(look).mark.classList].find((c) => c.startsWith('size-'));
     expect(size({ intent: 'neutral' })).toBe('size-full');
     expect(size({ intent: 'neutral', shape: 'circle' })).toBe('size-[88%]');
-    expect(size({ intent: 'danger', shape: 'diamond' })).toBe('size-[70%]');
+    expect(size({ intent: 'danger', shape: 'diamond' })).toBe('size-[62.5%]');
     expect(size({ intent: 'neutral', fill: 'dashed' })).toBe('size-[75%]');
     expect(size({ intent: 'neutral', fill: 'dashed', shape: 'circle' })).toBe('size-[69%]');
     expect(size({ intent: 'neutral', fill: 'dashed', shape: 'diamond' })).toBe('size-[56%]');
