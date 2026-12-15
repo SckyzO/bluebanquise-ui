@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.14.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0 and 0.14.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Five gaps and one candidate component are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Six gaps and one candidate component are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -52,6 +52,7 @@ Every entry was checked against the code: the workaround it names is gone, or it
 - `Modal.Alert` has no `returnFocus`, as `Modal` has. The host page's Power off and Power reset confirmations (`src/pages/host/HostActionDialogs.tsx`) rely on the Cosmos return chain, which works from a menu item; a band button that opened one would have no way to name where the focus goes.
 - `PageHeader` has no slot after the title. The host page's production pill (`src/pages/host/HostPageHeader.tsx`) sits first in the meta row, not next to the `h1`. The proposal is a `badge` slot beside the title.
 - `Timeline` has no `info` intent. The host page's Timeline (`src/pages/host/ShortTimeline.tsx`) draws the events with the looks of the activity feed (`src/components/eventLooks.ts`), where a maintenance start is `info`, and gives it `brand`. The proposal is `info` in `TimelineIntent`, as `Badge` and `ActivityFeed` have it.
+- `StackedList` keeps `trailing` beside the text at every width, and has no slot for a badge before the title: `badge` follows the title, and wraps under it on a phone, and the leading slots, `avatar` and `rank`, are sized for an image and a number. At 390 px the host page's Needs attention band (`src/pages/host/NeedsAttention.tsx`) keeps each action beside its row, whose text narrows to about 170 px, and draws each chip under its title. Spec section 12 wants the action under the reason at full width, and the chip first. The proposal is a `trailing` that wraps under the text below `sm`, and a slot before the title.
 - A bug in Cosmos 0.13.0: a `Modal` that opens in the same update that closes the `CommandPalette` loses the focus. The palette's Radix focus trap pulls it back, then the palette hands the focus to its opener, which sits behind the dialog. In Cosmos, in `DialogFromPaletteChecks` (`CommandPalette.stories.tsx`), assert after `findByRole('dialog', { name: 'Settings' })` that the active element is inside that dialog: it is the "Open palette" button. BB UI waits until the palette has closed before it opens what an item asks for (Drain, Start maintenance, Power reset, the keyboard help): `afterClose` in `src/app/Palette.tsx`. It goes once Cosmos fixes the order.
 
 ## Not gaps
