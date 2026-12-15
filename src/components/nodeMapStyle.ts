@@ -169,10 +169,8 @@ const PRESET_TABLE: Record<PublicLayer, Record<string, Row>> = {
 };
 
 const LAYERS = Object.keys(PUBLIC_LAYER) as Layer[];
-const INTERNAL_LAYER = Object.fromEntries(LAYERS.map((l) => [PUBLIC_LAYER[l], l])) as Record<
-  PublicLayer,
-  Layer
->;
+// A Map: a stored key such as `constructor` or `__proto__` must not find an inherited property.
+const INTERNAL_LAYER = new Map<string, Layer>(LAYERS.map((l) => [PUBLIC_LAYER[l], l]));
 
 /** The look a preset gives a state (internal ids). */
 export function presetLook(preset: PresetId, layer: Layer, state: string): MarkStyle {
@@ -325,7 +323,7 @@ export function validateNodeMapStyle(raw: unknown): { style: NodeMapStyle; probl
     return { style, problems };
   }
   for (const [pl, edits] of Object.entries(rawStates)) {
-    const layer = INTERNAL_LAYER[pl as PublicLayer];
+    const layer = INTERNAL_LAYER.get(pl);
     if (layer === undefined) {
       problems.push(`unknown layer ${pl}`);
       continue;

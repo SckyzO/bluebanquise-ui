@@ -192,6 +192,22 @@ describe('validateNodeMapStyle', () => {
     expect(problems).toEqual(['unknown layer nope', 'unknown state slurm.foo']);
   });
 
+  it('inherited property names are unknown layers and states, never a throw', () => {
+    const raw = JSON.parse(
+      '{"preset":"bluebanquise","states":{"constructor":{},"toString":{},"__proto__":{},' +
+        '"slurm":{"constructor":{"intent":"teal","fill":"solid","shape":"square"},"__proto__":{}}}}'
+    );
+    const { style, problems } = validateNodeMapStyle(raw);
+    expect(style).toEqual(DEFAULT_NODE_MAP_STYLE);
+    expect(problems).toEqual([
+      'unknown layer constructor',
+      'unknown layer toString',
+      'unknown layer __proto__',
+      'unknown state slurm.constructor',
+      'unknown state slurm.__proto__',
+    ]);
+  });
+
   it('a bad part of a look takes the preset part, with a problem', () => {
     const { style, problems } = validateNodeMapStyle({
       preset: 'bluebanquise',
