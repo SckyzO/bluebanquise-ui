@@ -114,6 +114,7 @@ export function OutOfProduction() {
           rowKey={(h) => h.name}
           emptyTitle="Every node is in production"
           pagination="auto"
+          card={false}
         />
       </Panel>
     </div>

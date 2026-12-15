@@ -17,6 +17,8 @@ export function focusHeading(heading: HTMLElement | null | undefined) {
  */
 export function restoreFocus(element: Element | null) {
   if (element instanceof HTMLElement && element.isConnected && element !== document.body) {
+    // Cosmos's dialog has just given it the focus, and a disabled button keeps it in jsdom.
+    if (element.matches(':disabled')) return focusPageHeading();
     element.focus();
     // A disabled, hidden or inert element takes no focus (an acknowledged host's Acknowledge).
     if (document.activeElement === element) return;

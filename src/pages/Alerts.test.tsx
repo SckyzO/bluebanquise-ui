@@ -1,4 +1,4 @@
-import { LinkProvider, toast } from '@sckyzo/cosmos-react';
+import { LinkProvider, Modal, toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
@@ -640,6 +640,25 @@ describe('the alert list keys', () => {
     expect(rows[0]).toHaveFocus();
   });
 
+  it('a held j keeps moving, and a held s silences once', () => {
+    // A silence that changes nothing: the alert stays silenceable, so only the repeat guard stops it.
+    const source = createSimulatorSource();
+    source.act.silence = () => 'silence-1';
+    const { silence } = renderAlerts('operator', source);
+    openGroups();
+    const rows = rowButtons();
+    rows[0]!.focus();
+    press('j', { repeat: true });
+    expect(rows[1]).toHaveFocus();
+    press('j', { repeat: true });
+    expect(rows[2]).toHaveFocus();
+    rows[0]!.focus();
+    press('s');
+    press('s', { repeat: true });
+    press('s', { repeat: true });
+    expect(silence).toHaveBeenCalledTimes(1);
+  });
+
   it('j skips a collapsed group', () => {
     renderAlerts();
     expect(headers().length).toBeGreaterThan(2);
@@ -741,10 +760,10 @@ describe('the alert list keys', () => {
     const rows = rowButtons();
     rows[0]!.focus();
     render(
-      <div role="alertdialog" aria-modal="true" aria-label="Power reset">
-        <button>Cancel</button>
-      </div>
+      <Modal.Alert open onClose={() => {}} title="Power reset" cancelLabel="Cancel" />
     );
+    // The modal took the focus in; the keys are pressed from the list behind it.
+    act(() => rows[0]!.focus());
     press('j');
     press('s');
     press('g');

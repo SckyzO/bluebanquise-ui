@@ -87,16 +87,15 @@ export function AlertFilters({
           </Tag>
         );
       })}
-      {/* The marker sits on a wrapper: SearchInput does not pass a data attribute to its input. */}
-      <div data-shortcut-filter="" className="ms-auto w-full sm:w-72">
-        <SearchInput
-          ref={search}
-          aria-label="Filter alerts"
-          placeholder="Filter by host, alert name or text"
-          value={filter.query}
-          onChange={(query) => onChange({ ...filter, query })}
-        />
-      </div>
+      <SearchInput
+        data-shortcut-filter=""
+        className="ms-auto w-full sm:w-72"
+        ref={search}
+        aria-label="Filter alerts"
+        placeholder="Filter by host, alert name or text"
+        value={filter.query}
+        onChange={(query) => onChange({ ...filter, query })}
+      />
     </div>
   );
 }

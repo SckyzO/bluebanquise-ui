@@ -1,3 +1,4 @@
+import { Drawer, Modal, useShortcut } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -8,7 +9,7 @@ import { DirectorProvider } from './directorContext';
 import { PreferencesProvider } from './PreferencesProvider';
 import { RoleContext, type Role } from './role';
 import { ShortcutsHelp } from './ShortcutsHelp';
-import { useGlobalShortcuts, useShortcut } from './shortcuts';
+import { useGlobalShortcuts } from './shortcuts';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.useRealTimers());
@@ -222,9 +223,9 @@ describe('the global shortcuts', () => {
   it('does nothing behind a modal dialog, and ? does not open the help over it', () => {
     show(
       'operator',
-      <div role="dialog" aria-modal="true" aria-label="Detail">
+      <Modal open onClose={() => {}} ariaLabel="Detail">
         <button>Close</button>
-      </div>
+      </Modal>
     );
     press('g');
     press('a');
@@ -238,7 +239,9 @@ describe('the global shortcuts', () => {
   it('a closed dialog the layout keeps in the DOM (inert, hidden) does not block the keys', () => {
     show(
       'operator',
-      <div role="dialog" aria-modal="true" aria-hidden="true" inert aria-label="Closed drawer" />
+      <Drawer open={false} onClose={() => {}} ariaLabel="Closed drawer">
+        <button>Inside</button>
+      </Drawer>
     );
     press('g');
     press('a');
@@ -258,9 +261,7 @@ describe('the guards of the global keys', () => {
   it('does nothing behind a confirmation (alertdialog), g then a does not navigate', () => {
     show(
       'operator',
-      <div role="alertdialog" aria-modal="true" aria-label="Power reset">
-        <button>Cancel</button>
-      </div>
+      <Modal.Alert open onClose={() => {}} title="Power reset" cancelLabel="Cancel" />
     );
     press('g');
     press('a');
@@ -322,73 +323,5 @@ describe('the help', () => {
     const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(within(dialog).getByText('Next alert')).toBeInTheDocument();
     expect(within(dialog).getByText('Previous alert')).toBeInTheDocument();
-  });
-});
-
-describe('useShortcut', () => {
-  function One({
-    onKey,
-    opts,
-  }: {
-    onKey: (e: KeyboardEvent) => void;
-    opts?: Parameters<typeof useShortcut>[2];
-  }) {
-    useShortcut('j', onKey, opts);
-    return <div role="listbox" aria-label="Widget" tabIndex={0} />;
-  }
-  const mount = (onKey: (e: KeyboardEvent) => void, opts?: Parameters<typeof useShortcut>[2]) =>
-    render(
-      <PreferencesProvider>
-        <One onKey={onKey} opts={opts} />
-      </PreferencesProvider>
-    );
-
-  it('matches the key, and Shift only when asked', () => {
-    const onKey = vi.fn();
-    mount(onKey);
-    press('j');
-    expect(onKey).toHaveBeenCalledTimes(1);
-    press('J', { shiftKey: true });
-    expect(onKey).toHaveBeenCalledTimes(1);
-    press('k');
-    expect(onKey).toHaveBeenCalledTimes(1);
-  });
-
-  it('with shift: true, matches Shift + the letter only', () => {
-    const onKey = vi.fn();
-    mount(onKey, { shift: true });
-    press('j');
-    expect(onKey).not.toHaveBeenCalled();
-    press('J', { shiftKey: true });
-    expect(onKey).toHaveBeenCalledTimes(1);
-  });
-
-  it('enabled: false turns it off', () => {
-    const onKey = vi.fn();
-    mount(onKey, { enabled: false });
-    press('j');
-    expect(onKey).not.toHaveBeenCalled();
-  });
-
-  it('stays with a composite widget', () => {
-    const onKey = vi.fn();
-    mount(onKey);
-    press('j', {}, screen.getByRole('listbox'));
-    expect(onKey).not.toHaveBeenCalled();
-  });
-
-  it('ignores a held key unless it asks for the repeats', () => {
-    const onKey = vi.fn();
-    const first = mount(onKey);
-    press('j');
-    press('j', { repeat: true });
-    press('j', { repeat: true });
-    expect(onKey).toHaveBeenCalledTimes(1);
-    first.unmount();
-    onKey.mockClear();
-    mount(onKey, { repeat: true });
-    press('j', { repeat: true });
-    press('j', { repeat: true });
-    expect(onKey).toHaveBeenCalledTimes(2);
   });
 });

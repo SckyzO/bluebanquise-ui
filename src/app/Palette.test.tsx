@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { Palette } from './Palette';
+import { useRouteFocus } from './routeFocus';
 import { DEFAULT_PREFERENCES } from './preferences';
 import { PreferencesContext } from './preferencesContext';
 import type { SavedFilter } from './savedFilters';
@@ -24,11 +25,13 @@ beforeAll(() => {
 afterEach(() => vi.clearAllMocks());
 
 function Host({ onShortcuts, startOpen }: { onShortcuts: () => void; startOpen: boolean }) {
+  useRouteFocus();
   const [open, setOpen] = useState(startOpen);
   return (
     <>
       <button onClick={() => setOpen(true)}>Open the palette</button>
       <Palette open={open} onOpenChange={setOpen} onShowShortcuts={onShortcuts} />
+      <main>{useLocation().pathname === '/hosts' && <h1>Hosts</h1>}</main>
       <p data-testid="path">{useLocation().pathname}</p>
       <p data-testid="search">{useLocation().search}</p>
     </>
@@ -204,6 +207,17 @@ describe('the command palette', () => {
     expect(acts.power).toHaveBeenCalledWith(['c001', 'c002'], 'reset', 'jdoe');
   });
 
+  it('the Power reset confirmation is described by its message', () => {
+    open();
+    type('c[001-002]');
+    fireEvent.click(item('Power reset…'));
+    const dialog = screen.getByRole('alertdialog');
+    const id = dialog.getAttribute('aria-describedby');
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id as string)).toHaveTextContent(/\S/);
+    expect(dialog).toHaveAccessibleDescription(/\S/);
+  });
+
   it('gives the focus back to the opener when Power reset is cancelled', () => {
     open('operator', [], false);
     const opener = screen.getByRole('button', { name: 'Open the palette' });
@@ -227,14 +241,14 @@ describe('the command palette', () => {
     expect(opener).toHaveFocus();
   });
 
-  it('leaves the focus alone when a jump goes to another page', () => {
+  it("puts the focus on the new page's h1 on a jump to another page", async () => {
     open('operator', [], false);
     const opener = screen.getByRole('button', { name: 'Open the palette' });
     act(() => opener.focus());
     fireEvent.click(opener);
     fireEvent.click(item(/Hosts/));
     expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
-    expect(opener).not.toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
   });
 
   it.each(['Power reset…', 'Drain…'])('keeps the focus in the dialog %s opens', (name) => {
