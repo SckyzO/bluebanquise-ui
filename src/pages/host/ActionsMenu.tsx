@@ -12,7 +12,14 @@ import {
 import { useRole } from '../../app/role';
 import { menuDescription, menuLabel, type DirectKey } from '../../components/actionAsks';
 import type { OpenDialog } from './HostActionDialogs';
-import { inMaintenance, isStale, productionOf, toHandle, type PackInput } from './production';
+import {
+  inMaintenance,
+  isStale,
+  productionOf,
+  stillRunning,
+  toHandle,
+  type PackInput,
+} from './production';
 
 /** The dot of an item that the count of the button includes: a bare dot, named for a screen reader. */
 function ToHandle() {
@@ -22,16 +29,19 @@ function ToHandle() {
 /**
  * The actions of a host: on a Slurm node in production, taking it out; then by system,
  * Supervision, Slurm, and for the admin the inventory. The items that `toHandle` counts carry a
- * dot; the button says the count, and the tooltip explains it.
+ * dot; the button says the count, and the tooltip explains it. `running` is the kind of the page's
+ * run while one goes: taking out then stays in the menu, disabled with the card's reason.
  */
 export function ActionsMenu({
   input,
   onOpen,
   onDirect,
+  running = null,
 }: {
   input: PackInput;
   onOpen: OpenDialog;
   onDirect: (key: DirectKey) => void;
+  running?: 'back' | 'takeOut' | null;
 }) {
   const { host } = input.detail;
   const { role } = useRole();
@@ -68,7 +78,12 @@ export function ActionsMenu({
           <Menu.Group label="Production">
             <Menu.Item
               icon={LogOut}
-              description="Drains it in Slurm, then starts maintenance. Asks a reason first."
+              disabled={running !== null}
+              description={
+                running === null
+                  ? 'Drains it in Slurm, then starts maintenance. Asks a reason first.'
+                  : stillRunning(running)
+              }
               onSelect={() => onOpen('takeOut')}
             >
               Take out of production…

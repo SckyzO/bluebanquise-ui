@@ -175,6 +175,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
         onPaused={setPaused}
         onOpen={open}
         onDirect={direct}
+        running={going?.kind ?? null}
       />
       <NeedsAttention rows={rows} now={now} onAction={onBand} status={status} />
       <div ref={tabList}>

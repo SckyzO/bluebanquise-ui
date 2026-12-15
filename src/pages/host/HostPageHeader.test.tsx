@@ -249,6 +249,31 @@ describe('HostPageHeader', () => {
     expect(openActions().queryByRole('group', { name: 'Production' })).toBeNull();
   });
 
+  it("Take out of production… is disabled with the run back's reason while one goes", () => {
+    // A run back ends as the host reads in production: for that moment, the item says why.
+    const source = createSimulatorSource();
+    const snap = source.getSnapshot();
+    render(
+      <DataSourceProvider source={source}>
+        <MemoryRouter>
+          <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+            <HostPageHeader
+              input={{ detail: source.hostDetail('c001')!, sources: snap.sources }}
+              paused={false}
+              onPaused={() => {}}
+              onOpen={() => {}}
+              onDirect={() => {}}
+              running="back"
+            />
+          </RoleContext>
+        </MemoryRouter>
+      </DataSourceProvider>
+    );
+    const item = openActions().getByRole('menuitem', { name: /^Take out of production…/ });
+    expect(item).toBeDisabled();
+    expect(item).toHaveAccessibleDescription('Back to production is still running.');
+  });
+
   it('the Actions menu follows the state: c017 has two dots', () => {
     mount('c017');
     const menu = openActions();

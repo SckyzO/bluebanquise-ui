@@ -632,6 +632,30 @@ describe('the host page', () => {
     }
   });
 
+  it('Take out of production… stays in the menu, disabled with its reason, while a run goes', () => {
+    vi.useFakeTimers();
+    try {
+      const { source, acts } = spied();
+      mount('/hosts/c001', { source });
+      fireEvent.click(openActions().getByRole('menuitem', { name: /^Take out of production…/ }));
+      const dialog = within(screen.getByRole('dialog'));
+      fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+        target: { value: 'disk swap' },
+      });
+      fireEvent.click(dialog.getByRole('button', { name: 'Take out' }));
+      // The drain job runs: Slurm does not show the drain yet, the node still reads in production.
+      expect(screen.getByText('In production')).toBeInTheDocument();
+      const item = openActions().getByRole('menuitem', { name: /^Take out of production…/ });
+      expect(item).toBeDisabled();
+      expect(item).toHaveAccessibleDescription('Taking out of production is still running.');
+      fireEvent.click(item);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(acts.drain).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it(
     "when a card action resolves its step, the focus goes to the next step's button, else Run, else the heading",
     () => {
