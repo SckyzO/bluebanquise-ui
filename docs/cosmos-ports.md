@@ -1,6 +1,6 @@
 # Cosmos ports
 
-The UI is built on Cosmos 0.13.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what happened to it in 0.13.0. The short version is in the README, "Known limitations".
+The UI is built on Cosmos 0.14.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what happened to it in 0.13.0. The short version is in the README, "Known limitations".
 
 Every entry was checked against the code: the workaround it names is gone, or it was never needed. Three gaps are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
