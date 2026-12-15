@@ -272,6 +272,14 @@ describe('createSimulatorSource actions', () => {
     expect(source.hostDetail('c017')?.store.notes).toEqual([]);
   });
 
+  it("empties the notes on the Director's Reset cluster", () => {
+    const source = createSimulatorSource();
+    source.store.addNote('c017', 'Swapped the DIMM', 'jdoe');
+    expect(source.hostDetail('c017')?.store.notes).toHaveLength(1);
+    source.director.reset();
+    expect(source.hostDetail('c017')?.store.notes).toEqual([]);
+  });
+
   it('drains and resumes through the Slurm pack, one node every 160 ms', () => {
     const source = createSimulatorSource();
     const unsubscribe = source.subscribe(() => {});
