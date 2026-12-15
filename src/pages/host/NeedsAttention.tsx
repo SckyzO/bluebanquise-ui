@@ -143,10 +143,11 @@ export function NeedsAttention({
 
   // The ids of the rows now, read from the page when the focus comes back: a dialog that closes
   // in the same commit as its action reads them before any effect of the commit has run.
+  // Only the markers that are, or wrap, a button: the "more alerts" Link carries one too.
   const idsOnPage = (): string[] =>
-    [...(section.current?.querySelectorAll<HTMLElement>('[data-row-action]') ?? [])].map(
-      (el) => el.dataset.rowAction!
-    );
+    [...(section.current?.querySelectorAll<HTMLElement>('[data-row-action]') ?? [])]
+      .filter((el) => el.matches('button') || el.querySelector('button') !== null)
+      .map((el) => el.dataset.rowAction!);
 
   const returnFocusFor = (gone: string, before: string[]): RefObject<HTMLElement | null> => ({
     get current() {
