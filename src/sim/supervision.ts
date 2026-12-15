@@ -120,8 +120,8 @@ export function probeLoop(w: World, now: number): void {
 
 // ─── Actions ─────────────────────────────────────────────────────────────────────
 
-// The hosts and the user of an action, checked before anything changes; the text (a reason or a
-// note) when the action has one, as the pack checks it: trimmed, one line, 1000 characters.
+// The hosts and the user of an action, checked before anything changes; the reason when the action
+// has one, as the pack checks it: trimmed, one line, 1000 characters.
 function checked(w: World, hosts: string[], user: string, text?: string): string[] {
   if (user.trim() === '') throw new Error('An action needs a user.');
   if (hosts.length === 0) throw new Error('An action needs a host.');
