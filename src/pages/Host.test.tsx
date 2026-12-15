@@ -242,6 +242,23 @@ describe('the host page', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('Add note… writes to the store, and the Notes panel lists the note', () => {
+    const source = createSimulatorSource();
+    const addNote = vi.fn(source.store.addNote);
+    renderHost('c017', 'operator', { ...source, store: { addNote } } as DataSource);
+    fireEvent.click(button('Add note…'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: { value: ' waiting for NVMe ' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add note' }));
+    expect(addNote).toHaveBeenCalledWith('c017', 'waiting for NVMe', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('Note added to c017');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const panel = within(screen.getByRole('region', { name: 'Notes' }));
+    expect(panel.getByText('waiting for NVMe')).toBeInTheDocument();
+  });
+
   it('says why an action was refused in a toast', () => {
     const { source, acts } = spied();
     acts.drain.mockImplementation(() => {

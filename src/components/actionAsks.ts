@@ -2,12 +2,12 @@ import { USER } from '../app/role';
 import { actionName } from '../data/actionNames';
 import { fold } from '../data/nodeset';
 import type { Actions } from '../data/source';
-import { SUPERVISION_MAX, drainReasonMax } from '../data/validate';
+import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../data/validate';
 
-export type ReasonKey = 'ack' | 'maintStart' | 'maintStop' | 'drain' | 'note';
+export type ReasonKey = 'ack' | 'maintStart' | 'maintStop' | 'drain';
 export type ConfirmKey = 'powerOff' | 'powerReset';
 export type DirectKey = 'probe' | 'resume' | 'powerOn' | 'bootPxe' | 'bootDisk' | 'bootBios';
-export type ActionKey = ReasonKey | ConfirmKey | DirectKey;
+export type ActionKey = ReasonKey | ConfirmKey | DirectKey | 'note';
 
 /** An action that asks for a reason in a dialog. `send` gives the id of its job. */
 export interface ReasonAsk {
@@ -83,18 +83,17 @@ export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
     confirm: 'Drain',
     send: (act, hosts, text) => act.drain(hosts, text, USER),
   },
-  note: {
-    name: 'Add note',
-    title: (hosts) => `Add a note to ${fold(hosts)}`,
-    text: 'Notes go to the Supervision events log of the host.',
-    field: 'Note',
-    max: SUPERVISION_MAX,
-    noLeadingDash: false,
-    danger: false,
-    confirm: 'Add note',
-    send: (act, hosts, text) => act.note(hosts[0], text, USER),
-  },
 };
+
+/** Adding a note writes to BBUI's own store, not to a pack: its ask has no job to send. */
+export const NOTE_ASK = {
+  name: 'Add note',
+  title: (host: string) => `Add a note to ${host}`,
+  text: 'A note for the team, kept by BBUI.',
+  field: 'Note',
+  max: STORE_TEXT_MAX,
+  confirm: 'Add note',
+} as const;
 
 const confirmAsk = (action: 'off' | 'reset', name: string): ConfirmAsk => ({
   name,
@@ -142,6 +141,7 @@ export const DIRECT_ASKS: Record<DirectKey, DirectAsk> = {
 
 /** What a menu item or button says: the name, ending with "…" when a dialog follows. */
 export function menuLabel(key: ActionKey): string {
+  if (key === 'note') return `${NOTE_ASK.name}…`;
   if (key in REASON_ASKS) return `${REASON_ASKS[key as ReasonKey].name}…`;
   if (key in CONFIRM_ASKS) return `${CONFIRM_ASKS[key as ConfirmKey].name}…`;
   const ask = DIRECT_ASKS[key as DirectKey];

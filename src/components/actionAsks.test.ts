@@ -1,14 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { drainReasonMax } from '../data/validate';
 import type { Actions } from '../data/source';
-import { CONFIRM_ASKS, DIRECT_ASKS, REASON_ASKS, actionToast, menuLabel } from './actionAsks';
+import {
+  CONFIRM_ASKS,
+  DIRECT_ASKS,
+  NOTE_ASK,
+  REASON_ASKS,
+  actionToast,
+  menuLabel,
+} from './actionAsks';
 
 const stub = () =>
   ({
     ack: vi.fn(() => 'j1'),
     maintStart: vi.fn(() => 'j1'),
     maintStop: vi.fn(() => 'j1'),
-    note: vi.fn(() => 'j1'),
     probe: vi.fn(() => 'j1'),
     drain: vi.fn(() => 'j1'),
     resume: vi.fn(() => 'j1'),
@@ -19,6 +25,7 @@ describe('actionAsks', () => {
   it('menuLabel ends a dialog\'s item with "…"', () => {
     expect(menuLabel('ack')).toBe('Acknowledge error…');
     expect(menuLabel('powerReset')).toBe('Power reset…');
+    expect(menuLabel('note')).toBe('Add note…');
     expect(menuLabel('probe')).toBe('Probe now');
     expect(menuLabel('bootPxe')).toBe('Network (PXE)');
     expect(menuLabel('bootDisk')).toBe('Disk');
@@ -43,5 +50,11 @@ describe('actionAsks', () => {
 
   it('the drain reason is limited for jdoe', () => {
     expect(REASON_ASKS.drain.max).toBe(drainReasonMax('jdoe'));
+  });
+
+  it('the note ask writes to the store: one line of 1000 characters', () => {
+    expect(NOTE_ASK.title('c017')).toBe('Add a note to c017');
+    expect(NOTE_ASK.text).toBe('A note for the team, kept by BBUI.');
+    expect(NOTE_ASK.max).toBe(1000);
   });
 });
