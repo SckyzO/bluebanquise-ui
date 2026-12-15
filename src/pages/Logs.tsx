@@ -29,7 +29,7 @@ import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/line
 import { withParams } from '../app/withParams';
 import { exploreUrl } from '../app/links';
 import { toLogQL } from './logql';
-import { formatClock, useTimeZone } from '../app/time';
+import { formatClock, useTimeZone, zoneSuffix } from '../app/time';
 
 const selectLogs = (s: Snapshot) => s.logs;
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -184,7 +184,8 @@ export function Logs() {
               <span>
                 {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
                 {MAX_LINES} at most
-                {startsLate && `, back to ${formatClock(oldest, timeZone)}`}.{' '}
+                {startsLate &&
+                  `, back to ${formatClock(oldest, timeZone)}${zoneSuffix(timeZone)}`}.{' '}
                 {paused
                   ? `Stopped, ${fresh} new line${fresh === 1 ? '' : 's'} since.`
                   : 'Following: new lines come in as Loki gets them.'}

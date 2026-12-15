@@ -298,6 +298,7 @@ describe('the logs page', () => {
     });
     await waitFor(() => expect(status()).toHaveTextContent(/of the last 24 hours shown/));
     expect(status()).toHaveTextContent(/, back to \d{2}:\d{2}:\d{2}\./);
+    expect(status()).not.toHaveTextContent('UTC');
   });
 
   it('does not claim a start it does not know when the lines reach the window', async () => {
@@ -400,7 +401,7 @@ describe('the logs page', () => {
     await renderLogs(c.source, 'utc');
     const log = screen.getByRole('log', { name: 'Host logs' });
     expect(log).toHaveTextContent('00:06:40');
-    expect(status()).toHaveTextContent('back to 00:06:40');
+    expect(status()).toHaveTextContent('back to 00:06:40 UTC.');
     fireEvent.click(within(log).getAllByRole('button', { name: 'Show details' })[0]!);
     fireEvent.click(screen.getByRole('button', { name: /open details/i }));
     const dialog = screen.getByRole('dialog');
