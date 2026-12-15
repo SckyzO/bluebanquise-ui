@@ -1,6 +1,14 @@
 // A node's production state, from what its packs say, and the one rule for a pack that says
 // nothing fresh of it.
-import type { Alert, ClusterEvent, Host, HostDetail, Snapshot } from '../../data/model';
+import type {
+  Alert,
+  ClusterEvent,
+  Host,
+  HostDetail,
+  ProbeResult,
+  Snapshot,
+} from '../../data/model';
+import { latchedAt, slurmReasonParts } from './attention';
 
 /** What the host page reads about one host: its own alerts and events only. */
 export interface HostInput {
@@ -99,4 +107,193 @@ export function productionOf(input: PackInput): Production {
   // A host that fresh Slurm data does not list is not a Slurm node.
   if (isStale(input, 'slurm')) return { state: 'unknown', pack: 'slurm' };
   return { state: 'in' };
+}
+
+export type StepId = 'record' | 'probe' | 'ack' | 'endMaint' | 'resume';
+
+/** What step 1 reads: a note on the host, or from 9.5 a logbook entry. */
+export interface ProductionRecord {
+  kind: 'note' | 'logbook';
+  text: string;
+  by: string;
+  at: number;
+}
+
+export interface ProductionStep {
+  id: StepId;
+  state: 'done' | 'todo' | 'blocked' | 'unknown' | 'failed';
+  /** Why a blocked step cannot be done yet. */
+  blockedBy?: string;
+  /** The pack that has no fresh data for an unknown step, and the time of its last data. */
+  stale?: { pack: 'supervision' | 'slurm'; since: number | null };
+  /** Step 1 once done: the record that did it. */
+  record?: ProductionRecord;
+  /** Step 2 failed: the checks the last pass found failing. */
+  failing?: ProbeResult[];
+  /** Step 1 only, when it is not done and no start time is known. */
+  hint?: string;
+}
+
+const NO_START_TIME = 'No start time is known: any note counts.';
+const SLURM_UP = ['idle', 'mix', 'alloc'];
+
+/**
+ * When the host left production: the earliest of the maintenance's `since`, `slurmReasonAt` of a
+ * drain or a down, and the newest `Error` event when latched. A pack with no fresh data says
+ * nothing. null when none is known.
+ */
+export function leftProductionAt(input: HostInput): number | null {
+  const { host, supervision } = input.detail;
+  const marks: number[] = [];
+  if (!isStale(input, 'supervision')) {
+    if (supervision.maintenance !== null) marks.push(supervision.maintenance.since);
+    const errorAt = host.latched ? latchedAt(input.events) : null;
+    if (errorAt !== null) marks.push(errorAt);
+  }
+  const drained = host.slurm === 'drain' || host.slurm === 'down';
+  if (drained && !isStale(input, 'slurm') && host.slurmReasonAt !== null) {
+    marks.push(host.slurmReasonAt);
+  }
+  return marks.length === 0 ? null : Math.min(...marks);
+}
+
+/** The newest record at or after `leftProductionAt`; any record when it is null. */
+export function productionRecord(input: HostInput): ProductionRecord | null {
+  const left = leftProductionAt(input);
+  let newest: ProductionRecord | null = null;
+  for (const note of input.detail.store.notes) {
+    if (left !== null && note.at < left) continue;
+    if (newest === null || note.at > newest.at) {
+      newest = { kind: 'note', text: note.text, by: note.by, at: note.at };
+    }
+  }
+  return newest;
+}
+
+/** A node Slurm lists, or whose Slurm says nothing fresh: then it may well be one. */
+function hasSlurmStep(input: HostInput): boolean {
+  return input.detail.host.slurm !== null || isStale(input, 'slurm');
+}
+
+/** Steps 1 to 5 of the way back, each computed from the state: done when its target holds. */
+export function productionSteps(input: HostInput): ProductionStep[] {
+  const { host, supervision } = input.detail;
+  const record = productionRecord(input);
+  const steps: ProductionStep[] = [];
+
+  steps.push(
+    record !== null
+      ? { id: 'record', state: 'done', record }
+      : {
+          id: 'record',
+          state: 'todo',
+          ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
+        }
+  );
+
+  // A step on a pack with no fresh data is unknown: not done, not blocked.
+  const unknown = (id: StepId, pack: 'supervision' | 'slurm'): ProductionStep | null =>
+    isStale(input, pack) ? { id, state: 'unknown', stale: { pack, since: dataAt(input, pack) } } : null;
+  const doneBefore = (n: number) => steps.slice(1, n).every((s) => s.state === 'done');
+
+  const passing = supervision.probes.length > 0 && supervision.probes.every((p) => p.ok === true);
+  // A pass from before the record proves nothing.
+  const afterRecord =
+    supervision.lastProbe !== null && (record === null || supervision.lastProbe > record.at);
+  const failing = supervision.probes.filter((p) => p.ok === false);
+  steps.push(
+    unknown('probe', 'supervision') ??
+      (passing && afterRecord
+        ? { id: 'probe', state: 'done' }
+        : afterRecord && failing.length > 0
+          ? { id: 'probe', state: 'failed', failing }
+          : { id: 'probe', state: 'todo' })
+  );
+
+  steps.push(
+    unknown('ack', 'supervision') ??
+      (!host.latched
+        ? { id: 'ack', state: 'done' }
+        : doneBefore(2)
+          ? { id: 'ack', state: 'todo' }
+          : {
+              id: 'ack',
+              state: 'blocked',
+              blockedBy: 'Probes still fail: acknowledge once they pass.',
+            })
+  );
+
+  steps.push(
+    unknown('endMaint', 'supervision') ??
+      (supervision.maintenance === null
+        ? { id: 'endMaint', state: 'done' }
+        : doneBefore(3)
+          ? { id: 'endMaint', state: 'todo' }
+          : {
+              id: 'endMaint',
+              state: 'blocked',
+              blockedBy:
+                'Once the probes pass and the error is acknowledged: the loop takes the host back at once.',
+            })
+  );
+
+  if (hasSlurmStep(input)) {
+    steps.push(
+      unknown('resume', 'slurm') ??
+        (host.slurm !== null && SLURM_UP.includes(host.slurm)
+          ? { id: 'resume', state: 'done' }
+          : doneBefore(4)
+            ? { id: 'resume', state: 'todo' }
+            : { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' })
+    );
+  }
+  return steps;
+}
+
+export type ProductionFact =
+  | { kind: 'drained'; by: string | null; reason: string; at: number | null }
+  | { kind: 'down'; reason: string; at: number | null }
+  | { kind: 'maintenance'; since: number; by: string; reason: string };
+
+/**
+ * How the host was taken out, and what would still help before the repair: a drain on a node that
+ * takes jobs, a maintenance on one that is not in it. The suggestions go once step 1 is done.
+ */
+export function productionFacts(
+  input: HostInput,
+  steps: ProductionStep[]
+): { facts: ProductionFact[]; suggestions: ('drain' | 'maintStart')[] } {
+  const { host, supervision } = input.detail;
+  const facts: ProductionFact[] = [];
+  const suggestions: ('drain' | 'maintStart')[] = [];
+  const slurmFresh = host.slurm !== null && !isStale(input, 'slurm');
+  const supervisionFresh = !isStale(input, 'supervision');
+  if (slurmFresh && host.slurm === 'drain') {
+    const { by, reason } = slurmReasonParts(host.slurmReason);
+    facts.push({ kind: 'drained', by, reason, at: host.slurmReasonAt });
+  } else if (slurmFresh && host.slurm === 'down') {
+    facts.push({ kind: 'down', reason: host.slurmReason, at: host.slurmReasonAt });
+  }
+  if (supervisionFresh && supervision.maintenance !== null) {
+    facts.push({ kind: 'maintenance', ...supervision.maintenance });
+  }
+  if (steps[0]?.state !== 'done') {
+    if (slurmFresh && host.slurm !== null && SLURM_UP.includes(host.slurm)) suggestions.push('drain');
+    if (supervisionFresh && supervision.maintenance === null) suggestions.push('maintStart');
+  }
+  return { facts, suggestions };
+}
+
+export function stepsDone(steps: ProductionStep[]): number {
+  return steps.filter((s) => s.state === 'done').length;
+}
+
+/** Why "Run the remaining steps" is disabled, in the spec's order; null when it is not. */
+export function runBlockedReason(steps: ProductionStep[], takingOut: boolean): string | null {
+  if (steps[0]?.state !== 'done') return 'Write down what was done first (step 1).';
+  const stale = steps.find((s) => s.state === 'unknown')?.stale;
+  if (stale !== undefined) {
+    return `${PACK_NAMES[stale.pack]} has no fresh data: the steps cannot be checked.`;
+  }
+  return takingOut ? 'Taking out of production is still running.' : null;
 }
