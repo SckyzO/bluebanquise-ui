@@ -44,6 +44,7 @@ function spied(source: DataSource = createSimulatorSource()) {
   const acts = {
     ...source.act,
     ack: vi.fn(source.act.ack),
+    maintStop: vi.fn(source.act.maintStop),
     drain: vi.fn(source.act.drain),
     resume: vi.fn(source.act.resume),
   };
@@ -226,6 +227,28 @@ describe('the host page', () => {
     fireEvent.click(fromBand.getByRole('button', { name: 'Acknowledge error' }));
     expect(acts.ack).toHaveBeenCalledWith(['c017'], 'fixed', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('Acknowledge error c017', expect.anything());
+  });
+
+  it("the band's End maintenance… opens the dialog the menu opens", () => {
+    // As the other host tests do: io01 enters maintenance.
+    const real = createSimulatorSource();
+    real.act.maintStart(['io01'], 'RAID rebuild', 'jdoe');
+    const { source, acts } = spied(real);
+    mount('/hosts/io01', { source });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /End maintenance…/ }));
+    const fromMenu = screen.getByRole('dialog');
+    const name = document.getElementById(fromMenu.getAttribute('aria-labelledby')!)!.textContent;
+    fireEvent.click(within(fromMenu).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(band().getByRole('button', { name: 'End maintenance…' }));
+    const fromBand = within(screen.getByRole('dialog', { name: name! }));
+    fireEvent.change(fromBand.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'RAID rebuilt' },
+    });
+    fireEvent.click(fromBand.getByRole('button', { name: 'End maintenance' }));
+    expect(acts.maintStop).toHaveBeenCalledWith(['io01'], 'RAID rebuilt', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('End maintenance io01', expect.anything());
   });
 
   it("the band's Resume runs at once, as the menu's does", () => {
