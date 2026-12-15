@@ -275,6 +275,11 @@ export function findings(style: NodeMapStyle, layer: Layer): Finding[] {
   return found;
 }
 
+/** An identical pair on any layer: the style cannot be saved. */
+export function blocksSave(style: NodeMapStyle): boolean {
+  return LAYERS.some((layer) => findings(style, layer).some((f) => f.identical));
+}
+
 const COLOR_WORDS: Record<NodeGridIntent, string> = {
   success: 'Green',
   warning: 'Amber',

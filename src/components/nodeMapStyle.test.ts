@@ -5,6 +5,7 @@ import {
   DEFAULT_NODE_MAP_STYLE,
   PRESET_IDS,
   PRESETS,
+  blocksSave,
   editedCount,
   findings,
   layerStates,
@@ -238,5 +239,15 @@ describe('validateNodeMapStyle', () => {
     const { style, problems } = validateNodeMapStyle(raw);
     expect(problems).toEqual([]);
     expect(style).toEqual(raw);
+  });
+});
+
+describe('blocksSave', () => {
+  it('is true for an identical pair on any layer, false for a color-alone pair', () => {
+    const d = DEFAULT_NODE_MAP_STYLE;
+    expect(blocksSave(d)).toBe(false);
+    expect(blocksSave(withLook(d, 'slurm', 'mix', look('teal', 'solid', 'square')))).toBe(false);
+    expect(blocksSave(withLook(d, 'slurm', 'mix', look('violet', 'solid', 'square')))).toBe(true);
+    expect(blocksSave(withLook(d, 'power', 'off', look('success', 'solid', 'square')))).toBe(true);
   });
 });

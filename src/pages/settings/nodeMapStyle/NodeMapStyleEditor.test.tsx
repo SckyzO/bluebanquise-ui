@@ -2,11 +2,12 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  blocksSave,
   DEFAULT_NODE_MAP_STYLE,
   editedCount,
   type NodeMapStyle,
 } from '../../../components/nodeMapStyle';
-import { blocksSave, NodeMapStyleEditor } from './NodeMapStyleEditor';
+import { NodeMapStyleEditor } from './NodeMapStyleEditor';
 
 function Harness({
   initial,
@@ -85,7 +86,8 @@ describe('NodeMapStyleEditor', () => {
       'Mixed and Allocated differ by color alone (teal and violet, same fill and shape). Someone who does not see colors well tells them apart only in the tooltip. Give one of them another fill or shape.'
     );
     expect(status()).not.toContain('color deficiency');
-    expect(screen.getAllByRole('img', { name: /^Warning: .* by color alone$/ })).toHaveLength(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByText(/^Warning: .* by color alone$/)).toHaveLength(2);
     expect(screen.getByRole('radio', { name: /^Slurm.*Warning/ })).toBeInTheDocument();
     expect(blocksSave(mixAs('info'))).toBe(false);
   });
@@ -105,15 +107,88 @@ describe('NodeMapStyleEditor', () => {
     expect(status()).toBe(
       'Mixed and Allocated look the same (Violet, solid, square). Nobody can tell them apart on the map. Change one of them to save.'
     );
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(blocksSave(style)).toBe(true);
     expect(blocksSave(DEFAULT_NODE_MAP_STYLE)).toBe(false);
   });
 
-  it('puts a status region in the page that stays when there is nothing to say', () => {
+  it('keeps an empty status region in the page when there is nothing to say', () => {
     renderEditor();
     expect(screen.getByRole('status').textContent).toBe('');
-    // Its banners are read as a polite status, not as an assertive alert.
-    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('lists several pairs in one sentence, the deficiency sentence once', () => {
+    const base = (mix: 'teal' | 'info'): NodeMapStyle => ({
+      preset: 'bluebanquise',
+      states: {
+        slurm: {
+          mix: { intent: mix, fill: 'solid', shape: 'square' },
+          down: { intent: 'danger', fill: 'hatched', shape: 'square' },
+        },
+      },
+    });
+    const { unmount } = render(<Harness initial={base('teal')} onChange={vi.fn()} />);
+    slurm();
+    const tail =
+      ' Someone who does not see colors well tells them apart only in the tooltip. Give one of them another fill or shape.';
+    expect(status()).toBe(
+      `Mixed and Allocated; Drained and Down differ by color alone (teal and violet; amber and red, same fill and shape).${tail}`
+    );
+    unmount();
+    render(<Harness initial={base('info')} onChange={vi.fn()} />);
+    slurm();
+    expect(status()).toBe(
+      `Mixed and Allocated; Drained and Down differ by color alone (blue and violet; amber and red, same fill and shape).${tail} These colors also look alike for many people with a color deficiency.`
+    );
+  });
+
+  it('lists several identical pairs in one sentence', () => {
+    renderEditor({
+      preset: 'bluebanquise',
+      states: {
+        slurm: {
+          mix: { intent: 'violet', fill: 'solid', shape: 'square' },
+          drain: { intent: 'danger', fill: 'solid', shape: 'diamond' },
+        },
+      },
+    });
+    slurm();
+    expect(status()).toBe(
+      'Mixed and Allocated; Drained and Down look the same (Violet, solid, square; Red, solid, diamond). Nobody can tell them apart on the map. Change one of them to save.'
+    );
+  });
+
+  it('puts the warning of a row in the description of its picker', () => {
+    renderEditor(mixAs('violet'));
+    slurm();
+    expect(trigger('Mixed')).toHaveAccessibleDescription(
+      /Warning: Mixed and Allocated look the same/
+    );
+    expect(trigger('Idle')).not.toHaveAccessibleDescription(/Warning/);
+  });
+
+  it('puts the focus back where the pressed reset was', () => {
+    const style: NodeMapStyle = {
+      preset: 'bluebanquise',
+      states: {
+        slurm: {
+          mix: { intent: 'neutral', fill: 'half', shape: 'diamond' },
+          drain: { intent: 'pink', fill: 'hatched', shape: 'square' },
+        },
+      },
+    };
+    renderEditor(style);
+    slurm();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Mixed to the preset' }));
+    expect(trigger('Mixed')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Slurm to the preset' }));
+    expect(screen.getByRole('radio', { name: /^Slurm/ })).toHaveFocus();
+  });
+
+  it('puts the focus on the preset picker after Reset all', () => {
+    renderEditor(EDITED_MIX);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset all' }));
+    expect(screen.getByRole('radio', { name: /BlueBanquise/ })).toHaveFocus();
   });
 
   it('resets one state, then a layer, then everything', () => {
