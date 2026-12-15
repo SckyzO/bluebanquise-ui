@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import { RouterProvider, createMemoryRouter, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
@@ -25,6 +25,15 @@ function Probe() {
   );
 }
 
+function Nav() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => void navigate('/?tab=configuration')}>
+      go to Configuration
+    </button>
+  );
+}
+
 function Harness({ site }: { site: NodeMapStyle }) {
   const [current, setCurrent] = useState(site);
   const router = useState(() =>
@@ -35,6 +44,7 @@ function Harness({ site }: { site: NodeMapStyle }) {
           <>
             <NodeMapStyleSection id="node-map-style" title="Node map style" />
             <Probe />
+            <Nav />
             <button type="button" onClick={() => setCurrent(SHAPES)}>
               admin changes the site
             </button>
@@ -86,8 +96,35 @@ describe('NodeMapStyleSection', () => {
     const presets = screen.getByRole('radiogroup', { name: 'Preset' });
     expect(within(presets).getByRole('radio', { name: /Colorblind-safe/ })).toBeChecked();
     expect(screen.getByText('Edited: 1 state')).toBeInTheDocument();
-    // Nothing differs from what is drawn: no footer yet.
+    // No own style is saved yet: the copy is waiting for Save.
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
+  it('Save without editing keeps a copy of the site style, which a new site style does not change', () => {
+    show(EDITED_SITE);
+    own();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByTestId('personal')).toHaveTextContent('colorblind');
     expect(screen.queryByText('Unsaved changes')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'admin changes the site' }));
+    expect(screen.getByTestId('drawn')).toHaveTextContent(/^colorblind.*diamond/);
+    expect(screen.getByTestId('personal')).toHaveTextContent('colorblind');
+  });
+
+  it('leaving for the Configuration tab with an unsaved own style asks first', () => {
+    show();
+    own();
+    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByRole('radio', { name: /^My own style/ })).toBeChecked();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
+  it('with nothing unsaved, the Configuration tab opens at once', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('Save keeps the own style, and the map follows it', () => {
@@ -109,11 +146,8 @@ describe('NodeMapStyleSection', () => {
     preset(/High contrast/);
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(screen.queryByText('Unsaved changes')).toBeNull();
-    expect(
-      within(screen.getByRole('radiogroup', { name: 'Preset' })).getByRole('radio', {
-        name: /BlueBanquise/,
-      })
-    ).toBeChecked();
+    // Nothing was saved: back to following the site.
+    expect(siteRadio()).toBeChecked();
     expect(screen.getByTestId('personal')).toHaveTextContent('none');
   });
 

@@ -33,7 +33,12 @@ export function NodeMapStyleSection(identity: SectionIdentity) {
   const [askBack, setAskBack] = useState(false);
 
   const saved = personal ?? site;
-  const dirty = choice === 'own' && !same(draft, saved);
+  // With no own style saved yet, picking one is itself unsaved: Save keeps a copy of the site style.
+  const dirty = choice === 'own' && (personal === null || !same(draft, personal));
+  const discard = () => {
+    setDraft(saved);
+    if (personal === null) setChoice('site');
+  };
   const blocked = blocksSave(draft);
 
   const pick = (next: string) => {
@@ -80,7 +85,7 @@ export function NodeMapStyleSection(identity: SectionIdentity) {
             <FormFooter
               sticky
               align="between"
-              onCancel={() => setDraft(saved)}
+              onCancel={discard}
               submitDisabled={blocked}
               labels={{ cancel: 'Discard', submit: 'Save' }}
               extra={<UnsavedIndicator visible />}
@@ -88,7 +93,7 @@ export function NodeMapStyleSection(identity: SectionIdentity) {
           )}
         </form>
       )}
-      <LeaveGuard dirty={dirty} onDiscard={() => setDraft(saved)} />
+      <LeaveGuard dirty={dirty} tab="preferences" onDiscard={discard} />
       <ConfirmationModal
         open={askBack}
         title="Drop your own style?"
