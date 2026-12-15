@@ -310,6 +310,29 @@ describe('IdentityCard', () => {
     expect(screen.getByText(inventory.rack)).toBeInTheDocument();
   });
 
+  it('pairs each label with its value, as a description list', () => {
+    const { inventory, supervision } = detailOf('c017');
+    render(<IdentityCard inventory={inventory} supervision={supervision} onTab={() => {}} />);
+    const terms = screen.getAllByRole('term');
+    expect(terms.map((t) => t.textContent)).toEqual([
+      'Groups',
+      'Address',
+      'InfiniBand',
+      'BMC',
+      'Rack',
+      'Drift',
+    ]);
+    const value = (label: string) => {
+      const dd = terms.find((t) => t.textContent === label)!.nextElementSibling;
+      expect(dd?.tagName, label).toBe('DD');
+      return dd as HTMLElement;
+    };
+    expect(value('Address')).toHaveTextContent(inventory.ip);
+    expect(value('InfiniBand')).toHaveTextContent(inventory.ibIp!);
+    expect(value('BMC')).toHaveTextContent(`c017-bmc, ${inventory.bmcIp}`);
+    expect(value('Rack')).toHaveTextContent(inventory.rack);
+  });
+
   it('shows InfiniBand only when the host has ib0', () => {
     const withIb = { ...detailOf('c017').inventory, ibIp: '10.20.0.17' };
     const { rerender } = render(
