@@ -115,7 +115,9 @@ export function HostPageHeader({
           <ClaimLine
             host={host.name}
             claim={input.detail.store.claim}
-            active={somethingToHandle(input, alerts)}
+            // A claim the store holds shows whatever the packs say: stale data makes the state
+            // unknown, it does not say that nobody is on it. The store ends a claim on its own.
+            active={input.detail.store.claim !== null || somethingToHandle(input, alerts)}
             onTakeOver={() => onOpen('takeOver')}
           />
         </div>

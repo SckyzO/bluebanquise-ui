@@ -12,11 +12,11 @@ const DEMO =
   'Kept in this tab until reload. BBUI keeps claims in its own database in phase 2, shared by the team.';
 
 /**
- * "I'm on it", under the header's meta: who handles the host. It shows only while the host has
- * something to handle (`active`). With no claim, the button takes it; on the user's own claim,
- * "I'm done" releases it; on someone else's, "Take over" asks the page's confirmation first
- * (`onTakeOver`). It is one button whatever the claim, its tooltip included, so the focus stays on
- * it when the claim changes under it.
+ * "I'm on it", under the header's meta: who handles the host. It shows only while `active`: the
+ * host has something to handle, or the store holds a claim on it. With no claim, the button takes
+ * it; on the user's own claim, "I'm done" releases it; on someone else's, "Take over" asks the
+ * page's confirmation first (`onTakeOver`). It is one button whatever the claim, its tooltip
+ * included, so the focus stays on it when the claim changes under it.
  */
 export function ClaimLine({
   host,
