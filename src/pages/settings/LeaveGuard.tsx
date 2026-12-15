@@ -1,6 +1,7 @@
 import { Modal } from '@sckyzo/cosmos-react';
 import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
+import { focusIsLost } from '../../app/focus';
 
 // Leaving is a change of page, or of the Settings tab away from Configuration. A hash or another
 // parameter on the same page (a link to a #section) is not.
@@ -19,9 +20,9 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
     ({ currentLocation, nextLocation }) => dirty && leaves(currentLocation, nextLocation)
   );
 
-  // "Keep editing" goes on with the Configuration tab: once the question has given the focus back
-  // to what asked to leave (the palette's opener, another tab), the selected tab takes it. A
-  // passive cleanup runs after the dialog's own return.
+  // "Keep editing" gives the focus back to what asked to leave (another tab). When the palette
+  // asked, its opener is gone and nothing has the focus: the selected tab takes it, as the page
+  // heading would. A passive cleanup runs after the dialog's own return.
   const blocked = blocker.state === 'blocked';
   const keep = useRef(false);
   useEffect(() => {
@@ -29,7 +30,9 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
     return () => {
       if (!keep.current) return;
       keep.current = false;
-      document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+      if (focusIsLost()) {
+        document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+      }
     };
   }, [blocked]);
 

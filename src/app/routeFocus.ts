@@ -5,6 +5,11 @@ import { focusHeading } from './focus';
 // Where a page change must not take the focus: an open dialog, and what marks itself (the Director).
 const KEEPS_FOCUS = '[role="dialog"], [role="alertdialog"], [data-keep-focus]';
 
+/** Whether the focus sits where a page change must not take it: a dialog, or the Director. */
+export function keepsFocus(): boolean {
+  return document.activeElement?.closest(KEEPS_FOCUS) != null;
+}
+
 function scrollToTop(main: HTMLElement) {
   for (let node: HTMLElement | null = main; node !== null; node = node.parentElement) {
     node.scrollTop = 0;
@@ -23,7 +28,7 @@ export function useRouteFocus() {
     if (previous.current === pathname) return;
     previous.current = pathname;
     const frame = requestAnimationFrame(() => {
-      if (document.activeElement?.closest(KEEPS_FOCUS)) return;
+      if (keepsFocus()) return;
       const main = document.querySelector<HTMLElement>('main');
       if (main !== null) scrollToTop(main);
       focusHeading(main?.querySelector<HTMLElement>('h1') ?? main);

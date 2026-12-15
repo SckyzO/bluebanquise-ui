@@ -25,6 +25,7 @@ import { fold } from '../data/nodeset';
 import { useActions, useSnapshot } from '../data/source';
 import { parseNodeset } from '../data/validate';
 import { focusIfLost, focusPageHeading } from './focus';
+import { keepsFocus } from './routeFocus';
 import { PAGES, operatorOnly } from './pages';
 import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
@@ -91,7 +92,7 @@ export function Palette({
   const jumpTo = useRef<string | null>(null);
   useEffect(() => {
     if (open) {
-      // A jump the leave guard stopped is over: it takes no focus on a later page change.
+      // A new palette starts with no jump pending, whatever became of the last one.
       jumpTo.current = null;
       return;
     }
@@ -101,10 +102,11 @@ export function Palette({
   }, [open]);
   // A jump to another page gives the focus to its heading once the page is drawn. The palette has
   // closed by then and given the focus back on the page it left, so nothing takes it afterwards.
+  // A dialog or the Director that has the focus keeps it.
   useEffect(() => {
     const target = jumpTo.current;
     jumpTo.current = null;
-    if (target === pathname) focusPageHeading();
+    if (target === pathname && !keepsFocus()) focusPageHeading();
   }, [pathname]);
 
   // Power reset's confirmation gives the focus back as the reason dialogs do, and when nothing had
@@ -118,7 +120,14 @@ export function Palette({
   const go = (to: string) => {
     const target = new URL(to, window.location.href).pathname;
     jumpTo.current = target === pathname ? null : target;
-    afterClose.current = () => void navigate(to);
+    afterClose.current = () => {
+      void navigate(to);
+      // A leave guard that stopped the jump has a dialog with the focus by the next frame: the
+      // jump is over, and a later change to that page is not it.
+      requestAnimationFrame(() => {
+        if (keepsFocus()) jumpTo.current = null;
+      });
+    };
     close();
   };
   const choose = (next: Ask) => {
