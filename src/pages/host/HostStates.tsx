@@ -69,11 +69,13 @@ function Tile({
   return (
     <li>
       <Card padding="sm" className="h-full">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
-          {title}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+          <span className="flex items-center gap-2">
+            <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
+            {title}
+          </span>
           {asOf !== undefined && (
-            <span className="text-xs font-normal text-(--color-text-secondary)">
+            <span className="text-xs font-normal whitespace-nowrap text-(--color-text-secondary)">
               <RelativeTime value={asOf} now={now} />
             </span>
           )}

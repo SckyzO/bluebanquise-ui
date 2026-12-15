@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { PACK_NAMES, actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
 import { fold } from '../data/nodeset';
+import { JobId } from './JobId';
 import { JobResult } from './JobResult';
 
 /** The pack jobs of `rows`, as given: who asked for them, on which hosts, and where they are. */
@@ -10,14 +11,28 @@ export function ActionsTable({
   rows,
   now,
   label,
+  emptyDescription = 'Probes, maintenances, drains and power actions show up here once someone runs one.',
+  pageSize,
+  pageSizeOptions,
+  onPageSizeChange,
 }: {
   rows: ActionJob[];
   now: number;
   label: string;
+  /** What the empty table says under "No action yet". */
+  emptyDescription?: string;
+  /** Rows per page, with the sizes to pick from and what to do when one is picked. */
+  pageSize?: number;
+  pageSizeOptions?: readonly number[];
+  onPageSizeChange?: (size: number) => void;
 }) {
+  const sizes = useMemo(
+    () => (pageSizeOptions === undefined ? undefined : [...pageSizeOptions]),
+    [pageSizeOptions]
+  );
   const columns: ColumnDef<ActionJob>[] = useMemo(
     () => [
-      { key: 'id', label: 'Job', render: (j) => <span className="font-mono">{j.id}</span> },
+      { key: 'id', label: 'Job', render: (j) => <JobId id={j.id} /> },
       {
         key: 'action',
         label: 'Action',
@@ -50,6 +65,10 @@ export function ActionsTable({
       columns={columns}
       rowKey={(j) => j.id}
       emptyTitle="No action yet"
+      emptyDescription={emptyDescription}
+      pageSize={pageSize}
+      pageSizeOptions={sizes}
+      onPageSizeChange={onPageSizeChange}
       pagination="auto"
       card={false}
     />

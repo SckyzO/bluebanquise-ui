@@ -35,7 +35,8 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
     kind: 'job',
     tone: ok ? 'ok' : 'err',
     title: `${jobTitle(job)} ${ok ? 'done' : 'failed'}`,
-    body: ok ? `${fold(job.hosts)}, job ${job.id}` : `failed on ${fold(failed)}, job ${job.id}`,
+    body: ok ? fold(job.hosts) : `failed on ${fold(failed)}`,
+    job: job.id,
     href: null,
   };
 }
@@ -117,6 +118,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
         body: many
           ? `Grouped by Alertmanager${a.rack !== undefined ? ` (rack="${a.rack}")` : ''}: ${fold(hosts)}`
           : a.summary,
+        job: null,
         href: many || a.host === null ? '/alerts' : `/hosts/${a.host}`,
       },
       caps.notifications

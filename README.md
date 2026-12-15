@@ -8,7 +8,7 @@ This is a proof of concept. It runs on a simulated 488-host cluster, in the brow
 
 Screens:
 
-- **Overview**: the cluster map and the KPIs, the firing alerts, an event feed and one tile per source.
+- **Overview**: the cluster map and the KPIs, the firing alerts, an event feed and one tile per source. Recent actions shows 5, 10 or 20 rows, 10 by default; the choice is kept with the preferences.
   - The CPU allocated, GPU allocated and Power state tiles follow the time range and the Pause of the page. The GPU tile is hidden on a cluster with no GPU.
   - A tile, the Cluster power chart or a Slurm tile whose expression in Settings is not the default says "Simulated", and its help shows the expression.
   - The firing alerts are listed most severe first, then newest. Each links to its detail on Alerts.
