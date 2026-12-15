@@ -1,4 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
+import { useEffect } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
@@ -128,6 +129,45 @@ describe('NeedsAttention', () => {
     );
     expect(ref.current).toBe(h1);
     h1.remove();
+  });
+
+  it("reads the next row's action in the commit that removes the row, as a closing dialog does", () => {
+    const { rows, now } = rowsOf('c017-mockup');
+    const onAction = vi.fn();
+    const read: { target: HTMLElement | null | undefined } = { target: undefined };
+    // Stands for the dialog: it unmounts in the same commit as the row, and reads the focus
+    // return in its cleanup, before the passive effects of that commit have run.
+    function Dialog({ of }: { of: React.RefObject<HTMLElement | null> }) {
+      useEffect(
+        () => () => {
+          read.target = of.current;
+        },
+        [of]
+      );
+      return null;
+    }
+    const view = render(
+      <MemoryRouter>
+        {false}
+        <NeedsAttention rows={rows} now={now} onAction={onAction} />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Acknowledge error…/ }));
+    const ref = onAction.mock.calls[0]![1] as React.RefObject<HTMLElement | null>;
+    // The band keeps its place among the siblings, so it is the same instance throughout.
+    view.rerender(
+      <MemoryRouter>
+        <Dialog of={ref} />
+        <NeedsAttention rows={rows} now={now} onAction={onAction} />
+      </MemoryRouter>
+    );
+    view.rerender(
+      <MemoryRouter>
+        {false}
+        <NeedsAttention rows={rows.filter((r) => r.kind !== 'latched')} now={now} onAction={onAction} />
+      </MemoryRouter>
+    );
+    expect(read.target).toBe(screen.getByRole('button', { name: 'Resume' }));
   });
 
   const alertsOf = (now: number, n: number): Alert[] =>

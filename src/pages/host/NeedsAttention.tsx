@@ -1,6 +1,6 @@
 // The Needs attention band under the host's header (spec section 4): one row per thing to handle.
 import { Badge, Button, Link, RelativeTime, StackedList, type Intent } from '@sckyzo/cosmos-react';
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
@@ -130,13 +130,7 @@ export function NeedsAttention({
   const tz = useTimeZone();
   const { links } = useConfig();
   const section = useRef<HTMLElement>(null);
-  // The ids of the rows now, read when the focus comes back, not when the button was pressed.
-  const latest = useRef<string[]>([]);
   const withAction = rows.filter((r) => rowAction(r) !== null).map(rowId);
-  const key = withAction.join('|');
-  useEffect(() => {
-    latest.current = key === '' ? [] : key.split('|');
-  }, [key]);
 
   if (rows.length === 0) return null;
 
@@ -147,9 +141,17 @@ export function NeedsAttention({
       .map((el) => (el.matches('button') ? el : el.querySelector<HTMLElement>('button')))
       .find((el) => el !== null) ?? null);
 
+  // The ids of the rows now, read from the page when the focus comes back: a dialog that closes
+  // in the same commit as its action reads them before any effect of the commit has run.
+  // Only the markers that are, or wrap, a button: the "more alerts" Link carries one too.
+  const idsOnPage = (): string[] =>
+    [...(section.current?.querySelectorAll<HTMLElement>('[data-row-action]') ?? [])]
+      .filter((el) => el.matches('button') || el.querySelector('button') !== null)
+      .map((el) => el.dataset.rowAction!);
+
   const returnFocusFor = (gone: string, before: string[]): RefObject<HTMLElement | null> => ({
     get current() {
-      const now = latest.current;
+      const now = idsOnPage();
       const target = now.includes(gone) ? gone : focusAfterRowGone(before, gone, now);
       return (target === null ? null : buttonOf(target)) ?? document.querySelector<HTMLElement>('h1');
     },
