@@ -11,6 +11,7 @@ import { DEFAULT_CONFIG } from '../../config';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { Settings } from '../Settings';
+import { LeaveGuard } from './LeaveGuard';
 
 // The real role provider, so the guard and the switch meet as they do in the Shell.
 function RoleButtons() {
@@ -169,5 +170,44 @@ describe('switching the role with unsaved configuration changes', () => {
     fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
     expect(screen.getByTestId('where').textContent).toBe('/alerts');
     expect(role()).toBe('admin');
+  });
+});
+
+describe('the tab the guard sits on', () => {
+  function TabHarness({ tab }: { tab?: 'preferences' | 'configuration' }) {
+    const router = useState(() =>
+      createMemoryRouter(
+        [
+          {
+            path: '/settings',
+            element: (
+              <>
+                <LeaveGuard dirty onDiscard={() => {}} tab={tab} />
+                <button
+                  type="button"
+                  onClick={() => void router.navigate('/settings?tab=configuration')}
+                >
+                  go to Configuration
+                </button>
+              </>
+            ),
+          },
+        ],
+        { initialEntries: [tab === 'preferences' ? '/settings' : '/settings?tab=configuration'] }
+      )
+    )[0];
+    return <RouterProvider router={router} useTransitions={false} />;
+  }
+
+  it('tab="preferences" asks on navigating to ?tab=configuration', () => {
+    render(<TabHarness tab="preferences" />);
+    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
+    expect(asked()).toBeInTheDocument();
+  });
+
+  it('the default lets ?tab=configuration through', () => {
+    render(<TabHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
+    expect(asked()).toBeNull();
   });
 });
