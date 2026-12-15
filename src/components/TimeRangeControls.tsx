@@ -1,5 +1,4 @@
-import { Button, Select } from '@sckyzo/cosmos-react';
-import { Pause, Play } from 'lucide-react';
+import { TimeRangeSelect } from '@sckyzo/cosmos-react';
 import { RANGES } from '../app/timeRange';
 import { useRangeUrlSync, useTimeRange } from '../app/timeRangeContext';
 
@@ -18,23 +17,13 @@ export function TimeRangeControls({
   const { range, setRange } = useTimeRange();
   useRangeUrlSync();
   return (
-    <div className="flex items-center gap-2">
-      <Select
-        aria-label="Time range"
-        size="sm"
-        fullWidth={false}
-        options={RANGES}
-        value={range}
-        onChange={(e) => setRange(e.target.value)}
-      />
-      <Button
-        variant="secondary"
-        size="sm"
-        icon={paused ? Play : Pause}
-        onClick={() => onPaused(!paused)}
-      >
-        {paused ? 'Resume' : 'Pause'}
-      </Button>
-    </div>
+    <TimeRangeSelect
+      ranges={RANGES}
+      value={range}
+      onChange={setRange}
+      paused={paused}
+      onPausedChange={onPaused}
+      size="sm"
+    />
   );
 }
