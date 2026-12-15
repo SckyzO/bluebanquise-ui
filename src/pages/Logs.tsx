@@ -172,7 +172,7 @@ export function Logs() {
                 follow={!paused}
                 onFollowChange={(follow) => setPaused(!follow)}
                 search={filters.contains}
-                onOpenLine={setOpened}
+                onLineClick={setOpened}
               />
             </>
           )}
@@ -192,7 +192,7 @@ export function Logs() {
               </span>
             )}
             <span>
-              Newest at the bottom. Expand a line and open its details to filter on its host.
+              Click a line to open it, and filter on its host from there.
             </span>
           </div>
         </div>
