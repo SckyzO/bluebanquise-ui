@@ -102,6 +102,7 @@ function Row({
   line,
   lineId,
   muted = false,
+  danger = false,
   action,
 }: {
   mark: ReactNode;
@@ -110,6 +111,8 @@ function Row({
   lineId?: string;
   /** A row done: its title steps back. */
   muted?: boolean;
+  /** A failed step: its line is red. */
+  danger?: boolean;
   action?: ReactNode;
 }) {
   return (
@@ -122,7 +125,10 @@ function Row({
         {line !== null && line !== undefined && (
           <>
             {' '}
-            <span id={lineId} className="mt-0.5 block text-xs text-(--color-text-secondary)">
+            <span
+              id={lineId}
+              className={`mt-0.5 block text-xs ${danger ? 'text-red-700 dark:text-red-400' : 'text-(--color-text-secondary)'}`}
+            >
               {line}
             </span>
           </>
@@ -485,6 +491,7 @@ export function BackToProduction({
                     }
                     lineId={`${reasonBase}-${step.id}`}
                     muted={step.state === 'done'}
+                    danger={step.state === 'failed' && !inFlight}
                     action={
                       step.state === 'done' ? undefined : (
                         <Button

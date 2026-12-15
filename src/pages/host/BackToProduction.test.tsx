@@ -323,10 +323,11 @@ describe('BackToProduction', () => {
         { id: 'probe', state: 'failed', failing },
       ],
     });
-    // Red, not the accent of the next step.
+    // Red, not the accent of the next step: its mark and the line that says what still fails.
     const mark = row(2).querySelector('[aria-hidden="true"]')!;
     expect(mark.className).toMatch(/red/);
     expect(mark).not.toHaveClass('bg-brand-500');
+    expect(within(row(2)).getByText(/still fail/).closest('span.block')!.className).toMatch(/red/);
   });
 
   it('gives the focus back to the next step once its dialog step is done, else to Run', () => {
