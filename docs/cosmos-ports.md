@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.14.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0 and 0.14.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Two gaps and one candidate component are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Five gaps and one candidate component are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -48,7 +48,10 @@ Every entry was checked against the code: the workaround it names is gone, or it
 - `StateMark` (`src/components/StateMark.tsx`) draws one state of the node map as a small mark, with its color, fill and shape, for a legend or a list. It is built on `nodeGridStateClass`, which draws the color and fill only: the size, the shape and the turned diamond's angles are the app's. A candidate for Cosmos, next to `NodeGrid`.
 - `LogViewer` and `LogEntryDetail` write their times without the zone. In UTC, the Logs status line and the host Logs tab say "Times in UTC." once (`src/pages/Logs.tsx`, `src/pages/host/HostTabs.tsx`), and the drawer's header says "Time in UTC" (`src/pages/logs/LogDetail.tsx`). The proposal is `showZone` on both, as `DateTime` has; the sentences then go.
 - `LineAreaChart` takes `min` and `max` now, and the app does not use them. The Cluster power chart in `src/pages/overview/PowerChart.tsx` keeps the automatic domain, as BB UI has no rated power to end the axis at.
-- `SegmentedControl` has no fallback for a narrow width: at 390 px it is cut at the card's edge. `MapCard` swaps in a `Select` below `sm` (`src/pages/overview/MapCard.tsx`); the proposal is a built-in fallback to a menu.
+- `SegmentedControl` has no fallback for a narrow width: at 390 px it is cut at the card's edge. `MapCard` swaps in a `Select` below `sm` (`src/pages/overview/MapCard.tsx`), and so does `NodeMapStyleEditor` (`src/pages/settings/nodeMapStyle/NodeMapStyleEditor.tsx`); the proposal is a built-in fallback to a menu.
+- `AlertBanner` has a fixed `role="alert"`, with no polite or `status` option. The node map style editor wants its warnings read once when they appear, not on every pick: its banners sit in a `role="status"` region, and a layout effect removes the banners' own `alert` role (`src/pages/settings/nodeMapStyle/NodeMapStyleEditor.tsx`). It holds only while the role stays a constant prop. The proposal is a `role` or `live` prop.
+- `OptionCard` cannot hold an action. The preset card of the same editor would carry "Edited: N states" and "Reset all" on the checked card; they sit under the picker instead.
+- `FormRow`'s `label` is a string. A warning sign beside a state's label cannot sit in it: the editor draws it next to the row and links it to the picker's description.
 - A bug in Cosmos 0.13.0: a `Modal` that opens in the same update that closes the `CommandPalette` loses the focus. The palette's Radix focus trap pulls it back, then the palette hands the focus to its opener, which sits behind the dialog. In Cosmos, in `DialogFromPaletteChecks` (`CommandPalette.stories.tsx`), assert after `findByRole('dialog', { name: 'Settings' })` that the active element is inside that dialog: it is the "Open palette" button. BB UI waits until the palette has closed before it opens what an item asks for (Drain, Start maintenance, Power reset, the keyboard help): `afterClose` in `src/app/Palette.tsx`. It goes once Cosmos fixes the order.
 
 ## Not gaps

@@ -2,6 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ConfigOverrides } from '../../app/configOverrides';
 import { useConfigOverrides } from '../../app/configOverridesContext';
 import { SOURCES, loadSources, saveSources, type SourceKey } from '../../app/sources';
+import type { MarkStyle } from '@sckyzo/cosmos-react';
+import { LAYER_LABELS, LAYER_STATES, stateLabel, type Layer } from '../../components/mapLayers';
+import {
+  PRESET_IDS,
+  PUBLIC_LAYER,
+  findings,
+  lookOf,
+  presetLook,
+  publicState,
+  withLook,
+  type NodeMapStyle,
+  type PresetId,
+} from '../../components/nodeMapStyle';
 import {
   KPI_EXPRESSION_MAX_LENGTH,
   OPERATIONS_RANGES,
@@ -24,12 +37,73 @@ export const kpiField = (key: KpiKey) => `kpis.${key}`;
 export const operationsField = (key: keyof OperationsConfig) => `operations.${key}`;
 export const sourceField = (key: SourceKey) => `sources.${key}`;
 
+export const STYLE_PRESET = 'nodeMapStyle.preset';
+export const styleField = (layer: Layer, state: string) =>
+  `nodeMapStyle.${PUBLIC_LAYER[layer]}.${publicState(layer, state)}`;
+
 const LINK_PREFIX = 'links.';
 const SOURCE_PREFIX = 'sources.';
 const KPI_PREFIX = 'kpis.';
 const OPERATIONS_PREFIX = 'operations.';
 const AMBER_AGE = operationsField('ageAmberMin');
 const RED_AGE = operationsField('ageRedMin');
+const STYLE_PREFIX = 'nodeMapStyle.';
+
+export const isStyleField = (field: string) => field.startsWith(STYLE_PREFIX);
+
+const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
+
+const lookText = (look: MarkStyle) => `${look.intent} ${look.fill} ${look.shape}`;
+
+/** The style as the draft's text fields: the preset, then the look of every state. */
+export function draftFromStyle(style: NodeMapStyle): Record<string, string> {
+  const values: Record<string, string> = { [STYLE_PRESET]: style.preset };
+  for (const layer of LAYERS) {
+    for (const { id } of LAYER_STATES[layer]) {
+      values[styleField(layer, id)] = lookText(lookOf(style, layer, id));
+    }
+  }
+  return values;
+}
+
+/** The style the draft holds: its preset, and the states whose look differs from the preset's. */
+export function styleFromDraft(draft: Record<string, string>): NodeMapStyle {
+  const preset = PRESET_IDS.includes(draft[STYLE_PRESET] as PresetId)
+    ? (draft[STYLE_PRESET] as PresetId)
+    : 'bluebanquise';
+  let style: NodeMapStyle = { preset, states: {} };
+  for (const layer of LAYERS) {
+    for (const { id } of LAYER_STATES[layer]) {
+      const [intent, fill, shape] = (draft[styleField(layer, id)] ?? '').split(' ');
+      // The draft is written by the editor only: a field that does not parse keeps the preset's look.
+      const base = presetLook(preset, layer, id);
+      style = withLook(style, layer, id, {
+        intent: (intent || base.intent) as MarkStyle['intent'],
+        fill: (fill || base.fill) as MarkStyle['fill'],
+        shape: (shape || base.shape) as MarkStyle['shape'],
+      });
+    }
+  }
+  return style;
+}
+
+/**
+ * An identical pair is an error on both of its fields once the style is being saved, whichever
+ * field of it was edited: what is saved is the whole style, so a pair inherited from config.json
+ * cannot go with it. While no style field changed the style is not written, and a pair from
+ * config.json has its own warning and does not block saving the rest.
+ */
+function styleErrors(style: NodeMapStyle, styleChanged: boolean): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!styleChanged) return out;
+  for (const layer of LAYERS) {
+    for (const f of findings(style, layer).filter((x) => x.identical)) {
+      out[styleField(layer, f.a)] = `Looks the same as ${stateLabel(layer, f.b)}`;
+      out[styleField(layer, f.b)] = `Looks the same as ${stateLabel(layer, f.a)}`;
+    }
+  }
+  return out;
+}
 
 const isUrlField = (field: string) =>
   field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
@@ -85,7 +159,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     values[operationsField(key)] = String(config.operations[key]);
   }
   for (const { key } of SOURCES) values[sourceField(key)] = sources[key];
-  return values;
+  return { ...values, ...draftFromStyle(config.nodeMapStyle) };
 }
 
 /**
@@ -115,6 +189,11 @@ export function useConfigDraft() {
 
   // Only what was typed: a value from config.json is the deployer's choice, and the form's own
   // limits (999 cards, say) do not block saving the rest.
+  const style = useMemo(() => styleFromDraft(draft), [draft]);
+  const changed = Object.keys(edits).filter(
+    (field) => normalize(field, edits[field]) !== applied[field]
+  );
+  const styleChanged = changed.some((field) => field.startsWith(STYLE_PREFIX));
   const errors = useMemo(() => {
     const out: Record<string, string> = {};
     for (const [field, text] of Object.entries(edits)) {
@@ -133,12 +212,9 @@ export function useConfigDraft() {
         out[RED_AGE] = 'Enter a number above the amber age';
       }
     }
-    return out;
-  }, [edits, draft]);
+    return { ...out, ...styleErrors(style, styleChanged) };
+  }, [edits, draft, style, styleChanged]);
 
-  const changed = Object.keys(edits).filter(
-    (field) => normalize(field, edits[field]) !== applied[field]
-  );
   const dirty = changed.length > 0;
   const valid = Object.keys(errors).length === 0;
 
@@ -157,6 +233,7 @@ export function useConfigDraft() {
     let overridesChanged = false;
     let sourcesChanged = false;
     for (const field of changed) {
+      if (field.startsWith(STYLE_PREFIX)) continue;
       const value = normalize(field, edits[field]);
       if (field.startsWith(SOURCE_PREFIX)) {
         nextSources[field.slice(SOURCE_PREFIX.length) as SourceKey] = value;
@@ -196,6 +273,11 @@ export function useConfigDraft() {
         };
       }
     }
+    // The style is one value: what is saved is the whole style, the preset and its edits.
+    if (styleChanged) {
+      nextOverrides = { ...nextOverrides, nodeMapStyle: style };
+      overridesChanged = true;
+    }
     if (overridesChanged) setOverrides(nextOverrides);
     if (sourcesChanged) {
       saveSources(nextSources);
@@ -218,5 +300,5 @@ export function useConfigDraft() {
     );
   };
 
-  return { draft, set, errors, dirty, save, discard, backToDeployed };
+  return { draft, style, set, errors, dirty, save, discard, backToDeployed };
 }

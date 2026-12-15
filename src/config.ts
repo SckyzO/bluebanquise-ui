@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { LAYER_STATES, type Layer } from './components/mapLayers';
+import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
 import {
   DEFAULT_NODE_MAP_STYLE,
   findings,
@@ -255,8 +255,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     findings(nodeMapStyle, layer)
       .filter((finding) => finding.identical)
       .map((finding) => {
-        const label = (id: string) => LAYER_STATES[layer].find((s) => s.id === id)?.label ?? id;
-        return `nodeMapStyle draws ${label(finding.a)} and ${label(finding.b)} the same.`;
+        return `nodeMapStyle draws ${stateLabel(layer, finding.a)} and ${stateLabel(layer, finding.b)} the same.`;
       })
   );
 

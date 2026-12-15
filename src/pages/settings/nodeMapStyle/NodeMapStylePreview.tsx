@@ -1,0 +1,110 @@
+import {
+  NodeGrid,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  type NodeGridGroup,
+} from '@sckyzo/cosmos-react';
+import { useMemo } from 'react';
+import { badgeLabel } from '../../../components/badgeLabel';
+import { NodeStateBadgeView } from '../../../components/NodeStateBadge';
+import {
+  LAYER_LABELS,
+  LAYER_STATES,
+  STATE_STATUS,
+  type Layer,
+} from '../../../components/mapLayers';
+import { layerStates, lookOf, type NodeMapStyle } from '../../../components/nodeMapStyle';
+import { StateBar } from '../../slurm/Partitions';
+import { PREVIEW_HOSTS, PREVIEW_PARTITIONS, PREVIEW_SAMPLE } from './previewSample';
+
+const GROUP_SIZE = (count: number) => `${count} ${count === 1 ? 'host' : 'hosts'}`;
+
+/**
+ * The style it is given, drawn on a fixed sample of nodes: a map of the layer with its legend, on
+ * the Slurm layer two partition bars, and three Hosts rows with their badges. A draft, never the
+ * saved style, and labelled as a sample so it never passes for data.
+ */
+export function NodeMapStylePreview({ style, layer }: { style: NodeMapStyle; layer: Layer }) {
+  const groups = useMemo(
+    (): NodeGridGroup[] =>
+      PREVIEW_SAMPLE[layer].map(({ group, states }) => ({
+        id: group,
+        label: group,
+        nodes: states.map((state, i) => ({
+          id: `${group}-${i + 1}`,
+          state,
+          status: STATE_STATUS[state],
+        })),
+      })),
+    [layer]
+  );
+  const slurmLook = (id: string) => lookOf(style, 'slurm', id);
+  const partitionStates = LAYER_STATES.slurm
+    .filter((s) => s.id !== 'none')
+    .map((s) => ({ key: s.id, label: s.label }));
+
+  return (
+    <section aria-labelledby="node-map-preview-title" className="flex flex-col gap-4">
+      <h3 id="node-map-preview-title" className="text-sm font-semibold">
+        Preview, sample nodes
+      </h3>
+      <NodeGrid
+        groups={groups}
+        states={layerStates(style, layer)}
+        legend
+        showGroupCounts
+        groupLayout="wrap"
+        card={false}
+        groupLabelCase="asWritten"
+        showCounts={false}
+        labels={{ groupSize: GROUP_SIZE }}
+        ariaLabel={`Preview of the ${LAYER_LABELS[layer]} layer`}
+      />
+      {layer === 'slurm' && (
+        <ul aria-label="Sample partitions" className="flex flex-col gap-2">
+          {PREVIEW_PARTITIONS.map((p) => (
+            <li key={p.name} className="text-xs">
+              <b className="font-mono">{p.name}</b>
+              <StateBar
+                states={partitionStates.map((s) => ({ ...s, count: p.counts[s.key] ?? 0 }))}
+                lookOf={slurmLook}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <Table aria-label="Sample Hosts rows" density="compact">
+        <TableHead>
+          <TableRow>
+            <TableHeaderCell>Host</TableHeaderCell>
+            <TableHeaderCell>Federated</TableHeaderCell>
+            <TableHeaderCell>Supervision</TableHeaderCell>
+            <TableHeaderCell>Slurm</TableHeaderCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {PREVIEW_HOSTS.map((h) => (
+            <TableRow key={h.name}>
+              <TableCell className="font-mono">{h.name}</TableCell>
+              {(
+                [
+                  ['fed', h.fed],
+                  ['sup', h.sup],
+                  ['slurm', h.slurm],
+                ] as const
+              ).map(([l, state]) => (
+                <TableCell key={l}>
+                  <NodeStateBadgeView label={badgeLabel(l, state)} look={lookOf(style, l, state)} />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  );
+}

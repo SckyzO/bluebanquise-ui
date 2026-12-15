@@ -148,7 +148,7 @@ export function HostStates({
         now={now}
         badge={
           slurm === null ? (
-            <Badge>Not a Slurm node</Badge>
+            <NodeStateBadge layer="slurm" state="none" />
           ) : (
             (stale('slurm') ?? <NodeStateBadge layer="slurm" state={host.slurm!} />)
           )
