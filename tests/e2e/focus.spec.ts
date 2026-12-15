@@ -31,15 +31,33 @@ test('a reason dialog opens on its field and gives the focus back to its button'
   await expect(note).toBeFocused();
 });
 
-test('the skip link is the first tab stop and moves the focus to the content', async ({ page }) => {
+test('the page has one "Skip to content" link, the first tab stop, and it moves the focus to main', async ({
+  page,
+}) => {
   await page.goto('/slurm');
   await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
-  await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).toHaveCount(1);
+  await page.keyboard.press('Tab');
   await expect(skip).toBeFocused();
   await expect(skip).toBeInViewport();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#content')).toBeFocused();
+  await expect(page.getByRole('main')).toBeFocused();
+});
+
+test('Escape pressed once, right after a palette item opens its dialog, closes it', async ({
+  page,
+}) => {
+  await page.goto('/slurm');
+  await expect(page.getByRole('heading', { name: 'Slurm', level: 1 })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('c[001-002]');
+  await page.getByRole('option', { name: 'Drain…' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Drain/ });
+  await expect(dialog).toBeVisible();
+  // One press, no retry: the dialog must hear it from the moment it opens.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
 });
 
 test('the focus stays in the list when silencing takes the focused row out of it', async ({
@@ -117,7 +135,7 @@ test('Power reset from the palette and the help give the focus back to the opene
   await expect(customize).toBeFocused();
 });
 
-test('Drain from the palette opens on its field, and a jump to another page leaves the focus', async ({
+test('Drain from the palette opens on its field, and a jump to another page gives the focus back to the opener', async ({
   page,
 }) => {
   await page.goto('/slurm');
@@ -136,5 +154,6 @@ test('Drain from the palette opens on its field, and a jump to another page leav
   await page.getByRole('combobox').fill('Hosts');
   await page.getByRole('option', { name: /Hosts/ }).first().click();
   await expect(page).toHaveURL(/\/hosts$/);
-  await expect(customize).not.toBeFocused();
+  // Cosmos's palette gives the focus back to its opener on every close, a jump included.
+  await expect(customize).toBeFocused();
 });

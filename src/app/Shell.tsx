@@ -89,23 +89,6 @@ function AlertNotifier() {
   return null;
 }
 
-// Cosmos 0.12 has no skip link. The first tab stop of every page, visible only while it has the
-// focus: it moves the focus to the content, past the 20-odd stops of the sidebar and the top bar.
-function SkipLink() {
-  return (
-    <a
-      href="#content"
-      className="focus-visible:focus-indicator sr-only rounded-lg bg-(--color-bg-elevated) px-4 py-2 text-sm font-medium text-(--color-text-primary) focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2"
-      onClick={(e) => {
-        e.preventDefault();
-        document.getElementById('content')?.focus();
-      }}
-    >
-      Skip to content
-    </a>
-  );
-}
-
 export function Shell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -126,7 +109,6 @@ export function Shell() {
 
   return (
     <>
-      <SkipLink />
       <CosmosShell
         container={container}
         sidebarCollapsed={sidebar === 'collapsed' || sidebar === 'hover'}
@@ -222,15 +204,12 @@ export function Shell() {
           </Sidebar>
         }
       >
-        {/* The target of the skip link: Cosmos's <main> is not ours to give a tabindex. */}
-        <div id="content" tabIndex={-1} className="outline-none">
-          <PageContainer width="full">
-            <ConfigBanner />
-            <CustomizerContext value={customizer}>
-              <Outlet />
-            </CustomizerContext>
-          </PageContainer>
-        </div>
+        <PageContainer width="full">
+          <ConfigBanner />
+          <CustomizerContext value={customizer}>
+            <Outlet />
+          </CustomizerContext>
+        </PageContainer>
       </CosmosShell>
       <Customizer
         open={customizerOpen}

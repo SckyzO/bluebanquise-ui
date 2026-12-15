@@ -178,6 +178,22 @@ test.describe('host page at 1 920 px', () => {
   });
 });
 
+// At 1 440 px the Probes panel is a column of about 46 rem: Cosmos 0.13 lays each check on two
+// lines there (77 px with its padding), where 0.12 stacked its five parts (145 px).
+test.describe('host page at 1 440 px', () => {
+  test.use({ viewport: { width: 1440, height: 1000 } });
+
+  test('a check of the Probes panel takes two lines, not five', async ({ page }) => {
+    await page.goto('/hosts/g001');
+    const name = panel(page, 'Probes').getByText('Matches the inventory', { exact: true });
+    await expect(name).toBeVisible();
+    const row = name.locator('xpath=ancestor::li[1]');
+    const { height } = await box(row, 'the check row');
+    const line = await name.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    expect(height).toBeLessThan(line * 4.5);
+  });
+});
+
 test.describe('host page at 1 600 px', () => {
   test.use({ viewport: { width: 1600, height: 1000 } });
 

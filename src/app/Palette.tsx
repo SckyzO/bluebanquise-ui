@@ -94,6 +94,9 @@ export function Palette({
       leaves.current = false;
     }
   }, [open]);
+  // Cosmos 0.13's palette pulls the focus back from a dialog that opens in the commit that closes
+  // it, then returns it to its opener: what an item opens waits until the palette is gone.
+  const afterClose = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (wasOpen.current && !open) {
       const was = opener.current;
@@ -101,6 +104,9 @@ export function Palette({
       if (was !== null && was !== document.body) {
         if (!leaves.current) restoreFocus(was);
       }
+      const next = afterClose.current;
+      afterClose.current = null;
+      next?.();
     }
     wasOpen.current = open;
   }, [open]);
@@ -124,8 +130,8 @@ export function Palette({
   const choose = (next: Ask) => {
     // The dialog takes the focus: the opener gets it back when that dialog closes.
     leaves.current = true;
+    afterClose.current = () => setAsk(next);
     close();
-    setAsk(next);
   };
 
   // The value is what cmdk filters on: the typed set stays in it, so the actions never vanish.
@@ -251,8 +257,8 @@ export function Palette({
                 icon={Keyboard}
                 value="help Keyboard shortcuts keys ?"
                 onSelect={() => {
+                  afterClose.current = onShowShortcuts;
                   close();
-                  onShowShortcuts();
                 }}
               >
                 Keyboard shortcuts

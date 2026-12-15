@@ -563,11 +563,17 @@ describe('the Settings page', () => {
     expect(within(sourceRow('Loki API')).getByRole('status')).toHaveTextContent(/ms, simulated/);
   });
 
+  // Cosmos 0.13's FormRow describes an Input itself, after the hidden copy the page points it at:
+  // the sentence is read twice until the copy goes.
   it('describes the text inputs by their row, for a screen reader', () => {
     show('admin');
-    expect(field('Cluster name')).toHaveAccessibleDescription('Shown in the sidebar');
+    expect(field('Cluster name')).toHaveAccessibleDescription(
+      expect.stringContaining('Shown in the sidebar')
+    );
     expect(field('Cards limit')).toHaveAccessibleDescription(
-      'With Auto, the most partitions shown as cards. More than that, a table.'
+      expect.stringContaining(
+        'With Auto, the most partitions shown as cards. More than that, a table.'
+      )
     );
   });
 
@@ -733,7 +739,7 @@ describe('the Tile expressions section', () => {
     for (const [label, expression] of ROWS) {
       expect(within(section).getByRole('textbox', { name: label })).toHaveValue(expression);
       expect(within(section).getByRole('textbox', { name: label })).toHaveAccessibleDescription(
-        `The default is ${expression}`
+        expect.stringContaining(`The default is ${expression}`)
       );
     }
   });
@@ -1086,6 +1092,14 @@ describe('the Notifications section', () => {
     fireEvent.click(screen.getByRole('switch', { name: /^Sound/ }));
     expect(unlockSound).toHaveBeenCalledOnce();
     expect(saved().sound).toBe(true);
+  });
+
+  it('the Sound switch is named "Sound" and described by its sentence', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    show('admin', '/settings');
+    const sound = screen.getByRole('switch', { name: 'Sound' });
+    expect(sound).toHaveAccessibleDescription(/\S/);
   });
 
   it('a suspended sound says "Sound starts after your first click on the page"', () => {

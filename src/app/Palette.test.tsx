@@ -204,6 +204,17 @@ describe('the command palette', () => {
     expect(acts.power).toHaveBeenCalledWith(['c001', 'c002'], 'reset', 'jdoe');
   });
 
+  it('the Power reset confirmation is described by its message', () => {
+    open();
+    type('c[001-002]');
+    fireEvent.click(item('Power reset…'));
+    const dialog = screen.getByRole('alertdialog');
+    const id = dialog.getAttribute('aria-describedby');
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id as string)).toHaveTextContent(/\S/);
+    expect(dialog).toHaveAccessibleDescription(/\S/);
+  });
+
   it('gives the focus back to the opener when Power reset is cancelled', () => {
     open('operator', [], false);
     const opener = screen.getByRole('button', { name: 'Open the palette' });
@@ -227,14 +238,14 @@ describe('the command palette', () => {
     expect(opener).toHaveFocus();
   });
 
-  it('leaves the focus alone when a jump goes to another page', () => {
+  it('gives the focus back to the opener on a jump to another page too, as Cosmos does', () => {
     open('operator', [], false);
     const opener = screen.getByRole('button', { name: 'Open the palette' });
     act(() => opener.focus());
     fireEvent.click(opener);
     fireEvent.click(item(/Hosts/));
     expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
-    expect(opener).not.toHaveFocus();
+    expect(opener).toHaveFocus();
   });
 
   it.each(['Power reset…', 'Drain…'])('keeps the focus in the dialog %s opens', (name) => {
