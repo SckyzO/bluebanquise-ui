@@ -172,3 +172,26 @@ for (const role of ['Operator', 'Admin'] as const) {
     });
   }
 }
+
+test('a source tile shows its summary whole at 390 px', async ({ page }) => {
+  await page.goto('/');
+  const tiles = page.getByRole('list', { name: 'Data sources' }).getByRole('listitem');
+  await expect(tiles).toHaveCount(6);
+  // The summary is clamped at two lines on a wide screen: at 390 px nothing of it is cut.
+  const cutSummaries = await tiles
+    .locator('p')
+    .evaluateAll((ps) =>
+      ps.filter((p) => p.scrollHeight > p.clientHeight).map((p) => p.textContent)
+    );
+  expect(cutSummaries).toEqual([]);
+  // Nor is the title, with its help mark and its state, cut at the card's edge.
+  const cutTitles = await tiles.evaluateAll((items) =>
+    items
+      .filter((li) => {
+        const card = li.querySelector('.font-semibold')!;
+        return card.scrollWidth > card.clientWidth;
+      })
+      .map((li) => li.querySelector('.font-semibold')!.textContent)
+  );
+  expect(cutTitles).toEqual([]);
+});
