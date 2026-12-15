@@ -311,7 +311,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
               discard();
             }}
             submitDisabled={invalid}
-            submitDescribedBy="save-reason"
+            submitDescribedBy={invalid ? 'save-reason' : undefined}
             labels={{ cancel: 'Discard', submit: 'Save' }}
             extra={
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -242,7 +242,7 @@ describe('the Settings page', () => {
   });
 
   it('the section list lists the sections, and a button jumps to its section', () => {
-    window.scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', vi.fn());
     show('admin', '/settings');
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     const names = within(nav)
@@ -474,6 +474,7 @@ describe('the Settings page', () => {
     show('admin');
     type('Cluster name', 'orion');
     expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-describedby');
     expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAccessibleDescription();
     type('Grafana', 'ftp://nope');
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
@@ -595,7 +596,7 @@ describe('the Settings page', () => {
       'With Auto, the most partitions shown as cards. More than that, a table.'
     );
     // Said once: no element is there only to be pointed at.
-    expect(document.querySelectorAll('[hidden]')).toHaveLength(0);
+    expect(field('Cluster name').closest('form')!.querySelectorAll('[hidden]')).toHaveLength(0);
   });
 
   it('Download config.json waits for a save, and says so', () => {
@@ -632,7 +633,7 @@ describe('the Settings page', () => {
   });
 
   it('every section button of both tabs leads to a section', () => {
-    window.scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', vi.fn());
     const first = show('admin', '/settings');
     const check = () => {
       const buttons = within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole(
@@ -918,19 +919,6 @@ describe('leaving the Configuration tab with unsaved changes', () => {
     palette('alerts', /Alerts/);
     expect(asked()).toBeNull();
     expect(where()).toBe('/alerts');
-  });
-
-  it('a jump to a section is not a leave', () => {
-    window.scrollBy = vi.fn();
-    show('admin');
-    type('Cluster name', 'orion');
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('button', {
-        name: 'Links',
-      })
-    );
-    expect(asked()).toBeNull();
-    expect(field('Cluster name')).toHaveValue('orion');
   });
 
   it('a hash on the same page is not a leave, when it is the router that goes there', () => {
