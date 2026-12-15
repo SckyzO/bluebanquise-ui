@@ -1,6 +1,6 @@
 import { Button, Input, Menu, Modal } from '@sckyzo/cosmos-react';
 import { Bookmark } from 'lucide-react';
-import { useRef, useState, type RefObject } from 'react';
+import { useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { usePreferences } from '../app/preferencesContext';
 import { useTimeRange } from '../app/timeRangeContext';
@@ -11,12 +11,16 @@ import {
   NAME_MAX,
   type FilterPage,
 } from '../app/savedFilters';
+import type { Snapshot } from '../data/model';
+import { useSnapshot } from '../data/source';
 import { pageSearch } from '../pages/filterSearch';
+
+const selectHosts = (s: Snapshot) => s.hosts;
 
 // What each page keeps in a saved filter: its own parameters, as pageSearch writes them.
 const KEEPS: Record<FilterPage, string> = {
   alerts: 'the severities, the state, the label filters and the search',
-  hosts: 'the states and the search',
+  hosts: 'the states, the node set and the search',
   logs: 'the filters and the time range',
 };
 
@@ -96,6 +100,8 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   const { range } = useTimeRange();
   const [saving, setSaving] = useState(false);
   const saveButton = useRef<HTMLButtonElement>(null);
+  const hosts = useSnapshot(selectHosts);
+  const known = useMemo(() => new Set(hosts.map((h) => h.name)), [hosts]);
   const saved = preferences.savedFilters.filter((f) => f.page === page);
   return (
     <div className="flex items-center gap-2">
@@ -121,7 +127,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
       {saving && (
         <SaveDialog
           page={page}
-          search={pageSearch(page, params, range)}
+          search={pageSearch(page, params, range, known)}
           returnFocus={saveButton}
           onClose={() => setSaving(false)}
         />

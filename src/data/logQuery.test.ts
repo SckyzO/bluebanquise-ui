@@ -56,6 +56,13 @@ describe('compileLogQuery', () => {
     expect(compileLogQuery(q, groupOf)(line(1))).toBe(true);
   });
 
+  it('ignores a node set over the text cap, without expanding it', () => {
+    const chain = `c[1-10000]${'[1]'.repeat(800)}`;
+    const filter = hostFilter(chain);
+    expect(filter?.error).toMatch(/2048/);
+    expect(filter?.matches('c11')).toBe(false);
+  });
+
   it('matches exactly the hosts of a node set', () => {
     const hosts = ['c001', 'c002', 'c004', 'c005', 'c0010', 'g001'];
     const logs = hosts.map((h, i) => line(i, { host: h }));

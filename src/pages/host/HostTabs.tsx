@@ -53,6 +53,9 @@ export function HostTabs({
             <ExternalLinkButton label="Explore" url={exploreUrl(links, toLogQL({ host }))} />
           </div>
           <Tabs.Panel value="logs" className="p-3">
+            {timeZone === 'UTC' && (
+              <p className="pb-2 text-sm text-(--color-text-secondary)">Times in UTC.</p>
+            )}
             <LogViewer
               aria-label={`Logs of ${host}`}
               lines={rows}

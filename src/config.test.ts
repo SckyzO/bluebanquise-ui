@@ -161,4 +161,47 @@ describe('loadConfig', () => {
       expect(warning).toMatch(/kpis/);
     });
   });
+
+  describe('unknown keys', () => {
+    it('warns on an unknown key under links, slurm or kpis, and keeps the known values', async () => {
+      respond(
+        JSON.stringify({
+          links: { grafna: 'http://x', grafana: 'http://g:3000' },
+          slurm: { partitionsLayout: 'table', layout: 'x' },
+          kpis: { cpu: 'sum(x)', cpuAllocated: 'sum(y)' },
+        })
+      );
+      const { config, warning } = await loadConfig();
+      expect(warning).toBe(
+        'config.json has unknown keys (links.grafna, slurm.layout, kpis.cpu): they are ignored.'
+      );
+      expect(config.links.grafana).toBe('http://g:3000');
+      expect(config.slurm.partitionsLayout).toBe('table');
+      expect(config.kpis.cpuAllocated).toBe('sum(y)');
+      expect(config.links).not.toHaveProperty('grafna');
+    });
+
+    it('says both kinds in one banner', async () => {
+      respond(JSON.stringify({ links: { grafana: 'nope', grafna: 'http://x' } }));
+      const { warning } = await loadConfig();
+      expect(warning).toBe(
+        'config.json has invalid values (links.grafana must be an http(s) URL): the defaults are used for them. It also has unknown keys (links.grafna): they are ignored.'
+      );
+    });
+
+    it('warns on a key named like an Object.prototype member', async () => {
+      respond('{"links":{"constructor":"x"},"slurm":{"toString":1},"kpis":{"__proto__":"y"}}');
+      const { warning } = await loadConfig();
+      expect(warning).toBe(
+        'config.json has unknown keys (links.constructor, slurm.toString, kpis.__proto__): they are ignored.'
+      );
+    });
+
+    it('an unknown top-level key stays silent', async () => {
+      respond(JSON.stringify({ clusterName: 'hpc', theme: 'dark' }));
+      const { config, warning } = await loadConfig();
+      expect(config.clusterName).toBe('hpc');
+      expect(warning).toBeNull();
+    });
+  });
 });

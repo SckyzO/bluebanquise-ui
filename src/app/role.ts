@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 
 // The demo user: who the pack audit trails name for every action.
 export const USER = 'jdoe';
@@ -13,4 +13,35 @@ export function useRole(): RoleContextValue {
   const value = useContext(RoleContext);
   if (!value) throw new Error('useRole must be used inside a RoleProvider');
   return value;
+}
+
+type RoleGuardValue = {
+  setDirty: (dirty: boolean) => void;
+  pending: Role | null;
+  proceed: () => void;
+  cancel: () => void;
+};
+
+export const RoleGuardContext = createContext<RoleGuardValue | null>(null);
+
+const NO_GUARD = { pending: null, proceed: () => {}, cancel: () => {} };
+
+/**
+ * Registers the one page guard (the Configuration tab's) with the role provider: while `dirty`,
+ * a switch to another role is held in `pending` instead of applied. `proceed` applies it,
+ * `cancel` drops it. Without a provider (a test that supplies a bare RoleContext) nothing is held.
+ */
+export function useRoleSwitchGuard(dirty: boolean): {
+  pending: Role | null;
+  proceed: () => void;
+  cancel: () => void;
+} {
+  const guard = useContext(RoleGuardContext);
+  const setDirty = guard?.setDirty;
+  useEffect(() => {
+    if (!setDirty) return;
+    setDirty(dirty);
+    return () => setDirty(false);
+  }, [dirty, setDirty]);
+  return guard ?? NO_GUARD;
 }

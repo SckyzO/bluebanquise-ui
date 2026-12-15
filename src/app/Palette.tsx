@@ -3,6 +3,7 @@ import {
   Bookmark,
   CirclePause,
   Keyboard,
+  List,
   RefreshCw,
   RotateCw,
   Server,
@@ -153,7 +154,7 @@ export function Palette({
         />
         <CommandPalette.List>
           <CommandPalette.Empty>Nothing matches.</CommandPalette.Empty>
-          {/* First, so that Enter on an exact host name opens it; the node-set actions are one arrow key away. */}
+          {/* First, so that Enter on an exact host name opens it; "Show these hosts" is one arrow key away, the node-set actions two. */}
           {matching.length > 0 && (
             <CommandPalette.Group heading="Hosts">
               {matching.map((h) => (
@@ -175,6 +176,14 @@ export function Palette({
             <CommandPalette.Group
               heading={`${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`}
             >
+              {/* The first match of a typed set: a bare Enter changes nothing, it shows the hosts. */}
+              <CommandPalette.Item
+                icon={List}
+                value={valueOf('show these hosts')}
+                onSelect={() => go(`/hosts?nodes=${encodeURIComponent(fold(set))}`)}
+              >
+                Show these hosts
+              </CommandPalette.Item>
               <CommandPalette.Item
                 icon={RefreshCw}
                 value={valueOf('probe')}

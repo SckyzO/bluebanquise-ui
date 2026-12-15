@@ -1,5 +1,7 @@
-import { formatAxis, useTimeZone } from '../app/time';
+import { formatAxis, useTimeZone, zoneSuffix } from '../app/time';
 import { windowLabel } from './chartWindow';
+
+const DAY_MS = 86_400_000;
 
 /**
  * The time axis of a sparkline, which has none: how far back its first point goes, and now. A
@@ -22,7 +24,11 @@ export function SparkAxis({
       className="text-2xs mt-1 flex justify-between text-(--color-text-secondary) tabular-nums"
     >
       <span>{start}</span>
-      <span>{pausedAt === null ? 'now' : formatAxis(pausedAt, 0, timeZone)}</span>
+      <span>
+        {pausedAt === null
+          ? 'now'
+          : `${formatAxis(pausedAt, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`}
+      </span>
     </div>
   );
 }

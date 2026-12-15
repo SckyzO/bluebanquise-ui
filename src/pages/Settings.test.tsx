@@ -454,16 +454,6 @@ describe('the Settings page', () => {
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });
 
-  it('a role switch away from admin and back keeps the draft', () => {
-    show('admin');
-    type('Cluster name', 'orion');
-    fireEvent.click(screen.getByRole('button', { name: 'become operator' }));
-    expect(screen.getByText(LOCK)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'become admin' }));
-    expect(field('Cluster name')).toHaveValue('orion');
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-  });
-
   it('Discard restores the applied values', () => {
     show('admin');
     type('Cluster name', 'orion');

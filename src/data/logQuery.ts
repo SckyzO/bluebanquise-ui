@@ -1,4 +1,4 @@
-import { expand, NodesetError } from './nodeset';
+import { expandBounded, NodesetError } from './nodeset';
 import type { LogLine } from './model';
 
 /** Lines one query asks the source for at most; the view keeps fewer (`MAX_LINES`). */
@@ -44,7 +44,7 @@ export function hostFilter(text: string): HostFilter | null {
   if (trimmed === '') return null;
   if (trimmed.includes('[')) {
     try {
-      const names = expand(trimmed);
+      const names = expandBounded(trimmed);
       const set = new Set(names);
       const shown = names.slice(0, SHOWN_NAMES).map(escapeRegex);
       if (names.length > SHOWN_NAMES) shown.push('…');
