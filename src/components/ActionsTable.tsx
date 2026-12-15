@@ -51,6 +51,7 @@ export function ActionsTable({
       rowKey={(j) => j.id}
       emptyTitle="No action yet"
       pagination="auto"
+      card={false}
     />
   );
 }

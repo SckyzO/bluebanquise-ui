@@ -59,6 +59,7 @@ export function Probes({
         now={now}
         nameWidth="14rem"
         sort="severity"
+        card={false}
       />
     </Panel>
   );

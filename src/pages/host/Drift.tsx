@@ -61,6 +61,7 @@ export function Drift({ supervision }: { supervision: HostDetail['supervision'] 
           columns={COLUMNS}
           rowKey={(f) => f}
           pagination="auto"
+          card={false}
         />
       )}
     </Panel>

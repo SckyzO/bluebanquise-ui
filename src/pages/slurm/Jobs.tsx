@@ -87,6 +87,7 @@ export function Jobs() {
         columns={columns}
         rowKey={(j) => j.id}
         pageSize={10}
+        card={false}
         emptyTitle={view === 'running' ? 'No running job' : 'No pending job'}
       />
     </Panel>
