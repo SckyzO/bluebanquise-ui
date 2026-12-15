@@ -85,17 +85,22 @@ export function Palette({
   // an item opens. Two cases are left to the palette.
   // A dialog that opens in the update that closes the palette loses the focus (Cosmos 0.13): the
   // palette's trap pulls it back, then the palette hands it to its opener, behind the dialog. What
-  // an item opens waits until the palette has closed.
+  // an item opens waits until the palette has closed, and so does a jump: the leave guard of
+  // Settings may stop it with a dialog.
   const afterClose = useRef<(() => void) | null>(null);
+  const jumpTo = useRef<string | null>(null);
   useEffect(() => {
-    if (open) return;
+    if (open) {
+      // A jump the leave guard stopped is over: it takes no focus on a later page change.
+      jumpTo.current = null;
+      return;
+    }
     const next = afterClose.current;
     afterClose.current = null;
     next?.();
   }, [open]);
   // A jump to another page gives the focus to its heading once the page is drawn. The palette has
   // closed by then and given the focus back on the page it left, so nothing takes it afterwards.
-  const jumpTo = useRef<string | null>(null);
   useEffect(() => {
     const target = jumpTo.current;
     jumpTo.current = null;
@@ -113,8 +118,8 @@ export function Palette({
   const go = (to: string) => {
     const target = new URL(to, window.location.href).pathname;
     jumpTo.current = target === pathname ? null : target;
+    afterClose.current = () => void navigate(to);
     close();
-    void navigate(to);
   };
   const choose = (next: Ask) => {
     afterClose.current = () => setAsk(next);
