@@ -408,6 +408,16 @@ describe('the logs page', () => {
     expect(dialog).not.toHaveTextContent('09:06:40');
   });
 
+  it('the query limit help sits right after the Host logs title', async () => {
+    const { source } = controlled();
+    await renderLogs(source);
+    const title = screen.getByRole('heading', { name: 'Host logs', level: 2 });
+    const help = screen.getByRole('button', {
+      name: 'Loki is asked for at most 1000 lines per query',
+    });
+    expect(title.nextElementSibling).toContainElement(help);
+  });
+
   it('filters on the host of a line from its details', async () => {
     const c = controlled([line(1, { host: 'c001' }), line(2, { host: 'g002', text: 'gpu line' })]);
     await renderLogs(c.source);

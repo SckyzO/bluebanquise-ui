@@ -111,12 +111,8 @@ export function Metrics({ host, paused }: { host: string; paused: boolean }) {
     <Panel
       title="Metrics"
       sub={`Prometheus, ${phrase}`}
-      action={
-        <div className="flex items-center gap-3">
-          <HistoryNote start={cpu.start} since={cpu.since} />
-          <ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />
-        </div>
-      }
+      help={<HistoryNote start={cpu.start} since={cpu.since} />}
+      action={<ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />}
     >
       <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
         {METRICS.map((metric) => (

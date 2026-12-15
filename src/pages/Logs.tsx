@@ -131,6 +131,7 @@ export function Logs() {
       />
       <Panel
         title="Host logs"
+        help={<TooltipHelp text={limitNote} labels={{ label: limitNote }} />}
         sub="Filters apply to the lines below and to the LogQL query"
         action={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       >
@@ -145,7 +146,7 @@ export function Logs() {
           <p className="text-sm text-(--color-text-secondary)">
             <span className="sr-only">LogQL query: </span>
             <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for the{' '}
-            {rangeLabel} <TooltipHelp text={limitNote} labels={{ label: limitNote }} />
+            {rangeLabel}
           </p>
           {error !== null ? (
             <EmptyState compact icon={ScrollText} title="The query failed" description={error} />

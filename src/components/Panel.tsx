@@ -3,12 +3,13 @@ import { useId, type ReactNode } from 'react';
 import { ScrollRegion } from './ScrollRegion';
 
 /**
- * A titled card, a region named by its title. `flush`: no padding for the body. `fill`: as tall as
+ * A titled card, a region named by its title. `help`: a help mark drawn right after the title. `flush`: no padding for the body. `fill`: as tall as
  * its cell. `scroll`, which only applies with `fill`: the body scrolls inside the card, in a named region.
  */
 export function Panel({
   title,
   sub,
+  help,
   action,
   flush,
   fill,
@@ -17,6 +18,7 @@ export function Panel({
 }: {
   title: string;
   sub?: ReactNode;
+  help?: ReactNode;
   action?: ReactNode;
   flush?: boolean;
   fill?: boolean;
@@ -37,9 +39,12 @@ export function Panel({
         <Card.Header>
           <div className="flex w-full items-start justify-between gap-3">
             <div>
-              <h2 id={id} className="text-base font-semibold">
-                {title}
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 id={id} className="text-base font-semibold">
+                  {title}
+                </h2>
+                {help !== undefined && <span className="flex items-center">{help}</span>}
+              </div>
               {sub !== undefined && <p className="text-sm text-(--color-text-secondary)">{sub}</p>}
             </div>
             {action}

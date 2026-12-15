@@ -7,5 +7,5 @@ export function HistoryNote({ start, since }: { start: number | null; since: num
   const timeZone = useTimeZone();
   const text = historyLine(start, since, timeZone);
   if (text === null) return null;
-  return <TooltipHelp text={text} labels={{ label: text }} />;
+  return <TooltipHelp text={text} icon="info" labels={{ info: text }} />;
 }
