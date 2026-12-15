@@ -195,22 +195,22 @@ describe('JobsCard', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
-  it('says "No job runs on c017." with "It is drained: no new job starts."', () => {
+  // With no job, one line of text, as the mockup has it; the Jobs tab keeps its empty state.
+  it('says "No job: c017 is drained." in one line', () => {
     render(<JobsCard input={hostFixture('c017')} jobs={[]} now={now} onTab={vi.fn()} />);
-    expect(screen.getByText('No job runs on c017.')).toBeInTheDocument();
-    expect(screen.getByText('It is drained: no new job starts.')).toBeInTheDocument();
+    expect(screen.getByText('No job: c017 is drained.')).toBeInTheDocument();
   });
 
   it("says io01's sentence: not a Slurm node", () => {
     render(<JobsCard input={hostFixture('io01')} jobs={[]} now={now} onTab={vi.fn()} />);
-    expect(screen.getByText('No job runs on io01.')).toBeInTheDocument();
-    expect(screen.getByText('Not a Slurm node: no job runs here.')).toBeInTheDocument();
+    expect(
+      screen.getByText('No job runs on io01. Not a Slurm node: no job runs here.')
+    ).toBeInTheDocument();
   });
 
   it('says "No data yet from Slurm", not "Not a Slurm node", when Slurm never answered', () => {
     render(<JobsCard input={hostFixture('never-slurm')} jobs={[]} now={now} onTab={vi.fn()} />);
-    expect(screen.getByText('No job runs on c001.')).toBeInTheDocument();
-    expect(screen.getByText('No data yet from Slurm')).toBeInTheDocument();
+    expect(screen.getByText('No job runs on c001. No data yet from Slurm.')).toBeInTheDocument();
     expect(screen.queryByText(/Not a Slurm node/)).toBeNull();
   });
 
@@ -218,7 +218,9 @@ describe('JobsCard', () => {
     const input = hostFixture('stale-slurm');
     expect(input.detail.host.slurm).toBe('drain');
     render(<JobsCard input={input} jobs={[]} now={now} onTab={vi.fn()} />);
-    expect(screen.getByText(/^No fresh data from Slurm since/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^No job runs on \w+\. No fresh data from Slurm since .+\.$/)
+    ).toBeInTheDocument();
     expect(screen.queryByText(/drained/)).toBeNull();
   });
 });
