@@ -1,0 +1,397 @@
+import { toast } from '@sckyzo/cosmos-react';
+import {
+  cleanup,
+  act as reactAct,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { useCallback, useState } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RoleContext, type Role } from '../../app/role';
+import type { Snapshot } from '../../data/model';
+import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { createWorld, type World } from '../../sim/world';
+import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
+import { hostFixture } from './fixtures/hosts';
+import { HostPageHeader } from './HostPageHeader';
+import type { HostInput } from './production';
+import { useDirectAction } from './useDirectAction';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+const selectSources = (s: Snapshot) => s.sources;
+
+const stale = (world: World, pack: 'slurm' | 'operation') => {
+  world.packs[pack].asOf = world.now - 4 * world.packs[pack].refresh * 1000;
+};
+
+/** The header and the page's one dialog, as the page wires them. */
+function Page({ name }: { name: string }) {
+  const detail = useHostDetail(name)!;
+  const sources = useSnapshot(selectSources);
+  const [request, setRequest] = useState<DialogRequest | null>(null);
+  const onClose = useCallback(() => setRequest(null), []);
+  const direct = useDirectAction(name);
+  return (
+    <>
+      <HostPageHeader
+        input={{ detail, sources }}
+        paused={false}
+        onPaused={() => {}}
+        onOpen={(kind, returnFocus) => setRequest({ kind, returnFocus })}
+        onDirect={direct}
+      />
+      <HostActionDialogs detail={detail} request={request} onClose={onClose} />
+    </>
+  );
+}
+
+function mount(
+  name: string,
+  { role = 'operator', source = createSimulatorSource() }: { role?: Role; source?: DataSource } = {}
+) {
+  const Harness = () => {
+    const [r, setR] = useState<Role>(role);
+    return (
+      <RoleContext value={{ role: r, setRole: setR, canAct: r !== 'viewer' }}>
+        <button onClick={() => setR('viewer')}>Become viewer</button>
+        <button onClick={() => setR('operator')}>Become operator</button>
+        <Page name={name} />
+      </RoleContext>
+    );
+  };
+  render(
+    <DataSourceProvider source={source}>
+      <MemoryRouter>
+        <Harness />
+      </MemoryRouter>
+    </DataSourceProvider>
+  );
+  return source;
+}
+
+/** The header alone on a fixture's data: a pack that never answered cannot be had from the world. */
+function mountInput(input: HostInput) {
+  render(
+    <DataSourceProvider source={createSimulatorSource()}>
+      <MemoryRouter>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <HostPageHeader
+            input={input}
+            paused={false}
+            onPaused={() => {}}
+            onOpen={() => {}}
+            onDirect={() => {}}
+          />
+        </RoleContext>
+      </MemoryRouter>
+    </DataSourceProvider>
+  );
+}
+
+const openActions = () => {
+  fireEvent.click(screen.getByRole('button', { name: /^Actions/ }));
+  return within(screen.getByRole('menu', { name: 'Host actions' }));
+};
+const openPower = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Power' }));
+  return within(screen.getByRole('menu', { name: 'Power actions' }));
+};
+describe('HostPageHeader', () => {
+  // A Cosmos Tooltip describes its trigger, shown or not.
+  it('shows the breadcrumb, the h1, the meta and the three controls, each with its tooltip', () => {
+    mount('c001');
+    expect(screen.getByRole('navigation', { name: /breadcrumb/i })).toHaveTextContent('Hosts');
+    expect(screen.getByRole('heading', { level: 1, name: 'c001' })).toBeInTheDocument();
+    expect(screen.getByText(/rack /)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Probe now' })).toHaveAccessibleDescription(
+      "Runs this host's probes now, outside the regular loop."
+    );
+    expect(screen.getByRole('button', { name: 'Power' })).toHaveAccessibleDescription(
+      'Operation runs bluebanquise-power through the BMC. Off and reset kill the running jobs.'
+    );
+    expect(screen.getByRole('button', { name: 'Actions' })).toHaveAccessibleDescription(
+      'Supervision, Slurm and inventory actions on this host.'
+    );
+  });
+
+  it('adds the count to the Actions tooltip when something is to handle', () => {
+    mount('c017');
+    expect(
+      screen.getByRole('button', { name: 'Actions, 2 to handle' })
+    ).toHaveAccessibleDescription(
+      'Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
+    );
+  });
+
+  it('the pill reads In production on c001', () => {
+    mount('c001');
+    expect(screen.getByText('In production')).toBeInTheDocument();
+  });
+
+  it('the pill reads Out of production: 2 to handle on c017', () => {
+    mount('c017');
+    expect(screen.getByText('Out of production: 2 to handle')).toBeInTheDocument();
+  });
+
+  it('the pill reads State unknown with its reason on stale-slurm', () => {
+    const world = createWorld(Date.now());
+    stale(world, 'slurm');
+    mount('c098', { source: createSimulatorSource(world) });
+    expect(
+      screen.getByText('State unknown').closest('[aria-describedby]')
+    ).toHaveAccessibleDescription(/^No fresh data from Slurm since \d\d:\d\d/);
+  });
+
+  it('the pill reads State unknown, "No data yet from Slurm", when Slurm never answered', () => {
+    mountInput(hostFixture('never-slurm'));
+    expect(screen.queryByText('In production')).toBeNull();
+    expect(
+      screen.getByText('State unknown').closest('[aria-describedby]')
+    ).toHaveAccessibleDescription('No data yet from Slurm');
+  });
+
+  it("the pill gives Supervision's last pass, or Never probed, as the band and State do", () => {
+    const pill = () => screen.getByText('State unknown').closest('[aria-describedby]');
+    mountInput(hostFixture('never-supervision'));
+    expect(pill()).toHaveAccessibleDescription(
+      /^No fresh data from Supervision, last pass at (\d+ \w+ )?\d\d:\d\d/
+    );
+    cleanup();
+    mountInput(hostFixture('never-probed'));
+    expect(pill()).toHaveAccessibleDescription('Never probed');
+  });
+
+  it('counts and marks nothing of a Supervision that never answered: c017 has its Resume only', () => {
+    mountInput(hostFixture('never-supervision', 'c017'));
+    const menu = openActions();
+    expect(screen.getByRole('button', { name: 'Actions, 1 to handle' })).toBeInTheDocument();
+    expect(menu.getAllByRole('img', { name: 'to handle' })).toHaveLength(1);
+    expect(menu.getByRole('menuitem', { name: /Resume.*to handle/ })).toBeInTheDocument();
+    expect(menu.getByRole('menuitem', { name: 'Acknowledge error…' })).toBeInTheDocument();
+  });
+
+  it('Probe now reads Probing… and is disabled while a probe job holds the host', () => {
+    const source = mount('c001');
+    expect(screen.getByRole('button', { name: 'Probe now' })).toBeEnabled();
+    reactAct(() => {
+      source.act.probe(['c001'], 'jdoe');
+    });
+    const busy = screen.getByRole('button', { name: 'Probing…' });
+    expect(busy).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Probe now' })).toBeNull();
+  });
+
+  it('the Actions menu follows the state: c001', () => {
+    mount('c001');
+    const menu = openActions();
+    expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
+    expect(menu.getByRole('group', { name: 'Slurm' })).toBeInTheDocument();
+    const ack = menu.getByRole('menuitem', { name: 'Acknowledge error…' });
+    expect(ack).toBeDisabled();
+    expect(ack).toHaveAccessibleDescription('Nothing to acknowledge: no latched error.');
+    expect(menu.getByRole('menuitem', { name: 'Start maintenance…' })).toBeInTheDocument();
+    expect(menu.getByRole('menuitem', { name: 'Add note…' })).toBeInTheDocument();
+    expect(menu.getByRole('menuitem', { name: 'Drain…' })).toBeInTheDocument();
+    expect(menu.queryByRole('img', { name: 'to handle' })).toBeNull();
+    expect(menu.queryByText('Edit inventory')).toBeNull();
+    const names = ['Acknowledge error…', 'Start maintenance…', 'Add note…', 'Drain…'];
+    const items = menu.getAllByRole('menuitem');
+    expect(items).toHaveLength(names.length);
+    items.forEach((el, i) => expect(el).toHaveAccessibleName(names[i]));
+  });
+
+  it('the Actions menu follows the state: c017 has two dots', () => {
+    mount('c017');
+    const menu = openActions();
+    expect(
+      menu.getByRole('menuitem', { name: /Acknowledge error….*to handle/ })
+    ).toBeInTheDocument();
+    expect(menu.getByRole('menuitem', { name: /Resume.*to handle/ })).toBeInTheDocument();
+    // The mark is a bare dot, named for a screen reader.
+    expect(menu.getAllByRole('img', { name: 'to handle' })).toHaveLength(2);
+  });
+
+  it('the Actions menu follows the state: io01 has no Slurm group and End maintenance with its dot', () => {
+    // As the fixture of the other host tests does: io01 enters maintenance.
+    const source = createSimulatorSource();
+    source.act.maintStart(['io01'], 'RAID rebuild', 'jdoe');
+    mount('io01', { role: 'admin', source });
+    const menu = openActions();
+    expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
+    expect(menu.getByRole('group', { name: 'Inventory' })).toBeInTheDocument();
+    expect(menu.queryByRole('group', { name: 'Slurm' })).toBeNull();
+    expect(menu.getByRole('menuitem', { name: /End maintenance….*to handle/ })).toBeInTheDocument();
+    expect(menu.queryByRole('menuitem', { name: /Start maintenance/ })).toBeNull();
+    const edit = menu.getByRole('menuitem', { name: /Edit inventory/ });
+    expect(edit).toBeDisabled();
+    expect(edit).toHaveAccessibleDescription('Edits this host in the BlueBanquise inventory.');
+    expect(menu.getByText('Coming next')).toBeInTheDocument();
+  });
+
+  it('offers End maintenance only when Supervision says maintenance: not on g013 with Supervision silent', () => {
+    const input = hostFixture('never-supervision', 'g013');
+    expect(input.detail.supervision.maintenance).not.toBeNull();
+    mountInput(input);
+    const menu = openActions();
+    expect(menu.queryByRole('menuitem', { name: /End maintenance/ })).toBeNull();
+    expect(menu.getByRole('menuitem', { name: 'Start maintenance…' })).toBeInTheDocument();
+  });
+
+  it('the operator has no Inventory group', () => {
+    mount('c001');
+    const menu = openActions();
+    expect(menu.queryByRole('group', { name: 'Inventory' })).toBeNull();
+  });
+
+  it('each item is described by its description', () => {
+    mount('c017');
+    const menu = openActions();
+    expect(menu.getByRole('menuitem', { name: /Acknowledge error…/ })).toHaveAccessibleDescription(
+      'Clears the latched error. If the problem is still there, the next pass writes a new one.'
+    );
+    expect(menu.getByRole('menuitem', { name: /Resume/ })).toHaveAccessibleDescription(
+      'The node takes jobs again.'
+    );
+    expect(menu.getByRole('menuitem', { name: 'Add note…' })).toHaveAccessibleDescription(
+      'A note for the team, kept by BBUI.'
+    );
+    expect(menu.getByRole('menuitem', { name: /Start maintenance…/ })).toHaveAccessibleDescription(
+      'The probe loop skips this host: no event and no action until it ends.'
+    );
+  });
+
+  it('describes the Power items', () => {
+    mount('c212');
+    const menu = openPower();
+    expect(menu.getByRole('menuitem', { name: 'Power reset…' })).toHaveAccessibleDescription(
+      'Running jobs on it are killed. Asks first.'
+    );
+    expect(menu.getByRole('menuitem', { name: 'Network (PXE)' })).toHaveAccessibleDescription(
+      'Reinstalls the node at its next boot.'
+    );
+  });
+
+  it('Power on is disabled with "Already on." on c001', () => {
+    mount('c001');
+    const menu = openPower();
+    const on = menu.getByRole('menuitem', { name: 'Power on' });
+    expect(on).toBeDisabled();
+    expect(on).toHaveAccessibleDescription('Already on.');
+    expect(menu.getByRole('menuitem', { name: 'Power off…' })).toBeEnabled();
+  });
+
+  it('Power off is disabled with "Already off." on c212', () => {
+    mount('c212');
+    const menu = openPower();
+    const off = menu.getByRole('menuitem', { name: 'Power off…' });
+    expect(off).toBeDisabled();
+    expect(off).toHaveAccessibleDescription('Already off.');
+    expect(menu.getByRole('menuitem', { name: 'Power on' })).toBeEnabled();
+  });
+
+  it('disables nothing in Power when Operation has no fresh data', () => {
+    const world = createWorld(Date.now());
+    stale(world, 'operation');
+    mount('c001', { source: createSimulatorSource(world) });
+    const menu = openPower();
+    expect(menu.getByRole('menuitem', { name: 'Power on' })).toBeEnabled();
+    expect(menu.getByRole('menuitem', { name: 'Power off…' })).toBeEnabled();
+  });
+
+  it("Acknowledge error… asks a reason, sends act.ack(['c017'], reason, 'jdoe') and toasts 'Acknowledge error c017'", () => {
+    const real = createSimulatorSource();
+    const ack = vi.fn(real.act.ack);
+    mount('c017', { source: { ...real, act: { ...real.act, ack } } as DataSource });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /Acknowledge error…/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'fixed' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Acknowledge error' }));
+    expect(ack).toHaveBeenCalledWith(['c017'], 'fixed', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('Acknowledge error c017', expect.anything());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Add note… writes to the store', () => {
+    const real = createSimulatorSource();
+    const addNote = vi.fn(real.store.addNote);
+    mount('c017', { source: { ...real, store: { ...real.store, addNote } } as DataSource });
+    fireEvent.click(openActions().getByRole('menuitem', { name: 'Add note…' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox', { name: /Note/ }), {
+      target: { value: 'RMA 88231' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Add note' }));
+    expect(addNote).toHaveBeenCalledWith('c017', 'RMA 88231', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('Note added to c017');
+  });
+
+  it('Power off… asks first', () => {
+    const real = createSimulatorSource();
+    const power = vi.fn(real.act.power);
+    mount('c001', { source: { ...real, act: { ...real.act, power } } as DataSource });
+    fireEvent.click(openPower().getByRole('menuitem', { name: 'Power off…' }));
+    expect(power).not.toHaveBeenCalled();
+    const dialog = within(screen.getByRole('alertdialog'));
+    expect(dialog.getByText('Power off c001?')).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: 'Power off' }));
+    expect(power).toHaveBeenCalledWith(['c001'], 'off', 'jdoe');
+  });
+
+  it('runs a direct item without asking: Network (PXE)', () => {
+    const real = createSimulatorSource();
+    const power = vi.fn(real.act.power);
+    mount('c001', { source: { ...real, act: { ...real.act, power } } as DataSource });
+    fireEvent.click(openPower().getByRole('menuitem', { name: 'Network (PXE)' }));
+    expect(power).toHaveBeenCalledWith(['c001'], 'pxe', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('Next boot: network (PXE) c001', expect.anything());
+  });
+
+  it('a downgrade with a dialog open closes it and sends nothing', () => {
+    const real = createSimulatorSource();
+    const ack = vi.fn(real.act.ack);
+    mount('c017', { source: { ...real, act: { ...real.act, ack } } as DataSource });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /Acknowledge error…/ }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Become viewer'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(ack).not.toHaveBeenCalled();
+  });
+
+  it('gives the focus back to the Actions button when a dialog closes', () => {
+    mount('c017');
+    fireEvent.click(openActions().getByRole('menuitem', { name: 'Add note…' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Actions/ })).toHaveFocus();
+  });
+
+  it('does not reopen a dialog closed by a downgrade when the role comes back', () => {
+    mount('c017');
+    fireEvent.click(openActions().getByRole('menuitem', { name: /Acknowledge error…/ }));
+    fireEvent.click(screen.getByText('Become viewer'));
+    fireEvent.click(screen.getByText('Become operator'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('moves the focus to the heading when Probe now disables itself', () => {
+    mount('c001');
+    const probe = screen.getByRole('button', { name: 'Probe now' });
+    reactAct(() => probe.focus());
+    fireEvent.click(probe);
+    expect(screen.getByRole('button', { name: 'Probing…' })).toBeDisabled();
+    expect(document.body).not.toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: 'c001' })).toHaveFocus();
+  });
+});

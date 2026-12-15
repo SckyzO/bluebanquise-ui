@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.14.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0 and 0.14.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Five gaps and one candidate component are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Nine gaps and one candidate component are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -46,9 +46,13 @@ Every entry was checked against the code: the workaround it names is gone, or it
 ## Still open
 
 - `StateMark` (`src/components/StateMark.tsx`) draws one state of the node map as a small mark, with its color, fill and shape, for a legend or a list. It is built on `nodeGridStateClass`, which draws the color and fill only: the size, the shape and the turned diamond's angles are the app's. A candidate for Cosmos, next to `NodeGrid`.
-- `LogViewer` and `LogEntryDetail` write their times without the zone. In UTC, the Logs status line and the host Logs tab say "Times in UTC." once (`src/pages/Logs.tsx`, `src/pages/host/HostTabs.tsx`), and the drawer's header says "Time in UTC" (`src/pages/logs/LogDetail.tsx`). The proposal is `showZone` on both, as `DateTime` has; the sentences then go.
+- `LogViewer` and `LogEntryDetail` write their times without the zone. In UTC, the Logs status line and the host Logs tab say "Times in UTC." once (`src/pages/Logs.tsx`, `src/pages/host/HostLogs.tsx`), and the drawer's header says "Time in UTC" (`src/pages/logs/LogDetail.tsx`). The proposal is `showZone` on both, as `DateTime` has; the sentences then go.
 - `LineAreaChart` takes `min` and `max` now, and the app does not use them. The Cluster power chart in `src/pages/overview/PowerChart.tsx` keeps the automatic domain, as BB UI has no rated power to end the axis at.
 - `SegmentedControl` has no fallback for a narrow width: at 390 px it is cut at the card's edge. `MapCard` swaps in a `Select` below `sm` (`src/pages/overview/MapCard.tsx`), and so does `NodeMapStyleEditor` (`src/pages/settings/nodeMapStyle/NodeMapStyleEditor.tsx`); the proposal is a built-in fallback to a menu.
+- `Modal.Alert` has no `returnFocus`, as `Modal` has. The host page's Power off and Power reset confirmations (`src/pages/host/HostActionDialogs.tsx`) rely on the Cosmos return chain, which works from a menu item; a band button that opened one would have no way to name where the focus goes.
+- `PageHeader` has no slot after the title. The host page's production pill (`src/pages/host/HostPageHeader.tsx`) sits first in the meta row, not next to the `h1`. The proposal is a `badge` slot beside the title.
+- `Timeline` has no `info` intent. The host page's Timeline (`src/pages/host/ShortTimeline.tsx`) draws the events with the looks of the activity feed (`src/components/eventLooks.ts`), where a maintenance start is `info`, and gives it `brand`. The proposal is `info` in `TimelineIntent`, as `Badge` and `ActivityFeed` have it.
+- `StackedList` keeps `trailing` beside the text at every width, and has no slot for a badge before the title: `badge` follows the title, and wraps under it on a phone, and the leading slots, `avatar` and `rank`, are sized for an image and a number. At 390 px the host page's Needs attention band (`src/pages/host/NeedsAttention.tsx`) keeps each action beside its row, whose text narrows to about 170 px, and draws each chip under its title. Spec section 12 wants the action under the reason at full width, and the chip first. The proposal is a `trailing` that wraps under the text below `sm`, and a slot before the title.
 - `AlertBanner` has a fixed `role="alert"`, with no polite or `status` option. The node map style editor wants its warnings read once when they appear, not on every pick: its banners sit in a `role="status"` region, and a layout effect removes the banners' own `alert` role (`src/pages/settings/nodeMapStyle/NodeMapStyleEditor.tsx`). It holds only while the role stays a constant prop. The proposal is a `role` or `live` prop.
 - `OptionCard` cannot hold an action. The preset card of the same editor would carry "Edited: N states" and "Reset all" on the checked card; they sit under the picker instead.
 - `FormRow`'s `label` is a string. A warning sign beside a state's label cannot sit in it: the editor draws it next to the row and links it to the picker's description.

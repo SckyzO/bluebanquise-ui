@@ -11,7 +11,7 @@ test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page 
 
   // The override is saved in the browser; a load resets the role to operator, enough for the host page.
   await page.goto('/hosts/c017');
-  await page.getByRole('button', { name: 'Open in Grafana' }).click();
+  await page.getByRole('group', { name: 'Open in' }).getByRole('button', { name: 'Grafana' }).click();
   await expect(
     page.getByText('Would open http://grafana.example:3000/d/x/node?var-host=c017')
   ).toBeVisible();

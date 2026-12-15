@@ -1,17 +1,33 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { useState, type ReactNode } from 'react';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
+import {
+  act as reactAct,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { useState } from 'react';
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RequireOperator } from '../app/RoleProvider';
 import { RoleContext, type Role } from '../app/role';
-import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { probePass } from '../sim/supervision';
+import { createWorld } from '../sim/world';
 import { Host } from './Host';
+import { createJobsOn } from './host/jobsOn';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -20,426 +36,312 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
+// jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
+Element.prototype.scrollIntoView = () => {};
+
 // The simulator, with the actions the page sends spied on.
 function spied(source: DataSource = createSimulatorSource()) {
   const acts = {
     ...source.act,
+    ack: vi.fn(source.act.ack),
+    maintStop: vi.fn(source.act.maintStop),
     drain: vi.fn(source.act.drain),
-    probe: vi.fn(source.act.probe),
     resume: vi.fn(source.act.resume),
-    power: vi.fn(source.act.power),
   };
   return { source: { ...source, act: acts } as DataSource, acts };
 }
 
-function Page({
-  role,
-  source,
-  name,
-  url = `/hosts/${name}`,
-  times = 'local',
-}: {
-  role: Role;
-  source: DataSource;
-  name: string;
-  url?: string;
-  times?: 'local' | 'utc';
-}) {
+/** Where the router is, and how it got there; buttons to go back and to open another host. */
+function Location() {
+  const location = useLocation();
+  const type = useNavigationType();
+  const navigate = useNavigate();
   return (
+    <>
+      <output data-testid="at">{location.pathname + location.search}</output>
+      <output data-testid="how">{type}</output>
+      <button onClick={() => void navigate(-1)}>Back</button>
+      <button onClick={() => void navigate('/hosts/c018')}>Open c018</button>
+    </>
+  );
+}
+
+const at = () => screen.getByTestId('at').textContent;
+const how = () => screen.getByTestId('how').textContent;
+
+/** The page at `url`, behind the operator lock as the app routes it, with a role switch. */
+function mount(
+  url: string,
+  { source = createSimulatorSource(), role = 'operator' }: { source?: DataSource; role?: Role } = {}
+) {
+  function Harness() {
+    const [r, setR] = useState<Role>(role);
+    return (
+      <RoleContext value={{ role: r, setRole: setR, canAct: r !== 'viewer' }}>
+        <button onClick={() => setR('viewer')}>Become viewer</button>
+        <MemoryRouter initialEntries={['/hosts', url]} initialIndex={1}>
+          <Location />
+          <Routes>
+            <Route path="/hosts" element={<p>Hosts list</p>} />
+            <Route
+              path="/hosts/:name"
+              element={
+                <RequireOperator what="Host pages">
+                  <Host />
+                </RequireOperator>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </RoleContext>
+    );
+  }
+  render(
     <DataSourceProvider source={source}>
       <PreferencesContext
         value={{
-          preferences: { ...DEFAULT_PREFERENCES, times },
+          preferences: DEFAULT_PREFERENCES,
           setPreference: () => {},
           appearance: DEFAULT_APPEARANCE,
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-          <MemoryRouter initialEntries={[url]}>
-            <Routes>
-              <Route path="/hosts/:name" element={<Host />} />
-            </Routes>
-          </MemoryRouter>
-        </RoleContext>
+        <Harness />
       </PreferencesContext>
     </DataSourceProvider>
   );
 }
 
-function renderHost(
-  name: string,
-  role: Role = 'operator',
-  source: DataSource = createSimulatorSource()
-) {
-  return render(<Page role={role} source={source} name={name} />);
-}
+const tab = (name: string | RegExp) => screen.getByRole('tab', { name });
+const selected = () => screen.getByRole('tab', { selected: true });
+const band = () => within(screen.getByRole('region', { name: 'Needs attention' }));
+const openActions = () => {
+  fireEvent.click(screen.getByRole('button', { name: /^Actions/ }));
+  return within(screen.getByRole('menu', { name: 'Host actions' }));
+};
 
-const button = (name: string) => screen.getByRole('button', { name });
+const TABS = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Events', 'Logs', 'Console', 'Inventory'];
 
 describe('the host page', () => {
-  it('shows the header, the probes, the metrics and the inventory of the host', () => {
-    renderHost('c017');
-    expect(screen.getByRole('heading', { name: 'c017', level: 1 })).toBeInTheDocument();
-    expect(screen.getByText('Federated state')).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'States by source' })).toBeInTheDocument();
-    for (const region of ['Probes', 'Metrics', 'Events', 'Drift', 'Inventory', 'Actions']) {
-      expect(screen.getByRole('region', { name: region })).toBeInTheDocument();
+  it('the tabs come in order, Probes with "1/9" when a check fails and Jobs with the running jobs', () => {
+    const source = createSimulatorSource();
+    mount('/hosts/c017', { source });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent?.replace(/\d.*$/, ''))).toEqual(TABS);
+    // The count is read out as a sentence, not as "1/9".
+    expect(within(tab(/^Probes/)).getByText('1/9')).toBeInTheDocument();
+    expect(tab(/^Probes/)).toHaveAccessibleName('Probes: 1 of 9 failed');
+    for (const other of ['Overview', 'Metrics', 'Events', 'Logs', 'Console', 'Inventory']) {
+      expect(tab(other)).toHaveAccessibleName(other);
     }
-    expect(screen.getByRole('tab', { name: /Logs/ })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
+    cleanup();
+
+    // g042 runs jobs: the tab counts what the Jobs card and the Jobs tab list.
+    const running = createJobsOn()(source.getSnapshot().jobs.running, 'g042').length;
+    expect(running).toBeGreaterThan(0);
+    mount('/hosts/g042', { source });
+    expect(within(tab(/^Jobs/)).getByText(String(running))).toBeInTheDocument();
+    expect(tab(/^Jobs/)).toHaveAccessibleName(`Jobs: ${running} running`);
+    cleanup();
+
+    // Every check passes on c001: Probes has no count.
+    mount('/hosts/c001', { source });
+    expect(tab('Probes')).toHaveAccessibleName('Probes');
   });
 
-  it('the Logs tab says "Times in UTC." in UTC only', () => {
-    const utc = render(
-      <Page role="operator" source={createSimulatorSource()} name="c017" times="utc" />
-    );
-    const logs = within(screen.getByRole('region', { name: 'Logs and console' }));
-    expect(logs.getByText('Times in UTC.')).toBeInTheDocument();
-    utc.unmount();
-    renderHost('c017');
-    expect(screen.queryByText('Times in UTC.')).toBeNull();
+  it('?tab=probes opens Probes; ?tab=nope opens the Overview', () => {
+    mount('/hosts/c017?tab=probes');
+    expect(selected()).toHaveAccessibleName(/^Probes/);
+    expect(screen.getByRole('group', { name: 'Probes' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'State' })).toBeNull();
+    cleanup();
+
+    mount('/hosts/c017?tab=nope');
+    expect(selected()).toHaveAccessibleName('Overview');
+    expect(screen.getByRole('region', { name: 'State' })).toBeInTheDocument();
   });
 
-  it('names a failed check by its label, then its id in mono', () => {
-    renderHost('c017');
-    const tiles = screen.getByRole('list', { name: 'States by source' });
-    // The tile reads "failed: Kernel errors (dmesg)", the id in mono.
-    expect(within(tiles).getByText(/failed:\s*Kernel errors/)).toBeInTheDocument();
-    expect(within(tiles).getByText('dmesg')).toHaveClass('font-mono');
-    // The list names the check by its label; its target is the id, then the arguments.
-    const probes = screen.getByRole('region', { name: 'Probes' });
-    expect(within(probes).getByText('Kernel errors')).toBeInTheDocument();
-    const target = within(probes).getByText('dmesg crit');
-    expect(target.closest('[class*="mono"]')).not.toBeNull();
+  it('a tab change replaces the URL entry and keeps range; the Overview leaves tab out', () => {
+    mount('/hosts/c017?range=6h');
+    fireEvent.click(tab(/^Probes/));
+    expect(at()).toBe('/hosts/c017?range=6h&tab=probes');
+    expect(how()).toBe('REPLACE');
+    fireEvent.click(tab('Overview'));
+    expect(at()).toBe('/hosts/c017?range=6h');
+    // No entry was added: one step back is the page before the host's.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(at()).toBe('/hosts');
   });
 
-  it('says no data, not stale, on the Operation tile when Operation never answered', () => {
-    const base = createSimulatorSource();
-    let last: { from: Snapshot; to: Snapshot } | null = null;
-    const source: DataSource = {
-      ...base,
-      getSnapshot() {
-        const from = base.getSnapshot();
-        if (last?.from !== from) {
-          const operation = { ...from.sources.operation, asOf: 0 };
-          last = { from, to: { ...from, sources: { ...from.sources, operation } } };
-        }
-        return last.to;
-      },
-    };
-    renderHost('c017', 'operator', source);
-    const tiles = screen.getByRole('list', { name: 'States by source' });
-    expect(within(tiles).getByText('No data')).toBeInTheDocument();
-    // Neutral, not the amber of a stale source.
-    expect(within(tiles).getByText('No data').parentElement!.className).not.toMatch(/amber/);
-    expect(within(tiles).queryByText('Stale')).toBeNull();
+  it('All 9, Metrics tab, Jobs tab, Logs tab, All events and the drift row open their tab and focus its trigger', () => {
+    const links = [
+      ['All 9', 'button', /^Probes/, '?tab=probes'],
+      ['Metrics tab', 'button', 'Metrics', '?tab=metrics'],
+      ['Jobs tab', 'button', /^Jobs/, '?tab=jobs'],
+      ['Logs tab', 'button', 'Logs', '?tab=logs'],
+      ['All events', 'link', 'Events', '?tab=events'],
+    ] as const;
+    for (const [name, role, target, search] of links) {
+      mount('/hosts/c017');
+      fireEvent.click(screen.getByRole(role, { name }));
+      expect(selected(), name).toHaveAccessibleName(target);
+      expect(selected(), name).toHaveFocus();
+      expect(at()).toBe(`/hosts/c017${search}`);
+      cleanup();
+    }
+
+    // A drift the probe pass found on c001, through the world as the pack would see it.
+    const world = createWorld(Date.now());
+    const c001 = world.byName.get('c001')!;
+    c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
+    probePass(world, c001, world.now);
+    mount('/hosts/c001', { source: createSimulatorSource(world) });
+    fireEvent.click(screen.getByRole('link', { name: /^Differs: 1 finding/ }));
+    expect(selected()).toHaveAccessibleName('Inventory');
+    expect(selected()).toHaveFocus();
+    expect(at()).toBe('/hosts/c001?tab=inventory');
+    expect(screen.getByRole('region', { name: 'Drift' })).toBeInTheDocument();
   });
 
-  it('lists the failed check first, by its label', () => {
-    renderHost('c017');
-    const probes = screen.getByRole('region', { name: 'Probes' });
-    const names = [...probes.querySelectorAll('li')].map((li) => li.textContent ?? '');
-    expect(names.length).toBeGreaterThan(1);
-    expect(names[0]).toContain('Kernel errors');
-  });
-
-  it('puts Hosts in the breadcrumb, and no link that goes nowhere', () => {
-    renderHost('c017');
-    const trail = screen.getByRole('navigation', { name: /breadcrumb/i });
-    const links = within(trail).getAllByRole('link');
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/hosts']);
-    expect(links[0]).toHaveTextContent('Hosts');
-  });
-
-  it('draws the host cards over the chosen range, each with its time axis', async () => {
-    const source = createSimulatorSource();
-    const queryRange = vi.fn(source.queryRange);
-    render(
-      <Page
-        role="operator"
-        source={{ ...source, queryRange } as DataSource}
-        name="c017"
-        url="/hosts/c017?range=6h"
-      />
-    );
-    const metrics = within(screen.getByRole('region', { name: 'Metrics' }));
-    expect(metrics.getByText('Prometheus, last 6 hours')).toBeInTheDocument();
-    expect((await metrics.findAllByText('6 h ago')).length).toBeGreaterThan(0);
-    // Each card asks for the range, and for the last 30 s that its value is read from.
-    const asked = queryRange.mock.calls.map(([q]) => q);
-    const charts = asked.filter((q) => q.end - q.start === 6 * 3_600_000);
-    expect(charts.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
-    for (const q of charts) expect(q).toMatchObject({ host: 'c017', stepMs: 60_000 });
-    const values = asked.filter((q) => q.end - q.start === 30_000);
-    expect(values.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
-    for (const q of values) expect(q).toMatchObject({ host: 'c017', stepMs: 5000 });
-  });
-
-  it('shows the host events in a feed named apart from its panel', () => {
-    renderHost('c017');
-    const events = within(screen.getByRole('region', { name: 'Events' }));
-    expect(events.getByRole('list', { name: 'Event log' })).toBeInTheDocument();
-    // The panel is the one thing named Events: a screen reader does not read the name twice.
-    expect(screen.getAllByLabelText('Events')).toHaveLength(1);
-  });
-
-  it('shows an empty state, not a table, when a host has no action yet', () => {
-    renderHost('c017');
-    const actions = within(screen.getByRole('region', { name: 'Actions' }));
-    expect(actions.getByText('No action on this host yet')).toBeInTheDocument();
-    expect(actions.queryByRole('table', { name: 'Actions on this host' })).not.toBeInTheDocument();
-  });
-
-  // The simulator, with no alert and no event on any host.
-  const quiet = (): DataSource => {
-    let last: { from: Snapshot; to: Snapshot } | null = null;
-    const source = createSimulatorSource();
-    return {
-      ...source,
-      getSnapshot() {
-        const from = source.getSnapshot();
-        if (last?.from !== from) last = { from, to: { ...from, alerts: [], events: [] } };
-        return last.to;
-      },
-    };
-  };
-
-  it.each([
-    [
-      'Alerts',
-      'No alert on c017',
-      'Alertmanager has nothing firing, pending or silenced on this host.',
-    ],
-    [
-      'Actions',
-      'No action on this host yet',
-      'Probes, maintenances, drains and power actions run on it show up here.',
-    ],
-    ['Events', 'No event yet', 'Nothing happened on this host yet.'],
-  ])('says why the %s of a host are empty', (region, title, sentence) => {
-    renderHost('c017', 'operator', quiet());
-    const panel = within(screen.getByRole('region', { name: region }));
-    expect(panel.getByText(title)).toBeInTheDocument();
-    expect(panel.getByText(sentence)).toBeInTheDocument();
-  });
-
-  it('opens Explore on the LogQL of the host, in the panes parameter', () => {
-    renderHost('c017');
-    fireEvent.click(button('Explore'));
-    const [, options] = vi.mocked(toast).mock.calls[0]!;
-    const url = new URL(String(options!.description).replace('Would open ', ''));
-    const panes = JSON.parse(url.searchParams.get('panes')!) as Record<
-      string,
-      { queries: { expr: string }[] }
-    >;
-    expect(Object.values(panes)[0]!.queries[0]!.expr).toBe(
-      '{job="systemd-journal", host=~"c017.*"}'
-    );
-  });
-
-  it('says so for a host the inventory does not have', () => {
-    renderHost('zz9');
-    expect(screen.getByText('No host named zz9')).toBeInTheDocument();
-  });
-
-  it('enables Acknowledge error… only for a latched error', () => {
-    const source = createSimulatorSource();
-    const hosts = source.getSnapshot().hosts;
-    const latched = hosts.find((h) => h.latched)!;
-    const quiet = hosts.find((h) => !h.latched)!;
-    const { unmount } = renderHost(latched.name, 'operator', source);
-    expect(button('Acknowledge error…')).toBeEnabled();
-    unmount();
-    renderHost(quiet.name, 'operator', source);
-    expect(button('Acknowledge error…')).toBeDisabled();
-  });
-
-  it('offers Drain or Resume on a Slurm node, and neither elsewhere', () => {
-    const source = createSimulatorSource();
-    const hosts = source.getSnapshot().hosts;
-    const idle = hosts.find((h) => h.slurm !== null && h.slurm !== 'drain' && h.slurm !== 'down')!;
-    const drained = hosts.find((h) => h.slurm === 'drain')!;
-    const notNode = hosts.find((h) => h.slurm === null)!;
-    const { unmount: a } = renderHost(idle.name, 'operator', source);
-    expect(button('Drain…')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
-    a();
-    const { unmount: b } = renderHost(drained.name, 'operator', source);
-    expect(button('Resume')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Drain…' })).not.toBeInTheDocument();
-    b();
-    renderHost(notNode.name, 'operator', source);
-    expect(screen.queryByRole('button', { name: 'Drain…' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
-  });
-
-  it('draws "Not a Slurm node" with its mark, as the map does', () => {
-    const source = createSimulatorSource();
-    const notNode = source.getSnapshot().hosts.find((h) => h.slurm === null)!;
-    renderHost(notNode.name, 'operator', source);
-    const badge = screen.getByText('Not a Slurm node').closest('span') as HTMLElement;
-    expect(badge.querySelector('.forced-color-adjust-none')).not.toBeNull();
-  });
-
-  it('shows Edit inventory, disabled, to an admin only', () => {
-    const { unmount } = renderHost('c001', 'admin');
-    expect(button('Edit inventory')).toBeDisabled();
-    expect(screen.getByText('Coming next')).toBeInTheDocument();
-    unmount();
-    renderHost('c001', 'operator');
-    expect(screen.queryByRole('button', { name: 'Edit inventory' })).not.toBeInTheDocument();
-  });
-
-  it('switches the maintenance button with the host', () => {
-    const source = createSimulatorSource();
-    const { unmount } = renderHost('c001', 'operator', source);
-    fireEvent.click(button('Start maintenance…'));
-    const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Start maintenance' }));
-    expect(toast.success).toHaveBeenCalledWith('Start maintenance c001', expect.anything());
-    unmount();
-    renderHost('c001', 'operator', source);
-    expect(button('End maintenance…')).toBeInTheDocument();
-  });
-
-  it('drains a node with the reason, as jdoe, and closes the dialog', () => {
+  it('the band shows on every tab, and its Acknowledge error… opens the dialog the menu opens', () => {
     const { source, acts } = spied();
-    renderHost('c001', 'operator', source);
-    fireEvent.click(button('Drain…'));
-    const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: ' disk swap ' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
-    expect(acts.drain).toHaveBeenCalledWith(['c001'], 'disk swap', 'jdoe');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
+    mount('/hosts/c017', { source });
+    for (const name of TABS) {
+      fireEvent.click(tab(new RegExp(`^${name}`)));
+      expect(band().getByRole('heading', { name: 'Needs attention' })).toBeInTheDocument();
+    }
+    // From the menu, then from the band on the Logs tab: the same dialog.
+    fireEvent.click(openActions().getByRole('menuitem', { name: /Acknowledge error…/ }));
+    const fromMenu = screen.getByRole('dialog');
+    const title = fromMenu.getAttribute('aria-labelledby');
+    expect(title).not.toBeNull();
+    const name = document.getElementById(title!)!.textContent;
+    fireEvent.click(within(fromMenu).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
 
-  it('the toast of an action writes its job id in mono', () => {
-    const { source } = spied();
-    renderHost('c001', 'operator', source);
-    fireEvent.click(button('Drain…'));
-    const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
-    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
-      description: ReactNode;
-    };
-    const { container } = render(<>{description}</>);
-    expect(container).toHaveTextContent(/^Job \S+ started$/);
-    expect(container.querySelector('.font-mono')).not.toBeNull();
-  });
-
-  it('Add note… writes to the store, and the Notes panel lists the note', () => {
-    const source = createSimulatorSource();
-    const addNote = vi.fn(source.store.addNote);
-    renderHost('c017', 'operator', { ...source, store: { addNote } } as DataSource);
-    fireEvent.click(button('Add note…'));
-    const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByRole('textbox'), {
-      target: { value: ' waiting for NVMe ' },
+    fireEvent.click(band().getByRole('button', { name: 'Acknowledge error…' }));
+    const fromBand = within(screen.getByRole('dialog', { name: name! }));
+    fireEvent.change(fromBand.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'fixed' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add note' }));
-    expect(addNote).toHaveBeenCalledWith('c017', 'waiting for NVMe', 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Note added to c017');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    const panel = within(screen.getByRole('region', { name: 'Notes' }));
-    expect(panel.getByText('waiting for NVMe')).toBeInTheDocument();
+    fireEvent.click(fromBand.getByRole('button', { name: 'Acknowledge error' }));
+    expect(acts.ack).toHaveBeenCalledWith(['c017'], 'fixed', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('Acknowledge error c017', expect.anything());
   });
 
-  it('says why an action was refused in a toast', () => {
-    const { source, acts } = spied();
-    acts.drain.mockImplementation(() => {
-      throw new Error('c001 is held by a running job');
+  it("the band's End maintenance… opens the dialog the menu opens", () => {
+    // As the other host tests do: io01 enters maintenance.
+    const real = createSimulatorSource();
+    real.act.maintStart(['io01'], 'RAID rebuild', 'jdoe');
+    const { source, acts } = spied(real);
+    mount('/hosts/io01', { source });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /End maintenance…/ }));
+    const fromMenu = screen.getByRole('dialog');
+    const name = document.getElementById(fromMenu.getAttribute('aria-labelledby')!)!.textContent;
+    fireEvent.click(within(fromMenu).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(band().getByRole('button', { name: 'End maintenance…' }));
+    const fromBand = within(screen.getByRole('dialog', { name: name! }));
+    fireEvent.change(fromBand.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'RAID rebuilt' },
     });
-    renderHost('c001', 'operator', source);
-    fireEvent.click(button('Drain…'));
-    const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
-    expect(toast.error).toHaveBeenCalledWith(
-      'Drain c001: refused',
-      expect.objectContaining({ description: 'c001 is held by a running job' })
-    );
+    fireEvent.click(fromBand.getByRole('button', { name: 'End maintenance' }));
+    expect(acts.maintStop).toHaveBeenCalledWith(['io01'], 'RAID rebuilt', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('End maintenance io01', expect.anything());
   });
 
-  it('probes at once, and asks before it powers off', () => {
+  it("the band's Resume runs at once, as the menu's does", () => {
     const { source, acts } = spied();
-    renderHost('c001', 'operator', source);
-    fireEvent.click(button('Probe now'));
-    expect(acts.probe).toHaveBeenCalledWith(['c001'], 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Probe now c001', expect.anything());
-
-    fireEvent.click(button('Power'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Power on' }));
-    expect(acts.power).toHaveBeenCalledWith(['c001'], 'on', 'jdoe');
-    acts.power.mockClear();
-
-    fireEvent.click(button('Power'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Power off…' }));
-    expect(acts.power).not.toHaveBeenCalled();
-    const alert = screen.getByRole('alertdialog');
-    fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }));
-    expect(acts.power).not.toHaveBeenCalled();
-
-    fireEvent.click(button('Power'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Power off…' }));
-    fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Power off' })
-    );
-    expect(acts.power).toHaveBeenCalledWith(['c001'], 'off', 'jdoe');
+    mount('/hosts/c017', { source });
+    fireEvent.click(band().getByRole('button', { name: 'Resume' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(acts.resume).toHaveBeenCalledWith(['c017'], 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('Resume c017', expect.anything());
   });
 
-  it('lists the Power items by their names', () => {
-    renderHost('c001', 'operator');
-    fireEvent.click(button('Power'));
-    const names = screen.getAllByRole('menuitem').map((i) => i.textContent);
-    expect(names).toEqual([
-      'Power on',
-      'Power off…',
-      'Power reset…',
-      'Network (PXE)',
-      'Disk',
-      'BIOS setup',
+  it("hands the focus to the next row's action once the band's Resume takes its row away", () => {
+    vi.useFakeTimers();
+    try {
+      mount('/hosts/c017');
+      const resume = band().getByRole('button', { name: 'Resume' });
+      reactAct(() => resume.focus());
+      fireEvent.click(resume);
+      // Slurm shows the node back at its next read, at most one refresh later.
+      reactAct(() => void vi.advanceTimersByTime(60_000));
+      expect(band().queryByRole('button', { name: 'Resume' })).toBeNull();
+      // c017's rows were latched, drained, then its alert: the alert's action took the place.
+      expect(band().getByRole('button', { name: /^Alertmanager: / })).toHaveFocus();
+      cleanup();
+
+      // c098 has the drain alone: with no row left, the band goes and the h1 takes the focus.
+      mount('/hosts/c098');
+      const only = band().getByRole('button', { name: 'Resume' });
+      expect(band().getAllByRole('button')).toEqual([only]);
+      reactAct(() => only.focus());
+      fireEvent.click(only);
+      reactAct(() => void vi.advanceTimersByTime(60_000));
+      expect(screen.queryByRole('region', { name: 'Needs attention' })).toBeNull();
+      expect(screen.getByRole('heading', { name: 'c098', level: 1 })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the controls come in the spec's tab order: breadcrumb, time range, Pause, Probe now, Power, Actions, band actions, tab list", () => {
+    mount('/hosts/c017');
+    const controls = [
+      within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole('link', {
+        name: 'Hosts',
+      }),
+      screen.getByLabelText('Time range'),
+      screen.getByRole('button', { name: 'Pause' }),
+      screen.getByRole('button', { name: 'Probe now' }),
+      screen.getByRole('button', { name: 'Power' }),
+      screen.getByRole('button', { name: /^Actions/ }),
+      ...band().getAllByRole('button'),
+      selected(),
+    ];
+    // The order is the DOM's: no control moves itself with a positive tabindex.
+    const tabbable = [
+      ...document.querySelectorAll<HTMLElement>('a[href], button, select, input, [tabindex]'),
+    ].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled'));
+    expect(tabbable.filter((el) => el.tabIndex > 0)).toEqual([]);
+    const at = controls.map((el) => tabbable.indexOf(el));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    // The band holds Acknowledge error… and Resume on c017.
+    expect(
+      band()
+        .getAllByRole('button')
+        .map((b) => b.textContent)
+    ).toEqual(expect.arrayContaining(['Acknowledge error…', 'Resume']));
+  });
+
+  it("the Overview puts the left column's cards first, then the right column's", () => {
+    mount('/hosts/c017');
+    const panel = screen.getByRole('tabpanel');
+    const regions = within(panel)
+      .getAllByRole('region')
+      .map((r) => r.getAttribute('aria-labelledby'))
+      .map((id) => document.getElementById(id!)!.textContent);
+    expect(regions).toEqual([
+      'Probes',
+      'Metrics',
+      'Jobs',
+      'Latest logs',
+      'State',
+      'Identity',
+      'Open in',
+      'Notes',
+      'Timeline',
     ]);
-  });
-
-  it('shows the target of a deep link in a toast', () => {
-    renderHost('c001');
-    fireEvent.click(button('Open in Grafana'));
-    expect(toast).toHaveBeenCalledWith('Open in Grafana', {
-      description: 'Would open http://mg1:3000/d/bb-node/node?var-host=c001',
-    });
   });
 
   it('locks the page at once on a downgrade, closing the open dialog and sending nothing', () => {
     const { source, acts } = spied();
-    function Harness() {
-      const [role, setRole] = useState<Role>('operator');
-      return (
-        <RoleContext value={{ role, setRole, canAct: role !== 'viewer' }}>
-          <button onClick={() => setRole('viewer')}>Become viewer</button>
-          <MemoryRouter initialEntries={['/hosts/c001']}>
-            <Routes>
-              <Route
-                path="/hosts/:name"
-                element={
-                  <RequireOperator what="Host pages">
-                    <Host />
-                  </RequireOperator>
-                }
-              />
-            </Routes>
-          </MemoryRouter>
-        </RoleContext>
-      );
-    }
-    render(
-      <DataSourceProvider source={source}>
-        <Harness />
-      </DataSourceProvider>
-    );
-    fireEvent.click(button('Drain…'));
+    mount('/hosts/c001', { source });
+    fireEvent.click(openActions().getByRole('menuitem', { name: 'Drain…' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
     expect(within(dialog).getByRole('button', { name: 'Drain' })).toBeEnabled();
@@ -452,26 +354,17 @@ describe('the host page', () => {
   });
 
   it('lifts the pause when another host is opened', () => {
-    function Go() {
-      const navigate = useNavigate();
-      return <button onClick={() => void navigate('/hosts/c018')}>next host</button>;
-    }
-    render(
-      <DataSourceProvider source={createSimulatorSource()}>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-          <MemoryRouter initialEntries={['/hosts/c017']}>
-            <Go />
-            <Routes>
-              <Route path="/hosts/:name" element={<Host />} />
-            </Routes>
-          </MemoryRouter>
-        </RoleContext>
-      </DataSourceProvider>
-    );
+    mount('/hosts/c017');
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
-    fireEvent.click(screen.getByText('next host'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open c018' }));
     expect(screen.getByRole('heading', { name: 'c018', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+  });
+
+  it('says so for a host the inventory does not have', () => {
+    mount('/hosts/zz9');
+    expect(screen.getByText('No host named zz9')).toBeInTheDocument();
+    expect(screen.getByText('It is not in the inventory.')).toBeInTheDocument();
   });
 });
