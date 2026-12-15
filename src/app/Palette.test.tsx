@@ -223,9 +223,30 @@ describe('the command palette', () => {
     expect(acts.probe).not.toHaveBeenCalled();
   });
 
-  it('keeps the actions one arrow key away from the host that is typed', () => {
+  it('opens /hosts?nodes=c%5B001-004%5D on Enter on a node set, and runs nothing', () => {
+    const { acts } = open();
+    type('c[001-004]');
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Show these hosts');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
+    expect(screen.getByTestId('search')).toHaveTextContent('?nodes=c%5B001-004%5D');
+    for (const spy of [acts.probe, acts.drain, acts.power]) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('probes the set on ArrowDown then Enter', () => {
+    const { acts } = open();
+    type('c[001-004]');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Probe now');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    expect(acts.probe).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'jdoe');
+  });
+
+  it('keeps Show these hosts one arrow key away from the host typed, the actions two', () => {
     open();
     type('c017');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Show these hosts');
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
     expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Probe now');
   });

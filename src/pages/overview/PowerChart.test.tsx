@@ -1,6 +1,10 @@
+import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { DEFAULT_PREFERENCES } from '../../app/preferences';
+import { PreferencesContext } from '../../app/preferencesContext';
 import { DirectorProvider } from '../../app/directorContext';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import type { Director } from '../../sim/director';
@@ -8,6 +12,17 @@ import { createSimulatorSource } from '../../sim';
 import { clusterSeries } from '../../sim/metrics';
 import { createWorld } from '../../sim/world';
 import { PowerChart } from './PowerChart';
+import { useTile } from './useTile';
+
+// The chart as the Overview mounts it: with the tile of the cluster power.
+function Chart() {
+  return <PowerChart tile={useTile('clusterPower', false, 1 / 1000)} />;
+}
+
+vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@sckyzo/cosmos-charts')>();
+  return { ...actual, LineAreaChart: vi.fn(actual.LineAreaChart) };
+});
 
 // The simulator, with the range queries spied on.
 function spied() {
@@ -24,7 +39,7 @@ function mount(
   const chart = (
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
-        <PowerChart paused={false} />
+        <Chart />
       </MemoryRouter>
     </DataSourceProvider>
   );
@@ -38,6 +53,34 @@ function mount(
 }
 
 describe('the power chart', () => {
+  it('titles the time axis "Time (UTC)" in UTC only', async () => {
+    const chart = (times: 'local' | 'utc') => (
+      <DataSourceProvider source={createSimulatorSource()}>
+        <PreferencesContext
+          value={{
+            preferences: { ...DEFAULT_PREFERENCES, times },
+            setPreference: () => {},
+            appearance: DEFAULT_APPEARANCE,
+            setAppearance: () => {},
+          }}
+        >
+          <MemoryRouter>
+            <Chart />
+          </MemoryRouter>
+        </PreferencesContext>
+      </DataSourceProvider>
+    );
+    const xTitle = () => vi.mocked(LineAreaChart).mock.lastCall?.[0].xTitle;
+    const utc = render(chart('utc'));
+    await screen.findByLabelText(/Cluster power over the/);
+    expect(xTitle()).toBe('Time (UTC)');
+    utc.unmount();
+    vi.mocked(LineAreaChart).mockClear();
+    render(chart('local'));
+    await screen.findByLabelText(/Cluster power over the/);
+    expect(xTitle()).toBeUndefined();
+  });
+
   it('follows the range', async () => {
     const { source, queryRange } = spied();
     mount(source, '/?range=6h', null);
@@ -124,6 +167,40 @@ describe('the power chart', () => {
     };
     mount(failing as DataSource, '/?range=30m', null);
     expect(await screen.findByText('Prometheus is down')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('keeps the series when only the headline query fails', async () => {
+    const source = createSimulatorSource();
+    // Only the headline's question (the last 30 s) fails: the series answers.
+    const rejected = vi.fn();
+    const failing = {
+      ...source,
+      queryRange: (q: Parameters<DataSource['queryRange']>[0]) => {
+        if (q.end - q.start > 30_000) return source.queryRange(q);
+        rejected();
+        return Promise.reject(new Error('The headline query failed'));
+      },
+    };
+    mount(failing as DataSource, '/?range=30m', null);
+    // The headline's answer is in (a failure) once the series is drawn, and the series stays.
+    await screen.findByLabelText(/Cluster power over the/);
+    await vi.waitFor(() => expect(rejected).toHaveBeenCalled());
+    expect(screen.getByLabelText(/Cluster power over the/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the error of the failed series query', async () => {
+    const source = createSimulatorSource();
+    const failing = {
+      ...source,
+      queryRange: (q: Parameters<DataSource['queryRange']>[0]) =>
+        q.end - q.start > 30_000
+          ? Promise.reject(new Error('The series query failed'))
+          : source.queryRange(q),
+    };
+    mount(failing as DataSource, '/?range=30m', null);
+    expect(await screen.findByText('The series query failed')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 });

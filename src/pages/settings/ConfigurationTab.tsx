@@ -88,7 +88,8 @@ function download(content: string) {
 
 export function ConfigurationTab() {
   const { role } = useRole();
-  // Above the role gate: a switch to operator and back keeps what was typed.
+  // Above the role gate, so the draft belongs to the page and not to the form that the gate
+  // unmounts. A switch away from admin with a draft asks first (LeaveGuard); Discard drops it.
   const configDraft = useConfigDraft();
   if (role !== 'admin') {
     return (

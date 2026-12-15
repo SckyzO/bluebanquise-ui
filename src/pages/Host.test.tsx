@@ -3,6 +3,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../app/appearance';
+import { DEFAULT_PREFERENCES } from '../app/preferences';
+import { PreferencesContext } from '../app/preferencesContext';
 import { RequireOperator } from '../app/RoleProvider';
 import { RoleContext, type Role } from '../app/role';
 import type { Snapshot } from '../data/model';
@@ -34,21 +37,32 @@ function Page({
   source,
   name,
   url = `/hosts/${name}`,
+  times = 'local',
 }: {
   role: Role;
   source: DataSource;
   name: string;
   url?: string;
+  times?: 'local' | 'utc';
 }) {
   return (
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-        <MemoryRouter initialEntries={[url]}>
-          <Routes>
-            <Route path="/hosts/:name" element={<Host />} />
-          </Routes>
-        </MemoryRouter>
-      </RoleContext>
+      <PreferencesContext
+        value={{
+          preferences: { ...DEFAULT_PREFERENCES, times },
+          setPreference: () => {},
+          appearance: DEFAULT_APPEARANCE,
+          setAppearance: () => {},
+        }}
+      >
+        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <MemoryRouter initialEntries={[url]}>
+            <Routes>
+              <Route path="/hosts/:name" element={<Host />} />
+            </Routes>
+          </MemoryRouter>
+        </RoleContext>
+      </PreferencesContext>
     </DataSourceProvider>
   );
 }
@@ -74,6 +88,17 @@ describe('the host page', () => {
     }
     expect(screen.getByRole('tab', { name: /Logs/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Console/ })).toBeInTheDocument();
+  });
+
+  it('the Logs tab says "Times in UTC." in UTC only', () => {
+    const utc = render(
+      <Page role="operator" source={createSimulatorSource()} name="c017" times="utc" />
+    );
+    const logs = within(screen.getByRole('region', { name: 'Logs and console' }));
+    expect(logs.getByText('Times in UTC.')).toBeInTheDocument();
+    utc.unmount();
+    renderHost('c017');
+    expect(screen.queryByText('Times in UTC.')).toBeNull();
   });
 
   it('names a failed check by its label, then its id in mono', () => {

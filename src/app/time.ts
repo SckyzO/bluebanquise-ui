@@ -11,6 +11,11 @@ export function useTimeZone(): string | undefined {
   return timeZoneOf(usePreferences().preferences.times);
 }
 
+// What follows an absolute time that the app writes itself: UTC says so, the browser's own zone
+// does not.
+export const zoneSuffix = (timeZone: string | undefined): string =>
+  timeZone === 'UTC' ? ' UTC' : '';
+
 // A chart formats hundreds of points per render, and building a formatter costs far more than
 // using one: keep one per zone. `undefined`, the browser's zone, has a key of its own.
 const clocks = new Map<string, Intl.DateTimeFormat>();

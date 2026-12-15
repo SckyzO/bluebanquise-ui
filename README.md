@@ -66,9 +66,9 @@ One image for every environment. At start, `/config.json` is rendered from these
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
 ```
 
-In the demo, an admin can change these values in Settings, Configuration. The fields edit a draft: nothing is applied until Save, and a footer with "Unsaved changes", Discard and Save shows while the draft differs from what is applied. Leaving the tab, the page or the browser with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use, and waits while a draft is open. The image does not read an edited file back, so copy the values of the other keys into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start. The `kpis` are the exception: the downloaded `config.json` is already a valid template, and you can mount it as one (see Tile expressions below). Two catches. A literal `${BBUI_...}` in an expression would be substituted. And the downloaded file holds `clusterName`, `links` and `slurm` as plain values, not as `${BBUI_...}`, so once you mount it the `BBUI_*` variables no longer apply to them: edit those back to `${BBUI_...}` in the template if you still want them.
+In the demo, an admin can change these values in Settings, Configuration. The fields edit a draft: nothing is applied until Save, and a footer with "Unsaved changes", Discard and Save shows while the draft differs from what is applied. Leaving the tab, the page or the browser, or switching the role, with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use, and waits while a draft is open. The image does not read an edited file back, so copy the values of the other keys into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start. The `kpis` are the exception: the downloaded `config.json` is already a valid template, and you can mount it as one (see Tile expressions below). Two catches. A literal `${BBUI_...}` in an expression would be substituted. And the downloaded file holds `clusterName`, `links` and `slurm` as plain values, not as `${BBUI_...}`, so once you mount it the `BBUI_*` variables no longer apply to them: edit those back to `${BBUI_...}` in the template if you still want them.
 
-Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key.
+Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links` or `slurm` shows the banner too, and is ignored.
 
 ### Tile expressions
 
@@ -117,18 +117,18 @@ There is no `BBUI_*` variable for them: a deployment sets `operations` in its ow
 
 ## Presenter keys and the Director
 
-| Key              | Action                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| Ctrl+K / Cmd+K   | Command palette: jump to a page or a host (Enter on an exact host name opens it), run an action on a node set |
-| Shift+D          | Show or hide the Director                                                                                     |
-| `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                   |
-| Esc              | Close the Director when it has focus                                                                          |
+| Key              | Action                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ctrl+K / Cmd+K   | Command palette: jump to a page or a host (Enter on an exact host name opens it, Enter on a node set shows its hosts), run an action on a node set |
+| Shift+D          | Show or hide the Director                                                                                                                          |
+| `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                                                        |
+| Esc              | Close the Director when it has focus                                                                                                               |
 
 The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field or while a dialog is open, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
 
 ### Filters in the URL, and saved filters
 
-The filters of Alerts (severity, state, search and the rack, group, hardware group and partition), Hosts (states and search) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
+The filters of Alerts (severity, state, search and the rack, group, hardware group and partition), Hosts (states, node set and search) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
 
 Each of these pages has a Save filter button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a Saved menu that opens one again. The saved filters are also in the command palette (Ctrl + K) and in Settings, Preferences, Saved filters, with Open and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Settings still lists it, so it can be deleted.
 
@@ -230,6 +230,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
 - Notes live in the simulated BBUI store, which resets with the cluster.
+- `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs tab say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
 - `NodeGridFill` has no partial fill in Cosmos 0.13.0, so on the Slurm map Idle, Mixed and Allocated differ by color alone. Danger states are diamonds and unknown ones circles. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 closed.
 
 ## Documentation

@@ -11,6 +11,7 @@ import { FiringAlerts } from './overview/FiringAlerts';
 import { Kpis } from './overview/Kpis';
 import { MapCard } from './overview/MapCard';
 import { PowerChart } from './overview/PowerChart';
+import { useTile } from './overview/useTile';
 import { RecentActions } from './overview/RecentActions';
 import { SourceTiles } from './overview/SourceTiles';
 
@@ -26,6 +27,8 @@ export function Overview() {
   const hostCount = useSnapshot(selectHostCount);
   // The pause belongs to this page: the range is the only thing that carries to another.
   const [paused, setPaused] = useState(false);
+  // The Power tile and the Cluster power chart read one pair of queries.
+  const power = useTile('clusterPower', paused, 1 / 1000);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -34,12 +37,12 @@ export function Overview() {
         description={`${clusterName}, ${hostCount} hosts. BlueBanquise packs, Alertmanager, Prometheus and Loki in one view.`}
         actions={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       />
-      <Kpis paused={paused} />
+      <Kpis paused={paused} power={power} />
       <SourceTiles />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-6">
           <MapCard />
-          <PowerChart paused={paused} />
+          <PowerChart tile={power} />
         </div>
         {/* From xl the left column sets the row height and this one fills it, scrolling inside its cards. */}
         <div className="relative">
