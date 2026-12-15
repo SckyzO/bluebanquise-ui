@@ -48,3 +48,9 @@ export function alertmanagerAlertUrl(
   const matchers = [`alertname="${name}"`, ...(host === null ? [] : [`host="${host}"`])];
   return `${base}/#/alerts?filter=${encodeURIComponent(`{${matchers.join(', ')}}`)}`;
 }
+
+/** The Prometheus expression browser on the series of the host. */
+export function prometheusUrl(links: Config['links'], host: string): string {
+  const base = links.prometheus.replace(/\/+$/, '');
+  return `${base}/query?g0.expr=${encodeURIComponent(`{instance="${host}"}`)}`;
+}
