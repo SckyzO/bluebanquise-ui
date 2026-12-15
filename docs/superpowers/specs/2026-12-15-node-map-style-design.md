@@ -1,6 +1,6 @@
 # The node map style
 
-Status: draft, for the maintainer's approval (2026-12-15)
+Status: approved by the maintainer (2026-12-15)
 
 The target is the mockup `node-map-style-mockup.html` in `.superpowers/sdd/2026-12-15-node-map-style/` of the batch worktree (`../bluebanquise-ui-batch/`, local, git-ignored). The strings a test asserts on are all written in this spec, so it can be planned without the mockup. Its section 1 is clickable: presets, layers, a picker per state, the live preview, the warning. The mockup fixes the structure, the behavior and the words, not the pixels: the page uses Cosmos components.
 
