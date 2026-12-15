@@ -321,3 +321,141 @@ test('a colorblind config.json paints Allocated in blue', async ({ page }) => {
   // Not the default's violet.
   expect(allocFill).not.toBe(await colorOf(page, 'var(--color-category-violet)'));
 });
+
+// Settings, Configuration, Node map style.
+async function openStyleSection(page: Page) {
+  await page.goto('/settings?tab=configuration');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  const section = page.getByRole('region', { name: 'Node map style' });
+  await expect(section).toBeVisible();
+  return section;
+}
+
+// Opens a state's picker and picks one option of one of its groups, the popover stays open.
+async function pickLook(section: Locator, state: string, group: string, option: string) {
+  await section.getByRole('button', { name: new RegExp(`^${state}\\b`) }).click();
+  await section
+    .page()
+    .getByRole('radiogroup', { name: group })
+    .getByRole('radio', { name: option })
+    .click();
+}
+
+test('an admin gives Mixed another look, saves, and the Slurm map shows it', async ({ page }) => {
+  const section = await openStyleSection(page);
+  await pickLook(section, 'Mixed', 'Shape', 'Circle');
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+
+  await page.goto('/slurm');
+  const mixed = page.getByRole('button', { name: /, Mixed/ }).first();
+  await expect(mixed).toBeVisible();
+  expect(await isRound(mixed.locator('span').first())).toBe(true);
+});
+
+test('two identical states disable Save', async ({ page }) => {
+  const section = await openStyleSection(page);
+  await pickLook(section, 'Mixed', 'Fill', 'Solid');
+  await page
+    .getByRole('radiogroup', { name: 'Color' })
+    .getByRole('radio', { name: /^Violet/ })
+    .click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await expect(section.getByRole('status')).toContainText('Mixed and Allocated look the same');
+});
+
+test('leaving Settings with an unsaved style asks first', async ({ page }) => {
+  const section = await openStyleSection(page);
+  await pickLook(section, 'Mixed', 'Shape', 'Circle');
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Preferences' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByText('Unsaved changes')).toBeVisible();
+});
+
+test('a role switch with an unsaved style asks first', async ({ page }) => {
+  const section = await openStyleSection(page);
+  await pickLook(section, 'Mixed', 'Shape', 'Circle');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Operator:/ }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByText('Only an admin can change the configuration')).toBeVisible();
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('the node map style section does not scroll sideways at 390 px with a picker open', async ({
+    page,
+  }) => {
+    const section = await openStyleSection(page);
+    await section.getByRole('button', { name: /^Mixed\b/ }).click();
+    const fill = page.getByRole('radiogroup', { name: 'Fill' });
+    await expect(fill).toBeVisible();
+    // The app scrolls inside the shell, not the document: every ancestor of the section that holds
+    // more than the screen, and the open panel, are measured.
+    const wide = await section.evaluate((el) => {
+      const out: string[] = [];
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        if (e.scrollWidth > e.clientWidth + 1) {
+          out.push(`${e.tagName.toLowerCase()} ${e.scrollWidth} > ${e.clientWidth}`);
+        }
+      }
+      // And no box of the section ends past the screen. A table scrolls sideways on its own, in its
+      // own box (as phone.spec.ts allows), with all it holds.
+      for (const box of el.querySelectorAll('*')) {
+        if (box.closest('table') !== null) continue;
+        const r = box.getBoundingClientRect();
+        if (r.width > 1 && r.right > window.innerWidth + 0.5) {
+          out.push(`${box.tagName.toLowerCase()} ends at ${Math.round(r.right)}`);
+        }
+      }
+      return out.slice(0, 8);
+    });
+    expect(wide).toEqual([]);
+    const panel = await page.getByRole('dialog').filter({ has: fill }).boundingBox();
+    expect(panel).not.toBeNull();
+    expect(panel!.x).toBeGreaterThanOrEqual(0);
+    expect(panel!.x + panel!.width).toBeLessThanOrEqual(390);
+  });
+
+  test('Reset a layer keeps the focus on the layer menu', async ({ page }) => {
+    const section = await openStyleSection(page);
+    await pickLook(section, 'Mixed', 'Shape', 'Circle');
+    await page.keyboard.press('Escape');
+    await section.getByRole('button', { name: 'Reset Slurm to the preset' }).click();
+    await expect(section.getByRole('combobox', { name: 'Layer menu' })).toBeFocused();
+  });
+});
+
+test("Download config.json holds the style's edits", async ({ page }) => {
+  const section = await openStyleSection(page);
+  await pickLook(section, 'Mixed', 'Shape', 'Circle');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Save' }).click();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download config.json' }).click();
+  const file = JSON.parse(await (await downloading).createReadStream().then(readAll)) as {
+    nodeMapStyle: { preset: string; states: Record<string, unknown> };
+  };
+  expect(file.nodeMapStyle).toEqual({
+    preset: 'bluebanquise',
+    states: { slurm: { mix: { intent: 'teal', fill: 'half', shape: 'circle' } } },
+  });
+});
+
+async function readAll(stream: NodeJS.ReadableStream) {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk as Buffer));
+  return Buffer.concat(chunks).toString('utf8');
+}

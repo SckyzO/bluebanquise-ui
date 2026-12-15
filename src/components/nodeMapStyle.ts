@@ -11,7 +11,7 @@ import type {
   NodeGridMark,
   NodeGridState,
 } from '@sckyzo/cosmos-react';
-import { LAYER_STATES, type Layer } from './mapLayers';
+import { LAYER_STATES, type Layer, type StateKey } from './mapLayers';
 
 export type PresetId = 'bluebanquise' | 'colorblind' | 'contrast' | 'shapes';
 export type PublicLayer = 'federated' | 'supervision' | 'power' | 'slurm' | 'alerts';
@@ -253,7 +253,13 @@ const ALIKE: readonly (readonly [NodeGridIntent, NodeGridIntent])[] = [
 const alike = (a: NodeGridIntent, b: NodeGridIntent): boolean =>
   ALIKE.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
 
-export type Finding = { layer: Layer; a: string; b: string; identical: boolean; alike: boolean };
+export type Finding = {
+  layer: Layer;
+  a: StateKey;
+  b: StateKey;
+  identical: boolean;
+  alike: boolean;
+};
 
 /** The pairs of states of a layer that share fill and shape: told by color alone, or identical. */
 export function findings(style: NodeMapStyle, layer: Layer): Finding[] {
@@ -273,6 +279,11 @@ export function findings(style: NodeMapStyle, layer: Layer): Finding[] {
     }
   });
   return found;
+}
+
+/** An identical pair on any layer: the style cannot be saved. */
+export function blocksSave(style: NodeMapStyle): boolean {
+  return LAYERS.some((layer) => findings(style, layer).some((f) => f.identical));
 }
 
 const COLOR_WORDS: Record<NodeGridIntent, string> = {
@@ -314,7 +325,7 @@ export function validateNodeMapStyle(raw: unknown): { style: NodeMapStyle; probl
   const problems: string[] = [];
   let preset: PresetId = 'bluebanquise';
   if (PRESET_IDS.includes(raw.preset as PresetId)) preset = raw.preset as PresetId;
-  else problems.push(`unknown preset ${JSON.stringify(raw.preset)}`);
+  else if (raw.preset !== undefined) problems.push(`unknown preset ${JSON.stringify(raw.preset)}`);
 
   let style: NodeMapStyle = { preset, states: {} };
   const rawStates = raw.states ?? {};
@@ -344,6 +355,7 @@ export function validateNodeMapStyle(raw: unknown): { style: NodeMapStyle; probl
       }
       const base = presetLook(preset, layer, state);
       const part = <K extends keyof MarkStyle>(key: K, allowed: readonly MarkStyle[K][]) => {
+        if (edit[key] === undefined) return base[key];
         if (allowed.includes(edit[key] as MarkStyle[K])) return edit[key] as MarkStyle[K];
         problems.push(`${pl}.${ps}.${key} must be one of ${allowed.join(', ')}`);
         return base[key];
