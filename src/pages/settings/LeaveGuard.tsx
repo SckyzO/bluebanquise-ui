@@ -20,9 +20,9 @@ export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: ()
     ({ currentLocation, nextLocation }) => dirty && leaves(currentLocation, nextLocation)
   );
 
-  // "Keep editing" gives the focus back to what asked to leave (another tab). When the palette
-  // asked, its opener is gone and nothing has the focus: the selected tab takes it, as the page
-  // heading would. A passive cleanup runs after the dialog's own return.
+  // "Keep editing" gives the focus back to what had it (the field the palette was opened from,
+  // another tab). When nothing has it, the selected tab takes it, as the page heading would. A
+  // passive cleanup runs after the dialog's own return.
   const blocked = blocker.state === 'blocked';
   const keep = useRef(false);
   useEffect(() => {

@@ -45,7 +45,7 @@ test('Enter in a field saves, says so, and the focus stays on the field', async 
   await expect(name).toBeFocused();
 });
 
-test('Keep editing after the palette puts the focus on the Configuration tab', async ({ page }) => {
+test('Keep editing after the palette gives the focus back to the field that had it', async ({ page }) => {
   await page.goto('/settings?tab=configuration');
   await page.getByRole('button', { name: 'jdoe' }).click();
   await page.getByRole('menuitem', { name: /^Admin:/ }).click();
@@ -61,7 +61,7 @@ test('Keep editing after the palette puts the focus on the Configuration tab', a
     .getByRole('alertdialog', { name: 'Discard unsaved changes?' })
     .getByRole('button', { name: 'Keep editing' })
     .click();
-  await expect(page.getByRole('tab', { name: 'Configuration' })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Cluster name' })).toBeFocused();
 });
 
 test('a palette jump stopped by unsaved changes puts the focus in the question', async ({
