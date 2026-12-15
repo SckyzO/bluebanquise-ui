@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { RouterProvider, createMemoryRouter, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
+import { usePreferences } from '../../app/preferencesContext';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import type { NodeMapStyle } from '../../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
@@ -25,12 +26,30 @@ function Probe() {
   );
 }
 
+// Another tab writing the preference: a write that does not come from the section.
+function OtherTab() {
+  const { setPreference } = usePreferences();
+  return (
+    <>
+      <button type="button" onClick={() => setPreference('nodeMapStyle', SHAPES)}>
+        another tab saves
+      </button>
+      <button type="button" onClick={() => setPreference('nodeMapStyle', null)}>
+        another tab drops
+      </button>
+    </>
+  );
+}
+
 function Nav() {
   const navigate = useNavigate();
   return (
-    <button type="button" onClick={() => void navigate('/?tab=configuration')}>
-      go to Configuration
-    </button>
+    <>
+      <OtherTab />
+      <button type="button" onClick={() => void navigate('/?tab=configuration')}>
+        go to Configuration
+      </button>
+    </>
   );
 }
 
@@ -205,5 +224,74 @@ describe('NodeMapStyleSection', () => {
     preset(/Shapes only/);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByTestId('personal')).toHaveTextContent('shapes');
+  });
+
+  it('Site style asks before dropping an unsaved draft, with no own style saved', () => {
+    show();
+    own();
+    preset(/High contrast/);
+    fireEvent.click(siteRadio());
+    const dialog = screen.getByRole('alertdialog', { name: 'Drop your own style?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep my style' }));
+    expect(screen.getByRole('radio', { name: /^My own style/ })).toBeChecked();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    fireEvent.click(siteRadio());
+    fireEvent.click(screen.getByRole('button', { name: 'Use the site style' }));
+    expect(siteRadio()).toBeChecked();
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    expect(screen.getByTestId('personal')).toHaveTextContent('none');
+  });
+
+  it('Site style asks nothing right after picking My own style, before any edit', () => {
+    show();
+    own();
+    fireEvent.click(siteRadio());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(siteRadio()).toBeChecked();
+  });
+
+  it('Save and Discard put the focus on the checked radio', () => {
+    show();
+    own();
+    preset(/High contrast/);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('radio', { name: /^My own style/ })).toHaveFocus();
+    preset(/Shapes only/);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('radio', { name: /^My own style/ })).toHaveFocus();
+  });
+
+  it('Discard with nothing saved focuses Site style', () => {
+    show();
+    own();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(siteRadio()).toHaveFocus();
+  });
+
+  it('follows another tab: its saved own style, then its drop', () => {
+    show();
+    expect(siteRadio()).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'another tab saves' }));
+    expect(screen.getByRole('radio', { name: /^My own style/ })).toBeChecked();
+    expect(
+      within(screen.getByRole('radiogroup', { name: 'Preset' })).getByRole('radio', {
+        name: /Shapes only/,
+      })
+    ).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'another tab drops' }));
+    expect(siteRadio()).toBeChecked();
+  });
+
+  it('keeps an unsaved draft when another tab writes', () => {
+    show();
+    own();
+    preset(/High contrast/);
+    fireEvent.click(screen.getByRole('button', { name: 'another tab saves' }));
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('radiogroup', { name: 'Preset' })).getByRole('radio', {
+        name: /High contrast/,
+      })
+    ).toBeChecked();
   });
 });

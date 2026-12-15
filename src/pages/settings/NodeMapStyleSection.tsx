@@ -1,5 +1,5 @@
 import { ConfirmationModal, FormFooter, RadioGroup, UnsavedIndicator } from '@sckyzo/cosmos-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { blocksSave, editedCount, PRESETS, type NodeMapStyle } from '../../components/nodeMapStyle';
@@ -35,17 +35,38 @@ export function NodeMapStyleSection(identity: SectionIdentity) {
   const saved = personal ?? site;
   // With no own style saved yet, picking one is itself unsaved: Save keeps a copy of the site style.
   const dirty = choice === 'own' && (personal === null || !same(draft, personal));
+  const blocked = blocksSave(draft);
+
+  // Another tab saved or dropped the own style: show it, unless a draft is open here.
+  const [seen, setSeen] = useState(personal);
+  if (seen !== personal) {
+    setSeen(personal);
+    // A draft is open when it differed from the style as this render's predecessor knew it.
+    const open = choice === 'own' && (seen === null || !same(draft, seen));
+    if (!open) {
+      setChoice(personal === null ? 'site' : 'own');
+      setDraft(personal ?? site);
+    }
+  }
+
+  // Save and Discard remove the footer that has the focus: it goes to the checked radio.
+  const radios = useRef<HTMLDivElement>(null);
+  const [settled, setSettled] = useState(0);
+  useEffect(() => {
+    if (settled > 0) radios.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+  }, [settled]);
+
   const discard = () => {
     setDraft(saved);
     if (personal === null) setChoice('site');
+    setSettled((n) => n + 1);
   };
-  const blocked = blocksSave(draft);
 
   const pick = (next: string) => {
     if (next === 'own') {
       setDraft(personal ?? site);
       setChoice('own');
-    } else if (personal !== null) {
+    } else if (choice === 'own' && (personal !== null || !same(draft, site))) {
       setAskBack(true);
     } else {
       setChoice('site');
@@ -59,25 +80,29 @@ export function NodeMapStyleSection(identity: SectionIdentity) {
       {...identity}
       description="How the maps, their legends, the partition bars and the host badges draw each state"
     >
-      <RadioGroup
-        legend="Node map style"
-        value={choice}
-        onChange={pick}
-        options={[
-          { value: 'site', label: 'Site style', description: siteDescription },
-          {
-            value: 'own',
-            label: 'My own style',
-            description: 'For you only, in this browser now, with your account later.',
-          },
-        ]}
-      />
+      <div ref={radios}>
+        <RadioGroup
+          legend="Node map style"
+          value={choice}
+          onChange={pick}
+          options={[
+            { value: 'site', label: 'Site style', description: siteDescription },
+            {
+              value: 'own',
+              label: 'My own style',
+              description: 'For you only, in this browser now, with your account later.',
+            },
+          ]}
+        />
+      </div>
       {choice === 'own' && (
         <form
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (dirty && !blocked) setPreference('nodeMapStyle', draft);
+            if (!dirty || blocked) return;
+            setPreference('nodeMapStyle', draft);
+            setSettled((n) => n + 1);
           }}
         >
           <NodeMapStyleEditor idPrefix="mine" value={draft} onChange={setDraft} />
@@ -102,7 +127,8 @@ export function NodeMapStyleSection(identity: SectionIdentity) {
         labels={{ stay: 'Keep my style', discard: 'Use the site style' }}
         onClose={() => setAskBack(false)}
         onDiscard={() => {
-          setPreference('nodeMapStyle', null);
+          if (personal !== null) setPreference('nodeMapStyle', null);
+          setDraft(site);
           setChoice('site');
           setAskBack(false);
         }}
