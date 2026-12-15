@@ -39,4 +39,11 @@ describe('createJobsOn', () => {
     jobsOn(running, 'c001');
     expect(spy).toHaveBeenCalledTimes(2);
   });
+
+  it('skips a job whose node set is malformed, and does not throw', () => {
+    const jobsOn = createJobsOn();
+    const running = [job(1, 'c[016-', 100), job(2, 'c017', 200)];
+    expect(jobsOn(running, 'c017').map((j) => j.id)).toEqual([2]);
+    expect(jobsOn(running, 'c017').map((j) => j.id)).toEqual([2]);
+  });
 });

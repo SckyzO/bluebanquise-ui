@@ -74,4 +74,16 @@ describe('formatWhen', () => {
     expect(formatWhen(t, later, 'UTC')).toBe('14 Dec 23:50 UTC');
     expect(formatWhen(t, later, 'Asia/Tokyo')).toBe('08:50');
   });
+
+  it('writes September as Sep, whatever the locale data says', () => {
+    expect(formatWhen(Date.UTC(2026, 8, 14, 9, 12), Date.UTC(2026, 8, 15, 12), 'UTC')).toBe(
+      '14 Sep 09:12 UTC'
+    );
+  });
+
+  it('does not take the same day of another year for today', () => {
+    expect(formatWhen(Date.UTC(2025, 11, 15, 9, 12), Date.UTC(2026, 11, 15, 12), 'UTC')).toBe(
+      '15 Dec 09:12 UTC'
+    );
+  });
 });
