@@ -153,9 +153,29 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     }
   }
 
-  const warning = problems.length
-    ? `config.json has invalid values (${problems.join('; ')}): the defaults are used for them.`
-    : null;
+  // Keys that no field reads, under the three objects that have a fixed set. A typo there would
+  // otherwise leave the default in place with no sign of it. A top-level key stays silent.
+  const unknown = [
+    ['links', rawLinks, links],
+    ['slurm', rawSlurm, slurm],
+    ['kpis', rawKpis, kpis],
+  ].flatMap(([name, raw, known]) =>
+    isRecord(raw) && isRecord(known)
+      ? Object.keys(raw)
+          .filter((key) => !(key in known))
+          .map((key) => `${String(name)}.${key}`)
+      : []
+  );
+
+  const sentences = [
+    problems.length
+      ? `config.json has invalid values (${problems.join('; ')}): the defaults are used for them.`
+      : null,
+    unknown.length
+      ? `${problems.length ? 'It also has' : 'config.json has'} unknown keys (${unknown.join(', ')}): they are ignored.`
+      : null,
+  ].filter((sentence) => sentence !== null);
+  const warning = sentences.length ? sentences.join(' ') : null;
   return { config: { clusterName, links, slurm, kpis }, warning };
 }
 
