@@ -37,6 +37,7 @@ import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
 import { PAGES } from './pages';
+import { useRouteFocus } from './routeFocus';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { useGlobalShortcuts } from './shortcuts';
 import { THEMES } from './themes';
@@ -97,6 +98,7 @@ export function Shell() {
   const [helpOpen, setHelpOpen] = useState(false);
   const director = useDirector();
   useGlobalShortcuts(() => setHelpOpen(true));
+  useRouteFocus();
 
   const { sidebar = 'expanded', container = 'fluid' } = appearance;
   const last = matches.at(-1);
