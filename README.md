@@ -97,6 +97,8 @@ A bad value shows the banner and takes the preset's value for that part. Two sta
 
 There is no `BBUI_*` variable for the edits. Deploy them by mounting a template over `/etc/nginx/templates/config.json.template`, as for `kpis`, with the `nodeMapStyle` object written in it. In the demo, an admin's override replaces the deployed style whole, in that browser only.
 
+Each person can pick their own style in Settings, Preferences, Node map style. It is kept in this browser, and once saved the admin's changes to the site style no longer reach it; "Site style" goes back to following them.
+
 ### Tile expressions
 
 `config.json` also takes a `kpis` object: the PromQL behind the tiles that come from Prometheus: the CPU, GPU and Power state tiles of the Overview, its Cluster power chart (`clusterPower`), and the CPUs and GPUs allocated tiles of the Slurm page. Each is a string of 1 to 1000 characters, trimmed; a blank, a non-string or a longer one shows the warning banner and falls back to the default for that key.
