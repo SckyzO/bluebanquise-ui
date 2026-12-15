@@ -36,7 +36,7 @@ describe('HostActions', () => {
         <Harness />
       </DataSourceProvider>
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Drain' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Drain…' }));
     const stale = confirms.at(-1)!;
     fireEvent.click(screen.getByText('Become viewer'));
     expect(screen.queryByText('dialog open')).not.toBeInTheDocument();

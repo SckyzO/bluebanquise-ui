@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from 'vitest';
+import { drainReasonMax } from '../data/validate';
+import type { Actions } from '../data/source';
+import { CONFIRM_ASKS, DIRECT_ASKS, REASON_ASKS, actionToast, menuLabel } from './actionAsks';
+
+const stub = () =>
+  ({
+    ack: vi.fn(() => 'j1'),
+    maintStart: vi.fn(() => 'j1'),
+    maintStop: vi.fn(() => 'j1'),
+    note: vi.fn(() => 'j1'),
+    probe: vi.fn(() => 'j1'),
+    drain: vi.fn(() => 'j1'),
+    resume: vi.fn(() => 'j1'),
+    power: vi.fn(() => 'j1'),
+  }) as unknown as Actions;
+
+describe('actionAsks', () => {
+  it('menuLabel ends a dialog\'s item with "…"', () => {
+    expect(menuLabel('ack')).toBe('Acknowledge error…');
+    expect(menuLabel('powerReset')).toBe('Power reset…');
+    expect(menuLabel('probe')).toBe('Probe now');
+    expect(menuLabel('bootPxe')).toBe('Network (PXE)');
+    expect(menuLabel('bootDisk')).toBe('Disk');
+    expect(menuLabel('bootBios')).toBe('BIOS setup');
+  });
+
+  it('actionToast folds the hosts', () => {
+    expect(actionToast('Drain', ['c001', 'c002', 'c003', 'c004'])).toBe('Drain c[001-004]');
+  });
+
+  it('each ask sends its pack call as jdoe', () => {
+    const act = stub();
+    REASON_ASKS.maintStop.send(act, ['c017'], 'done');
+    expect(act.maintStop).toHaveBeenCalledWith(['c017'], 'done', 'jdoe');
+    DIRECT_ASKS.bootBios.send(act, ['c017']);
+    expect(act.power).toHaveBeenCalledWith(['c017'], 'bios', 'jdoe');
+    CONFIRM_ASKS.powerOff.send(act, ['c017']);
+    expect(act.power).toHaveBeenCalledWith(['c017'], 'off', 'jdoe');
+    DIRECT_ASKS.probe.send(act, ['c017']);
+    expect(act.probe).toHaveBeenCalledWith(['c017'], 'jdoe');
+  });
+
+  it('the drain reason is limited for jdoe', () => {
+    expect(REASON_ASKS.drain.max).toBe(drainReasonMax('jdoe'));
+  });
+});

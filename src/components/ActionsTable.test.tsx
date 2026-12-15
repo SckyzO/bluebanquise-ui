@@ -6,7 +6,7 @@ import { ActionsTable } from './ActionsTable';
 const job = (n: number): ActionJob => ({
   id: `job${n}`,
   pack: 'supervision',
-  action: 'Probe',
+  action: 'probe',
   hosts: ['c001'],
   by: 'jdoe',
   reason: '',
@@ -35,5 +35,21 @@ describe('ActionsTable', () => {
       />
     );
     expect(screen.getByText(/^Showing/)).toBeInTheDocument();
+  });
+
+  it('names each job by its action name', () => {
+    render(
+      <ActionsTable
+        rows={[
+          { ...job(1), action: 'acknowledge' },
+          { ...job(2), action: 'note' },
+        ]}
+        now={5000}
+        label="Recent actions"
+      />
+    );
+    const cells = screen.getAllByRole('cell').map((c) => c.textContent);
+    expect(cells).toContain('Supervision: Acknowledge error');
+    expect(cells).toContain('Supervision: note');
   });
 });
