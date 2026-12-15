@@ -112,6 +112,18 @@ describe('createFeed notifications', () => {
     expect(feed.observe(snap(6, [alert('NodeDown', 'c001')])).notifications).toHaveLength(1);
   });
 
+  it('names a finished job by its action name', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, [], { actions: [] }));
+    const ack: ActionJob = { ...job('d4', 'success'), pack: 'supervision', action: 'acknowledge' };
+    const reset: ActionJob = { ...job('e5', 'failed', false), action: 'power reset' };
+    const out = feed.observe(snap(1, [], { actions: [ack, reset] }));
+    expect(out.notifications.map((n) => n.title).sort()).toEqual([
+      'Operation: Power reset failed',
+      'Supervision: Acknowledge error done',
+    ]);
+  });
+
   it('notifies for a job that finishes, once, and not for the jobs of the first read', () => {
     const feed = createFeed(CAPS);
     expect(
@@ -125,7 +137,7 @@ describe('createFeed notifications', () => {
     expect(out.notifications[0]).toMatchObject({
       kind: 'job',
       tone: 'ok',
-      title: 'Operation: power off done',
+      title: 'Operation: Power off done',
       body: 'c[001-002], job b2',
     });
     expect(
@@ -135,7 +147,7 @@ describe('createFeed notifications', () => {
     const failed = feed.observe(snap(3, [], { actions: [job('c3', 'failed', false)] }));
     expect(failed.notifications[0]).toMatchObject({
       tone: 'err',
-      title: 'Operation: power off failed',
+      title: 'Operation: Power off failed',
       body: 'failed on c001, job c3',
     });
   });

@@ -11,24 +11,26 @@ import {
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { CONFIRM_ASKS, DIRECT_ASKS, REASON_ASKS, actionToast } from '../components/actionAsks';
 import { ReasonDialog } from '../components/ReasonDialog';
 import { useRunAction } from '../components/useRunAction';
 import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useActions, useSnapshot } from '../data/source';
-import { SUPERVISION_MAX, drainReasonMax, parseNodeset } from '../data/validate';
+import { parseNodeset } from '../data/validate';
 import { restoreFocus } from './focus';
 import { PAGES, operatorOnly } from './pages';
 import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
-import { USER, useRole } from './role';
+import { useRole } from './role';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 // Hosts listed for what is typed: enough to pick from, few enough to read.
 const HOST_LIMIT = 8;
 const HOTKEY = 'mod+k';
 
-type Ask = { kind: 'drain' | 'maintStart'; hosts: string[] } | { kind: 'reset'; hosts: string[] };
+type Ask =
+  { kind: 'drain' | 'maintStart'; hosts: string[] } | { kind: 'powerReset'; hosts: string[] };
 
 /**
  * The command palette: the pages, the hosts that match what is typed, and, for a node set, the
@@ -165,10 +167,12 @@ export function Palette({
                 value={valueOf('probe')}
                 onSelect={() => {
                   close();
-                  run(`Probe ${fold(set)}`, () => act.probe(set, USER));
+                  run(actionToast(DIRECT_ASKS.probe.name, set), () =>
+                    DIRECT_ASKS.probe.send(act, set)
+                  );
                 }}
               >
-                Probe
+                {DIRECT_ASKS.probe.name}
               </CommandPalette.Item>
               {slurmSet && (
                 <CommandPalette.Item
@@ -189,7 +193,7 @@ export function Palette({
               <CommandPalette.Item
                 icon={RotateCw}
                 value={valueOf('power reset')}
-                onSelect={() => choose({ kind: 'reset', hosts: set })}
+                onSelect={() => choose({ kind: 'powerReset', hosts: set })}
               >
                 Power reset…
               </CommandPalette.Item>
@@ -251,45 +255,40 @@ export function Palette({
           )}
         </CommandPalette.List>
       </CommandPalette>
-      {canAct && ask !== null && ask.kind !== 'reset' && (
+      {canAct && ask !== null && ask.kind !== 'powerReset' && (
         <ReasonDialog
-          title={`${ask.kind === 'drain' ? 'Drain' : 'Start maintenance on'} ${fold(ask.hosts)}`}
-          text={
-            ask.kind === 'drain'
-              ? `Running jobs finish, no new job starts. Slurm records the reason as "[${USER}] <reason>".`
-              : 'The probe loop skips hosts in maintenance: no event and no action until it ends.'
-          }
-          max={ask.kind === 'drain' ? drainReasonMax(USER) : SUPERVISION_MAX}
-          noLeadingDash={ask.kind === 'drain'}
-          intent={ask.kind === 'drain' ? 'danger' : undefined}
-          confirmLabel={ask.kind === 'drain' ? 'Drain' : 'Start maintenance'}
+          title={REASON_ASKS[ask.kind].title(ask.hosts)}
+          text={REASON_ASKS[ask.kind].text}
+          label={REASON_ASKS[ask.kind].field}
+          max={REASON_ASKS[ask.kind].max}
+          noLeadingDash={REASON_ASKS[ask.kind].noLeadingDash}
+          intent={REASON_ASKS[ask.kind].danger ? 'danger' : undefined}
+          confirmLabel={REASON_ASKS[ask.kind].confirm}
           onClose={() => setAsk(null)}
           onConfirm={(reason) => {
             const { kind, hosts: names } = ask;
             setAsk(null);
-            run(
-              kind === 'drain' ? `Drain ${fold(names)}` : `Start maintenance ${fold(names)}`,
-              () =>
-                kind === 'drain'
-                  ? act.drain(names, reason, USER)
-                  : act.maintStart(names, reason, USER)
+            run(actionToast(REASON_ASKS[kind].name, names), () =>
+              REASON_ASKS[kind].send(act, names, reason)
             );
           }}
         />
       )}
-      {canAct && ask?.kind === 'reset' && (
+      {canAct && ask?.kind === 'powerReset' && (
         <Modal.Alert
           open
           intent="danger"
-          title={`Power reset ${fold(ask.hosts)}?`}
-          message={`Running jobs on ${ask.hosts.length > 1 ? 'them' : 'it'} are killed. Operation runs bluebanquise-power ${fold(ask.hosts)} power reset.`}
+          title={CONFIRM_ASKS.powerReset.title(ask.hosts)}
+          message={CONFIRM_ASKS.powerReset.text(ask.hosts)}
           cancelLabel="Cancel"
-          labels={{ confirm: 'Reset' }}
+          labels={{ confirm: CONFIRM_ASKS.powerReset.confirm }}
           onClose={() => setAsk(null)}
           onConfirm={() => {
             const { hosts: names } = ask;
             setAsk(null);
-            run(`Power reset ${fold(names)}`, () => act.power(names, 'reset', USER));
+            run(actionToast(CONFIRM_ASKS.powerReset.name, names), () =>
+              CONFIRM_ASKS.powerReset.send(act, names)
+            );
           }}
         />
       )}
