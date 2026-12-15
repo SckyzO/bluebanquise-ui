@@ -31,13 +31,12 @@ export function ActionsMenu({
   onOpen: OpenDialog;
   onDirect: (key: DirectKey) => void;
 }) {
-  const { host, supervision } = input.detail;
+  const { host } = input.detail;
   const { role } = useRole();
   const n = toHandle(input);
   // A pack with no fresh data counts nothing, as `toHandle` does: no dot on what it cannot vouch for.
   const supervisionFresh = !isStale(input, 'supervision');
   const slurmFresh = !isStale(input, 'slurm');
-  const maintenance = supervision.maintenance !== null;
   const outOfProduction = host.slurm === 'drain' || host.slurm === 'down';
   return (
     <Menu>
@@ -74,11 +73,11 @@ export function ActionsMenu({
           >
             {menuLabel('ack')}
           </Menu.Item>
-          {maintenance ? (
+          {inMaintenance(host) ? (
             <Menu.Item
               icon={Wrench}
               description={menuDescription('maintStop')}
-              badge={inMaintenance(host) ? <ToHandle /> : undefined}
+              badge={<ToHandle />}
               onSelect={() => onOpen('maintStop')}
             >
               {menuLabel('maintStop')}

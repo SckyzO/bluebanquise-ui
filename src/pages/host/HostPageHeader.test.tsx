@@ -238,6 +238,15 @@ describe('HostPageHeader', () => {
     expect(menu.getByText('Coming next')).toBeInTheDocument();
   });
 
+  it('offers End maintenance only when Supervision says maintenance: not on g013 with Supervision silent', () => {
+    const input = hostFixture('never-supervision', 'g013');
+    expect(input.detail.supervision.maintenance).not.toBeNull();
+    mountInput(input);
+    const menu = openActions();
+    expect(menu.queryByRole('menuitem', { name: /End maintenance/ })).toBeNull();
+    expect(menu.getByRole('menuitem', { name: 'Start maintenance…' })).toBeInTheDocument();
+  });
+
   it('the operator has no Inventory group', () => {
     mount('c001');
     const menu = openActions();
