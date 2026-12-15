@@ -177,6 +177,20 @@ test.describe('host page at 1 920 px', () => {
   });
 });
 
+// c211 is in maintenance, the widest badge of the seed: in a narrow column the title line wraps
+// between its parts, never inside the time of the last probe pass.
+for (const width of [1280, 390]) {
+  test(`at ${width} px the Supervision tile's time keeps one line`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/hosts/c211');
+    const tile = page.getByRole('list', { name: 'States by source' }).getByRole('listitem').first();
+    await expect(tile).toContainText('Supervision');
+    const time = tile.locator('time');
+    await expect(time).toHaveCount(1);
+    expect(await lineCount(time)).toBe(1);
+  });
+}
+
 test.describe('host page at 1 600 px', () => {
   test.use({ viewport: { width: 1600, height: 1000 } });
 
