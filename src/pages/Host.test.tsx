@@ -582,6 +582,8 @@ describe('the host page', () => {
         play(35_000);
         expect(screen.getByText('In production')).toBeInTheDocument();
         expect(screen.queryByRole('alertdialog')).toBeNull();
+        // The card and its Run went with the dialog: the page's heading takes the focus.
+        expect(screen.getByRole('heading', { name: 'c098', level: 1 })).toHaveFocus();
         expect(acts.probe).toHaveBeenCalledTimes(1);
         expect(toast.success).not.toHaveBeenCalledWith('c098 is back in production');
       } finally {

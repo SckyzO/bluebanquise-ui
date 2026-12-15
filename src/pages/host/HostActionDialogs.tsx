@@ -1,5 +1,6 @@
 import { Modal, RelativeTime } from '@sckyzo/cosmos-react';
-import { useEffect, type RefObject } from 'react';
+import { useEffect, type ComponentProps, type RefObject } from 'react';
+import { focusIfLost } from '../../app/focus';
 import { USER, useRole } from '../../app/role';
 import {
   CONFIRM_ASKS,
@@ -54,6 +55,16 @@ function runText(left: RunStepId[]): string {
   return reasoned.length === 0
     ? runs
     : `${runs} The reason goes to ${joinNames(reasoned.map(stepName))}.`;
+}
+
+/**
+ * The run's confirmation. It closes on its own once no step is left, and the card and its Run, the
+ * opener, go in the same commit: when it goes, the page's heading takes the focus rather than
+ * `<body>`, as `ReasonDialog` does.
+ */
+function RunConfirm(props: ComponentProps<typeof Modal.Alert>) {
+  useEffect(() => focusIfLost, []);
+  return <Modal.Alert {...props} />;
 }
 
 const TAKE_OUT_TEXT =
@@ -130,7 +141,7 @@ export function HostActionDialogs({
       );
     }
     return (
-      <Modal.Alert
+      <RunConfirm
         open
         intent="info"
         title={title}
