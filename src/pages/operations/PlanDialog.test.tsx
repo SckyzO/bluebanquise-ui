@@ -191,7 +191,11 @@ describe('PlanDialog', () => {
     type('End time', '10:01');
     pickDay('End', /December 18th, 2026/);
     expect(field('End')).toHaveTextContent('18 Dec 2026');
-    expect(within(dialog()).getByText('A plan lasts 7 days at most.')).toBeInTheDocument();
+    // The End date says it, where it can be fixed; the time fields describe it too.
+    expect(field('End').parentElement).toHaveTextContent('A plan lasts 7 days at most.');
+    expect(within(dialog()).getAllByText('A plan lasts 7 days at most.')).toHaveLength(2);
+    expect(said('End time')).toBe('A plan lasts 7 days at most.');
+    expect(field('End time')).toHaveAttribute('aria-invalid', 'true');
     expect(submit()).toBeDisabled();
 
     // 7 days exactly is fine.
@@ -204,6 +208,24 @@ describe('PlanDialog', () => {
     expect(within(dialog()).getByText('Enter a start time and an end time.')).toBeInTheDocument();
     expect(submit()).toBeDisabled();
     expect(plan).not.toHaveBeenCalled();
+  });
+
+  it('sends the end time it shows on the day Paris skips 02:00 to 03:00', () => {
+    // Times in UTC, the browser in Paris: 02:30 does not exist there on 28 March 2027.
+    const { plan } = renderDialog(Date.UTC(2027, 2, 27, 22, 30));
+    expect(field('End')).toHaveTextContent('28 Mar 2027');
+    type('End time', '02:30');
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'BIOS 2.4');
+    expect(field('End time')).toHaveValue('02:30');
+    fireEvent.click(submit());
+    expect(plan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startsAt: Date.UTC(2027, 2, 27, 22, 30),
+        endsAt: Date.UTC(2027, 2, 28, 2, 30),
+      }),
+      'jdoe'
+    );
   });
 
   it('refuses an overlap, naming the node and the plan in the Times zone', () => {

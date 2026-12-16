@@ -32,6 +32,17 @@ export function wallClock(t: number, timeZone: string | undefined): number {
 }
 
 /**
+ * The time whose wall clock in the zone is `wall` (a wall clock read as if it were UTC): what
+ * `wallClock` undoes. A wall clock keeps the offset of its own day across a change of daylight
+ * saving time; one in the hour the zone skips lands an hour off.
+ */
+export function fromWallClock(wall: number, timeZone: string | undefined): number {
+  // Back from the wall clock by the zone's offset there, then by the change of offset in between.
+  const guess = wall - (wallClock(wall, timeZone) - wall);
+  return guess + (wall - wallClock(guess, timeZone));
+}
+
+/**
  * Midnight of the day of `t` in the zone (`undefined`: the browser's own), in ms since 1970. Across
  * a change of daylight saving time the day is 23 or 25 hours long: midnight keeps the offset it had.
  */

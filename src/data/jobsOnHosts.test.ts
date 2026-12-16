@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jobsOnHosts } from './jobsOn';
+import { jobsOnHosts } from './jobsOnHosts';
 import type { SlurmJob } from './model';
 
 const job = (id: number, user: string, nodes: string): SlurmJob => ({

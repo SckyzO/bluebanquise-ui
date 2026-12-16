@@ -39,3 +39,32 @@ export function planOverlap(
   }
   return null;
 }
+
+/** When a plan drains: its drain time, or now once that has passed, as the store drains at once. */
+export const drainFrom = (drainAt: number, now: number): number => Math.max(drainAt, now);
+
+/** Why a Drain only plan with no Slurm node is refused, by the store and the dialog alike. */
+export const NO_SLURM_NODE = 'None of them is a Slurm node.';
+
+/**
+ * What stops a plan from taking its nodes. Each side words an overlap: the store in UTC, the
+ * dialog in the Times zone.
+ */
+export type PlanConflict = { type: 'no-slurm' } | { type: 'overlap'; host: string; plan: string };
+
+/**
+ * What stops `plan` from taking its nodes, or null: a Drain only plan with no Slurm node
+ * (`isSlurm`), else the first of its nodes another plan holds in its window, which runs from
+ * `drainFrom` to its end.
+ */
+export function planConflict(
+  plans: Parameters<typeof planOverlap>[0],
+  plan: { kind: PlanKind; hosts: string[]; drainAt: number; endsAt: number },
+  isSlurm: (host: string) => boolean,
+  now: number
+): PlanConflict | null {
+  if (plan.kind === 'drain' && !plan.hosts.some(isSlurm)) return { type: 'no-slurm' };
+  const window = { drainAt: drainFrom(plan.drainAt, now), endsAt: plan.endsAt };
+  const overlap = planOverlap(plans, plan.hosts, window);
+  return overlap === null ? null : { type: 'overlap', ...overlap };
+}

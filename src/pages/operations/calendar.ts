@@ -1,7 +1,7 @@
 // The Planned tab's dates. Cosmos's EventCalendar draws a `Date` at its fields in the browser's
 // zone and takes no zone of its own: with another zone chosen in Times, the tab hands it dates
 // whose browser fields show the wall clock of that zone, and reads its dates back the same way.
-import { wallClock } from '../../data/day';
+import { fromWallClock, wallClock } from '../../data/day';
 
 const DAY = 86_400_000;
 
@@ -37,9 +37,7 @@ export function fromCalendarDate(d: Date, timeZone: string | undefined): number 
     d.getSeconds(),
     d.getMilliseconds()
   );
-  // Back from the wall clock by the zone's offset there, then by the change of offset in between.
-  const guess = wall - (wallClock(wall, timeZone) - wall);
-  return guess + (wall - wallClock(guess, timeZone));
+  return fromWallClock(wall, timeZone);
 }
 
 /** The Monday of a day `YYYY-MM-DD`, as a date of the calendar, at midnight. */

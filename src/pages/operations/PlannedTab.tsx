@@ -20,7 +20,8 @@ import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { dayKey, fromCalendarDate, mondayOf, toCalendarDate } from './calendar';
 import { plannedParams } from './params';
-import { PLAN_DEFAULT_HOUR, PlanDialog } from './PlanDialog';
+import { PlanDialog } from './PlanDialog';
+import { atDefaultHour } from './planForm';
 import {
   PLAN_KIND_BADGES,
   PLAN_KIND_INTENTS,
@@ -63,12 +64,8 @@ export function PlannedTab() {
   const [slot, setSlot] = useState<number | null>(null);
   if (slot !== null && !canAct) setSlot(null);
   // A timed slot opens the dialog at its time, an all-day one on its day at the dialog's own hour.
-  const openSlot = (start: Date, { allDay }: { allDay: boolean }) => {
-    const at = allDay
-      ? new Date(start.getFullYear(), start.getMonth(), start.getDate(), PLAN_DEFAULT_HOUR)
-      : start;
-    setSlot(fromCalendarDate(at, timeZone));
-  };
+  const openSlot = (start: Date, { allDay }: { allDay: boolean }) =>
+    setSlot(allDay ? atDefaultHour(start, timeZone) : fromCalendarDate(start, timeZone));
   // Where the dialog gives the focus back, read as it closes: the calendar's hour grid, the one
   // stop of its slots, while it is on the page.
   const calendarBox = useRef<HTMLDivElement>(null);

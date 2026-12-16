@@ -70,7 +70,11 @@ export function planReasonMax(author: string): number {
 export const DRAIN_LEADS_H = [0, 1, 4, 12, 24];
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+/** An hour in ms: the unit of `DRAIN_LEADS_H`. */
+export const HOUR = 60 * MINUTE;
+
+/** Why a plan that runs longer than a week is refused: the End date says it. */
+export const PLAN_TOO_LONG = 'A plan lasts 7 days at most.';
 
 /**
  * The error message for a plan's times, or null when they are valid: a start at least 5 minutes
@@ -85,7 +89,7 @@ export function planWindowError(
   const { drainAt, startsAt, endsAt } = plan;
   if (!(startsAt >= now + 5 * MINUTE)) return 'Start at least 5 minutes from now.';
   if (!(endsAt > startsAt)) return 'End after the start.';
-  if (!(endsAt - startsAt <= 7 * 24 * HOUR)) return 'A plan lasts 7 days at most.';
+  if (!(endsAt - startsAt <= 7 * 24 * HOUR)) return PLAN_TOO_LONG;
   if (!(drainAt <= startsAt && startsAt - drainAt <= Math.max(...DRAIN_LEADS_H) * HOUR)) {
     return 'Drain from comes before the start, at most 24 hours before.';
   }
