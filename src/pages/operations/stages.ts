@@ -22,6 +22,7 @@ import {
   type StepId,
 } from '../../data/production';
 import { formatDuration, noUpdateFor } from './age';
+import { medianOut } from './backToday';
 import { actionOf, byDefaultOrder, byHolders } from './rows';
 import type { BackRow, Item, Stage } from './types';
 
@@ -44,7 +45,7 @@ export interface Who {
   total: number;
   /** I claim a node of it. Never on Back today: nobody claims a node back in production. */
   mine: boolean;
-  /** A maintenance nobody claims: who started it. null otherwise, and while its detail is unread. */
+  /** Who started a maintenance nobody claims; null otherwise, and while its detail is unread. */
   startedBy: string | null;
 }
 
@@ -62,7 +63,7 @@ export type LastUpdate =
       /** What was written: null for a viewer, and when nothing was. */
       text: string | null;
     }
-  /** One node in maintenance: its first step not done, by the step's name; no name for a viewer. */
+  /** One node in maintenance: its first step not done, by its name, which a viewer reads too. */
   | { kind: 'step'; step: number; total: number; text: string | null }
   /** Several nodes in maintenance: "2 of 4 ready to finish". */
   | { kind: 'ready'; ready: number; total: number }
@@ -108,6 +109,7 @@ export interface Stages {
 
 export interface StagesInput {
   items: readonly Item[];
+  /** The returns of the window, as `backRowsOf` reads them from `window.from`. */
   back: readonly BackRow[];
   board: Board;
   snapshot: Snapshot;
@@ -210,12 +212,14 @@ type EntryUpdate = Extract<LastUpdate, { kind: 'entry' }>;
 
 /**
  * The newest of what the board last wrote on each node and of a drain a person set, never one
- * older than the item: that one is about something else. Now never reads the paged journal.
+ * older than the item: that one is about something else. An item whose start is the snapshot's
+ * time sets no bound: its newest counts. Now never reads the paged journal.
  */
 function entryUpdate(item: Item, board: Board, r: Reads, canRead: boolean): EntryUpdate | null {
   let newest: EntryUpdate | null = null;
   const keep = (update: EntryUpdate) => {
-    if (update.at >= item.start && (newest === null || update.at > newest.at)) newest = update;
+    const current = item.startIsFallback || update.at >= item.start;
+    if (current && (newest === null || update.at > newest.at)) newest = update;
   };
   for (const name of item.hosts) {
     const entry = board.lastUpdates.get(name);
@@ -269,7 +273,7 @@ function maintenanceRow(item: Item, input: StagesInput, r: Reads): Row {
             kind: 'step',
             step: next + 1,
             total: only.length,
-            text: input.canRead ? STEP_NAMES[only[next].id] : null,
+            text: STEP_NAMES[only[next].id],
           };
   }
   return {
@@ -341,16 +345,6 @@ function backRow(back: BackRow, board: Board): Row {
   };
 }
 
-/** The median time out of the returns that say when their nodes left; null with none. */
-function medianOut(rows: readonly BackRow[]): number | null {
-  const outs = rows
-    .flatMap((r) => (r.outSince === null ? [] : [r.at - r.outSince]))
-    .sort((a, b) => a - b);
-  if (outs.length === 0) return null;
-  const mid = Math.floor(outs.length / 2);
-  return outs.length % 2 === 1 ? outs[mid] : (outs[mid - 1] + outs[mid]) / 2;
-}
-
 function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Counter> {
   const of = (stage: Stage) => rows.filter((r) => r.stage === stage);
   const nodesOf = (list: readonly Row[]) => nodes(list.reduce((n, r) => n + r.hosts.length, 0));
@@ -405,8 +399,7 @@ export function stagesOf(input: StagesInput): Stages {
     ...input.items.map((item) =>
       item.kind === 'maintenance' ? maintenanceRow(item, input, r) : issueRow(item, input, r)
     ),
-    // The returns of the window: since midnight, or since the visit.
-    ...input.back.filter((b) => b.at >= input.window.from).map((b) => backRow(b, input.board)),
+    ...input.back.map((b) => backRow(b, input.board)),
   ].sort(byDefaultOrder);
   return { rows, counters: countersOf(rows, input) };
 }

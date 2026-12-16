@@ -1,6 +1,7 @@
 // What the Now tab does with its rows: their default order and action, the filters of the toolbar,
 // and Group by. A viewer's search reads the public titles only (types.ts).
 import { fold } from '../../data/nodeset';
+import type { NowFilters } from './params';
 import type { Holder, Row, Who } from './stages';
 import type { Stage } from './types';
 
@@ -64,11 +65,8 @@ function matches(row: Row, q: string, canRead: boolean): boolean {
   );
 }
 
-export interface RowFilter {
-  who: 'all' | 'mine' | 'unclaimed';
-  stage: Stage | null;
-  q: string;
-}
+/** The toolbar's filters, as the address gives them. */
+export type RowFilter = Pick<NowFilters, 'who' | 'stage' | 'q'>;
 
 export function filterRows(rows: readonly Row[], f: RowFilter, canRead: boolean): Row[] {
   const q = f.q.trim().toLowerCase();

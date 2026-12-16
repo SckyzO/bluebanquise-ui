@@ -3,6 +3,7 @@ import { DEFAULT_OPERATIONS } from '../../config';
 import type { HostDetail } from '../../data/model';
 import { expand } from '../../data/nodeset';
 import { noUpdateText } from './age';
+import { backRowsOf } from './backToday';
 import { itemsOf } from './issues';
 import {
   HOUR,
@@ -15,6 +16,7 @@ import {
   playScenario,
   seededOps,
 } from './fixtures/ops';
+import { makeReturn } from './fixtures/back';
 import {
   TODAY,
   maintenanceNode,
@@ -180,18 +182,31 @@ describe('the counters', () => {
   });
 
   it('Back today counts since midnight; with ?since=visit, "Returned since your visit" counts since the visit', () => {
-    const back = [
-      makeBack({ key: 'back:today', hosts: ['c088'], at: NOW - 40 * MINUTE }),
-      // 23:00 UTC yesterday: after the visit, before midnight.
-      makeBack({ key: 'back:night', hosts: ['c089'], at: NOW - 10 * HOUR }),
-      makeBack({ key: 'back:before', hosts: ['c090'], at: NOW - 20 * HOUR }),
-    ];
-    const visit = NOW - 16 * HOUR;
-    const today = stagesOf(stagesInput({ back, window: { kind: 'today', from: TODAY } }));
-    expect(today.rows.map((r) => r.key)).toEqual(['back:today']);
+    const hosts = [makeHost('c088'), makeHost('c089'), makeHost('c090')];
+    const board = makeBoard({
+      back: [
+        makeReturn({ id: 'j-3', hosts: ['c088'], at: NOW - 40 * MINUTE }),
+        // 23:00 UTC yesterday: after the visit, before midnight.
+        makeReturn({ id: 'j-2', hosts: ['c089'], at: NOW - 10 * HOUR }),
+        makeReturn({ id: 'j-1', hosts: ['c090'], at: NOW - 20 * HOUR }),
+      ],
+    });
+    const snapshot = makeSnapshot({ hosts, board });
+    // As the tab reads them: the returns of the window, then their stage.
+    const stagesFrom = (window: StagesInput['window']) =>
+      stagesOf(
+        stagesInput({
+          board,
+          snapshot,
+          back: backRowsOf(board, snapshot, new Set(), window.from),
+          window,
+        })
+      );
+    const today = stagesFrom({ kind: 'today', from: TODAY });
+    expect(today.rows.map((r) => r.key)).toEqual(['back:j-3']);
     expect(today.counters.back).toMatchObject({ label: 'Back today', count: 1 });
-    const since = stagesOf(stagesInput({ back, window: { kind: 'visit', from: visit } }));
-    expect(since.rows.map((r) => r.key)).toEqual(['back:night', 'back:today']);
+    const since = stagesFrom({ kind: 'visit', from: NOW - 16 * HOUR });
+    expect(since.rows.map((r) => r.key)).toEqual(['back:j-2', 'back:j-3']);
     expect(since.counters.back).toMatchObject({ label: 'Returned since your visit', count: 2 });
   });
 });
@@ -237,12 +252,12 @@ describe('ready to finish', () => {
     });
     const [early] = stagesOf(inputOf(['c212'])).rows;
     expect(early.lastUpdate).toMatchObject({ step: 2, text: 'Probe now' });
-    // A viewer gets the step, not its words.
+    // The step's name is fixed text: a viewer reads it too.
     expect(stagesOf(inputOf(['c211'], false)).rows[0].lastUpdate).toEqual({
       kind: 'step',
       step: 4,
       total: 5,
-      text: null,
+      text: 'End maintenance',
     });
   });
 
@@ -350,6 +365,34 @@ describe('last update', () => {
     expect(viewer('c002')).toMatchObject({ entryKind: 'drain', label: 'Drain', text: null });
     expect(viewer('c004')).toMatchObject({ entryKind: 'claim', label: 'Took it', text: null });
     expect(viewer('c005')).toMatchObject({ label: 'Power reset', text: null });
+  });
+
+  it('an item with no start of its own takes its newest entry, whenever it was written', () => {
+    // The UI found c001 just now: its start is the snapshot's, and alice took it before that.
+    const item = makeItem({ hosts: ['c001'], start: NOW, startIsFallback: true });
+    const board = makeBoard({
+      claims: [makeClaim('c-1', ['c001'], 'alice', NOW - 10 * MINUTE)],
+      lastUpdates: {
+        c001: makeEntry({
+          id: 'j-1',
+          kind: 'claim',
+          action: 'take',
+          by: 'alice',
+          at: NOW - 10 * MINUTE,
+          text: null,
+        }),
+      },
+    });
+    const [row] = stagesOf(stagesInput({ items: [item], board, canRead: false })).rows;
+    expect(row.stage).toBe('taken');
+    expect(row.lastUpdate).toEqual({
+      kind: 'entry',
+      at: NOW - 10 * MINUTE,
+      by: 'alice',
+      entryKind: 'claim',
+      label: 'Took it',
+      text: null,
+    });
   });
 
   it('"No update for 2 h 40" on Taken only', () => {
