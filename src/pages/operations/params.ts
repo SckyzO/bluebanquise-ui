@@ -1,4 +1,4 @@
-import type { JournalChip } from '../../data/journalKinds';
+import { JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 
 /** The tabs of the page, in order. The first is the default and has no parameter. */
 export const OPERATIONS_TABS = ['journal'] as const;
@@ -18,7 +18,9 @@ export function withTab(params: URLSearchParams, tab: OperationsTab): URLSearchP
   return next;
 }
 
-const CHIPS: readonly JournalChip[] = ['notes', 'maintenances', 'logbook', 'actions'];
+// An ISO 8601 date-time with its zone: Date.parse alone reads "12" as a date and a time with no
+// offset in the local zone.
+const ISO_ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const PERIODS = ['24h', '7d', '30d', '90d'] as const;
 
 export type JournalPeriod = (typeof PERIODS)[number];
@@ -41,10 +43,11 @@ export interface JournalQuery {
 export function journalParams(params: URLSearchParams): JournalQuery {
   const kind = params.get('kind');
   const period = params.get('period');
-  const since = Date.parse(params.get('since') ?? '');
+  const sinceParam = params.get('since') ?? '';
+  const since = ISO_ZONED.test(sinceParam) ? Date.parse(sinceParam) : NaN;
   return {
     text: params.get('jq') ?? '',
-    chip: CHIPS.find((chip) => chip === kind) ?? null,
+    chip: JOURNAL_CHIPS.find((chip) => chip === kind) ?? null,
     period: PERIODS.find((p) => p === period) ?? '90d',
     node: params.get('node') ?? '',
     group: params.get('group') || null,

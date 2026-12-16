@@ -45,4 +45,13 @@ describe('operations params', () => {
       since: null,
     });
   });
+
+  it('reads ?since only as an ISO date-time with Z or an offset', () => {
+    const since = (v: string) => journalParams(q(`since=${encodeURIComponent(v)}`)).since;
+    expect(since('12')).toBeNull();
+    expect(since('2026-12-15T10:00')).toBeNull();
+    expect(since('2026-12-15')).toBeNull();
+    expect(since('2026-12-15T10:00:00Z')).toBe(Date.UTC(2026, 11, 15, 10));
+    expect(since('2026-12-15T11:00:00+01:00')).toBe(Date.UTC(2026, 11, 15, 10));
+  });
 });

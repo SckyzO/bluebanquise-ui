@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
-import { DataSourceProvider } from '../data/source';
+import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Operations } from './Operations';
 
@@ -44,5 +45,34 @@ describe('Operations', () => {
     renderPage('operator');
     fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
     expect(within(screen.getByRole('dialog')).getByLabelText('Nodes')).toBeInTheDocument();
+  });
+
+  it('closes the note dialog on a role change, writes nothing, and stays closed when the role comes back', () => {
+    const addNote = vi.fn(() => 'n-1');
+    const real = createSimulatorSource();
+    const source = { ...real, store: { ...real.store, addNote } } as DataSource;
+    function Harness() {
+      const [role, set] = useState<Role>('operator');
+      return (
+        <DataSourceProvider source={source}>
+          <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+            <MemoryRouter>
+              <Operations />
+              <button onClick={() => set('viewer')}>Be a viewer</button>
+              <button onClick={() => set('operator')}>Be an operator</button>
+            </MemoryRouter>
+          </RoleContext>
+        </DataSourceProvider>
+      );
+    }
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.change(screen.getByLabelText('Nodes'), { target: { value: 'c001' } });
+    fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: 'hello' } });
+    fireEvent.click(screen.getByText('Be a viewer'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Be an operator'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(addNote).not.toHaveBeenCalled();
   });
 });

@@ -52,9 +52,9 @@ export function NoteDialog({ onClose }: { onClose: () => void }) {
             className="font-mono"
             placeholder="c[001-004]"
             value={nodes}
-            error={
-              nodes.trim() === '' || set !== null ? undefined : (parsed as { error: string }).error
-            }
+            autoComplete="off"
+            spellCheck={false}
+            error={nodes.trim() === '' || 'hosts' in parsed ? undefined : parsed.error}
             ref={first}
             onChange={(e) => setNodes(e.target.value)}
           />
