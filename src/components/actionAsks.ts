@@ -1,6 +1,7 @@
 import { USER } from '../app/role';
 import { actionName } from '../data/actionNames';
 import { fold } from '../data/nodeset';
+import type { ActionRequest } from '../data/runAction';
 import type { Actions } from '../data/source';
 import type { PowerAction } from '../data/model';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../data/validate';
@@ -181,6 +182,19 @@ export function menuLabel(key: ActionKey): string {
   if (key in CONFIRM_ASKS) return `${CONFIRM_ASKS[key as ConfirmKey].name}…`;
   const ask = DIRECT_ASKS[key as DirectKey];
   return ask.item ?? ask.name;
+}
+
+/**
+ * What `useRunAction` sends for an ask on `hosts`. `reason` is what the user typed: only an ask
+ * with a reason field takes it, the others send and journal ''.
+ */
+export function requestOf(
+  ask: ReasonAsk | ConfirmAsk | DirectAsk,
+  hosts: string[],
+  reason = ''
+): ActionRequest {
+  const text = 'field' in ask ? reason : '';
+  return { name: ask.name, hosts, reason: text, send: (act) => ask.send(act, hosts, text) };
 }
 
 /** The title of a toast: "Drain c[001-004]". */

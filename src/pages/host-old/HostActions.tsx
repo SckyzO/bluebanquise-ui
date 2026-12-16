@@ -22,12 +22,14 @@ import {
   REASON_ASKS,
   actionToast,
   menuLabel,
+  requestOf,
   type ConfirmKey,
   type DirectKey,
   type ReasonKey,
 } from '../../components/actionAsks';
 import type { HostDetail, PowerAction } from '../../data/model';
-import { useActions, useSource } from '../../data/source';
+import type { ActionRequest } from '../../data/runAction';
+import { useSource } from '../../data/source';
 
 type Dialog = { kind: ReasonKey } | { kind: ConfirmKey } | { kind: 'note' };
 
@@ -35,20 +37,19 @@ type Dialog = { kind: ReasonKey } | { kind: ConfirmKey } | { kind: 'note' };
 export function HostActions({ detail }: { detail: HostDetail }) {
   const { host, supervision } = detail;
   const { canAct, role } = useRole();
-  const act = useActions();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const { store } = useSource();
   const runAction = useRunAction();
   const storeWrite = useStoreWrite();
 
   // Every action goes through here and closes its dialog first.
-  const run = (title: string, send: () => string) => {
+  const run = (title: string, request: ActionRequest) => {
     setDialog(null);
-    runAction(title, send);
+    runAction(title, request);
   };
   const hosts = [host.name];
   const runDirect = (key: DirectKey) =>
-    run(actionToast(DIRECT_ASKS[key].name, hosts), () => DIRECT_ASKS[key].send(act, hosts));
+    run(actionToast(DIRECT_ASKS[key].name, hosts), requestOf(DIRECT_ASKS[key], hosts));
 
   const reasonAsk =
     dialog !== null && dialog.kind in REASON_ASKS ? REASON_ASKS[dialog.kind as ReasonKey] : null;
@@ -133,7 +134,7 @@ export function HostActions({ detail }: { detail: HostDetail }) {
           confirmLabel={reasonAsk.confirm}
           onClose={() => setDialog(null)}
           onConfirm={(reason) =>
-            run(actionToast(reasonAsk.name, hosts), () => reasonAsk.send(act, hosts, reason))
+            run(actionToast(reasonAsk.name, hosts), requestOf(reasonAsk, hosts, reason))
           }
         />
       )}
@@ -161,9 +162,7 @@ export function HostActions({ detail }: { detail: HostDetail }) {
           cancelLabel="Cancel"
           labels={{ confirm: confirmAsk.confirm }}
           onClose={() => setDialog(null)}
-          onConfirm={() =>
-            run(actionToast(confirmAsk.name, hosts), () => confirmAsk.send(act, hosts))
-          }
+          onConfirm={() => run(actionToast(confirmAsk.name, hosts), requestOf(confirmAsk, hosts))}
         />
       )}
     </>

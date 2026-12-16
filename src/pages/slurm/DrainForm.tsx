@@ -2,12 +2,13 @@ import { Button, Input, Textarea } from '@sckyzo/cosmos-react';
 import { CirclePause, CirclePlay } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { USER } from '../../app/role';
+import { DIRECT_ASKS, REASON_ASKS, requestOf } from '../../components/actionAsks';
 import { Panel } from '../../components/Panel';
 import { useRunAction } from '../../components/useRunAction';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { drainReasonMax, parseNodeset, validateReason } from '../../data/validate';
-import { useActions, useSnapshot } from '../../data/source';
+import { useSnapshot } from '../../data/source';
 import { acceptSlurmNode } from './nodeForm';
 
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -20,7 +21,6 @@ const MAX = drainReasonMax(USER);
  */
 export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: string) => void }) {
   const hosts = useSnapshot(selectHosts);
-  const act = useActions();
   const run = useRunAction();
   const [reason, setReason] = useState('');
   const nodesField = useRef<HTMLInputElement>(null);
@@ -77,7 +77,7 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
             disabled={set === null || reasonError !== null}
             onClick={() => {
               if (set === null || reasonError !== null) return;
-              if (run(`Drain ${fold(set)}`, () => act.drain(set, reason.trim(), USER))) {
+              if (run(`Drain ${fold(set)}`, requestOf(REASON_ASKS.drain, set, reason.trim()))) {
                 setReason('');
                 // The Drain button disables itself with the reason, and the focus would fall to
                 // the page: it goes to the field of the next drain.
@@ -93,7 +93,7 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
             disabled={set === null}
             onClick={() => {
               if (set === null) return;
-              run(`Resume ${fold(set)}`, () => act.resume(set, USER));
+              run(`Resume ${fold(set)}`, requestOf(DIRECT_ASKS.resume, set));
             }}
           >
             Resume

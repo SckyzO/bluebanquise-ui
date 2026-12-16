@@ -1,6 +1,6 @@
 // How the Journal tab files an entry: the chip that filters it, the badge that names it. The store
 // filters by the same chips, so both sides read them from here.
-import { actionName } from './actionNames';
+import { TAKE_OUT_OF_PRODUCTION, actionName } from './actionNames';
 
 export type JournalChip = 'notes' | 'maintenances' | 'logbook' | 'actions';
 
@@ -8,7 +8,7 @@ export type JournalChip = 'notes' | 'maintenances' | 'logbook' | 'actions';
 const MAINTENANCES = new Set([
   actionName('supervision', 'maintenance start'),
   actionName('supervision', 'maintenance stop'),
-  'Take out of production',
+  TAKE_OUT_OF_PRODUCTION,
 ]);
 
 const isMaintenance = (action: string | null) => action !== null && MAINTENANCES.has(action);

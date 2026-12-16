@@ -90,8 +90,9 @@ function open(
     drain: vi.fn(source.act.drain),
     power: vi.fn(source.act.power),
   };
+  const recordAction = vi.fn(source.store.recordAction);
   const onShortcuts = vi.fn();
-  const spied: DataSource = { ...source, act: acts };
+  const spied: DataSource = { ...source, act: acts, store: { ...source.store, recordAction } };
   render(
     <DataSourceProvider source={spied}>
       <PreferencesContext
@@ -123,7 +124,7 @@ function open(
       </PreferencesContext>
     </DataSourceProvider>
   );
-  return { acts, onShortcuts };
+  return { acts, onShortcuts, recordAction };
 }
 
 const type = (text: string) =>
@@ -273,6 +274,19 @@ describe('the command palette', () => {
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
     expect(acts.drain).toHaveBeenCalledWith(['c001', 'c002'], 'disk swap', 'jdoe');
+  });
+
+  it('Drain… on c[001-004] writes "Drain" and its reason in the journal', () => {
+    const { recordAction } = open();
+    type('c[001-004]');
+    fireEvent.click(item('Drain…'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'disk swap' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain' }));
+    expect(recordAction).toHaveBeenCalledWith(
+      { hosts: ['c001', 'c002', 'c003', 'c004'], action: 'Drain', text: 'disk swap' },
+      'jdoe'
+    );
   });
 
   it('asks a confirmation before it resets', () => {

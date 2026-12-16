@@ -51,7 +51,12 @@ function renderAlerts(
 ) {
   const silence = vi.fn(source.act.silence);
   const expireSilence = vi.fn(source.act.expireSilence);
-  const spied = { ...source, act: { ...source.act, silence, expireSilence } } as DataSource;
+  const recordAction = vi.fn(source.store.recordAction);
+  const spied = {
+    ...source,
+    act: { ...source.act, silence, expireSilence },
+    store: { ...source.store, recordAction },
+  } as DataSource;
   const entries = Array.isArray(url) ? url : [url];
   render(
     <DataSourceProvider source={spied}>
@@ -76,7 +81,7 @@ function renderAlerts(
       </PreferencesContext>
     </DataSourceProvider>
   );
-  return { silence, expireSilence, alerts: spied.getSnapshot().alerts };
+  return { silence, expireSilence, recordAction, alerts: spied.getSnapshot().alerts };
 }
 
 // The group buttons: they say whether they are open.
@@ -167,6 +172,32 @@ describe('the alerts page', () => {
     );
   });
 
+  it('silencing an alert writes "Silence" in the journal', () => {
+    const { recordAction, alerts } = renderAlerts();
+    const target = alerts.find((a) => a.state === 'firing' && a.host !== null)!;
+    for (const b of collapsed()) fireEvent.click(b);
+    fireEvent.click(
+      screen.getByRole('button', { name: `Silence 2 h: ${target.name} on ${target.host}` })
+    );
+    expect(recordAction).toHaveBeenCalledWith(
+      { hosts: [target.host], action: 'Silence', text: '' },
+      'jdoe'
+    );
+  });
+
+  it('silencing a host writes "Silence" on that host', () => {
+    const { recordAction, alerts } = renderAlerts();
+    const target = alerts.find((a) => a.host !== null)!;
+    for (const b of collapsed()) fireEvent.click(b);
+    fireEvent.click(
+      screen.getAllByRole('button', { name: `Silence host 2 h: ${target.host}` })[0]!
+    );
+    expect(recordAction).toHaveBeenCalledWith(
+      { hosts: [target.host], action: 'Silence', text: '' },
+      'jdoe'
+    );
+  });
+
   it('says why a silence was refused in a toast', () => {
     const source = createSimulatorSource();
     source.act.silence = () => {
@@ -184,6 +215,18 @@ describe('the alerts page', () => {
     const { expireSilence } = renderAlerts('operator', source);
     fireEvent.click(screen.getByRole('button', { name: `Expire silence ${id}` }));
     expect(expireSilence).toHaveBeenCalledWith(id);
+  });
+
+  it('expiring a silence writes "Expire silence" in the journal', () => {
+    const source = createSimulatorSource();
+    const alert = source.getSnapshot().alerts.find((a) => a.state === 'firing')!;
+    const id = source.act.silence({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
+    const { recordAction } = renderAlerts('operator', source);
+    fireEvent.click(screen.getByRole('button', { name: `Expire silence ${id}` }));
+    expect(recordAction).toHaveBeenCalledWith(
+      { hosts: [alert.host], action: 'Expire silence', text: '' },
+      'jdoe'
+    );
   });
 
   it('says why the Silences card is empty', () => {

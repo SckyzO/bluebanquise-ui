@@ -422,6 +422,24 @@ describe('HostPageHeader', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('Acknowledge error… writes its journal entry', () => {
+    const real = createSimulatorSource();
+    const recordAction = vi.fn(real.store.recordAction);
+    mount('c017', {
+      source: { ...real, store: { ...real.store, recordAction } } as DataSource,
+    });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /Acknowledge error…/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'fixed' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Acknowledge error' }));
+    expect(recordAction).toHaveBeenCalledWith(
+      { hosts: ['c017'], action: 'Acknowledge error', text: 'fixed' },
+      'jdoe'
+    );
+  });
+
   it('Add note… writes to the store', () => {
     const real = createSimulatorSource();
     const addNote = vi.fn(real.store.addNote);
