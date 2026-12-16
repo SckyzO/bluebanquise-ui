@@ -33,7 +33,6 @@ export function isStale({ detail, sources }: PackInput, pack: Pack): boolean {
   return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
-
 /** When the host's latched error was written: its newest Supervision error, null when none is left. */
 export function latchedAt(events: ClusterEvent[]): number | null {
   const errors = events.filter((e) => e.kind === 'Error' && e.src === 'supervision');

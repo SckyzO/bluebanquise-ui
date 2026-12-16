@@ -247,7 +247,7 @@ describe('the tables', () => {
     const table = within(screen.getByRole('table', { name: 'Out of production' }));
     fireEvent.click(table.getByRole('button', { name: 'Resume c211' }));
     expect(recordAction).toHaveBeenCalledExactlyOnceWith(
-      { hosts: ['c211'], action: 'Resume', text: '' },
+      { hosts: ['c211'], action: 'Resume', text: '', outSince: expect.any(Number) },
       'jdoe'
     );
   });
