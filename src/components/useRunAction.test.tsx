@@ -102,7 +102,7 @@ describe('useRunAction', () => {
     const { result } = renderHook(() => useRunAction(), { wrapper });
     let job: string | null = null;
     act(() => {
-      job = result.current('Probe now c211', {
+      job = result.current('Start maintenance c211', {
         name: 'Start maintenance',
         hosts: ['c211'],
         reason: 'fan',
@@ -110,7 +110,11 @@ describe('useRunAction', () => {
       });
     });
     expect(job).toBe('4f2a1c');
-    expect(toast.success).toHaveBeenCalledWith('Probe now c211', expect.anything());
+    expect(toast.success).toHaveBeenCalledWith('Start maintenance c211', expect.anything());
+    // The warning comes after the success toast.
+    expect(vi.mocked(toast.warning).mock.invocationCallOrder[0]).toBeGreaterThan(
+      vi.mocked(toast.success).mock.invocationCallOrder[0]!
+    );
     expect(toast.warning).toHaveBeenCalledWith('Not written to the journal', {
       description: 'The journal is full',
     });

@@ -75,8 +75,11 @@ export function useAlertActions() {
           `Expire silence ${s.id}`,
           {
             name: 'Expire silence',
-            // The silence it ends names the host it covered, if it had one.
-            hosts: s.matchers.filter((m) => m.name === 'host').map((m) => m.value),
+            // The host it covered, if it had an equal matcher on one: a "!=" or a regex names
+            // the hosts it leaves out or a pattern, not a host.
+            hosts: s.matchers
+              .filter((m) => m.name === 'host' && m.isEqual && !m.isRegex)
+              .map((m) => m.value),
             reason: '',
             // expireSilence gives nothing back: the silence's own id stands for the job.
             send: (act) => {

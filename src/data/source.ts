@@ -149,11 +149,6 @@ export function useSource(): DataSource {
   return source;
 }
 
-/** The actions of the data source, for the buttons that run them. */
-export function useActions(): Actions {
-  return useSource().act;
-}
-
 // getSnapshot for one selection: computed once per snapshot, so it gives the same value until the
 // next change, as useSyncExternalStore requires. An equal value (Object.is) is kept as it was.
 function selection<T>(source: DataSource, select: (s: Snapshot) => T): () => T {

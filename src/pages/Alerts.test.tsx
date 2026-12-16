@@ -229,6 +229,34 @@ describe('the alerts page', () => {
     );
   });
 
+  it.each([
+    ['host!="c001"', { isEqual: false, isRegex: false, value: 'c001' }],
+    ['host=~"c0.*"', { isEqual: true, isRegex: true, value: 'c0.*' }],
+  ])('expiring a silence on %s names no host in the journal', (_label, matcher) => {
+    const base = createSimulatorSource();
+    const id = base.act.silence({ host: 'c001' }, 2, 'jdoe');
+    // The simulator only makes equal matchers: the same silence, read as the other kinds.
+    let last: { from: Snapshot; to: Snapshot } | null = null;
+    const { recordAction } = renderAlerts('operator', {
+      ...base,
+      getSnapshot() {
+        const from = base.getSnapshot();
+        if (last?.from !== from) {
+          const silences = from.silences.map((s) =>
+            s.id === id ? { ...s, matchers: [{ name: 'host', ...matcher }] } : s
+          );
+          last = { from, to: { ...from, silences } };
+        }
+        return last.to;
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: `Expire silence ${id}` }));
+    expect(recordAction).toHaveBeenCalledWith(
+      { hosts: [], action: 'Expire silence', text: '' },
+      'jdoe'
+    );
+  });
+
   it('says why the Silences card is empty', () => {
     const base = createSimulatorSource();
     let last: { from: Snapshot; to: Snapshot } | null = null;
