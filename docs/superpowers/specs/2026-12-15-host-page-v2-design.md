@@ -475,8 +475,8 @@ store: { notes: HostNote[]; claim: HostClaim | null; logbook: LogbookEntry[] };
 - **Your claim:** an `Avatar` (your initials), "You are on it since 09:10 UTC", and "I'm done".
 - **Someone else's:** their `Avatar`, "mlefevre is on it since 09:10 UTC", and "Take over". Take over asks first: "mlefevre is on c017 since 09:10 UTC. Take over?", confirm "Take over".
 - The line carries the "Demo" badge.
-- A claim ends when it is released or taken over, or on its own once the host is back in production with no alert firing. Its end is logged. A new problem on the host starts with no claim (maintainer, 2026-12-15, from the Operations page answers).
-- The line shows only while the host has something to handle: a latched error, a drain or down state, a maintenance or a firing alert. Otherwise there is nothing to be on (my call).
+- A claim ends when it is released or taken over, or on its own once the host is back in production with no alert firing. Its end is logged (the Operations journal, store S5). A new problem on the host starts with no claim (maintainer, 2026-12-15, from the Operations page answers).
+- The line shows while the host has something to handle (a latched error, a drain or down state, a maintenance or a firing alert), and also while a claim is held. Otherwise there is nothing to be on (my call).
 
 ### 10. Removing `supervision.note`
 
@@ -509,7 +509,7 @@ In PR 9.2:
 ### 12. Narrow screens
 
 **390 px:**
-- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. The controls wrap on two lines: the time range, Pause and Probe now, then Power and Actions, each with its text, all visible and nothing clipped (amended 2026-12-15, the wrap the page has).
+- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. Someone else's claim wraps onto two lines. The controls wrap on two lines: the time range, Pause and Probe now, then Power and Actions, each with its text, all visible and nothing clipped (amended 2026-12-15, the wrap the page has).
 - Band: each row stacks the chip and the title, then the reason, then the action at full width.
 - Tabs: the list scrolls sideways inside itself, the active tab kept in view (Cosmos `Tabs` does it).
 - Overview: one column in DOM order, the left column then the right one. State is not moved up with CSS `order`: the reading order and the focus order would then differ from what the eye sees. On a phone, the pill and the band already say what matters.
@@ -524,7 +524,7 @@ In PR 9.2:
 
 ### 13. Keyboard and focus
 
-- **Tab order:** breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's link or, while a run goes, its Stop button, at the end of the band's heading line (amended 2026-12-15, as section 4 places it), the band's actions in row order, the tab list (arrows between tabs, as Cosmos does), then the panel.
+- **Tab order:** breadcrumb, claim button, the line's Demo badge (a tab stop of its own, as its tooltip needs), time range, Pause, Probe now, Power, Actions, the band's link or, while a run goes, its Stop button, at the end of the band's heading line (amended 2026-12-15, as section 4 places it), the band's actions in row order, the tab list (arrows between tabs, as Cosmos does), then the panel.
 - **Menus:** Cosmos `Menu`. ArrowDown on the trigger opens on the first item, the arrows skip a disabled item, and Escape closes and gives the focus back to the trigger. Each description is linked to its item (`aria-describedby`, Cosmos #699).
 - **Dialogs:** wave 1's `initialFocus` puts the focus on the field. `returnFocus` gives it back to the opener. A dialog opened from a menu item gives it back to the menu's trigger, wave 1's chain past an opener that is gone.
 - **When the opener has gone,** because the action resolved its row or its step:
