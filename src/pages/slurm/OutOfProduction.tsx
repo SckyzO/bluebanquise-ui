@@ -3,13 +3,13 @@ import { CirclePlay } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
 import { focusHeading } from '../../app/focus';
-import { USER } from '../../app/role';
+import { DIRECT_ASKS, requestOf } from '../../components/actionAsks';
 import { slurmCellState } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { useRunAction } from '../../components/useRunAction';
 import type { Host, Snapshot } from '../../data/model';
-import { useActions, useSnapshot } from '../../data/source';
+import { useSnapshot } from '../../data/source';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
@@ -18,7 +18,6 @@ const selectNow = (s: Snapshot) => s.now;
 export function OutOfProduction() {
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
-  const act = useActions();
   const run = useRunAction();
   const rows = useMemo(
     () =>
@@ -93,7 +92,7 @@ export function OutOfProduction() {
             icon={CirclePlay}
             aria-label={`Resume ${h.name}`}
             onClick={(e) => {
-              if (run(`Resume ${h.name}`, () => act.resume([h.name], USER))) {
+              if (run(`Resume ${h.name}`, requestOf(DIRECT_ASKS.resume, [h.name]))) {
                 resumed.current = { at: rows.indexOf(h), button: e.currentTarget };
               }
             }}
@@ -103,7 +102,7 @@ export function OutOfProduction() {
         ),
       },
     ],
-    [now, act, run, rows]
+    [now, run, rows]
   );
   return (
     <div ref={panel}>

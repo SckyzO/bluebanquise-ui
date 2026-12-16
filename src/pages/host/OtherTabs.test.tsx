@@ -73,7 +73,7 @@ describe('JobsTab', () => {
     expect(within(table).getByText('physics')).toBeInTheDocument();
   });
 
-  it('says why no job runs, as the card does: "No job runs on c017.", "It is drained…"', () => {
+  it('says why no job runs: "No job runs on c017.", "It is drained…"', () => {
     render(
       <WithSource>
         <JobsTab input={hostFixture('c017')} jobs={[]} />
@@ -135,10 +135,17 @@ describe('EventsTab', () => {
 });
 
 describe('InventoryTab', () => {
-  it('shows the Inventory and Drift panels', () => {
-    const { detail } = hostFixture('c017');
-    render(<InventoryTab detail={detail} />);
-    expect(screen.getByRole('region', { name: 'Inventory' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Drift' })).toBeInTheDocument();
+  it('shows the Inventory and Drift panels, then the logbook', () => {
+    const { detail } = hostFixture('c211');
+    render(<InventoryTab detail={detail} onLogbook={() => {}} />);
+    const inventory = screen.getByRole('region', { name: 'Inventory' });
+    const drift = screen.getByRole('region', { name: 'Drift' });
+    const logbook = screen.getByRole('region', { name: 'Logbook' });
+    expect(
+      inventory.compareDocumentPosition(drift) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(drift.compareDocumentPosition(logbook) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // c211's seeded entry.
+    expect(within(logbook).getByText('DIMM B2 replaced')).toBeInTheDocument();
   });
 });

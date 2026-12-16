@@ -159,8 +159,9 @@ export function ActionsMenu({
           aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
         >
           Actions
+          {/* The mockup's filled counter. */}
           {n > 0 && (
-            <Badge size="sm" intent="brand" className="ms-2">
+            <Badge size="sm" intent="brand" appearance="solid" className="ms-2">
               {n}
             </Badge>
           )}

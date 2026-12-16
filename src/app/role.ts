@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect } from 'react';
+import type { StoreRole } from '../data/source';
 
 // The demo user: who the pack audit trails name for every action.
 export const USER = 'jdoe';
 
-export type Role = 'viewer' | 'operator' | 'admin';
+export type Role = StoreRole;
 
 type RoleContextValue = { role: Role; setRole: (role: Role) => void; canAct: boolean };
 

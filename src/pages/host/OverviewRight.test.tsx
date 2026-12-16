@@ -263,6 +263,23 @@ describe('StateCard', () => {
     state('c098');
     expect(row('Slurm')).toHaveAttribute('aria-labelledby');
   });
+
+  it('writes each fact whole, its time included', () => {
+    state('c017');
+    const latched = within(row('Supervision')).getByText(/^Error latched/);
+    expect(latched).toHaveTextContent(/^Error latched .* ago: Kernel errors \(dmesg\) failed$/);
+  });
+
+  it("names a pack row's freshness after the system, and leaves the reason a line of its own", () => {
+    state('c098');
+    const power = within(row('Power')).getByText('Power');
+    expect(power.parentElement).toHaveTextContent(/^PowerUpdated .* ago$/);
+    const slurm = within(row('Slurm')).getByText('Slurm');
+    expect(slurm.parentElement).toHaveTextContent(/^SlurmUpdated 23 seconds ago$/);
+    // The reason is the first line; the partitions follow it.
+    const reason = row('Slurm').querySelector('p')!;
+    expect(reason).toHaveTextContent(/^Drained .+ by mlefevre: IB link flapping, investigating$/);
+  });
 });
 
 const detailOf = (name: FixtureName): HostDetail => hostFixture(name).detail;
@@ -287,6 +304,29 @@ describe('IdentityCard', () => {
     expect(screen.getByText(inventory.ip)).toBeInTheDocument();
     expect(screen.getByText(`c017-bmc, ${inventory.bmcIp}`)).toBeInTheDocument();
     expect(screen.getByText(inventory.rack)).toBeInTheDocument();
+  });
+
+  it('pairs each label with its value, as a description list', () => {
+    const { inventory, supervision } = detailOf('c017');
+    render(<IdentityCard inventory={inventory} supervision={supervision} onTab={() => {}} />);
+    const terms = screen.getAllByRole('term');
+    expect(terms.map((t) => t.textContent)).toEqual([
+      'Groups',
+      'Address',
+      'InfiniBand',
+      'BMC',
+      'Rack',
+      'Drift',
+    ]);
+    const value = (label: string) => {
+      const dd = terms.find((t) => t.textContent === label)!.nextElementSibling;
+      expect(dd?.tagName, label).toBe('DD');
+      return dd as HTMLElement;
+    };
+    expect(value('Address')).toHaveTextContent(inventory.ip);
+    expect(value('InfiniBand')).toHaveTextContent(inventory.ibIp!);
+    expect(value('BMC')).toHaveTextContent(`c017-bmc, ${inventory.bmcIp}`);
+    expect(value('Rack')).toHaveTextContent(inventory.rack);
   });
 
   it('shows InfiniBand only when the host has ib0', () => {
@@ -390,6 +430,23 @@ describe('ShortTimeline', () => {
     expect(onTab).toHaveBeenCalledWith('events');
   });
 
+  it("writes an event as its pack, then its title and the pack's own words, the time under it", () => {
+    const text =
+      'on_fail: scontrol update nodename=c017 state=drain reason="[supervision] dmesg" → exit 0';
+    render(
+      <ShortTimeline
+        events={[{ ...event(1), kind: 'Action', text }]}
+        now={1_000_000}
+        onTab={() => {}}
+      />
+    );
+    // Cut to two lines by CSS: the full text stays in the DOM, and the title gives it to the mouse.
+    const line = screen.getByTitle(`Action: ${text}`);
+    expect(line.textContent).toBe(`supervision Action: ${text}`);
+    const item = line.closest('li')!;
+    expect(item.textContent).toBe(`${line.textContent}1 minute ago`);
+  });
+
   it('writes an audit line as "Audit line", as the feed does', () => {
     render(
       <ShortTimeline events={[{ ...event(1), kind: 'AUDIT' }]} now={1_000_000} onTab={() => {}} />
@@ -400,5 +457,28 @@ describe('ShortTimeline', () => {
   it('says "Nothing happened on this host yet."', () => {
     render(<ShortTimeline events={[]} now={0} onTab={() => {}} />);
     expect(screen.getByText('Nothing happened on this host yet.')).toBeInTheDocument();
+  });
+});
+
+describe('the right column', () => {
+  it('names each card by an h2 in its words as written, the capitals coming from CSS', () => {
+    const { detail } = hostFixture('c098');
+    render(
+      <InUtc now={Date.now()}>
+        <StateCard input={hostFixture('c098')} />
+        <IdentityCard
+          inventory={detail.inventory}
+          supervision={detail.supervision}
+          onTab={() => {}}
+        />
+        <OpenIn host="c098" />
+        <ShortTimeline events={[]} now={0} onTab={() => {}} />
+      </InUtc>
+    );
+    for (const name of ['State', 'Identity', 'Open in', 'Timeline']) {
+      const heading = screen.getByRole('heading', { level: 2, name });
+      expect(heading).toHaveTextContent(new RegExp(`^${name}$`));
+      expect(screen.getByRole('region', { name })).toContainElement(heading);
+    }
   });
 });

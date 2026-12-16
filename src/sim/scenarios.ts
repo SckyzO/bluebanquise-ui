@@ -1,8 +1,10 @@
 // The incident scenarios of the Director (spec 6.5). A step that only the world can do (a GPU
 // overheating, a log line, a rack losing power) acts on the world; a step the presenter does in
-// the UI goes through the same Actions as a click, by `jdoe`.
+// the UI goes through `runAction` as a click does, by `jdoe`, so it lands in the journal.
 import { expand } from '../data/nodeset';
-import type { Actions } from '../data/source';
+import { actionName } from '../data/actionNames';
+import type { ActionRequest } from '../data/runAction';
+import type { StoreActions } from '../data/source';
 import { bootSequence, consolePush } from './operation';
 import { loseNode, restoreNode } from './slurm';
 import { probePass } from './supervision';
@@ -13,9 +15,28 @@ const PRESENTER = 'jdoe';
 const RACK = 'c[129-160]';
 const GPU_HOST = 'g042';
 
+const supervision = (
+  action: string,
+  hosts: string[],
+  reason: string,
+  send: ActionRequest['send']
+): ActionRequest => ({ name: actionName('supervision', action), hosts, reason, send });
+
+const probeRequest = (hosts: string[]): ActionRequest =>
+  supervision('probe', hosts, '', (a) => a.probe(hosts, PRESENTER));
+
+const resumeRequest = (hosts: string[], reason: string): ActionRequest => ({
+  name: actionName('slurm', 'resume'),
+  hosts,
+  reason,
+  send: (a) => a.resume(hosts, PRESENTER),
+});
+
 interface ScenarioContext {
   w: World;
-  act: Actions;
+  /** Sends an action through `runAction` and returns the job id (a probe is not journalled). */
+  run: (request: ActionRequest, user: string) => string;
+  store: StoreActions;
   /**
    * Runs `run` in `ms` of world time, or at once when the next step comes first, so the step
    * always reaches its end state. Another scenario or a reset drops what is pending.
@@ -136,37 +157,76 @@ const gpu: Scenario = {
     {
       label: 'Operator acknowledges and starts maintenance',
       view: `/hosts/${GPU_HOST}`,
-      run: ({ w, act }) => {
+      run: ({ w, run }) => {
         const h = host(w, GPU_HOST);
-        if (h.sup.latched) act.ack([GPU_HOST], 'GPU 2 off the bus, RMA #4471 opened', PRESENTER);
-        if (h.sup.maintenance === null) act.maintStart([GPU_HOST], 'GPU swap', PRESENTER);
+        if (h.sup.latched) {
+          const reason = 'GPU 2 off the bus, RMA #4471 opened';
+          run(
+            supervision('acknowledge', [GPU_HOST], reason, (a) =>
+              a.ack([GPU_HOST], reason, PRESENTER)
+            ),
+            PRESENTER
+          );
+        }
+        if (h.sup.maintenance === null) {
+          run(
+            supervision('maintenance start', [GPU_HOST], 'GPU swap', (a) =>
+              a.maintStart([GPU_HOST], 'GPU swap', PRESENTER)
+            ),
+            PRESENTER
+          );
+        }
       },
     },
     {
       label: 'GPU swapped, power reset through the BMC',
       view: `/hosts/${GPU_HOST}`,
-      run: ({ w, act }) => {
+      run: ({ w, run, store }) => {
         const h = host(w, GPU_HOST);
         for (const probe of Object.keys(GPU_FAULTS)) delete h.faults[probe];
         h.heat = 0;
-        act.power([GPU_HOST], 'reset', PRESENTER);
+        run(
+          {
+            name: actionName('operation', 'power reset'),
+            hosts: [GPU_HOST],
+            reason: 'GPU swapped',
+            send: (a) => a.power([GPU_HOST], 'reset', PRESENTER),
+          },
+          PRESENTER
+        );
+        store.addLogbookEntry(
+          GPU_HOST,
+          {
+            text: 'GPU 2 swapped',
+            part: 'NVIDIA H100 SXM',
+            serial: '1652GPU0042',
+            ticket: 'RMA #4471',
+          },
+          PRESENTER
+        );
       },
     },
     {
       label: 'Probe now: every probe passes',
       view: `/hosts/${GPU_HOST}`,
-      run: ({ act }) => {
-        act.probe([GPU_HOST], PRESENTER);
+      run: ({ run }) => {
+        run(probeRequest([GPU_HOST]), PRESENTER);
       },
     },
     {
       label: 'Back to production: end maintenance, resume',
       view: `/hosts/${GPU_HOST}`,
-      run: ({ w, act }) => {
+      run: ({ w, run }) => {
+        const reason = 'GPU replaced, probes green';
         if (host(w, GPU_HOST).sup.maintenance !== null) {
-          act.maintStop([GPU_HOST], 'GPU replaced, probes green', PRESENTER);
+          run(
+            supervision('maintenance stop', [GPU_HOST], reason, (a) =>
+              a.maintStop([GPU_HOST], reason, PRESENTER)
+            ),
+            PRESENTER
+          );
         }
-        act.resume([GPU_HOST], PRESENTER);
+        run(resumeRequest([GPU_HOST], reason), PRESENTER);
         // The rule no longer matches once the GPU is back: Prometheus drops the alerts.
         const gone = new Set(gpuAlerts(w));
         w.alerts = w.alerts.filter((a) => !gone.has(a));
@@ -216,20 +276,24 @@ const rack: Scenario = {
     {
       label: 'Probe the whole rack at once',
       view: '/',
-      run: ({ act }) => {
-        act.probe(rackHosts(), PRESENTER);
+      run: ({ run }) => {
+        run(probeRequest(rackHosts()), PRESENTER);
       },
     },
     {
       label: 'Acknowledge and resume c[129-160]',
       view: '/slurm',
-      run: ({ w, act }) => {
+      run: ({ w, run }) => {
         const hosts = rackHosts();
         const latched = hosts.filter((name) => host(w, name).sup.latched);
+        const reason = 'rack r05 PDU breaker reset by facilities';
         if (latched.length > 0) {
-          act.ack(latched, 'rack r05 PDU breaker reset by facilities', PRESENTER);
+          run(
+            supervision('acknowledge', latched, reason, (a) => a.ack(latched, reason, PRESENTER)),
+            PRESENTER
+          );
         }
-        act.resume(hosts, PRESENTER);
+        run(resumeRequest(hosts, reason), PRESENTER);
       },
     },
   ],

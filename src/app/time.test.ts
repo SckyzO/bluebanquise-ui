@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatAxis, formatClock, formatWhen, timeZoneOf, zoneSuffix } from './time';
+import { formatAxis, formatClock, formatFull, formatWhen, timeZoneOf, zoneSuffix } from './time';
 
 describe('the time zone preference', () => {
   it('formats a clock time in UTC', () => {
@@ -85,5 +85,14 @@ describe('formatWhen', () => {
     expect(formatWhen(Date.UTC(2025, 11, 15, 9, 12), Date.UTC(2026, 11, 15, 12), 'UTC')).toBe(
       '15 Dec 09:12 UTC'
     );
+  });
+});
+
+describe('formatFull', () => {
+  it('gives the day, the year and the time whatever the day, in the chosen zone, and UTC after it', () => {
+    expect(formatFull(Date.UTC(2026, 11, 15, 9, 12), 'UTC')).toBe('15 Dec 2026 09:12 UTC');
+    // Two digits for the day, as `formatWhen` writes it.
+    expect(formatFull(Date.UTC(2025, 8, 4, 9, 12), 'UTC')).toBe('04 Sep 2025 09:12 UTC');
+    expect(formatFull(Date.UTC(2026, 11, 31, 23, 50), 'Asia/Tokyo')).toBe('01 Jan 2027 08:50');
   });
 });

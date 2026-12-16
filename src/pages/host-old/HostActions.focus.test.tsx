@@ -53,6 +53,17 @@ describe('HostActions', () => {
     expect(screen.getByRole('heading', { name: 'Host c017' })).toHaveFocus();
   });
 
+  it('calls the field a note, not a reason, when the Add note dialog rejects a long one', () => {
+    renderActions('c001');
+    fireEvent.click(screen.getByRole('button', { name: 'Add note…' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Note/ }), {
+      target: { value: 'x'.repeat(1001) },
+    });
+    expect(within(dialog).queryByText(/reason/i)).toBeNull();
+    expect(within(dialog).getByText(/this note has 1001/)).toBeInTheDocument();
+  });
+
   it('says why Acknowledge is disabled in text the button points at, not in a title', () => {
     renderActions('c001');
     const ack = screen.getByRole('button', { name: 'Acknowledge error…' });

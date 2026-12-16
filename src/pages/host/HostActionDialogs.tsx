@@ -1,12 +1,14 @@
 import { Modal, RelativeTime } from '@sckyzo/cosmos-react';
-import { useEffect, type ComponentProps, type RefObject } from 'react';
+import { useEffect, useState, type ComponentProps, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { USER, useRole } from '../../app/role';
+import { formatWhen, useTimeZone } from '../../app/time';
 import {
   CONFIRM_ASKS,
   NOTE_ASK,
   REASON_ASKS,
   actionToast,
+  requestOf,
   type ConfirmKey,
   type ReasonKey,
 } from '../../components/actionAsks';
@@ -14,8 +16,9 @@ import { ReasonDialog } from '../../components/ReasonDialog';
 import { useRunAction } from '../../components/useRunAction';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
-import { useActions, useSnapshot, useSource } from '../../data/source';
+import { useSnapshot, useSource } from '../../data/source';
 import { SUPERVISION_MAX } from '../../data/validate';
+import { LogbookDialog } from './LogbookDialog';
 import {
   joinNames,
   stepName,
@@ -26,10 +29,11 @@ import {
 } from './production';
 
 /**
- * The dialogs of a host: a reason, a note, a confirmation, the run of the steps back to
- * production, or taking it out.
+ * The dialogs of a host: a reason, a note, a logbook entry, a confirmation, the run of the steps
+ * back to production, taking it out, or taking over someone else's claim on it.
  */
-export type HostDialog = ReasonKey | ConfirmKey | 'note' | 'run' | 'takeOut';
+export type HostDialog =
+  ReasonKey | ConfirmKey | 'note' | 'logbook' | 'run' | 'takeOut' | 'takeOver';
 
 /** Asks for a dialog; `returnFocus` is where the focus goes back to when it closes. */
 export type OpenDialog = (kind: HostDialog, returnFocus?: RefObject<HTMLElement | null>) => void;
@@ -59,11 +63,12 @@ function runText(left: RunStepId[]): string {
 }
 
 /**
- * The run's confirmation. It closes on its own once no step is left, and the card and its Run, the
- * opener, go in the same commit: when it goes, the page's heading takes the focus rather than
- * `<body>`, as `ReasonDialog` does.
+ * A confirmation that closes on its own once what it asks no longer applies, and whose opener can
+ * go in the same commit: the card's Run once no step is left, the claim line once the claim has
+ * ended and the host has nothing left to handle. When it goes, the page's heading takes the focus
+ * rather than `<body>`, as `ReasonDialog` does.
  */
-function RunConfirm(props: ComponentProps<typeof Modal.Alert>) {
+function GoneOpenerConfirm(props: ComponentProps<typeof Modal.Alert>) {
   useEffect(() => focusIfLost, []);
   return <Modal.Alert {...props} />;
 }
@@ -96,19 +101,30 @@ export function HostActionDialogs({
   onRun: (kind: 'back' | 'takeOut', reason: string | null) => void;
 }) {
   const { canAct } = useRole();
-  const act = useActions();
   const { store } = useSource();
   const runAction = useRunAction();
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
+  const timeZone = useTimeZone();
   const name = detail.host.name;
   const hosts = [name];
   const left = stepsLeft(steps);
+  const { claim } = detail.store;
+  // Take over asks about one holder, the one on the host when the dialog opened: kept with the
+  // request it came with, and taken again for a new one.
+  const [asked, setAsked] = useState<{ request: DialogRequest | null; holder: string | null }>({
+    request: null,
+    holder: null,
+  });
+  if (asked.request !== request) setAsked({ request, holder: claim?.by ?? null });
+  const holder = asked.request === request ? asked.holder : (claim?.by ?? null);
   // Someone else did the steps, or took the host back, while the run's dialog was open; or took
-  // it out (or lost its data) while the take-out's was: what the dialog asks no longer applies.
+  // it out (or lost its data) while the take-out's was; or the claim to take over ended, became
+  // the user's or another holder's: what the dialog asks no longer applies.
   const stale =
     (request?.kind === 'run' && (left.length === 0 || production !== 'out')) ||
-    (request?.kind === 'takeOut' && production !== 'in');
+    (request?.kind === 'takeOut' && production !== 'in') ||
+    (request?.kind === 'takeOver' && (claim === null || claim.by === USER || claim.by !== holder));
 
   useEffect(() => {
     if ((!canAct || stale) && request !== null) onClose();
@@ -149,7 +165,7 @@ export function HostActionDialogs({
     }
     return (
       // Aligned to the start, as the run's reason dialog is: one action, one look.
-      <RunConfirm
+      <GoneOpenerConfirm
         open
         intent="info"
         layout="horizontal"
@@ -186,22 +202,47 @@ export function HostActionDialogs({
     );
   }
 
+  if (kind === 'takeOver') {
+    // Not stale: the holder asked about still holds the claim, and it is not the user.
+    const { by, since } = claim!;
+    return (
+      <GoneOpenerConfirm
+        open
+        intent="warning"
+        layout="horizontal"
+        title={`Take over ${name}`}
+        message={`${by} is on ${name} since ${formatWhen(since, now, timeZone)}. Take over?`}
+        cancelLabel="Cancel"
+        labels={{ confirm: 'Take over' }}
+        onClose={onClose}
+        onConfirm={() => {
+          onClose();
+          storeWrite(`You are on ${name}`, () => store.claim(name, USER));
+        }}
+      />
+    );
+  }
+
   if (kind === 'note') {
     return (
       <ReasonDialog
         title={NOTE_ASK.title(name)}
         text={NOTE_ASK.text}
         label={NOTE_ASK.field}
+        noun={NOTE_ASK.noun}
         max={NOTE_ASK.max}
         confirmLabel={NOTE_ASK.confirm}
         returnFocus={returnFocus}
         onClose={onClose}
         onConfirm={(text) => {
           onClose();
-          storeWrite(`Note added to ${name}`, () => store.addNote(name, text, USER));
+          storeWrite(`Note added to ${name}`, () => store.addNote([name], text, USER));
         }}
       />
     );
+  }
+  if (kind === 'logbook') {
+    return <LogbookDialog host={name} returnFocus={returnFocus} onClose={onClose} />;
   }
   if (kind === 'powerOff' || kind === 'powerReset') {
     const ask = CONFIRM_ASKS[kind];
@@ -217,7 +258,7 @@ export function HostActionDialogs({
         onClose={onClose}
         onConfirm={() => {
           onClose();
-          runAction(actionToast(ask.name, hosts), () => ask.send(act, hosts));
+          runAction(actionToast(ask.name, hosts), requestOf(ask, hosts));
         }}
       />
     );
@@ -236,7 +277,7 @@ export function HostActionDialogs({
       onClose={onClose}
       onConfirm={(reason) => {
         onClose();
-        runAction(actionToast(ask.name, hosts), () => ask.send(act, hosts, reason));
+        runAction(actionToast(ask.name, hosts), requestOf(ask, hosts, reason));
       }}
     />
   );

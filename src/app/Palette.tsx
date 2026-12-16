@@ -18,12 +18,13 @@ import {
   REASON_ASKS,
   actionToast,
   menuLabel,
+  requestOf,
 } from '../components/actionAsks';
 import { ReasonDialog } from '../components/ReasonDialog';
 import { useRunAction } from '../components/useRunAction';
 import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
-import { useActions, useSnapshot } from '../data/source';
+import { useSnapshot } from '../data/source';
 import { parseNodeset } from '../data/validate';
 import { focusIfLost, focusPageHeading } from './focus';
 import { keepsFocus } from './routeFocus';
@@ -56,7 +57,6 @@ export function Palette({
   const hosts = useSnapshot(selectHosts);
   const { canAct } = useRole();
   const { preferences } = usePreferences();
-  const act = useActions();
   const run = useRunAction();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -189,9 +189,7 @@ export function Palette({
                 value={valueOf('probe')}
                 onSelect={() => {
                   close();
-                  run(actionToast(DIRECT_ASKS.probe.name, set), () =>
-                    DIRECT_ASKS.probe.send(act, set)
-                  );
+                  run(actionToast(DIRECT_ASKS.probe.name, set), requestOf(DIRECT_ASKS.probe, set));
                 }}
               >
                 {DIRECT_ASKS.probe.name}
@@ -290,8 +288,9 @@ export function Palette({
           onConfirm={(reason) => {
             const { kind, hosts: names } = ask;
             setAsk(null);
-            run(actionToast(REASON_ASKS[kind].name, names), () =>
-              REASON_ASKS[kind].send(act, names, reason)
+            run(
+              actionToast(REASON_ASKS[kind].name, names),
+              requestOf(REASON_ASKS[kind], names, reason)
             );
           }}
         />
@@ -308,8 +307,9 @@ export function Palette({
           onConfirm={() => {
             const { hosts: names } = ask;
             setAsk(null);
-            run(actionToast(CONFIRM_ASKS.powerReset.name, names), () =>
-              CONFIRM_ASKS.powerReset.send(act, names)
+            run(
+              actionToast(CONFIRM_ASKS.powerReset.name, names),
+              requestOf(CONFIRM_ASKS.powerReset, names)
             );
           }}
         />

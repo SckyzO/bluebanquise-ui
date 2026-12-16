@@ -45,6 +45,7 @@ function Page({ name }: { name: string }) {
     <>
       <HostPageHeader
         input={{ detail, sources }}
+        alerts={[]}
         paused={false}
         onPaused={() => {}}
         onOpen={(kind, returnFocus) => setRequest({ kind, returnFocus })}
@@ -95,6 +96,7 @@ function mountInput(input: HostInput) {
         <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
           <HostPageHeader
             input={input}
+            alerts={[]}
             paused={false}
             onPaused={() => {}}
             onOpen={() => {}}
@@ -141,6 +143,17 @@ describe('HostPageHeader', () => {
     );
   });
 
+  it("puts the pill on the h1's line, and the meta in one line of text, as the mockup", () => {
+    mount('c017');
+    // The h1's line holds the pill, and nothing of the meta.
+    const line = screen.getByRole('heading', { level: 1, name: 'c017' }).parentElement!;
+    expect(line).toContainElement(screen.getByText('Out of production: 2 to handle'));
+    expect(line).not.toHaveTextContent(/rack/);
+    expect(
+      screen.getByText('fn_compute, hw_supermicro_as2125, os_rocky9 · 10.10.4.17, rack r01')
+    ).toBeInTheDocument();
+  });
+
   it('the pill reads In production on c001', () => {
     mount('c001');
     expect(screen.getByText('In production')).toBeInTheDocument();
@@ -177,6 +190,23 @@ describe('HostPageHeader', () => {
     cleanup();
     mountInput(hostFixture('never-probed'));
     expect(pill()).toHaveAccessibleDescription('Never probed');
+  });
+
+  it('shows a claim while the state is unknown, and no line without one', () => {
+    const claimButton = () =>
+      screen.queryByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
+    // c098 is drained, and Slurm says nothing fresh: the drain is unknown, nothing counts.
+    const input = hostFixture('stale-slurm');
+    mountInput(input);
+    expect(screen.getByText('State unknown')).toBeInTheDocument();
+    expect(claimButton()).toBeNull();
+    cleanup();
+
+    // Stale data does not say that nobody is on it: the store still holds mlefevre's claim.
+    const claim = { by: 'mlefevre', since: Date.now() - 20 * 60_000 };
+    mountInput({ ...input, detail: { ...input.detail, store: { ...input.detail.store, claim } } });
+    expect(screen.getByText(/^mlefevre is on it since /)).toBeInTheDocument();
+    expect(claimButton()).toHaveAccessibleName('Take over');
   });
 
   it('counts and marks nothing of a Supervision that never answered: c017 has its Resume only', () => {
@@ -262,6 +292,7 @@ describe('HostPageHeader', () => {
           <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
             <HostPageHeader
               input={{ detail: source.hostDetail('c001')!, sources: snap.sources }}
+              alerts={[]}
               paused={false}
               onPaused={() => {}}
               onOpen={() => {}}
@@ -391,6 +422,24 @@ describe('HostPageHeader', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('Acknowledge error… writes its journal entry', () => {
+    const real = createSimulatorSource();
+    const recordAction = vi.fn(real.store.recordAction);
+    mount('c017', {
+      source: { ...real, store: { ...real.store, recordAction } } as DataSource,
+    });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /Acknowledge error…/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'fixed' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Acknowledge error' }));
+    expect(recordAction).toHaveBeenCalledWith(
+      { hosts: ['c017'], action: 'Acknowledge error', text: 'fixed' },
+      'jdoe'
+    );
+  });
+
   it('Add note… writes to the store', () => {
     const real = createSimulatorSource();
     const addNote = vi.fn(real.store.addNote);
@@ -401,8 +450,19 @@ describe('HostPageHeader', () => {
       target: { value: 'RMA 88231' },
     });
     fireEvent.click(dialog.getByRole('button', { name: 'Add note' }));
-    expect(addNote).toHaveBeenCalledWith('c017', 'RMA 88231', 'jdoe');
+    expect(addNote).toHaveBeenCalledWith(['c017'], 'RMA 88231', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('Note added to c017');
+  });
+
+  it('the Add note dialog calls the text a note when it refuses it', () => {
+    mount('c017');
+    fireEvent.click(openActions().getByRole('menuitem', { name: 'Add note…' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox', { name: /Note/ }), {
+      target: { value: 'x'.repeat(1001) },
+    });
+    expect(dialog.getByText('At most 1000 characters: this note has 1001.')).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Add note' })).toBeDisabled();
   });
 
   it('Power off… asks first', () => {

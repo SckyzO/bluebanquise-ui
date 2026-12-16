@@ -44,7 +44,39 @@ describe('the rack scenario text', () => {
   });
 });
 
+// What the journal holds of the actions, newest first, as [name, text, by] by host.
+async function actionsOf(source: ReturnType<typeof createSimulatorSource>, host: string) {
+  const page = await source.queryJournal({
+    text: '',
+    chip: null,
+    hosts: [host],
+    by: null,
+    since: 0,
+    offset: 0,
+    limit: 100,
+  });
+  return page.entries
+    .filter((e) => e.kind === 'action')
+    .map((e) => [e.action, e.text, e.by])
+    .reverse();
+}
+
 describe('the GPU scenario', () => {
+  it('leaves its actions in the journal, by jdoe', async () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    step(8);
+    // Probe now is not recorded; the step's acknowledge is, when the probe latched the host.
+    const actions = await actionsOf(source, 'g042');
+    expect(actions).toEqual([
+      ['Acknowledge error', 'GPU 2 off the bus, RMA #4471 opened', 'jdoe'],
+      ['Start maintenance', 'GPU swap', 'jdoe'],
+      ['Power reset', 'GPU swapped', 'jdoe'],
+      ['End maintenance', 'GPU replaced, probes green', 'jdoe'],
+      ['Resume', 'GPU replaced, probes green', 'jdoe'],
+    ]);
+    unsubscribe();
+  });
+
   it('ends with g042 ok, resumed, and no GPU alert', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
     step(8);
@@ -106,6 +138,33 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
+  it('the GPU swap writes its logbook entry on g042', () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    step(5);
+    expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
+    step(1);
+    expect(source.hostDetail('g042')!.store.logbook).toEqual([
+      expect.objectContaining({
+        text: 'GPU 2 swapped',
+        part: 'NVIDIA H100 SXM',
+        serial: '1652GPU0042',
+        ticket: 'RMA #4471',
+        by: 'jdoe',
+      }),
+    ]);
+    unsubscribe();
+  });
+
+  it('Reset cluster drops the GPU swap entry: only the seeds remain', () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    step(6);
+    expect(source.hostDetail('g042')!.store.logbook).toHaveLength(1);
+    source.director.reset();
+    // The seeded world has no logbook entry.
+    expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
+    unsubscribe();
+  });
+
   it('presenter steps go through Actions: they leave jobs and AUDIT lines', () => {
     const { source, step, unsubscribe } = demo('gpu');
     step(5);
@@ -120,6 +179,21 @@ describe('the GPU scenario', () => {
 });
 
 describe('the rack scenario', () => {
+  it(
+    'records its acknowledge and resume in the journal, by jdoe',
+    async () => {
+      const { source, step, unsubscribe } = demo('rack');
+      step(5);
+      const actions = await actionsOf(source, 'c129');
+      expect(actions).toEqual([
+        ['Acknowledge error', 'rack r05 PDU breaker reset by facilities', 'jdoe'],
+        ['Resume', 'rack r05 PDU breaker reset by facilities', 'jdoe'],
+      ]);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
   it('step 1 puts c[129-160] in NodeDown with one notification', () => {
     const { source, step, unsubscribe } = demo('rack');
     step(1, 20);
@@ -212,9 +286,11 @@ describe('the Director', () => {
     });
     const director = createDirector({
       world: () => world,
-      act,
+      run: (request) => request.send(act),
+      store: act,
       publish: () => {},
       rebuild: () => {},
+      identify: () => {},
     });
     director.select('gpu');
     director.autoplay(true);

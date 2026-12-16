@@ -35,7 +35,14 @@ function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
       silence: unused,
       expireSilence: () => {},
     },
-    store: { addNote: unused },
+    queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
+    store: {
+      addNote: unused,
+      recordAction: unused,
+      claim: unused,
+      release: unused,
+      addLogbookEntry: unused,
+    },
   };
   return {
     source,

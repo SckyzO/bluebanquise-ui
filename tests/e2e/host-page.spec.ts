@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // The new host page at /hosts/:name. What the unit tests cannot say: a reload, real widths, and
 // where the focus lands in a real browser.
@@ -19,6 +19,37 @@ test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page
   await page.reload();
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   await expect(page.getByText('swapped the fan, watching it')).toHaveCount(0);
+});
+
+test(`on c017, take over mlefevre's claim (it asks first), then "I'm done", then "I'm on it"`, async ({
+  page,
+}) => {
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  // The seeded claim is 20 minutes old: just after midnight, its time carries the day.
+  await expect(
+    page.getByText(/^mlefevre is on it since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d/)
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Take over', exact: true }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText(
+    /mlefevre is on c017 since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d\. Take over\?/
+  );
+  await ask.getByRole('button', { name: 'Take over', exact: true }).click();
+  await expect(ask).toBeHidden();
+  await expect(page.getByText(/^You are on it since \d\d:\d\d/)).toBeVisible();
+  // The line's one button, now "I'm done", has the focus back from the confirmation.
+  const done = page.getByRole('button', { name: "I'm done", exact: true });
+  await expect(done).toBeFocused();
+
+  await done.click();
+  await expect(page.getByText(/is on it since|are on it since/)).toHaveCount(0);
+  const onIt = page.getByRole('button', { name: "I'm on it", exact: true });
+  await expect(onIt).toBeFocused();
+  await onIt.click();
+  await expect(page.getByText(/^You are on it since \d\d:\d\d/)).toBeVisible();
+  await expect(done).toBeFocused();
 });
 
 test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', async ({ page }) => {
@@ -68,6 +99,43 @@ test.describe('at 390 px', () => {
         ).toBeInViewport({ ratio: 1 });
       }
     }
+  });
+});
+
+// The width of the approved mockup's render: its header holds the name and its pill, the meta and
+// the claim line on three lines, with the controls at the end of the first.
+test.describe('at 1340 px', () => {
+  test.use({ viewport: { width: 1340, height: 1000 } });
+
+  test("the header has the mockup's lines: the name and its pill, the meta, the claim line", async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    const h1 = page.getByRole('heading', { name: 'c017', level: 1 });
+    await expect(h1).toBeVisible();
+    const claim = page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
+    await expect(claim).toBeVisible();
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+
+    const name = await box(h1);
+    const pill = await box(
+      page.getByText(/^(In production|Out of production|State unknown)/).first()
+    );
+    expect(Math.abs(middle(pill) - middle(name)), 'the pill on the name line').toBeLessThan(4);
+
+    const meta = await box(page.getByText(/^fn_compute, .*, rack r01$/));
+    expect(meta.height, 'the meta on one line').toBeLessThan(24);
+    expect(meta.y, 'the meta under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+
+    const holder = await box(page.getByText(/ on it since /).first());
+    const button = await box(claim);
+    expect(Math.abs(middle(button) - middle(holder)), 'the claim line on one line').toBeLessThan(4);
+    expect(holder.y, 'the claim line under the meta').toBeGreaterThanOrEqual(meta.y + meta.height);
+
+    const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
+    expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
+    expect(probe.x, 'the controls at its end').toBeGreaterThan(pill.x + pill.width);
   });
 });
 
@@ -208,8 +276,13 @@ test("the band's Acknowledge error on c017 moves the focus to the next row's act
 const card = (page: Page) => page.getByRole('region', { name: 'Back to production', exact: true });
 const cardSteps = (page: Page) => card(page).getByRole('list', { name: 'Steps' });
 
-async function writeNote(page: Page, text: string) {
-  await page.getByRole('button', { name: 'Add note…' }).click();
+/** Writes a note from step 1's button, or from the Actions menu once step 1 has no button left. */
+async function writeNote(page: Page, text: string, from: 'card' | 'menu' = 'card') {
+  if (from === 'card') await page.getByRole('button', { name: 'Add note…' }).click();
+  else {
+    await page.getByRole('button', { name: /^Actions/ }).click();
+    await page.getByRole('menuitem', { name: /^Add note…/ }).click();
+  }
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox').fill(text);
   await dialog.getByRole('button', { name: 'Add note', exact: true }).click();
@@ -222,8 +295,12 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   test.setTimeout(60_000);
   await page.goto('/hosts/c211');
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
-  await writeNote(page, 'replaced the DIMM, memtest clean');
-  await expect(cardSteps(page)).toContainText('by jdoe');
+  // The seeded logbook entry already ticks step 1. The test still writes its note, the newer
+  // record, which the run's reason then takes.
+  const record = cardSteps(page).getByRole('listitem').first();
+  await expect(record).toContainText('by jdoe: DIMM B2 replaced logbook entry');
+  await writeNote(page, 'replaced the DIMM, memtest clean', 'menu');
+  await expect(record).toContainText('by jdoe: replaced the DIMM, memtest clean note');
 
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
   const dialog = page.getByRole('dialog');
@@ -236,7 +313,10 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   await tab(page, 'Logs').click();
   await expect(tab(page, 'Logs')).toHaveAttribute('aria-selected', 'true');
   const band = page.getByRole('region', { name: 'Needs attention' });
-  await expect(band.getByRole('status')).toContainText(/Back to production: step \d+ of \d+/);
+  // The run may already be over: its last line stays in the band's status until the state moves.
+  await expect(band.getByRole('status')).toContainText(
+    /Back to production: step \d+ of \d+|c211 is back in production/
+  );
 
   await expect(page.getByRole('status').filter({ hasText: 'c211 is back in production' }).first()).toBeVisible({
     timeout: 45_000,
@@ -309,7 +389,9 @@ test('Stop from the band: start on c211, open Events, press Stop, then read the 
   test.setTimeout(60_000);
   await page.goto('/hosts/c211');
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
-  await writeNote(page, 'replaced the DIMM');
+  // The seeded logbook entry ticks step 1. A newer note asks for a new pass, so the run starts
+  // with Probe now and is still going when Stop lands.
+  await writeNote(page, 'replaced the DIMM', 'menu');
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Run \d+ steps?$/ }).click();
 

@@ -1,5 +1,6 @@
 // The domain model the screens read. Every time is in milliseconds since 1970; refresh periods
 // stay in seconds, as the packs give them.
+import type { JournalChip } from './journalKinds';
 import type { PackState } from './wire';
 
 /** Power as Operation reads it from the BMC; `bmc` is a BMC that does not answer. */
@@ -106,10 +107,32 @@ export interface ProbeResult {
   output: string;
 }
 
-/** A note on a host, kept by BBUI's own store. */
+/** A note on hosts, kept by BBUI's own store. */
 export interface HostNote {
   id: string;
+  /** The nodes it was written on: one note on several nodes shows on each of them. */
+  hosts: string[];
   text: string;
+  /** Who wrote it. */
+  by: string;
+  /** When, in ms. */
+  at: number;
+}
+
+/** Who is on a host, kept by BBUI's own store. */
+export interface HostClaim {
+  by: string;
+  /** Since when, in ms. */
+  since: number;
+}
+
+/** A repair in a node's logbook: the part, serial and ticket are null when there are none. */
+export interface LogbookEntry {
+  id: string;
+  text: string;
+  part: string | null;
+  serial: string | null;
+  ticket: string | null;
   /** Who wrote it. */
   by: string;
   /** When, in ms. */
@@ -120,6 +143,59 @@ export interface HostNote {
 export interface HostStore {
   /** Newest first. */
   notes: HostNote[];
+  /** null when nobody is on the host. */
+  claim: HostClaim | null;
+  /** Newest first. */
+  logbook: LogbookEntry[];
+}
+
+/** What the board of BBUI's store gives. */
+export interface Board {
+  /** Goes up with every write to the store, the store's own included. */
+  revision: number;
+}
+
+/** What was done through BBUI: an entry of the journal. */
+export interface JournalEntry {
+  id: string;
+  /** `note`, `logbook`, `action`, `claim` or `plan` today; a kind the client does not know is kept. */
+  kind: string;
+  /** Empty for an action on no host. */
+  hosts: string[];
+  /** The action's name, or the claim's event; null for a note or a logbook entry. */
+  action: string | null;
+  /** Empty for an action that asked none. */
+  text: string;
+  part: string | null;
+  serial: string | null;
+  ticket: string | null;
+  /** Who wrote it. */
+  by: string;
+  /** When, in ms. */
+  at: number;
+}
+
+/** A page of the journal, newest first. */
+export interface JournalPage {
+  entries: JournalEntry[];
+  /** The entries found, all pages. */
+  total: number;
+  /** The authors of the entries in the window, sorted. */
+  authors: string[];
+}
+
+/** What the Journal tab asks the store. */
+export interface JournalQuery {
+  /** Looked for in the text, part, serial, ticket and author, in any case; or a node of the set. */
+  text: string;
+  chip: JournalChip | null;
+  /** An entry whose set holds one of them; none filters nothing. A group sends its hosts. */
+  hosts: string[];
+  by: string | null;
+  /** The window opens at this time, in ms: since <= at. */
+  since: number;
+  offset: number;
+  limit: number;
 }
 
 /** What the host page reads beyond the snapshot. */
@@ -268,4 +344,6 @@ export interface Snapshot {
     /** GPUs allocated over GPUs of the Slurm nodes, 0 to 1. Empty on a cluster with no GPU. */
     gpuAllocRatio: Series;
   };
+  /** BBUI's own store: what changed in it. */
+  board: Board;
 }

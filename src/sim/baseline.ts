@@ -1,8 +1,9 @@
 // The state the world starts from: every state and color is visible from the start, as in the
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
 import type { ActionJob, ClusterEvent } from '../data/model';
+import { expand } from '../data/nodeset';
 import { computeAlerts } from './alerts';
-import { addNote } from './bbui';
+import { addLogbookEntry, addNote, claim, recordAction } from './bbui';
 import { genLogs } from './logs';
 import { initialConsole } from './operation';
 import { hex, uuid } from './rng';
@@ -11,6 +12,7 @@ import { host, pushEvent, type SimAlert, type World } from './world';
 
 const HOUR = 3600e3;
 const MINUTE = 60e3;
+const DAY = 24 * HOUR;
 
 const supervisionEvent = (
   host: string,
@@ -37,6 +39,43 @@ function drain(w: World, name: string, reason: string, at: number): void {
 function maintenance(w: World, name: string, reason: string, by: string, since: number): void {
   host(w, name).sup.maintenance = { since, by, reason };
   pushEvent(w, supervisionEvent(name, 'MaintenanceStart', reason, by, since));
+}
+
+// What the journal holds from before the run, for its search: older than 8 days, out of the week
+// Now looks back on, and none on c017 or c211, whose step 1 the host page's tests count on. Written
+// oldest first, so the ids follow the time as in a real store. The store only: no pack's state
+// changes.
+function storeHistory(w: World, now: number): void {
+  const io = ['io05', 'io06'];
+  const ost = 'Lustre OST rebuild after a controller failure';
+  recordAction(w, { hosts: io, action: 'Start maintenance', text: ost }, 'alice', now - 88 * DAY);
+  recordAction(
+    w,
+    { hosts: io, action: 'End maintenance', text: 'OSTs rebuilt, scrub clean' },
+    'alice',
+    now - 86 * DAY
+  );
+  addLogbookEntry(
+    w,
+    'c145',
+    { text: 'NVMe swapped', part: 'NVMe 3.84 TB U.2', serial: 'S6EUNX0T187', ticket: 'RMA 87120' },
+    'jdoe',
+    now - 73 * DAY
+  );
+  addNote(
+    w,
+    expand('g[017-032]'),
+    'Driver 570 rolled out, nvidia-smi clean on all 16',
+    'mlefevre',
+    now - 47 * DAY
+  );
+  addNote(w, expand('c[321-352]'), 'BMC firmware 2.14 to 2.16', 'alice', now - 33 * DAY);
+  recordAction(
+    w,
+    { hosts: ['login3'], action: 'Power reset', text: 'Hung on an NFS mount, no console' },
+    'jdoe',
+    now - 12 * DAY
+  );
 }
 
 function doneJob(
@@ -213,13 +252,27 @@ export function baseline(w: World, now: number): void {
 
   maintenance(w, 'g013', 'GPU firmware update', 'mlefevre', now - 5 * HOUR);
   drain(w, 'g013', '[mlefevre] GPU firmware update', now - 5 * HOUR);
+  storeHistory(w, now);
   addNote(
     w,
-    'g013',
+    ['g013'],
     'Firmware 96.00.AF staged, waiting for vendor ack',
     'mlefevre',
     now - 4 * HOUR
   );
+  addLogbookEntry(
+    w,
+    'c211',
+    {
+      text: 'DIMM B2 replaced',
+      part: '32 GB DDR5 RDIMM',
+      serial: 'S2B2C211',
+      ticket: 'RMA 88217',
+    },
+    'jdoe',
+    now - 90 * MINUTE
+  );
+  claim(w, 'c017', 'mlefevre', now - 20 * MINUTE);
 
   drain(w, 'c098', '[mlefevre] IB link flapping, investigating', now - 26 * HOUR);
 
