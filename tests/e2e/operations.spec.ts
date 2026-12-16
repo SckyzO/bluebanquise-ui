@@ -156,14 +156,19 @@ test.describe('the Now tab', () => {
     await expect(rowOf(page, 'c145')).toBeVisible();
     const director = page.getByRole('region', { name: 'Director' });
     await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
-    // The step opens the Overview: stay on Now.
-    await director.getByRole('switch', { name: /^Follow/ }).click();
+    // The steps open their own views: stay on Now. Follow is on with every new world.
+    const follow = director.getByRole('switch', { name: /^Follow/ });
+    if (await follow.isChecked()) await follow.click();
+    await expect(follow).not.toBeChecked();
+    const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
     await director.getByRole('button', { name: 'Start' }).click();
-    await expect(
-      director.getByRole('list', { name: 'Steps' }).getByRole('listitem').first()
-    ).toHaveAttribute('aria-current', 'step');
+    await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
 
-    // The 32 nodes go dark 90 ms apart, the last one about 3 s after Start: the default timeout.
+    // Step 1 takes the 32 nodes down 90 ms apart, on the world clock. Next step runs what is left of
+    // it at once, as the Director does before any step, and step 2 only opens the Alerts page: once
+    // step 2 is current, the rack is down in the world, and the default timeout is the page's own.
+    await director.getByRole('button', { name: 'Next step' }).click();
+    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
     const storm = table(page).getByRole('row').filter({ hasText: 'Rack r05 is down' });
     await expect(storm).toHaveCount(1);
     await expect(storm.getByRole('cell').nth(COLUMNS.indexOf('Nodes'))).toHaveText(
