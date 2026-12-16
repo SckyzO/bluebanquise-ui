@@ -73,7 +73,7 @@ describe('JobsTab', () => {
     expect(within(table).getByText('physics')).toBeInTheDocument();
   });
 
-  it('says why no job runs, as the card does: "No job runs on c017.", "It is drained…"', () => {
+  it('says why no job runs: "No job runs on c017.", "It is drained…"', () => {
     render(
       <WithSource>
         <JobsTab input={hostFixture('c017')} jobs={[]} />

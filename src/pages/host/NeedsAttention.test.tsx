@@ -71,11 +71,11 @@ describe('NeedsAttention', () => {
     const status = screen.getByRole('status');
     expect(heading).not.toHaveClass('sr-only');
 
-    // The rows go as the run ends: no heading over an empty band, a line that says it went well.
+    // The rows go as the run ends: no heading over an empty band, a frame that says it went well.
     rerender(band([], done, 'success'));
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Needs attention' })).toHaveClass('sr-only');
-    expect(status.closest('[data-band-line]')!.className).toMatch(/green/);
+    expect(screen.getByRole('region', { name: 'Needs attention' }).className).toMatch(/green/);
     // The same live region: a screen reader reads the message put in it.
     expect(screen.getByRole('status')).toBe(status);
     expect(status).toHaveTextContent(/^c211 is back in production$/);
@@ -100,6 +100,47 @@ describe('NeedsAttention', () => {
     expect(within(li[2]!).getByRole('button', { name: /End maintenance…/ })).toBeInTheDocument();
     expect(li[3]).toHaveTextContent(/Alert .*, firing for/);
     expect(within(li[3]!).getByRole('button', { name: /^Alertmanager: / })).toBeInTheDocument();
+  });
+
+  it("is the mockup's amber frame: its header holds the heading and the status, the rows follow", () => {
+    const { rows, now } = rowsOf('c017-mockup');
+    render(
+      <MemoryRouter>
+        <NeedsAttention
+          rows={rows}
+          now={now}
+          onAction={() => {}}
+          status={<a href="#steps">3 steps to production</a>}
+        />
+      </MemoryRouter>
+    );
+    const region = screen.getByRole('region', { name: 'Needs attention' });
+    // The frame is the band itself, tinted as Cosmos tints a warning, the heading inside it.
+    expect(region.className).toMatch(/amber/);
+    const heading = within(region).getByRole('heading', { level: 2, name: 'Needs attention' });
+    expect(heading.className).toMatch(/amber/);
+    // The header: the heading and the status on one line, set apart from the rows by a rule.
+    const header = heading.closest('[data-band-line]')!;
+    expect(header).toContainElement(screen.getByRole('link', { name: '3 steps to production' }));
+    expect(header.className).toMatch(/border-b/);
+    expect(header.nextElementSibling).toBe(within(region).getByRole('list'));
+  });
+
+  it('reads each row as the mockup draws it: the chip first, then the title and the reason, then the action with its icon', () => {
+    const { rows, now } = rowsOf('c017-mockup');
+    show(rows, now);
+    const chips = ['Error', 'Drained', 'Maintenance', /^(Critical|Warning|Info)$/];
+    const buttons = [/^Acknowledge error…$/, /^Resume$/, /^End maintenance…$/, /^Alertmanager: /];
+    items().forEach((li, i) => {
+      // The chip leads the row, in the DOM as on the screen: a screen reader says it first.
+      const [chip, what, action] = [...li.children];
+      expect(chip).toHaveTextContent(chips[i]!);
+      expect(what).toHaveTextContent(/^(Supervision|Slurm|Alert)\b/);
+      const button = within(action as HTMLElement).getByRole('button', { name: buttons[i] });
+      // Its icon comes before its label, drawn only.
+      expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+      expect(button.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+    });
   });
 
   it('says "It passes now: acknowledge it to clear it."', () => {

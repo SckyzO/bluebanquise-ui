@@ -65,14 +65,27 @@ describe('ProbesSummary', () => {
     expect(items[unknown]).toHaveTextContent('Unknown');
   });
 
+  it("keeps the failed check's whole first line in the DOM, and gives it to the mouse", () => {
+    const { detail } = hostFixture('c017');
+    const first = detail.supervision.probes.find((p) => p.ok === false)!.output.split('\n')[0]!;
+    show('c017');
+    const [failed] = screen.getAllByRole('listitem');
+    expect(within(failed!).getByText(first)).toHaveAttribute('title', first);
+  });
+
   it('the passed line is a disclosure that lists them in place', () => {
     const { supervision } = show('c017');
     const passed = supervision.probes.filter((p) => p.ok === true);
-    const toggle = screen.getByRole('button', { name: /passed: / });
+    const names = passed.map((p) => p.label).join(', ');
+    // The arrow after the list is drawn for the eye: the name ends at the last check.
+    const toggle = screen.getByRole('button', { name: `${passed.length} passed: ${names}` });
+    const arrow = () => toggle.querySelector('[aria-hidden="true"]');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(arrow()).toHaveTextContent('▸');
     const before = screen.getAllByRole('listitem').length;
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(arrow()).toHaveTextContent('▾');
     expect(screen.getAllByRole('listitem').length).toBe(before + passed.length);
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -96,6 +109,14 @@ describe('ProbesSummary', () => {
     render(<ProbesSummary supervision={supervision} now={NOW} onTab={vi.fn()} />);
     expect(screen.getByText('All passed')).toBeInTheDocument();
     expect(screen.queryByText(/failed$/)).toBeNull();
+    // No row shows the time of the pass: the header does.
+    expect(screen.getByText(/^Last pass/)).toBeInTheDocument();
+  });
+
+  it('says the time of the pass once: on the rows when a check failed, not in the header too', () => {
+    show('c017');
+    expect(screen.queryByText(/^Last pass/)).toBeNull();
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/ago$/);
   });
 
   it('says "Never probed" with its sentence', () => {
@@ -174,22 +195,22 @@ describe('JobsCard', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
-  it('says "No job runs on c017." with "It is drained: no new job starts."', () => {
+  // With no job, one line of text, as the mockup has it; the Jobs tab keeps its empty state.
+  it('says "No job: c017 is drained." in one line', () => {
     render(<JobsCard input={hostFixture('c017')} jobs={[]} now={now} onTab={vi.fn()} />);
-    expect(screen.getByText('No job runs on c017.')).toBeInTheDocument();
-    expect(screen.getByText('It is drained: no new job starts.')).toBeInTheDocument();
+    expect(screen.getByText('No job: c017 is drained.')).toBeInTheDocument();
   });
 
   it("says io01's sentence: not a Slurm node", () => {
     render(<JobsCard input={hostFixture('io01')} jobs={[]} now={now} onTab={vi.fn()} />);
-    expect(screen.getByText('No job runs on io01.')).toBeInTheDocument();
-    expect(screen.getByText('Not a Slurm node: no job runs here.')).toBeInTheDocument();
+    expect(
+      screen.getByText('No job runs on io01. Not a Slurm node: no job runs here.')
+    ).toBeInTheDocument();
   });
 
   it('says "No data yet from Slurm", not "Not a Slurm node", when Slurm never answered', () => {
     render(<JobsCard input={hostFixture('never-slurm')} jobs={[]} now={now} onTab={vi.fn()} />);
-    expect(screen.getByText('No job runs on c001.')).toBeInTheDocument();
-    expect(screen.getByText('No data yet from Slurm')).toBeInTheDocument();
+    expect(screen.getByText('No job runs on c001. No data yet from Slurm.')).toBeInTheDocument();
     expect(screen.queryByText(/Not a Slurm node/)).toBeNull();
   });
 
@@ -197,7 +218,9 @@ describe('JobsCard', () => {
     const input = hostFixture('stale-slurm');
     expect(input.detail.host.slurm).toBe('drain');
     render(<JobsCard input={input} jobs={[]} now={now} onTab={vi.fn()} />);
-    expect(screen.getByText(/^No fresh data from Slurm since/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^No job runs on \w+\. No fresh data from Slurm since .+\.$/)
+    ).toBeInTheDocument();
     expect(screen.queryByText(/drained/)).toBeNull();
   });
 });
@@ -224,6 +247,15 @@ describe('LatestLogs', () => {
     expect(items[0]).toHaveTextContent(/\d\d:\d\d/);
     fireEvent.click(screen.getByRole('link', { name: 'Logs tab' }));
     expect(onTab).toHaveBeenCalledWith('logs');
+  });
+
+  it('writes each entry as one line, "time unit text", whole in its title', () => {
+    const long = `EXT4-fs error (device nvme0n1p3): ${'x'.repeat(300)}`;
+    render(<LatestLogs host="c017" logs={[line(1, long)]} onTab={vi.fn()} />);
+    const item = screen.getByRole('listitem');
+    expect(item).toHaveTextContent(/^\d\d:\d\d:\d\d kernel EXT4-fs error/);
+    expect(item).toHaveAttribute('title', item.textContent);
+    expect(item.textContent).toContain(long);
   });
 
   it('says "No line from c017 in what Loki holds now."', () => {

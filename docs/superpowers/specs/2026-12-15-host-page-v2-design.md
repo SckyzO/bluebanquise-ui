@@ -2,7 +2,7 @@
 
 Status: approved by the maintainer (2026-12-15)
 
-The target is the approved mockup `host-page-v2.html` and its render `host-page-v2.png`. The Actions menu comes from variant D of `host-actions-mockup.html`, and Back to production from R5 of `host-page-mockup-2.html`. All three are in `.superpowers/sdd/2026-12-15-host-page-v2/` (local, git-ignored), copied from the session scratchpad. The mockups fix the structure and the content, not the pixels: the page uses Cosmos components.
+The target is the approved mockup `host-page-v2.html` and its render `host-page-v2.png`. The Actions menu comes from variant D of `host-actions-mockup.html`, and Back to production from R5 of `host-page-mockup-2.html`. All three are in `.superpowers/sdd/2026-12-15-host-page-v2/` (local, git-ignored), copied from the session scratchpad. The mockups fix the structure and the look: layout, density, sizes and the look of each card. This spec fixes the content. The page uses Cosmos components, and builds the look itself where Cosmos cannot give it, with a row in `docs/cosmos-ports.md`.
 
 The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choices.md`, sections "Host page actions", "HOST PAGE DECISIONS", "BBUI STORE DECISIONS", "COMPLIANCE IDEA" and "NEXT". Below, "(maintainer)" marks the maintainer's decisions and "(my call)" marks mine. The maintainer answered the draft's questions on 2026-12-15: each answer is written where it applies, and the answers are listed at the end with my calls.
 
@@ -220,7 +220,7 @@ From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host 
 
 ### 4. Needs attention
 
-A section between the header and the tabs, on every tab. Its `h2` reads "Needs attention". It is hidden when it has no row. Each row is an item of a Cosmos `StackedList`: a chip, a title line, a reason line, and its one action at the end.
+A section between the header and the tabs, on every tab. Its `h2` reads "Needs attention". It is hidden when it has no row. The band is an amber frame, its `h2` and its status in an amber header line, then one row per thing to handle: a chip in a column of its own, a title line, a reason line, and its one action at the end, with the action's icon (amended 2026-12-16, as the mockup draws it: `StackedList` cannot put the chip first or the action under the reason on a phone, so the band draws its own list, see `docs/cosmos-ports.md`).
 
 | Row | When | Chip | Title (who, when) | Reason | Action | In N |
 |---|---|---|---|---|---|---|
@@ -289,9 +289,9 @@ Two columns from `xl`, the left one two thirds wide. One column below, in DOM or
    - **Slurm:** the Slurm look (`SLURM_LOOKS`), or "Not a Slurm node". Then "Drained 2 h ago by mlefevre: disk swap", "Down since 09:02 UTC: Not responding", or the look's text and the partitions.
    - **Power:** the Operation look of today's `POWER` table, and its text ("The BMC answers, the host is powered on").
    - **Alerts:** the worst severity firing, the names and how long ("BlueBanquiseHostError, 3 h"), or "None firing".
-   - **Freshness:** each row of a pack ends with a Cosmos `StaleBadge`: `since` is the pack's `asOf`, `staleAfter` is three refresh periods, `now` is the snapshot's. Fresh, it reads "Updated 23 seconds ago". A stale row shows the badge "Unknown" and the text "No fresh data from Slurm since 10:02 UTC". It shows no last state.
+   - **Freshness:** each row of a pack carries a Cosmos `StaleBadge`, after the system's name on the badge's line (at the end of the reason, the pill would leave the reason a third of the column): `since` is the pack's `asOf`, `staleAfter` is three refresh periods, `now` is the snapshot's. Fresh, it reads "Updated 23 seconds ago". A stale row shows the badge "Unknown" and the text "No fresh data from Slurm since 10:02 UTC". It shows no last state.
    - **Supervision has no global read time,** so its row has no `StaleBadge`: its own `unknown` state, applied per host by `normalize`, says it.
-2. **Identity.** A compact `DescriptionList`:
+2. **Identity.** A compact list of labels and values, as the mockup's: a label column, each value right after its label, no rule between rows (drawn by the card, see `docs/cosmos-ports.md`):
    - Groups: the three groups, one per line, in mono.
    - Address: eth0.
    - InfiniBand: ib0, only when the host has it.
@@ -310,7 +310,7 @@ Two columns from `xl`, the left one two thirds wide. One column below, in DOM or
    - On success, the field clears, the focus stays in it, and a toast says "Note added to c017".
    - A "Demo" badge sits after the title. Its tooltip: "Kept in this tab until reload. BBUI keeps notes in its own database in phase 2, shared by the team."
 5. **Timeline.**
-   - The three newest events of the host, newest first, in a Cosmos `Timeline` (`variant="dot"`), with the looks of `Feed`.
+   - The three newest events of the host, newest first, as the mockup's thin line of small dots: the pack in coloured capitals, then the event's title and the pack's own words, the time under them. The colours are the looks of `Feed`. The card draws the list itself, see `docs/cosmos-ports.md`.
    - Then the "All events" link.
    - Data: `Snapshot.events` of the host.
 
@@ -544,7 +544,8 @@ One pattern: Cosmos `EmptyState`, with a sentence that says why (open point 7 of
 | Band | Hidden | none |
 | Probes card | "Never probed": "The loop has not reached this host yet. Probe now runs its checks." | none |
 | Metric tile | "No sample", or "No sample: the BMC does not answer" | `ErrorState` compact, "Could not read this series", as today |
-| Jobs card and tab | "No job runs on c017.", plus "It is drained: no new job starts." or "Not a Slurm node: no job runs here." | none |
+| Jobs tab | "No job runs on c017.", plus "It is drained: no new job starts." or "Not a Slurm node: no job runs here." | none |
+| Jobs card | One line of text: "No job: c017 is drained.", or "No job runs on c017." with the same reason | none |
 | Latest logs | "No line from c017 in what Loki holds now." | none |
 | Notes | One line of text: "No note yet. Notes are for the team: what you tried, what you wait for." | A refused write: the message under the field, nothing sent |
 | Timeline | "Nothing happened on this host yet." | none |
@@ -582,7 +583,7 @@ The page uses 0.12 where it has what is needed, and these pieces of the wave 1 r
 
 From 0.12, unchanged: `Tabs` (`badge`, the list that scrolls), `Menu.Group` with its `label`, `Menu.Item` `badge` and `disabled`, `HealthDot`, `Tooltip`, `StackedList`, `Timeline`, `ProgressBar`, `Avatar`, `DescriptionList`, `EmptyState`, `ErrorState`, `Spinner`, `Input`, `Textarea`, `Sparkline`, `LogViewer`.
 
-The Back to production steps and the band are `StackedList` items. If `StackedList` cannot carry a step's state and button as the mockup draws them, the builder writes the gap in `docs/cosmos-ports.md`, as for every gap.
+The Back to production steps and the band were to be `StackedList` items. `StackedList` cannot carry a step's state and button, nor the band's chip column, as the mockup draws them: both draw their own lists, and `docs/cosmos-ports.md` holds the gaps (amended 2026-12-16).
 
 **If the release is late:**
 - PRs 9.1 and 9.2 need nothing new, so they go first, on 0.12.
@@ -702,7 +703,7 @@ Five pull requests, each with a working app at its end. 9.1 and 9.2 land before 
 - The icons of the chips and the steps, within "status is never color alone".
 - The copy not fixed above, in the UI's tone. The copy of the dialogs and the descriptions is fixed.
 - How `useStepRun` keeps its state across renders, within the pure reducer.
-- Which `StackedList` slots carry the chip, the reason and the button.
+- How the band's own rows lay out the chip, the reason and the button (amended 2026-12-16: not `StackedList` slots, see section 4).
 
 ## My calls
 

@@ -7,7 +7,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
-vars=(BBUI_CLUSTER_NAME BBUI_GRAFANA_URL BBUI_EXPLORE_URL BBUI_ALERTMANAGER_URL BBUI_PROMETHEUS_URL BBUI_THANOS_URL BBUI_SLURM_PARTITIONS_LAYOUT BBUI_SLURM_PARTITIONS_CARDS_MAX)
+# Every BBUI_* variable the image gives a default to, read from the Dockerfile's ENV block, so a
+# variable added there and forgotten in the Makefile's BBUI_VARS fails here.
+mapfile -t vars < <(grep -o 'BBUI_[A-Z_]*=' Dockerfile | tr -d = | sort -u)
+if [ "${#vars[@]}" -eq 0 ]; then
+  echo "FAIL: no BBUI_* variable found in the Dockerfile's ENV block" >&2
+  exit 1
+fi
 # MAKEFLAGS and friends too: run from `make check BBUI_X=...`, they would hand BBUI_X to the sub-make.
 clean_env=(-u MAKEFLAGS -u MFLAGS -u MAKELEVEL)
 for v in "${vars[@]}"; do clean_env+=(-u "$v"); done
@@ -31,6 +37,12 @@ grep -q -- '-e BBUI_GRAFANA_URL' <<< "$out" && fail "BBUI_GRAFANA_URL not set, y
 # 3. Set on the make command line: make exports it to the recipe, so it is passed too.
 out=$(env "${clean_env[@]}" make -s -n run BBUI_GRAFANA_URL=http://grafana:3000)
 grep -q -- '-e BBUI_GRAFANA_URL' <<< "$out" || fail "BBUI_GRAFANA_URL set on the make command line, not passed" "$out"
+
+# 4. Every variable the image has a default for can be overridden: set alone, it is passed.
+for v in "${vars[@]}"; do
+  out=$(env "${clean_env[@]}" "$v=x" make -s -n run)
+  grep -q -- "-e $v\b" <<< "$out" || fail "$v has an image default but make run does not pass it" "$out"
+done
 
 [ "$status" -eq 0 ] && echo "ok: make run passes only the BBUI_* variables that are set"
 exit "$status"

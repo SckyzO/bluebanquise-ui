@@ -1,0 +1,47 @@
+import { Card } from '@sckyzo/cosmos-react';
+import { useId, type ReactNode } from 'react';
+
+/**
+ * A card of the Overview's left column, drawn as the mockup's panels: a tight padding, the title in
+ * semibold with what qualifies it on the same line (a badge, the range, a help mark), the link to
+ * its tab at the end of that line, and no rule under it. What qualifies the title goes under it
+ * when the card is too narrow. A region named by its title, as a `Panel` is. `fill`: as tall as its
+ * cell.
+ */
+export function OverviewCard({
+  title,
+  meta,
+  action,
+  fill,
+  children,
+}: {
+  title: string;
+  meta?: ReactNode;
+  action?: ReactNode;
+  fill?: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className={fill === true ? 'h-full' : undefined}>
+      <Card padding="sm" className={fill === true ? 'h-full px-3.5' : 'px-3.5'}>
+        <div className="mb-2 flex items-baseline gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <h2 id={id} className="text-base leading-tight font-semibold">
+              {title}
+            </h2>
+            {meta}
+          </div>
+          {/* The title gives way to the link, never the other way. */}
+          {action !== undefined && <div className="shrink-0">{action}</div>}
+        </div>
+        {children}
+      </Card>
+    </section>
+  );
+}
+
+/** Quiet text beside a card's title: where its data comes from, its range, when it was read. */
+export function CardMeta({ children }: { children: ReactNode }) {
+  return <span className="text-xs text-(--color-text-secondary)">{children}</span>;
+}
