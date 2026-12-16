@@ -173,7 +173,7 @@ Two modules hold every name, so no screen spells an action its own way.
 
 ### 3. The header
 
-From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host name), the production pill, then the meta line as today (`fn_compute, hw_supermicro_as2125, os_rocky9` and `10.10.4.17, rack r01`). PR 9.5 adds the claim line under it (section 9). At the end of the line: the time range with its Pause, Probe now, Power ▾, Actions ▾.
+From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host name) and the production pill beside it, then the meta on a line of its own, in secondary text with no icon (`fn_compute, hw_supermicro_as2125, os_rocky9 · 10.10.4.17, rack r01`). PR 9.5 adds the claim line under it (section 9). At the end of the first line: the time range with its Pause, Probe now, Power ▾, Actions ▾. The meta and the claim line run under the controls, so each holds on one line from 1280 px (amended 2026-12-16: the mockup's three lines).
 
 **The production pill.** It is computed by `productionOf(host)` in `src/pages/host/production.ts`, from the packs' states (`host.packs`), which `normalize` already turns to `unknown` when they are stale:
 

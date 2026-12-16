@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // The new host page at /hosts/:name. What the unit tests cannot say: a reload, real widths, and
 // where the focus lands in a real browser.
@@ -99,6 +99,43 @@ test.describe('at 390 px', () => {
         ).toBeInViewport({ ratio: 1 });
       }
     }
+  });
+});
+
+// The width of the approved mockup's render: its header holds the name and its pill, the meta and
+// the claim line on three lines, with the controls at the end of the first.
+test.describe('at 1340 px', () => {
+  test.use({ viewport: { width: 1340, height: 1000 } });
+
+  test("the header has the mockup's lines: the name and its pill, the meta, the claim line", async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    const h1 = page.getByRole('heading', { name: 'c017', level: 1 });
+    await expect(h1).toBeVisible();
+    const claim = page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
+    await expect(claim).toBeVisible();
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+
+    const name = await box(h1);
+    const pill = await box(
+      page.getByText(/^(In production|Out of production|State unknown)/).first()
+    );
+    expect(Math.abs(middle(pill) - middle(name)), 'the pill on the name line').toBeLessThan(4);
+
+    const meta = await box(page.getByText(/^fn_compute, .*, rack r01$/));
+    expect(meta.height, 'the meta on one line').toBeLessThan(24);
+    expect(meta.y, 'the meta under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+
+    const holder = await box(page.getByText(/ on it since /).first());
+    const button = await box(claim);
+    expect(Math.abs(middle(button) - middle(holder)), 'the claim line on one line').toBeLessThan(4);
+    expect(holder.y, 'the claim line under the meta').toBeGreaterThanOrEqual(meta.y + meta.height);
+
+    const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
+    expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
+    expect(probe.x, 'the controls at its end').toBeGreaterThan(pill.x + pill.width);
   });
 });
 

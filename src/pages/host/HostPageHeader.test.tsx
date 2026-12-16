@@ -143,6 +143,17 @@ describe('HostPageHeader', () => {
     );
   });
 
+  it("puts the pill on the h1's line, and the meta in one line of text, as the mockup", () => {
+    mount('c017');
+    // The h1's line holds the pill, and nothing of the meta.
+    const line = screen.getByRole('heading', { level: 1, name: 'c017' }).parentElement!;
+    expect(line).toContainElement(screen.getByText('Out of production: 2 to handle'));
+    expect(line).not.toHaveTextContent(/rack/);
+    expect(
+      screen.getByText('fn_compute, hw_supermicro_as2125, os_rocky9 · 10.10.4.17, rack r01')
+    ).toBeInTheDocument();
+  });
+
   it('the pill reads In production on c001', () => {
     mount('c001');
     expect(screen.getByText('In production')).toBeInTheDocument();
