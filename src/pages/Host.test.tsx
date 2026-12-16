@@ -848,7 +848,7 @@ describe('the host page', () => {
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
     );
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(store.claim).toHaveBeenCalledWith('c017', 'jdoe');
+    expect(store.claim).toHaveBeenCalledWith(['c017'], 'jdoe', true);
     expect(toast.success).toHaveBeenCalledWith('You are on c017');
     expect(screen.getByText(/^You are on it since /)).toBeInTheDocument();
     // The line's one button stays where it was, now "I'm done", and keeps the focus.
@@ -862,7 +862,7 @@ describe('the host page', () => {
     reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-    reactAct(() => source.store.release('c017', 'mlefevre'));
+    reactAct(() => source.store.release(['c017'], 'mlefevre'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).not.toHaveBeenCalled();
     // The line is still there, its one button now "I'm on it", and it keeps the focus.
@@ -880,7 +880,7 @@ describe('the host page', () => {
       within(screen.getByRole('alertdialog')).getByText(/^mlefevre is on c017 since /)
     ).toBeInTheDocument();
     // akim takes it over from another page: the question was about mlefevre.
-    reactAct(() => real.store.claim('c017', 'akim'));
+    reactAct(() => void real.store.claim(['c017'], 'akim', true));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).not.toHaveBeenCalled();
     expect(source.hostDetail('c017')!.store.claim?.by).toBe('akim');
@@ -893,7 +893,7 @@ describe('the host page', () => {
     try {
       // mlefevre is on c001, which has nothing to handle: the store ends the claim at its next tick.
       const real = createSimulatorSource();
-      real.store.claim('c001', 'mlefevre');
+      real.store.claim(['c001'], 'mlefevre', true);
       const { source, store } = spied(real);
       mount('/hosts/c001', { source });
       const takeOver = screen.getByRole('button', { name: 'Take over' });

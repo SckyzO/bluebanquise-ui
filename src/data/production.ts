@@ -15,7 +15,7 @@ export interface HostInput {
  * What the production rules read of a host: its summary, and the time of each pack's data. Narrow
  * on purpose, so a page that holds a `Host` and no detail (Now) can ask them too.
  */
-export type PackInput = { detail: Pick<HostDetail, 'host'>; sources: Snapshot['sources'] };
+export type ProductionInput = { detail: Pick<HostDetail, 'host'>; sources: Snapshot['sources'] };
 
 export type Pack = 'supervision' | 'operation' | 'slurm';
 
@@ -29,7 +29,7 @@ export type Production =
  * refresh periods), or it never answered and has no summary, so no key on the host and a tile with
  * asOf 0. A Slurm that never answered is stale on every host: nothing tells its nodes apart.
  */
-export function isStale({ detail, sources }: PackInput, pack: Pack): boolean {
+export function isStale({ detail, sources }: ProductionInput, pack: Pack): boolean {
   return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
@@ -53,7 +53,7 @@ export function inMaintenance(host: Host): boolean {
  * The states that have an item in the Actions menu: a latched error, a Slurm drain or down, a
  * maintenance. A pack with no fresh data counts nothing: its state is unknown.
  */
-export function toHandle(input: PackInput): number {
+export function toHandle(input: ProductionInput): number {
   const { host } = input.detail;
   let n = 0;
   if (!isStale(input, 'supervision')) {
@@ -65,7 +65,7 @@ export function toHandle(input: PackInput): number {
 }
 
 /** Operation is not part of it: a host powered off fails its SSH check, so Supervision says it. */
-export function productionOf(input: PackInput): Production {
+export function productionOf(input: ProductionInput): Production {
   const { packs } = input.detail.host;
   const out = (pack: 'supervision' | 'slurm') =>
     !isStale(input, pack) && (packs[pack] === 'maintenance' || packs[pack] === 'error');

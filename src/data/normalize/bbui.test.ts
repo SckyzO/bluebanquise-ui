@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BbuiJournalEntry, BbuiHostRecord } from '../wire';
+import type { BbuiBoard, BbuiBoardEntry, BbuiJournalEntry, BbuiHostRecord } from '../wire';
 import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal } from './bbui';
 
 const record = (notes: BbuiHostRecord['notes']): BbuiHostRecord => ({
@@ -238,8 +238,133 @@ describe('fromBbuiJournal', () => {
   });
 });
 
+// A board entry: jdoe's Resume of c[001-002] at 09:00 unless a case changes it.
+const boardEntry = (change: Partial<BbuiBoardEntry>): BbuiBoardEntry => ({
+  id: 'j-1',
+  kind: 'action',
+  hosts: 'c[001-002]',
+  action: 'Resume',
+  author: 'jdoe',
+  created_at: '2026-12-11T09:00:00Z',
+  out_since: '2026-12-11T05:08:00Z',
+  text: 'Fan replaced',
+  ...change,
+});
+
+const board = (change: Partial<BbuiBoard>): BbuiBoard => ({
+  revision: 42,
+  claims: [],
+  me: { user: 'jdoe', last_visit: null },
+  last_updates: {},
+  back: [],
+  since_last_visit: { notes: 0, maintenances: 0 },
+  first_seen: {},
+  ...change,
+});
+
 describe('fromBbuiBoard', () => {
-  it("turns the board's revision into the model", () => {
-    expect(fromBbuiBoard({ revision: 42 })).toEqual({ revision: 42 });
+  it('turns the board into the model, claims indexed by host', () => {
+    const c211 = { id: 'c-16', hosts: 'c[211-212]', user: 'jdoe', since: '2026-12-11T07:10:00Z' };
+    const c017 = { id: 'c-24', hosts: 'c017', user: 'mlefevre', since: '2026-12-11T08:40:00Z' };
+    const note = boardEntry({
+      id: 'n-23',
+      kind: 'note',
+      hosts: 'io11',
+      action: null,
+      out_since: null,
+      text: 'Purging old scratch',
+    });
+    const take = boardEntry({ id: 'j-17', kind: 'claim', hosts: 'c[211-212]', action: 'take' });
+    const model = fromBbuiBoard(
+      board({
+        claims: [c211, c017],
+        me: { user: 'jdoe', last_visit: '2026-12-10T17:00:00Z' },
+        last_updates: { io11: note, c211: take, c212: { ...take } },
+        back: [
+          { ...boardEntry({ id: 'j-12', created_at: '2026-12-11T05:45:00Z' }), title: 'DIMM' },
+          { ...boardEntry({ id: 'j-20', out_since: null }), title: null },
+        ],
+        since_last_visit: { notes: 3, maintenances: 1 },
+        first_seen: { 'c018|slurm:drain:bad fan': '2026-12-11T08:58:00Z' },
+      })
+    );
+    const claim211 = {
+      id: 'c-16',
+      hosts: ['c211', 'c212'],
+      by: 'jdoe',
+      since: Date.UTC(2026, 11, 11, 7, 10),
+    };
+    expect(model.revision).toBe(42);
+    expect(model.claims).toEqual([
+      claim211,
+      { id: 'c-24', hosts: ['c017'], by: 'mlefevre', since: Date.UTC(2026, 11, 11, 8, 40) },
+    ]);
+    expect(model.claimByHost.get('c212')).toBe(model.claims[0]);
+    expect(model.claimByHost.get('c017')?.by).toBe('mlefevre');
+    expect(model.claimByHost.has('c018')).toBe(false);
+    expect(model.me).toEqual({ user: 'jdoe', lastVisit: Date.UTC(2026, 11, 10, 17) });
+    // One entry, the last update of both its hosts.
+    expect(model.lastUpdates.get('c211')).toMatchObject({
+      hosts: ['c211', 'c212'],
+      action: 'take',
+    });
+    expect(model.lastUpdates.get('c212')).toBe(model.lastUpdates.get('c211'));
+    expect([...model.lastUpdates.keys()]).toEqual(['io11', 'c211', 'c212']);
+    expect(model.lastUpdates.get('io11')).toEqual({
+      id: 'n-23',
+      kind: 'note',
+      hosts: ['io11'],
+      action: null,
+      by: 'jdoe',
+      at: Date.UTC(2026, 11, 11, 9),
+      // Unknown, never 0.
+      outSince: null,
+      text: 'Purging old scratch',
+    });
+    // Newest first; a viewer's title is null.
+    expect(model.back.map((e) => [e.id, e.hosts, e.at, e.outSince, e.title])).toEqual([
+      ['j-20', ['c001', 'c002'], Date.UTC(2026, 11, 11, 9), null, null],
+      [
+        'j-12',
+        ['c001', 'c002'],
+        Date.UTC(2026, 11, 11, 5, 45),
+        Date.UTC(2026, 11, 11, 5, 8),
+        'DIMM',
+      ],
+    ]);
+    expect(model.sinceLastVisit).toEqual({ notes: 3, maintenances: 1 });
+    expect(model.firstSeen).toEqual(
+      new Map([['c018|slurm:drain:bad fan', Date.UTC(2026, 11, 11, 8, 58)]])
+    );
+  });
+
+  it('drops a bad entry', () => {
+    const model = fromBbuiBoard(
+      board({
+        claims: [
+          { id: 'c-1', hosts: 'c[001-', user: 'jdoe', since: '2026-12-11T09:00:00Z' },
+          { id: 'c-2', hosts: 'c002', user: 'jdoe', since: 'soon' },
+          { id: 'c-3', hosts: 'c003', user: 'jdoe', since: '2026-12-11T09:00:00Z' },
+        ],
+        me: { user: 'jdoe', last_visit: 'yesterday' },
+        last_updates: {
+          c001: boardEntry({ id: 'j-1', created_at: 'yesterday' }),
+          c002: boardEntry({ id: 'j-2', hosts: 'c[001-' }),
+          c003: boardEntry({ id: 'j-3', hosts: 'c003' }),
+        },
+        back: [
+          { ...boardEntry({ id: 'j-1', created_at: 'soon' }), title: 'a' },
+          // A time out that does not parse is unknown: the return itself stands.
+          { ...boardEntry({ id: 'j-2', out_since: 'soon' }), title: 'b' },
+        ],
+        first_seen: { 'c001|check:ssh': 'soon', 'c002|check:ssh': '2026-12-11T08:58:00Z' },
+      })
+    );
+    expect(model.claims.map((c) => c.id)).toEqual(['c-3']);
+    expect([...model.claimByHost.keys()]).toEqual(['c003']);
+    expect(model.me.lastVisit).toBeNull();
+    expect([...model.lastUpdates.keys()]).toEqual(['c003']);
+    expect(model.back.map((e) => [e.id, e.outSince])).toEqual([['j-2', null]]);
+    expect([...model.firstSeen.keys()]).toEqual(['c002|check:ssh']);
   });
 });

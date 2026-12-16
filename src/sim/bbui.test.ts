@@ -7,17 +7,15 @@ import {
   addLogbookEntry,
   addNote,
   bbuiWorker,
-  claim,
   claimHosts,
   claimOf,
   markRead,
   recordAction,
-  release,
   releaseHosts,
   reportFirstSeen,
 } from './bbui';
 import { STEPS } from './steps';
-import { bbuiHost, journalPage } from './serialize/bbui';
+import { bbuiHost, boardOf, journalPage } from './serialize/bbui';
 import { advance, createWorld, host, type SimAlert, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -304,17 +302,17 @@ describe('one list of entries', () => {
         .map((e) => [e.id, e.hosts.join(), e.action, e.text, e.by, e.at]);
     // The clock moves through the timers, so the packs read on: the worker reads Slurm fresh.
     const later = () => advance(w, w.now + 60_000);
-    claim(w, 'c018', 'jdoe');
+    claimHosts(w, ['c018'], 'jdoe', true);
     later();
-    claim(w, 'c018', 'mlefevre');
+    claimHosts(w, ['c018'], 'mlefevre', true);
     const revision = w.bbui.revision;
     const entries = w.bbui.entries.length;
     later();
-    claim(w, 'c018', 'mlefevre'); // the holder again
+    claimHosts(w, ['c018'], 'mlefevre', true); // the holder again
     expect(w.bbui.revision).toBe(revision);
     expect(w.bbui.entries).toHaveLength(entries);
-    release(w, 'c018', 'mlefevre');
-    claim(w, 'c018', 'jdoe');
+    releaseHosts(w, ['c018'], 'mlefevre');
+    claimHosts(w, ['c018'], 'jdoe', true);
     later();
     // c018 is clear, so its claim ends; c017 stays drained, so its claim stays.
     bbuiWorker(w, w.now);
@@ -370,7 +368,7 @@ describe('one list of entries', () => {
       // jdoe's c018 is clear: its claim ends. alice's holds c017, still drained.
       bbuiWorker(w, w.now);
       markRead(w, 'alice');
-      reportFirstSeen(w, w.now, ['c018|check:ssh'], 'operator');
+      reportFirstSeen(w, w.now, ['c018|check:ssh']);
       return w.bbui;
     };
     const first = run();
@@ -546,7 +544,7 @@ describe('claimHosts and releaseHosts', () => {
   it('a Take it on an item someone just claimed takes only what is still free', () => {
     const w = createWorld(NOW);
     // jdoe's Now shows c[018-021] with nobody on it; mlefevre takes c019 from its host page first.
-    claim(w, 'c019', 'mlefevre');
+    claimHosts(w, ['c019'], 'mlefevre', true);
     w.now += 5000;
     expect(claimHosts(w, expand('c[018-021]'), 'jdoe', false)).toEqual(['c018', 'c020', 'c021']);
     expect(claimOf(w, 'c019')?.by).toBe('mlefevre');
@@ -603,28 +601,28 @@ describe('claimHosts and releaseHosts', () => {
   });
 });
 
-describe('claim and release, on one host', () => {
-  it("claim takes a free claim and takes over another's", () => {
+describe('claimHosts and releaseHosts on one host, as the host page calls them', () => {
+  it("a take-over claim takes a free host and takes over another's", () => {
     const w = createWorld(NOW);
-    claim(w, 'c018', 'jdoe');
+    claimHosts(w, ['c018'], 'jdoe', true);
     expect(claimOf(w, 'c018')).toMatchObject({ by: 'jdoe', since: NOW });
     w.now += 60_000;
-    claim(w, 'c018', 'mlefevre');
+    claimHosts(w, ['c018'], 'mlefevre', true);
     expect(claimOf(w, 'c018')).toMatchObject({ by: 'mlefevre', since: NOW + 60_000 });
     w.now += 60_000;
-    claim(w, 'c018', 'mlefevre'); // the holder again: since stays
+    claimHosts(w, ['c018'], 'mlefevre', true); // the holder again: since stays
     expect(claimOf(w, 'c018')).toMatchObject({ by: 'mlefevre', since: NOW + 60_000 });
-    expect(() => claim(w, 'nope', 'jdoe')).toThrow('nope');
-    expect(() => claim(w, 'c018', ' ')).toThrow();
+    expect(() => claimHosts(w, ['nope'], 'jdoe', true)).toThrow('nope');
+    expect(() => claimHosts(w, ['c018'], ' ', true)).toThrow();
   });
 
-  it("release ends the holder's claim, and throws for another user or no claim", () => {
+  it("a release ends the holder's claim, and throws for another user or no claim", () => {
     const w = createWorld(NOW);
     const before = structuredClone(w.bbui);
-    expect(() => release(w, 'c017', 'jdoe')).toThrow('mlefevre');
-    expect(() => release(w, 'c018', 'jdoe')).toThrow('no claim');
+    expect(() => releaseHosts(w, ['c017'], 'jdoe')).toThrow('mlefevre');
+    expect(() => releaseHosts(w, ['c018'], 'jdoe')).toThrow('no claim');
     expect(w.bbui).toEqual(before);
-    release(w, 'c017', 'mlefevre');
+    releaseHosts(w, ['c017'], 'mlefevre');
     expect(claimOf(w, 'c017')).toBeUndefined();
   });
 });
@@ -833,7 +831,7 @@ describe('last visits and first-seen times', () => {
     const SSH = 'c019|check:ssh';
     const DMESG = 'c020|check:dmesg';
     const revision = w.bbui.revision;
-    reportFirstSeen(w, NOW, [DRAIN, SSH], 'operator');
+    reportFirstSeen(w, NOW, [DRAIN, SSH]);
     expect(w.bbui.firstSeen).toEqual(
       new Map([
         [DRAIN, { at: NOW, lastSent: NOW }],
@@ -844,37 +842,31 @@ describe('last visits and first-seen times', () => {
 
     // A known key keeps its time: the board shows nothing new, so the revision stays.
     w.now += MIN;
-    reportFirstSeen(w, w.now, [DRAIN, SSH], 'admin');
+    reportFirstSeen(w, w.now, [DRAIN, SSH]);
     expect(w.bbui.firstSeen.get(DRAIN)).toEqual({ at: NOW, lastSent: NOW + MIN });
     expect(w.bbui.revision).toBe(revision + 1);
 
     // A new key takes the time the UI saw it.
     w.now += MIN;
-    reportFirstSeen(w, NOW + MIN + 500, [DRAIN, DMESG], 'operator');
+    reportFirstSeen(w, NOW + MIN + 500, [DRAIN, DMESG]);
     expect(w.bbui.firstSeen.get(DMESG)).toEqual({ at: NOW + MIN + 500, lastSent: NOW + 2 * MIN });
     expect(w.bbui.revision).toBe(revision + 2);
 
     // A key not sent stays a day after it was last sent: a UI whose pack went stale sends none, and
     // the times must not start over when the pack comes back.
     w.now = NOW + MIN + DAY - 1;
-    reportFirstSeen(w, w.now, [DRAIN], 'operator');
+    reportFirstSeen(w, w.now, [DRAIN]);
     expect(w.bbui.firstSeen.has(SSH)).toBe(true);
     expect(w.bbui.revision).toBe(revision + 2);
     w.now = NOW + MIN + DAY;
-    reportFirstSeen(w, w.now, [DRAIN], 'operator');
+    reportFirstSeen(w, w.now, [DRAIN]);
     expect([...w.bbui.firstSeen.keys()]).toEqual([DRAIN, DMESG]);
     expect(w.bbui.revision).toBe(revision + 3);
 
     // Sent again after more than a day, a key starts over.
     w.now += 2 * DAY;
-    reportFirstSeen(w, w.now, [DRAIN], 'operator');
+    reportFirstSeen(w, w.now, [DRAIN]);
     expect(w.bbui.firstSeen).toEqual(new Map([[DRAIN, { at: w.now, lastSent: w.now }]]));
-
-    // A viewer's report changes nothing: phase 2's store answers it 403.
-    const before = structuredClone(w.bbui);
-    reportFirstSeen(w, w.now, ['c021|check:ssh'], 'viewer');
-    reportFirstSeen(w, w.now, [], 'viewer');
-    expect(w.bbui).toEqual(before);
   });
 });
 
@@ -930,6 +922,63 @@ const query = (change: Partial<JournalQuery>): JournalQuery => ({
   offset: 0,
   limit: 25,
   ...change,
+});
+
+describe('boardOf', () => {
+  const JDOE = { user: 'jdoe', role: 'operator' } as const;
+  const TODAY = Date.UTC(2026, 11, 11);
+  const resume = (w: World, name: string, text: string, outSince: number | null) =>
+    recordAction(w, { hosts: [name], action: 'Resume', text, outSince }, 'alice');
+
+  it('titles a return by the logbook written while its nodes were out, else a note, else its text', () => {
+    const w = createWorld(NOW);
+    const out = NOW - 2 * HOUR;
+    // c050: a logbook entry beats a newer note.
+    addLogbookEntry(w, 'c050', { ...POST, text: 'PSU swapped' }, 'alice', NOW - HOUR);
+    addNote(w, ['c050', 'c051'], 'cable reseated', 'alice', NOW - 30 * MIN);
+    resume(w, 'c050', '', out);
+    // c051: its logbook entry is older than its time out; the note on both nodes is not.
+    addLogbookEntry(w, 'c051', { ...POST, text: 'old repair' }, 'alice', NOW - 3 * HOUR);
+    resume(w, 'c051', '', out);
+    // c052: no time out known, so nothing is known to be of that time.
+    addLogbookEntry(w, 'c052', { ...POST, text: 'fan swapped' }, 'alice', NOW - HOUR);
+    resume(w, 'c052', 'probes green', null);
+    // c053: nothing written while out.
+    recordAction(
+      w,
+      { hosts: ['c053'], action: 'End maintenance', text: 'done', outSince: out },
+      'alice'
+    );
+    // Newest first, then the seeded returns of c088 and c122.
+    expect(boardOf(w, JDOE, TODAY).back.map((e) => [e.hosts, e.title])).toEqual([
+      ['c053', 'done'],
+      ['c052', 'probes green'],
+      ['c051', 'cable reseated'],
+      ['c050', 'PSU swapped'],
+      ['c088', 'Fan replaced'],
+      ['c122', 'DIMM A1 swapped'],
+      ['c122', 'DIMM A1 swapped'],
+    ]);
+  });
+
+  it('keeps 7 days at most: the last updates, and the returns since a visit older than that', () => {
+    const w = createWorld(NOW);
+    const back = (name: string, ago: number) =>
+      recordAction(
+        w,
+        { hosts: [name], action: 'Resume', text: '', outSince: null },
+        'alice',
+        NOW - ago
+      );
+    back('c070', 8 * DAY);
+    back('c071', 6 * DAY);
+    markRead(w, 'jdoe', NOW - 10 * DAY);
+    const board = boardOf(w, JDOE, TODAY);
+    expect(board.back.map((e) => e.hosts)).toEqual(['c088', 'c122', 'c122', 'c071']);
+    expect(board.last_updates.c070).toBeUndefined();
+    expect(board.last_updates.c071).toMatchObject({ action: 'Resume', out_since: null });
+    expect(board.me).toEqual({ user: 'jdoe', last_visit: '2026-12-01T09:00:00.000Z' });
+  });
 });
 
 describe('journalPage', () => {

@@ -165,6 +165,45 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
+  it(
+    'the GPU scenario claims g042 for jdoe at step 5, and the claim ends with its entry after the last step',
+    async () => {
+      const { source, step, unsubscribe } = demo('gpu');
+      const claim = () => source.getSnapshot().board.claimByHost.get('g042');
+      step(4);
+      expect(claim()).toBeUndefined();
+      step(1);
+      expect(claim()).toMatchObject({ hosts: ['g042'], by: 'jdoe' });
+      // In maintenance until the last step: the store keeps the claim.
+      step(2);
+      expect(claim()?.by).toBe('jdoe');
+      step(1);
+      expect(claim()).toBeUndefined();
+      const page = await source.queryJournal({
+        text: '',
+        chip: null,
+        hosts: ['g042'],
+        by: null,
+        since: 0,
+        offset: 0,
+        limit: 100,
+      });
+      const events = page.entries
+        .filter((e) => e.kind === 'claim')
+        .map((e) => [e.action, e.text, e.by])
+        .reverse();
+      expect(events).toEqual([
+        ['take', '', 'jdoe'],
+        ['ended', 'Back in production', 'bbui'],
+      ]);
+      // The end comes after the return to production.
+      const resume = page.entries.find((e) => e.action === 'Resume')!;
+      expect(page.entries.find((e) => e.action === 'ended')!.at).toBeGreaterThan(resume.at);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
   it('presenter steps go through Actions: they leave jobs and AUDIT lines', () => {
     const { source, step, unsubscribe } = demo('gpu');
     step(5);

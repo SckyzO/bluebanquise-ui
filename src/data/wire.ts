@@ -355,10 +355,50 @@ export interface BbuiHostRecord {
   logbook: BbuiLogbookEntry[];
 }
 
-/** `GET /api/v1/board?today=<ISO>`: what Now, the band and the Overview tiles need. */
+/**
+ * `GET /api/v1/board?today=<ISO>`: what Now, the band and the Overview tiles need, for the user of
+ * the request. `today` is midnight in the user's zone. The answer carries `ETag:
+ * "<revision>-<today>"`: a client asks again with `If-None-Match` and keeps what it has on a 304.
+ * For a viewer every `text` and `title` is null and `first_seen` is empty, as its keys carry Slurm
+ * reasons: who, when, node and kind stay.
+ */
 export interface BbuiBoard {
-  /** Goes up with every write, the store's own included: a claim ended. */
+  /** Goes up with every write, the store's own included: a claim ended, a visit. */
   revision: number;
+  /** One per "Take it": the nodes taken together. */
+  claims: { id: string; hosts: string; user: string; since: string }[];
+  /** The user of the request. */
+  me: { user: string; last_visit: string | null };
+  /** By host: the newest entry on that node in the last 7 days. An item's last update. */
+  last_updates: Record<string, BbuiBoardEntry>;
+  /**
+   * The End maintenance and Resume entries, whatever their kind, since the earlier of `today` and
+   * the last visit (with none, the last 24 hours), 7 days at most. `title` is the newest logbook
+   * entry on those nodes written while they were out, else the newest note, else the entry's text.
+   */
+  back: (BbuiBoardEntry & { title: string | null })[];
+  /**
+   * Written by someone else since the last visit, or in the last 24 hours with none: the notes, and
+   * the maintenances started (Start maintenance and Take out of production, whatever the kind).
+   */
+  since_last_visit: { notes: number; maintenances: number };
+  /** By `<host>|<cause>`: when a UI first saw a signal that has no time of its own. */
+  first_seen: Record<string, string>;
+}
+
+/** A journal entry as the board gives it. */
+export interface BbuiBoardEntry {
+  id: string;
+  kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan';
+  /** A node set. */
+  hosts: string;
+  action: string | null;
+  author: string;
+  created_at: string;
+  /** End maintenance and Resume: when the nodes left production; null when unknown or another action. */
+  out_since: string | null;
+  /** The text or the reason; null for a viewer. */
+  text: string | null;
 }
 
 /**
@@ -406,7 +446,10 @@ export interface BbuiJournalPage {
 
 // ─── One read of every source ────────────────────────────────────────────────────
 
-/** What one refresh reads from every source: the input of normalize.fromWire. */
+/**
+ * What one refresh reads from every source: the input of normalize.fromWire. The board of BBUI's
+ * store is read apart, behind its ETag, so a source keeps the same board while the store answers 304.
+ */
 export interface WireBundle {
   /** `GET /webui/<pack>/api/summary` of every pack that answered. */
   summaries: SummaryV1[];
@@ -431,6 +474,4 @@ export interface WireBundle {
   packJobs: PackJobs;
   /** slurmrestd `GET /slurm/v0.0.46/jobs`. */
   jobs: SlurmrestdJobs;
-  /** BBUI's store, `GET /api/v1/board`. */
-  board: BbuiBoard;
 }

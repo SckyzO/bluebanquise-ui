@@ -1,4 +1,5 @@
 import { actionName } from './actionNames';
+import { isReturn } from './journalKinds';
 import { leftProductionAt } from './production';
 import type { Snapshot } from './model';
 import type { Actions, DataSource } from './source';
@@ -65,17 +66,15 @@ export interface RunResult {
 // A probe changes nothing a person would look back for, so the journal skips it.
 const PROBE = actionName('supervision', 'probe');
 
-// The two ways back to production: the journal says when the hosts had left it.
-const WAY_BACK = [actionName('supervision', 'maintenance stop'), actionName('slurm', 'resume')];
-
 /**
  * Sends an action, then journals it. A pack that refuses throws and nothing is recorded; a
  * journal that refuses after the pack accepted keeps the action and reports why.
  */
 export function runAction(env: RunActionEnv, request: ActionRequest, user: string): RunResult {
   const action = request.journalAs === undefined ? request.name : request.journalAs;
-  // Read before sending: once the pack has acted, the hosts are no longer out.
-  const wayBack = action !== null && WAY_BACK.includes(action);
+  // The two ways back to production say when the hosts had left it, read before sending: once the
+  // pack has acted, the hosts are no longer out.
+  const wayBack = isReturn(action);
   const outSince = wayBack ? env.outSince(request.hosts) : null;
   const id = request.send(env.act);
   if (action === null || action === PROBE) return { id, journalError: null };

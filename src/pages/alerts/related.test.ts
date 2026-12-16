@@ -23,6 +23,7 @@ const host = (name: string, over: Partial<Host> = {}): Host => ({
   fed: 'ok',
   hiddenError: false,
   latched: false,
+  failed: [],
   power: 'on',
   slurm: null,
   slurmReason: '',

@@ -5,7 +5,6 @@
 import { fold } from '../data/nodeset';
 import { isStale } from '../data/rules';
 import type { ActionRecord } from '../data/runAction';
-import type { StoreRole } from '../data/source';
 import {
   STORE_TEXT_MAX,
   validateLogbookField,
@@ -244,22 +243,13 @@ export function releaseHosts(w: World, hosts: string[], user: string): void {
   write(w, claimEvent(mine, 'release', '', user, w.now));
 }
 
-/** The host page's claim: takes a free host, or takes it over. The holder's own changes nothing. */
-export function claim(w: World, name: string, user: string): void {
-  claimHosts(w, [name], user, true);
-}
-
-/** The host page's release. Throws for another user's claim, or for no claim. */
-export function release(w: World, name: string, user: string): void {
-  releaseHosts(w, [name], user);
-}
-
 /**
  * A host is clear when the packs that judge it vouch for it, fresh: Supervision probed it, its last
  * pass is not stale, and it is not in error or maintenance; a Slurm node is idle, mixed or allocated,
  * from a Slurm read that is not stale; and no alert fires on it (a silenced one does not, an
  * inhibited one does). A stale Slurm holds its own nodes only. Operation does not count, as for the
  * host page's production state: a host powered off fails its SSH check, so Supervision says it.
+ * The worker's rule of the store design, section 7.
  */
 function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
   const { supervision, slurm } = w.packs;
@@ -310,11 +300,10 @@ const FIRST_SEEN_KEPT = 86_400_000;
  * A UI reports the signals it shows that have no time of their own, `<host>|<cause>`: a key the
  * store holds keeps its time, a new one takes `at`. A key goes a day after it was last sent, not at
  * once: a UI whose pack went stale sends none, and the times must not start over when the pack comes
- * back. A viewer's report changes nothing (phase 2's store answers it 403). The revision moves only
- * when a key comes or goes, as the board shows the times alone.
+ * back. The revision moves only when a key comes or goes, as the board shows the times alone. Who
+ * may report is the source's to check, as for the journal: phase 2's store answers a viewer 403.
  */
-export function reportFirstSeen(w: World, at: number, keys: string[], role: StoreRole): void {
-  if (role === 'viewer') return;
+export function reportFirstSeen(w: World, at: number, keys: string[]): void {
   const { firstSeen } = w.bbui;
   let changed = false;
   for (const [key, seen] of firstSeen) {

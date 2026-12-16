@@ -13,6 +13,7 @@ const host = (name: string, slurm: Host['slurm']): Host => ({
   fed: 'ok',
   hiddenError: false,
   latched: false,
+  failed: [],
   power: 'on',
   slurm,
   slurmReason: '',

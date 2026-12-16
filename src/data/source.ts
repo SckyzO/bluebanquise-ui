@@ -27,6 +27,7 @@ export type StoreRole = 'viewer' | 'operator' | 'admin';
 
 /** Who is logged in, as far as the store reads it. Phase 2's server reads it from the session. */
 export interface Identity {
+  user: string;
   role: StoreRole;
 }
 
@@ -87,10 +88,23 @@ export interface StoreActions {
   addNote(hosts: string[], text: string, user: string): string;
   /** Records an action sent through `act`, as a journal entry; gives the id of the entry. */
   recordAction(record: ActionRecord, user: string): string;
-  /** The user is on the host: takes a free claim, or takes over another user's. */
-  claim(host: string, user: string): void;
-  /** Ends the claim of its holder; throws when there is none or it is another user's. */
-  release(host: string, user: string): void;
+  /**
+   * The user takes the hosts nobody holds, and with `takeOver` the other users' too: one claim for
+   * them all. The user's own stay as they are. Gives the hosts taken; none writes nothing.
+   */
+  claim(hosts: string[], user: string, takeOver: boolean): string[];
+  /**
+   * The user lets go of their hosts among these; a claim left with no host ends. Throws when the
+   * user holds none of them: phase 2's server answers 409.
+   */
+  release(hosts: string[], user: string): void;
+  /** The user has read what is new: their last visit is now, which it gives. */
+  markRead(user: string): number;
+  /**
+   * The keys (`<host>|<cause>`) of the signals shown that have no time of their own, seen at `at`:
+   * the store keeps the first time of each. A viewer's report changes nothing (phase 2: 403).
+   */
+  reportFirstSeen(at: number, keys: string[]): void;
   /** Adds a logbook entry to a host; gives the id of the entry. */
   addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): string;
 }
@@ -126,6 +140,11 @@ export interface DataSource {
    * who reads no free text (phase 2: 403).
    */
   queryJournal(q: JournalQuery): Promise<JournalPage>;
+  /**
+   * The zone of the Times preference (`undefined`: the browser's own). The board's `today` is
+   * midnight there, as phase 2's client sends `?today=`.
+   */
+  setTimeZone(timeZone: string | undefined): void;
   act: Actions;
   store: StoreActions;
 }
