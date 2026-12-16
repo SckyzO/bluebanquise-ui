@@ -4,16 +4,16 @@ import { journalParams, nowParams, tabOf, withTab } from './params';
 const q = (s: string) => new URLSearchParams(s);
 
 describe('operations params', () => {
-  it('an unknown or missing tab opens the first', () => {
-    expect(tabOf(q(''))).toBe('journal');
-    expect(tabOf(q('tab=nope'))).toBe('journal');
-    expect(tabOf(q('tab=journal'))).toBe('journal');
+  it('the Now tab is the default: an unknown or missing tab opens it', () => {
+    expect(tabOf(null)).toBe('now');
+    expect(tabOf('nope')).toBe('now');
+    expect(tabOf('now')).toBe('now');
+    expect(tabOf('journal')).toBe('journal');
   });
 
-  it('withTab keeps the other parameters', () => {
-    expect(withTab(q('tab=journal&node=c001&jq=fan'), 'journal').toString()).toBe(
-      'node=c001&jq=fan'
-    );
+  it('withTab keeps the other parameters, and leaves Now out of the URL', () => {
+    expect(withTab(q('tab=journal&node=c001&jq=fan'), 'now').toString()).toBe('node=c001&jq=fan');
+    expect(withTab(q('stage=taken'), 'journal').toString()).toBe('stage=taken&tab=journal');
   });
 
   it('journalParams reads its parameters', () => {

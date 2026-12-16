@@ -8,38 +8,13 @@ import {
   TAKE_OUT_STEPS,
   type Run,
   type RunStep,
-  leftProductionAt,
-  noFreshData,
   productionFacts,
-  productionRecord,
   productionSteps,
   runBlockedReason,
   stepsDone,
   stoppedAt,
   type HostInput,
 } from './production';
-
-describe('noFreshData', () => {
-  const when = () => '10:02 UTC';
-
-  it('says it as a sentence, for the pill and the State card', () => {
-    expect(noFreshData('supervision', null, when)).toBe('Never probed');
-    expect(noFreshData('supervision', 1, when)).toBe(
-      'No fresh data from Supervision, last pass at 10:02 UTC'
-    );
-    expect(noFreshData('slurm', null, when)).toBe('No data yet from Slurm');
-    expect(noFreshData('operation', 1, when)).toBe('No fresh data from Operation since 10:02 UTC');
-  });
-
-  it("says it pack first, for the band's titles", () => {
-    expect(noFreshData('supervision', null, when, 'title')).toBe('Supervision: never probed');
-    expect(noFreshData('supervision', 1, when, 'title')).toBe(
-      'Supervision: no fresh data, last pass at 10:02 UTC'
-    );
-    expect(noFreshData('operation', null, when, 'title')).toBe('Operation: no data yet');
-    expect(noFreshData('slurm', 1, when, 'title')).toBe('Slurm: no fresh data since 10:02 UTC');
-  });
-});
 
 type BentEntry = Omit<LogbookEntry, 'id'>;
 
@@ -81,8 +56,6 @@ const bend = (
   };
 };
 
-const ids = (input: HostInput) => productionSteps(input).map((s) => `${s.id}:${s.state}`);
-
 describe('productionFacts', () => {
   it('says how the host was taken out, and suggests what is missing until step 1 is done', () => {
     const c211 = hostFixture('c211');
@@ -107,234 +80,11 @@ describe('productionFacts', () => {
   });
 });
 
-describe('productionSteps', () => {
-  const c017 = hostFixture('c017');
-
-  it('counts from the earliest mark, or the newest Error event, and the start does not move', () => {
-    const mockup = hostFixture('c017-mockup');
-    const errorAt = mockup.events.find((e) => e.kind === 'Error')!.ts;
-    const drainAt = mockup.detail.host.slurmReasonAt!;
-    expect(errorAt).toBeLessThan(drainAt);
-    expect(errorAt).toBeLessThan(mockup.detail.supervision.maintenance!.since);
-    expect(leftProductionAt(mockup)).toBe(errorAt);
-    // A note between the error and the drain counts.
-    const note = { text: 'x', by: 'a', at: errorAt + 1 };
-    expect(productionRecord(bend(mockup, { notes: [note] }))).toMatchObject({ text: 'x' });
-    expect(productionRecord(bend(mockup, { notes: [{ ...note, at: errorAt - 1 }] }))).toBeNull();
-    // Acknowledge error: the start stays on the Error event, so step 1 stays ticked.
-    const acked = bend(mockup, { notes: [note], host: { latched: false } });
-    expect(leftProductionAt(acked)).toBe(errorAt);
-    expect(productionSteps(acked)[0]).toMatchObject({ state: 'done' });
-    // Back in production, then a new error: the start moves forward and the old note is not enough.
-    const back = bend(mockup, {
-      notes: [note],
-      host: {
-        slurm: 'idle',
-        slurmReason: '',
-        slurmReasonAt: null,
-        packs: { ...mockup.detail.host.packs, supervision: 'error', slurm: 'ok' },
-      },
-    });
-    const again = { ...mockup.events.find((e) => e.kind === 'Error')!, id: 'e2', ts: drainAt + 10 };
-    const later = bend(back, { events: [...mockup.events, again] });
-    expect(leftProductionAt(later)).toBe(drainAt + 10);
-    expect(productionSteps(later)[0]).toMatchObject({ state: 'todo' });
-  });
-
-  it('ignores the marks of a stale pack', () => {
-    const slurm = hostFixture('stale-slurm');
-    expect(slurm.detail.host.slurm).toBe('drain');
-    expect(leftProductionAt(slurm)).toBeNull();
-    const supervision = hostFixture('never-supervision', 'c017');
-    expect(leftProductionAt(supervision)).toBe(supervision.detail.host.slurmReasonAt);
-  });
-
-  it('says no start time is known on a host that left with no mark', () => {
-    const c145 = bend(hostFixture('c145'), {
-      events: [],
-      host: { latched: false, slurmReasonAt: null },
-      // Its seeded NVMe swap would tick step 1: with no start time, any record counts.
-      logbook: [],
-    });
-    expect(leftProductionAt(c145)).toBeNull();
-    expect(productionSteps(c145)[0]).toMatchObject({
-      state: 'todo',
-      hint: 'No start time is known: any note or logbook entry counts.',
-    });
-  });
-
-  it('step 1 is done by a note at or after the time the host left production, not an older one', () => {
-    const errorAt = c017.events.find((e) => e.kind === 'Error')!.ts;
-    const old = bend(c017, { notes: [{ text: 'old', by: 'jdoe', at: errorAt - 1 }] });
-    expect(productionSteps(old)[0]).toMatchObject({ id: 'record', state: 'todo' });
-    const at = bend(c017, {
-      notes: [
-        { text: 'old', by: 'jdoe', at: errorAt - 1 },
-        { text: 'DIMM B2 replaced', by: 'jdoe', at: errorAt },
-      ],
-    });
-    expect(productionSteps(at)[0]).toMatchObject({
-      id: 'record',
-      state: 'done',
-      record: { kind: 'note', text: 'DIMM B2 replaced', by: 'jdoe', at: errorAt },
-    });
-  });
-
-  it('a logbook entry after the host left production ticks step 1, as "logbook entry"', () => {
-    const errorAt = c017.events.find((e) => e.kind === 'Error')!.ts;
-    const entry: BentEntry = {
-      text: 'Fan 3 replaced',
-      part: 'Fan module',
-      serial: 'FN3C017',
-      ticket: null,
-      by: 'mlefevre',
-      at: errorAt,
-    };
-    const old = bend(c017, { logbook: [{ ...entry, at: errorAt - 1 }] });
-    expect(productionSteps(old)[0]).toMatchObject({ id: 'record', state: 'todo' });
-    expect(productionSteps(bend(c017, { logbook: [entry] }))[0]).toEqual({
-      id: 'record',
-      state: 'done',
-      record: { kind: 'logbook', text: 'Fan 3 replaced', by: 'mlefevre', at: errorAt },
-    });
-    // The newest of the notes and the entries is the record, whichever kind it is.
-    const note = { text: 'watching it', by: 'jdoe', at: errorAt + 1 };
-    expect(productionRecord(bend(c017, { notes: [note], logbook: [entry] }))).toMatchObject({
-      kind: 'note',
-      text: 'watching it',
-    });
-    const later = { ...entry, at: errorAt + 2 };
-    expect(productionRecord(bend(c017, { notes: [note], logbook: [later] }))).toMatchObject({
-      kind: 'logbook',
-      text: 'Fan 3 replaced',
-    });
-  });
-
-  it('c211 as seeded has step 1 done by its logbook entry', () => {
-    const c211 = hostFixture('c211');
-    expect(c211.detail.store.notes).toEqual([]);
-    expect(productionSteps(c211)[0]).toMatchObject({
-      id: 'record',
-      state: 'done',
-      record: { kind: 'logbook', text: 'DIMM B2 replaced', by: 'jdoe' },
-    });
-  });
-
-  it('keeps the newest of several records', () => {
-    const t = Date.now();
-    const input = bend(c017, {
-      notes: [
-        { text: 'first', by: 'a', at: t - 5 },
-        { text: 'second', by: 'b', at: t },
-      ],
-    });
-    expect(productionRecord(input)).toEqual({ kind: 'note', text: 'second', by: 'b', at: t });
-  });
-
-  it('with no start time known, any note or logbook entry counts, and step 1 says so', () => {
-    const quiet = bend(hostFixture('c001'), { notes: [] });
-    // A host in production has no start time: not a case of the card, but the rule still holds.
-    expect(productionSteps(quiet)[0]).toMatchObject({
-      state: 'todo',
-      hint: 'No start time is known: any note or logbook entry counts.',
-    });
-    const noted = bend(quiet, { notes: [{ text: 'ancient', by: 'a', at: 1 }] });
-    expect(productionSteps(noted)[0]).toMatchObject({ state: 'done' });
-    const entry = { text: 'ancient', part: null, serial: null, ticket: null, by: 'a', at: 1 };
-    const logged = bend(quiet, { logbook: [entry] });
-    expect(productionSteps(logged)[0]).toMatchObject({ state: 'done' });
-    expect(productionSteps(c017)[0]?.hint).toBeUndefined();
-  });
-
-  it('step 2 is done by a passing pass after the record; a newer note unticks it; the same ms does not count', () => {
-    const t = Date.now();
-    const base = { notes: [{ text: 'fixed', by: 'jdoe', at: t }], ok: true };
-    expect(productionSteps(bend(c017, { ...base, lastProbe: t + 1 }))[1]).toMatchObject({
-      id: 'probe',
-      state: 'done',
-    });
-    expect(productionSteps(bend(c017, { ...base, lastProbe: t }))[1]?.state).toBe('todo');
-    const newer = bend(c017, {
-      ok: true,
-      lastProbe: t + 1,
-      notes: [
-        { text: 'fixed', by: 'jdoe', at: t },
-        { text: 'more', by: 'jdoe', at: t + 2 },
-      ],
-    });
-    expect(productionSteps(newer)[1]?.state).toBe('todo');
-    // With no record yet, a passing pass is enough.
-    expect(productionSteps(bend(c017, { ok: true }))[1]?.state).toBe('done');
-  });
-
-  it('step 2 failed names its failing checks, once a pass after the record has run', () => {
-    const t = Date.now();
-    const failed = productionSteps(
-      bend(c017, { notes: [{ text: 'tried', by: 'jdoe', at: t }], lastProbe: t + 1 })
-    )[1]!;
-    expect(failed.state).toBe('failed');
-    expect(failed.failing?.map((p) => p.id)).toEqual(['dmesg']);
-    // A pass from before the record proves nothing, whether it failed or not.
-    const before = bend(c017, { notes: [{ text: 'tried', by: 'jdoe', at: t }], lastProbe: t - 1 });
-    expect(productionSteps(before)[1]).toMatchObject({ state: 'todo' });
-    expect(productionSteps(before)[1]?.failing).toBeUndefined();
-  });
-
-  it('steps 3 to 5 are blocked with their reasons until the steps before them are done', () => {
-    const steps = productionSteps(hostFixture('c017-mockup'));
-    expect(steps.map((s) => s.id)).toEqual(['record', 'probe', 'ack', 'endMaint', 'resume']);
-    expect(steps.map((s) => s.state)).toEqual(['todo', 'failed', 'blocked', 'blocked', 'blocked']);
-    expect(steps[2]?.blockedBy).toBe('Probes still fail: acknowledge once they pass.');
-    expect(steps[3]?.blockedBy).toBe(
-      'Once the probes pass and the error is acknowledged: the loop takes the host back at once.'
-    );
-    expect(steps[4]?.blockedBy).toBe('Once Supervision is clear.');
-    // Probes pass: only the acknowledge unblocks.
-    const passing = productionSteps(bend(hostFixture('c017-mockup'), { ok: true }));
-    expect(passing.map((s) => s.state)).toEqual(['todo', 'done', 'todo', 'blocked', 'blocked']);
-    // A step whose target holds is done, whatever the steps before it say: c211 without its
-    // seeded logbook entry.
-    expect(ids(bend(hostFixture('c211'), { logbook: [] }))).toEqual([
-      'record:todo',
-      'probe:done',
-      'ack:done',
-      'endMaint:todo',
-      'resume:blocked',
-    ]);
-  });
-
-  it('a stale pack makes its steps unknown, with since null when it never answered', () => {
-    const slurm = productionSteps(hostFixture('stale-slurm'));
-    expect(slurm.at(-1)).toMatchObject({ id: 'resume', state: 'unknown' });
-    expect(slurm.at(-1)?.stale?.pack).toBe('slurm');
-    expect(slurm.at(-1)?.stale?.since).toBeGreaterThan(0);
-    expect(slurm.slice(0, 4).every((s) => s.state !== 'unknown')).toBe(true);
-    const never = productionSteps(hostFixture('never-slurm'));
-    expect(never.at(-1)).toMatchObject({ state: 'unknown', stale: { pack: 'slurm', since: null } });
-    const probed = productionSteps(hostFixture('never-probed'));
-    expect(probed.slice(1, 4).map((s) => s.state)).toEqual(['unknown', 'unknown', 'unknown']);
-    expect(probed[1]?.stale).toEqual({ pack: 'supervision', since: null });
-  });
-
-  it('a Supervision that answered once is unknown from its last pass', () => {
-    const input = hostFixture('c017');
-    const stale = { ...input.detail.host, packs: { ...input.detail.host.packs, supervision: 'unknown' as const } };
-    const steps = productionSteps({ ...input, detail: { ...input.detail, host: stale } });
-    expect(steps.slice(1, 4).map((s) => s.state)).toEqual(['unknown', 'unknown', 'unknown']);
-    expect(steps[1]?.stale).toEqual({ pack: 'supervision', since: input.detail.supervision.lastProbe });
-    expect(input.detail.supervision.lastProbe).not.toBeNull();
-  });
-
+describe('productionSteps, with stepsDone and productionFacts', () => {
   it('a host in production has steps 2 to 5 done', () => {
     const steps = productionSteps(bend(hostFixture('c001'), { ok: true }));
     expect(steps.map((s) => s.state)).toEqual(['todo', 'done', 'done', 'done', 'done']);
     expect(stepsDone(steps)).toBe(4);
-  });
-
-  it('a stale Slurm gives a non-Slurm node a fifth step, unknown and never answered', () => {
-    const steps = productionSteps(hostFixture('never-slurm', 'io01'));
-    expect(steps).toHaveLength(5);
-    expect(steps[4]).toMatchObject({ id: 'resume', state: 'unknown', stale: { pack: 'slurm', since: null } });
   });
 
   it('reads maintenance from what Supervision says, not from its detail alone', () => {

@@ -4,7 +4,12 @@
 import { isReturn } from '../../data/journalKinds';
 import type { Board, Snapshot } from '../../data/model';
 import { productionOf } from '../../data/production';
-import type { BackRow } from './types';
+import type { BackRow, Item } from './types';
+
+/** Every node of the items, issues and maintenances alike: a node in an item is not back. */
+export function hostsInItems(items: readonly Item[]): Set<string> {
+  return new Set(items.flatMap((i) => i.hosts));
+}
 
 /**
  * The rows of the returns at or after `from` (midnight, or the last visit): their nodes that are in

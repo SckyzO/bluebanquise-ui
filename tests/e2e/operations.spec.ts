@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('the journal finds a logbook entry, the Notes chip filters it out, and a viewer sees the lock', async ({
   page,
 }) => {
-  await page.goto('/operations');
+  await page.goto('/operations?tab=journal');
   const journal = page.getByRole('table', { name: 'Journal' });
 
   await page.getByRole('textbox', { name: 'Search the journal' }).fill('NVMe');

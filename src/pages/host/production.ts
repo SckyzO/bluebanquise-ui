@@ -1,200 +1,43 @@
-// A node's production state, from what its packs say, and the one rule for a pack that says
-// nothing fresh of it; from that state, the steps back to production and the facts of how the
-// host was taken out.
-import { actionName } from '../../data/actionNames';
-import type { ActionJob, ProbeResult } from '../../data/model';
+// The host page's side of the way back to production: the facts of how the host was taken out,
+// and the runs of its steps. The production state and the steps themselves are computed in
+// `src/data/production.ts`.
+import { PACK_NAMES, actionName } from '../../data/actionNames';
+import type { ActionJob } from '../../data/model';
 import {
+  SLURM_UP,
   inMaintenance,
   isStale,
-  leftProductionAt,
+  joinNames,
+  noFreshData,
   slurmReasonParts,
   type HostInput,
-  type Pack,
+  type ProductionStep,
+  type StepId,
 } from '../../data/production';
 
 // The rules live in `src/data/production.ts`; the host page's importers keep reading them here.
 export {
+  dataAt,
   inMaintenance,
   isStale,
+  joinNames,
   latchedAt,
   leftProductionAt,
+  noFreshData,
   productionOf,
+  productionRecord,
+  productionSteps,
   slurmOut,
   slurmReasonParts,
   toHandle,
+  type HostDetailInput as PackInput,
   type HostInput,
   type Pack,
   type Production,
+  type ProductionRecord,
+  type ProductionStep,
+  type StepId,
 } from '../../data/production';
-
-/** What the host page reads of a host: its detail, with the time of each pack's data. */
-export type PackInput = Pick<HostInput, 'detail' | 'sources'>;
-
-/**
- * The time of what a pack says of the host, fresh or not: Supervision's last pass on it, as
- * Supervision has no read time of its own, else the time of the pack's data; null when it never
- * answered.
- */
-export function dataAt({ detail, sources }: PackInput, pack: Pack): number | null {
-  return pack === 'supervision' ? detail.supervision.lastProbe : sources[pack].asOf || null;
-}
-
-const PACK_NAMES: Record<Pack, string> = {
-  supervision: 'Supervision',
-  operation: 'Operation',
-  slurm: 'Slurm',
-};
-
-/**
- * What a stale pack leaves of the host, in the words the pill's tooltip and the State card share:
- * "Never probed", "No data yet from Slurm", "No fresh data from Slurm since 10:02 UTC", "No fresh
- * data from Supervision, last pass at 09:40 UTC". The band's titles put the pack first (`title`):
- * "Supervision: never probed", "Slurm: no data yet", "Slurm: no fresh data since 10:02 UTC".
- */
-export function noFreshData(
-  pack: Pack,
-  since: number | null,
-  when: (t: number) => string,
-  form: 'sentence' | 'title' = 'sentence'
-): string {
-  const name = PACK_NAMES[pack];
-  const title = form === 'title';
-  if (since === null) {
-    if (pack === 'supervision') return title ? `${name}: never probed` : 'Never probed';
-    return title ? `${name}: no data yet` : `No data yet from ${name}`;
-  }
-  const at = pack === 'supervision' ? `, last pass at ${when(since)}` : ` since ${when(since)}`;
-  return title ? `${name}: no fresh data${at}` : `No fresh data from ${name}${at}`;
-}
-
-export type StepId = 'record' | 'probe' | 'ack' | 'endMaint' | 'resume';
-
-/** What step 1 reads: a note on the host, or a logbook entry. */
-export interface ProductionRecord {
-  kind: 'note' | 'logbook';
-  text: string;
-  by: string;
-  at: number;
-}
-
-export interface ProductionStep {
-  id: StepId;
-  state: 'done' | 'todo' | 'blocked' | 'unknown' | 'failed';
-  /** Why a blocked step cannot be done yet. */
-  blockedBy?: string;
-  /** The pack that has no fresh data for an unknown step, and the time of its last data. */
-  stale?: { pack: 'supervision' | 'slurm'; since: number | null };
-  /** Step 1 once done: the record that did it. */
-  record?: ProductionRecord;
-  /** Step 2 failed: the checks the last pass found failing. */
-  failing?: ProbeResult[];
-  /** Step 1 only, when it is not done and no start time is known. */
-  hint?: string;
-}
-
-const NO_START_TIME = 'No start time is known: any note or logbook entry counts.';
-const SLURM_UP = ['idle', 'mix', 'alloc'];
-
-/**
- * The newest record, note or logbook entry, at or after `leftProductionAt`; any record when it is
- * null. A note and an entry written in the same ms: the note.
- */
-export function productionRecord(input: HostInput): ProductionRecord | null {
-  const left = leftProductionAt(input);
-  const { notes, logbook } = input.detail.store;
-  const records: ProductionRecord[] = [
-    ...notes.map(({ text, by, at }) => ({ kind: 'note' as const, text, by, at })),
-    ...logbook.map(({ text, by, at }) => ({ kind: 'logbook' as const, text, by, at })),
-  ];
-  let newest: ProductionRecord | null = null;
-  for (const record of records) {
-    if (left !== null && record.at < left) continue;
-    if (newest === null || record.at > newest.at) newest = record;
-  }
-  return newest;
-}
-
-/** A node Slurm lists, or whose Slurm says nothing fresh: then it may well be one. */
-function hasSlurmStep(input: HostInput): boolean {
-  return input.detail.host.slurm !== null || isStale(input, 'slurm');
-}
-
-/** Steps 1 to 5 of the way back, each computed from the state: done when its target holds. */
-export function productionSteps(input: HostInput): ProductionStep[] {
-  const { host, supervision } = input.detail;
-  const record = productionRecord(input);
-  const steps: ProductionStep[] = [];
-
-  steps.push(
-    record !== null
-      ? { id: 'record', state: 'done', record }
-      : {
-          id: 'record',
-          state: 'todo',
-          ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
-        }
-  );
-
-  // A step on a pack with no fresh data is unknown: not done, not blocked.
-  const unknown = (id: StepId, pack: 'supervision' | 'slurm'): ProductionStep | null =>
-    isStale(input, pack)
-      ? { id, state: 'unknown', stale: { pack, since: dataAt(input, pack) } }
-      : null;
-  const doneBefore = (n: number) => steps.slice(1, n).every((s) => s.state === 'done');
-
-  const passing = supervision.probes.length > 0 && supervision.probes.every((p) => p.ok === true);
-  // A pass from before the record proves nothing.
-  const afterRecord =
-    supervision.lastProbe !== null && (record === null || supervision.lastProbe > record.at);
-  const failing = supervision.probes.filter((p) => p.ok === false);
-  steps.push(
-    unknown('probe', 'supervision') ??
-      (passing && afterRecord
-        ? { id: 'probe', state: 'done' }
-        : afterRecord && failing.length > 0
-          ? { id: 'probe', state: 'failed', failing }
-          : { id: 'probe', state: 'todo' })
-  );
-
-  steps.push(
-    unknown('ack', 'supervision') ??
-      (!host.latched
-        ? { id: 'ack', state: 'done' }
-        : doneBefore(2)
-          ? { id: 'ack', state: 'todo' }
-          : {
-              id: 'ack',
-              state: 'blocked',
-              blockedBy: 'Probes still fail: acknowledge once they pass.',
-            })
-  );
-
-  steps.push(
-    unknown('endMaint', 'supervision') ??
-      (!inMaintenance(host)
-        ? { id: 'endMaint', state: 'done' }
-        : doneBefore(3)
-          ? { id: 'endMaint', state: 'todo' }
-          : {
-              id: 'endMaint',
-              state: 'blocked',
-              blockedBy:
-                'Once the probes pass and the error is acknowledged: the loop takes the host back at once.',
-            })
-  );
-
-  if (hasSlurmStep(input)) {
-    steps.push(
-      unknown('resume', 'slurm') ??
-        (host.slurm !== null && SLURM_UP.includes(host.slurm)
-          ? { id: 'resume', state: 'done' }
-          : doneBefore(4)
-            ? { id: 'resume', state: 'todo' }
-            : { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' })
-    );
-  }
-  return steps;
-}
 
 export type ProductionFact =
   | { kind: 'drained'; by: string | null; reason: string; at: number | null }
@@ -338,13 +181,6 @@ export const stepName = (id: RunStepId) => {
   const { pack, action } = RUN_ACTIONS[id];
   return actionName(pack, action);
 };
-
-/** "Probe now, End maintenance and Resume". */
-export function joinNames(names: string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
 
 /**
  * A run's stop, where it was: "Stopped at step 2: …" back to production, "Stopped at Drain: …"

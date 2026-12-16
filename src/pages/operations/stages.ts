@@ -1,0 +1,519 @@
+// The stages of the Now tab (spec §4, §5): each item Detected, Taken or In maintenance by its
+// claims, and the returns of Back today; for each row, who is on it, its last update and the action
+// it offers; Group by, which splits a row by person or rack; and the four counters above the table.
+// A stage comes from the state, never a click.
+import type { OperationsConfig } from '../../config';
+import { actionName } from '../../data/actionNames';
+import { eventLabel } from '../../data/journalKinds';
+import type {
+  Alert,
+  Board,
+  BoardEntry,
+  ClusterEvent,
+  Host,
+  HostDetail,
+  Snapshot,
+} from '../../data/model';
+import { fold } from '../../data/nodeset';
+import {
+  isStale,
+  productionSteps,
+  slurmReasonParts,
+  type ProductionStep,
+  type StepId,
+} from '../../data/production';
+import { formatDuration, noUpdateFor } from './age';
+import { medianOut } from './backToday';
+import type { NowFilters } from './params';
+import { actionOf, byDefaultOrder, byHolders, freeHosts } from './rows';
+import type { BackRow, Item, Stage } from './types';
+
+const MINUTE = 60_000;
+
+/** A person on a row: by their claims, or, on Back today, who brought the nodes back. */
+export interface Holder {
+  user: string;
+  count: number;
+  /** Their nodes in the row, in inventory order. */
+  hosts: string[];
+  /** The user is the one reading. */
+  mine: boolean;
+}
+
+export interface Who {
+  /** Most nodes first, then by name: "jdoe, on 21 of 32 nodes". */
+  holders: Holder[];
+  /** The row's nodes. */
+  total: number;
+  /** I claim a node of it. Never on Back today: nobody claims a node back in production. */
+  mine: boolean;
+  /** Who started a maintenance nobody claims; null otherwise, and while its detail is unread. */
+  startedBy: string | null;
+}
+
+export type LastUpdate =
+  | {
+      kind: 'entry';
+      at: number;
+      by: string;
+      entryKind: BoardEntry['kind'] | 'drain';
+      /**
+       * The event in words, never free text: "Took it", "Power reset", "Drain"; null for a note or
+       * a logbook entry.
+       */
+      label: string | null;
+      /** What was written: null for a viewer, and when nothing was. */
+      text: string | null;
+    }
+  /** One node in maintenance: its first step not done, by its name, which a viewer reads too. */
+  | { kind: 'step'; step: number; total: number; text: string | null }
+  /** Several nodes in maintenance: "2 of 4 ready to finish". */
+  | { kind: 'ready'; ready: number; total: number }
+  /** Back today: how long the nodes were out; null when the entry does not say. */
+  | { kind: 'out'; ms: number | null };
+
+export interface Row {
+  /** The item's key, or `back:<entry id>`; `#<person>` or `#<rack>` once Group by splits it. */
+  key: string;
+  stage: Stage;
+  item: Item | null;
+  back: BackRow | null;
+  hosts: string[];
+  /**
+   * Detected and Taken: the item's start; maintenance: its since; Back: its time. An item whose
+   * `startIsFallback` has no age to show: its start is the snapshot's time.
+   */
+  at: number;
+  who: Who;
+  lastUpdate: LastUpdate | null;
+  /** Taken only: how long nobody wrote about it, once past `noUpdateMin`. */
+  noUpdateFor: number | null;
+  /** In maintenance: its nodes ready to finish, steps 1 and 2 of the way back done. */
+  ready: number;
+  /** With ?since=visit: an issue started after the visit. */
+  isNew: boolean;
+  action: 'take' | 'takeOver' | 'finish' | null;
+}
+
+export interface Counter {
+  label: string;
+  /**
+   * Detected, Taken and In maintenance count items; Back today its rows: the rows a pick shows.
+   * With ?since=visit, Back counts the returns since the visit, its rows in that view.
+   */
+  count: number;
+  /**
+   * The line under the count: `PipelineStages.amount`. With ?since=visit, Detected's and Taken's
+   * say how many of their items are new: "5 new since your visit", or, with no visit, "5 new in
+   * the last 24 hours".
+   */
+  line: string;
+  /** The line warns: a Taken item nobody wrote about past `noUpdateMin`. */
+  overdue: boolean;
+}
+
+export interface Stages {
+  /** In the default order; the parts of a row split by Group by follow each other in its place. */
+  rows: Row[];
+  /** Counted before Group by splits a row. */
+  counters: Record<Stage, Counter>;
+}
+
+export interface StagesInput {
+  items: readonly Item[];
+  /** The returns of the window, as `backRowsOf` reads them from `window.from`. */
+  back: readonly BackRow[];
+  board: Board;
+  snapshot: Snapshot;
+  /** The details of the nodes in maintenance: their steps back. */
+  details: ReadonlyMap<string, HostDetail>;
+  config: OperationsConfig;
+  /** Where Back today starts: midnight in the Times zone, or the last visit. */
+  window: { kind: 'today' | 'visit'; from: number };
+  /** An operator or an admin: a viewer reads no free text. */
+  canRead: boolean;
+  /**
+   * Group by. Person and Rack split a row whose nodes two people, or two racks, hold: one row per
+   * person or rack, the nodes nobody holds last. `DataTable` has no grouped rows, and a row stays
+   * one thing to act on.
+   */
+  groupby: NowFilters['groupby'];
+}
+
+// Step 1 has no action of its own; the others go by their action's one name.
+const STEP_NAMES: Record<StepId, string> = {
+  record: 'Write down what was done',
+  probe: actionName('supervision', 'probe'),
+  ack: actionName('supervision', 'acknowledge'),
+  endMaint: actionName('supervision', 'maintenance stop'),
+  resume: actionName('slurm', 'resume'),
+};
+
+const DRAIN = actionName('slurm', 'drain');
+
+// on_fail drains a node as the pack, `[supervision] dmesg`: no person wrote it.
+const PACK_AUTHOR = 'supervision';
+
+const nodes = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`;
+
+/** What the rows read of the snapshot, indexed once. */
+interface Reads {
+  hosts: ReadonlyMap<string, Host>;
+  sources: Snapshot['sources'];
+  /** Of the nodes in maintenance only: what their steps read. */
+  alerts: Map<string, Alert[]>;
+  events: Map<string, ClusterEvent[]>;
+}
+
+function readsOf(snapshot: Snapshot, items: readonly Item[]): Reads {
+  const inMaintenance = new Set(
+    items.filter((i) => i.kind === 'maintenance').flatMap((i) => i.hosts)
+  );
+  const alerts = new Map<string, Alert[]>();
+  const events = new Map<string, ClusterEvent[]>();
+  const add = <T>(map: Map<string, T[]>, host: string | null, value: T) => {
+    if (host === null || !inMaintenance.has(host)) return;
+    const list = map.get(host);
+    if (list === undefined) map.set(host, [value]);
+    else list.push(value);
+  };
+  for (const a of snapshot.alerts) add(alerts, a.host, a);
+  for (const e of snapshot.events) add(events, e.host, e);
+  return {
+    hosts: new Map(snapshot.hosts.map((h) => [h.name, h])),
+    sources: snapshot.sources,
+    alerts,
+    events,
+  };
+}
+
+/** A node's steps back to production; null until its detail is read. */
+function stepsOf(name: string, details: StagesInput['details'], r: Reads): ProductionStep[] | null {
+  const detail = details.get(name);
+  const host = r.hosts.get(name);
+  if (detail === undefined || host === undefined) return null;
+  return productionSteps({
+    detail: { ...detail, host },
+    alerts: r.alerts.get(name) ?? [],
+    events: r.events.get(name) ?? [],
+    sources: r.sources,
+  });
+}
+
+/** Steps 1 and 2 done: a record written, then every probe passing, so only actions are left. */
+const isReady = (steps: ProductionStep[] | null) =>
+  steps !== null && steps[0]?.state === 'done' && steps[1]?.state === 'done';
+
+/** Who is on the row's nodes: the item's, or a part of them. */
+function whoOf(item: Item, hosts: readonly string[], board: Board): Who {
+  const held = new Map<string, string[]>();
+  for (const name of hosts) {
+    const claim = board.claimByHost.get(name);
+    if (claim === undefined) continue;
+    const theirs = held.get(claim.by);
+    if (theirs === undefined) held.set(claim.by, [name]);
+    else theirs.push(name);
+  }
+  const holders = [...held]
+    .map(([user, theirs]) => ({
+      user,
+      count: theirs.length,
+      hosts: theirs,
+      mine: user === board.me.user,
+    }))
+    .sort(byHolders);
+  // A maintenance whose detail is not read yet has no author to name.
+  const by = item.maintenance?.by ?? '';
+  return {
+    holders,
+    total: hosts.length,
+    mine: holders.some((h) => h.mine),
+    startedBy: holders.length === 0 && by !== '' ? by : null,
+  };
+}
+
+type EntryUpdate = Extract<LastUpdate, { kind: 'entry' }>;
+
+/**
+ * The newest of what the board last wrote on each node and of a drain a person set, never one
+ * older than the item: that one is about something else. An item whose start is the snapshot's
+ * time sets no bound: its newest counts. Now never reads the paged journal.
+ */
+function entryUpdate(
+  item: Item,
+  hosts: readonly string[],
+  board: Board,
+  r: Reads,
+  canRead: boolean
+): EntryUpdate | null {
+  let newest: EntryUpdate | null = null;
+  const keep = (update: EntryUpdate) => {
+    const current = item.startIsFallback || update.at >= item.start;
+    if (current && (newest === null || update.at > newest.at)) newest = update;
+  };
+  for (const name of hosts) {
+    const entry = board.lastUpdates.get(name);
+    if (entry !== undefined) {
+      keep({
+        kind: 'entry',
+        at: entry.at,
+        by: entry.by,
+        entryKind: entry.kind,
+        label: eventLabel(entry.kind, entry.action),
+        text: canRead ? entry.text || null : null,
+      });
+    }
+    const host = r.hosts.get(name);
+    if (
+      host === undefined ||
+      host.slurm !== 'drain' ||
+      host.slurmReasonAt === null ||
+      isStale({ detail: { host }, sources: r.sources }, 'slurm')
+    ) {
+      continue;
+    }
+    // The reason comes from the snapshot, not the store: the store's rule for viewers does not
+    // reach it.
+    const { by, reason } = slurmReasonParts(host.slurmReason);
+    if (by === null || by === PACK_AUTHOR) continue;
+    keep({
+      kind: 'entry',
+      at: host.slurmReasonAt,
+      by,
+      entryKind: 'drain',
+      label: DRAIN,
+      text: canRead ? reason || null : null,
+    });
+  }
+  return newest;
+}
+
+/** A row on the nodes `hosts` of a maintenance: all of them, or the part Group by gives. */
+function maintenanceRow(
+  item: Item,
+  hosts: string[],
+  key: string,
+  input: StagesInput,
+  r: Reads
+): Row {
+  const who = whoOf(item, hosts, input.board);
+  const steps = hosts.map((name) => stepsOf(name, input.details, r));
+  const ready = steps.filter(isReady).length;
+  let lastUpdate: LastUpdate | null = { kind: 'ready', ready, total: hosts.length };
+  if (hosts.length === 1) {
+    const only = steps[0];
+    const next = only?.findIndex((s) => s.state !== 'done') ?? -1;
+    lastUpdate =
+      only === null || next < 0
+        ? null
+        : {
+            kind: 'step',
+            step: next + 1,
+            total: only.length,
+            text: STEP_NAMES[only[next].id],
+          };
+  }
+  return {
+    key,
+    stage: 'maintenance',
+    item,
+    back: null,
+    hosts,
+    at: item.maintenance?.since ?? item.start,
+    who,
+    lastUpdate,
+    noUpdateFor: null,
+    ready,
+    isNew: false,
+    // A row on one node ready to finish, the item's or a part's.
+    action: actionOf('maintenance', who, hosts.length === 1 && ready === 1),
+  };
+}
+
+/**
+ * A row on the nodes `hosts` of an issue. Its stage is the item's: a partial claim keeps the item
+ * whole, so the part of a Taken item that nobody holds is Taken too, reads Unclaimed, and offers
+ * Take it.
+ */
+function issueRow(
+  item: Item,
+  hosts: string[],
+  key: string,
+  stage: Stage,
+  input: StagesInput,
+  r: Reads
+): Row {
+  const { board, config, snapshot, window } = input;
+  const who = whoOf(item, hosts, board);
+  const lastUpdate = entryUpdate(item, hosts, board, r, input.canRead);
+  return {
+    key,
+    stage,
+    item,
+    back: null,
+    hosts,
+    at: item.start,
+    who,
+    lastUpdate,
+    // Only a person on it owes news.
+    noUpdateFor:
+      stage === 'taken' && who.holders.length > 0
+        ? noUpdateFor(item, lastUpdate?.at ?? null, snapshot.now, config)
+        : null,
+    ready: 0,
+    // As the band counts a new issue: a start no first-seen time has settled yet is no news.
+    isNew: window.kind === 'visit' && !item.startIsFallback && item.start > window.from,
+    action: actionOf(stage, who, false),
+  };
+}
+
+/** A row on the nodes `hosts` of a return: all of them, or a rack's. */
+function backRow(back: BackRow, hosts: string[], key: string, board: Board): Row {
+  const who: Who = {
+    holders: [{ user: back.by, count: hosts.length, hosts, mine: back.by === board.me.user }],
+    total: hosts.length,
+    mine: false,
+    startedBy: null,
+  };
+  return {
+    key,
+    stage: 'back',
+    item: null,
+    back,
+    hosts,
+    at: back.at,
+    who,
+    lastUpdate: { kind: 'out', ms: back.outSince === null ? null : back.at - back.outSince },
+    noUpdateFor: null,
+    ready: 0,
+    isNew: false,
+    action: actionOf('back', who, false),
+  };
+}
+
+function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Counter> {
+  const of = (stage: Stage) => rows.filter((r) => r.stage === stage);
+  const nodesOf = (list: readonly Row[]) => nodes(list.reduce((n, r) => n + r.hosts.length, 0));
+  // With ?since=visit, an issue counter says how many of its rows are new, as the band counts
+  // them; its number stays its rows, so a pick never shows more than it says. Its words are the
+  // window's, as Back's label: with no visit, the last 24 hours.
+  const windowWords =
+    input.board.me.lastVisit === null ? 'in the last 24 hours' : 'since your visit';
+  const news =
+    input.window.kind === 'visit'
+      ? (list: readonly Row[]) => `${list.filter((r) => r.isNew).length} new ${windowWords}`
+      : null;
+
+  const detected = of('detected');
+  // A start no first-seen time has settled is the snapshot's: no age, so never the oldest.
+  let oldest: Row | null = null;
+  for (const r of detected) {
+    if (!r.item!.startIsFallback && (oldest === null || r.at < oldest.at)) oldest = r;
+  }
+  const taken = of('taken');
+  const quiet = taken.filter((r) => r.noUpdateFor !== null).length;
+  const maintenance = of('maintenance');
+  const ready = maintenance.reduce((n, r) => n + r.ready, 0);
+  const back = of('back');
+  const median = medianOut(back.map((r) => r.back!));
+
+  return {
+    detected: {
+      label: 'Detected',
+      count: detected.length,
+      line:
+        news?.(detected) ??
+        (oldest === null
+          ? nodesOf(detected)
+          : `${nodesOf(detected)}, oldest ${formatDuration(input.snapshot.now - oldest.at)} (${fold(oldest.hosts)})`),
+      overdue: false,
+    },
+    taken: {
+      label: 'Taken',
+      count: taken.length,
+      line:
+        news?.(taken) ??
+        (quiet > 0
+          ? `${quiet} without news for ${formatDuration(input.config.noUpdateMin * MINUTE)}`
+          : nodesOf(taken)),
+      // Only the line about news warns.
+      overdue: news === null && quiet > 0,
+    },
+    maintenance: {
+      label: 'In maintenance',
+      count: maintenance.length,
+      line: ready > 0 ? `${nodesOf(maintenance)}, ${ready} ready to finish` : nodesOf(maintenance),
+      overdue: false,
+    },
+    back: {
+      label: backLabel(input),
+      count: back.length,
+      // Spec §10's words, the Overview tile's: one line at 1280 px.
+      line: median === null ? nodesOf(back) : `median time out ${formatDuration(median)}`,
+      overdue: false,
+    },
+  };
+}
+
+// The fourth counter says its window: with ?since=visit and no visit, the band's 24 hours.
+function backLabel({ window, board }: StagesInput): string {
+  if (window.kind === 'today') return 'Back today';
+  return board.me.lastVisit === null ? 'In the last 24 hours' : 'Returned since your visit';
+}
+
+function itemRow(item: Item, input: StagesInput, r: Reads): Row {
+  if (item.kind === 'maintenance') return maintenanceRow(item, item.hosts, item.key, input, r);
+  const taken = item.hosts.some((name) => input.board.claimByHost.has(name));
+  return issueRow(item, item.hosts, item.key, taken ? 'taken' : 'detected', input, r);
+}
+
+/** A row's nodes by who holds them, most nodes first; the nodes nobody holds last, under ''. */
+function byPerson(row: Row): [string, string[]][] {
+  const parts: [string, string[]][] = row.who.holders.map((h) => [h.user, h.hosts]);
+  const free = freeHosts(row);
+  if (free.length > 0) parts.push(['', free]);
+  return parts;
+}
+
+/** A row's nodes by rack, in the order its nodes meet them. */
+function byRack(row: Row, r: Reads): [string, string[]][] {
+  const racks = new Map<string, string[]>();
+  for (const name of row.hosts) {
+    const rack = r.hosts.get(name)?.rack ?? '';
+    const hosts = racks.get(rack);
+    if (hosts === undefined) racks.set(rack, [name]);
+    else hosts.push(name);
+  }
+  return [...racks];
+}
+
+/**
+ * A row split by person or rack: each part on its own nodes, with the same item and stage, its own
+ * Who, Last update, ready count and action. A row of one person or one rack stays as it is.
+ */
+function split(row: Row, input: StagesInput, r: Reads): Row[] {
+  const parts = input.groupby === 'person' ? byPerson(row) : byRack(row, r);
+  if (parts.length < 2) return [row];
+  return parts.map(([suffix, hosts]) => {
+    const key = `${row.key}#${suffix}`;
+    if (row.back !== null) return backRow(row.back, hosts, key, input.board);
+    const item = row.item!;
+    return item.kind === 'maintenance'
+      ? maintenanceRow(item, hosts, key, input, r)
+      : issueRow(item, hosts, key, row.stage, input, r);
+  });
+}
+
+/** The rows of Now, in the default order, split by Group by, and its counters. */
+export function stagesOf(input: StagesInput): Stages {
+  const r = readsOf(input.snapshot, input.items);
+  const rows = [
+    ...input.items.map((item) => itemRow(item, input, r)),
+    ...input.back.map((b) => backRow(b, b.hosts, b.key, input.board)),
+  ].sort(byDefaultOrder);
+  return {
+    rows: input.groupby === 'cause' ? rows : rows.flatMap((row) => split(row, input, r)),
+    // Counted before the split: a counter counts items, not their parts.
+    counters: countersOf(rows, input),
+  };
+}

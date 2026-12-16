@@ -28,6 +28,7 @@ import {
 import { useMemo, useState } from 'react';
 import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { useConfig, type Config } from '../config';
+import { useReportFirstSeen } from '../pages/operations/useReportFirstSeen';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
 import { CustomizerContext } from './customizerContext';
@@ -99,6 +100,8 @@ export function Shell() {
   const [helpOpen, setHelpOpen] = useState(false);
   const director = useDirector();
   useIdentify();
+  // Here, so the first-seen times are kept whatever page is open.
+  useReportFirstSeen();
   useGlobalShortcuts(() => setHelpOpen(true));
   useRouteFocus();
 
