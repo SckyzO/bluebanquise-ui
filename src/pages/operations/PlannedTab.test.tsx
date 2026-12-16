@@ -302,9 +302,10 @@ describe('PlannedTab', () => {
     expect(screen.queryByRole('dialog', { name: /^Cancel "/ })).not.toBeInTheDocument();
     expect(source.getSnapshot().board.plans.find((p) => p.id === id)?.state).toBe('cancelled');
     const drawer = panel('rack r02 firmware');
-    // Cancel… went with the write: the focus goes to the panel's heading, not behind the drawer.
-    const heading = within(drawer).getByRole('heading', { name: 'rack r02 firmware' });
-    await waitFor(() => expect(heading).toContainElement(document.activeElement as HTMLElement));
+    // Cancel… went with the write: the focus goes to the drawer's Close button, in its focus cycle,
+    // not behind the drawer nor on something Shift+Tab leaves the drawer from.
+    const close = within(drawer).getByRole('button', { name: 'Close drawer' });
+    await waitFor(() => expect(document.activeElement).toBe(close));
     expect(field(drawer, 'State')).toHaveTextContent('Cancelled');
     expect(within(drawer).queryByRole('button', { name: 'Cancel…' })).not.toBeInTheDocument();
     expect(
@@ -359,8 +360,30 @@ describe('PlannedTab', () => {
     expect(source.getSnapshot().board.plans.find((p) => p.id === plan.id)?.endsAt).toBe(world.now);
     expect(field(drawer, 'End')).toHaveTextContent('11 Dec 2026 09:06 UTC');
     expect(within(drawer).queryByRole('button', { name: 'End now…' })).not.toBeInTheDocument();
-    const heading = within(drawer).getByRole('heading', { name: 'PSU swap' });
-    await waitFor(() => expect(heading).toContainElement(document.activeElement as HTMLElement));
+    const close = within(drawer).getByRole('button', { name: 'Close drawer' });
+    await waitFor(() => expect(document.activeElement).toBe(close));
+  });
+
+  it('a reason dialog closed without a write gives the focus back to its button', async () => {
+    const id = seeded('rack r02 firmware');
+    const { cancelPlan } = renderTab(`/operations?tab=planned&plan=${id}`);
+    const drawer = panel('rack r02 firmware');
+    const opener = within(drawer).getByRole('button', { name: 'Cancel…' });
+    opener.focus();
+    fireEvent.click(opener);
+    const field = within(panel('Cancel "rack r02 firmware"')).getByLabelText(/^Reason/);
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    // Esc, as a keyboard user leaves it.
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: /^Cancel "/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    // Keep the plan, the same.
+    fireEvent.click(opener);
+    fireEvent.click(
+      within(panel('Cancel "rack r02 firmware"')).getByRole('button', { name: 'Keep the plan' })
+    );
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(cancelPlan).not.toHaveBeenCalled();
   });
 
   it('a refused write keeps the dialog open and says why', () => {
@@ -430,6 +453,28 @@ describe('PlannedTab', () => {
     expect(screen.queryByRole('dialog', { name: /^End "/ })).not.toBeInTheDocument();
     expect(cancelPlan).not.toHaveBeenCalled();
     expect(endPlan).not.toHaveBeenCalled();
+  });
+
+  it('a 24 h drain lead reads in hours, as the plan dialog offers it', () => {
+    const world = createWorld(NOW);
+    const startsAt = NOW + 25 * HOUR;
+    const plan = createPlan(
+      world,
+      {
+        kind: 'maintenance',
+        hosts: ['c004'],
+        reason: 'BIOS update',
+        drainAt: startsAt - 24 * HOUR,
+        startsAt,
+        endsAt: startsAt + 2 * HOUR,
+        assignee: 'alice',
+      },
+      'alice'
+    );
+    renderTab(`/operations?tab=planned&plan=${plan.id}`, 'operator', world);
+    expect(field(panel('BIOS update'), 'Drain from')).toHaveTextContent(
+      '24 h before the start (10:00 UTC)'
+    );
   });
 
   it('Drain from says how long before the start, then the time', () => {

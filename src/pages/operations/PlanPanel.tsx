@@ -11,7 +11,7 @@ import {
   Tooltip,
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { USER, useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { slurmCellState } from '../../components/mapLayers';
@@ -35,6 +35,13 @@ const selectNow = (s: Snapshot) => s.now;
 const JOURNAL_LIMIT = 100;
 // The nodes a page: the journal comes under them.
 const NODES_PAGE = 10;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+// The drawer's Close button, named here so the panel can find it to give it the focus.
+const CLOSE_LABEL = 'Close drawer';
+
+/** A drain lead as the plan dialog offers it, in hours: "4 h", "24 h"; a shorter one "2 h 30". */
+const leadOf = (ms: number) => (ms < DAY ? formatDuration(ms) : `${Math.round(ms / HOUR)} h`);
 
 /** What the panel offers: Cancel… while the plan is scheduled, End now… until its end has run. */
 type Offer = 'cancel' | 'end';
@@ -100,8 +107,47 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const [asked, setAsked] = useState<Offer | null>(null);
-  // Where the focus goes back as a reason dialog closes: the write takes its opener away.
-  const heading = useRef<HTMLSpanElement>(null);
+  // The footer's Cancel… or End now…, and the drawer's body, to find its Close button.
+  const opener = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const closeButton = () =>
+    body.current
+      ?.closest('[role="dialog"]')
+      ?.querySelector<HTMLElement>(`button[aria-label="${CLOSE_LABEL}"]`) ?? null;
+  // Where a reason dialog gives the focus back, read as it closes: the button that opened it while
+  // it is on the page (Esc, Keep the plan, Cancel), else Close, in the drawer's focus cycle.
+  const back = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        const button = opener.current;
+        if (button !== null && button.isConnected && !button.disabled) return button;
+        return closeButton();
+      },
+      set current(_) {},
+    }),
+    []
+  );
+  // A write takes the opener away in the commit that closes the dialog, and the dialog can give it
+  // the focus just before it goes; focusIfLost then sends it behind the drawer. Once a dialog has
+  // closed, a focus that is not on a tabbable element of the drawer goes to Close, so that Tab and
+  // Shift+Tab stay in the drawer.
+  const wasAsked = useRef(false);
+  useEffect(() => {
+    if (asked !== null) {
+      wasAsked.current = true;
+      return;
+    }
+    if (!wasAsked.current) return;
+    wasAsked.current = false;
+    const dialog = body.current?.closest('[role="dialog"]');
+    const active = document.activeElement;
+    const kept =
+      active instanceof HTMLElement &&
+      active !== dialog &&
+      dialog?.contains(active) === true &&
+      active.tabIndex >= 0;
+    if (!kept) closeButton()?.focus();
+  }, [asked]);
 
   // End now… goes once the end has run: End now sets the end to now, and so does the end's timer.
   const offer: Offer | null =
@@ -127,17 +173,10 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
 
   return (
     <>
-      <Drawer open onClose={onClose} size="lg">
-        <Drawer.Header
-          title={
-            <span ref={heading} tabIndex={-1}>
-              {name}
-            </span>
-          }
-          onClose={onClose}
-        />
+      <Drawer open onClose={onClose} size="lg" labels={{ close: CLOSE_LABEL }}>
+        <Drawer.Header title={name} onClose={onClose} />
         <Drawer.Body>
-          <div className="flex flex-col gap-6">
+          <div ref={body} className="flex flex-col gap-6">
             <DescriptionList compact>
               <DescriptionList.Item label="Kind">
                 {PLAN_KIND_LABELS[plan.kind]}
@@ -160,7 +199,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
               <DescriptionList.Item label="Drain from">
                 {plan.drainAt === plan.startsAt
                   ? 'At the start'
-                  : `${formatDuration(plan.startsAt - plan.drainAt)} before the start (${formatWhen(plan.drainAt, now, timeZone)})`}
+                  : `${leadOf(plan.startsAt - plan.drainAt)} before the start (${formatWhen(plan.drainAt, now, timeZone)})`}
               </DescriptionList.Item>
               <DescriptionList.Item label="Who intervenes">{plan.assignee}</DescriptionList.Item>
               <DescriptionList.Item label="Created">
@@ -182,7 +221,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
         {offer !== null && (
           <Drawer.Footer>
             {canAct ? (
-              <Button variant="secondary" onClick={() => setAsked(offer)}>
+              <Button ref={opener} variant="secondary" onClick={() => setAsked(offer)}>
                 {OFFERS[offer].label}
               </Button>
             ) : (
@@ -205,7 +244,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
           confirmLabel={OFFERS[asked].confirm}
           cancelLabel={OFFERS[asked].dismiss}
           intent={asked === 'cancel' ? 'danger' : undefined}
-          returnFocus={heading}
+          returnFocus={back}
           onConfirm={send}
           onClose={() => setAsked(null)}
         />
