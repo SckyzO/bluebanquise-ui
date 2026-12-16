@@ -1,6 +1,6 @@
 # The BBUI store and its server (phase 2)
 
-Status: draft, waiting for the maintainer's review
+Status: approved by the maintainer (2026-12-15)
 
 This spec designs the backend BBUI gets in phase 2: a small server with its own database, next to the BlueBanquise packs. It is designed now and coded in phase 2. Nothing here is built before its consumer exists.
 
