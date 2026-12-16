@@ -254,4 +254,25 @@ describe('OperationsTiles', () => {
       /maintenance/
     );
   });
+
+  it("the line falls back to the band's counts when its three are 0 and the band has news", () => {
+    const news = (maintenances: number) =>
+      makeSnapshot({
+        board: makeBoard({
+          me: { user: 'jdoe', lastVisit: NOW - 16 * HOUR },
+          sinceLastVisit: { notes: 0, maintenances },
+        }),
+      });
+    const { container, unmount } = renderTiles('operator', fakeSource(news(1)).source);
+    const line = within(container).getByRole('region', { name: 'Since your visit' });
+    expect(line).toHaveTextContent(/^Since your visit, 10 Dec 17:00 UTC:\s?1 maintenance started/);
+    expect(line).not.toHaveTextContent('Nothing new');
+    unmount();
+
+    // "Nothing new" only when every count of the band is 0.
+    renderTiles('operator', fakeSource(news(0)).source);
+    expect(screen.getByRole('region', { name: 'Since your visit' })).toHaveTextContent(
+      /^Nothing new since your visit/
+    );
+  });
 });
