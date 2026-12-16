@@ -12,7 +12,7 @@ import {
   Tooltip,
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { SeverityBadge } from '../../components/SeverityBadge';
@@ -307,7 +307,8 @@ function Action({
  * The rows, 25 a page, each column sortable; with no sort, the default order of `stagesOf`. Take
  * it hands over the nodes nobody holds, Take over… the row, for its dialog; Finish opens the host
  * page. `canRead` false shows no free text, `canAct` false disables the actions. A row is not a
- * button: the panel comes later.
+ * button: the panel comes later. With no row, the empty state says why: the filters are the
+ * caller's, so `DataTable` cannot tell nothing to show from everything filtered out.
  */
 export function ItemsTable({
   rows,
@@ -315,12 +316,18 @@ export function ItemsTable({
   canRead,
   onTake,
   onTakeOver,
+  emptyTitle,
+  emptyDescription,
+  emptyAction,
 }: {
   rows: Row[];
   canAct: boolean;
   canRead: boolean;
   onTake(hosts: string[]): void;
   onTakeOver(row: Row): void;
+  emptyTitle: string;
+  emptyDescription?: string;
+  emptyAction?: ReactNode;
 }) {
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
@@ -392,6 +399,9 @@ export function ItemsTable({
       )}
       pageSize={PAGE_SIZE}
       mobileLayout="cards"
+      emptyTitle={emptyTitle}
+      emptyDescription={emptyDescription}
+      emptyAction={emptyAction}
     />
   );
 }

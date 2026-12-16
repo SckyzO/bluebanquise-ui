@@ -1,5 +1,5 @@
 import { Button, Link } from '@sckyzo/cosmos-react';
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { USER } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { useSnapshot, useSource } from '../../data/source';
@@ -70,17 +70,19 @@ export function HandoverBand({ handover, canRead }: { handover: Handover; canRea
       <span>{fromVisit ? 'Nothing new since your visit' : 'Nothing new in the last 24 hours'}</span>
     );
   } else {
+    // Commas between the counts, no " · ", each on the count it follows: the row's gap spaces them.
     body = counts.map((c, i) => (
-      <Fragment key={c.key}>
-        {i > 0 && <span aria-hidden="true"> · </span>}
+      <span key={c.key}>
         {c.href === null ? <span>{c.text}</span> : <Link href={c.href}>{c.text}</Link>}
-      </Fragment>
+        {i < counts.length - 1 && ', '}
+      </span>
     ));
   }
 
   return (
     <section
-      aria-label="Since your visit"
+      // Named by its window, as its text: with no visit, the last 24 hours.
+      aria-label={fromVisit ? 'Since your visit' : 'In the last 24 hours'}
       className="border-border bg-surface flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-4 py-2 text-sm"
     >
       {counts.length > 0 && <span className="text-muted-foreground">{lead}</span>}

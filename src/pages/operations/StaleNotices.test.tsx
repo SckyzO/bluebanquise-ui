@@ -22,8 +22,13 @@ describe('StaleNotices', () => {
       'Operation has no fresh data since 08:02 UTC: power is shown as unknown.',
       'Slurm has no fresh data since 08:02 UTC: drains and downs are left out until it answers.',
     ]);
-    // BB UI's words for the badge, with no " · ".
-    for (const notice of notices) expect(notice).toHaveTextContent(/Stale, updated /);
+    // BB UI's words for the badge, with no " · ", on the snapshot's clock: 58 minutes, not the
+    // real clock's distance to the snapshot.
+    expect(notices.map((n) => n.lastElementChild?.textContent)).toEqual([
+      'Stale, updated 58 minutes ago',
+      'Stale, updated 58 minutes ago',
+      'Stale, updated 58 minutes ago',
+    ]);
   });
 
   it('a pack that never answered says so', () => {

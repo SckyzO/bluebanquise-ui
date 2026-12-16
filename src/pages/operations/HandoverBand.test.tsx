@@ -45,6 +45,10 @@ describe('HandoverBand', () => {
       `/operations?tab=journal&kind=maintenances&since=${since}`
     );
     expect(hrefOf('See what changed')).toBe('/operations?since=visit');
+    // Commas between the counts, no " · ".
+    expect(screen.getByRole('region', { name: 'Since your visit' })).toHaveTextContent(
+      '4 new issues, 2 returned to production, 3 notes, 1 maintenance started'
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
     expect(markRead).toHaveBeenCalledExactlyOnceWith(USER);
   });
@@ -74,5 +78,8 @@ describe('HandoverBand', () => {
     renderBand({ ...base, fromVisit: false });
     expect(screen.getByText(/In the last 24 hours/)).toBeInTheDocument();
     expect(screen.queryByText(/Since your visit/)).not.toBeInTheDocument();
+    // The region says the same window as its text.
+    expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Since your visit' })).not.toBeInTheDocument();
   });
 });

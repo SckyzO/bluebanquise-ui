@@ -42,6 +42,7 @@ function renderTable(
       canRead={canAct}
       onTake={onTake}
       onTakeOver={onTakeOver}
+      emptyTitle="Nothing to handle"
     />,
     { wrapper: nowWrapper(fakeSource(snapshot).source, role) }
   );

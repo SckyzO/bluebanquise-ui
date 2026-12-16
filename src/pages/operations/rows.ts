@@ -35,11 +35,13 @@ export function byDefaultOrder(a: Row, b: Row): number {
 }
 
 /**
- * Detected: Take it. A one-node maintenance ready to finish: Finish. Every node someone else's:
- * Take over. Nothing otherwise.
+ * Detected, or the part of a Taken item nobody holds (Group by): Take it, on those nodes. A
+ * one-node maintenance ready to finish: Finish. Every node someone else's: Take over. Nothing
+ * otherwise.
  */
 export function actionOf(stage: Stage, who: Who, finish: boolean): Row['action'] {
-  if (stage === 'detected') return 'take';
+  // A whole Taken item has a holder: a Taken row with none is a part of one.
+  if (stage === 'detected' || (stage === 'taken' && who.holders.length === 0)) return 'take';
   if (stage === 'back') return null;
   if (finish) return 'finish';
   const others = who.holders.reduce((n, h) => (h.mine ? n : n + h.count), 0);

@@ -1,23 +1,36 @@
 import { Button, PageHeader, Tabs, Tooltip } from '@sckyzo/cosmos-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { USER, useRole } from '../app/role';
 import { DemoBadge } from '../components/DemoBadge';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
+import { HandoverBand } from './operations/HandoverBand';
+import { handoverOf } from './operations/handover';
 import { JournalTab } from './operations/JournalTab';
 import { NoteDialog } from './operations/NoteDialog';
-import { tabOf, withTab, type OperationsTab } from './operations/params';
+import { NowTab } from './operations/NowTab';
+import { nowParams, tabOf, withTab, type OperationsTab } from './operations/params';
+import { useOperations } from './operations/useOperations';
 
-const selectHostCount = (s: Snapshot) => s.hosts.length;
+const selectSnapshot = (s: Snapshot) => s;
 
 export function Operations() {
   const { clusterName } = useConfig();
   const { role, canAct } = useRole();
-  const hostCount = useSnapshot(selectHostCount);
+  const snapshot = useSnapshot(selectSnapshot);
   const [params, setParams] = useSearchParams();
-  const tab = tabOf(params);
+  const tab = tabOf(params.get('tab'));
+  const { sinceVisit, groupby } = nowParams(params);
+  // Now's data, read once per snapshot on every tab: the tab's badge and the band need it too.
+  const ops = useOperations(sinceVisit ? 'visit' : 'today', groupby);
+  // Read again with every snapshot, so the band clears as soon as Mark as read moves the visit.
+  const handover = useMemo(
+    () => handoverOf(ops.items, ops.board, snapshot),
+    [ops.items, ops.board, snapshot]
+  );
+  const { detected, taken } = ops.stages.counters;
   // A tab change replaces the entry and keeps the other parameters, as the host page does.
   const setTab = useCallback(
     (next: OperationsTab) => setParams((current) => withTab(current, next), { replace: true }),
@@ -33,7 +46,7 @@ export function Operations() {
       <PageHeader
         as="h1"
         title="Operations"
-        description={`${clusterName}, ${hostCount} hosts. You are ${USER} (${role}).`}
+        description={`${clusterName}, ${snapshot.hosts.length} hosts. You are ${USER} (${role}).`}
         meta={<DemoBadge what="claims, notes, the journal and the plans" />}
         actions={
           canAct ? (
@@ -51,10 +64,18 @@ export function Operations() {
           )
         }
       />
-      <Tabs value={tab} onChange={(next) => setTab(tabOf(new URLSearchParams({ tab: next })))}>
+      <HandoverBand handover={handover} canRead={canAct} />
+      <Tabs value={tab} onChange={(next) => setTab(tabOf(next))}>
         <Tabs.List>
+          {/* The issues: the Detected and Taken items. */}
+          <Tabs.Trigger value="now" badge={detected.count + taken.count}>
+            Now
+          </Tabs.Trigger>
           <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
         </Tabs.List>
+        <Tabs.Panel value="now">
+          <NowTab ops={ops} />
+        </Tabs.Panel>
         <Tabs.Panel value="journal">
           <JournalTab />
         </Tabs.Panel>

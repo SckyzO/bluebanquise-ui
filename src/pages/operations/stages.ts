@@ -73,7 +73,7 @@ export type LastUpdate =
   | { kind: 'out'; ms: number | null };
 
 export interface Row {
-  /** The item's key, or `back:<entry id>`; `#<person>` or `#<rack>` once split (rows.ts). */
+  /** The item's key, or `back:<entry id>`; `#<person>` or `#<rack>` once Group by splits it. */
   key: string;
   stage: Stage;
   item: Item | null;
@@ -323,7 +323,8 @@ function maintenanceRow(
 
 /**
  * A row on the nodes `hosts` of an issue. Its stage is the item's: a partial claim keeps the item
- * whole, so the part of a Taken item that nobody holds is Taken too, and reads Unclaimed.
+ * whole, so the part of a Taken item that nobody holds is Taken too, reads Unclaimed, and offers
+ * Take it.
  */
 function issueRow(
   item: Item,

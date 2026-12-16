@@ -1,6 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RoleContext, type Role } from '../../app/role';
 import type { Host, Snapshot } from '../../data/model';
+import { DataSourceProvider } from '../../data/source';
 import { makeReturn } from './fixtures/back';
 import {
   HOUR,
@@ -66,6 +69,37 @@ describe('useReportFirstSeen', () => {
       'c001|check:dmesg',
       'c002|check:dmesg',
     ]);
+  });
+
+  it('reports again when the identity changes, another role or another user, with nothing else moved', () => {
+    const first = makeSnapshot({ hosts: [failing('c001')] });
+    const { source, reportFirstSeen, publish } = fakeSource(first);
+    // One wrapper for the whole test, reading the role as it is: a new one would mount the hook
+    // again, which reports whatever the hook does.
+    let role: Role = 'viewer';
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <DataSourceProvider source={source}>
+          <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+            {children}
+          </RoleContext>
+        </DataSourceProvider>
+      );
+    }
+    const { rerender } = renderHook(() => useReportFirstSeen(), { wrapper: Wrapper });
+    expect(reportFirstSeen).toHaveBeenCalledTimes(1);
+
+    // The store dropped the viewer's report: the operator's goes at once.
+    role = 'operator';
+    rerender();
+    expect(reportFirstSeen).toHaveBeenCalledTimes(2);
+    rerender();
+    expect(reportFirstSeen).toHaveBeenCalledTimes(2);
+
+    // Another user, as the board names who reads it: the same revision, the same keys.
+    act(() => publish({ ...first, board: makeBoard({ me: { user: 'alice', lastVisit: null } }) }));
+    expect(reportFirstSeen).toHaveBeenCalledTimes(3);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, ['c001|check:dmesg']);
   });
 });
 

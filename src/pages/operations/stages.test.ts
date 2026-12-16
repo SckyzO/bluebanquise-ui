@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_OPERATIONS } from '../../config';
 import type { HostDetail } from '../../data/model';
-import { expand } from '../../data/nodeset';
+import { expand, fold } from '../../data/nodeset';
 import { noUpdateText } from './age';
 import { backRowsOf } from './backToday';
 import { itemsOf } from './issues';
@@ -25,7 +25,7 @@ import {
   makeEntry,
   stagesInput,
 } from './fixtures/stages';
-import { filterRows } from './rows';
+import { filterRows, freeHosts } from './rows';
 import { stagesOf, type Row, type StagesInput } from './stages';
 
 // The GPU scenario runs the 488 hosts for minutes of simulated time: past Vitest's 5 s on a GitHub
@@ -539,8 +539,8 @@ describe('group by', () => {
         false,
         'takeOver',
       ],
-      // Nobody holds the rest.
-      [`${item.key}#`, 5, [], false, null],
+      // Nobody holds the rest: Take it, on those nodes.
+      [`${item.key}#`, 5, [], false, 'take'],
     ]);
     for (const r of people.rows) {
       expect(r).toMatchObject({ item, stage: 'taken', who: { total: r.hosts.length } });
@@ -610,7 +610,7 @@ describe('group by', () => {
       stage: 'taken',
       lastUpdate: null,
       noUpdateFor: null,
-      action: null,
+      action: 'take',
       who: { holders: [], total: 5, mine: false },
     });
     expect(filterRows(parts, { who: 'unclaimed', stage: null, q: '' }, true)).toEqual([free]);
@@ -670,6 +670,34 @@ describe('group by', () => {
       count: 1,
       line: '3 nodes, 2 ready to finish',
     });
+  });
+
+  it('the free part of a split Taken item offers Take it on its nodes, the whole item does not', () => {
+    // c[129-144] in r05, nobody on them; c[145-160] in r06, alice on c[145-150].
+    const item = makeItem({ hosts: expand('c[129-160]'), cause: 'alert:NodeDown' });
+    const input = (groupby: StagesInput['groupby']) =>
+      stagesInput({
+        items: [item],
+        board: makeBoard({ claims: [makeClaim('c-1', expand('c[145-150]'), 'alice')] }),
+        snapshot: makeSnapshot({ hosts: rackHosts }),
+        groupby,
+      });
+    const actions = (groupby: StagesInput['groupby']) =>
+      stagesOf(input(groupby)).rows.map((r) => [fold(r.hosts), r.stage, r.action]);
+
+    // Whole, the item is someone's in part: nothing to take as one row.
+    expect(actions('cause')).toEqual([['c[129-160]', 'taken', null]]);
+    expect(actions('person')).toEqual([
+      ['c[145-150]', 'taken', 'takeOver'],
+      ['c[129-144,151-160]', 'taken', 'take'],
+    ]);
+    expect(actions('rack')).toEqual([
+      ['c[129-144]', 'taken', 'take'],
+      ['c[145-160]', 'taken', null],
+    ]);
+    // What Take it claims is the part's nodes: nobody holds any of them.
+    const free = stagesOf(input('person')).rows[1];
+    expect(freeHosts(free)).toEqual(free.hosts);
   });
 
   it('a row with one person or one rack stays as it is', () => {

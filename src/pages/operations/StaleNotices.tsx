@@ -35,7 +35,8 @@ export function StaleNotices({ stale }: { stale: StalePack[] }) {
               : `${NAMES[pack]} has no fresh data since ${formatWhen(since, now, timeZone)}: `}
             {LEFT_OUT[pack]}
           </span>
-          <StaleBadge since={since} labels={STALE_LABELS} timeZone={timeZone} tooltip />
+          {/* On the snapshot's clock, as the sentence: the two say the same age. */}
+          <StaleBadge since={since} now={now} labels={STALE_LABELS} timeZone={timeZone} tooltip />
         </li>
       ))}
     </ul>

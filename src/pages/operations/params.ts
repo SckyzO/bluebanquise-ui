@@ -1,13 +1,14 @@
 import { JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
+import type { Stage } from './types';
 
 /** The tabs of the page, in order. The first is the default and has no parameter. */
-export const OPERATIONS_TABS = ['journal'] as const;
+export const OPERATIONS_TABS = ['now', 'journal'] as const;
 
 export type OperationsTab = (typeof OPERATIONS_TABS)[number];
 
-/** The tab of the `tab` parameter: anything unknown, or missing, is the first. */
-export function tabOf(params: URLSearchParams): OperationsTab {
-  return OPERATIONS_TABS.find((tab) => tab === params.get('tab')) ?? OPERATIONS_TABS[0];
+/** The tab a `tab` parameter, or a tab change, names: anything unknown, or none, is the first. */
+export function tabOf(tab: string | null): OperationsTab {
+  return OPERATIONS_TABS.find((t) => t === tab) ?? OPERATIONS_TABS[0];
 }
 
 /** The parameters with this tab chosen; the other parameters stay. */
@@ -67,13 +68,13 @@ export function journalParams(params: URLSearchParams): JournalFilters {
   };
 }
 
-// The stages the URL accepts. This must match `Stage` in `stages.ts`.
-const NOW_STAGES = ['detected', 'taken', 'maintenance', 'back'] as const;
+// The stages the URL accepts, each a `Stage` (types.ts).
+const NOW_STAGES = ['detected', 'taken', 'maintenance', 'back'] as const satisfies readonly Stage[];
 const NOW_WHO = ['all', 'mine', 'unclaimed'] as const;
 const NOW_GROUPS = ['cause', 'person', 'rack'] as const;
 
 export interface NowFilters {
-  stage: (typeof NOW_STAGES)[number] | null;
+  stage: Stage | null;
   who: (typeof NOW_WHO)[number];
   /** Now's "Group by", from `?groupby=`: `?group=` is the Journal's function-group filter. */
   groupby: (typeof NOW_GROUPS)[number];

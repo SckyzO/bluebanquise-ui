@@ -46,8 +46,11 @@ const UTC = {
   setAppearance: () => {},
 };
 
-/** The providers of a Now component: the source, the role, times in UTC, a router for links. */
-export function nowWrapper(source: DataSource, role: Role = 'operator') {
+/**
+ * The providers of a Now component: the source, the role, times in UTC, a router for links, at
+ * `url`.
+ */
+export function nowWrapper(source: DataSource, role: Role = 'operator', url = '/') {
   return function Wrapper({ children }: { children: ReactNode }) {
     return createElement(
       DataSourceProvider,
@@ -58,7 +61,7 @@ export function nowWrapper(source: DataSource, role: Role = 'operator') {
         createElement(
           PreferencesContext,
           { value: UTC },
-          createElement(MemoryRouter, null, children)
+          createElement(MemoryRouter, { initialEntries: [url] }, children)
         )
       )
     );

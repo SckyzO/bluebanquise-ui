@@ -41,7 +41,8 @@ export interface StalePack {
   since: number | null;
 }
 
-interface Operations {
+/** What Now reads of one snapshot: the page reads it once, for the tab, its badge and the band. */
+export interface NowData {
   items: Item[];
   /** The returns of the window, as Back today lists them. */
   back: BackRow[];
@@ -70,7 +71,7 @@ function staleOf({ sources, now }: Snapshot): StalePack[] {
 export function useOperations(
   kind: StagesInput['window']['kind'],
   groupby: StagesInput['groupby']
-): Operations {
+): NowData {
   const snapshot = useSnapshot(selectSnapshot);
   const details = useMaintenanceDetails();
   const { operations: config } = useConfig();
