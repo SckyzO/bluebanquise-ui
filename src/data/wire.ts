@@ -328,19 +328,24 @@ export interface BbuiLogbookPost {
  * backend takes the author from the login, never from the body.
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text the checks refuse, 404
- * for an unknown host; 403 on the journal for a viewer, who reads no free text):
+ * for an unknown host; 403 on the journal and on first-seen for a viewer, who reads no free text):
  *
- * | Call                                | Body                      | Answer                                                  |
- * | ----------------------------------- | ------------------------- | ------------------------------------------------------- |
- * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`                | 201, `BbuiNote`                                         |
- * | `PUT /api/v1/hosts/<host>/claim`    | none                      | 200, `BbuiClaim`: takes it, or takes it over            |
- * | `DELETE /api/v1/hosts/<host>/claim` | none                      | 204; 409 when there is no claim or it is someone else's |
- * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`         | 201, `BbuiLogbookEntry`                                 |
- * | `POST /api/v1/notes`                | `{ hosts, text }`         | 201, `BbuiNote`: one note on a node set                 |
- * | `POST /api/v1/journal`              | `{ hosts, action, text }` | 201, `BbuiJournalEntry`: the record of an action        |
+ * | Call                                | Body                                 | Answer                                                                                                 |
+ * | ----------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+ * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`                           | 201, `BbuiNote`                                                                                        |
+ * | `PUT /api/v1/hosts/<host>/claim`    | none                                 | 200, `BbuiClaim`: takes it, or takes it over                                                           |
+ * | `DELETE /api/v1/hosts/<host>/claim` | none                                 | 204; 409 when there is no claim or it is someone else's                                                |
+ * | `PUT /api/v1/claims`                | `{ hosts, take_over }`               | 200, the new claim (`c-`): the free nodes, with `take_over` the others' too; none when nothing is left |
+ * | `POST /api/v1/claims/release`       | `{ hosts }`                          | 204: the user's nodes among them leave their claims; 409 when the user holds none                      |
+ * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`                    | 201, `BbuiLogbookEntry`                                                                                |
+ * | `POST /api/v1/notes`                | `{ hosts, text }`                    | 201, `BbuiNote`: one note on a node set                                                                |
+ * | `POST /api/v1/journal`              | `{ hosts, action, text, out_since }` | 201, `BbuiJournalEntry`: the record of an action; `out_since` for End maintenance and Resume only      |
+ * | `PUT /api/v1/me/last-visit`         | none                                 | 200, `{ last_visit }`: now                                                                             |
+ * | `PUT /api/v1/first-seen`            | `{ at, keys }`                       | 204: a key held keeps its time, a new one takes `at`; a key not sent for a day goes                    |
  *
  * Notes, logbook entries and claims write their own journal entries in the store; the client writes
- * only the actions'.
+ * only the actions'. A claim emptied by a take-over or a release ends with that entry; the store's
+ * worker ends a claim once all its nodes are clear, with `ended` by `bbui`.
  */
 export interface BbuiHostRecord {
   host: string;

@@ -195,16 +195,20 @@ describe('HostPageHeader', () => {
   it('shows a claim while the state is unknown, and no line without one', () => {
     const claimButton = () =>
       screen.queryByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
-    // c098 is drained, and Slurm says nothing fresh: the drain is unknown, nothing counts.
+    // c098 is drained, and Slurm says nothing fresh: the drain is unknown, nothing counts. The
+    // seeds put alice on it: with nobody on it, there is no line.
     const input = hostFixture('stale-slurm');
-    mountInput(input);
+    const withClaim = (claim: { by: string; since: number } | null) => ({
+      ...input,
+      detail: { ...input.detail, store: { ...input.detail.store, claim } },
+    });
+    mountInput(withClaim(null));
     expect(screen.getByText('State unknown')).toBeInTheDocument();
     expect(claimButton()).toBeNull();
     cleanup();
 
     // Stale data does not say that nobody is on it: the store still holds mlefevre's claim.
-    const claim = { by: 'mlefevre', since: Date.now() - 20 * 60_000 };
-    mountInput({ ...input, detail: { ...input.detail, store: { ...input.detail.store, claim } } });
+    mountInput(withClaim({ by: 'mlefevre', since: Date.now() - 20 * 60_000 }));
     expect(screen.getByText(/^mlefevre is on it since /)).toBeInTheDocument();
     expect(claimButton()).toHaveAccessibleName('Take over');
   });
