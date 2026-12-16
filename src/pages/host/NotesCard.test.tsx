@@ -108,16 +108,29 @@ describe('NotesCard', () => {
     expect(screen.queryByText(/reason is required/i)).not.toBeInTheDocument();
   });
 
-  it('says "No note yet" with its sentence', () => {
+  it('says "No note yet" and its sentence in one line of text, above the field', () => {
     renderCard([]);
-    expect(screen.getByText('No note yet')).toBeInTheDocument();
-    // A compact empty state, like the Actions and Alerts cards, above the form.
-    const empty = screen.getByText('No note yet').closest('[class*="py-"]')!;
+    // The mockup's density: one line of text, not an empty state with an icon.
+    const empty = screen.getByText(
+      'No note yet. Notes are for the team: what you tried, what you wait for.'
+    );
+    expect(empty.tagName).toBe('P');
     const form = field().closest('form')!;
     expect(empty.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(
-      screen.getByText('Notes are for the team: what you tried, what you wait for.')
-    ).toBeInTheDocument();
+  });
+
+  it('names the field in its placeholder, as the mockup, with no label above it', () => {
+    renderCard(notes(2));
+    expect(field()).toHaveAttribute('placeholder', 'Add a note for the team…');
+    expect(screen.queryByText('Add a note for the team')).not.toBeInTheDocument();
+    expect(field().closest('form')).toContainElement(screen.getByRole('button', { name: 'Add' }));
+  });
+
+  it('is a region named Notes, titled by an h2 with the Demo badge on its line', () => {
+    renderCard([]);
+    const region = screen.getByRole('region', { name: 'Notes' });
+    const heading = within(region).getByRole('heading', { level: 2, name: 'Notes' });
+    expect(heading.parentElement).toContainElement(within(region).getByText('Demo'));
   });
 
   it('the Demo badge says where the notes live', async () => {

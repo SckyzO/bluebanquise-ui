@@ -306,7 +306,7 @@ Two columns from `xl`, the left one two thirds wide. One column below, in DOM or
    - The POC opens nothing: each shows its target in a toast, as `ExternalLinkButton` does.
 4. **Notes** (built in PR 9.2, see section 9).
    - The newest five notes, oldest of them first, each with its text, then "jdoe, 3 h ago". "Show all 12" lists the rest in place.
-   - Under them, a field "Add a note for the team" and an "Add" button. Enter adds too. A note is one line of at most 1000 characters, checked as a reason is (`validateReason`). The error shows under the field.
+   - Under them, a field and its "Add" button on one line. The field is named "Add a note for the team" and shows "Add a note for the team…" as its placeholder, with no label above it, as the mockup draws it (amended 2026-12-16). Enter adds too. A note is one line of at most 1000 characters, checked as a reason is (`validateReason`). The error shows under the field.
    - On success, the field clears, the focus stays in it, and a toast says "Note added to c017".
    - A "Demo" badge sits after the title. Its tooltip: "Kept in this tab until reload. BBUI keeps notes in its own database in phase 2, shared by the team."
 5. **Timeline.**
@@ -546,7 +546,7 @@ One pattern: Cosmos `EmptyState`, with a sentence that says why (open point 7 of
 | Metric tile | "No sample", or "No sample: the BMC does not answer" | `ErrorState` compact, "Could not read this series", as today |
 | Jobs card and tab | "No job runs on c017.", plus "It is drained: no new job starts." or "Not a Slurm node: no job runs here." | none |
 | Latest logs | "No line from c017 in what Loki holds now." | none |
-| Notes | "No note yet": "Notes are for the team: what you tried, what you wait for." | A refused write: the message under the field, nothing sent |
+| Notes | One line of text: "No note yet. Notes are for the team: what you tried, what you wait for." | A refused write: the message under the field, nothing sent |
 | Timeline | "Nothing happened on this host yet." | none |
 | Logbook | "No entry yet": "Write down each part swapped, with its serial and its ticket." | A refused write: the message in the dialog |
 | Back to production | (the card shows only out of production) | The run's stop message in the band's run line |
