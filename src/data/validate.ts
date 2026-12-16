@@ -18,6 +18,9 @@ export const SUPERVISION_MAX = 1000;
 /** The longest note BBUI's store keeps. */
 export const STORE_TEXT_MAX = 1000;
 
+/** The longest part, serial or ticket a logbook entry takes. */
+export const LOGBOOK_FIELD_MAX = 100;
+
 /** The longest drain reason `user` can give: Slurm gets "[<user>] <reason>" in 200 characters. */
 export function drainReasonMax(user: string): number {
   return SLURM_MAX_REASON - `[${user}] `.length;
@@ -29,23 +32,54 @@ export function drainReasonMax(user: string): number {
  * `text.trim()`. It must be one line of at most `max` characters (the caller gives its pack's
  * limit), with no control character (Unicode Cc) and no line or paragraph separator (Zl, Zp); a
  * Slurm reason (`noLeadingDash`) must not start with "-", which scontrol would read as an option.
+ * The message calls the text a reason, or `noun` for another one-line text: "this part has 101".
  */
 export function validateReason(
   text: string,
   max: number,
-  opts: { noLeadingDash?: boolean } = {}
+  opts: { noLeadingDash?: boolean; noun?: string } = {}
 ): string | null {
+  const noun = opts.noun ?? 'reason';
+  const a = /^[aeiou]/.test(noun) ? 'an' : 'a';
+  const A = a === 'an' ? 'An' : 'A';
   const value = text.trim();
-  if (value === '') return 'A reason is required.';
-  if (LINE_BREAK.test(value)) return 'One line only: the reason holds a line break.';
-  if (CONTROL.test(value)) return 'No control character (tab, escape…) in a reason.';
+  if (value === '') return `${A} ${noun} is required.`;
+  if (LINE_BREAK.test(value)) return `One line only: the ${noun} holds a line break.`;
+  if (CONTROL.test(value)) return `No control character (tab, escape…) in ${a} ${noun}.`;
   if (opts.noLeadingDash === true && value.startsWith('-')) {
-    return 'A reason cannot start with "-".';
+    return `${A} ${noun} cannot start with "-".`;
   }
   // The packs count characters (Python), not UTF-16 units.
   const length = [...value].length;
-  if (length > max) return `At most ${max} characters: this reason has ${length}.`;
+  if (length > max) return `At most ${max} characters: this ${noun} has ${length}.`;
   return null;
+}
+
+/** The error message for a note, or null when it is valid: a reason's checks, naming it a note. */
+export function validateNote(text: string): string | null {
+  return validateReason(text, STORE_TEXT_MAX, { noun: 'note' });
+}
+
+/**
+ * The error message for an optional one-line field: null for a blank text, else `validateReason`'s,
+ * naming the field (`noun`: "part", "serial", "ticket").
+ */
+export function validateOptionalLine(text: string, max: number, noun: string): string | null {
+  return text.trim() === '' ? null : validateReason(text, max, { noun });
+}
+
+/** The fields of a logbook entry: what was done, required, then the optional part, serial and ticket. */
+export type LogbookField = 'text' | 'part' | 'serial' | 'ticket';
+
+/**
+ * The error message for a field of a logbook entry, or null when it is valid. What was done is
+ * required, up to `STORE_TEXT_MAX` characters; a part, serial or ticket may be blank, else is one
+ * line of at most `LOGBOOK_FIELD_MAX`. Each message names its field: "this part has 101".
+ */
+export function validateLogbookField(field: LogbookField, value: string): string | null {
+  return field === 'text'
+    ? validateReason(value, STORE_TEXT_MAX, { noun: 'entry' })
+    : validateOptionalLine(value, LOGBOOK_FIELD_MAX, field);
 }
 
 /**

@@ -2,7 +2,7 @@
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
 import type { ActionJob, ClusterEvent } from '../data/model';
 import { computeAlerts } from './alerts';
-import { addNote } from './bbui';
+import { addLogbookEntry, addNote, claim } from './bbui';
 import { genLogs } from './logs';
 import { initialConsole } from './operation';
 import { hex, uuid } from './rng';
@@ -220,6 +220,19 @@ export function baseline(w: World, now: number): void {
     'mlefevre',
     now - 4 * HOUR
   );
+  addLogbookEntry(
+    w,
+    'c211',
+    {
+      text: 'DIMM B2 replaced',
+      part: '32 GB DDR5 RDIMM',
+      serial: 'S2B2C211',
+      ticket: 'RMA 88217',
+    },
+    'jdoe',
+    now - 90 * MINUTE
+  );
+  claim(w, 'c017', 'mlefevre', now - 20 * MINUTE);
 
   drain(w, 'c098', '[mlefevre] IB link flapping, investigating', now - 26 * HOUR);
 

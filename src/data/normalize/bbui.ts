@@ -3,8 +3,8 @@ import type { HostStore } from '../model';
 import type { BbuiHostRecord } from '../wire';
 
 /**
- * What BBUI keeps about a host, newest first. A note whose time does not parse, or whose text is
- * empty, is dropped.
+ * What BBUI keeps about a host, newest first. A note or entry whose time does not parse, or whose
+ * text is empty, is dropped; so is a claim whose time does not parse.
  */
 export function fromBbuiHost(wire: BbuiHostRecord): HostStore {
   const notes: HostStore['notes'] = [];
@@ -13,5 +13,24 @@ export function fromBbuiHost(wire: BbuiHostRecord): HostStore {
     if (Number.isNaN(at) || n.text.trim() === '') continue;
     notes.push({ id: n.id, text: n.text, by: n.author, at });
   }
-  return { notes: notes.sort((a, b) => b.at - a.at) };
+  const logbook: HostStore['logbook'] = [];
+  for (const e of wire.logbook) {
+    const at = Date.parse(e.created_at);
+    if (Number.isNaN(at) || e.text.trim() === '') continue;
+    logbook.push({
+      id: e.id,
+      text: e.text,
+      part: e.part,
+      serial: e.serial,
+      ticket: e.ticket,
+      by: e.author,
+      at,
+    });
+  }
+  const since = wire.claim === null ? Number.NaN : Date.parse(wire.claim.since);
+  return {
+    notes: notes.sort((a, b) => b.at - a.at),
+    claim: wire.claim === null || Number.isNaN(since) ? null : { by: wire.claim.user, since },
+    logbook: logbook.sort((a, b) => b.at - a.at),
+  };
 }

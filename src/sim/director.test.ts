@@ -8,6 +8,7 @@ describe('director testSource', () => {
   const director = createDirector({
     world: () => world,
     act: {} as never,
+    store: {} as never,
     publish: () => {},
     rebuild: () => {},
   });
@@ -30,6 +31,7 @@ describe('director runStart', () => {
     const director = createDirector({
       world: () => world,
       act: {} as never,
+      store: {} as never,
       publish: () => {},
       rebuild: () => {},
     });
@@ -46,6 +48,7 @@ describe('director measuredSince', () => {
     const director = createDirector({
       world: () => world,
       act: {} as never,
+      store: {} as never,
       publish: () => {},
       rebuild: () => {},
     });

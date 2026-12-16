@@ -26,6 +26,7 @@ import {
   type KpiKey,
   type PartitionsLayoutSetting,
 } from '../../config';
+import { SAME_LOOK_REASON } from '../../components/nodeMapStyle';
 import { LeaveGuard } from './LeaveGuard';
 import { OperationsSection } from './OperationsSection';
 import { NodeMapStyleEditor } from './nodeMapStyle/NodeMapStyleEditor';
@@ -360,9 +361,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
                     id="save-reason"
                     className="basis-full text-sm text-(--color-text-secondary) sm:basis-auto"
                   >
-                    {styleOnly
-                      ? 'Two node map states look the same: change one of them to save.'
-                      : 'Fix the fields in red to save'}
+                    {styleOnly ? SAME_LOOK_REASON : 'Fix the fields in red to save'}
                   </span>
                 )}
               </div>

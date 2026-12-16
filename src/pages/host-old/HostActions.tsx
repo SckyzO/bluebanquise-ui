@@ -18,6 +18,7 @@ import {
   CONFIRM_ASKS,
   DIRECT_ASKS,
   NOTE_ASK,
+  POWER_KEYS,
   REASON_ASKS,
   actionToast,
   menuLabel,
@@ -27,16 +28,6 @@ import {
 } from '../../components/actionAsks';
 import type { HostDetail, PowerAction } from '../../data/model';
 import { useActions, useSource } from '../../data/source';
-
-// The PowerMenu picks a PowerAction; each is one ask of the shared modules.
-const POWER_KEYS: Record<PowerAction, DirectKey | ConfirmKey> = {
-  on: 'powerOn',
-  off: 'powerOff',
-  reset: 'powerReset',
-  pxe: 'bootPxe',
-  disk: 'bootDisk',
-  bios: 'bootBios',
-};
 
 type Dialog = { kind: ReasonKey } | { kind: ConfirmKey } | { kind: 'note' };
 
@@ -152,6 +143,7 @@ export function HostActions({ detail }: { detail: HostDetail }) {
           text={NOTE_ASK.text}
           label={NOTE_ASK.field}
           max={NOTE_ASK.max}
+          noun={NOTE_ASK.noun}
           confirmLabel={NOTE_ASK.confirm}
           onClose={() => setDialog(null)}
           onConfirm={(text) => {

@@ -116,10 +116,34 @@ export interface HostNote {
   at: number;
 }
 
+/** Who is on a host, kept by BBUI's own store. */
+export interface HostClaim {
+  by: string;
+  /** Since when, in ms. */
+  since: number;
+}
+
+/** A repair in a node's logbook: the part, serial and ticket are null when there are none. */
+export interface LogbookEntry {
+  id: string;
+  text: string;
+  part: string | null;
+  serial: string | null;
+  ticket: string | null;
+  /** Who wrote it. */
+  by: string;
+  /** When, in ms. */
+  at: number;
+}
+
 /** What BBUI keeps about a host. */
 export interface HostStore {
   /** Newest first. */
   notes: HostNote[];
+  /** null when nobody is on the host. */
+  claim: HostClaim | null;
+  /** Newest first. */
+  logbook: LogbookEntry[];
 }
 
 /** What the host page reads beyond the snapshot. */

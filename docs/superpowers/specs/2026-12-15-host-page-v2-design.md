@@ -2,7 +2,7 @@
 
 Status: approved by the maintainer (2026-12-15)
 
-The target is the approved mockup `host-page-v2.html` and its render `host-page-v2.png`. The Actions menu comes from variant D of `host-actions-mockup.html`, and Back to production from R5 of `host-page-mockup-2.html`. All three are in `.superpowers/sdd/2026-12-15-host-page-v2/` (local, git-ignored), copied from the session scratchpad. The mockups fix the structure and the content, not the pixels: the page uses Cosmos components.
+The target is the approved mockup `host-page-v2.html` and its render `host-page-v2.png`. The Actions menu comes from variant D of `host-actions-mockup.html`, and Back to production from R5 of `host-page-mockup-2.html`. All three are in `.superpowers/sdd/2026-12-15-host-page-v2/` (local, git-ignored), copied from the session scratchpad. The mockups fix the structure and the look: layout, density, sizes and the look of each card. This spec fixes the content. The page uses Cosmos components, and builds the look itself where Cosmos cannot give it, with a row in `docs/cosmos-ports.md`.
 
 The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choices.md`, sections "Host page actions", "HOST PAGE DECISIONS", "BBUI STORE DECISIONS", "COMPLIANCE IDEA" and "NEXT". Below, "(maintainer)" marks the maintainer's decisions and "(my call)" marks mine. The maintainer answered the draft's questions on 2026-12-15: each answer is written where it applies, and the answers are listed at the end with my calls.
 
@@ -173,7 +173,7 @@ Two modules hold every name, so no screen spells an action its own way.
 
 ### 3. The header
 
-From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host name), the production pill, then the meta line as today (`fn_compute, hw_supermicro_as2125, os_rocky9` and `10.10.4.17, rack r01`). PR 9.5 adds the claim line under it (section 9). At the end of the line: the time range with its Pause, Probe now, Power ▾, Actions ▾.
+From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host name) and the production pill beside it, then the meta on a line of its own, in secondary text with no icon (`fn_compute, hw_supermicro_as2125, os_rocky9 · 10.10.4.17, rack r01`). PR 9.5 adds the claim line under it (section 9). At the end of the first line: the time range with its Pause, Probe now, Power ▾, Actions ▾. The meta and the claim line run under the controls, so each holds on one line from 1280 px (amended 2026-12-16: the mockup's three lines).
 
 **The production pill.** It is computed by `productionOf(host)` in `src/pages/host/production.ts`, from the packs' states (`host.packs`), which `normalize` already turns to `unknown` when they are stale:
 
@@ -202,7 +202,7 @@ From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host 
 **Actions ▾ (N).** A secondary Button with a count badge when N > 0.
 - Its name is "Actions" or "Actions, 3 to handle".
 - Tooltip: "Supervision, Slurm and inventory actions on this host." When N > 0 it adds "3 to handle: their items carry a dot."
-- Menu width `w-80`, for the descriptions. The groups:
+- Menu width 27 rem, the mockup's, so that each description holds on one line, and a line between two groups (amended 2026-12-15: at `w-80` the descriptions broke on two lines). The groups:
 
 | Group | Items, by state | Shown |
 |---|---|---|
@@ -211,7 +211,7 @@ From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host 
 | Slurm | Drain…, or Resume when drained or down | A Slurm node |
 | Inventory | Edit inventory, disabled, with a "Coming next" badge. Description: "Edits this host in the BlueBanquise inventory." | The admin only, as today (maintainer) |
 
-- The items that N counts (Acknowledge error when latched, End maintenance, Resume) carry a small dot: Cosmos `Badge` with `appearance="dot"`, `intent="warning"`, and the text "to handle" hidden from the eye but read out. There is no "Suggested" section (maintainer).
+- The items that N counts (Acknowledge error when latched, End maintenance, Resume) carry a small dot: Cosmos `HealthDot` with `status="WARN"`, `size="sm"` and `label="to handle"`, the bare dot of the mockup, read out by its label (amended 2026-12-15: a `Badge` with `appearance="dot"` drew a pill). There is no "Suggested" section (maintainer).
 - Cosmos skips a disabled item with the arrow keys. Its description is then out of a keyboard user's reach. The State card and the band say the same thing, so nothing is lost.
 
 **One place for the dialogs.** `HostActionDialogs` holds the page's one open dialog: the reason dialogs, the power confirmations, the note dialog, and later the run and take-out dialogs. The header, the band and the card open them through one `open(kind)`. A role change closes the open dialog and sends nothing, as today.
@@ -220,7 +220,7 @@ From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host 
 
 ### 4. Needs attention
 
-A section between the header and the tabs, on every tab. Its `h2` reads "Needs attention". It is hidden when it has no row. Each row is an item of a Cosmos `StackedList`: a chip, a title line, a reason line, and its one action at the end.
+A section between the header and the tabs, on every tab. Its `h2` reads "Needs attention". It is hidden when it has no row. The band is an amber frame, its `h2` and its status in an amber header line, then one row per thing to handle: a chip in a column of its own, a title line, a reason line, and its one action at the end, with the action's icon (amended 2026-12-16, as the mockup draws it: `StackedList` cannot put the chip first or the action under the reason on a phone, so the band draws its own list, see `docs/cosmos-ports.md`).
 
 | Row | When | Chip | Title (who, when) | Reason | Action | In N |
 |---|---|---|---|---|---|---|
@@ -242,7 +242,7 @@ A section between the header and the tabs, on every tab. Its `h2` reads "Needs a
   - maintenance: `since`, `by` and `reason`.
   - alerts: `since`.
 - **Its link.** Out of production, the end of the heading line has a link "5 steps to production" (PR 9.4): it opens the Overview tab and moves the focus to the heading of the Back to production card.
-- **A run in the band** (my call). While a run of Back to production or of Take out of production goes, the band shows it on every tab, in place of the link: the run's name, its progress ("Back to production: step 2 of 5, Probe now…", "Taking out of production: Drain…") and a Stop button. The band shows for a run even when it has no row, as on a healthy node being taken out. When the run ends, the line gives its last status ("Stopped at step 2: …", "c017 is back in production") until the next run or until the state changes, then the link comes back. This line is the run's live region (section 7).
+- **A run in the band** (my call). While a run of Back to production or of Take out of production goes, the band shows it on every tab, in place of the link: the run's name, its progress ("Back to production: step 2 of 5, Probe now…", "Taking out of production: Drain…") and a Stop button. The band shows for a run even when it has no row, as on a healthy node being taken out: it is then that one line, tinted blue while the run goes, green once it is done and red on a stop, and its heading is for a screen reader only (amended 2026-12-15: a heading over an empty band read as an alert with nothing in it). When the run ends, the line gives its last status ("Stopped at step 2: …", "c017 is back in production") until the next run or until the state changes, then the link comes back. This line is the run's live region (section 7).
 - **Actions** open the same dialogs as the Actions menu. Resume runs at once, as today. The band does not block an action that the card would mark as blocked: the card guides, the band and the menu act, as the packs allow.
 
 ### 5. The tabs
@@ -289,9 +289,9 @@ Two columns from `xl`, the left one two thirds wide. One column below, in DOM or
    - **Slurm:** the Slurm look (`SLURM_LOOKS`), or "Not a Slurm node". Then "Drained 2 h ago by mlefevre: disk swap", "Down since 09:02 UTC: Not responding", or the look's text and the partitions.
    - **Power:** the Operation look of today's `POWER` table, and its text ("The BMC answers, the host is powered on").
    - **Alerts:** the worst severity firing, the names and how long ("BlueBanquiseHostError, 3 h"), or "None firing".
-   - **Freshness:** each row of a pack ends with a Cosmos `StaleBadge`: `since` is the pack's `asOf`, `staleAfter` is three refresh periods, `now` is the snapshot's. Fresh, it reads "Updated 23 seconds ago". A stale row shows the badge "Unknown" and the text "No fresh data from Slurm since 10:02 UTC". It shows no last state.
+   - **Freshness:** each row of a pack carries a Cosmos `StaleBadge`, after the system's name on the badge's line (at the end of the reason, the pill would leave the reason a third of the column): `since` is the pack's `asOf`, `staleAfter` is three refresh periods, `now` is the snapshot's. Fresh, it reads "Updated 23 seconds ago". A stale row shows the badge "Unknown" and the text "No fresh data from Slurm since 10:02 UTC". It shows no last state.
    - **Supervision has no global read time,** so its row has no `StaleBadge`: its own `unknown` state, applied per host by `normalize`, says it.
-2. **Identity.** A compact `DescriptionList`:
+2. **Identity.** A compact list of labels and values, as the mockup's: a label column, each value right after its label, no rule between rows (drawn by the card, see `docs/cosmos-ports.md`):
    - Groups: the three groups, one per line, in mono.
    - Address: eth0.
    - InfiniBand: ib0, only when the host has it.
@@ -306,11 +306,11 @@ Two columns from `xl`, the left one two thirds wide. One column below, in DOM or
    - The POC opens nothing: each shows its target in a toast, as `ExternalLinkButton` does.
 4. **Notes** (built in PR 9.2, see section 9).
    - The newest five notes, oldest of them first, each with its text, then "jdoe, 3 h ago". "Show all 12" lists the rest in place.
-   - Under them, a field "Add a note for the team" and an "Add" button. Enter adds too. A note is one line of at most 1000 characters, checked as a reason is (`validateReason`). The error shows under the field.
+   - Under them, a field and its "Add" button on one line. The field is named "Add a note for the team" and shows "Add a note for the team…" as its placeholder, with no label above it, as the mockup draws it (amended 2026-12-16). Enter adds too. A note is one line of at most 1000 characters, checked as a reason is (`validateReason`). The error shows under the field.
    - On success, the field clears, the focus stays in it, and a toast says "Note added to c017".
    - A "Demo" badge sits after the title. Its tooltip: "Kept in this tab until reload. BBUI keeps notes in its own database in phase 2, shared by the team."
 5. **Timeline.**
-   - The three newest events of the host, newest first, in a Cosmos `Timeline` (`variant="dot"`), with the looks of `Feed`.
+   - The three newest events of the host, newest first, as the mockup's thin line of small dots: the pack in coloured capitals, then the event's title and the pack's own words, the time under them. The colours are the looks of `Feed`. The card draws the list itself, see `docs/cosmos-ports.md`.
    - Then the "All events" link.
    - Data: `Snapshot.events` of the host.
 
@@ -339,9 +339,9 @@ A card at the top of the Overview's left column, shown while `productionOf` says
 
 - **The record names who wrote it and when** (maintainer). The store keeps both with each note and each logbook entry (`by` and `at` in the model, `author` and `created_at` on the wire), and every place that shows a record shows them: step 1 once done ("Written 20 min ago by jdoe: DIMM B2 replaced", with "note" or "logbook entry"), the Notes card, the Logbook table, and the run's dialog.
 - **A non-Slurm node** has no step 5, so it counts four steps.
-- **When it left production** is the earliest of: the maintenance's `since`, `slurmReasonAt` of a drain or a down, and the time of the newest `Error` event when latched. When none is known, any note or entry counts, and step 1 says so: "No start time is known: any note counts."
+- **When it left production** is the earliest of: the maintenance's `since`, `slurmReasonAt` of a drain or a down, and the time of the newest `Error` event while the host is out of production, acknowledged or not, so that acknowledging does not move the start (a new error moves it forward). When none is known, any note or entry counts, and step 1 says so: "No start time is known: any note or logbook entry counts." (amended 2026-12-16: the hint named the note only.)
 - **Step 2 asks for a new pass after the record.** A pass from before the repair proves nothing. Writing a note can therefore untick step 2, which is right.
-- **States of a step:** done (a check mark, and what made it so, "No latched error"), next (the first one to do, in the accent color), to do, blocked (its button disabled and the reason under it), running (a spinner, "Probing…"), failed (step 2 only: "Kernel errors (`dmesg`) still fails, 2 min ago"), and unknown ("No fresh data from Slurm since 10:02 UTC": not done, not blocked, its button disabled).
+- **States of a step:** done (a check mark, and what made it so, "No latched error"; step 2 reads "Last pass 2 min ago: every check passed", amended 2026-12-15: "Every probe passes" repeated its title), next (the first one to do, in the accent color), to do, blocked (its button disabled and the reason under it), running (a spinner, "Probing…"), failed (step 2 only: "Kernel errors (`dmesg`) still fails, 2 min ago"), and unknown ("No fresh data from Slurm since 10:02 UTC": not done, not blocked, its button disabled).
 - **Header:** "Back to production", "0 of 5 done", a Cosmos `ProgressBar` of the same value, and "Run the remaining steps".
 - **The band's link** counts the steps not done ("5 steps to production").
 - **The buttons are guides, not locks.** A blocked step's button is disabled in the card. The same action stays in the Actions menu and the band, as the packs allow it.
@@ -475,8 +475,8 @@ store: { notes: HostNote[]; claim: HostClaim | null; logbook: LogbookEntry[] };
 - **Your claim:** an `Avatar` (your initials), "You are on it since 09:10 UTC", and "I'm done".
 - **Someone else's:** their `Avatar`, "mlefevre is on it since 09:10 UTC", and "Take over". Take over asks first: "mlefevre is on c017 since 09:10 UTC. Take over?", confirm "Take over".
 - The line carries the "Demo" badge.
-- A claim ends when it is released or taken over, or on its own once the host is back in production with no alert firing. Its end is logged. A new problem on the host starts with no claim (maintainer, 2026-12-15, from the Operations page answers).
-- The line shows only while the host has something to handle: a latched error, a drain or down state, a maintenance or a firing alert. Otherwise there is nothing to be on (my call).
+- A claim ends when it is released or taken over, or on its own once the host is back in production with no alert firing. Its end is logged (the Operations journal, store S5). A new problem on the host starts with no claim (maintainer, 2026-12-15, from the Operations page answers).
+- The line shows while the host has something to handle (a latched error, a drain or down state, a maintenance or a firing alert), and also while a claim is held. Otherwise there is nothing to be on (my call).
 
 ### 10. Removing `supervision.note`
 
@@ -509,7 +509,7 @@ In PR 9.2:
 ### 12. Narrow screens
 
 **390 px:**
-- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. The time range takes the full width. Probe now, Power and Actions follow on one line, each with its text.
+- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. Someone else's claim wraps onto two lines. The controls wrap on two lines: the time range, Pause and Probe now, then Power and Actions, each with its text, all visible and nothing clipped (amended 2026-12-15, the wrap the page has).
 - Band: each row stacks the chip and the title, then the reason, then the action at full width.
 - Tabs: the list scrolls sideways inside itself, the active tab kept in view (Cosmos `Tabs` does it).
 - Overview: one column in DOM order, the left column then the right one. State is not moved up with CSS `order`: the reading order and the focus order would then differ from what the eye sees. On a phone, the pill and the band already say what matters.
@@ -524,7 +524,7 @@ In PR 9.2:
 
 ### 13. Keyboard and focus
 
-- **Tab order:** breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's actions in row order, the band's link or, while a run goes, its Stop button, the tab list (arrows between tabs, as Cosmos does), then the panel.
+- **Tab order:** breadcrumb, claim button, the line's Demo badge (a tab stop of its own, as its tooltip needs), time range, Pause, Probe now, Power, Actions, the band's link or, while a run goes, its Stop button, at the end of the band's heading line (amended 2026-12-15, as section 4 places it), the band's actions in row order, the tab list (arrows between tabs, as Cosmos does), then the panel.
 - **Menus:** Cosmos `Menu`. ArrowDown on the trigger opens on the first item, the arrows skip a disabled item, and Escape closes and gives the focus back to the trigger. Each description is linked to its item (`aria-describedby`, Cosmos #699).
 - **Dialogs:** wave 1's `initialFocus` puts the focus on the field. `returnFocus` gives it back to the opener. A dialog opened from a menu item gives it back to the menu's trigger, wave 1's chain past an opener that is gone.
 - **When the opener has gone,** because the action resolved its row or its step:
@@ -532,7 +532,7 @@ In PR 9.2:
   - In the card, the focus goes to the button of the next step, else to "Run the remaining steps", else to the card's heading.
   - With wave 1, BB UI computes that target and passes it as `returnFocus`. `restoreFocus` keeps its last resort, the page heading.
 - **Links to a tab** move the focus to that tab's trigger. "5 steps to production" moves it to the card's heading (`tabIndex={-1}`).
-- **The run's line in the band** is the live region, on every tab. A stop is read out once. When a run ends while its Stop button has the focus, the focus goes to the band's link, else to the band's heading.
+- **The run's line in the band** is the live region, on every tab. A stop is read out once. When a run ends while its Stop button has the focus, the focus goes to the band's link, else to the band's heading; with no row, the band's heading is for a screen reader only, and the page's `h1` takes the focus, as when no row is left (amended 2026-12-15: a hidden heading shows no focus ring).
 - **No new single-key shortcut.**
 
 ### 14. Empty, error and stale states
@@ -544,9 +544,10 @@ One pattern: Cosmos `EmptyState`, with a sentence that says why (open point 7 of
 | Band | Hidden | none |
 | Probes card | "Never probed": "The loop has not reached this host yet. Probe now runs its checks." | none |
 | Metric tile | "No sample", or "No sample: the BMC does not answer" | `ErrorState` compact, "Could not read this series", as today |
-| Jobs card and tab | "No job runs on c017.", plus "It is drained: no new job starts." or "Not a Slurm node: no job runs here." | none |
+| Jobs tab | "No job runs on c017.", plus "It is drained: no new job starts." or "Not a Slurm node: no job runs here." | none |
+| Jobs card | One line of text: "No job: c017 is drained.", or "No job runs on c017." with the same reason | none |
 | Latest logs | "No line from c017 in what Loki holds now." | none |
-| Notes | "No note yet": "Notes are for the team: what you tried, what you wait for." | A refused write: the message under the field, nothing sent |
+| Notes | One line of text: "No note yet. Notes are for the team: what you tried, what you wait for." | A refused write: the message under the field, nothing sent |
 | Timeline | "Nothing happened on this host yet." | none |
 | Logbook | "No entry yet": "Write down each part swapped, with its serial and its ticket." | A refused write: the message in the dialog |
 | Back to production | (the card shows only out of production) | The run's stop message in the band's run line |
@@ -580,9 +581,9 @@ The page uses 0.12 where it has what is needed, and these pieces of the wave 1 r
 | 10 StaleBadge | `StaleBadge` with `since`, `staleAfter`, `now` | State rows |
 | 11 TimeRangeSelect | `TimeRangeSelect` with the pause | Header (8.4 brings it) |
 
-From 0.12, unchanged: `Tabs` (`badge`, the list that scrolls), `Menu.Group` with its `label`, `Menu.Item` `badge` and `disabled`, `Badge` `appearance="dot"`, `Tooltip`, `StackedList`, `Timeline`, `ProgressBar`, `Avatar`, `DescriptionList`, `EmptyState`, `ErrorState`, `Spinner`, `Input`, `Textarea`, `Sparkline`, `LogViewer`.
+From 0.12, unchanged: `Tabs` (`badge`, the list that scrolls), `Menu.Group` with its `label`, `Menu.Item` `badge` and `disabled`, `HealthDot`, `Tooltip`, `StackedList`, `Timeline`, `ProgressBar`, `Avatar`, `DescriptionList`, `EmptyState`, `ErrorState`, `Spinner`, `Input`, `Textarea`, `Sparkline`, `LogViewer`.
 
-The Back to production steps and the band are `StackedList` items. If `StackedList` cannot carry a step's state and button as the mockup draws them, the builder writes the gap in `docs/cosmos-ports.md`, as for every gap.
+The Back to production steps and the band were to be `StackedList` items. `StackedList` cannot carry a step's state and button, nor the band's chip column, as the mockup draws them: both draw their own lists, and `docs/cosmos-ports.md` holds the gaps (amended 2026-12-16).
 
 **If the release is late:**
 - PRs 9.1 and 9.2 need nothing new, so they go first, on 0.12.
@@ -702,7 +703,7 @@ Five pull requests, each with a working app at its end. 9.1 and 9.2 land before 
 - The icons of the chips and the steps, within "status is never color alone".
 - The copy not fixed above, in the UI's tone. The copy of the dialogs and the descriptions is fixed.
 - How `useStepRun` keeps its state across renders, within the pure reducer.
-- Which `StackedList` slots carry the chip, the reason and the button.
+- How the band's own rows lay out the chip, the reason and the button (amended 2026-12-16: not `StackedList` slots, see section 4).
 
 ## My calls
 

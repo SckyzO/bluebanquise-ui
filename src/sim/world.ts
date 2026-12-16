@@ -2,7 +2,7 @@
 // time, in ms since 1970: nothing here reads the real clock or Math.random.
 import type { ActionJob, ClusterEvent, InventoryHost, PowerState } from '../data/model';
 import { baseline } from './baseline';
-import type { SimNote } from './bbui';
+import type { SimLogbookEntry, SimNote } from './bbui';
 import { GROUPS, INVENTORY, type Group } from './inventory';
 import { backfillMetrics, createMetricStore, type MetricStore } from './metrics';
 import { int, mulberry32, type Rng } from './rng';
@@ -184,8 +184,16 @@ export interface World {
   nextEvent: number;
   alerts: SimAlert[];
   silences: SimSilence[];
-  /** BBUI's store: the notes of every host, newest first, at most `caps.store`. */
-  bbui: { notes: SimNote[]; nextId: number };
+  /**
+   * BBUI's store: the notes and logbook entries of every host, newest first, at most `caps.store`
+   * of both together; the claim of each host, if any.
+   */
+  bbui: {
+    notes: SimNote[];
+    logbook: SimLogbookEntry[];
+    claims: Map<string, { by: string; since: number }>;
+    nextId: number;
+  };
   /** Loki, at most `caps.logs` lines, the oldest first. */
   logs: SimLog[];
   /** The series Prometheus holds: bounded rings, see metrics.ts. */
@@ -343,7 +351,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
     alerts: [],
     silences: [],
     logs: [],
-    bbui: { notes: [], nextId: 1 },
+    bbui: { notes: [], logbook: [], claims: new Map(), nextId: 1 },
     metrics: createMetricStore(hosts),
     timers: [],
   };

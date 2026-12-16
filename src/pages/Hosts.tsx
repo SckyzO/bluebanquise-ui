@@ -4,12 +4,12 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { WORST_FIRST, statesParam } from '../app/watchList';
-import { SLURM_LOOKS } from '../components/slurmLooks';
+import { badgeLabel } from '../components/badgeLabel';
 import { SavedFilters } from '../components/SavedFilters';
 import { NodeStateBadge } from '../components/NodeStateBadge';
 import { ToggleChip } from '../components/ToggleChip';
-import { POWER_LABEL } from '../components/mapLayers';
-import type { Host, SlurmState, Snapshot } from '../data/model';
+import { POWER_LABEL, slurmCellState } from '../components/mapLayers';
+import type { Host, Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
@@ -24,10 +24,17 @@ const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
 };
 
 const NOT_IN_SUPERVISION = 'Not in Supervision';
-const NOT_A_SLURM_NODE = 'Not a Slurm node';
 
 /** Down first, then what needs a look, then what works; a host without Slurm comes last. */
-const SLURM_ORDER: SlurmState[] = ['down', 'drain', 'alloc', 'mix', 'idle'];
+const SLURM_ORDER: ReturnType<typeof slurmCellState>[] = [
+  'down',
+  'unknown',
+  'drain',
+  'alloc',
+  'mix',
+  'idle',
+  'none',
+];
 
 const selectHosts = (s: Snapshot) => s.hosts;
 
@@ -130,12 +137,15 @@ export function Hosts() {
       {
         key: 'slurm',
         label: 'Slurm',
-        render: (h) => (h.slurm === null ? '—' : <NodeStateBadge layer="slurm" state={h.slurm} />),
+        render: (h) => {
+          const state = slurmCellState(h);
+          return state === 'none' ? '—' : <NodeStateBadge layer="slurm" state={state} />;
+        },
         sortable: true,
-        sortValue: (h) => (h.slurm === null ? SLURM_ORDER.length : SLURM_ORDER.indexOf(h.slurm)),
+        sortValue: (h) => SLURM_ORDER.indexOf(slurmCellState(h)),
         filterable: true,
-        filterValue: (h) => (h.slurm === null ? NOT_A_SLURM_NODE : SLURM_LOOKS[h.slurm].label),
-        filterOptions: [...SLURM_ORDER.map((s) => SLURM_LOOKS[s].label), NOT_A_SLURM_NODE],
+        filterValue: (h) => badgeLabel('slurm', slurmCellState(h)),
+        filterOptions: SLURM_ORDER.map((state) => badgeLabel('slurm', state)),
       },
     ],
     [hosts]

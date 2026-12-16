@@ -6,7 +6,7 @@ import type { LogLine, Snapshot } from '../data/model';
 import { fromBbuiHost, fromPromRange, fromSupervisionHost, fromWire } from '../data/normalize';
 import type { DataSource } from '../data/source';
 import { expireSilence, silence } from './alerts';
-import { addNote } from './bbui';
+import { addLogbookEntry, addNote, claim, release } from './bbui';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
 import { bbuiHost } from './serialize/bbui';
@@ -156,11 +156,21 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
 
   const store: DataSource['store'] = {
     addNote: (host, text, user) => done(addNote(world, host, text, user).id),
+    claim(host, user) {
+      claim(world, host, user);
+      publish();
+    },
+    release(host, user) {
+      release(world, host, user);
+      publish();
+    },
+    addLogbookEntry: (host, entry, user) => done(addLogbookEntry(world, host, entry, user).id),
   };
 
   const director = createDirector({
     world: () => world,
     act,
+    store,
     publish,
     rebuild() {
       world = createWorld(Date.now());

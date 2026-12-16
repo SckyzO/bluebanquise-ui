@@ -11,6 +11,7 @@ import {
 import type { LogQuery } from './logQuery';
 import type { HostDetail, LogLine, PowerAction, Series, Snapshot } from './model';
 import type { RangeQuery } from './range';
+import type { BbuiLogbookPost } from './wire';
 
 /**
  * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
@@ -64,6 +65,12 @@ export interface Actions {
 export interface StoreActions {
   /** Adds a note to a host; gives the id of the note. */
   addNote(host: string, text: string, user: string): string;
+  /** The user is on the host: takes a free claim, or takes over another user's. */
+  claim(host: string, user: string): void;
+  /** Ends the claim of its holder; throws when there is none or it is another user's. */
+  release(host: string, user: string): void;
+  /** Adds a logbook entry to a host; gives the id of the entry. */
+  addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): string;
 }
 
 export interface DataSource {

@@ -281,6 +281,9 @@ export function findings(style: NodeMapStyle, layer: Layer): Finding[] {
   return found;
 }
 
+/** Why Save is off while a pair is identical, in Configuration and in Preferences. */
+export const SAME_LOOK_REASON = 'Two node map states look the same: change one of them to save.';
+
 /** An identical pair on any layer: the style cannot be saved. */
 export function blocksSave(style: NodeMapStyle): boolean {
   return LAYERS.some((layer) => findings(style, layer).some((f) => f.identical));

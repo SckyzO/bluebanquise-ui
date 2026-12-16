@@ -1,0 +1,52 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ExternalLinkButton } from './ExternalLinkButton';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+// Where the icon sits against the label, which is a text node.
+const iconAt = (button: HTMLElement) => {
+  const svg = button.querySelector('svg');
+  return svg === button.firstChild ? 'start' : svg === button.lastChild ? 'end' : null;
+};
+
+describe('ExternalLinkButton', () => {
+  it('is a ghost button with its icon last by default, and says where it would open', () => {
+    render(<ExternalLinkButton label="Grafana" url="https://grafana/d/node" />);
+    const button = screen.getByRole('button', { name: 'Grafana' });
+    expect(iconAt(button)).toBe('end');
+    // A ghost button has no border; a secondary one has.
+    expect(button).not.toHaveClass('border');
+    fireEvent.click(button);
+    expect(toast).toHaveBeenCalledWith('Grafana', {
+      description: 'Would open https://grafana/d/node',
+    });
+  });
+
+  it('as a secondary button, draws its border and puts its icon first', () => {
+    render(<ExternalLinkButton variant="secondary" label="Alertmanager" url="https://am" />);
+    const button = screen.getByRole('button', { name: 'Alertmanager' });
+    expect(iconAt(button)).toBe('start');
+    expect(button).toHaveClass('border');
+  });
+
+  it('forwards its data attributes and its own name to the button', () => {
+    render(
+      <ExternalLinkButton
+        variant="secondary"
+        label="Alertmanager"
+        url="https://am"
+        aria-label="Alertmanager: NodeDown"
+        data-row-action="alert:fp1"
+      />
+    );
+    const button = screen.getByRole('button', { name: 'Alertmanager: NodeDown' });
+    expect(button).toHaveAttribute('data-row-action', 'alert:fp1');
+  });
+});

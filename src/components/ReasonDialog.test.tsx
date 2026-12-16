@@ -35,6 +35,22 @@ describe('ReasonDialog', () => {
     expect(confirm()).toBeEnabled();
   });
 
+  it('opens with its initial value, valid at once', () => {
+    const { confirm } = renderDialog({ initialValue: 'DIMM B2 replaced' });
+    expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveValue('DIMM B2 replaced');
+    expect(screen.getByText('16/1000')).toBeInTheDocument();
+    expect(confirm()).toBeEnabled();
+  });
+
+  it('shows the hint under the field', () => {
+    renderDialog({ hint: <>From jdoe's note, 20 min ago</> });
+    const hint = screen.getByText("From jdoe's note, 20 min ago");
+    expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveAccessibleDescription(
+      "From jdoe's note, 20 min ago"
+    );
+    expect(hint).toBeInTheDocument();
+  });
+
   it('counts the characters against the limit as the user types', () => {
     const { type } = renderDialog({ max: 50 });
     expect(screen.getByText('0/50')).toBeInTheDocument();
@@ -50,6 +66,15 @@ describe('ReasonDialog', () => {
     expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveValue('twelve chars');
     type('two\nlines');
     expect(screen.getByText(/One line only/)).toBeInTheDocument();
+  });
+
+  it('names the text by its noun: "this note has 1001"', () => {
+    const { confirm } = renderDialog({ label: 'Note', noun: 'note' });
+    fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), {
+      target: { value: 'x'.repeat(1001) },
+    });
+    expect(screen.getByText('At most 1000 characters: this note has 1001.')).toBeInTheDocument();
+    expect(confirm()).toBeDisabled();
   });
 
   it('takes 193 characters of a drain reason for jdoe, and refuses 194', () => {

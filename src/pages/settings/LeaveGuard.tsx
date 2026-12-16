@@ -4,11 +4,17 @@ import { useBlocker } from 'react-router';
 import { focusIsLost } from '../../app/focus';
 import { useRoleSwitchGuard } from '../../app/role';
 
-// Leaving is a change of page, or of the Settings tab away from Configuration. A hash or another
+// Leaving is a change of page, or of the Settings tab away from the one the guard sits on
+// (anything but `configuration` is Preferences, as the page reads it). A hash or another
 // parameter on the same page (a link to a #section) is not.
-const leaves = (current: { pathname: string }, next: { pathname: string; search: string }) =>
-  current.pathname !== next.pathname ||
-  new URLSearchParams(next.search).get('tab') !== 'configuration';
+type Tab = 'preferences' | 'configuration';
+const tabOf = (search: string): Tab =>
+  new URLSearchParams(search).get('tab') === 'configuration' ? 'configuration' : 'preferences';
+const leaves = (
+  tab: Tab,
+  current: { pathname: string },
+  next: { pathname: string; search: string }
+) => current.pathname !== next.pathname || tabOf(next.search) !== tab;
 
 /**
  * Asks before the admin leaves with unsaved changes: a page or tab change goes through the
@@ -16,9 +22,18 @@ const leaves = (current: { pathname: string }, next: { pathname: string; search:
  * a closed tab through the browser's own prompt, and a role switch through the role provider.
  * "Keep editing" stays, "Discard" drops the draft and goes on.
  */
-export function LeaveGuard({ dirty, onDiscard }: { dirty: boolean; onDiscard: () => void }) {
+export function LeaveGuard({
+  dirty,
+  onDiscard,
+  tab = 'configuration',
+}: {
+  dirty: boolean;
+  onDiscard: () => void;
+  /** The Settings tab the guarded draft lives on. */
+  tab?: Tab;
+}) {
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => dirty && leaves(currentLocation, nextLocation)
+    ({ currentLocation, nextLocation }) => dirty && leaves(tab, currentLocation, nextLocation)
   );
 
   const roleSwitch = useRoleSwitchGuard(dirty);

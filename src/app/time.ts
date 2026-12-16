@@ -54,3 +54,53 @@ export function formatAxis(t: number, rangeMs: number, timeZone: string | undefi
   }
   return style === 'd' ? axis.format(t).replace(',', '') : axis.format(t);
 }
+
+const days = new Map<string, Intl.DateTimeFormat>();
+
+// Fixed, as the month names of `en-GB` change with the ICU data ("Sept" in recent ones).
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+type DayPart = 'year' | 'day' | 'month' | 'hour' | 'minute';
+
+/** A part of `t`'s date and time in `timeZone`, from one formatter per zone. */
+function dayPart(t: number, type: DayPart, timeZone: string | undefined): string {
+  const key = timeZone ?? LOCAL_KEY;
+  let day = days.get(key);
+  if (day === undefined) {
+    day = new Intl.DateTimeFormat('en-GB', {
+      year: 'numeric',
+      day: 'numeric',
+      month: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+    });
+    days.set(key, day);
+  }
+  return day.formatToParts(t).find((p) => p.type === type)?.value ?? '';
+}
+
+const clockOf = (t: number, timeZone: string | undefined) =>
+  `${dayPart(t, 'hour', timeZone)}:${dayPart(t, 'minute', timeZone)}`;
+const dayOf = (t: number, timeZone: string | undefined) =>
+  `${dayPart(t, 'day', timeZone)} ${MONTHS[Number(dayPart(t, 'month', timeZone)) - 1] ?? ''}`;
+
+/**
+ * An absolute time in a sentence: `09:12` on the same day as `now`, `14 Dec 09:12` before it. The
+ * day is compared in `timeZone`, not in the browser's. UTC says so, through `zoneSuffix`.
+ */
+export function formatWhen(t: number, now: number, timeZone: string | undefined): string {
+  const same = (type: DayPart) => dayPart(t, type, timeZone) === dayPart(now, type, timeZone);
+  const sameDay = same('day') && same('month') && same('year');
+  const when = sameDay ? clockOf(t, timeZone) : `${dayOf(t, timeZone)} ${clockOf(t, timeZone)}`;
+  return when + zoneSuffix(timeZone);
+}
+
+/**
+ * An absolute time in full, for a record kept for good (the logbook): `14 Dec 2026 09:12`, the
+ * day and the year whatever the day, in `timeZone`. UTC says so, through `zoneSuffix`.
+ */
+export function formatFull(t: number, timeZone: string | undefined): string {
+  return `${dayOf(t, timeZone)} ${dayPart(t, 'year', timeZone)} ${clockOf(t, timeZone)}${zoneSuffix(timeZone)}`;
+}

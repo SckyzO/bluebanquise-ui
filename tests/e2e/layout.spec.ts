@@ -149,7 +149,7 @@ test('a scroll region is a tab stop only where it scrolls', async ({ page }) => 
   await expect(activity).toHaveAttribute('tabindex', '0');
 
   await page.setViewportSize({ width: 1279, height: 900 });
-  await page.goto('/hosts/c330');
+  await page.goto('/hosts_oldpage/c330');
   for (const label of ['Alerts, scrollable', 'Events, scrollable']) {
     const region = page.getByRole('region', { name: label, exact: true });
     await expect(region).toBeVisible();
@@ -173,7 +173,7 @@ test.describe('host page at 1 920 px', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
 
   test('the longest check label keeps one line', async ({ page }) => {
-    await page.goto('/hosts/g001');
+    await page.goto('/hosts_oldpage/g001');
     const name = panel(page, 'Probes').getByText('Matches the inventory', { exact: true });
     await expect(name).toBeVisible();
     expect(await lineCount(name)).toBe(1);
@@ -185,7 +185,7 @@ test.describe('host page at 1 920 px', () => {
 for (const width of [1280, 390]) {
   test(`at ${width} px the Supervision tile's time keeps one line`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/hosts/c211');
+    await page.goto('/hosts_oldpage/c211');
     const tile = page.getByRole('list', { name: 'States by source' }).getByRole('listitem').first();
     await expect(tile).toContainText('Supervision');
     const time = tile.locator('time');
@@ -200,7 +200,7 @@ test.describe('host page at 1 440 px', () => {
   test.use({ viewport: { width: 1440, height: 1000 } });
 
   test('a check of the Probes panel takes two lines, not five', async ({ page }) => {
-    await page.goto('/hosts/g001');
+    await page.goto('/hosts_oldpage/g001');
     const name = panel(page, 'Probes').getByText('Matches the inventory', { exact: true });
     await expect(name).toBeVisible();
     const row = name.locator('xpath=ancestor::li[1]');
@@ -215,7 +215,7 @@ test.describe('host page at 1 600 px', () => {
 
   for (const host of ['c145', 'mg1', 'login1']) {
     test(`host page rows end together on ${host}`, async ({ page }) => {
-      await page.goto(`/hosts/${host}`);
+      await page.goto(`/hosts_oldpage/${host}`);
       await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
       for (const [a, b] of [
         ['Probes', 'Inventory'],
@@ -233,7 +233,7 @@ test.describe('host page at 1 600 px', () => {
   test('on a host with several alerts the first row still ends with Inventory', async ({
     page,
   }) => {
-    await page.goto('/hosts/c330');
+    await page.goto('/hosts_oldpage/c330');
     await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
     const [probes, inventory] = await bottoms(page, ['Probes', 'Inventory']);
     expect(Math.abs(probes - inventory)).toBeLessThanOrEqual(1);
@@ -244,7 +244,7 @@ test.describe('host page at 1 600 px', () => {
 
 test('just below xl the host page flows, with no overlap and nothing clipped', async ({ page }) => {
   await page.setViewportSize({ width: 1279, height: 900 });
-  await page.goto('/hosts/c330');
+  await page.goto('/hosts_oldpage/c330');
   await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
   const names = ['Probes', 'Alerts', 'Inventory', 'Metrics', 'Events', 'Actions', 'Drift'];
   const cards = names.map((n) => panel(page, n));
@@ -324,6 +324,8 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   await page.getByRole('button', { name: /^c017,/ }).click();
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   await expect(page.getByLabel('Time range')).toHaveValue('6h');
+  // The axes and their "6 h ago" are the Metrics tab's: the Overview's tiles have none.
+  await page.getByRole('tab', { name: 'Metrics' }).click();
   const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
   await expect(metrics.getByText('Prometheus, last 6 hours')).toBeVisible();
   await expect(metrics.getByRole('button', { name: /generated history/ })).toBeVisible();
