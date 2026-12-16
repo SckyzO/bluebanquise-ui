@@ -348,7 +348,7 @@ A Cosmos `Drawer`, side `end`, size `lg`, non-modal. It opens on a row click and
 
 **Thread.** A Cosmos `CommentThread`, oldest first, for operators only. It holds the entries on the item's nodes since the item's start (notes, logbook entries, actions and claims, each with its author and time), from the thread read of section 11, not from the paged journal (my call). Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", one line of 1000 characters. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
 
-**Footer:** "Show these hosts" opens `/hosts?q=<node set>`.
+**Footer:** "Show these hosts" opens `/hosts?nodes=<node set>`.
 
 **A Back today row** opens the same panel. Its header reads "Back in production at 10:41 by alice, out 3 h 12". Its thread covers the time out.
 
@@ -492,7 +492,7 @@ Probe now is not written: it changes nothing (my call).
 | What | The node set in mono, then the text: "c017 NVMe swapped, serial S6EUNX0T412, RMA 88231" |
 | Who | Avatar and name |
 
-- **A row's node** opens `/hosts/<node>?tab=events`, or `?tab=inventory` for a logbook entry. A set opens `/hosts?q=<set>`.
+- **A row's node** opens `/hosts/<node>?tab=events`, or `?tab=inventory` for a logbook entry. A set opens `/hosts?nodes=<set>`.
 - **The search** is case-insensitive. It looks in the text, the reason, the part, serial and ticket, and the author. A node name matches an entry whose set holds it: "c017" finds an entry on `c[001-032]`.
 - **A note under the field:** "What was done through BBUI. Commands run from a shell are in the packs' AUDIT lines, on Logs."
 - **Empty:** "Nothing in the journal for these filters." `DataTable` offers "Clear filters".

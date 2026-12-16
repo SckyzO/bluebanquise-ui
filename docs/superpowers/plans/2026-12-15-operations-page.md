@@ -360,7 +360,7 @@ All other tasks use Cosmos 0.12 components only.
     - The controls write the URL. The period gives `since = now - period`; a later `?since` wins and shows as a removable `Tag` "Since your visit".
     - Person lists `page.authors`; Group lists the function groups of the snapshot's hosts. A group sends its hosts in `JournalQuery.hosts`, with the node filter's when both are set (the hosts in both).
     - A `DataTable` in `manual` mode, 25 rows a page, newest first. Its columns: When (`formatFull`, with the year, as the Logbook), Kind (`badgeOf`), What (the node set in mono, then the text, then ", part …", ", serial …", ", <ticket>" when set), Who (`Avatar` and name). The page goes back to 1 on a filter change.
-    - A row's node links to `/hosts/<n>?tab=events`, or `?tab=inventory` for a logbook entry; a set to `/hosts?q=<set>`; an empty set has no link.
+    - A row's node links to `/hosts/<n>?tab=events`, or `?tab=inventory` for a logbook entry; a set to `/hosts?nodes=<set>`; an empty set has no link.
     - The note under the search, the empty state and its "Clear filters", spec §8.
     - A viewer gets a lock, an `EmptyState` with the `Lock` icon as Settings' Configuration tab has, "The journal holds notes and reasons: operators only.", and no query is sent.
 - Cosmos: `DataTable`, `SearchInput`, `SegmentedControl` (All, Notes, Maintenances, Logbook, Actions), `Select`, `Input`, `Tag`, `Avatar`, `Badge`, `EmptyState`, `Link`.
