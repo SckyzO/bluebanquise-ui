@@ -38,7 +38,14 @@ type Offer = 'cancel' | 'end';
 
 const OFFERS: Record<
   Offer,
-  { label: string; title: (name: string) => string; text: (plan: Plan, now: number) => string }
+  {
+    label: string;
+    title: (name: string) => string;
+    text: (plan: Plan, now: number) => string;
+    confirm: string;
+    /** The dialog's dismiss button, when "Cancel" would say the opposite. */
+    dismiss?: string;
+  }
 > = {
   cancel: {
     label: 'Cancel…',
@@ -48,6 +55,9 @@ const OFFERS: Record<
       plan.drainAt <= now
         ? 'Its steps do not run, and the nodes it drained go back to production.'
         : 'Its steps do not run.',
+    confirm: 'Cancel the plan',
+    // One Cancel in the dialog: the one that cancels the plan.
+    dismiss: 'Keep the plan',
   },
   end: {
     label: 'End now…',
@@ -56,6 +66,7 @@ const OFFERS: Record<
       plan.kind === 'drain'
         ? 'The nodes it drained go back to production now.'
         : 'BBUI probes the nodes now. Those whose checks pass leave maintenance and go back to production; the others stay in maintenance.',
+    confirm: 'End now',
   },
 };
 
@@ -178,7 +189,8 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
           title={OFFERS[asked].title(name)}
           text={OFFERS[asked].text(plan, now)}
           max={STORE_TEXT_MAX}
-          confirmLabel={asked === 'cancel' ? 'Cancel the plan' : 'End now'}
+          confirmLabel={OFFERS[asked].confirm}
+          cancelLabel={OFFERS[asked].dismiss}
           intent={asked === 'cancel' ? 'danger' : undefined}
           onConfirm={send}
           onClose={() => setAsked(null)}

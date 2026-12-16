@@ -1,9 +1,16 @@
 // The Planned tab (spec §9): the plans of a week in a calendar, colored by kind, or below md the
 // plans of the next 7 days in a list; a plan opens its panel. The week (`?week=`) and the plan
-// (`?plan=`) are in the URL. Times follow the Times preference: `calendar.ts` hands the calendar
-// dates in that zone.
-import { Badge, Card, EmptyState, EventCalendar, type CalendarEvent } from '@sckyzo/cosmos-react';
-import { useId, useMemo } from 'react';
+// (`?plan=`) are in the URL; the calendar's Month and Day views are the tab's own, out of it.
+// Times follow the Times preference: `calendar.ts` hands the calendar dates in that zone.
+import {
+  Badge,
+  Card,
+  EmptyState,
+  EventCalendar,
+  type CalendarEvent,
+  type CalendarView,
+} from '@sckyzo/cosmos-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatWhen, useTimeZone } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
@@ -53,6 +60,37 @@ export function PlannedTab() {
   const shownWeek = week === null ? thisWeek : dayKey(mondayOf(week));
   const shown = useMemo(() => mondayOf(shownWeek), [shownWeek]);
 
+  // Week is the view of the URL. Month and Day open on the week shown and move a day of their own;
+  // back to Week opens the week of the day they last showed.
+  const [view, setView] = useState<CalendarView>('week');
+  const [local, setLocal] = useState<Date | null>(null);
+  // The view the calendar moves to, from its onViewChange to the render that follows: the
+  // onDateChange it may send in between is for the new view.
+  const switching = useRef<CalendarView | null>(null);
+  useEffect(() => {
+    switching.current = null;
+  }, [view]);
+
+  // A week goes in the URL as its Monday, the current one out of it; the week shown leaves the URL
+  // as it is.
+  const showWeek = (d: Date) => {
+    const monday = dayKey(mondayOf(dayKey(d)));
+    if (monday !== shownWeek) change('week', monday === thisWeek ? null : monday);
+  };
+  const changeView = (next: CalendarView) => {
+    switching.current = next;
+    if (next === 'week') showWeek(local ?? shown);
+    else if (view === 'week') setLocal(shown);
+    setView(next);
+  };
+  const changeDate = (d: Date) => {
+    const to = switching.current ?? view;
+    if (to !== 'week') setLocal(d);
+    // Back to Week the calendar picks a week of its own (the current one, from the current month):
+    // the week changeView chose stays.
+    else if (switching.current === null) showWeek(d);
+  };
+
   // A cancelled plan is not drawn; an ended or held one stays on its days.
   const events = useMemo<CalendarEvent[]>(
     () =>
@@ -74,19 +112,15 @@ export function PlannedTab() {
       <div className="hidden md:block">
         <EventCalendar
           events={events}
-          view="week"
-          date={shown}
-          // Snapped to its Monday: the calendar's Month and Day switch, which the week view keeps
-          // (Cosmos has no prop to hide it), can report another day of the same week.
-          onDateChange={(d) => {
-            const monday = dayKey(mondayOf(dayKey(d)));
-            change('week', monday === thisWeek ? null : monday);
-          }}
+          view={view}
+          onViewChange={changeView}
+          date={view === 'week' ? shown : (local ?? shown)}
+          onDateChange={changeDate}
           today={today}
           onEventClick={(e) => change('plan', e.id)}
           // The app writes its times in 24 hours, as en-GB does.
           locale="en-GB"
-          labels={{ empty: () => 'Nothing planned this week' }}
+          labels={{ empty: (period) => `Nothing planned this ${period}` }}
         />
       </div>
       <NextDays

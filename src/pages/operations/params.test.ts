@@ -17,6 +17,14 @@ describe('operations params', () => {
     expect(withTab(q('stage=taken'), 'journal').toString()).toBe('stage=taken&tab=journal');
   });
 
+  it("withTab closes the plan panel when it leaves Planned, and keeps Planned's week", () => {
+    expect(withTab(q('tab=planned&plan=p-3&week=2026-12-14'), 'now').toString()).toBe(
+      'week=2026-12-14'
+    );
+    expect(withTab(q('tab=planned&plan=p-3'), 'journal').toString()).toBe('tab=journal');
+    expect(withTab(q('plan=p-3'), 'planned').toString()).toBe('plan=p-3&tab=planned');
+  });
+
   it('journalParams reads its parameters', () => {
     expect(
       journalParams(

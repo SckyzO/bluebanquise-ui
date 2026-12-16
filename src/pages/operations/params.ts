@@ -11,11 +11,15 @@ export function tabOf(tab: string | null): OperationsTab {
   return OPERATIONS_TABS.find((t) => t === tab) ?? OPERATIONS_TABS[0];
 }
 
-/** The parameters with this tab chosen; the other parameters stay. */
+/**
+ * The parameters with this tab chosen; the other parameters stay, but for the plan panel's
+ * `?plan=`, which closes as Planned is left.
+ */
 export function withTab(params: URLSearchParams, tab: OperationsTab): URLSearchParams {
   const next = new URLSearchParams(params);
   if (tab === OPERATIONS_TABS[0]) next.delete('tab');
   else next.set('tab', tab);
+  if (tab !== 'planned') next.delete('plan');
   return next;
 }
 

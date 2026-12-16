@@ -119,6 +119,55 @@ describe('PlannedTab', () => {
     expect(where()).toBe('?tab=planned');
   });
 
+  it("Month shows the month of the shown week, and back to Week keeps the URL's week", () => {
+    renderTab('/operations?tab=planned&week=2026-12-16');
+    fireEvent.click(screen.getByRole('radio', { name: 'Month' }));
+    expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Slurm 24\.05\.5 on partition gpu · 32 nodes/ })
+    ).toBeInTheDocument();
+    expect(where()).toBe('?tab=planned&week=2026-12-16');
+    fireEvent.click(screen.getByRole('radio', { name: 'Week' }));
+    expect(where()).toBe('?tab=planned&week=2026-12-16');
+    expect(day(/^Monday,? 14 December 2026$/)).toBeInTheDocument();
+
+    // A month moved in Month stays out of the URL; back to Week opens the Monday of that month's
+    // first day.
+    fireEvent.click(screen.getByRole('radio', { name: 'Month' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    expect(screen.getByRole('heading', { name: 'January 2027' })).toBeInTheDocument();
+    expect(where()).toBe('?tab=planned&week=2026-12-16');
+    fireEvent.click(screen.getByRole('radio', { name: 'Week' }));
+    expect(where()).toBe('?tab=planned&week=2026-12-28');
+    expect(day(/^Friday,? 1 January 2027$/)).toBeInTheDocument();
+  });
+
+  it('Day moves by a day, without touching the URL', () => {
+    renderTab('/operations?tab=planned');
+    fireEvent.click(screen.getByRole('radio', { name: 'Day' }));
+    // The current week: today, Friday 11.
+    expect(
+      screen.getByRole('heading', { name: /^Friday,? 11 December 2026$/ })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
+    expect(
+      screen.getByRole('heading', { name: /^Saturday,? 12 December 2026$/ })
+    ).toBeInTheDocument();
+    expect(
+      within(calendar()).getByRole('button', { name: /^rack r02 firmware · 32 nodes/ })
+    ).toBeInTheDocument();
+    expect(where()).toBe('?tab=planned');
+    // Into the next week, still out of the URL; back to Week opens that day's week.
+    fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
+    expect(
+      screen.getByRole('heading', { name: /^Monday,? 14 December 2026$/ })
+    ).toBeInTheDocument();
+    expect(where()).toBe('?tab=planned');
+    fireEvent.click(screen.getByRole('radio', { name: 'Week' }));
+    expect(where()).toBe('?tab=planned&week=2026-12-14');
+  });
+
   it('a cancelled plan is not drawn', () => {
     const world = createWorld(NOW);
     const { source } = spiedSource(world);
@@ -198,6 +247,9 @@ describe('PlannedTab', () => {
     const ask = panel('Cancel "rack r02 firmware"');
     // It drains at its start, tomorrow: nothing to bring back yet.
     expect(within(ask).getByText('Its steps do not run.')).toBeInTheDocument();
+    // One Cancel only: the dialog's own is "Keep the plan".
+    expect(within(ask).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(within(ask).getByRole('button', { name: 'Keep the plan' })).toBeEnabled();
     const confirm = within(ask).getByRole('button', { name: 'Cancel the plan' });
     expect(confirm).toBeDisabled();
     fireEvent.change(within(ask).getByLabelText(/^Reason/), {
@@ -255,6 +307,7 @@ describe('PlannedTab', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'End now…' }));
     const ask = panel('End "PSU swap" now');
     expect(within(ask).getByText(/^BBUI probes the nodes now\./)).toBeInTheDocument();
+    expect(within(ask).getByRole('button', { name: 'Cancel' })).toBeEnabled();
     fireEvent.change(within(ask).getByLabelText(/^Reason/), { target: { value: 'Done early' } });
     fireEvent.click(within(ask).getByRole('button', { name: 'End now' }));
 
