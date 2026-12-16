@@ -10,7 +10,7 @@ import { bootSequence, consolePush } from './operation';
 import { endPlanNow, startPlanNow } from './planner';
 import { loseNode, restoreNode } from './slurm';
 import { probePass } from './supervision';
-import { after, host, type World } from './world';
+import { advance, after, host, type World } from './world';
 
 /** The presenter's user in the audit trail. */
 const PRESENTER = 'jdoe';
@@ -348,8 +348,12 @@ const planned: Scenario = {
     {
       label: 'The plan starts',
       view: '/operations?stage=maintenance',
-      // Its drain and its start move to now: the next tick drains the nodes, then starts them.
-      run: ({ w }) => startPlanNow(w, scenarioPlan(w).id),
+      // Its drain and its start move to now and run with the step, the drain first, as the world
+      // runs what is due: the step ends with the plan running, however soon Next comes.
+      run: ({ w }) => {
+        startPlanNow(w, scenarioPlan(w).id);
+        advance(w, w.now);
+      },
     },
     {
       label: 'The plan ends',

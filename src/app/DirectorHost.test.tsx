@@ -170,6 +170,16 @@ describe('the Director', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/hosts\/g042$/);
   });
 
+  it('follows a step to the page already open when the step names other parameters', () => {
+    show('/operations?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Planned maintenance on c[065-068]' }));
+    // Each step of the plan is a view of Operations: a tab, then a stage.
+    press('PageDown');
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/operations\?tab=planned$/);
+    press('PageDown');
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/operations\?stage=maintenance$/);
+  });
+
   it('moves the focus to Reset cluster when the last step disables Next step', () => {
     const { source } = show('/?director=1');
     fireEvent.click(screen.getByRole('button', { name: source.director.scenarios[0].title }));

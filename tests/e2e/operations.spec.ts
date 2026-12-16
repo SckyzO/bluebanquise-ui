@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { scrollWidths } from './helpers';
 
 test('the journal finds a logbook entry, the Notes chip filters it out, and a viewer sees the lock', async ({
   page,
@@ -207,28 +208,17 @@ test.describe('the Now tab', () => {
 
   test('at 390 px, Now and the Journal do not scroll sideways', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    // The app scrolls inside the shell, so the document's width proves nothing: the document and
-    // every ancestor of main must hold 390 px.
-    const sideways = () =>
-      page.evaluate(() => {
-        const out: string[] = [];
-        if (document.documentElement.scrollWidth > 390) out.push('html');
-        for (let el = document.querySelector('main'); el; el = el.parentElement) {
-          if (el.scrollWidth > 390) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
-        }
-        return out;
-      });
 
     await page.goto('/operations');
     // The cards DataTable draws for a phone.
     await expect(page.getByText('c330', { exact: true }).first()).toBeVisible();
-    expect(await sideways()).toEqual([]);
+    expect(await scrollWidths(page, 390)).toEqual([]);
 
     await page.getByRole('tab', { name: 'Journal' }).click();
     await expect(
       page.getByRole('table', { name: 'Journal' }).getByRole('link').first()
     ).toBeVisible();
-    expect(await sideways()).toEqual([]);
+    expect(await scrollWidths(page, 390)).toEqual([]);
   });
 
   for (const width of [1280, 1440]) {
@@ -317,10 +307,11 @@ test.describe('Planned', () => {
     await expect(saturday.getByRole('button', { name: /^rack r02 firmware/ })).toBeVisible();
   });
 
-  test('the Director plays its planned maintenance: c[065-068] go into maintenance, then show in Back today', async ({
+  test('the Director plays its planned maintenance: Follow opens each view, and c[065-068] end in Back today', async ({
     page,
   }) => {
-    await page.goto('/?director=1');
+    // On Operations already: each step is a view of it, which Follow opens all the same.
+    await page.goto('/operations?director=1');
     const director = page.getByRole('region', { name: 'Director' });
     const pick = director.getByRole('button', { name: 'Planned maintenance on c[065-068]' });
     await expect(pick).toBeVisible();
@@ -331,9 +322,9 @@ test.describe('Planned', () => {
     expect(button.x + button.width).toBeLessThanOrEqual(card.x + card.width);
     await pick.click();
     const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
-    // Follow is on with every new world: the first step opens Planned. Once on Operations, a step
-    // leaves the page as it is (DirectorHost), so the presenter picks the tab and the stage.
-    await director.getByRole('button', { name: 'Start' }).click();
+    const next = director.getByRole('button', { name: /^(Start|Next step)$/ });
+
+    await next.click();
     await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
     await expect(page).toHaveURL(/\/operations\?tab=planned$/);
     await expect(
@@ -348,18 +339,17 @@ test.describe('Planned', () => {
         .getByRole('table', { name: 'Items' })
         .getByRole('row')
         .filter({ has: page.getByText(nodes, { exact: true }) });
-    await page.getByRole('tab', { name: /^Now/ }).click();
-    await director.getByRole('button', { name: 'Next step' }).click();
-    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
-    // The plan drains them and starts their maintenance at the next tick, signed with its id.
+    await next.click();
+    await expect(page).toHaveURL(/\/operations\?stage=maintenance$/);
+    // The plan drained them and started their maintenance, signed with its id.
     await expect(rowOf('c[065-068]')).toContainText(/BIOS 2\.19 update \(plan p-\d+, jdoe\)/);
 
-    await director.getByRole('button', { name: 'Next step' }).click();
-    await expect(steps.nth(2)).toHaveAttribute('aria-current', 'step');
-    await director.getByRole('button', { name: 'Next step' }).click();
+    await next.click();
+    await expect(page).toHaveURL(/\/operations\?tab=journal$/);
+    await next.click();
+    await expect(page).toHaveURL(/\/operations\?stage=back$/);
     await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
     // Every probe passed: the plan brought the four back, on its record.
-    await page.getByRole('radio', { name: /^Back today/ }).click();
     await expect(rowOf('c[065-068]')).toBeVisible();
   });
 
@@ -367,16 +357,6 @@ test.describe('Planned', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    // The app scrolls inside the shell: the document and every ancestor of main must hold 390 px.
-    const sideways = () =>
-      page.evaluate(() => {
-        const out: string[] = [];
-        if (document.documentElement.scrollWidth > 390) out.push('html');
-        for (let el = document.querySelector('main'); el; el = el.parentElement) {
-          if (el.scrollWidth > 390) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
-        }
-        return out;
-      });
 
     await page.goto('/operations?tab=planned');
     const list = page.getByRole('list', { name: 'Next 7 days' });
@@ -388,6 +368,6 @@ test.describe('Planned', () => {
     ]);
     // The week's calendar gives way to the list.
     await expect(calendar(page)).toBeHidden();
-    expect(await sideways()).toEqual([]);
+    expect(await scrollWidths(page, 390)).toEqual([]);
   });
 });

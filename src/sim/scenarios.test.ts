@@ -459,22 +459,20 @@ describe('the planned maintenance scenario', () => {
   );
 
   it(
-    'Next before the start has run stops at "The plan starts" and says why; the next Next ends it',
+    'Next right after "The plan starts" ends the plan, with no error',
     () => {
       const play = planned();
       play.step(1);
-      // The start's steps are world timers: they run at the next tick, not before.
+      // No tick between the two steps: the start returns with the plan running.
       play.source.director.next();
+      expect(play.plan()!.state).toBe('running');
       play.source.director.next();
-      const id = play.plan()!.id;
-      expect(play.source.director.getState()).toMatchObject({
-        step: 1,
-        error: `Plan ${id} is scheduled: only a running plan can be ended.`,
-      });
-      vi.advanceTimersByTime(1000);
-      play.step(1);
       expect(play.source.director.getState()).toMatchObject({ step: 2, error: null });
-      expect(play.plan()!.state).toBe('ended');
+      vi.advanceTimersByTime(20_000);
+      expect(play.plan()).toMatchObject({ state: 'ended', held: [] });
+      for (const name of NODES) {
+        expect(play.state(name)).toMatchObject({ drained: false, maintenance: null });
+      }
       play.unsubscribe();
     },
     RACK_PLAY_TIMEOUT
