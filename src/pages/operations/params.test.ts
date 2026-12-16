@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { journalParams, tabOf, withTab } from './params';
+import { journalParams, nowParams, tabOf, withTab } from './params';
 
 const q = (s: string) => new URLSearchParams(s);
 
@@ -53,5 +53,37 @@ describe('operations params', () => {
     expect(since('2026-12-15')).toBeNull();
     expect(since('2026-12-15T10:00:00Z')).toBe(Date.UTC(2026, 11, 15, 10));
     expect(since('2026-12-15T11:00:00+01:00')).toBe(Date.UTC(2026, 11, 15, 10));
+  });
+
+  it('nowParams reads its parameters', () => {
+    expect(nowParams(q('stage=taken&who=mine&groupby=rack&q=c01&since=visit'))).toEqual({
+      stage: 'taken',
+      who: 'mine',
+      groupby: 'rack',
+      q: 'c01',
+      sinceVisit: true,
+    });
+  });
+
+  it('nowParams falls back on ?stage=foo, ?who=bar and ?groupby=baz', () => {
+    expect(nowParams(q('stage=foo&who=bar&groupby=baz&since=2026-12-15T08:00:00Z'))).toEqual({
+      stage: null,
+      who: 'all',
+      groupby: 'cause',
+      q: '',
+      sinceVisit: false,
+    });
+    expect(nowParams(q(''))).toEqual({
+      stage: null,
+      who: 'all',
+      groupby: 'cause',
+      q: '',
+      sinceVisit: false,
+    });
+  });
+
+  it("?group= is the Journal's filter and does not set Now's grouping", () => {
+    expect(nowParams(q('group=rack')).groupby).toBe('cause');
+    expect(nowParams(q('group=person')).groupby).toBe('cause');
   });
 });
