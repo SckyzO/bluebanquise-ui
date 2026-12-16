@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { journalParams, nowParams, tabOf, withTab } from './params';
+import { journalParams, nowParams, plannedParams, tabOf, withTab } from './params';
 
 const q = (s: string) => new URLSearchParams(s);
 
@@ -9,6 +9,7 @@ describe('operations params', () => {
     expect(tabOf('nope')).toBe('now');
     expect(tabOf('now')).toBe('now');
     expect(tabOf('journal')).toBe('journal');
+    expect(tabOf('planned')).toBe('planned');
   });
 
   it('withTab keeps the other parameters, and leaves Now out of the URL', () => {
@@ -85,5 +86,25 @@ describe('operations params', () => {
   it("?group= is the Journal's filter and does not set Now's grouping", () => {
     expect(nowParams(q('group=rack')).groupby).toBe('cause');
     expect(nowParams(q('group=person')).groupby).toBe('cause');
+  });
+
+  it('plannedParams reads ?week as a date and keeps ?plan', () => {
+    expect(plannedParams(q('week=2026-12-16&plan=p-12'))).toEqual({
+      week: '2026-12-16',
+      plan: 'p-12',
+    });
+    expect(plannedParams(q(''))).toEqual({ week: null, plan: null });
+    expect(plannedParams(q('plan='))).toEqual({ week: null, plan: null });
+  });
+
+  it('?week=2026-13-45 is the current week; ?plan=p-999 is kept, and the panel says so', () => {
+    expect(plannedParams(q('week=2026-13-45&plan=p-999'))).toEqual({ week: null, plan: 'p-999' });
+    // A date has to survive a round trip: 30 February does not.
+    const week = (v: string) => plannedParams(q(`week=${encodeURIComponent(v)}`)).week;
+    expect(week('2026-02-30')).toBeNull();
+    expect(week('2026-12-1')).toBeNull();
+    expect(week('2026-12-14T00:00:00Z')).toBeNull();
+    expect(week('0026-12-14')).toBeNull();
+    expect(week('2028-02-29')).toBe('2028-02-29');
   });
 });

@@ -2,7 +2,7 @@ import { JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { Stage } from './types';
 
 /** The tabs of the page, in order. The first is the default and has no parameter. */
-export const OPERATIONS_TABS = ['now', 'journal'] as const;
+export const OPERATIONS_TABS = ['now', 'journal', 'planned'] as const;
 
 export type OperationsTab = (typeof OPERATIONS_TABS)[number];
 
@@ -95,4 +95,30 @@ export function nowParams(params: URLSearchParams): NowFilters {
     q: params.get('q') ?? '',
     sinceVisit: params.get('since') === 'visit',
   };
+}
+
+// A day of the calendar: `2026-12-14`.
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export interface PlannedFilters {
+  /** `?week=`, a day the week holds; null is the current week. */
+  week: string | null;
+  /** `?plan=`, the plan whose panel is open: kept whatever it is, as the panel says what it finds. */
+  plan: string | null;
+}
+
+/**
+ * The Planned tab's parameters. A week is a real day, `YYYY-MM-DD`, that reads back the same
+ * (2026-02-30 does not): anything else is the current week, as null says. The tab snaps it to its
+ * Monday.
+ */
+export function plannedParams(params: URLSearchParams): PlannedFilters {
+  const week = params.get('week');
+  const day = ISO_DAY.exec(week ?? '');
+  const real =
+    day !== null &&
+    new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3])))
+      .toISOString()
+      .slice(0, 10) === week;
+  return { week: real ? week : null, plan: params.get('plan') || null };
 }

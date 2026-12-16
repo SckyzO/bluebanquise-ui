@@ -11,6 +11,7 @@ import {
   Select,
   Tag,
   type ColumnDef,
+  type DataTableProps,
 } from '@sckyzo/cosmos-react';
 import { Lock } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
@@ -82,7 +83,6 @@ function JournalBody() {
   const parsed = journalParams(params);
   const now = useSnapshot(selectMinute);
   const hosts = useSnapshot(selectHosts);
-  const timeZone = useTimeZone();
 
   const change = (changes: Partial<Record<(typeof FILTER_KEYS)[number], string | null>>) =>
     setParams(
@@ -142,41 +142,6 @@ function JournalBody() {
   // rendering, as the Operations page does for its dialog.
   const last = Math.max(1, Math.ceil((answer?.total ?? 0) / PAGE_SIZE));
   if (page > last) setChosen({ key: filterKey, page: last });
-
-  const columns = useMemo<ColumnDef<JournalEntry>[]>(
-    () => [
-      {
-        key: 'at',
-        label: 'When',
-        width: '12rem',
-        render: (e) => <span className="whitespace-nowrap">{formatFull(e.at, timeZone)}</span>,
-      },
-      {
-        key: 'kind',
-        label: 'Kind',
-        width: '8rem',
-        render: (e) => <Badge>{badgeOf(e.kind, e.action)}</Badge>,
-      },
-      {
-        key: 'what',
-        label: 'What',
-        minWidth: '14rem',
-        render: (e) => <What entry={e} />,
-      },
-      {
-        key: 'by',
-        label: 'Who',
-        width: '9rem',
-        render: (e) => (
-          <span className="inline-flex items-center gap-2">
-            <Avatar name={e.by} size="xs" />
-            {e.by}
-          </span>
-        ),
-      },
-    ],
-    [timeZone]
-  );
 
   const clear = () => change(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
   const filtered = JSON.stringify(filters) !== JSON.stringify(journalParams(new URLSearchParams()));
@@ -243,13 +208,11 @@ function JournalBody() {
         />
         {sinceLeads && <Tag onRemove={() => change({ since: null })}>Since your visit</Tag>}
       </div>
-      <DataTable
+      <JournalTable
         aria-label="Journal"
         manual
         rows={answer?.entries ?? []}
         rowCount={answer?.total ?? 0}
-        columns={columns}
-        rowKey={(e) => e.id}
         pageSize={PAGE_SIZE}
         page={page}
         onPageChange={(p) => setChosen({ key: filterKey, page: p })}
@@ -266,6 +229,51 @@ function JournalBody() {
       />
     </div>
   );
+}
+
+// The Journal's columns, its times in `timeZone`.
+function journalColumns(timeZone: string | undefined): ColumnDef<JournalEntry>[] {
+  return [
+    {
+      key: 'at',
+      label: 'When',
+      width: '12rem',
+      render: (e) => <span className="whitespace-nowrap">{formatFull(e.at, timeZone)}</span>,
+    },
+    {
+      key: 'kind',
+      label: 'Kind',
+      width: '8rem',
+      render: (e) => <Badge>{badgeOf(e.kind, e.action)}</Badge>,
+    },
+    {
+      key: 'what',
+      label: 'What',
+      minWidth: '14rem',
+      render: (e) => <What entry={e} />,
+    },
+    {
+      key: 'by',
+      label: 'Who',
+      width: '9rem',
+      render: (e) => (
+        <span className="inline-flex items-center gap-2">
+          <Avatar name={e.by} size="xs" />
+          {e.by}
+        </span>
+      ),
+    },
+  ];
+}
+
+/**
+ * The Journal's table, in the Times zone: the tab's, and a plan's entries in the plan panel. The
+ * rows, the paging and the empty state are the caller's.
+ */
+export function JournalTable(props: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'>) {
+  const timeZone = useTimeZone();
+  const columns = useMemo(() => journalColumns(timeZone), [timeZone]);
+  return <DataTable {...props} columns={columns} rowKey={(e) => e.id} />;
 }
 
 // A node on its own opens its Events tab, or its Inventory tab for a logbook entry, where the

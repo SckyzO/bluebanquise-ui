@@ -8,8 +8,8 @@ const DAY = 86_400_000;
 const walls = new Map<string, Intl.DateTimeFormat>();
 const LOCAL_KEY = '\0local';
 
-// The wall clock of `t` in the zone, read as if it were UTC: its offset is the zone's.
-function wallClock(t: number, timeZone: string | undefined): number {
+/** The wall clock of `t` in the zone, read as if it were UTC: its offset is the zone's. */
+export function wallClock(t: number, timeZone: string | undefined): number {
   const key = timeZone ?? LOCAL_KEY;
   let wall = walls.get(key);
   if (wall === undefined) {

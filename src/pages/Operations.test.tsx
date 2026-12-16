@@ -92,6 +92,7 @@ describe('Operations, Now and the band', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   const renderAt = (url: string, role: Role) =>
@@ -112,6 +113,31 @@ describe('Operations, Now and the band', () => {
     expect(screen.getByRole('tab', { name: 'Journal' })).toHaveAttribute('aria-selected', 'true');
     expect(band()).toBeInTheDocument();
     expect(now).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it("Planned's badge reads 3 with the seeds, the plans of the next 7 days", () => {
+    renderAt('/operations', 'operator');
+    expect(screen.getByRole('tab', { name: /^Planned\s?3$/ })).toHaveAttribute(
+      'aria-selected',
+      'false'
+    );
+  });
+
+  it('?tab=planned opens Planned, with the band above it', () => {
+    // jsdom has no matchMedia, which the calendar asks: a phone, here.
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      media: query,
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    renderAt('/operations?tab=planned', 'viewer');
+    expect(screen.getByRole('tab', { name: /^Planned\s?3$/ })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('list', { name: 'Next 7 days' })).toBeInTheDocument();
+    expect(band()).toBeInTheDocument();
   });
 
   it('the Now badge counts every issue, whatever the window the counters count', () => {

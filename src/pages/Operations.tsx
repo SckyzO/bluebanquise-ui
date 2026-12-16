@@ -13,6 +13,8 @@ import { JournalTab } from './operations/JournalTab';
 import { NoteDialog } from './operations/NoteDialog';
 import { NowTab } from './operations/NowTab';
 import { nowParams, tabOf, withTab, type OperationsTab } from './operations/params';
+import { upcomingPlans } from './operations/planned';
+import { PlannedTab } from './operations/PlannedTab';
 import { useOperations } from './operations/useOperations';
 
 const selectSnapshot = (s: Snapshot) => s;
@@ -33,6 +35,8 @@ export function Operations() {
   );
   // The issues, Detected and Taken: all of them, whatever window the counters count.
   const issues = ops.items.filter((item) => item.kind === 'issue').length;
+  // The plans scheduled or running in the next 7 days, as the tab's list shows them.
+  const planned = upcomingPlans(snapshot.board.plans, snapshot.now).length;
   // A tab change replaces the entry and keeps the other parameters, as the host page does.
   const setTab = useCallback(
     (next: OperationsTab) => setParams((current) => withTab(current, next), { replace: true }),
@@ -73,12 +77,18 @@ export function Operations() {
             Now
           </Tabs.Trigger>
           <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
+          <Tabs.Trigger value="planned" badge={planned}>
+            Planned
+          </Tabs.Trigger>
         </Tabs.List>
         <Tabs.Panel value="now">
           <NowTab ops={ops} />
         </Tabs.Panel>
         <Tabs.Panel value="journal">
           <JournalTab />
+        </Tabs.Panel>
+        <Tabs.Panel value="planned">
+          <PlannedTab />
         </Tabs.Panel>
       </Tabs>
       {noting && canAct && <NoteDialog onClose={() => setNoting(false)} />}
