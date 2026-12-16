@@ -272,3 +272,13 @@ export function productionSteps(input: HostInput): ProductionStep[] {
   }
   return steps;
 }
+
+/**
+ * Names in a sentence: "Probe now, End maintenance and Resume", "alice and mlefevre". The host
+ * page's steps and Now's holders both read it.
+ */
+export function joinNames(names: string[]): string {
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}

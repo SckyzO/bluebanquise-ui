@@ -104,7 +104,8 @@ export interface Counter {
   count: number;
   /**
    * The line under the count: `PipelineStages.amount`. With ?since=visit, Detected's and Taken's
-   * say how many of their items are new.
+   * say how many of their items are new: "5 new since your visit", or, with no visit, "5 new in
+   * the last 24 hours".
    */
   line: string;
   /** The line warns: a Taken item nobody wrote about past `noUpdateMin`. */
@@ -394,10 +395,13 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
   const of = (stage: Stage) => rows.filter((r) => r.stage === stage);
   const nodesOf = (list: readonly Row[]) => nodes(list.reduce((n, r) => n + r.hosts.length, 0));
   // With ?since=visit, an issue counter says how many of its rows are new, as the band counts
-  // them; its number stays its rows, so a pick never shows more than it says.
+  // them; its number stays its rows, so a pick never shows more than it says. Its words are the
+  // window's, as Back's label: with no visit, the last 24 hours.
+  const windowWords =
+    input.board.me.lastVisit === null ? 'in the last 24 hours' : 'since your visit';
   const news =
     input.window.kind === 'visit'
-      ? (list: readonly Row[]) => `${list.filter((r) => r.isNew).length} new since your visit`
+      ? (list: readonly Row[]) => `${list.filter((r) => r.isNew).length} new ${windowWords}`
       : null;
 
   const detected = of('detected');

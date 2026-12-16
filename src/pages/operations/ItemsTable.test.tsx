@@ -328,11 +328,12 @@ describe('ItemsTable', () => {
     expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
   });
 
-  it('fits the 950 px it has at 1280 px with the sidebar open: no column needs more', () => {
+  it("fits the 933 px it has at 1280 px with the sidebar open and main's scrollbar shown", () => {
     const { rows, snapshot } = seeded(true);
     const { table } = renderTable(rows, { snapshot });
     // DataTable never draws the table narrower than this floor; past the card's width, it scrolls.
-    expect(floorPx(table.style.minWidth)).toBeLessThanOrEqual(950);
+    // 950 px with no scrollbar, less the 15 to 17 px a Windows or Linux one takes.
+    expect(floorPx(table.style.minWidth)).toBeLessThanOrEqual(933);
   });
 
   it('draws compact rows; the second line, "New" then the facts, keeps to one line', () => {
@@ -353,16 +354,22 @@ describe('ItemsTable', () => {
     expect(also).toHaveAttribute('title', also.textContent);
   });
 
-  it('a Back row recedes: What, Age and Last update in the secondary color, not its Stage', () => {
+  it('a Back row recedes: all its text in the secondary color, not its Stage', () => {
     const { rows, snapshot } = seeded(true);
     const { cellOf } = renderTable(rows, { snapshot });
     const secondary = 'text-(--color-text-secondary)';
     expect(within(cellOf('c088', 'What')).getByText('Fan replaced')).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Nodes')).getByText('c088').parentElement).toHaveClass(secondary);
     expect(within(cellOf('c088', 'Age')).getByText(/^back /)).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Who')).getByText('alice')).toHaveClass(secondary);
     expect(within(cellOf('c088', 'Last update')).getByText(/^out /)).toHaveClass(secondary);
     expect(within(cellOf('c088', 'Stage')).getByText('Back')).not.toHaveClass(secondary);
     // An open row keeps the primary color.
     expect(within(cellOf('c145', 'What')).getByText('Services running (services)')).not.toHaveClass(
+      secondary
+    );
+    expect(within(cellOf('c098', 'Who')).getByText('alice')).not.toHaveClass(secondary);
+    expect(within(cellOf('c145', 'Nodes')).getByText('c145').parentElement).not.toHaveClass(
       secondary
     );
   });

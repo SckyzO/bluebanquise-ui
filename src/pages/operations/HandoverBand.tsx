@@ -91,7 +91,7 @@ export function HandoverBand({ handover, canRead }: { handover: Handover; canRea
       // Filled, with a subtle border and a muted lead: BB UI's neutral band.
       className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-(--color-border) bg-(--color-bg-panel) px-4 py-2 text-sm"
     >
-      {counts.length > 0 && <span className="text-(--color-text-secondary)">{lead}</span>}
+      {counts.length > 0 && <span className="text-xs text-(--color-text-secondary)">{lead}</span>}
       <div className="flex flex-wrap gap-x-1">{body}</div>
       <div className="ml-auto flex items-center gap-3">
         <Link href="/operations?since=visit">

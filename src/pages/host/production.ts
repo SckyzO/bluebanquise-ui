@@ -7,6 +7,7 @@ import {
   SLURM_UP,
   inMaintenance,
   isStale,
+  joinNames,
   noFreshData,
   slurmReasonParts,
   type HostInput,
@@ -19,6 +20,7 @@ export {
   dataAt,
   inMaintenance,
   isStale,
+  joinNames,
   latchedAt,
   leftProductionAt,
   noFreshData,
@@ -179,13 +181,6 @@ export const stepName = (id: RunStepId) => {
   const { pack, action } = RUN_ACTIONS[id];
   return actionName(pack, action);
 };
-
-/** "Probe now, End maintenance and Resume". */
-export function joinNames(names: string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
 
 /**
  * A run's stop, where it was: "Stopped at step 2: …" back to production, "Stopped at Drain: …"

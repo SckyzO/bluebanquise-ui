@@ -28,11 +28,12 @@ import type { Chip, Stage } from './types';
 
 const PAGE_SIZE = 25;
 
-// The table fits the ~950 px of a 1280 px page with the sidebar open, with no inner scroll
-// (R-F4). Stage, Nodes, Age and Who take lengths; What and Last update, the only auto columns,
-// share the rest, each at least this (DataTable gives every auto column the largest minWidth).
-// 8 + 9 + 6.5 + 9 rem, 2 × 10.25 rem and the 96 px action column: 944 px.
-const SHARED_MIN = '10.25rem';
+// The table fits a 1280 px page with the sidebar open, with no inner scroll (R-F4): about 950 px,
+// less the 15 to 17 px main's scrollbar takes on Windows and Linux, so 933. Stage, Nodes, Age
+// and Who take lengths; What and Last update, the only auto columns, share the rest, each at least
+// this (DataTable gives every auto column the largest minWidth).
+// 8 + 9 + 6.5 + 8 rem, 2 × 10 rem and the 96 px action column: 920 px.
+const SHARED_MIN = '10rem';
 
 const STAGE_LABELS: Record<Stage, string> = {
   detected: 'Detected',
@@ -56,7 +57,8 @@ const KIND_WORDS: Record<string, string> = {
 
 const selectNow = (s: Snapshot) => s.now;
 
-// What a return to production reads in: done work recedes, its Stage badge aside.
+// What a return to production reads in: done work recedes, its Stage badge aside (and the
+// avatars, which keep their color).
 const MUTED = 'text-(--color-text-secondary)';
 
 /**
@@ -168,7 +170,7 @@ function Nodes({ row }: { row: Row }) {
     row.hosts.length > 1 ? String(row.hosts.length) : null,
   ].filter((part) => part !== null);
   return (
-    <span className="break-words">
+    <span className={`break-words ${row.stage === 'back' ? MUTED : ''}`}>
       <span className="font-mono">{fold(row.hosts)}</span>
       {where.length > 0 && ` (${where.join(', ')})`}
     </span>
@@ -225,7 +227,9 @@ function Who({ row }: { row: Row }) {
   return (
     <span className="inline-flex items-center gap-2">
       <AvatarGroup size="xs" max={3} avatars={holders.map((h) => ({ name: h.user }))} />
-      <span>{held < total ? `${names}, on ${held} of ${total} nodes` : names}</span>
+      <span className={row.stage === 'back' ? MUTED : undefined}>
+        {held < total ? `${names}, on ${held} of ${total} nodes` : names}
+      </span>
     </span>
   );
 }
@@ -405,7 +409,7 @@ export function ItemsTable({
       {
         key: 'who',
         label: 'Who',
-        width: '9rem',
+        width: '8rem',
         render: (row) => <Who row={row} />,
         sortable: true,
         sortValue: whoName,

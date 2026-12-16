@@ -18,6 +18,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { Board, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
+import { joinNames } from '../../data/production';
 import { useSnapshot, useSource } from '../../data/source';
 import { ItemsTable } from './ItemsTable';
 import { nowParams, type NowFilters } from './params';
@@ -44,10 +45,6 @@ const NOTHING =
   'No node is in error, drained, down or in maintenance, and no alert fires on a host.';
 
 const selectNow = (s: Snapshot) => s.now;
-
-/** Every name, joined: "alice and mlefevre", "akim, alice and mlefevre". */
-const joinNames = (names: string[]) =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
 interface Holder {
   user: string;

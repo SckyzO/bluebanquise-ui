@@ -212,6 +212,7 @@ describe('the counters', () => {
     ];
     const board = makeBoard({
       claims: [makeClaim('c-1', ['c010'], 'alice'), makeClaim('c-2', ['c011'], 'alice')],
+      me: { user: 'jdoe', lastVisit: visit },
     });
     const visitView = stagesOf(
       stagesInput({ items, board, window: { kind: 'visit', from: visit } })
@@ -272,6 +273,9 @@ describe('the counters', () => {
     // No visit: the window is the band's, the last 24 hours, and the counter says so.
     const none = stagesFrom({ kind: 'visit', from: NOW - 24 * HOUR }, makeBoard({ back }));
     expect(none.counters.back).toMatchObject({ label: 'In the last 24 hours', count: 3 });
+    // The two windows never share a word: no visit, no "since your visit".
+    expect(none.counters.detected.line).toBe('0 new in the last 24 hours');
+    expect(none.counters.taken.line).toBe('0 new in the last 24 hours');
   });
 });
 

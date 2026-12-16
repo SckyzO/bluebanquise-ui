@@ -151,6 +151,13 @@ describe('NowTab', () => {
     renderNow('/operations?since=visit', { source: createSimulatorSource(world) });
     expect(screen.getByRole('button', { name: 'Remove In the last 24 hours' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /^In the last 24 hours/ })).toBeInTheDocument();
+    // The issue counters name the same window: c098 started more than 24 hours ago.
+    expect(screen.getByRole('radio', { name: /^Detected/ })).toHaveTextContent(
+      /^Detected55 new in the last 24 hours$/
+    );
+    expect(screen.getByRole('radio', { name: /^Taken/ })).toHaveTextContent(
+      /^Taken32 new in the last 24 hours$/
+    );
   });
 
   it('Take it on c145 claims it and toasts "You are on c145"', () => {
