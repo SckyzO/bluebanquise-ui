@@ -113,6 +113,19 @@ describe('Logbook', () => {
   it('carries the Demo badge of the Notes card', async () => {
     renderLogbook([]);
     const badge = screen.getByText('Demo');
+    const card = screen.getByRole('region', { name: 'Logbook' });
+    // After the title, before the Add entry button.
+    expect(
+      screen.getByRole('heading', { name: 'Logbook' }).compareDocumentPosition(badge) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      badge.compareDocumentPosition(within(card).getByRole('button', { name: 'Add entry' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(badge.closest('[tabindex="0"]')!.parentElement).not.toContainElement(
+      within(card).getByRole('button', { name: 'Add entry' })
+    );
     fireEvent.focus(badge.closest('[tabindex="0"]')!);
     expect(
       await screen.findByText(

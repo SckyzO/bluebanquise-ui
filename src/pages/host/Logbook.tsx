@@ -57,13 +57,11 @@ export function Logbook({
       title="Logbook"
       sub="Repairs on this node"
       flush={entries.length > 0}
+      help={<DemoBadge what="logbook entries" />}
       action={
-        <div className="flex items-center gap-2">
-          <DemoBadge what="logbook entries" />
-          <Button variant="secondary" size="sm" icon={NotebookPen} onClick={onAdd}>
-            Add entry
-          </Button>
-        </div>
+        <Button variant="secondary" size="sm" icon={NotebookPen} onClick={onAdd}>
+          Add entry
+        </Button>
       }
     >
       {entries.length === 0 ? (
