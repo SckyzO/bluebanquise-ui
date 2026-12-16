@@ -21,6 +21,7 @@ Screens:
   - **Back to production**: while the host is out of production, a card on Overview lists the steps back (write down what was done, probe, acknowledge the error, end maintenance, resume) with the facts of how it was taken out. Each step has its own button, or **Run the remaining steps** sends them in order, stops at the first one that fails, and can be stopped from the card or from the band, on any tab.
   - **Logbook** (Inventory tab): the repairs of the node, newest first, each with what was done, the part, its serial and its ticket or RMA, who wrote it and when. "Add entry" writes one, and so does "Logbook entry…" on the first step of Back to production, where an entry counts as the written record, as a note does.
 - **Operations**: what was done through BBUI. Its header holds Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab lists every note, maintenance, logbook entry and action sent through BBUI (Drain, Power reset, silences, claims), newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
+  - **Now**, the tab that opens first: what needs someone, by stage (Detected, Taken, In maintenance, Back today), the unclaimed and the worst first. The stage counters filter the table, Mine, Unclaimed and a search narrow it, and Group by splits it by cause, person or rack, all in the URL. **Take it** claims the free nodes of an item, Take over… takes someone else's after asking, and Finish opens the host. A band under the header says what changed since your last visit, until Mark as read.
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.
 - **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label.
 - **Logs**: Loki, with filters and a live view.
@@ -214,6 +215,8 @@ Roles (switcher in the user menu):
 | operator | Everything per host and per node, every action                                                                                                                                                                                                                  |
 | admin    | Same as operator, plus the Configuration tab of Settings (cluster name, links, Slurm layout, data sources) and an "Edit inventory" button that is disabled ("Coming next")                                                                                      |
 
+On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish and Add a note are disabled ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it, and the admin also sets its thresholds in Settings, Configuration.
+
 ## Development
 
 Container-first: the host needs `docker`, `make` and `git`. Nothing else is installed on it. Every target runs in a container as your UID/GID.
@@ -258,6 +261,7 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 - an nginx reverse proxy enabled by environment variables;
 - authentication with the user's own login, never a service secret in the browser;
 - BBUI's own store (notes, claims, logbook, journal), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
+- BBUI's backend ends the claims whose nodes are back in production.
 
 The simulator already speaks the wire formats of these sources, so phase 2 is a change of transport, not a rewrite of the screens.
 
@@ -265,6 +269,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
 - Notes, claims, the logbook and the journal live in the simulated BBUI store, which resets with the cluster. The journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
+- Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
 - `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs tab say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
 - On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 and 0.14.0 closed.
 
