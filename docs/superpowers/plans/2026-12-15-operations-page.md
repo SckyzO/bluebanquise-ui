@@ -198,18 +198,18 @@ All other tasks use Cosmos 0.12 components only.
 - Produces:
   - wire: `BbuiNote` gains `hosts: string`. `BbuiBoard { revision: number }` (Tasks 10 and 31 add the rest). `BbuiJournalEntry` as spec §11 without `out_since`, `batches` and `plan`. `BbuiJournalPage { entries: BbuiJournalEntry[]; total: number; authors: string[] }`, documented as `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, where `chip` is `notes`, `maintenances`, `logbook` or `actions`; `POST /api/v1/journal` with `{ hosts, action, text }` in the write table.
   - model: `HostNote` gains `hosts: string[]`. `Board { revision: number }`. `JournalEntry { id; kind: string; hosts: string[]; action: string | null; text: string; part: string | null; serial: string | null; ticket: string | null; by: string; at: number }`: `kind` is `note`, `logbook`, `action`, `claim` or `plan` today, and the wire may grow more (the store spec's "v1 only grows"). `JournalPage { entries: JournalEntry[]; total: number; authors: string[] }`. `JournalQuery { text: string; chip: JournalChip | null; hosts: string[]; by: string | null; since: number; offset: number; limit: number }`. A group filter is the Journal tab's: it sends the group's hosts (Task 7).
-  - `journalKinds.ts`: `type JournalChip = 'notes' | 'maintenances' | 'logbook' | 'actions'`; `chipOf(kind, action): JournalChip | null`; `badgeOf(kind, action): string`: `Note`, `Logbook`, `Maintenance`, `Action`, `Claim`, `Plan`, and for a kind it does not know, the kind itself with a capital, under no chip. Maintenances are Start maintenance, End maintenance, Take out of production, and every `plan` entry. Claims go under Actions.
+  - `journalKinds.ts`: `type JournalChip = 'notes' | 'maintenances' | 'logbook' | 'actions'`; `chipOf(kind, action): JournalChip | null`; `eventLabel(kind, action): string | null`: a claim's "Took it", "Took it over", "Released" or "Claim ended", an action's name, null for a note or a logbook entry; the Journal's What cell leads with it (10.5 adds the plan events). `badgeOf(kind, action): string`: `Note`, `Logbook`, `Maintenance`, `Action`, `Claim`, `Plan`, and for a kind it does not know, the kind itself with a capital, under no chip. Maintenances are Start maintenance, End maintenance, Take out of production, and every `plan` entry. Claims go under Actions.
   - normalize: `fromBbuiJournal(wire: BbuiJournalPage): JournalPage` and `fromBbuiBoard(wire: BbuiBoard): Board`. An entry whose time does not parse, or whose non-empty node set does not expand, is dropped. `''` is kept as `[]`. `fromBbuiHost` reads a note's `hosts`.
   - sim:
     - `World.bbui.notes` and `World.bbui.logbook` become `World.bbui.entries: SimEntry[]`, newest first, with `revision: number`. `World.caps.store` becomes 500 and bounds every entry, the oldest dropped first.
     - `SimEntry { id; kind: 'note' | 'logbook' | 'action' | 'claim'; hosts: string[]; action: string | null; text: string; part; serial; ticket; by: string; at: number }`. Ids come from the store's one counter: `n-<n>`, `l-<n>`, `j-<n>`.
     - `recordAction(w, record: ActionRecord, user: string, at = w.now): SimEntry`. It throws, and changes nothing, for an unknown host, an empty user, or a text `validateReason(text, STORE_TEXT_MAX)` refuses. An empty text is taken: an action that asked none. Empty `hosts` is taken: a silence with no host matcher.
     - `addNote(w, hosts: string[], text, user, at)`: one note entry with its node set.
-    - `claim` and `release` write `claim` entries, with the action `take`, `take over` or `release`. A claim the holder already has changes nothing and writes nothing. `endClaims` writes `ended`, by `bbui`, with the text `` `${host} back in production` ``, for each claim it ends.
+    - `claim` and `release` write `claim` entries, with the action `take`, `take over` or `release`. A claim the holder already has changes nothing and writes nothing. `endClaims` writes `ended`, by `bbui`, with the text "Back in production", for each claim it ends.
     - Every write moves `revision` up by one.
     - `bbuiHost` lists the note entries whose set holds the host, and the host's logbook entries.
     - `journalPage(entries: readonly SimEntry[], q: JournalQuery): BbuiJournalPage` in `serialize/bbui.ts`, a pure function over the entries, newest first:
-      - the text matches the text, part, serial, ticket and author, case-insensitive;
+      - the text matches the action's name, the text, part, serial, ticket and author, case-insensitive;
       - a node matches an entry whose set holds it;
       - the window is `since <= at`;
       - `authors` lists the authors of the entries in that window, sorted.
@@ -428,7 +428,7 @@ All other tasks use Cosmos 0.12 components only.
     - It throws for an unknown host or an empty user.
   - `releaseHosts(w, hosts: string[], user: string): void`. It takes the hosts out of the user's claims and writes a `release` entry. It throws when the user holds none of them, 9.5's 409.
   - 9.5's `claim(w, host, user)` is `claimHosts(w, [host], user, true)`, and `release(w, host, user)` is `releaseHosts(w, [host], user)`. The host record's `claim` is the claim that holds the host.
-  - `bbuiWorker: Step` replaces `endClaims`, last in `STEPS`, with no random draw. A claim ends when every host it holds is clear in the world: Supervision not in error or maintenance and not latched, a Slurm node idle, mixed or allocated, and no alert firing on it. A host whose pack is stale, or that no pack names, is not clear (store spec §6). The end writes a `claim` entry, action `ended`, text `` `${fold(hosts)} back in production` ``, by `bbui`.
+  - `bbuiWorker: Step` replaces `endClaims`, last in `STEPS`, with no random draw. A claim ends when every host it holds is clear in the world: Supervision not in error or maintenance and not latched, a Slurm node idle, mixed or allocated, and no alert firing on it. A host whose pack is stale, or that no pack names, is not clear (store spec §6). The end writes a `claim` entry, action `ended`, text "Back in production", by `bbui`.
   - `World.bbui.lastVisit: Map<string, number>`; `markRead(w, user, at = w.now): number`.
   - `World.bbui.firstSeen: Map<string, number>`; `reportFirstSeen(w, at: number, keys: string[]): void` keeps a known key's time, sets `at` for a new one, and drops the keys not sent. The revision moves only when the map changed.
   - Seeds (spec §11, "Seeds"), through these functions so they write their entries:
@@ -442,7 +442,7 @@ All other tasks use Cosmos 0.12 components only.
   - `claimHosts takes the free hosts, every host with takeOver, and ends a claim left empty`;
   - `a Take it on an item someone just claimed takes only what is still free`;
   - `releaseHosts keeps the user's other hosts, and throws for hosts the user does not hold`;
-  - `the worker ends a claim once all its hosts are clear, not when one is, with "c[301-304] back in production" by bbui`;
+  - `the worker ends a claim once all its hosts are clear, not when one is, with "Back in production" by bbui`;
   - `an alert-only claim ends with its alert`;
   - `a host whose Slurm read is stale keeps its claim`;
   - `a new problem on a host whose claim ended starts with no claim`;

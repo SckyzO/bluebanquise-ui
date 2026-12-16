@@ -258,7 +258,7 @@ A stage comes from the state, never from a click. "Take it" changes a claim, whi
 | Back today | A node that came back to production today (below) | Who brought it back |
 
 - **A partial claim** keeps the item whole. The item is Taken, and its Who cell reads "jdoe, on 21 of 32 nodes" (my call).
-- **A claim ends when its item ends** (maintainer): when all its nodes are back in production. A claim holds the nodes taken together by one "Take it" (my call). It ends when every one of them is clear: `productionOf` says in production and no alert fires on it, so an alert-only issue ends when its alert does (my call). The store writes the end in the journal ("claim ended: c[301-304] back in production", by `bbui`). In the POC the simulator checks it in a step of the tick, with no draw; in phase 2 the BBUI backend does, as it does for silences. A new problem on the same node starts again from Detected. "I'm done" still ends a claim at once.
+- **A claim ends when its item ends** (maintainer): when all its nodes are back in production. A claim holds the nodes taken together by one "Take it" (my call). It ends when every one of them is clear: `productionOf` says in production and no alert fires on it, so an alert-only issue ends when its alert does (my call). The store writes the end in the journal (a `claim` entry `ended`, text "Back in production", by `bbui`), which the Journal shows as "c[301-304]  Claim ended: Back in production". Claim entries read "Took it", "Took it over", "Released" and "Claim ended". In the POC the simulator checks it in a step of the tick, with no draw; in phase 2 the BBUI backend does, as it does for silences. A new problem on the same node starts again from Detected. "I'm done" still ends a claim at once.
 - **Back today** comes from the board's `back` entries (section 11), as the packs keep no "back" event:
   - Each End maintenance or Resume entry written since midnight, in the zone of the Times preference, is a candidate. Plan endings write these entries too (section 9).
   - Its nodes count when `productionOf` (host spec) says they are in production now and they are in no item. A node counts once, in its newest entry.
@@ -466,7 +466,7 @@ What was done through BBUI, searchable (maintainer, approved mockup).
 
 **Controls,** in the URL:
 
-- A search field (`?jq=`).
+- A search field (`?jq=`). It matches the action's name, the text, part, serial, ticket and author.
 - Kind chips: All, Notes, Maintenances, Logbook, Actions (`?kind=`).
 - A period `Select`: Last 24 hours, 7 days, 30 days, 90 days. The default is 90 days, as in the mockup (`?period=`).
 - Three filters: Node, a node set field (`?node=`); Group, a `Select` of the function groups (`?group=`); Person, a `Select` of the authors (`?by=`).
