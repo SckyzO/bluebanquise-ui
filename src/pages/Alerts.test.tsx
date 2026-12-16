@@ -185,6 +185,19 @@ describe('the alerts page', () => {
     );
   });
 
+  it('silencing an alert with no host label records no host in the journal', () => {
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    change((all) => all.map((a, i) => (i === 0 ? { ...a, host: null } : a)));
+    const target = source.getSnapshot().alerts[0]!;
+    const { recordAction } = renderAlerts('operator', source);
+    for (const b of collapsed()) fireEvent.click(b);
+    fireEvent.click(
+      screen.getByRole('button', { name: `Silence 2 h: ${target.name} on all hosts` })
+    );
+    expect(recordAction).toHaveBeenCalledWith({ hosts: [], action: 'Silence', text: '' }, 'jdoe');
+  });
+
   it('silencing a host writes "Silence" on that host', () => {
     const { recordAction, alerts } = renderAlerts();
     const target = alerts.find((a) => a.host !== null)!;

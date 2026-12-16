@@ -107,6 +107,10 @@ describe('recordAction', () => {
       at: NOW + 1000,
     });
     expect(w.bbui.revision).toBe(revision + 2);
+    // On the wire an entry with no host is an empty node set.
+    expect(journalPage(w.bbui.entries, query({})).entries.find((e) => e.id === 'j-11')?.hosts).toBe(
+      ''
+    );
     // A record dated back takes its place by time: the list stays newest first.
     const back = recordAction(
       w,
@@ -269,7 +273,7 @@ describe('one list of entries', () => {
     endClaims(w);
     expect(w.bbui.revision).toBe(revision + 3);
     expect(claims()).toEqual([
-      ['j-14', 'c018', 'ended', 'c018 back in production', 'bbui', NOW + 180_000],
+      ['j-14', 'c018', 'ended', 'Back in production', 'bbui', NOW + 180_000],
       ['j-13', 'c018', 'take', '', 'jdoe', NOW + 120_000],
       ['j-12', 'c018', 'release', '', 'mlefevre', NOW + 120_000],
       ['j-11', 'c018', 'take over', '', 'mlefevre', NOW + 60_000],
@@ -577,6 +581,10 @@ describe('journalPage', () => {
     expect(nvme.ticket).toBe('RMA 87120');
     expect(ids({ text: 'nvme' })).toEqual([nvme.id]);
     expect(ids({ text: '87120' })).toEqual([nvme.id]);
+    // The action's own name counts too: "reset" finds the Power reset row, a note has none.
+    const reset = w.bbui.entries.find((e) => e.action === 'Power reset')!;
+    expect(reset.text).not.toMatch(/reset/i);
+    expect(ids({ text: 'reset' })).toEqual([reset.id]);
     expect(ids({ text: 'MLEFEVRE' })).toEqual(
       w.bbui.entries.filter((e) => e.by === 'mlefevre').map((e) => e.id)
     );

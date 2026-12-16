@@ -36,7 +36,7 @@ export type JournalPeriod = keyof typeof PERIODS;
 export const PERIOD_KEYS = Object.keys(PERIODS) as JournalPeriod[];
 export const DEFAULT_PERIOD: JournalPeriod = '90d';
 
-export interface JournalQuery {
+export interface JournalFilters {
   text: string;
   chip: JournalChip | null;
   period: JournalPeriod;
@@ -51,7 +51,7 @@ export interface JournalQuery {
  * The Journal's filters, from a link anyone can craft: a value this reads wrongly (a kind it does
  * not know, a period out of the list, a time that is not a date) is the filter's default.
  */
-export function journalParams(params: URLSearchParams): JournalQuery {
+export function journalParams(params: URLSearchParams): JournalFilters {
   const kind = params.get('kind');
   const period = params.get('period');
   const sinceParam = params.get('since') ?? '';

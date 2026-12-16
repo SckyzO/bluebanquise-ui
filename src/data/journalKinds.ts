@@ -50,3 +50,25 @@ export function badgeOf(kind: string, action: string | null): string {
       return kind.charAt(0).toUpperCase() + kind.slice(1);
   }
 }
+
+const CLAIM_LABELS: Record<string, string> = {
+  take: 'Took it',
+  'take over': 'Took it over',
+  release: 'Released',
+  ended: 'Claim ended',
+};
+
+/**
+ * What an entry says before its text: a claim event in words, an action by its name; null for a
+ * note, a logbook entry or a kind this client does not know, which are their text alone.
+ */
+export function eventLabel(kind: string, action: string | null): string | null {
+  switch (kind) {
+    case 'claim':
+      return (action !== null && CLAIM_LABELS[action]) || null;
+    case 'action':
+      return action;
+    default:
+      return null;
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeOf, chipOf } from './journalKinds';
+import { badgeOf, chipOf, eventLabel } from './journalKinds';
 
 describe('journal kinds', () => {
   it('files each action under its chip and its badge', () => {
@@ -29,5 +29,21 @@ describe('journal kinds', () => {
     expect(chipOf('watch', 'added')).toBeNull();
     expect(badgeOf('watch', 'added')).toBe('Watch');
     expect(badgeOf('redaction', null)).toBe('Redaction');
+  });
+
+  it('names a claim event in words, an action by itself, and leaves the rest to its text', () => {
+    const cases: [string, string | null, string | null][] = [
+      ['claim', 'take', 'Took it'],
+      ['claim', 'take over', 'Took it over'],
+      ['claim', 'release', 'Released'],
+      ['claim', 'ended', 'Claim ended'],
+      ['action', 'Drain', 'Drain'],
+      ['note', null, null],
+      ['logbook', null, null],
+      ['future', 'x', null],
+    ];
+    for (const [kind, action, label] of cases) {
+      expect(eventLabel(kind, action), `${kind} ${action}`).toBe(label);
+    }
   });
 });

@@ -51,6 +51,14 @@ describe('JournalTab', () => {
     expect(where()).toBe('?jq=NVMe');
   });
 
+  it('a claim row says "Took it", not the wire verb', async () => {
+    renderTab('/operations?jq=c017');
+    const row = await rowOf(/Took it/);
+    expect(row).toHaveTextContent('c017');
+    expect(row).toHaveTextContent('Took it');
+    expect(row).not.toHaveTextContent(/take/);
+  });
+
   it('"c017" finds an entry on c[001-032]', async () => {
     renderTab('/operations?jq=c017', 'operator', (s) =>
       s.store.addNote(expand('c[001-032]'), 'Rack 1 PDU swap', 'jdoe')
@@ -63,8 +71,10 @@ describe('JournalTab', () => {
     renderTab();
     await screen.findByText(/Hung on an NFS mount/);
     fireEvent.click(screen.getByRole('radio', { name: 'Notes' }));
-    await waitFor(() => expect(screen.queryByText(/Hung on an NFS mount/)).not.toBeInTheDocument());
-    expect(screen.getByText(/BMC firmware 2\.14 to 2\.16/)).toBeInTheDocument();
+    // Loaded first: while the table loads, placeholder rows stand in for the body.
+    await screen.findByText(/BMC firmware 2\.14 to 2\.16/);
+    expect(screen.queryByText(/Hung on an NFS mount/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/NVMe swapped/)).not.toBeInTheDocument();
     expect(where()).toBe('?kind=notes');
     fireEvent.click(screen.getByRole('radio', { name: 'All' }));
     await screen.findByText(/Hung on an NFS mount/);

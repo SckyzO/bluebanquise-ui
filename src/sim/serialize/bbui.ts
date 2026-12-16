@@ -57,15 +57,16 @@ const toWire = (e: SimEntry): BbuiJournalEntry => ({
 
 /**
  * The store's answer to the Journal tab, from its entries, newest first. The text is looked for in
- * the text, part, serial, ticket and author, in any case, and a node name finds the entries whose
+ * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
  * set holds it; the hosts filter keeps an entry whose set holds one of them. The authors are those
  * of the window, whatever the other filters: the Person filter's options.
  */
 export function journalPage(entries: readonly SimEntry[], q: JournalQuery): BbuiJournalPage {
   const text = q.text.trim().toLowerCase();
   const said = (e: SimEntry) =>
-    [e.text, e.part, e.serial, e.ticket, e.by].some((f) => f?.toLowerCase().includes(text)) ||
-    e.hosts.some((h) => h.toLowerCase() === text);
+    [e.action, e.text, e.part, e.serial, e.ticket, e.by].some((f) =>
+      f?.toLowerCase().includes(text)
+    ) || e.hosts.some((h) => h.toLowerCase() === text);
   // A group sends about 400 hosts: one lookup per entry host, not a scan of the list per entry.
   const wanted = new Set(q.hosts);
   const within = entries.filter((e) => q.since <= e.at);

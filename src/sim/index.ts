@@ -180,6 +180,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // The Director is built before the source object, so `run` reads it once it exists.
   const director = createDirector({
     world: () => world,
+    // Only the id: the Director's hosts and texts are fixed, so the journal never refuses its write.
     run: (request, user) => runAction(runEnvOf(source), request, user).id,
     store,
     publish,

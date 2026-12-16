@@ -199,6 +199,6 @@ export const endClaims = (w: World): void => {
       firing(name);
     if (toHandle) continue;
     w.bbui.claims.delete(name);
-    write(w, claimEvent(name, 'ended', `${name} back in production`, 'bbui', w.now));
+    write(w, claimEvent(name, 'ended', 'Back in production', 'bbui', w.now));
   }
 };

@@ -17,7 +17,7 @@ import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatFull, useTimeZone } from '../../app/time';
-import { badgeOf, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
+import { badgeOf, eventLabel, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
 import { NodesetError, expand, fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
@@ -188,7 +188,7 @@ function JournalBody() {
         <SearchInput
           aria-label="Search the journal"
           aria-describedby={noteId}
-          placeholder="Search the text, the part, the serial, the ticket, the author or a node"
+          placeholder="Search the action, the text, the part, the serial, the ticket, the author or a node"
           value={filters.text}
           onChange={(v) => change({ jq: v })}
         />
@@ -279,8 +279,11 @@ function nodeHref(entry: JournalEntry): string | null {
 function What({ entry }: { entry: JournalEntry }) {
   const set = fold(entry.hosts);
   const href = nodeHref(entry);
-  // An action leads with its name, the reason after it; a note or a logbook entry is its text.
-  const lead = [entry.action, entry.text].filter((part) => part !== null && part !== '').join(': ');
+  // An action leads with its name, a claim with what happened, the text after it; a note or a
+  // logbook entry is its text.
+  const lead = [eventLabel(entry.kind, entry.action), entry.text]
+    .filter((part) => part !== null && part !== '')
+    .join(': ');
   const said = [
     lead,
     entry.part === null ? null : `part ${entry.part}`,

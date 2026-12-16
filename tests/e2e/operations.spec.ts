@@ -15,6 +15,9 @@ test('the journal finds a logbook entry, the Notes chip filters it out, and a vi
   // The entry is a logbook one, so the Notes chip leaves it out.
   await page.getByRole('radio', { name: 'Notes' }).click();
   await expect(page).toHaveURL(/kind=notes/);
+  // The search still says NVMe, so the table is empty once loaded: wait for that, as placeholder
+  // rows hold the body while it loads.
+  await expect(page.getByText('Nothing in the journal for these filters.')).toBeVisible();
   await expect(page.getByText('NVMe swapped')).toHaveCount(0);
 
   // The chip back on Logbook brings it back.
