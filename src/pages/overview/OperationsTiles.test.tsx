@@ -8,7 +8,17 @@ import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { backRowsOf, hostsInItems } from '../operations/backToday';
-import { HOUR, NOW, makeBoard, makeSnapshot, seededOps } from '../operations/fixtures/ops';
+import { makeReturn } from '../operations/fixtures/back';
+import {
+  HOUR,
+  MINUTE,
+  NOW,
+  makeAlert,
+  makeBoard,
+  makeHost,
+  makeSnapshot,
+  seededOps,
+} from '../operations/fixtures/ops';
 import { fakeSource, nowWrapper } from '../operations/fixtures/source';
 import { HandoverBand } from '../operations/HandoverBand';
 import { handoverOf } from '../operations/handover';
@@ -54,6 +64,26 @@ function expectTile(label: (typeof LABELS)[number], value: string, sub: string) 
   const card = tile(label);
   expect(within(card).getByText(value, { exact: true })).toBeInTheDocument();
   expect(within(card).getByText(sub, { exact: true })).toBeInTheDocument();
+}
+
+/** A board with a running plan on c[033-034] and one scheduled tomorrow, as an operator reads it. */
+function withRunningPlan() {
+  const plan: Plan = {
+    id: 'p-1',
+    kind: 'maintenance',
+    hosts: ['c033', 'c034'],
+    reason: 'rack r02 firmware',
+    drainAt: NOW - HOUR,
+    startsAt: NOW - HOUR,
+    endsAt: NOW + 3 * HOUR,
+    assignee: 'mlefevre',
+    by: 'mlefevre',
+    at: NOW - 2 * DAY,
+    state: 'running',
+    held: [],
+  };
+  const later: Plan = { ...plan, id: 'p-2', state: 'scheduled', startsAt: NOW + DAY };
+  return makeSnapshot({ board: makeBoard({ plans: [later, plan] }) });
 }
 
 describe('OperationsTiles', () => {
@@ -165,29 +195,63 @@ describe('OperationsTiles', () => {
   });
 
   it('a running plan reads "running:"; with no plan, "nothing planned"', () => {
-    const plan: Plan = {
-      id: 'p-1',
-      kind: 'maintenance',
-      hosts: ['c033', 'c034'],
-      reason: 'rack r02 firmware',
-      drainAt: NOW - HOUR,
-      startsAt: NOW - HOUR,
-      endsAt: NOW + 3 * HOUR,
-      assignee: 'mlefevre',
-      by: 'mlefevre',
-      at: NOW - 2 * DAY,
-      state: 'running',
-      held: [],
-    };
-    const later: Plan = { ...plan, id: 'p-2', state: 'scheduled', startsAt: NOW + DAY };
-    const running = makeSnapshot({ board: makeBoard({ plans: [later, plan] }) });
-    const { unmount } = renderTiles('operator', fakeSource(running).source);
+    const { unmount } = renderTiles('operator', fakeSource(withRunningPlan()).source);
     expectTile('Planned, next 7 days', '2', 'running: rack r02 firmware (2 nodes)');
     unmount();
 
     renderTiles('operator', fakeSource(makeSnapshot()).source);
     expectTile('Planned, next 7 days', '0', 'nothing planned');
-    expectTile('Issues, nobody on it', '0', 'of 0 issues');
     expectTile('In maintenance', '0', '0 nodes');
+  });
+
+  it('a viewer\'s running plan reads "running: 2 nodes", with no reason', () => {
+    const { container } = renderTiles('viewer', fakeSource(withRunningPlan()).source);
+    expectTile('Planned, next 7 days', '2', 'running: 2 nodes');
+    expect(container.innerHTML).not.toContain('rack r02');
+  });
+
+  it('with no issue, the Issues tile reads "no issue"', () => {
+    renderTiles('operator', fakeSource(makeSnapshot()).source);
+    expectTile('Issues, nobody on it', '0', 'no issue');
+  });
+
+  it('the line shows the three counts of the mockup; the band keeps its four', () => {
+    // One new issue on c001, c002 back an hour ago, and what others wrote: a note and two
+    // maintenances started.
+    const snapshot = makeSnapshot({
+      hosts: [makeHost('c001'), makeHost('c002')],
+      alerts: [makeAlert({ name: 'NodeHighLoad', host: 'c001', since: NOW - 10 * MINUTE })],
+      board: makeBoard({
+        me: { user: 'jdoe', lastVisit: NOW - 16 * HOUR },
+        back: [makeReturn({ id: 'j-1', hosts: ['c002'], at: NOW - HOUR })],
+        sinceLastVisit: { notes: 1, maintenances: 2 },
+      }),
+    });
+    const source = fakeSource(snapshot).source;
+    const handover = handoverOf(
+      itemsOf(snapshot, snapshot.board, new Map(), DEFAULT_OPERATIONS),
+      snapshot.board,
+      snapshot
+    );
+    const { container: band } = render(<HandoverBand handover={handover} canRead />, {
+      wrapper: nowWrapper(source),
+    });
+    const { container: tiles } = renderTiles('operator', source);
+    const countsOf = (where: HTMLElement) =>
+      within(within(where).getByRole('region', { name: 'Since your visit' }))
+        .getAllByRole('link')
+        .filter((a) => a.querySelector('strong') !== null)
+        .map((a) => a.textContent);
+
+    expect(countsOf(band)).toEqual([
+      '1 new issue',
+      '1 returned to production',
+      '1 note',
+      '2 maintenances started',
+    ]);
+    expect(countsOf(tiles)).toEqual(['1 new issue', '1 returned to production', '1 note']);
+    expect(within(tiles).getByRole('region', { name: 'Since your visit' })).not.toHaveTextContent(
+      /maintenance/
+    );
   });
 });

@@ -4,28 +4,33 @@ import { USER } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { useSnapshot, useSource } from '../../data/source';
 import type { Snapshot } from '../../data/model';
-import { handoverText, type Handover } from './handover';
+import { handoverText, type Handover, type HandoverCount } from './handover';
 
 const selectNow = (s: Snapshot) => s.now;
 
 /**
  * The news since the last "Mark as read", or of the last 24 hours with none, in the band's words
  * (`handoverText`), and what ends it on the right: the band's controls on Operations, a link to
- * Operations on the Overview (spec §10). A count of 0 is left out; the number of each count is in
- * bold, in its link, or plain text where it leads nowhere (a viewer's notes and maintenances).
+ * Operations on the Overview (spec §10). `only` picks the counts it shows, all of them by default:
+ * the Overview's line has the mockup's three. A count of 0 is left out; the number of each count is
+ * in bold, in its link, or plain text where it leads nowhere (a viewer's notes and maintenances).
  */
 export function HandoverLine({
   handover,
   canRead,
+  only,
   children,
 }: {
   handover: Handover;
   canRead: boolean;
+  only?: readonly HandoverCount['key'][];
   children: ReactNode;
 }) {
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
-  const { name, since, counts, nothing } = handoverText(handover, canRead, now, timeZone);
+  const text = handoverText(handover, canRead, now, timeZone);
+  const { name, since, nothing } = text;
+  const counts = only === undefined ? text.counts : text.counts.filter((c) => only.includes(c.key));
 
   return (
     <section

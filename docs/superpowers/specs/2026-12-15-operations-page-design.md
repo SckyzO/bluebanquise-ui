@@ -147,6 +147,7 @@ The entry records what was sent; the result stays in the pack's job.
 - The panel's node table has no temperature column; its Cause column shows the alert summary.
 - A journal row opens the node's Events tab, not "the right date": the host page has no time travel.
 - The Planned tab follows the Times preference, not always UTC. Racks hold 32 compute nodes, as in the simulator, not 96.
+- The Overview's four Operations tiles share one row from about 1440 px, or with the sidebar collapsed. Below that they sit two by two, as the Cosmos `KpiGrid` steps its columns, the same as the KPI row above them.
 
 ## Design
 

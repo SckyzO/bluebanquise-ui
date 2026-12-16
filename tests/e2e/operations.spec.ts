@@ -305,16 +305,23 @@ test.describe('Overview tiles', () => {
     }
   });
 
-  for (const [label, stage, badge] of [
-    ['Issues, nobody on it', 'detected', 'Detected'],
-    ['In maintenance', 'maintenance', 'Maintenance'],
-    ['Back in production today', 'back', 'Back'],
+  for (const [label, stage, counter, badge] of [
+    ['Issues, nobody on it', 'detected', 'Detected', 'Detected'],
+    ['In maintenance', 'maintenance', 'In maintenance', 'Maintenance'],
+    ['Back in production today', 'back', 'Back today', 'Back'],
   ] as const) {
     test(`"${label}" opens Now on its stage, with as many rows as it says`, async ({ page }) => {
       await page.goto('/');
       const count = await valueOf(page, label);
       await tile(page, label).click();
       await expect(page).toHaveURL(new RegExp(`/operations\\?stage=${stage}$`));
+      // Now is drawn, on that stage, and its counter says what the tile said: so no row below is
+      // no rows yet, even at 0.
+      const picked = page.getByRole('radio', { name: new RegExp(`^${counter}`) });
+      await expect(picked).toBeChecked();
+      await expect(picked).toHaveText(new RegExp(`^${counter}\\s+${count}(\\s|$)`), {
+        useInnerText: true,
+      });
       // That stage only, as many rows as the tile said.
       await expect.poll(() => badges(page)).toEqual(Array.from({ length: count }, () => badge));
     });

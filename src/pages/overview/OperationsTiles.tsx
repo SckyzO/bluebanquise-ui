@@ -6,17 +6,19 @@ import { formatAxis, formatWhen, useTimeZone, zoneSuffix } from '../../app/time'
 import type { Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
-import { formatDuration } from '../operations/age';
-import { handoverOf } from '../operations/handover';
+import { handoverOf, type HandoverCount } from '../operations/handover';
 import { HandoverLine } from '../operations/HandoverBand';
 import { nodeCount, upcomingPlans } from '../operations/planned';
-import { oldestOf } from '../operations/stages';
+import { nodesOf, oldestAge, oldestOf } from '../operations/stages';
 import type { Stage } from '../operations/types';
 import { useOperations } from '../operations/useOperations';
 
 const WEEK = 7 * 86_400_000;
 
 const selectSnapshot = (s: Snapshot) => s;
+
+/** The band's counts the Overview's line shows, as the mockup has them: no maintenances started. */
+const LINE_COUNTS: readonly HandoverCount['key'][] = ['issues', 'returned', 'notes'];
 
 /** Now on one stage: the tile lands on the rows it counts. */
 const stageHref = (stage: Stage) => `/operations?stage=${stage}`;
@@ -55,14 +57,14 @@ export function OperationsTiles() {
 
   // Every issue is Detected or Taken: the Now tab's badge.
   const issues = counters.detected.count + counters.taken.count;
-  const oldestIssue = oldestOf(rows.filter((r) => r.stage === 'detected'));
+  const detected = rows.filter((r) => r.stage === 'detected');
   const maintenance = rows.filter((r) => r.stage === 'maintenance');
   const oldestMaintenance = oldestOf(maintenance);
   const plans = upcomingPlans(ops.board.plans, now);
 
   return (
     <div className="flex flex-col gap-3">
-      <HandoverLine handover={handover} canRead={canRead}>
+      <HandoverLine handover={handover} canRead={canRead} only={LINE_COUNTS}>
         <Link href="/operations">
           Operations <span aria-hidden="true">→</span>
         </Link>
@@ -75,10 +77,9 @@ export function OperationsTiles() {
           value={counters.detected.count}
           intent={counters.detected.count > 0 ? 'warning' : 'neutral'}
           sub={
-            `of ${issues} ${issues === 1 ? 'issue' : 'issues'}` +
-            (oldestIssue === null
-              ? ''
-              : `, oldest ${formatDuration(now - oldestIssue.at)} (${fold(oldestIssue.hosts)})`)
+            issues === 0
+              ? 'no issue'
+              : `of ${issues} ${issues === 1 ? 'issue' : 'issues'}${oldestAge(detected, now)}`
           }
         />
         <KpiCard
@@ -87,7 +88,7 @@ export function OperationsTiles() {
           href={stageHref('maintenance')}
           value={counters.maintenance.count}
           sub={
-            nodeCount(maintenance.reduce((n, r) => n + r.hosts.length, 0)) +
+            nodesOf(maintenance) +
             (oldestMaintenance === null
               ? ''
               : `, oldest since ${formatWhen(oldestMaintenance.at, now, timeZone)} (${fold(oldestMaintenance.hosts)})`)

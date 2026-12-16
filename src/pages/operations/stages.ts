@@ -390,9 +390,24 @@ export function oldestOf(rows: readonly Row[]): Row | null {
   return oldest;
 }
 
+/** "3 nodes": the nodes of the rows, as a counter's line and the Overview's tiles count them. */
+export function nodesOf(rows: readonly Row[]): string {
+  return nodes(rows.reduce((n, r) => n + r.hosts.length, 0));
+}
+
+/**
+ * ", oldest 3 h (svc4)": the age and the nodes of the oldest row (`oldestOf`), after Detected's
+ * count and the Overview's Issues tile; empty with none.
+ */
+export function oldestAge(rows: readonly Row[], now: number): string {
+  const oldest = oldestOf(rows);
+  return oldest === null
+    ? ''
+    : `, oldest ${formatDuration(now - oldest.at)} (${fold(oldest.hosts)})`;
+}
+
 function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Counter> {
   const of = (stage: Stage) => rows.filter((r) => r.stage === stage);
-  const nodesOf = (list: readonly Row[]) => nodes(list.reduce((n, r) => n + r.hosts.length, 0));
   // With ?since=visit, an issue counter says how many of its rows are new, as the band counts
   // them; its number stays its rows, so a pick never shows more than it says. Its words are the
   // window's, as Back's label: with no visit, the last 24 hours.
@@ -404,7 +419,6 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
       : null;
 
   const detected = of('detected');
-  const oldest = oldestOf(detected);
   const taken = of('taken');
   const quiet = taken.filter((r) => r.noUpdateFor !== null).length;
   const maintenance = of('maintenance');
@@ -416,11 +430,7 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
     detected: {
       label: 'Detected',
       count: detected.length,
-      line:
-        news?.(detected) ??
-        (oldest === null
-          ? nodesOf(detected)
-          : `${nodesOf(detected)}, oldest ${formatDuration(input.snapshot.now - oldest.at)} (${fold(oldest.hosts)})`),
+      line: news?.(detected) ?? nodesOf(detected) + oldestAge(detected, input.snapshot.now),
       overdue: false,
     },
     taken: {
