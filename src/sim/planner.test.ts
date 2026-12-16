@@ -83,7 +83,9 @@ describe('createPlan', () => {
       state: 'scheduled',
       held: [],
       epoch: 0,
+      drainJob: null,
       probeJob: null,
+      returning: false,
       drainRan: false,
       drained: [],
       maintained: [],
@@ -425,6 +427,154 @@ describe('the planner', () => {
         ['Resume', 'c[033-034,036]', 'bbui'],
         ['ended', 'c[033-036]', 'bbui'],
       ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a node whose maintenance an operator ended, still drained by the plan, is resumed',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, START);
+      // jdoe ends c035's maintenance from its host page, and leaves it drained.
+      maintStop(w, ['c035'], 'Cable reseated', 'jdoe');
+      for (const at of [START + 1000, END, END + 1000, END + 2000]) to(w, at);
+      expect([maintenanceBy(w, 'c035'), drained(w, 'c035')]).toEqual([null, false]);
+      expect(plan).toMatchObject({ state: 'ended', held: [] });
+      expect(steps(w, plan).slice(3)).toEqual([
+        ['End maintenance', 'c[033-034,036]', 'bbui'],
+        ['Resume', 'c[033-036]', 'bbui'],
+        ['ended', 'c[033-036]', 'bbui'],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a maintenance someone else started is not ended',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, START);
+      // jdoe ends the plan's maintenance of c035, then mlefevre starts one of her own on it.
+      maintStop(w, ['c035'], 'Cable reseated', 'jdoe');
+      maintStart(w, ['c035'], 'Fan swap', 'mlefevre');
+      for (const at of [START + 1000, END, END + 1000, END + 2000]) to(w, at);
+      expect(host(w, 'c035').sup.maintenance).toMatchObject({ by: 'mlefevre', reason: 'Fan swap' });
+      // A node in maintenance is not resumed: it stays drained.
+      expect(drained(w, 'c035')).toBe(true);
+      expect(plan).toMatchObject({ state: 'ended', held: [] });
+      expect(steps(w, plan).slice(3)).toEqual([
+        ['End maintenance', 'c[033-034,036]', 'bbui'],
+        ['Resume', 'c[033-034,036]', 'bbui'],
+        ['ended', 'c[033-036]', 'bbui'],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a node drained again by someone else is left to them',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input({ kind: 'drain' }), 'alice');
+      to(w, START);
+      // jdoe resumes c035, then drains it again for a reason of their own.
+      resume(w, ['c035'], 'jdoe');
+      to(w, START + 1000);
+      drain(w, ['c035'], 'IB link flapping', 'jdoe');
+      // c036 starts failing: out of maintenance, Supervision probes it and its on_fail drains it.
+      host(w, 'c036').faults = { dmesg: 'EXT4-fs error (device nvme0n1p3)' };
+      for (const at of [START + 2000, START + 31 * MIN, START + 32 * MIN]) to(w, at);
+      expect(host(w, 'c036').slurm!.reason).toBe('[supervision] dmesg');
+      for (const at of [END, END + 1000]) to(w, at);
+      expect(host(w, 'c035').slurm).toMatchObject({
+        drain: true,
+        reason: '[jdoe] IB link flapping',
+      });
+      expect(host(w, 'c036').slurm).toMatchObject({ drain: true, reason: '[supervision] dmesg' });
+      expect(NODES.map((name) => drained(w, name))).toEqual([false, false, true, true]);
+      expect(plan).toMatchObject({ state: 'ended', held: [] });
+      expect(steps(w, plan).slice(2)).toEqual([
+        ['Resume', 'c[033-034]', 'bbui'],
+        ['ended', 'c[033-036]', 'bbui'],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'cancel while the drain runs resumes every drained node',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      // The drain sends one node every 160 ms: 50 ms in, it has drained none yet.
+      to(w, DRAIN);
+      advance(w, DRAIN + 50);
+      cancelPlan(w, plan.id, 'Vendor late', 'mlefevre');
+      // The return waits for the plan's own drain, which ends at DRAIN + 640.
+      to(w, DRAIN + 200);
+      expect(steps(w, plan).map(([action]) => action)).toEqual(['created', 'drained', 'cancelled']);
+      for (const at of [DRAIN + 1000, DRAIN + 2000, END + 2000]) to(w, at);
+      expect(NODES.some((name) => drained(w, name) || maintenanceBy(w, name) !== null)).toBe(false);
+      expect(
+        entriesOf(w, plan).map((e) => [e.action, fold(e.hosts), e.by, e.at, e.outSince])
+      ).toEqual([
+        ['created', 'c[033-036]', 'alice', NOW, undefined],
+        ['drained', 'c[033-036]', 'bbui', DRAIN, undefined],
+        ['cancelled', 'c[033-036]', 'mlefevre', DRAIN + 50, undefined],
+        ['Resume', 'c[033-036]', 'bbui', DRAIN + 1000, DRAIN],
+      ]);
+      expect(plan).toMatchObject({ state: 'cancelled', held: [] });
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'End now while the drain runs waits for it, then brings every node back',
+    () => {
+      const w = createWorld(NOW);
+      // Drained at its start, as the seeds are: the drain still runs once the plan has started.
+      const plan = createPlan(w, input({ drainAt: START }), 'alice');
+      to(w, START);
+      advance(w, START + 50);
+      endPlan(w, plan.id, 'Done early', 'jdoe');
+      // Its probe ends at START + 140, its drain at START + 640: the return waits for both.
+      to(w, START + 200);
+      expect(plan.state).toBe('running');
+      expect(() => endPlan(w, plan.id, 'Again', 'jdoe')).toThrow(
+        `Plan ${plan.id} is already ending.`
+      );
+      for (const at of [START + 1000, START + 2000]) to(w, at);
+      expect(plan).toMatchObject({ state: 'ended', held: [] });
+      expect(NODES.some((name) => drained(w, name) || maintenanceBy(w, name) !== null)).toBe(false);
+      expect(steps(w, plan).slice(3)).toEqual([
+        ['end now', 'c[033-036]', 'jdoe'],
+        ['End maintenance', 'c[033-036]', 'bbui'],
+        ['Resume', 'c[033-036]', 'bbui'],
+        ['ended', 'c[033-036]', 'bbui'],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a start that puts no node in maintenance writes no entry',
+    () => {
+      const w = createWorld(NOW);
+      maintStart(w, NODES, 'Rack PDU swap', 'jdoe');
+      const plan = createPlan(w, input(), 'alice');
+      to(w, START - 1);
+      const revision = w.bbui.revision;
+      to(w, START);
+      expect(plan.state).toBe('running');
+      expect(w.bbui.revision).toBe(revision + 1);
+      for (const at of [END, END + 1000]) to(w, at);
+      // Every node was left as jdoe had it: nothing started, nothing came back.
+      expect(steps(w, plan).map(([action]) => action)).toEqual(['created', 'drained', 'ended']);
+      expect(plan).toMatchObject({ state: 'ended', drained: [], maintained: [], held: [] });
+      expect(NODES.map((name) => maintenanceBy(w, name))).toEqual(NODES.map(() => 'jdoe'));
     },
     PLAN_TIMEOUT
   );

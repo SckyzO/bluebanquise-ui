@@ -49,13 +49,17 @@ export interface SimPlan {
   held: string[];
   /** Goes up when its times move or it ends early: a timer of an older epoch does nothing. */
   epoch: number;
-  /** The Probe now of its end, which `planWorker` follows; null until its end. */
+  /** Its own drain job, which its return waits for; null until it drains. */
+  drainJob: string | null;
+  /** The Probe now of its end, which its return waits for; null until its end. */
   probeJob: string | null;
+  /** Its end or its cancel ran, and its return waits for its jobs: `planWorker` runs it then. */
+  returning: boolean;
   /** Whether its drain step ran. */
   drainRan: boolean;
-  /** The nodes it drained itself: the return resumes them. */
+  /** The nodes it drained itself: the return resumes those it still holds drained. */
   drained: string[];
-  /** The nodes it put in maintenance itself: the return probes them. */
+  /** The nodes it put in maintenance itself: the return probes those still in it. */
   maintained: string[];
   /** The nodes a step failed on: they go no further, and the plan holds them at its end. */
   failed: string[];
@@ -147,28 +151,34 @@ function sendToSlurm(
   names: string[],
   call: (names: string[]) => ActionJob,
   failures: Failures
-): string[] {
+): { job: ActionJob | null; took: string[] } {
   const busy = new Set(busyHosts(w, 'slurm', names));
   fileUnder(failures, BUSY, [...busy]);
   return send(
     names.filter((name) => !busy.has(name)),
     call,
     failures
-  ).took;
+  );
 }
+
+// Whether a node is still as the plan left it: drained, or in maintenance, by bbui with the plan's
+// signed reason. A node someone changed since is theirs: the plan leaves it, and it counts as back.
+const drainedByPlan = (h: SimHost, plan: SimPlan) =>
+  h.slurm?.drain === true && h.slurm.reason === `[${BBUI}] ${signed(plan)}`;
+const inPlanMaintenance = (h: SimHost, plan: SimPlan) =>
+  h.sup.maintenance?.by === BBUI && h.sup.maintenance.reason === signed(plan);
 
 // The nodes of `names` a step acts on: a node a step failed on goes no further, and a node already
 // in maintenance, or drained by someone else, is left as it was, under why.
 function toActOn(w: World, plan: SimPlan, names: string[], left: Map<string, string[]>): string[] {
   const failed = new Set(plan.failed);
-  const ours = new Set(plan.drained);
   return names.filter((name) => {
     if (failed.has(name)) return false;
     const h = host(w, name);
     const why =
       h.sup.maintenance !== null
         ? 'in maintenance'
-        : h.slurm?.drain === true && !ours.has(name)
+        : h.slurm?.drain === true && !drainedByPlan(h, plan)
           ? 'drained'
           : null;
     if (why !== null) fileUnder(left, why, [name]);
@@ -191,41 +201,60 @@ function drainStep(w: World, plan: SimPlan): void {
   const left = new Map<string, string[]>();
   const failures: Failures = new Map();
   const targets = toActOn(w, plan, slurm, left);
-  plan.drained = sendToSlurm(w, targets, (names) => drain(w, names, signed(plan), BBUI), failures);
+  const sent = sendToSlurm(w, targets, (names) => drain(w, names, signed(plan), BBUI), failures);
+  plan.drained = sent.took;
+  plan.drainJob = sent.job?.id ?? null;
   plan.failed.push(...failedOn(failures));
   record(w, plan, 'drained', slurm, noted(plan, left, failures), BBUI);
 }
 
 // The start: maintenance on every node, as bbui, under the pack action's name, so the band counts
-// it as a maintenance started; and the plan runs. A Drain only plan only runs: it starts no
-// maintenance, so it writes no entry.
+// it as a maintenance started; and the plan runs. A start that put no node in maintenance, a Drain
+// only one among them, started none: it writes no entry the band would count.
 function startStep(w: World, plan: SimPlan): void {
   plan.state = 'running';
-  if (plan.kind === 'drain') {
-    w.bbui.revision++;
-    return;
-  }
   const left = new Map<string, string[]>();
   const failures: Failures = new Map();
-  const targets = toActOn(w, plan, plan.hosts, left);
-  const start = (names: string[]) => maintStart(w, names, signed(plan), BBUI);
-  plan.maintained = send(targets, start, failures).took;
-  plan.failed.push(...failedOn(failures));
-  record(w, plan, START_MAINTENANCE, plan.hosts, noted(plan, left, failures), BBUI);
+  if (plan.kind !== 'drain') {
+    const targets = toActOn(w, plan, plan.hosts, left);
+    const start = (names: string[]) => maintStart(w, names, signed(plan), BBUI);
+    plan.maintained = send(targets, start, failures).took;
+    plan.failed.push(...failedOn(failures));
+  }
+  if (plan.maintained.length === 0) w.bbui.revision++;
+  else record(w, plan, START_MAINTENANCE, plan.hosts, noted(plan, left, failures), BBUI);
 }
 
-// The end: Probe now on the nodes it put in maintenance that are still in it, and `planWorker`
-// finishes the plan once that job ended. With none to probe, it finishes at once.
+// The end: Probe now on the nodes still in the plan's maintenance, then the finish, once that job
+// and the plan's drain have ended. A node whose probe was refused fails.
 function endStep(w: World, plan: SimPlan): void {
   const failures: Failures = new Map();
-  const probed = plan.maintained.filter((name) => host(w, name).sup.maintenance !== null);
-  const { job } = send(probed, (names) => probe(w, names, BBUI), failures);
-  if (job !== null) {
-    plan.probeJob = job.id;
-    w.bbui.revision++;
-    return;
-  }
-  finish(w, plan, failures);
+  const probed = plan.maintained.filter((name) => inPlanMaintenance(host(w, name), plan));
+  plan.probeJob = send(probed, (names) => probe(w, names, BBUI), failures).job?.id ?? null;
+  plan.failed.push(...failedOn(failures));
+  returnWhenIdle(w, plan, failures);
+}
+
+const running = (w: World, job: string | null) =>
+  job !== null && w.actions.some((j) => j.id === job && j.state === 'running');
+
+// A job of the plan still runs: its drain, which drains a node every 160 ms, or its end's probe. A
+// job the jobs cap dropped counts as ended.
+const busyPlan = (w: World, plan: SimPlan) =>
+  running(w, plan.drainJob) || running(w, plan.probeJob);
+
+// The return of an end or a cancel: now when no job of the plan runs, else by `planWorker` once
+// they ended (Decision 12), so a node still being drained is brought back too.
+function returnWhenIdle(w: World, plan: SimPlan, failures: Failures): void {
+  plan.returning = true;
+  if (busyPlan(w, plan)) w.bbui.revision++;
+  else runReturn(w, plan, failures);
+}
+
+function runReturn(w: World, plan: SimPlan, failures: Failures): void {
+  plan.returning = false;
+  if (plan.state === 'cancelled') plan.held = inPlanOrder(plan, bringBack(w, plan, failures));
+  else finish(w, plan, failures);
 }
 
 // The plan's nodes among these, in its order.
@@ -235,28 +264,27 @@ function inPlanOrder(plan: SimPlan, names: string[]): string[] {
 }
 
 /**
- * The return (store design, section 7), on what the plan took out itself and that is still as it
- * left it: End maintenance on its nodes in maintenance whose checks all pass with no latched error,
- * then Resume on its drained nodes out of maintenance, by it or because it only drained them. A
- * node an operator brought back counts as back. Both entries carry the drain time, when the nodes
- * went out. Gives the nodes that did not come back.
+ * The return (store design, section 7), on what the plan took out itself and only while it is still
+ * as the plan left it: End maintenance on the nodes still in its maintenance whose checks all pass
+ * with no latched error, then Resume on the nodes it still holds drained, once out of maintenance.
+ * A node someone brought back, drained again or put in maintenance since is theirs: it counts as
+ * back. Both entries carry the drain time, when the nodes went out. Gives the nodes that did not
+ * come back.
  */
 function bringBack(w: World, plan: SimPlan, failures: Failures): string[] {
   const text = signed(plan);
   const outSince = plan.drainAt;
-  const refused = new Set(failedOn(failures));
-  const inMaintenance = plan.maintained.filter((name) => host(w, name).sup.maintenance !== null);
-  const passing = inMaintenance.filter((name) => !refused.has(name) && passes(host(w, name)));
+  const failed = new Set(plan.failed);
+  const inMaintenance = plan.maintained.filter((name) => inPlanMaintenance(host(w, name), plan));
+  const passing = inMaintenance.filter((name) => !failed.has(name) && passes(host(w, name)));
   const stop = (names: string[]) => maintStop(w, names, text, BBUI);
   const stopped = new Set(send(passing, stop, failures).took);
   if (stopped.size > 0) record(w, plan, END_MAINTENANCE, [...stopped], text, BBUI, { outSince });
-  const maintained = new Set(plan.maintained);
   const back = plan.drained.filter((name) => {
     const h = host(w, name);
-    const ours = stopped.has(name) || !maintained.has(name);
-    return ours && h.sup.maintenance === null && h.slurm?.drain === true;
+    return drainedByPlan(h, plan) && h.sup.maintenance === null;
   });
-  const resumed = sendToSlurm(w, back, (names) => resume(w, names, BBUI), failures);
+  const resumed = sendToSlurm(w, back, (names) => resume(w, names, BBUI), failures).took;
   if (resumed.length > 0) record(w, plan, RESUME, resumed, text, BBUI, { outSince });
   return [...inMaintenance.filter((name) => !stopped.has(name)), ...failedOn(failures)];
 }
@@ -354,7 +382,9 @@ export function createPlan(w: World, input: PlanInput, user: string, at = w.now)
     state: 'scheduled',
     held: [],
     epoch: 0,
+    drainJob: null,
     probeJob: null,
+    returning: false,
     drainRan: false,
     drained: [],
     maintained: [],
@@ -378,13 +408,14 @@ function endable(plan: SimPlan): void {
   if (plan.state !== 'running') {
     throw new Error(`Plan ${plan.id} is ${plan.state}: only a running plan can be ended.`);
   }
-  if (plan.probeJob !== null) throw new Error(`Plan ${plan.id} is already ending.`);
+  if (plan.returning) throw new Error(`Plan ${plan.id} is already ending.`);
 }
 
 /**
  * Cancels a scheduled plan: `cancelled` by the user, with the reason they typed. Its timers do
- * nothing from now on, and a plan that drained already resumes the nodes it drained. Throws, and
- * changes nothing, for an unknown plan, no user or reason, or a plan that is not scheduled.
+ * nothing from now on, and a plan that drained already resumes the nodes it drained, once its drain
+ * has ended. Throws, and changes nothing, for an unknown plan, no user or reason, or a plan that is
+ * not scheduled.
  */
 export function cancelPlan(w: World, id: string, reason: string, user: string): void {
   const plan = planOf(w, id);
@@ -395,12 +426,12 @@ export function cancelPlan(w: World, id: string, reason: string, user: string): 
   plan.state = 'cancelled';
   plan.epoch++;
   record(w, plan, 'cancelled', plan.hosts, reason.trim(), user);
-  plan.held = inPlanOrder(plan, bringBack(w, plan, new Map()));
+  returnWhenIdle(w, plan, new Map());
 }
 
 /**
- * End now: `end now` by the user, with the reason they typed, then the plan's end at once; its end
- * time becomes now. Throws, and changes nothing, for an unknown plan, no user or reason, or a plan
+ * End now: `end now` by the user, with the reason they typed, then the plan's end at once, and its
+ * return once the plan's jobs have ended; its end time becomes now. Throws, and changes nothing, for an unknown plan, no user or reason, or a plan
  * that is not running or is ending already.
  */
 export function endPlan(w: World, id: string, reason: string, user: string): void {
@@ -443,14 +474,12 @@ export function endPlanNow(w: World, id: string): void {
 }
 
 /**
- * The plans' part of the store's worker, a step of the tick just before `bbuiWorker`: a plan whose
- * end probe ended finishes. A probe job the jobs cap dropped counts as ended. Draws nothing while
- * no plan ends.
+ * The plans' part of the store's worker, a step of the tick just before `bbuiWorker`: the return of
+ * a plan that ended or was cancelled runs once its jobs have ended. Draws nothing while no plan
+ * returns.
  */
 export const planWorker: Step = (w) => {
   for (const plan of w.bbui.plans) {
-    if (plan.state !== 'running' || plan.probeJob === null) continue;
-    if (w.actions.some((j) => j.id === plan.probeJob && j.state === 'running')) continue;
-    finish(w, plan, new Map());
+    if (plan.returning && !busyPlan(w, plan)) runReturn(w, plan, new Map());
   }
 };
