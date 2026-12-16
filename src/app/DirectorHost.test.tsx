@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSimulatorSource } from '../sim';
+import type { DirectorState } from '../sim/director';
 import { DirectorHost } from './DirectorHost';
 
 afterEach(() => vi.useRealTimers());
@@ -178,6 +179,36 @@ describe('the Director', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/operations\?tab=planned$/);
     press('PageDown');
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/operations\?stage=maintenance$/);
+  });
+
+  it('stays on a view whose parameters the URL holds in another order', () => {
+    // A step on a view of two parameters, which no scenario has yet: the Director's state, held.
+    const source = createSimulatorSource();
+    const state: DirectorState = {
+      scenario: {
+        id: 'plan',
+        title: 'Two parameters',
+        desc: '',
+        steps: [
+          { label: 'The next week of Planned', view: '/operations?tab=planned&week=2026-12-14' },
+        ],
+      },
+      step: 0,
+      auto: false,
+      follow: true,
+      frozen: false,
+      error: null,
+    };
+    const director = { ...source.director, subscribe: () => () => {}, getState: () => state };
+    render(
+      <MemoryRouter initialEntries={['/operations?week=2026-12-14&tab=planned']}>
+        <DirectorHost director={director} />
+        <Where />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      /^\/operations\?week=2026-12-14&tab=planned$/
+    );
   });
 
   it('moves the focus to Reset cluster when the last step disables Next step', () => {

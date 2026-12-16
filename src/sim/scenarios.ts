@@ -349,17 +349,24 @@ const planned: Scenario = {
       label: 'The plan starts',
       view: '/operations?stage=maintenance',
       // Its drain and its start move to now and run with the step, the drain first, as the world
-      // runs what is due: the step ends with the plan running, however soon Next comes.
+      // runs what is due: the step ends with the plan running, however soon Next comes. Ten
+      // minutes after step 1 the plan has started on its own: the step has nothing left to do.
       run: ({ w }) => {
-        startPlanNow(w, scenarioPlan(w).id);
+        const plan = scenarioPlan(w);
+        if (plan.state !== 'scheduled') return;
+        startPlanNow(w, plan.id);
         advance(w, w.now);
       },
     },
     {
       label: 'The plan ends',
       view: '/operations?tab=journal',
-      // The end probes the nodes; those that pass come back once the probe ends.
-      run: ({ w }) => endPlanNow(w, scenarioPlan(w).id),
+      // The end probes the nodes; those that pass come back once the probe ends. Once its own end
+      // has come, the plan ends or has ended: the step has nothing left to do.
+      run: ({ w }) => {
+        const plan = scenarioPlan(w);
+        if (plan.state === 'running' && !plan.returning) endPlanNow(w, plan.id);
+      },
     },
     { label: 'Back in production', view: '/operations?stage=back' },
   ],

@@ -11,6 +11,9 @@ const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 // (488 hosts) runs for minutes of simulated time. CPU bound, they take 1.5 to 3 s on a workstation
 // and over twice that on a GitHub runner, past the default 5 s.
 const RACK_PLAY_TIMEOUT = 20_000;
+// The plan scenario played by a presenter who lets 10 or 20 minutes of the cluster run between two
+// steps: 600 to 1200 ticks of the whole cluster, a few seconds here and over twice that on a runner.
+const PLAN_LATE_TIMEOUT = 30_000;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -476,6 +479,43 @@ describe('the planned maintenance scenario', () => {
       play.unsubscribe();
     },
     RACK_PLAY_TIMEOUT
+  );
+
+  // The world runs on while the presenter talks: past 10 minutes the plan starts on its own, past
+  // 20 it ends. A step whose work the plan did already does nothing, and the script goes on.
+  it(
+    '"The plan starts" after the plan started on its own does nothing, and the plan still ends',
+    () => {
+      const play = planned();
+      play.step(1);
+      vi.advanceTimersByTime(10 * MINUTE + 1000);
+      expect(play.plan()!.state).toBe('running');
+      play.source.director.next();
+      play.source.director.next();
+      expect(play.source.director.getState()).toMatchObject({ step: 2, error: null });
+      vi.advanceTimersByTime(20_000);
+      expect(play.plan()).toMatchObject({ state: 'ended', held: [] });
+      play.unsubscribe();
+    },
+    PLAN_LATE_TIMEOUT
+  );
+
+  it(
+    '"The plan ends" after the plan ended on its own does nothing, and the script goes on',
+    () => {
+      const play = planned();
+      play.step(2);
+      vi.advanceTimersByTime(20 * MINUTE);
+      expect(play.plan()!.state).toBe('ended');
+      const entries = play.world.bbui.entries.length;
+      play.source.director.next();
+      expect(play.source.director.getState()).toMatchObject({ step: 2, error: null });
+      expect(play.world.bbui.entries).toHaveLength(entries);
+      play.source.director.next();
+      expect(play.source.director.getState()).toMatchObject({ step: 3, error: null });
+      play.unsubscribe();
+    },
+    PLAN_LATE_TIMEOUT
   );
 
   it(
