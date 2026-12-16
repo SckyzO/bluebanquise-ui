@@ -442,10 +442,19 @@ describe('PlanDialog', () => {
     expect(submit()).toBeEnabled();
 
     type('Who intervenes', ' ');
-    expect(said('Who intervenes')).toBe('A name is required.');
+    expect(said('Who intervenes')).toBe('A user name is required.');
     expect(submit()).toBeDisabled();
     type('Who intervenes', 'a'.repeat(65));
     expect(said('Who intervenes')).toBe('At most 64 characters: this name has 65.');
+    expect(submit()).toBeDisabled();
+    // A user name, not a line of text: a viewer sees it.
+    type('Who intervenes', 'the night shift');
+    expect(said('Who intervenes')).toBe(
+      'Who intervenes is a user name: letters, digits, . _ or -.'
+    );
+    expect(submit()).toBeDisabled();
+    type('Who intervenes', '-jdoe');
+    expect(said('Who intervenes')).toBe('A user name starts with a letter or a digit.');
     expect(submit()).toBeDisabled();
     type('Who intervenes', 'mlefevre');
     expect(submit()).toBeEnabled();

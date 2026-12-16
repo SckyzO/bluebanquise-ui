@@ -234,8 +234,6 @@ export interface JournalEntry {
   part: string | null;
   serial: string | null;
   ticket: string | null;
-  /** The plan it belongs to: a plan's entries only. */
-  plan: string | null;
   /** Who wrote it. */
   by: string;
   /** When, in ms. */

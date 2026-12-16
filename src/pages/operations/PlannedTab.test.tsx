@@ -455,6 +455,44 @@ describe('PlannedTab', () => {
     expect(endPlan).not.toHaveBeenCalled();
   });
 
+  it('a held plan names its held nodes: not brought back, or a step failed on them', () => {
+    // c002 failed its checks at the end; a step failed on c003 before it ever left production.
+    const held: Plan = {
+      id: 'p-1',
+      kind: 'maintenance',
+      hosts: ['c001', 'c002', 'c003'],
+      reason: 'Fan swap',
+      drainAt: NOW - 3 * HOUR,
+      startsAt: NOW - 3 * HOUR,
+      endsAt: NOW - HOUR,
+      assignee: 'jdoe',
+      by: 'jdoe',
+      at: NOW - 24 * HOUR,
+      state: 'held',
+      held: ['c002', 'c003'],
+    };
+    const fake = fakeSource(
+      makeSnapshot({
+        now: NOW,
+        hosts: makeHosts('c[001-003]'),
+        board: makeBoard({ plans: [held] }),
+      })
+    );
+    const source = {
+      ...fake.source,
+      queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
+    } as unknown as DataSource;
+    render(<PlannedTab />, {
+      wrapper: nowWrapper(source, 'operator', '/operations?tab=planned&plan=p-1'),
+    });
+    const drawer = panel('Fan swap');
+    expect(field(drawer, 'State')).toHaveTextContent('Held');
+    expect(field(drawer, 'Not brought back, or a step failed on it')).toHaveTextContent(
+      'c[002-003]'
+    );
+    expect(within(drawer).queryByText('Did not come back')).not.toBeInTheDocument();
+  });
+
   it('a 24 h drain lead reads in hours, as the plan dialog offers it', () => {
     const world = createWorld(NOW);
     const startsAt = NOW + 25 * HOUR;

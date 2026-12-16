@@ -148,12 +148,20 @@ describe('createPlan', () => {
     expect(host(w, 'c033').slurm!.reason).toHaveLength(200);
   });
 
-  it('who intervenes must be 1 to 64 characters, and a Drain only plan with no Slurm node is refused', () => {
+  it('who intervenes must be a user name of 1 to 64 characters, and a Drain only plan with no Slurm node is refused', () => {
     const w = createWorld(NOW);
     const before = structuredClone(w.bbui);
-    expect(() => createPlan(w, input({ assignee: ' ' }), 'alice')).toThrow('A name is required.');
+    expect(() => createPlan(w, input({ assignee: ' ' }), 'alice')).toThrow(
+      'A user name is required.'
+    );
     expect(() => createPlan(w, input({ assignee: 'x'.repeat(65) }), 'alice')).toThrow(
       'At most 64 characters: this name has 65.'
+    );
+    expect(() => createPlan(w, input({ assignee: 'the night shift' }), 'alice')).toThrow(
+      'Who intervenes is a user name: letters, digits, . _ or -.'
+    );
+    expect(() => createPlan(w, input({ assignee: '-jdoe' }), 'alice')).toThrow(
+      'A user name starts with a letter or a digit.'
     );
     expect(() => createPlan(w, input({ kind: 'drain', hosts: ['io01', 'io02'] }), 'alice')).toThrow(
       'None of them is a Slurm node.'

@@ -442,8 +442,8 @@ export function cancelPlan(w: World, id: string, reason: string, user: string): 
 
 /**
  * End now: `end now` by the user, with the reason they typed, then the plan's end at once, and its
- * return once the plan's jobs have ended; its end time becomes now. Throws, and changes nothing, for an unknown plan, no user or reason, or a plan
- * that is not running or is ending already.
+ * return once the plan's jobs have ended; its end time becomes now. Throws, and changes nothing,
+ * for an unknown plan, no user or reason, or a plan that is not running or is ending already.
  */
 export function endPlan(w: World, id: string, reason: string, user: string): void {
   const plan = planOf(w, id);

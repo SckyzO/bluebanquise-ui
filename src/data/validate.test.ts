@@ -224,11 +224,25 @@ describe('planReasonMax and planSuffix', () => {
 });
 
 describe('assigneeError', () => {
-  it('takes one line of 1 to 64 characters for who intervenes', () => {
+  const CHARS = 'Who intervenes is a user name: letters, digits, . _ or -.';
+
+  it('takes a user name of 1 to 64 characters for who intervenes', () => {
     expect(assigneeError('jdoe')).toBeNull();
+    expect(assigneeError('J.Doe_2-ops')).toBeNull();
+    expect(assigneeError('0day')).toBeNull();
     expect(assigneeError('x'.repeat(64))).toBeNull();
-    expect(assigneeError('  ')).toBe('A name is required.');
+    // Checked without the spaces around it, as the store keeps it.
+    expect(assigneeError(' mlefevre ')).toBeNull();
+    expect(assigneeError('  ')).toBe('A user name is required.');
     expect(assigneeError('x'.repeat(65))).toBe('At most 64 characters: this name has 65.');
-    expect(assigneeError('a\nb')).toBe('One line only: the name holds a line break.');
+  });
+
+  it('refuses any other character, and a name that does not start with a letter or a digit', () => {
+    for (const name of ['j doe', 'jdoe@corp', 'jdoe,alice', 'Jérôme', 'a\nb', 'a\tb']) {
+      expect(assigneeError(name)).toBe(CHARS);
+    }
+    for (const name of ['-jdoe', '.jdoe', '_jdoe']) {
+      expect(assigneeError(name)).toBe('A user name starts with a letter or a digit.');
+    }
   });
 });

@@ -46,7 +46,11 @@ export function timeOf(day: Date, clock: string, timeZone: string | undefined): 
   );
 }
 
-/** The day of `t` in `timeZone`, as DatePicker takes it. */
+/**
+ * The day of `t` in `timeZone`, as DatePicker takes it: the midnight of its wall-clock date. Not
+ * `toCalendarDate`'s day: that one builds the whole wall clock in the browser's zone, and a time
+ * the browser skips just before midnight, as Nuuk does in spring, lands on the next day.
+ */
 export function pickerDay(t: number, timeZone: string | undefined): Date {
   const wall = new Date(wallClock(t, timeZone));
   return new Date(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate());

@@ -63,6 +63,17 @@ describe('timeOf and whenOf', () => {
     expect(fields(when.endDay)).toEqual([2027, 3, 28]);
     expect(timeOf(when.endDay, when.endClock, 'UTC')).toBe(Date.UTC(2027, 2, 28, 2, 30));
   });
+
+  it('23:30 UTC stays on its day in a browser that skips 23:00 to 00:00 that night', () => {
+    // Nuuk springs from 23:00 on Saturday 27 March 2027 to 00:00 on Sunday: 23:30 is no time
+    // there. A day built from that wall clock would be Sunday, and the plan would move a day.
+    process.env.TZ = 'America/Nuuk';
+    const start = Date.UTC(2027, 2, 27, 23, 30);
+    const when = whenOf(start, start + 4 * 3_600_000, 'UTC');
+    expect(fields(when.startDay)).toEqual([2027, 3, 27]);
+    expect(when.startClock).toBe('23:30');
+    expect(timeOf(when.startDay, when.startClock, 'UTC')).toBe(start);
+  });
 });
 
 describe('openingWhen and atDefaultHour', () => {

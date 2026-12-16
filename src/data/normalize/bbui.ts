@@ -78,7 +78,6 @@ export function fromBbuiJournal(wire: BbuiJournalPage): JournalPage {
       part: e.part,
       serial: e.serial,
       ticket: e.ticket,
-      plan: e.plan,
       by: e.author,
       at,
     });
@@ -145,8 +144,7 @@ function planOf(p: BbuiPlan): Plan | null {
  * The board of the store, times in ms, node sets expanded, the claims also by host. A claim or an
  * entry whose time does not parse, or whose node set does not expand, is dropped, and so is a
  * first-seen time that does not parse; a last visit that does not parse is none. A plan whose times
- * or node sets do not read is dropped. `back` is newest
- * first.
+ * or node sets do not read is dropped. `back` is newest first.
  */
 export function fromBbuiBoard(wire: BbuiBoard): Board {
   const claims: Claim[] = [];
