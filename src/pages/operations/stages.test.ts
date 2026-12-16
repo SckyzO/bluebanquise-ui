@@ -140,10 +140,22 @@ describe('the counters', () => {
       makeBack({ key: 'back:c', hosts: ['c090'], at: NOW - HOUR, outSince: NOW - 6 * HOUR }),
     ];
     expect(stagesOf(seeded({ back })).counters).toEqual({
-      detected: { label: 'Detected', count: 5, line: '5 nodes, oldest 3 h (svc4)' },
-      taken: { label: 'Taken', count: 3, line: '1 without news for 2 h' },
-      maintenance: { label: 'In maintenance', count: 2, line: '3 nodes, 2 ready to finish' },
-      back: { label: 'Back today', count: 3, line: 'median 2 h 06 out of production' },
+      detected: {
+        label: 'Detected',
+        count: 5,
+        line: '5 nodes, oldest 3 h (svc4)',
+        overdue: false,
+      },
+      // The one line that warns: someone owes news.
+      taken: { label: 'Taken', count: 3, line: '1 without news for 2 h', overdue: true },
+      maintenance: {
+        label: 'In maintenance',
+        count: 2,
+        line: '3 nodes, 2 ready to finish',
+        overdue: false,
+      },
+      // Spec §10's copy, short enough for one line at 1280 px.
+      back: { label: 'Back today', count: 3, line: 'median time out 2 h 06', overdue: false },
     });
   });
 
@@ -175,11 +187,50 @@ describe('the counters', () => {
         back: [makeBack({ outSince: null })],
       })
     );
-    expect(counters.detected).toEqual({ label: 'Detected', count: 2, line: '3 nodes' });
-    expect(counters.taken).toEqual({ label: 'Taken', count: 1, line: '2 nodes' });
+    const quiet = { overdue: false };
+    expect(counters.detected).toEqual({ label: 'Detected', count: 2, line: '3 nodes', ...quiet });
+    expect(counters.taken).toEqual({ label: 'Taken', count: 1, line: '2 nodes', ...quiet });
     // Its detail is not read: nothing says it is ready.
-    expect(counters.maintenance).toEqual({ label: 'In maintenance', count: 1, line: '1 node' });
-    expect(counters.back).toEqual({ label: 'Back today', count: 1, line: '1 node' });
+    expect(counters.maintenance).toEqual({
+      label: 'In maintenance',
+      count: 1,
+      line: '1 node',
+      ...quiet,
+    });
+    expect(counters.back).toEqual({ label: 'Back today', count: 1, line: '1 node', ...quiet });
+  });
+
+  it('with ?since=visit, Detected and Taken count the issues new since the visit; every row stays', () => {
+    const visit = NOW - 2 * HOUR;
+    const items = [
+      makeItem({ hosts: ['c001'], start: visit + MINUTE }),
+      makeItem({ hosts: ['c002'], cause: 'check:ssh', start: visit - MINUTE }),
+      // No time of its own yet: no news, as the band counts it.
+      makeItem({ hosts: ['c003'], cause: 'check:drift', start: NOW, startIsFallback: true }),
+      makeItem({ hosts: ['c010'], cause: 'check:services', start: visit + 2 * MINUTE }),
+      makeItem({ hosts: ['c011'], cause: 'check:bmc', start: visit - HOUR }),
+    ];
+    const board = makeBoard({
+      claims: [makeClaim('c-1', ['c010'], 'alice'), makeClaim('c-2', ['c011'], 'alice')],
+    });
+    const visitView = stagesOf(
+      stagesInput({ items, board, window: { kind: 'visit', from: visit } })
+    );
+    expect(visitView.counters.detected).toMatchObject({
+      count: 1,
+      line: '1 node, oldest 1 h 59 (c001)',
+    });
+    expect(visitView.counters.taken).toMatchObject({ count: 1, line: '1 node' });
+    expect(visitView.rows.map((r) => [r.hosts[0], r.isNew])).toEqual([
+      ['c002', false],
+      ['c001', true],
+      ['c003', false],
+      ['c011', false],
+      ['c010', true],
+    ]);
+    // The day counts them all.
+    const day = stagesOf(stagesInput({ items, board })).counters;
+    expect([day.detected.count, day.taken.count]).toEqual([3, 2]);
   });
 
   it('Back today counts since midnight; with ?since=visit, "Returned since your visit" counts since the visit, "In the last 24 hours" with none', () => {
@@ -669,6 +720,7 @@ describe('group by', () => {
       label: 'In maintenance',
       count: 1,
       line: '3 nodes, 2 ready to finish',
+      overdue: false,
     });
   });
 

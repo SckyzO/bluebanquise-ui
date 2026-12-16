@@ -42,6 +42,9 @@ export function noUpdateFor(
   return ms >= config.noUpdateMin * MINUTE ? ms : null;
 }
 
+/** The color of a Taken item nobody wrote about: its Last update, and the Taken counter's line. */
+export const NO_UPDATE_TONE = 'text-amber-700 dark:text-amber-400';
+
 /** "No update for 2 h 10". */
 export function noUpdateText(ms: number): string {
   return `No update for ${formatDuration(ms)}`;

@@ -20,13 +20,19 @@ import { useConfig, type OperationsConfig } from '../../config';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
-import { ageTone, formatDuration, noUpdateText } from './age';
+import { NO_UPDATE_TONE, ageTone, formatDuration, noUpdateText } from './age';
 import { STAGE_ORDER, freeHosts, titleOf } from './rows';
 import { STAGE_INTENT } from './stageIntent';
 import type { LastUpdate, Row } from './stages';
 import type { Chip, Stage } from './types';
 
 const PAGE_SIZE = 25;
+
+// The table fits the ~950 px of a 1280 px page with the sidebar open, with no inner scroll
+// (R-F4). Stage, Nodes, Age and Who take lengths; What and Last update, the only auto columns,
+// share the rest, each at least this (DataTable gives every auto column the largest minWidth).
+// 8 + 9 + 6.5 + 9 rem, 2 × 10.25 rem and the 96 px action column: 944 px.
+const SHARED_MIN = '10.25rem';
 
 const STAGE_LABELS: Record<Stage, string> = {
   detected: 'Detected',
@@ -49,6 +55,9 @@ const KIND_WORDS: Record<string, string> = {
 };
 
 const selectNow = (s: Snapshot) => s.now;
+
+// What a return to production reads in: done work recedes, its Stage badge aside.
+const MUTED = 'text-(--color-text-secondary)';
 
 /**
  * The row's item when the row holds all its nodes; null for a part of one, or a return. Its racks
@@ -112,22 +121,35 @@ function What({
       : null,
     silencedUntil !== null ? `Silenced until ${formatWhen(silencedUntil, now, timeZone)}` : null,
   ].filter((fact) => fact !== null);
+  // The chip and the title on one line where they fit; past that, the title goes under the chip
+  // whole, never squeezed beside it into a column of syllables. The second line (spec §5: "New",
+  // then the facts) keeps to one line, each fact whole in its title. A return recedes: it is done.
   return (
-    <span className="flex min-w-0 flex-col gap-1">
-      <span className="flex flex-wrap items-center gap-2">
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {item !== null && <ChipBadge chip={item.chip} />}
-        <span className="font-medium break-words">{titleOf(row, canRead)}</span>
+        <span className={`font-medium break-words ${row.stage === 'back' ? MUTED : ''}`}>
+          {titleOf(row, canRead)}
+        </span>
       </span>
       {(row.isNew || facts.length > 0) && (
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--color-text-secondary)">
+        <span className="flex min-w-0 items-center gap-x-3 text-xs text-(--color-text-secondary)">
           {row.isNew && (
-            <Badge size="sm" intent="brand">
-              New
-            </Badge>
+            <span className="shrink-0">
+              <Badge size="sm" intent="brand">
+                New
+              </Badge>
+            </span>
           )}
-          {facts.map((fact) => (
-            <span key={fact}>{fact}</span>
-          ))}
+          {facts.length > 0 && (
+            <span className="min-w-0 truncate">
+              {facts.map((fact, i) => (
+                <span key={fact} title={fact} className={i > 0 ? 'ms-3' : undefined}>
+                  {fact}
+                </span>
+              ))}
+            </span>
+          )}
         </span>
       )}
     </span>
@@ -169,7 +191,9 @@ function Age({
     return <span className="text-(--color-text-secondary)">unknown</span>;
   }
   if (row.stage === 'maintenance') return <>since {formatWhen(row.at, now, timeZone)}</>;
-  if (row.stage === 'back') return <>back {formatWhen(row.at, now, timeZone)}</>;
+  if (row.stage === 'back') {
+    return <span className={MUTED}>back {formatWhen(row.at, now, timeZone)}</span>;
+  }
   // The color is the dot's; the text carries the value.
   const ms = now - row.at;
   return (
@@ -216,12 +240,18 @@ function entryText(update: Extract<LastUpdate, { kind: 'entry' }>, now: number):
 
 function LastUpdateCell({ row, now }: { row: Row; now: number }) {
   if (row.noUpdateFor !== null) {
-    return (
-      <span className="text-amber-700 dark:text-amber-400">{noUpdateText(row.noUpdateFor)}</span>
-    );
+    return <span className={NO_UPDATE_TONE}>{noUpdateText(row.noUpdateFor)}</span>;
   }
   const update = row.lastUpdate;
-  if (update === null) return null;
+  // Nothing written yet: a dash, which a screen reader reads as a word.
+  if (update === null) {
+    return (
+      <span className="text-(--color-text-muted)">
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">none</span>
+      </span>
+    );
+  }
   switch (update.kind) {
     case 'entry':
       return <span className="break-words">{entryText(update, now)}</span>;
@@ -239,7 +269,11 @@ function LastUpdateCell({ row, now }: { row: Row; now: number }) {
         </>
       );
     case 'out':
-      return <>{update.ms === null ? 'time out unknown' : `out ${formatDuration(update.ms)}`}</>;
+      return (
+        <span className={MUTED}>
+          {update.ms === null ? 'time out unknown' : `out ${formatDuration(update.ms)}`}
+        </span>
+      );
   }
 }
 
@@ -337,7 +371,7 @@ export function ItemsTable({
       {
         key: 'stage',
         label: 'Stage',
-        width: '10rem',
+        width: '8rem',
         render: (row) => <StageCell row={row} />,
         sortable: true,
         sortValue: (row) => STAGE_ORDER[row.stage],
@@ -345,7 +379,7 @@ export function ItemsTable({
       {
         key: 'what',
         label: 'What',
-        minWidth: '16rem',
+        minWidth: SHARED_MIN,
         mobile: 'title',
         render: (row) => <What row={row} canRead={canRead} now={now} timeZone={timeZone} />,
         sortable: true,
@@ -355,7 +389,7 @@ export function ItemsTable({
       {
         key: 'nodes',
         label: 'Nodes',
-        minWidth: '9rem',
+        width: '9rem',
         render: (row) => <Nodes row={row} />,
         sortable: true,
         sortValue: (row) => row.hosts.length,
@@ -363,7 +397,7 @@ export function ItemsTable({
       {
         key: 'age',
         label: 'Age',
-        width: '9rem',
+        width: '6.5rem',
         render: (row) => <Age row={row} now={now} timeZone={timeZone} config={config} />,
         sortable: true,
         sortValue: (row) => row.at,
@@ -371,7 +405,7 @@ export function ItemsTable({
       {
         key: 'who',
         label: 'Who',
-        minWidth: '10rem',
+        width: '9rem',
         render: (row) => <Who row={row} />,
         sortable: true,
         sortValue: whoName,
@@ -379,7 +413,7 @@ export function ItemsTable({
       {
         key: 'update',
         label: 'Last update',
-        minWidth: '12rem',
+        minWidth: SHARED_MIN,
         render: (row) => <LastUpdateCell row={row} now={now} />,
         sortable: true,
         sortValue: updateAt,
@@ -398,6 +432,7 @@ export function ItemsTable({
         <Action row={row} canAct={canAct} onTake={onTake} onTakeOver={onTakeOver} />
       )}
       pageSize={PAGE_SIZE}
+      density="compact"
       mobileLayout="cards"
       emptyTitle={emptyTitle}
       emptyDescription={emptyDescription}

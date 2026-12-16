@@ -97,10 +97,15 @@ export interface Row {
 
 export interface Counter {
   label: string;
-  /** Detected, Taken and In maintenance count items; Back today its rows. */
+  /**
+   * Detected, Taken and In maintenance count items; Back today its rows. With ?since=visit,
+   * Detected and Taken count the issues new since the visit, as the band does.
+   */
   count: number;
   /** The line under the count: `PipelineStages.amount`. */
   line: string;
+  /** The line warns: a Taken item nobody wrote about past `noUpdateMin`. */
+  overdue: boolean;
 }
 
 export interface Stages {
@@ -384,15 +389,18 @@ function backRow(back: BackRow, hosts: string[], key: string, board: Board): Row
 
 function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Counter> {
   const of = (stage: Stage) => rows.filter((r) => r.stage === stage);
+  // The counters count the window (spec §2): with ?since=visit, the issues new since the visit.
+  const issues = (stage: Stage) =>
+    input.window.kind === 'visit' ? of(stage).filter((r) => r.isNew) : of(stage);
   const nodesOf = (list: readonly Row[]) => nodes(list.reduce((n, r) => n + r.hosts.length, 0));
 
-  const detected = of('detected');
+  const detected = issues('detected');
   // A start no first-seen time has settled is the snapshot's: no age, so never the oldest.
   let oldest: Row | null = null;
   for (const r of detected) {
     if (!r.item!.startIsFallback && (oldest === null || r.at < oldest.at)) oldest = r;
   }
-  const taken = of('taken');
+  const taken = issues('taken');
   const quiet = taken.filter((r) => r.noUpdateFor !== null).length;
   const maintenance = of('maintenance');
   const ready = maintenance.reduce((n, r) => n + r.ready, 0);
@@ -407,6 +415,7 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
         oldest === null
           ? nodesOf(detected)
           : `${nodesOf(detected)}, oldest ${formatDuration(input.snapshot.now - oldest.at)} (${fold(oldest.hosts)})`,
+      overdue: false,
     },
     taken: {
       label: 'Taken',
@@ -415,16 +424,20 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
         quiet > 0
           ? `${quiet} without news for ${formatDuration(input.config.noUpdateMin * MINUTE)}`
           : nodesOf(taken),
+      overdue: quiet > 0,
     },
     maintenance: {
       label: 'In maintenance',
       count: maintenance.length,
       line: ready > 0 ? `${nodesOf(maintenance)}, ${ready} ready to finish` : nodesOf(maintenance),
+      overdue: false,
     },
     back: {
       label: backLabel(input),
       count: back.length,
-      line: median === null ? nodesOf(back) : `median ${formatDuration(median)} out of production`,
+      // Spec §10's words, the Overview tile's: one line at 1280 px.
+      line: median === null ? nodesOf(back) : `median time out ${formatDuration(median)}`,
+      overdue: false,
     },
   };
 }

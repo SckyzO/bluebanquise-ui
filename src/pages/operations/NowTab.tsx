@@ -10,7 +10,7 @@ import {
   Select,
   Tag,
 } from '@sckyzo/cosmos-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { focusIfLost } from '../../app/focus';
 import { USER, useRole } from '../../app/role';
@@ -35,9 +35,9 @@ const WHO_LABELS: Record<NowFilters['who'], string> = {
 };
 
 const GROUP_OPTIONS: { value: NowFilters['groupby']; label: string }[] = [
-  { value: 'cause', label: 'Cause' },
-  { value: 'person', label: 'Person' },
-  { value: 'rack', label: 'Rack' },
+  { value: 'cause', label: 'Group by cause' },
+  { value: 'person', label: 'Group by person' },
+  { value: 'rack', label: 'Group by rack' },
 ];
 
 const NOTHING =
@@ -45,8 +45,8 @@ const NOTHING =
 
 const selectNow = (s: Snapshot) => s.now;
 
-/** "alice and mlefevre", "akim, alice and mlefevre". */
-const namesOf = (names: string[]) =>
+/** Every name, joined: "alice and mlefevre", "akim, alice and mlefevre". */
+const joinNames = (names: string[]) =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
 interface Holder {
@@ -89,7 +89,7 @@ function TakeOverDialog({
   const message =
     holders.length === 1
       ? `${only.user} is on ${nodes} since ${formatWhen(only.since, now, timeZone)}. Take over?`
-      : `${namesOf(holders.map((h) => h.user))} are on these nodes. Take over?`;
+      : `${joinNames(holders.map((h) => h.user))} are on these nodes. Take over?`;
   return (
     <Modal.Alert
       open
@@ -116,7 +116,6 @@ export function NowTab({ ops }: { ops: NowData }) {
   const timeZone = useTimeZone();
   const [params, setParams] = useSearchParams();
   const filters = nowParams(params);
-  const groupLabel = useId();
   const { stages, board } = ops;
 
   // A default leaves the address: `null` or '' removes the parameter.
@@ -151,9 +150,19 @@ export function NowTab({ ops }: { ops: NowData }) {
   const holders = asked === null ? [] : othersOn(asked, board);
   if (asked !== null && (!canAct || holders.length === 0)) setAsked(null);
 
-  // The nodes the table hands over are the free ones (D17): what the toast names is what is taken.
-  const take = (hosts: string[]) =>
-    storeWrite(`You are on ${fold(hosts)}`, () => store.claim(hosts, USER, false));
+  // Take it hands over the free nodes (D17), so the toast names what is taken. A claim that went
+  // through takes its button with it, as the row changes: the focus then goes to the page's
+  // heading rather than <body> (R-F3). Counted, so each claim runs the effect once, after the
+  // commit that removed the button.
+  const [claimed, setClaimed] = useState(0);
+  useEffect(() => {
+    if (claimed > 0) focusIfLost();
+  }, [claimed]);
+  const claim = (hosts: string[], takeOver: boolean) => {
+    if (storeWrite(`You are on ${fold(hosts)}`, () => store.claim(hosts, USER, takeOver))) {
+      setClaimed((n) => n + 1);
+    }
+  };
 
   const lastVisit = board.me.lastVisit;
   const nothing = stages.rows.length === 0;
@@ -175,14 +184,8 @@ export function NowTab({ ops }: { ops: NowData }) {
         onStage={(stage) => change({ stage })}
       />
       <StaleNotices stale={ops.stale} />
-      {ops.hostless > 0 && (
-        <p className="text-sm">
-          {ops.hostless === 1 ? '1 firing alert is' : `${ops.hostless} firing alerts are`} not about
-          a host: <Link href="/alerts">Alerts</Link>
-        </p>
-      )}
       <div className="flex flex-wrap items-center gap-3">
-        {/* Below sm the segmented controls do not fit: a menu there, as on the Overview's map. */}
+        {/* Below sm the segmented control does not fit: a menu there, as on the Overview's map. */}
         <div className="w-full sm:hidden">
           <Select
             aria-label="Who"
@@ -199,28 +202,14 @@ export function NowTab({ ops }: { ops: NowData }) {
             onChange={setWho}
           />
         </div>
-        <div className="flex items-center gap-2">
-          <span id={groupLabel} className="text-sm text-(--color-text-secondary)">
-            Group by
-          </span>
-          <div className="sm:hidden">
-            <Select
-              aria-labelledby={groupLabel}
-              options={GROUP_OPTIONS}
-              value={filters.groupby}
-              onChange={(e) => setGroup(e.target.value)}
-              fullWidth={false}
-            />
-          </div>
-          <div className="hidden sm:block">
-            <SegmentedControl
-              aria-labelledby={groupLabel}
-              options={GROUP_OPTIONS}
-              value={filters.groupby}
-              onChange={setGroup}
-            />
-          </div>
-        </div>
+        {/* A menu at every width: the grouping is a view, not a filter as important as who. */}
+        <Select
+          aria-label="Group by"
+          options={GROUP_OPTIONS}
+          value={filters.groupby}
+          onChange={(e) => setGroup(e.target.value)}
+          fullWidth={false}
+        />
         <SearchInput
           aria-label="Filter nodes, causes, people"
           placeholder="Filter nodes, causes, people…"
@@ -233,19 +222,30 @@ export function NowTab({ ops }: { ops: NowData }) {
         rows={rows}
         canAct={canAct}
         canRead={canRead}
-        onTake={take}
+        onTake={(hosts) => claim(hosts, false)}
         onTakeOver={(row) => setAsked(row.hosts)}
         emptyTitle={nothing ? 'Nothing to handle' : 'Nothing for these filters'}
         emptyDescription={nothing ? NOTHING : undefined}
         // The grouping and the window are not filters: they stay.
         emptyAction={
           nothing ? undefined : (
-            <Button variant="secondary" onClick={() => change({ stage: null, who: null, q: null })}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => change({ stage: null, who: null, q: null })}
+            >
               Clear filters
             </Button>
           )
         }
       />
+      {/* In no item, so in no row: said under the table (spec §3). */}
+      {ops.hostless > 0 && (
+        <p className="text-sm">
+          {ops.hostless === 1 ? '1 firing alert is' : `${ops.hostless} firing alerts are`} not about
+          a host: <Link href="/alerts">Alerts</Link>
+        </p>
+      )}
       {asked !== null && holders.length > 0 && canAct && (
         <TakeOverDialog
           hosts={asked}
@@ -253,7 +253,7 @@ export function NowTab({ ops }: { ops: NowData }) {
           onClose={() => setAsked(null)}
           onConfirm={() => {
             setAsked(null);
-            storeWrite(`You are on ${fold(asked)}`, () => store.claim(asked, USER, true));
+            claim(asked, true);
           }}
         />
       )}

@@ -1,4 +1,5 @@
 import { Button, PageHeader, Tabs, Tooltip } from '@sckyzo/cosmos-react';
+import { MessageSquare } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { USER, useRole } from '../app/role';
@@ -30,7 +31,8 @@ export function Operations() {
     () => handoverOf(ops.items, ops.board, snapshot),
     [ops.items, ops.board, snapshot]
   );
-  const { detected, taken } = ops.stages.counters;
+  // The issues, Detected and Taken: all of them, whatever window the counters count.
+  const issues = ops.items.filter((item) => item.kind === 'issue').length;
   // A tab change replaces the entry and keeps the other parameters, as the host page does.
   const setTab = useCallback(
     (next: OperationsTab) => setParams((current) => withTab(current, next), { replace: true }),
@@ -50,13 +52,13 @@ export function Operations() {
         meta={<DemoBadge what="claims, notes, the journal and the plans" />}
         actions={
           canAct ? (
-            <Button variant="secondary" onClick={() => setNoting(true)}>
+            <Button variant="primary" icon={MessageSquare} onClick={() => setNoting(true)}>
               Add a note
             </Button>
           ) : (
             <Tooltip content="Operator role needed.">
               <span tabIndex={0}>
-                <Button variant="secondary" disabled>
+                <Button variant="primary" icon={MessageSquare} disabled>
                   Add a note
                 </Button>
               </span>
@@ -67,8 +69,7 @@ export function Operations() {
       <HandoverBand handover={handover} canRead={canAct} />
       <Tabs value={tab} onChange={(next) => setTab(tabOf(next))}>
         <Tabs.List>
-          {/* The issues: the Detected and Taken items. */}
-          <Tabs.Trigger value="now" badge={detected.count + taken.count}>
+          <Tabs.Trigger value="now" badge={issues}>
             Now
           </Tabs.Trigger>
           <Tabs.Trigger value="journal">Journal</Tabs.Trigger>

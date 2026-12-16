@@ -64,6 +64,27 @@ function renderTable(
 
 const rowsOf = (input: Partial<StagesInput>) => stagesOf(stagesInput(input)).rows;
 
+/**
+ * The px of a length DataTable writes for the table's floor: a sum of px, rem (16 px) and
+ * `n * max(…)` terms in `calc(…)`.
+ */
+function floorPx(css: string): number {
+  const length = (term: string): number => {
+    const max = /^max\((.*)\)$/.exec(term);
+    if (max) return Math.max(...max[1].split(', ').map(length));
+    const unit = /^(\d+(?:\.\d+)?)(px|rem)$/.exec(term);
+    if (!unit) throw new Error(`Not a length: ${term}`);
+    return Number(unit[1]) * (unit[2] === 'rem' ? 16 : 1);
+  };
+  const inner = /^calc\((.*)\)$/.exec(css)?.[1] ?? css;
+  return inner.split(' + ').reduce((sum, written) => {
+    // jsdom writes a product in parentheses.
+    const term = /^\((.*)\)$/.exec(written)?.[1] ?? written;
+    const times = /^(\d+) \* (.*)$/.exec(term);
+    return sum + (times ? Number(times[1]) * length(times[2]) : length(term));
+  }, 0);
+}
+
 /** The seeded world at NOW as Now reads it, for an operator or a viewer. */
 function seeded(canRead: boolean) {
   const { snapshot, board, details } = seededOps();
@@ -305,6 +326,53 @@ describe('ItemsTable', () => {
     expect(onTake).not.toHaveBeenCalled();
     // The tooltip describes the focusable wrapper of the disabled button.
     expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
+  });
+
+  it('fits the 950 px it has at 1280 px with the sidebar open: no column needs more', () => {
+    const { rows, snapshot } = seeded(true);
+    const { table } = renderTable(rows, { snapshot });
+    // DataTable never draws the table narrower than this floor; past the card's width, it scrolls.
+    expect(floorPx(table.style.minWidth)).toBeLessThanOrEqual(950);
+  });
+
+  it('draws compact rows; the second line, "New" then the facts, keeps to one line', () => {
+    const { rows, snapshot } = seeded(true);
+    const isNew = rows.map((r) => (r.hosts[0] === 'c330' ? { ...r, isNew: true } : r));
+    const { table, cellOf } = renderTable(isNew, { snapshot });
+    expect(table.closest('[data-density]')).toHaveAttribute('data-density', 'compact');
+    const what = cellOf('c330', 'What');
+    // The chip and the title share the first line.
+    expect(within(what).getByText('BMC answers (bmc)').parentElement).toHaveTextContent(
+      /^Error ?BMC answers \(bmc\)$/
+    );
+    // "New" first, whole; the facts cut to one line, the whole of each in its title.
+    const also = within(what).getByText(/^Also: /);
+    const second = also.parentElement!.parentElement!;
+    expect(second.firstElementChild).toHaveTextContent(/^New$/);
+    expect(also.parentElement).toHaveClass('truncate');
+    expect(also).toHaveAttribute('title', also.textContent);
+  });
+
+  it('a Back row recedes: What, Age and Last update in the secondary color, not its Stage', () => {
+    const { rows, snapshot } = seeded(true);
+    const { cellOf } = renderTable(rows, { snapshot });
+    const secondary = 'text-(--color-text-secondary)';
+    expect(within(cellOf('c088', 'What')).getByText('Fan replaced')).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Age')).getByText(/^back /)).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Last update')).getByText(/^out /)).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Stage')).getByText('Back')).not.toHaveClass(secondary);
+    // An open row keeps the primary color.
+    expect(within(cellOf('c145', 'What')).getByText('Services running (services)')).not.toHaveClass(
+      secondary
+    );
+  });
+
+  it('an empty Last update reads a muted "—", and "none" to a screen reader', () => {
+    const { rows, snapshot } = seeded(true);
+    const cell = renderTable(rows, { snapshot }).cellOf('c145', 'Last update');
+    expect(cell).toHaveTextContent(/^—none$/);
+    expect(within(cell).getByText('—')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(cell).getByText('none')).toHaveClass('sr-only');
   });
 
   it('25 rows a page', () => {

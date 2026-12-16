@@ -92,12 +92,13 @@ describe('NowTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all stages' }));
     expect(where()).toBe('?groupby=person&who=mine&q=io');
 
-    // Group by, from the menu a phone shows, then back to Cause, its default, out of the URL.
-    fireEvent.change(screen.getByRole('combobox', { name: 'Group by' }), {
-      target: { value: 'rack' },
-    });
+    // Group by is one menu at every width; back on Cause, its default, it leaves the URL.
+    expect(screen.queryByRole('radiogroup', { name: 'Group by' })).not.toBeInTheDocument();
+    const group = screen.getByRole('combobox', { name: 'Group by' });
+    fireEvent.change(group, { target: { value: 'rack' } });
     expect(where()).toBe('?groupby=rack&who=mine&q=io');
-    fireEvent.click(screen.getByRole('radio', { name: 'Cause' }));
+    expect(group).toHaveDisplayValue('Group by rack');
+    fireEvent.change(group, { target: { value: 'cause' } });
     expect(where()).toBe('?who=mine&q=io');
   });
 
@@ -122,6 +123,12 @@ describe('NowTab', () => {
     expect(screen.getByRole('radio', { name: /^Returned since your visit/ })).toHaveTextContent(
       /^Returned since your visit2/
     );
+    // The counters count that window: the band's 7 new issues are Detected 5 and Taken 2, though
+    // the table keeps c098, Taken before the visit.
+    expect(screen.getByRole('link', { name: '7 new issues' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Detected/ })).toHaveTextContent(/^Detected5/);
+    expect(screen.getByRole('radio', { name: /^Taken/ })).toHaveTextContent(/^Taken2/);
+    expect(shown()).toContain('c098');
 
     // Its tag takes it away: the day again.
     fireEvent.click(
@@ -150,6 +157,27 @@ describe('NowTab', () => {
     // Taken now, and mine.
     expect(within(rowOf('c145')).getByText('Taken')).toBeInTheDocument();
     expect(rowOf('c145')).toHaveTextContent(/, yours/);
+  });
+
+  it('after Take it, the focus goes to the page heading, as the button goes with the row', () => {
+    renderNow();
+    const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
+    button.focus();
+    fireEvent.click(button);
+    expect(screen.queryByRole('button', { name: 'Take it c145' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Operations' })).toHaveFocus();
+  });
+
+  it('after Take over…, the focus goes to the page heading too', async () => {
+    renderNow();
+    const button = within(rowOf('c017')).getByRole('button', { name: 'Take over… c017' });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { level: 1, name: 'Operations' })).toHaveFocus();
   });
 
   it('Take it on the part of an item nobody holds takes those nodes and names them', () => {
@@ -258,11 +286,12 @@ describe('NowTab', () => {
     expect(shown()).toContain('c017');
   });
 
-  it('the host-less line links to /alerts', () => {
+  it('the host-less line links to /alerts, under the table', () => {
     renderNow();
     const link = screen.getByRole('link', { name: 'Alerts' });
     expect(link).toHaveAttribute('href', '/alerts');
     expect(link.parentElement).toHaveTextContent(/^1 firing alert is not about a host: Alerts$/);
+    expect(table().compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('counts the host-less alerts that fire, and says nothing with none', () => {

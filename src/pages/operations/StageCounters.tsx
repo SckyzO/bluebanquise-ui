@@ -1,4 +1,5 @@
 import { Button, PipelineStages } from '@sckyzo/cosmos-react';
+import { NO_UPDATE_TONE } from './age';
 import { STAGE_ORDER } from './rows';
 import { STAGE_INTENT } from './stageIntent';
 import type { Stages } from './stages';
@@ -29,7 +30,12 @@ export function StageCounters({
           id,
           label: counters[id].label,
           count: counters[id].count,
-          amount: counters[id].line,
+          // A line that warns takes the table's No update color.
+          amount: counters[id].overdue ? (
+            <span className={NO_UPDATE_TONE}>{counters[id].line}</span>
+          ) : (
+            counters[id].line
+          ),
           intent: STAGE_INTENT[id],
         }))}
         // An empty id, not undefined, keeps it controlled with no stage picked.

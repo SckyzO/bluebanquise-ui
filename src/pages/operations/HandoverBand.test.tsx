@@ -46,8 +46,18 @@ describe('HandoverBand', () => {
     );
     expect(hrefOf('See what changed')).toBe('/operations?since=visit');
     // Commas between the counts, no " · ".
-    expect(screen.getByRole('region', { name: 'Since your visit' })).toHaveTextContent(
+    const band = screen.getByRole('region', { name: 'Since your visit' });
+    expect(band).toHaveTextContent(
       '4 new issues, 2 returned to production, 3 notes, 1 maintenance started'
+    );
+    // Each number in bold, inside its link; the arrow is drawn, not read.
+    expect(
+      ['4 new issues', '2 returned to production', '3 notes', '1 maintenance started'].map(
+        (name) => screen.getByRole('link', { name }).querySelector('strong')?.textContent
+      )
+    ).toEqual(['4', '2', '3', '1']);
+    expect(screen.getByRole('link', { name: 'See what changed' })).toHaveTextContent(
+      'See what changed →'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
     expect(markRead).toHaveBeenCalledExactlyOnceWith(USER);
@@ -55,8 +65,9 @@ describe('HandoverBand', () => {
 
   it('a viewer gets plain text for notes and maintenances, and can mark as read', () => {
     const { markRead } = renderBand(base, false);
-    expect(screen.getByText('3 notes')).toBeInTheDocument();
-    expect(screen.getByText('1 maintenance started')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Since your visit' })).toHaveTextContent(
+      '4 new issues, 2 returned to production, 3 notes, 1 maintenance started'
+    );
     expect(screen.queryByRole('link', { name: '3 notes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '1 maintenance started' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '4 new issues' })).toBeInTheDocument();
@@ -70,7 +81,7 @@ describe('HandoverBand', () => {
     expect(screen.queryByText(/new issues|returned|notes/)).not.toBeInTheDocument();
     renderBand({ ...base, newIssues: 1, returned: 0, notes: 0, maintenances: 2 });
     expect(screen.getByRole('link', { name: '1 new issue' })).toBeInTheDocument();
-    expect(screen.getByText('2 maintenances started')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '2 maintenances started' })).toBeInTheDocument();
     expect(screen.queryByText(/returned/)).not.toBeInTheDocument();
   });
 

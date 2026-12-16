@@ -114,6 +114,17 @@ describe('Operations, Now and the band', () => {
     expect(now).toHaveAttribute('aria-selected', 'false');
   });
 
+  it('the Now badge counts every issue, whatever the window the counters count', () => {
+    renderAt('/operations?since=visit', 'operator');
+    expect(screen.getByRole('tab', { name: /^Now\s?8$/ })).toBeInTheDocument();
+  });
+
+  it('Add a note is the primary action, with its icon', () => {
+    renderAt('/operations', 'operator');
+    const button = screen.getByRole('button', { name: 'Add a note' });
+    expect(button.querySelector('svg')).not.toBeNull();
+  });
+
   it('Mark as read clears the band', () => {
     renderAt('/operations', 'operator');
     fireEvent.click(within(band()).getByRole('button', { name: 'Mark as read' }));

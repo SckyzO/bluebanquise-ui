@@ -8,7 +8,12 @@ import type { Handover } from './handover';
 
 const selectNow = (s: Snapshot) => s.now;
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "4 new issues": the number in bold, then the words for one or for several. */
+const plural = (n: number, one: string, many = one) => (
+  <>
+    <strong>{n}</strong> {n === 1 ? one : many}
+  </>
+);
 
 /**
  * The band "Since your visit", under the header on every tab (spec §2): four counts since the last
@@ -31,7 +36,7 @@ export function HandoverBand({ handover, canRead }: { handover: Handover; canRea
       since: new Date(since + 1).toISOString(),
     })}`;
 
-  const counts: { key: string; text: string; href: string | null }[] = [];
+  const counts: { key: string; text: ReactNode; href: string | null }[] = [];
   if (newIssues > 0) {
     counts.push({
       key: 'issues',
@@ -42,7 +47,7 @@ export function HandoverBand({ handover, canRead }: { handover: Handover; canRea
   if (returned > 0) {
     counts.push({
       key: 'returned',
-      text: `${returned} returned to production`,
+      text: plural(returned, 'returned to production'),
       href: '/operations?since=visit&stage=back',
     });
   }
@@ -83,12 +88,15 @@ export function HandoverBand({ handover, canRead }: { handover: Handover; canRea
     <section
       // Named by its window, as its text: with no visit, the last 24 hours.
       aria-label={fromVisit ? 'Since your visit' : 'In the last 24 hours'}
-      className="border-border bg-surface flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-4 py-2 text-sm"
+      // Filled, with a subtle border and a muted lead: BB UI's neutral band.
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-(--color-border) bg-(--color-bg-panel) px-4 py-2 text-sm"
     >
-      {counts.length > 0 && <span className="text-muted-foreground">{lead}</span>}
+      {counts.length > 0 && <span className="text-(--color-text-secondary)">{lead}</span>}
       <div className="flex flex-wrap gap-x-1">{body}</div>
       <div className="ml-auto flex items-center gap-3">
-        <Link href="/operations?since=visit">See what changed</Link>
+        <Link href="/operations?since=visit">
+          See what changed <span aria-hidden="true">→</span>
+        </Link>
         <Button size="sm" variant="secondary" onClick={() => store.markRead(USER)}>
           Mark as read
         </Button>
