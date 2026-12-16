@@ -77,7 +77,7 @@ const play = (ms: number) => reactAct(() => void vi.advanceTimersByTime(ms));
 function c211Repaired() {
   const world = createWorld(Date.now());
   world.byName.get('c211')!.sup.last = world.now - 60 * MIN;
-  addNote(world, 'c211', 'DIMM B2 replaced', 'jdoe', world.now - 20 * MIN);
+  addNote(world, ['c211'], 'DIMM B2 replaced', 'jdoe', world.now - 20 * MIN);
   return spied(createSimulatorSource(world));
 }
 
@@ -549,7 +549,7 @@ describe('the host page', () => {
     // All four left: the spec's words.
     const real = createSimulatorSource();
     real.act.maintStart(['c017'], 'disk swap', 'mlefevre');
-    real.store.addNote('c017', 'Kernel updated', 'jdoe');
+    real.store.addNote(['c017'], 'Kernel updated', 'jdoe');
     mount('/hosts/c017', { source: real });
     fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
     const four = screen.getByRole('dialog', { name: 'Back to production: c017' });
@@ -576,7 +576,7 @@ describe('the host page', () => {
   it('with no Supervision step left, the run asks a confirmation', () => {
     // c098 is drained alone: once its repair is written down, Probe now and Resume are left.
     const { source, acts } = spied();
-    source.store.addNote('c098', 'IB cable reseated', 'jdoe');
+    source.store.addNote(['c098'], 'IB cable reseated', 'jdoe');
     mount('/hosts/c098', { source });
     fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
     const dialog = within(screen.getByRole('alertdialog'));
@@ -597,7 +597,7 @@ describe('the host page', () => {
       vi.useFakeTimers();
       try {
         const { source, acts } = spied();
-        source.store.addNote('c098', 'IB cable reseated', 'jdoe');
+        source.store.addNote(['c098'], 'IB cable reseated', 'jdoe');
         mount('/hosts/c098', { source });
         fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
         expect(screen.getByRole('alertdialog')).toBeInTheDocument();

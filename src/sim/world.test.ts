@@ -46,7 +46,7 @@ describe('world', () => {
       actions: 60,
       console: 400,
       notifications: 40,
-      store: 200,
+      store: 500,
     });
   });
 });

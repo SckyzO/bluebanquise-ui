@@ -3,13 +3,20 @@
 import { createFeed } from '../data/feed';
 import { compileLogQuery } from '../data/logQuery';
 import type { LogLine, Snapshot } from '../data/model';
-import { fromBbuiHost, fromPromRange, fromSupervisionHost, fromWire } from '../data/normalize';
-import type { DataSource } from '../data/source';
+import {
+  fromBbuiHost,
+  fromBbuiJournal,
+  fromPromRange,
+  fromSupervisionHost,
+  fromWire,
+} from '../data/normalize';
+import { runAction, runEnvOf } from '../data/runAction';
+import type { DataSource, Identity } from '../data/source';
 import { expireSilence, silence } from './alerts';
-import { addLogbookEntry, addNote, claim, release } from './bbui';
+import { addLogbookEntry, addNote, claim, recordAction, release } from './bbui';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { bbuiHost } from './serialize/bbui';
+import { bbuiHost, journalPage } from './serialize/bbui';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
@@ -36,6 +43,8 @@ type SimulatorSource = DataSource & { director: Director };
  */
 export function createSimulatorSource(first: World = createWorld(Date.now())): SimulatorSource {
   let world = first;
+  // Who is logged in, as the Director's setIdentity says: the world is replaced by a reset, this is not.
+  let identity: Identity = { role: 'operator' };
   const listeners = new Set<() => void>();
   // The alert events and the notifications are made from the snapshots, not by the world.
   let feed = createFeed(world.caps);
@@ -155,7 +164,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   };
 
   const store: DataSource['store'] = {
-    addNote: (host, text, user) => done(addNote(world, host, text, user).id),
+    addNote: (hosts, text, user) => done(addNote(world, hosts, text, user).id),
     claim(host, user) {
       claim(world, host, user);
       publish();
@@ -164,12 +173,15 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       release(world, host, user);
       publish();
     },
+    recordAction: (record, user) => done(recordAction(world, record, user).id),
     addLogbookEntry: (host, entry, user) => done(addLogbookEntry(world, host, entry, user).id),
   };
 
+  // The Director is built before the source object, so `run` reads it once it exists.
   const director = createDirector({
     world: () => world,
-    act,
+    // Only the id: the Director's hosts and texts are fixed, so the journal never refuses its write.
+    run: (request, user) => runAction(runEnvOf(source), request, user).id,
     store,
     publish,
     rebuild() {
@@ -178,9 +190,14 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       lastTick = world.now;
       for (const tail of tails) tail.last = world.logs.at(-1);
     },
+    identify(who) {
+      if (who.role === identity.role) return;
+      identity = who;
+      publish();
+    },
   });
 
-  return {
+  const source: SimulatorSource = {
     director,
     subscribe(listener) {
       listeners.add(listener);
@@ -220,8 +237,14 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
     // An unknown host rejects, as Prometheus would answer an error, rather than throwing here.
     queryRange: (q) => new Promise((resolve) => resolve(fromPromRange(rangeMatrix(world, q))[0])),
+    // The store answers a viewer 403: the journal holds free text.
+    queryJournal: (q) =>
+      identity.role === 'viewer'
+        ? Promise.reject(new Error('The journal holds notes and reasons: operators only.'))
+        : Promise.resolve(fromBbuiJournal(journalPage(world.bbui.entries, q))),
     // An action changes the world at once: the snapshot follows without waiting for the tick.
     act,
     store,
   };
+  return source;
 }

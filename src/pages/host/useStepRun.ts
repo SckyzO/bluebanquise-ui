@@ -3,10 +3,18 @@
 // to do, and sends one step at a time through the one gate of `useRunAction`.
 import { toast } from '@sckyzo/cosmos-react';
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
-import { DIRECT_ASKS, REASON_ASKS, actionToast } from '../../components/actionAsks';
+import {
+  DIRECT_ASKS,
+  REASON_ASKS,
+  actionToast,
+  requestOf,
+  type DirectAsk,
+  type ReasonAsk,
+} from '../../components/actionAsks';
 import { useRunAction } from '../../components/useRunAction';
 import type { Snapshot } from '../../data/model';
-import { useActions, useSnapshot, type Actions } from '../../data/source';
+import { TAKE_OUT_OF_PRODUCTION } from '../../data/actionNames';
+import { useSnapshot } from '../../data/source';
 import {
   TAKE_OUT_STEPS,
   nextRunMove,
@@ -40,16 +48,19 @@ export interface StepRun {
 }
 
 /** What each step sends, under the name its toast, the run's line and its stops give it. */
-const STEP_ASKS: Record<
-  RunStepId,
-  { name: string; send(act: Actions, hosts: string[], reason: string): string }
-> = {
+const STEP_ASKS = {
   probe: DIRECT_ASKS.probe,
   ack: REASON_ASKS.ack,
   endMaint: REASON_ASKS.maintStop,
   resume: DIRECT_ASKS.resume,
   drain: REASON_ASKS.drain,
   maintStart: REASON_ASKS.maintStart,
+} satisfies Record<RunStepId, DirectAsk | ReasonAsk>;
+
+// A take-out is one entry, under its own name: its Drain carries it, and Start maintenance writes none.
+const JOURNAL_AS: Partial<Record<RunStepId, string | null>> = {
+  drain: TAKE_OUT_OF_PRODUCTION,
+  maintStart: null,
 };
 
 /** What an ended run's message stays on: the production state and the steps done. */
@@ -234,7 +245,6 @@ const selectSnapshot = (s: Snapshot) => s;
  * or until the production state or the number of steps done changes.
  */
 export function useStepRun(input: PackInput, backSteps: readonly RunStep[]): StepRun {
-  const act = useActions();
   const runAction = useRunAction();
   const snapshot = useSnapshot(selectSnapshot);
   const [runner] = useState(createRunner);
@@ -252,12 +262,11 @@ export function useStepRun(input: PackInput, backSteps: readonly RunStep[]): Ste
       steps: backSteps,
       mark,
       send(on, step, reason) {
-        const { name, send } = STEP_ASKS[step];
         const hosts = [on];
         const refusal: { message?: string } = {};
         const job = runAction(
-          actionToast(name, hosts),
-          () => send(act, hosts, reason ?? ''),
+          actionToast(STEP_ASKS[step].name, hosts),
+          { ...requestOf(STEP_ASKS[step], hosts, reason ?? ''), journalAs: JOURNAL_AS[step] },
           (message) => {
             refusal.message = message;
           }

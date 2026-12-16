@@ -9,9 +9,26 @@ import {
   type ReactNode,
 } from 'react';
 import type { LogQuery } from './logQuery';
-import type { HostDetail, LogLine, PowerAction, Series, Snapshot } from './model';
+import type {
+  HostDetail,
+  JournalPage,
+  JournalQuery,
+  LogLine,
+  PowerAction,
+  Series,
+  Snapshot,
+} from './model';
 import type { RangeQuery } from './range';
+import type { ActionRecord } from './runAction';
 import type { BbuiLogbookPost } from './wire';
+
+/** What a user may do in BBUI: a viewer reads states and names, an operator acts, an admin configures. */
+export type StoreRole = 'viewer' | 'operator' | 'admin';
+
+/** Who is logged in, as far as the store reads it. Phase 2's server reads it from the session. */
+export interface Identity {
+  role: StoreRole;
+}
 
 /**
  * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
@@ -63,8 +80,13 @@ export interface Actions {
  * pack job, so they are apart from `Actions` and give no job id.
  */
 export interface StoreActions {
-  /** Adds a note to a host; gives the id of the note. */
-  addNote(host: string, text: string, user: string): string;
+  /**
+   * Adds one note to the hosts, shown on each of them; gives the id of the note. Throws, and
+   * changes nothing, for no host: phase 2's server answers 400.
+   */
+  addNote(hosts: string[], text: string, user: string): string;
+  /** Records an action sent through `act`, as a journal entry; gives the id of the entry. */
+  recordAction(record: ActionRecord, user: string): string;
   /** The user is on the host: takes a free claim, or takes over another user's. */
   claim(host: string, user: string): void;
   /** Ends the claim of its holder; throws when there is none or it is another user's. */
@@ -99,6 +121,11 @@ export interface DataSource {
    * what it has, or a generated past, as the simulator does. Rejects an unknown host.
    */
   queryRange(q: RangeQuery): Promise<Series>;
+  /**
+   * `GET /api/v1/journal`: a page of what was done through BBUI, newest first. Rejects for a viewer,
+   * who reads no free text (phase 2: 403).
+   */
+  queryJournal(q: JournalQuery): Promise<JournalPage>;
   act: Actions;
   store: StoreActions;
 }
@@ -120,11 +147,6 @@ export function useSource(): DataSource {
   const source = useContext(SourceContext);
   if (source === null) throw new Error('The data hooks must be used inside a DataSourceProvider');
   return source;
-}
-
-/** The actions of the data source, for the buttons that run them. */
-export function useActions(): Actions {
-  return useSource().act;
 }
 
 // getSnapshot for one selection: computed once per snapshot, so it gives the same value until the

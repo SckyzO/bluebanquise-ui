@@ -3,28 +3,44 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext } from '../app/role';
+import { DataSourceProvider, type DataSource } from '../data/source';
+import { createSimulatorSource } from '../sim';
 import { useRunAction } from './useRunAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
 afterEach(() => vi.clearAllMocks());
 
-const operator = ({ children }: { children: ReactNode }) => (
-  <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-    {children}
-  </RoleContext>
-);
+/** The simulator with its store's recordAction spied on, as the hook finds it. */
+function spied(record?: DataSource['store']['recordAction']) {
+  const real = createSimulatorSource();
+  const recordAction = vi.fn(record ?? real.store.recordAction);
+  const source = { ...real, store: { ...real.store, recordAction } } as DataSource;
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <DataSourceProvider source={source}>
+      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        {children}
+      </RoleContext>
+    </DataSourceProvider>
+  );
+  return { recordAction, wrapper };
+}
 
 describe('useRunAction', () => {
   it('gives the job id', () => {
-    const { result } = renderHook(() => useRunAction(), { wrapper: operator });
+    const { wrapper } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
     const onRefused = vi.fn();
     let job: string | null = null;
     act(() => {
-      job = result.current('Probe now c211', () => '4f2a1c', onRefused);
+      job = result.current(
+        'Probe now c211',
+        { name: 'Probe now', hosts: ['c211'], reason: '', send: () => '4f2a1c' },
+        onRefused
+      );
     });
     expect(job).toBe('4f2a1c');
     expect(toast.success).toHaveBeenCalledWith('Probe now c211', expect.anything());
@@ -32,14 +48,20 @@ describe('useRunAction', () => {
   });
 
   it('gives null and the message to onRefused on a refusal', () => {
-    const { result } = renderHook(() => useRunAction(), { wrapper: operator });
+    const { wrapper, recordAction } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
     const onRefused = vi.fn();
     let job: string | null = '';
     act(() => {
       job = result.current(
         'Resume c211',
-        () => {
-          throw new Error('Already in a running job, wait for its end: c211');
+        {
+          name: 'Resume',
+          hosts: ['c211'],
+          reason: '',
+          send: () => {
+            throw new Error('Already in a running job, wait for its end: c211');
+          },
         },
         onRefused
       );
@@ -51,5 +73,50 @@ describe('useRunAction', () => {
       description: 'Already in a running job, wait for its end: c211',
     });
     expect(toast.success).not.toHaveBeenCalled();
+    // A refused action is not an action sent: nothing in the journal.
+    expect(recordAction).not.toHaveBeenCalled();
+  });
+
+  it('writes the journal entry of what it sent', () => {
+    const { wrapper, recordAction } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
+    act(() => {
+      result.current('Drain c001', {
+        name: 'Drain',
+        hosts: ['c001'],
+        reason: 'disk swap',
+        send: (a) => a.drain(['c001'], 'disk swap', 'jdoe'),
+      });
+    });
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: ['c001'], action: 'Drain', text: 'disk swap' },
+      'jdoe'
+    );
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('warns when the journal refuses, and still gives the job id', () => {
+    const { wrapper } = spied(() => {
+      throw new Error('The journal is full');
+    });
+    const { result } = renderHook(() => useRunAction(), { wrapper });
+    let job: string | null = null;
+    act(() => {
+      job = result.current('Start maintenance c211', {
+        name: 'Start maintenance',
+        hosts: ['c211'],
+        reason: 'fan',
+        send: () => '4f2a1c',
+      });
+    });
+    expect(job).toBe('4f2a1c');
+    expect(toast.success).toHaveBeenCalledWith('Start maintenance c211', expect.anything());
+    // The warning comes after the success toast.
+    expect(vi.mocked(toast.warning).mock.invocationCallOrder[0]).toBeGreaterThan(
+      vi.mocked(toast.success).mock.invocationCallOrder[0]!
+    );
+    expect(toast.warning).toHaveBeenCalledWith('Not written to the journal', {
+      description: 'The journal is full',
+    });
   });
 });

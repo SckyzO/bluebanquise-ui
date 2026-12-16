@@ -1,11 +1,12 @@
 import { Button, Input, RelativeTime } from '@sckyzo/cosmos-react';
 import { useRef, useState, type FormEvent } from 'react';
+import { fold } from '../../data/nodeset';
 import { USER } from '../../app/role';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostNote } from '../../data/model';
 import { useSource } from '../../data/source';
 import { validateNote } from '../../data/validate';
-import { DemoBadge } from './DemoBadge';
+import { DemoBadge } from '../../components/DemoBadge';
 import { SideCard } from './SideCard';
 
 const SHOWN = 5;
@@ -31,7 +32,7 @@ export function NotesCard({ host, notes, now }: { host: string; notes: HostNote[
     const refused = validateNote(text);
     setError(refused ?? undefined);
     if (refused !== null) return;
-    if (storeWrite(`Note added to ${host}`, () => store.addNote(host, text.trim(), USER))) {
+    if (storeWrite(`Note added to ${host}`, () => store.addNote([host], text.trim(), USER))) {
       setText('');
       field.current?.focus();
     }
@@ -49,7 +50,9 @@ export function NotesCard({ host, notes, now }: { host: string; notes: HostNote[
             <li key={n.id} className="border-b border-gray-100 py-2 text-sm dark:border-white/5">
               <p className="break-words">{n.text}</p>
               <p className="text-xs text-(--color-text-secondary)">
-                {n.by}, <RelativeTime value={n.at} now={now} />
+                {n.by}
+                {n.hosts.length > 1 && ` on ${fold(n.hosts)}`},{' '}
+                <RelativeTime value={n.at} now={now} />
               </p>
             </li>
           ))}

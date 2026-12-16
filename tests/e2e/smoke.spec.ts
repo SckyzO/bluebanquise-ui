@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 const ROUTES = [
   { path: '/', h1: 'Cluster overview' },
   { path: '/alerts', h1: 'Alerts' },
+  { path: '/operations', h1: 'Operations' },
   { path: '/slurm', h1: 'Slurm' },
   { path: '/logs', h1: 'Logs' },
   { path: '/hosts/c017', h1: 'c017' },

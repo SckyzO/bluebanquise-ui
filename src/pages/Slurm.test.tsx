@@ -44,7 +44,12 @@ function renderSlurm(
   };
   const drain = vi.fn(real.act.drain);
   const resume = vi.fn(real.act.resume);
-  const source = { ...real, act: { ...real.act, drain, resume } } as DataSource;
+  const recordAction = vi.fn(real.store.recordAction);
+  const source = {
+    ...real,
+    act: { ...real.act, drain, resume },
+    store: { ...real.store, recordAction },
+  } as DataSource;
   const config = { ...DEFAULT_CONFIG, slurm: { ...DEFAULT_CONFIG.slurm, ...slurm } };
   const ui = (
     <ConfigContext value={{ config, warning: null }}>
@@ -58,7 +63,7 @@ function renderSlurm(
     </ConfigContext>
   );
   const { unmount } = render(ui);
-  return { drain, resume, unmount, ui };
+  return { drain, resume, recordAction, unmount, ui };
 }
 
 const nodes = () => screen.getByLabelText('Nodes') as HTMLInputElement;
@@ -235,6 +240,16 @@ describe('the tables', () => {
     expect(within(row).getByText('2 hours ago')).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Resume c211' }));
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
+  });
+
+  it('Resume from Out of production writes "Resume" in the journal', () => {
+    const { recordAction } = renderSlurm();
+    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    fireEvent.click(table.getByRole('button', { name: 'Resume c211' }));
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: ['c211'], action: 'Resume', text: '' },
+      'jdoe'
+    );
   });
 
   it('moves the focus to the heading of the panel when the last Resume empties the table', () => {

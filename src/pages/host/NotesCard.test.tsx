@@ -21,6 +21,7 @@ const HOUR = 3_600_000;
 const notes = (n: number): HostNote[] =>
   Array.from({ length: n }, (_, i) => ({
     id: `n-${n - i}`,
+    hosts: ['c017'],
     text: `note ${n - i}`,
     by: i % 2 === 0 ? 'jdoe' : 'mlefevre',
     at: NOW - (i + 1) * HOUR,
@@ -56,6 +57,22 @@ describe('NotesCard', () => {
     expect(items[3]).toHaveTextContent('mlefevre, 2 hours ago');
   });
 
+  it('says "on c[001-004]" for a note on several nodes', () => {
+    renderCard([
+      {
+        id: 'n-1',
+        hosts: ['c001', 'c002', 'c003', 'c004'],
+        text: 'rack swap',
+        by: 'jdoe',
+        at: NOW - HOUR,
+      },
+      { id: 'n-2', hosts: ['c017'], text: 'alone', by: 'jdoe', at: NOW - 2 * HOUR },
+    ]);
+    const items = within(screen.getByRole('list', { name: 'Notes' })).getAllByRole('listitem');
+    expect(items[1]).toHaveTextContent('jdoe on c[001-004], 1 hour ago');
+    expect(items[0]).not.toHaveTextContent(' on c');
+  });
+
   it('Show all 12 lists the rest in place', () => {
     renderCard(notes(12));
     const button = screen.getByRole('button', { name: 'Show all 12' });
@@ -80,13 +97,13 @@ describe('NotesCard', () => {
     field().focus();
     fireEvent.change(field(), { target: { value: ' first ' } });
     fireEvent.submit(field().closest('form')!);
-    expect(addNote).toHaveBeenLastCalledWith('c017', 'first', 'jdoe');
+    expect(addNote).toHaveBeenLastCalledWith(['c017'], 'first', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('Note added to c017');
     expect(field()).toHaveValue('');
     expect(field()).toHaveFocus();
     fireEvent.change(field(), { target: { value: 'second' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(addNote).toHaveBeenLastCalledWith('c017', 'second', 'jdoe');
+    expect(addNote).toHaveBeenLastCalledWith(['c017'], 'second', 'jdoe');
     expect(addNote).toHaveBeenCalledTimes(2);
     expect(field()).toHaveFocus();
   });

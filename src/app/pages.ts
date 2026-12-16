@@ -1,4 +1,5 @@
 import {
+  ClipboardList,
   Cpu,
   LayoutDashboard,
   ScrollText,
@@ -10,6 +11,7 @@ import {
 /** The pages of the Monitoring section, in the sidebar and in the command palette. */
 export const PAGES: { label: string; to: string; icon: LucideIcon; operatorOnly: boolean }[] = [
   { label: 'Overview', to: '/', icon: LayoutDashboard, operatorOnly: false },
+  { label: 'Operations', to: '/operations', icon: ClipboardList, operatorOnly: false },
   { label: 'Hosts', to: '/hosts', icon: Server, operatorOnly: false },
   { label: 'Slurm', to: '/slurm', icon: Cpu, operatorOnly: true },
   { label: 'Alerts', to: '/alerts', icon: TriangleAlert, operatorOnly: false },

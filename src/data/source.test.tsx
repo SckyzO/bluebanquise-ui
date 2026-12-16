@@ -37,7 +37,14 @@ function fakeSource(first: Snapshot) {
       silence: unused,
       expireSilence: unused,
     },
-    store: { addNote: unused, claim: unused, release: unused, addLogbookEntry: unused },
+    queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
+    store: {
+      addNote: unused,
+      recordAction: unused,
+      claim: unused,
+      release: unused,
+      addLogbookEntry: unused,
+    },
   };
   const publish = (next: Snapshot) => {
     snapshot = next;
