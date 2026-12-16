@@ -1,22 +1,26 @@
-// BBUI's own store, as the world plays its backend: the notes, the logbook and the claim of each
-// host. Times come from the world clock, ids from a counter.
-import { validateLogbookField, validateNote } from '../data/validate';
+// BBUI's own store, as the world plays its backend: one list of entries (the notes, the logbook,
+// the records of actions and the claim events: the journal), and the claim of each host. Times come
+// from the world clock, ids from one counter.
+import type { ActionRecord } from '../data/runAction';
+import {
+  STORE_TEXT_MAX,
+  validateLogbookField,
+  validateNote,
+  validateOptionalLine,
+} from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
 import { suppressions } from './alerts';
 import { host, type World } from './world';
 
-export interface SimNote {
+/** An entry of the store: a note (`n-`), a logbook entry (`l-`), an action or a claim event (`j-`). */
+export interface SimEntry {
   id: string;
-  host: string;
-  text: string;
-  by: string;
-  /** World clock, ms. */
-  at: number;
-}
-
-export interface SimLogbookEntry {
-  id: string;
-  host: string;
+  kind: 'note' | 'logbook' | 'action' | 'claim';
+  /** The nodes it is on; none for an action on no host. */
+  hosts: string[];
+  /** The action's name, or the claim's event; null for a note or a logbook entry. */
+  action: string | null;
+  /** Empty for an action that asked none, and for a claim taken or released. */
   text: string;
   part: string | null;
   serial: string | null;
@@ -26,42 +30,57 @@ export interface SimLogbookEntry {
   at: number;
 }
 
+const PREFIX: Record<SimEntry['kind'], string> = {
+  note: 'n',
+  logbook: 'l',
+  action: 'j',
+  claim: 'j',
+};
+
 function needUser(user: string, what: string): void {
   if (user.trim() === '') throw new Error(`${what} needs a user.`);
 }
 
-// The number of an id, `n-<n>` or `l-<n>`: the shared counter, so it orders what was written at the
-// same time.
-const seq = (id: string): number => Number(id.slice(2));
-
-// Keeps notes and entries within `caps.store` in all: the oldest of either goes first, by time then
-// by id. Both lists are newest first, so the oldest of each is its last.
-function trimStore({ bbui, caps }: World): void {
-  while (bbui.notes.length + bbui.logbook.length > caps.store) {
-    const note = bbui.notes.at(-1);
-    const entry = bbui.logbook.at(-1);
-    const noteFirst =
-      entry === undefined ||
-      (note !== undefined && (note.at - entry.at || seq(note.id) - seq(entry.id)) < 0);
-    if (noteFirst) bbui.notes.pop();
-    else bbui.logbook.pop();
-  }
+/**
+ * Writes an entry under the store's next id, in its place by time (a tie goes to the higher id), so
+ * the list stays newest first; past `caps.store` the oldest goes. Every write moves the revision.
+ */
+function write(w: World, entry: Omit<SimEntry, 'id'>): SimEntry {
+  const made: SimEntry = { id: `${PREFIX[entry.kind]}-${w.bbui.nextId++}`, ...entry };
+  const { entries } = w.bbui;
+  const place = entries.findIndex((e) => e.at <= made.at);
+  entries.splice(place === -1 ? entries.length : place, 0, made);
+  if (entries.length > w.caps.store) entries.length = w.caps.store;
+  w.bbui.revision++;
+  return made;
 }
 
+const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
+
 /**
- * Adds a note to a host, newest first, within `caps.store`: the oldest note or entry goes past it.
- * Throws, and changes nothing, for an unknown host, an empty user or a text that is not one line of
- * 1 to `STORE_TEXT_MAX` characters.
+ * Adds a note on hosts, one entry for all of them. Throws, and changes nothing, for an unknown host,
+ * an empty user or a text that is not one line of 1 to `STORE_TEXT_MAX` characters.
  */
-export function addNote(w: World, name: string, text: string, user: string, at = w.now): SimNote {
-  host(w, name);
+export function addNote(
+  w: World,
+  hosts: string[],
+  text: string,
+  user: string,
+  at = w.now
+): SimEntry {
+  for (const name of hosts) host(w, name);
   needUser(user, 'A note');
   const error = validateNote(text);
   if (error !== null) throw new Error(error);
-  const note: SimNote = { id: `n-${w.bbui.nextId++}`, host: name, text: text.trim(), by: user, at };
-  w.bbui.notes.unshift(note);
-  trimStore(w);
-  return note;
+  return write(w, {
+    kind: 'note',
+    hosts: [...hosts],
+    action: null,
+    text: text.trim(),
+    ...NO_FIELDS,
+    by: user,
+    at,
+  });
 }
 
 /**
@@ -76,7 +95,7 @@ export function addLogbookEntry(
   entry: BbuiLogbookPost,
   user: string,
   at = w.now
-): SimLogbookEntry {
+): SimEntry {
   host(w, name);
   needUser(user, 'A logbook entry');
   const error = validateLogbookField('text', entry.text);
@@ -90,43 +109,78 @@ export function addLogbookEntry(
   const part = optional('part');
   const serial = optional('serial');
   const ticket = optional('ticket');
-  const made: SimLogbookEntry = {
-    id: `l-${w.bbui.nextId++}`,
-    host: name,
+  return write(w, {
+    kind: 'logbook',
+    hosts: [name],
+    action: null,
     text: entry.text.trim(),
     part,
     serial,
     ticket,
     by: user,
     at,
-  };
-  w.bbui.logbook.unshift(made);
-  trimStore(w);
-  return made;
+  });
 }
 
-/** The user is on the host: takes a free claim, or takes over another user's. Their own keeps its `since`. */
+/**
+ * Records an action sent through BBUI. The text is the reason, one line of at most
+ * `STORE_TEXT_MAX` characters, or empty for an action that asked none; no host is a silence with no
+ * host matcher. Throws, and changes nothing, for an unknown host, an empty user or a refused text.
+ */
+export function recordAction(w: World, record: ActionRecord, user: string, at = w.now): SimEntry {
+  for (const name of record.hosts) host(w, name);
+  needUser(user, 'An action');
+  const error = validateOptionalLine(record.text, STORE_TEXT_MAX, 'reason');
+  if (error !== null) throw new Error(error);
+  return write(w, {
+    kind: 'action',
+    hosts: [...record.hosts],
+    action: record.action,
+    text: record.text.trim(),
+    ...NO_FIELDS,
+    by: user,
+    at,
+  });
+}
+
+const claimEvent = (name: string, action: string, text: string, by: string, at: number) => ({
+  kind: 'claim' as const,
+  hosts: [name],
+  action,
+  text,
+  ...NO_FIELDS,
+  by,
+  at,
+});
+
+/**
+ * The user is on the host: takes a free claim, or takes over another user's, and writes `take` or
+ * `take over`. Their own keeps its `since` and writes nothing.
+ */
 export function claim(w: World, name: string, user: string, at = w.now): void {
   host(w, name);
   needUser(user, 'A claim');
+  const held = w.bbui.claims.get(name);
   // The holder again changes nothing, so a repeated PUT is idempotent.
-  if (w.bbui.claims.get(name)?.by === user) return;
+  if (held?.by === user) return;
   w.bbui.claims.set(name, { by: user, since: at });
+  write(w, claimEvent(name, held === undefined ? 'take' : 'take over', '', user, at));
 }
 
-/** Ends the claim of its holder. Throws for another user's claim, or for no claim. */
+/** Ends the claim of its holder and writes `release`. Throws for another user's claim, or for no claim. */
 export function release(w: World, name: string, user: string): void {
   host(w, name);
   const held = w.bbui.claims.get(name);
   if (held === undefined) throw new Error(`There is no claim on ${name}.`);
   if (held.by !== user) throw new Error(`${held.by} is on ${name}, not ${user}.`);
   w.bbui.claims.delete(name);
+  write(w, claimEvent(name, 'release', '', user, w.now));
 }
 
 /**
  * A claim ends on its own once its host has nothing to handle: no latched error, maintenance,
  * Slurm drain or down, and no firing alert (a silenced one is not firing). A new problem on the host then starts with no claim.
- * Draws no random number.
+ * The store writes the end, `ended` by `bbui`. Draws no random number.
  */
 export const endClaims = (w: World): void => {
   if (w.bbui.claims.size === 0) return;
@@ -142,6 +196,8 @@ export const endClaims = (w: World): void => {
       sup.maintenance !== null ||
       (slurm !== null && (slurm.drain || slurm.down)) ||
       firing(name);
-    if (!toHandle) w.bbui.claims.delete(name);
+    if (toHandle) continue;
+    w.bbui.claims.delete(name);
+    write(w, claimEvent(name, 'ended', `${name} back in production`, 'bbui', w.now));
   }
 };

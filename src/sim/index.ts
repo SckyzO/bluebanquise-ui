@@ -155,7 +155,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   };
 
   const store: DataSource['store'] = {
-    addNote: (host, text, user) => done(addNote(world, host, text, user).id),
+    addNote: (host, text, user) => done(addNote(world, [host], text, user).id),
     claim(host, user) {
       claim(world, host, user);
       publish();

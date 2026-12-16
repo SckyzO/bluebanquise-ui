@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addLogbookEntry, addNote } from './bbui';
+import type { ActionRecord } from '../data/runAction';
+import { addLogbookEntry, addNote, recordAction } from './bbui';
 import { createSimulatorSource } from './index';
 import { power } from './operation';
 import { STEPS } from './steps';
@@ -9,7 +10,8 @@ import { createWorld, tick, type World } from './world';
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
 // What a busy demo asks for every 5 s: c001 goes off and comes back and is acknowledged, four hosts start or
-// end maintenance, one is probed, and the store gets a note. Every store grows far past its cap.
+// end maintenance, one is probed, the store records each action but the probe, as runAction does, and
+// gets a note and a logbook entry. Every store grows far past its cap.
 interface Calls {
   power(hosts: string[], action: 'on' | 'off', user: string): void;
   ack(hosts: string[], reason: string, user: string): void;
@@ -18,14 +20,23 @@ interface Calls {
   probe(hosts: string[], user: string): void;
   addNote(host: string, text: string, user: string): void;
   addLogbookEntry(host: string, text: string, user: string): void;
+  recordAction(record: ActionRecord, user: string): void;
 }
 
 function churn(calls: Calls, round: number) {
-  calls.power(['c001'], round % 2 === 0 ? 'off' : 'on', 'jdoe');
+  const power = round % 2 === 0 ? 'off' : 'on';
+  calls.power(['c001'], power, 'jdoe');
+  calls.recordAction({ hosts: ['c001'], action: `Power ${power}`, text: '' }, 'jdoe');
   calls.ack(['c001'], `ack ${round}`, 'jdoe');
+  calls.recordAction(
+    { hosts: ['c001'], action: 'Acknowledge error', text: `ack ${round}` },
+    'jdoe'
+  );
   const maintenance = ['c002', 'c003', 'c005', 'c006'];
   if (round % 2 === 0) calls.maintStart(maintenance, `round ${round}`, 'jdoe');
   else calls.maintStop(maintenance, `round ${round}`, 'jdoe');
+  const action = round % 2 === 0 ? 'Start maintenance' : 'End maintenance';
+  calls.recordAction({ hosts: maintenance, action, text: `round ${round}` }, 'jdoe');
   calls.probe(['c004'], 'jdoe');
   calls.addNote('c007', `store note ${round}`, 'jdoe');
   calls.addLogbookEntry('c007', `store entry ${round}`, 'jdoe');
@@ -37,6 +48,7 @@ function expectWorldCaps(w: World) {
   expect(w.journal).toHaveLength(400);
   expect(w.actions).toHaveLength(60);
   expect(Math.max(...w.hosts.map((h) => h.console.length))).toBe(400);
+  expect(w.bbui.entries).toHaveLength(500);
 }
 
 describe('caps', () => {
@@ -48,9 +60,10 @@ describe('caps', () => {
       maintStart: (hosts, reason, user) => void maintStart(w, hosts, reason, user),
       maintStop: (hosts, reason, user) => void maintStop(w, hosts, reason, user),
       probe: (hosts, user) => void probe(w, hosts, user),
-      addNote: (host, text, user) => void addNote(w, host, text, user),
+      addNote: (host, text, user) => void addNote(w, [host], text, user),
       addLogbookEntry: (host, text, user) =>
         void addLogbookEntry(w, host, { text, part: null, serial: null, ticket: null }, user),
+      recordAction: (record, user) => void recordAction(w, record, user),
     };
     for (let t = 1; t <= 10_000; t++) {
       if (t % 5 === 0) churn(calls, t / 5);
@@ -58,7 +71,6 @@ describe('caps', () => {
     }
     expect(w.now).toBe(NOW + 10_000_000);
     expectWorldCaps(w);
-    expect(w.bbui.notes.length + w.bbui.logbook.length).toBe(200);
   });
 
   describe('through the source', () => {
@@ -85,14 +97,15 @@ describe('caps', () => {
                 { text, part: null, serial: null, ticket: null },
                 user
               ),
+            // DataSource has no recordAction: the churn records into the world.
+            recordAction: (record, user) => void recordAction(world, record, user),
           },
           round
         );
         vi.advanceTimersByTime(5000);
       }
       expect(world.now).toBe(NOW + 500_000);
-      expectWorldCaps(world);
-      expect(world.bbui.notes.length + world.bbui.logbook.length).toBe(200); // 202 written
+      expectWorldCaps(world); // 509 entries written, the seeds included
 
       const s = source.getSnapshot();
       expect(s.logs).toHaveLength(2000);

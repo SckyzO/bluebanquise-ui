@@ -128,7 +128,11 @@ const bend = (
   }
   const store = {
     ...detail.store,
-    notes: (change.notes ?? detail.store.notes).map((n, i) => ({ id: `n${i}`, ...n })),
+    notes: (change.notes ?? detail.store.notes).map((n, i) => ({
+      id: `n${i}`,
+      hosts: [detail.host.name],
+      ...n,
+    })),
     logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({ id: `l${i}`, ...e })),
   };
   return {
@@ -210,6 +214,8 @@ describe('productionSteps', () => {
     const c145 = bend(hostFixture('c145'), {
       events: [],
       host: { latched: false, slurmReasonAt: null },
+      // Its seeded NVMe swap would tick step 1: with no start time, any record counts.
+      logbook: [],
     });
     expect(leftProductionAt(c145)).toBeNull();
     expect(productionSteps(c145)[0]).toMatchObject({

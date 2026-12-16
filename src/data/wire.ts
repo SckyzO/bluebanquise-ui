@@ -288,9 +288,11 @@ export interface ClusterMetricsWire {
 
 // ─── BBUI store, API v1 ──────────────────────────────────────────────────────────
 
-/** A note on a host, kept by BBUI. Times are ISO 8601 in UTC. */
+/** A note on hosts, kept by BBUI. Times are ISO 8601 in UTC. */
 export interface BbuiNote {
   id: string;
+  /** The node set it was written on: a note on several nodes is one note. */
+  hosts: string;
   text: string;
   author: string;
   created_at: string;
@@ -328,18 +330,72 @@ export interface BbuiLogbookPost {
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text the checks refuse, 404
  * for an unknown host):
  *
- * | Call                                | Body              | Answer                                                  |
- * | ----------------------------------- | ----------------- | ------------------------------------------------------- |
- * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`        | 201, `BbuiNote`                                         |
- * | `PUT /api/v1/hosts/<host>/claim`    | none              | 200, `BbuiClaim`: takes it, or takes it over            |
- * | `DELETE /api/v1/hosts/<host>/claim` | none              | 204; 409 when there is no claim or it is someone else's |
- * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost` | 201, `BbuiLogbookEntry`                                 |
+ * | Call                                | Body                      | Answer                                                  |
+ * | ----------------------------------- | ------------------------- | ------------------------------------------------------- |
+ * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`                | 201, `BbuiNote`                                         |
+ * | `PUT /api/v1/hosts/<host>/claim`    | none                      | 200, `BbuiClaim`: takes it, or takes it over            |
+ * | `DELETE /api/v1/hosts/<host>/claim` | none                      | 204; 409 when there is no claim or it is someone else's |
+ * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`         | 201, `BbuiLogbookEntry`                                 |
+ * | `POST /api/v1/journal`              | `{ hosts, action, text }` | 201, `BbuiJournalEntry`: the record of an action        |
+ *
+ * Notes, logbook entries and claims write their own journal entries in the store; the client writes
+ * only the actions'.
  */
 export interface BbuiHostRecord {
   host: string;
+  /** The notes whose node set holds the host. */
   notes: BbuiNote[];
   claim: BbuiClaim | null;
   logbook: BbuiLogbookEntry[];
+}
+
+/** `GET /api/v1/board?today=<ISO>`: what Now, the band and the Overview tiles need. */
+export interface BbuiBoard {
+  /** Goes up with every write, the store's own included: a claim ended. */
+  revision: number;
+}
+
+/**
+ * What was done through BBUI: a note, a logbook entry, the record of an action, a claim event. The
+ * store keeps one list of them, so the host record's notes and logbook are these same entries.
+ */
+export interface BbuiJournalEntry {
+  /** `n-` a note, `l-` a logbook entry, `j-` the others. Opaque to the client. */
+  id: string;
+  /**
+   * `note`, `logbook`, `action`, `claim` or `plan` today. v1 only grows, so a client keeps a kind it
+   * does not know.
+   */
+  kind: string;
+  /** A node set; empty for an action on no host (a silence with no host matcher). */
+  hosts: string;
+  /**
+   * The action's name ("Drain", "Start maintenance"); `take`, `take over`, `release` or `ended` for
+   * a claim. Null for a note or a logbook entry.
+   */
+  action: string | null;
+  /** The note, the logbook text, or the reason; empty for an action that asked none. */
+  text: string;
+  part: string | null;
+  serial: string | null;
+  ticket: string | null;
+  author: string;
+  created_at: string;
+}
+
+/**
+ * `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&until=&offset=&limit=`, newest first. `q` looks in
+ * the text, part, serial, ticket and author, in any case, and a node name finds the entries whose
+ * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
+ * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
+ * groups. The window is `since <= created_at < until`, ISO 8601 in UTC.
+ */
+export interface BbuiJournalPage {
+  entries: BbuiJournalEntry[];
+  /** The entries found, all pages. */
+  total: number;
+  /** The authors of the entries in the window, sorted: the Person filter's options. */
+  authors: string[];
 }
 
 // ─── One read of every source ────────────────────────────────────────────────────

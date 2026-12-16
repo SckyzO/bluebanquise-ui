@@ -246,11 +246,11 @@ describe('createSimulatorSource actions', () => {
     const unsubscribe = source.subscribe(listener);
     const before = source.getSnapshot();
     const id = source.store.addNote('c017', '  Swapped the DIMM ', 'jdoe');
-    expect(id).toBe('n-3');
+    expect(id).toBe('n-10'); // after the nine seeds
     expect(source.getSnapshot()).not.toBe(before);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(source.hostDetail('c017')?.store.notes).toEqual([
-      { id, text: 'Swapped the DIMM', by: 'jdoe', at: NOW },
+      { id, hosts: ['c017'], text: 'Swapped the DIMM', by: 'jdoe', at: NOW },
     ]);
     expect(source.hostDetail('c018')?.store.notes).toEqual([]);
     unsubscribe();

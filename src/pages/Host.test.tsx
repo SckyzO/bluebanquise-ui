@@ -77,7 +77,7 @@ const play = (ms: number) => reactAct(() => void vi.advanceTimersByTime(ms));
 function c211Repaired() {
   const world = createWorld(Date.now());
   world.byName.get('c211')!.sup.last = world.now - 60 * MIN;
-  addNote(world, 'c211', 'DIMM B2 replaced', 'jdoe', world.now - 20 * MIN);
+  addNote(world, ['c211'], 'DIMM B2 replaced', 'jdoe', world.now - 20 * MIN);
   return spied(createSimulatorSource(world));
 }
 

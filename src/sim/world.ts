@@ -2,7 +2,7 @@
 // time, in ms since 1970: nothing here reads the real clock or Math.random.
 import type { ActionJob, ClusterEvent, InventoryHost, PowerState } from '../data/model';
 import { baseline } from './baseline';
-import type { SimLogbookEntry, SimNote } from './bbui';
+import type { SimEntry } from './bbui';
 import { GROUPS, INVENTORY, type Group } from './inventory';
 import { backfillMetrics, createMetricStore, type MetricStore } from './metrics';
 import { int, mulberry32, type Rng } from './rng';
@@ -185,14 +185,16 @@ export interface World {
   alerts: SimAlert[];
   silences: SimSilence[];
   /**
-   * BBUI's store: the notes and logbook entries of every host, newest first, at most `caps.store`
-   * of both together; the claim of each host, if any.
+   * BBUI's store: its one list of entries, the journal, newest first, at most `caps.store`; the
+   * claim of each host, if any.
    */
   bbui: {
-    notes: SimNote[];
-    logbook: SimLogbookEntry[];
+    entries: SimEntry[];
     claims: Map<string, { by: string; since: number }>;
+    /** The number of the next id, whatever its prefix. */
     nextId: number;
+    /** Goes up with every write. */
+    revision: number;
   };
   /** Loki, at most `caps.logs` lines, the oldest first. */
   logs: SimLog[];
@@ -331,7 +333,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
     runStart: now,
     rand,
     seed,
-    caps: { logs: 2000, events: 400, actions: 60, console: 400, notifications: 40, store: 200 },
+    caps: { logs: 2000, events: 400, actions: 60, console: 400, notifications: 40, store: 500 },
     hosts,
     byName: new Map(hosts.map((h) => [h.inv.name, h])),
     // Refresh periods are the pack defaults (bluebanquise_<pack>/defaults/main.yml); the
@@ -351,7 +353,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
     alerts: [],
     silences: [],
     logs: [],
-    bbui: { notes: [], logbook: [], claims: new Map(), nextId: 1 },
+    bbui: { entries: [], claims: new Map(), nextId: 1, revision: 0 },
     metrics: createMetricStore(hosts),
     timers: [],
   };

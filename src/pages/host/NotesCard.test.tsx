@@ -21,6 +21,7 @@ const HOUR = 3_600_000;
 const notes = (n: number): HostNote[] =>
   Array.from({ length: n }, (_, i) => ({
     id: `n-${n - i}`,
+    hosts: ['c017'],
     text: `note ${n - i}`,
     by: i % 2 === 0 ? 'jdoe' : 'mlefevre',
     at: NOW - (i + 1) * HOUR,
