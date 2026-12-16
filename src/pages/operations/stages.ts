@@ -375,6 +375,21 @@ function backRow(back: BackRow, hosts: string[], board: Board): Row {
   };
 }
 
+/**
+ * The item row that started first: Detected's oldest issue, the Overview's oldest maintenance. A
+ * start no first-seen time has settled is the snapshot's (for a maintenance, its detail is unread):
+ * no age, so never the oldest. Null with none.
+ */
+export function oldestOf(rows: readonly Row[]): Row | null {
+  let oldest: Row | null = null;
+  for (const r of rows) {
+    if (r.item !== null && !r.item.startIsFallback && (oldest === null || r.at < oldest.at)) {
+      oldest = r;
+    }
+  }
+  return oldest;
+}
+
 function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Counter> {
   const of = (stage: Stage) => rows.filter((r) => r.stage === stage);
   const nodesOf = (list: readonly Row[]) => nodes(list.reduce((n, r) => n + r.hosts.length, 0));
@@ -389,11 +404,7 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
       : null;
 
   const detected = of('detected');
-  // A start no first-seen time has settled is the snapshot's: no age, so never the oldest.
-  let oldest: Row | null = null;
-  for (const r of detected) {
-    if (!r.item!.startIsFallback && (oldest === null || r.at < oldest.at)) oldest = r;
-  }
+  const oldest = oldestOf(detected);
   const taken = of('taken');
   const quiet = taken.filter((r) => r.noUpdateFor !== null).length;
   const maintenance = of('maintenance');

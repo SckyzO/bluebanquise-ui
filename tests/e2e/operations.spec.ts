@@ -257,3 +257,121 @@ test.describe('the Now tab', () => {
     });
   }
 });
+
+// What Operations adds to the Overview (spec section 10), on the seeded world. A load builds the
+// world again at the time of the run, so the times read here are the run's own.
+test.describe('Overview tiles', () => {
+  /** A tile: the one link its label is in. */
+  const tile = (page: Page, label: string) =>
+    page.locator('a').filter({ has: page.getByText(label, { exact: true }) });
+  /** A tile's value, the one number its card shows. */
+  const valueOf = async (page: Page, label: string) =>
+    Number(await tile(page, label).getByText(/^\d+$/).innerText());
+  /** The Stage badge of each row of Now's table; an empty state, one cell wide, is no row. */
+  const badges = (page: Page) =>
+    page
+      .getByRole('table', { name: 'Items' })
+      .locator('tbody tr')
+      .evaluateAll((trs) =>
+        trs
+          .filter((tr) => tr.querySelectorAll('td').length > 1)
+          .map((tr) => tr.querySelector('td')!.innerText.split('\n')[0])
+      );
+
+  test('the handover line and the four tiles', async ({ page }) => {
+    await page.goto('/');
+    const line = page.getByRole('region', { name: 'Since your visit' });
+    await expect(line).toContainText('7 new issues, 2 returned to production, 1 note');
+    await expect(line.getByRole('link', { name: 'Operations' })).toHaveAttribute(
+      'href',
+      '/operations'
+    );
+    // The band's own controls stay on Operations.
+    await expect(line.getByRole('button', { name: 'Mark as read' })).toHaveCount(0);
+
+    for (const [label, value, sub] of [
+      ['Issues, nobody on it', '5', /^of 8 issues, oldest 3 h \(svc4\)$/],
+      ['In maintenance', '2', /^3 nodes, oldest since .+ \(g013\)$/],
+      // The returns since midnight depend on the time of the run.
+      ['Back in production today', /^\d+$/, /^(median time out .+|\d+ nodes?)$/],
+      [
+        'Planned, next 7 days',
+        '3',
+        /^next: \w{3} \d\d:\d\d( UTC)?, rack r02 firmware \(32 nodes\)$/,
+      ],
+    ] as const) {
+      await expect(tile(page, label).getByText(value, { exact: true })).toBeVisible();
+      await expect(tile(page, label).getByText(sub)).toBeVisible();
+    }
+  });
+
+  for (const [label, stage, badge] of [
+    ['Issues, nobody on it', 'detected', 'Detected'],
+    ['In maintenance', 'maintenance', 'Maintenance'],
+    ['Back in production today', 'back', 'Back'],
+  ] as const) {
+    test(`"${label}" opens Now on its stage, with as many rows as it says`, async ({ page }) => {
+      await page.goto('/');
+      const count = await valueOf(page, label);
+      await tile(page, label).click();
+      await expect(page).toHaveURL(new RegExp(`/operations\\?stage=${stage}$`));
+      // That stage only, as many rows as the tile said.
+      await expect.poll(() => badges(page)).toEqual(Array.from({ length: count }, () => badge));
+    });
+  }
+
+  test('"Planned, next 7 days" opens Planned, whose badge says as many', async ({ page }) => {
+    await page.goto('/');
+    const count = await valueOf(page, 'Planned, next 7 days');
+    await tile(page, 'Planned, next 7 days').click();
+    await expect(page).toHaveURL(/\/operations\?tab=planned$/);
+    await expect(
+      page.getByRole('tab', { name: new RegExp(`^Planned\\s?${count}$`) })
+    ).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('"Operations →" leads to the band: "See what changed" opens Now since the visit, "Mark as read" clears it', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page
+      .getByRole('region', { name: 'Since your visit' })
+      .getByRole('link', { name: 'Operations' })
+      .click();
+    await expect(page).toHaveURL(/\/operations$/);
+    const band = page.getByRole('region', { name: 'Since your visit' });
+    await expect(band).toContainText('7 new issues, 2 returned to production, 1 note');
+
+    await band.getByRole('link', { name: 'See what changed' }).click();
+    await expect(page).toHaveURL(/\/operations\?since=visit$/);
+    await expect(page.getByRole('button', { name: /^Remove Since your visit, / })).toBeVisible();
+
+    await band.getByRole('button', { name: 'Mark as read' }).click();
+    await expect(band).toContainText('Nothing new since your visit');
+    // The Overview line reads the same visit.
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Overview', exact: true })
+      .click();
+    await expect(page.getByRole('region', { name: 'Since your visit' })).toContainText(
+      'Nothing new since your visit'
+    );
+  });
+
+  test('at 390 px, the Overview does not scroll sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(tile(page, 'Planned, next 7 days')).toBeVisible();
+    // The app scrolls inside the shell, so the document's width proves nothing: the document and
+    // every ancestor of main must hold 390 px.
+    const sideways = await page.evaluate(() => {
+      const out: string[] = [];
+      if (document.documentElement.scrollWidth > 390) out.push('html');
+      for (let el = document.querySelector('main'); el; el = el.parentElement) {
+        if (el.scrollWidth > 390) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
+      }
+      return out;
+    });
+    expect(sideways).toEqual([]);
+  });
+});

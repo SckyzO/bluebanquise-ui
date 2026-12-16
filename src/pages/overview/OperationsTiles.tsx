@@ -1,0 +1,114 @@
+import { KpiCard, KpiGrid, Link } from '@sckyzo/cosmos-react';
+import { Bell, CirclePlay, Layers, Wrench } from 'lucide-react';
+import { useMemo } from 'react';
+import { useRole } from '../../app/role';
+import { formatAxis, formatWhen, useTimeZone, zoneSuffix } from '../../app/time';
+import type { Plan, Snapshot } from '../../data/model';
+import { fold } from '../../data/nodeset';
+import { useSnapshot } from '../../data/source';
+import { formatDuration } from '../operations/age';
+import { handoverOf } from '../operations/handover';
+import { HandoverLine } from '../operations/HandoverBand';
+import { nodeCount, upcomingPlans } from '../operations/planned';
+import { oldestOf } from '../operations/stages';
+import type { Stage } from '../operations/types';
+import { useOperations } from '../operations/useOperations';
+
+const WEEK = 7 * 86_400_000;
+
+const selectSnapshot = (s: Snapshot) => s;
+
+/** Now on one stage: the tile lands on the rows it counts. */
+const stageHref = (stage: Stage) => `/operations?stage=${stage}`;
+
+/**
+ * The next plan of the 7 days, or the one running: "next: Sat 08:00 UTC, rack r02 firmware (32
+ * nodes)". Within a week the weekday names the day, as a chart over 7 days writes it. A viewer gets
+ * no plan reason, "next: Sat 08:00 UTC, 32 nodes": the board leaves it null, and so does the tile.
+ */
+function nextPlan(plans: readonly Plan[], canRead: boolean, timeZone: string | undefined): string {
+  const next = plans[0];
+  if (next === undefined) return 'nothing planned';
+  const nodes = nodeCount(next.hosts.length);
+  const what = canRead && next.reason !== null ? `${next.reason} (${nodes})` : nodes;
+  if (next.state === 'running') return `running: ${what}`;
+  return `next: ${formatAxis(next.startsAt, WEEK, timeZone)}${zoneSuffix(timeZone)}, ${what}`;
+}
+
+/**
+ * What Operations adds to the Overview, under the KPI row (spec §10): the band's news in one line,
+ * then four tiles, each a link to Operations on what it counts. The values are Now's stage
+ * counters in the default view (Back today from midnight in the Times zone), so a click lands on
+ * as many rows as the tile says, and Planned counts the plans its tab's badge counts.
+ */
+export function OperationsTiles() {
+  const { canAct: canRead } = useRole();
+  const snapshot = useSnapshot(selectSnapshot);
+  const timeZone = useTimeZone();
+  const ops = useOperations('today', 'cause');
+  const handover = useMemo(
+    () => handoverOf(ops.items, ops.board, snapshot),
+    [ops.items, ops.board, snapshot]
+  );
+  const { now } = snapshot;
+  const { counters, rows } = ops.stages;
+
+  // Every issue is Detected or Taken: the Now tab's badge.
+  const issues = counters.detected.count + counters.taken.count;
+  const oldestIssue = oldestOf(rows.filter((r) => r.stage === 'detected'));
+  const maintenance = rows.filter((r) => r.stage === 'maintenance');
+  const oldestMaintenance = oldestOf(maintenance);
+  const plans = upcomingPlans(ops.board.plans, now);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <HandoverLine handover={handover} canRead={canRead}>
+        <Link href="/operations">
+          Operations <span aria-hidden="true">→</span>
+        </Link>
+      </HandoverLine>
+      <KpiGrid>
+        <KpiCard
+          label="Issues, nobody on it"
+          icon={Bell}
+          href={stageHref('detected')}
+          value={counters.detected.count}
+          intent={counters.detected.count > 0 ? 'warning' : 'neutral'}
+          sub={
+            `of ${issues} ${issues === 1 ? 'issue' : 'issues'}` +
+            (oldestIssue === null
+              ? ''
+              : `, oldest ${formatDuration(now - oldestIssue.at)} (${fold(oldestIssue.hosts)})`)
+          }
+        />
+        <KpiCard
+          label="In maintenance"
+          icon={Wrench}
+          href={stageHref('maintenance')}
+          value={counters.maintenance.count}
+          sub={
+            nodeCount(maintenance.reduce((n, r) => n + r.hosts.length, 0)) +
+            (oldestMaintenance === null
+              ? ''
+              : `, oldest since ${formatWhen(oldestMaintenance.at, now, timeZone)} (${fold(oldestMaintenance.hosts)})`)
+          }
+        />
+        <KpiCard
+          label="Back in production today"
+          icon={CirclePlay}
+          href={stageHref('back')}
+          value={counters.back.count}
+          intent={counters.back.count > 0 ? 'success' : 'neutral'}
+          sub={counters.back.line}
+        />
+        <KpiCard
+          label="Planned, next 7 days"
+          icon={Layers}
+          href="/operations?tab=planned"
+          value={plans.length}
+          sub={nextPlan(plans, canRead, timeZone)}
+        />
+      </KpiGrid>
+    </div>
+  );
+}

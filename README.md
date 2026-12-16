@@ -11,6 +11,7 @@ Screens:
 - **Overview**: the cluster map and the KPIs, the firing alerts, an event feed and one tile per source. Recent actions shows 5, 10 or 20 rows, 10 by default; the choice is kept with the preferences.
   - The CPU allocated, GPU allocated and Power state tiles follow the time range and the Pause of the page. The GPU tile is hidden on a cluster with no GPU.
   - A tile, the Cluster power chart or a Slurm tile whose expression in Settings is not the default says "Simulated", and its help shows the expression.
+  - Under the KPIs, one line gives the news since your last visit, in the words and with the links of the Operations band, and four tiles open Operations on what they count: the issues nobody is on, the maintenances, the nodes back in production today and the plans of the next 7 days. Each tile's number is the one Now or Planned shows. A viewer's Planned tile gives the nodes of the next plan, not its reason.
   - The firing alerts are listed most severe first, then newest. Each links to its detail on Alerts.
   - For an operator, each feed event links to its host.
   - Each source tile says, on a line under its title, whether its data still comes in: "Updated 12 seconds ago" while it is fresh, "Stale" with the age once it is older than three refresh intervals, "No data yet" when the source never answered. Hover or focus the time for the full time of the data. A pack's tile has an info mark after its title with its refresh period and version. A stale or silent source shows no state badge. None of it says anything about the state of the hosts.
