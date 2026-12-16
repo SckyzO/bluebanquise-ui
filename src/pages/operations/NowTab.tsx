@@ -157,7 +157,9 @@ export function NowTab({ ops }: { ops: NowData }) {
   }, [claimed]);
   const claim = (hosts: string[], takeOver: boolean) => {
     const done = (taken: string[]) =>
-      taken.length === 0 ? `Already taken: ${fold(hosts)}` : `You are on ${fold(taken)}`;
+      taken.length === 0
+        ? { warning: `Already taken: ${fold(hosts)}` }
+        : `You are on ${fold(taken)}`;
     if (storeWrite(done, () => store.claim(hosts, USER, takeOver))) setClaimed((n) => n + 1);
   };
 

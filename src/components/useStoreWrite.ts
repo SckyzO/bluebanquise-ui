@@ -4,9 +4,15 @@ import { useRole } from '../app/role';
 
 /**
  * A write to the store through the gate: `done` is what the toast says, as is or computed from what
- * the write gave (the nodes a claim took). True once the write went through.
+ * the write gave (the nodes a claim took). A computed `done` may give `{ warning }` instead of a
+ * string: the write went through but did nothing the user wanted (a claim that took no node), and
+ * the toast warns rather than succeeds. True once the write went through.
  */
-export type StoreWrite = <T>(done: string | ((result: T) => string), write: () => T) => boolean;
+export type StoreWriteDone = string | { warning: string };
+export type StoreWrite = <T>(
+  done: string | ((result: T) => StoreWriteDone),
+  write: () => T
+) => boolean;
 
 /**
  * Runs a write to BBUI's store through one gate, as `useRunAction` does for the packs: a role that
@@ -32,7 +38,9 @@ export function useStoreWrite(): StoreWrite {
       toast.error('Not saved', { description: e.message });
       return false;
     }
-    toast.success(typeof done === 'string' ? done : done(result));
+    const said = typeof done === 'string' ? done : done(result);
+    if (typeof said === 'string') toast.success(said);
+    else toast.warning(said.warning);
     return true;
   }, []);
 }

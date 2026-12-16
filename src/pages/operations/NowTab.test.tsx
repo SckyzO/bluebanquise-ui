@@ -240,12 +240,13 @@ describe('NowTab', () => {
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'jdoe', false);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
 
-    // Nothing left to take: the toast does not say "You are on".
+    // Nothing left to take: the toast does not say "You are on", and it warns, it does not succeed.
     claim.mockReturnValueOnce([]);
     fireEvent.click(
       within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' })
     );
-    expect(toast.success).toHaveBeenLastCalledWith('Already taken: c[001-002]');
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already taken: c[001-002]');
+    expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
   it('Take over… asks first, then takes every node', async () => {

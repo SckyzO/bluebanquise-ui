@@ -7,7 +7,7 @@ import { useStoreWrite } from './useStoreWrite';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
 afterEach(() => vi.clearAllMocks());
@@ -45,6 +45,20 @@ describe('useStoreWrite', () => {
     });
     expect(ok).toBe(true);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
+  });
+
+  it('warns, not succeeds, when `done` gives a warning: the write went through', () => {
+    const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
+    let ok = false;
+    act(() => {
+      ok = result.current(
+        (taken: string[]) => (taken.length === 0 ? { warning: 'Already taken' } : 'Taken'),
+        () => [] as string[]
+      );
+    });
+    expect(ok).toBe(true);
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already taken');
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('toasts the refusal and returns false', () => {
