@@ -1,9 +1,8 @@
 import { Badge, RelativeTime, StaleBadge } from '@sckyzo/cosmos-react';
-import { CircleX } from 'lucide-react';
+import { Bell, CircleX, Cpu, Layers, Power, Shield, type LucideIcon } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
-import { Panel } from '../../components/Panel';
 import { POWER_LOOKS } from '../../components/powerLooks';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { SLURM_LOOKS } from '../../components/slurmLooks';
@@ -20,8 +19,15 @@ import {
   slurmReasonParts,
   type HostInput,
 } from './production';
+import { SideCard } from './SideCard';
 
 const selectNow = (s: Snapshot) => s.now;
+
+// A row as the mockup draws it: the system's icon, its name and its badge on the first line, its
+// facts under the name, running under the badge too, as the right column is narrow.
+const ROW = 'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-start gap-x-2';
+const ICON = 'mt-0.5 size-4 text-(--color-text-muted)';
+const LINES = 'col-span-2 col-start-2 text-xs text-(--color-text-secondary)';
 
 function Checks({ probes }: { probes: ProbeResult[] }) {
   return probes.map((p, i) => (
@@ -32,35 +38,42 @@ function Checks({ probes }: { probes: ProbeResult[] }) {
   ));
 }
 
+/**
+ * A system's row. A pack row's `freshness` follows the name, on the badge's line: at the end of
+ * the reason, it would leave the reason a third of the narrow column.
+ */
 function Row({
+  icon: Icon,
   title,
   badge,
-  children,
   freshness,
+  children,
 }: {
+  icon: LucideIcon;
   title: string;
   badge: ReactNode;
-  children?: ReactNode;
   freshness?: ReactNode;
+  children?: ReactNode;
 }) {
   const id = useId();
   return (
-    <li aria-labelledby={id} className="space-y-1 py-3 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span id={id} className="text-sm font-semibold">
+    <li aria-labelledby={id} className={`${ROW} py-row-6`}>
+      <Icon aria-hidden className={ICON} />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span id={id} className="text-sm">
           {title}
         </span>
-        {badge}
+        {freshness}
       </div>
-      {children !== undefined && <div className="space-y-0.5 text-sm break-words">{children}</div>}
-      {freshness}
+      {badge}
+      {children !== undefined && <div className={LINES}>{children}</div>}
     </li>
   );
 }
 
 /**
  * One row per system, each with its badge and its reason, under the federated state. Each state
- * is a NodeStateBadge, drawn as the map draws it. A pack row ends with the freshness of its data;
+ * is a NodeStateBadge, drawn as the map draws it. A pack row names the freshness of its data;
  * Supervision has no read time of its own, its `unknown` state says it.
  */
 export function StateCard({ input }: { input: HostInput }) {
@@ -141,27 +154,31 @@ export function StateCard({ input }: { input: HostInput }) {
   const power = POWER_LOOKS[host.power];
 
   return (
-    <Panel title="State">
-      <div className="space-y-3">
-        <div
-          role="group"
-          aria-label="Federated state"
-          className="flex flex-wrap items-center gap-2"
-        >
-          <span className="text-sm text-(--color-text-secondary)">Federated state</span>
+    <SideCard title="State">
+      <div className="divide-y divide-(--color-border)">
+        <div role="group" aria-label="Federated state" className={`${ROW} pb-row-6`}>
+          <Layers aria-hidden className={ICON} />
+          <span className="text-sm">Federated state</span>
           <NodeStateBadge layer="fed" state={host.fed} />
           {host.hiddenError && (
-            <Badge intent="danger" icon={CircleX}>
-              Error under maintenance
-            </Badge>
+            <p className={LINES}>
+              <Badge intent="danger" icon={CircleX}>
+                Error under maintenance
+              </Badge>
+            </p>
           )}
         </div>
         <ul aria-label="States by system" className="divide-y divide-(--color-border)">
-          <Row title="Supervision" badge={<NodeStateBadge layer="sup" state={supervisionState} />}>
+          <Row
+            icon={Shield}
+            title="Supervision"
+            badge={<NodeStateBadge layer="sup" state={supervisionState} />}
+          >
             {supervisionFacts}
           </Row>
           {slurmStale ? (
             <Row
+              icon={Cpu}
               title="Slurm"
               badge={<NodeStateBadge layer="slurm" state="unknown" />}
               freshness={freshness('slurm')}
@@ -169,48 +186,45 @@ export function StateCard({ input }: { input: HostInput }) {
               <p>{noFresh('slurm')}</p>
             </Row>
           ) : slurm === null ? (
-            <Row title="Slurm" badge={<NodeStateBadge layer="slurm" state="none" />} />
+            <Row icon={Cpu} title="Slurm" badge={<NodeStateBadge layer="slurm" state="none" />} />
           ) : (
             <Row
+              icon={Cpu}
               title="Slurm"
               badge={<NodeStateBadge layer="slurm" state={host.slurm!} />}
               freshness={freshness('slurm')}
             >
-              {host.slurm === 'drain' ? (
-                <p>
-                  Drained{host.slurmReasonAt !== null && <> {ago(host.slurmReasonAt)}</>}
-                  {slurmBy !== null && ` by ${slurmBy}`}
-                  {reason !== '' && `: ${reason}`}
-                </p>
-              ) : host.slurm === 'down' ? (
-                <p>
-                  Down{host.slurmReasonAt !== null && ` since ${when(host.slurmReasonAt)}`}
-                  {reason !== '' && `: ${reason}`}
-                </p>
-              ) : (
-                <p>{slurm.text}</p>
-              )}
+              <p>
+                {host.slurm === 'drain' ? (
+                  <>
+                    Drained{host.slurmReasonAt !== null && <> {ago(host.slurmReasonAt)}</>}
+                    {slurmBy !== null && ` by ${slurmBy}`}
+                    {reason !== '' && `: ${reason}`}
+                  </>
+                ) : host.slurm === 'down' ? (
+                  <>
+                    Down{host.slurmReasonAt !== null && ` since ${when(host.slurmReasonAt)}`}
+                    {reason !== '' && `: ${reason}`}
+                  </>
+                ) : (
+                  slurm.text
+                )}
+              </p>
               {host.partitions.length > 0 && <p>Partitions: {host.partitions.join(', ')}</p>}
             </Row>
           )}
-          {stale('operation') ? (
-            <Row
-              title="Power"
-              badge={<NodeStateBadge layer="power" state="unknown" />}
-              freshness={freshness('operation')}
-            >
-              <p>{noFresh('operation')}</p>
-            </Row>
-          ) : (
-            <Row
-              title="Power"
-              badge={<NodeStateBadge layer="power" state={power.state} />}
-              freshness={freshness('operation')}
-            >
-              <p>{power.text}</p>
-            </Row>
-          )}
           <Row
+            icon={Power}
+            title="Power"
+            badge={
+              <NodeStateBadge layer="power" state={stale('operation') ? 'unknown' : power.state} />
+            }
+            freshness={freshness('operation')}
+          >
+            <p>{stale('operation') ? noFresh('operation') : power.text}</p>
+          </Row>
+          <Row
+            icon={Bell}
             title="Alerts"
             badge={
               worst === undefined ? (
@@ -234,6 +248,6 @@ export function StateCard({ input }: { input: HostInput }) {
           </Row>
         </ul>
       </div>
-    </Panel>
+    </SideCard>
   );
 }

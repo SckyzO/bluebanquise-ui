@@ -1,8 +1,8 @@
 import { EmptyState } from '@sckyzo/cosmos-react';
 import { FileText } from 'lucide-react';
 import { formatClock, useTimeZone } from '../../app/time';
-import { Panel } from '../../components/Panel';
 import type { LogLine } from '../../data/model';
+import { CardMeta, OverviewCard } from './OverviewCard';
 import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
@@ -21,46 +21,48 @@ export function LatestLogs({
 }) {
   const timeZone = useTimeZone();
   const action = (
-    <TabLink tab="logs" onTab={onTab} className="text-sm">
+    <TabLink tab="logs" onTab={onTab}>
       Logs tab
     </TabLink>
   );
   if (logs.length === 0) {
     return (
-      <Panel title="Latest logs" action={action} fill>
+      <OverviewCard title="Latest logs" action={action} fill>
         <EmptyState
           compact
           icon={FileText}
           title={`No line from ${host} in what Loki holds now.`}
         />
-      </Panel>
+      </OverviewCard>
     );
   }
   return (
-    <Panel
+    <OverviewCard
       title="Latest logs"
-      sub={`Loki, newest first${timeZone === 'UTC' ? '. Times in UTC.' : ''}`}
+      meta={
+        <CardMeta>{`Loki, newest first${timeZone === 'UTC' ? '. Times in UTC.' : ''}`}</CardMeta>
+      }
       action={action}
       fill
     >
-      <ul className="space-y-2 text-sm">
+      {/* One line per entry, cut at the card's edge: the whole line stays in the DOM and in its title. */}
+      <ul className="font-mono text-xs leading-relaxed">
         {logs
           .slice(-SHOWN)
           .reverse()
-          .map((line) => (
-            <li key={line.id} className="flex gap-2">
-              <span className="shrink-0 font-mono text-(--color-text-secondary)">
-                {formatClock(line.ts, timeZone)}
-              </span>
-              {line.unit !== null && (
-                <span className="shrink-0 font-mono text-(--color-text-secondary)">
-                  {line.unit}
-                </span>
-              )}
-              <span className="min-w-0 break-words">{line.text}</span>
-            </li>
-          ))}
+          .map((line) => {
+            const time = formatClock(line.ts, timeZone);
+            const whole = [time, line.unit, line.text].filter((part) => part !== null).join(' ');
+            return (
+              <li key={line.id} title={whole} className="truncate">
+                <span className="text-(--color-text-secondary)">
+                  {line.unit === null ? time : `${time} ${line.unit}`}
+                </span>{' '}
+                {line.text}
+              </li>
+            );
+          })}
       </ul>
-    </Panel>
+    </OverviewCard>
   );
 }
