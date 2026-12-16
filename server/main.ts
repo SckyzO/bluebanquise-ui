@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { healthcheck } from './healthcheck';
 import {
   chooseTemplate,
@@ -25,11 +25,23 @@ export type Io = {
   waitForStop(): Promise<void>;
 };
 
+// existsSync reads EACCES as absent, which would skip a template the server cannot reach. Only
+// ENOENT and ENOTDIR mean absent: the read that follows then names any other error.
+function isPresent(path: string): boolean {
+  try {
+    statSync(path);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code !== 'ENOENT' && code !== 'ENOTDIR';
+  }
+}
+
 async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<number> {
   const settings = readSettings(env);
   const chosen = chooseTemplate(
     { mounted: paths.mountedTemplate, legacy: paths.legacyTemplate, builtIn: paths.builtInTemplate },
-    existsSync,
+    isPresent,
   );
   if (chosen.legacy) {
     io.err(

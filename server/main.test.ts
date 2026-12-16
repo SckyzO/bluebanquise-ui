@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,6 +62,33 @@ describe('main', () => {
     writeFileSync(join(appDir, 'dist', 'index.html'), '<html></html>');
     expect(await main([], listen(await freePort()), makeIo(), paths)).toBe(1);
     expect(err[0]).toContain('bbui-base-path');
+  });
+
+  it('reports a missing dist/ in one line', async () => {
+    rmSync(paths.dist, { recursive: true });
+    expect(await main([], listen(await freePort()), makeIo(), paths)).toBe(1);
+    expect(err).toEqual([`bbui: cannot read ${join(paths.dist, 'index.html')}: ENOENT`]);
+  });
+
+  it('reports a missing dist/index.html in one line', async () => {
+    rmSync(join(paths.dist, 'index.html'));
+    expect(await main([], listen(await freePort()), makeIo(), paths)).toBe(1);
+    expect(err).toEqual([`bbui: cannot read ${join(paths.dist, 'index.html')}: ENOENT`]);
+  });
+
+  // root reads anything, so the permission check cannot fail there.
+  it.skipIf(process.getuid?.() === 0)('reports a template it is not allowed to reach', async () => {
+    const locked = join(appDir, 'locked');
+    mkdirSync(locked);
+    writeFileSync(join(locked, 'config.json.template'), '{}');
+    chmodSync(locked, 0o000);
+    paths.mountedTemplate = join(locked, 'config.json.template');
+    try {
+      expect(await main([], listen(await freePort()), makeIo(), paths)).toBe(1);
+      expect(err).toEqual([`bbui: cannot read ${paths.mountedTemplate}: EACCES`]);
+    } finally {
+      chmodSync(locked, 0o755);
+    }
   });
 
   it('reports a template that cannot be read', async () => {

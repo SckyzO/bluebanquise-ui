@@ -173,6 +173,7 @@ describe('under /webui/bbui/', () => {
   it('redirects the base without its slash, keeping the query', async () => {
     const res = await send(server, '/webui/bbui?director=1');
     expect(res.status).toBe(301);
+    expect(res.body.toString()).toBe('Moved permanently\n');
     expect(res.headers.location).toBe('/webui/bbui/?director=1');
     expect(res.headers['cache-control']).toBe('no-store');
     expectSecurity(res);

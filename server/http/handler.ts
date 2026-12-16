@@ -100,7 +100,7 @@ export function createHandler({ site, config, basePath, metrics }: Deps): Reques
     if (basePath !== '/' && path === basePath.slice(0, -1)) {
       // The target is the configured base plus the query, never built from the path.
       const query = target.startsWith('?', path.length) ? target.slice(path.length).split('#')[0] : '';
-      text(req, res, 'other', 301, 'Not found\n', { Location: basePath + query });
+      text(req, res, 'other', 301, 'Moved permanently\n', { Location: basePath + query });
       return;
     }
     if (!path.startsWith(basePath)) {

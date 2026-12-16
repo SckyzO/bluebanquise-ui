@@ -67,7 +67,14 @@ function walk(root: string, rel: string, into: Map<string, Asset>): void {
 
 // The built app, read once. index.html is kept apart: it is rewritten for the base path.
 export function loadSite(distDir: string, basePath: string): Site {
-  const html = readFileSync(join(distDir, 'index.html'), 'utf8');
+  const indexPath = join(distDir, 'index.html');
+  let html: string;
+  try {
+    html = readFileSync(indexPath, 'utf8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? 'unknown error';
+    throw new SiteError(`cannot read ${indexPath}: ${code}`);
+  }
   const index = makeAsset(Buffer.from(rewriteIndex(html, basePath)), contentType('index.html'));
   const files = new Map<string, Asset>();
   walk(distDir, '', files);
