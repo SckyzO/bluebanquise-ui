@@ -2,7 +2,9 @@
 // filters by the same chips, so both sides read them from here.
 import { TAKE_OUT_OF_PRODUCTION, actionName } from './actionNames';
 
-export type JournalChip = 'notes' | 'maintenances' | 'logbook' | 'actions';
+export const JOURNAL_CHIPS = ['notes', 'maintenances', 'logbook', 'actions'] as const;
+
+export type JournalChip = (typeof JOURNAL_CHIPS)[number];
 
 // The actions that take nodes out of production or bring them back: Maintenances, not Actions.
 const MAINTENANCES = new Set([

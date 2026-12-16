@@ -57,6 +57,22 @@ describe('NotesCard', () => {
     expect(items[3]).toHaveTextContent('mlefevre, 2 hours ago');
   });
 
+  it('says "on c[001-004]" for a note on several nodes', () => {
+    renderCard([
+      {
+        id: 'n-1',
+        hosts: ['c001', 'c002', 'c003', 'c004'],
+        text: 'rack swap',
+        by: 'jdoe',
+        at: NOW - HOUR,
+      },
+      { id: 'n-2', hosts: ['c017'], text: 'alone', by: 'jdoe', at: NOW - 2 * HOUR },
+    ]);
+    const items = within(screen.getByRole('list', { name: 'Notes' })).getAllByRole('listitem');
+    expect(items[1]).toHaveTextContent('jdoe on c[001-004], 1 hour ago');
+    expect(items[0]).not.toHaveTextContent(' on c');
+  });
+
   it('Show all 12 lists the rest in place', () => {
     renderCard(notes(12));
     const button = screen.getByRole('button', { name: 'Show all 12' });

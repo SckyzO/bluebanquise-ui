@@ -5,6 +5,7 @@ import { HostOldPage } from '../pages/host-old/HostOldPage';
 import { Hosts } from '../pages/Hosts';
 import { Logs } from '../pages/Logs';
 import { NotFound } from '../pages/NotFound';
+import { Operations } from '../pages/Operations';
 import { Overview } from '../pages/Overview';
 import { Settings } from '../pages/Settings';
 import { Slurm } from '../pages/Slurm';
@@ -21,6 +22,7 @@ export const routes: RouteObject[] = [
     element: <Shell />,
     children: [
       { index: true, element: <Overview />, handle: titled('Overview') },
+      { path: 'operations', element: <Operations />, handle: titled('Operations') },
       { path: 'hosts', element: <Hosts />, handle: titled('Hosts') },
       { path: 'alerts', element: <Alerts />, handle: titled('Alerts') },
       {
