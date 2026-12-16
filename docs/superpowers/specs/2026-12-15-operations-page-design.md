@@ -154,7 +154,7 @@ The entry records what was sent; the result stays in the pack's job.
 
 - **Route** `/operations`, page `src/pages/Operations.tsx`, title "Operations". Viewers open it (section 12).
 - **Sidebar and palette:** a `PAGES` entry "Operations" after Overview, with a `ClipboardList` icon, `operatorOnly: false`. The palette lists it like the other pages. No `g` shortcut: the maintainer did not choose shortcuts for this page.
-- **Tabs:** Now (default, out of the URL), Journal (`?tab=journal`), Planned (`?tab=planned`). An unknown value opens Now. A tab change replaces the URL entry and keeps the other parameters, as the host page does.
+- **Tabs:** Now (default, out of the URL), Journal (`?tab=journal`), Planned (`?tab=planned`). An unknown value opens Now. A tab change replaces the URL entry and keeps the other parameters, as the host page does, but `?since`: it is the visit on Now and a time on the Journal.
 - **Overview:** four tiles and the handover line (section 10).
 
 ### 2. Header, band and tabs
@@ -170,10 +170,10 @@ The entry records what was sent; the result stays in the pack's job.
 - Text: "Since your visit, yesterday 18:04 UTC:", then four counts:
   - "4 new issues" opens Now with `?since=visit`, where the items that started after the visit are marked "New";
   - "2 returned to production" opens Now with `?since=visit&stage=back`;
-  - "3 notes" and "1 maintenance started" open Journal, kind Notes or Maintenances, since the visit. For a viewer they are plain text: the Journal is locked.
+  - "3 notes" and "1 maintenance started" open Journal, kind Notes or Maintenances, since the visit (`?since=<visit + 1 ms>`), or on its last 24 hours (`?period=24h`) with no visit. For a viewer they are plain text: the Journal is locked.
 - A count of 0 is left out; with none, "Nothing new since your visit". At the end: "See what changed", which opens Now with `?since=visit` (my call), and "Mark as read".
 - New issues are Detected and Taken items that started after the visit. Returned counts the board's back entries after it (section 4). Notes and maintenances are the board's `since_last_visit` counts: entries written by someone else, as my own writes are not news to me (my call).
-- **Two windows, two names** (my call). The band counts since my visit; the Back today counter and tile count since midnight. They never share a word: the band and the `?since=visit` view say "since your visit", "new" and "returned", the default view and Overview say "today" and "Back today". With `?since=visit`, a removable chip "Since your visit, yesterday 18:04" sits above the table, the counters count that window, and the fourth reads "Returned since your visit".
+- **Two windows, two names** (my call). The band counts since my visit; the Back today counter and tile count since midnight. They never share a word: the band and the `?since=visit` view say "since your visit", "new" and "returned", the default view and Overview say "today" and "Back today". With `?since=visit`, a removable chip "Since your visit, yesterday 18:04" sits above the table. A counter still counts the rows it filters to, so a pick never shows more than it says: Detected's and Taken's lines read "N new since your visit", and the fourth, "Returned since your visit", counts the returns since the visit.
 - **The last visit** is the time of my last "Mark as read", kept per user by the store (section 11). It moves only on that click, so a reload or a visit does not lose the news (my call). With no record, the band counts the last 24 hours and says "In the last 24 hours".
 - "Mark as read" sets it to now. A viewer can mark as read: it is a personal marker, not an action on the cluster (my call).
 
@@ -197,7 +197,7 @@ The items are computed by a pure function, `itemsOf(snapshot, board, details, co
 - **Which check.** When several checks fail, the cause is the first in the pack's order: the SSH gate, then the checks by name, then `drift`. A latched error whose checks pass now takes the first check named by the host's newest `Error` event ("Failed: …"). When that event has left the feed, the cause is `check:latched`, "Latched error".
 - **The Slurm reason** is read without its `[<user>]` prefix, so `[supervision] dmesg` and `[jdoe] dmesg` are the same cause.
 - **An inhibited alert** is a signal of its node and never names it: NodeDown already does.
-- **A silenced alert** still makes a signal. The problem is still there, and the row marks it "Silenced until 15:00" (my call).
+- **A silenced alert** still makes a signal. The problem is still there, and the row marks it "Silenced until 15:00" (my call). It holds a claim on its node too (section 4).
 - **A pending alert** is not a signal.
 - **An alert with no `host` label** is not an item: it is about no node, and no node action applies (my call). Under the table, a line reads "1 firing alert is not about a host: Alerts", linking to `/alerts`.
 - **Stale data.** When Slurm or Operation has no fresh data, the tab shows a notice above the table: "Slurm has no fresh data since 10:02 UTC: drains and downs are left out until it answers." A host whose Supervision state is `unknown` gives no check and no maintenance signal.
@@ -221,7 +221,7 @@ Why: a maintenance says why someone took the node out; a node that is gone expla
 2. The first node starts a group. A node joins the current group when its time is at most `stormWindowMin` (5 minutes) after the group's first node. Otherwise it starts the next group (maintainer). The window is anchored on the first node, not chained, so a slow cascade over an hour does not become one row (my call).
 3. Maintenance groups the same way: same `by`, same reason, started within the window.
 
-**A signal with no time of its own** (a Slurm reason with no `reason_time`; a check no `Error` event names, as one that starts failing once the error is latched, since a latched host writes no new event) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, with the snapshot's `now`; the store keeps the first time of each key and drops the keys no longer sent (section 11). So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
+**A signal with no time of its own** (a Slurm reason with no `reason_time`; a check no `Error` event names, as one that starts failing once the error is latched, since a latched host writes no new event) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, on every revision of the board and at least every ten minutes, with the snapshot's `now`; the store keeps the first time of each key and drops a key a day after it was last sent, so a pack that goes stale for a while does not start the times over (section 11). Only an operator's or an admin's UI sends them: the keys carry Slurm reasons, and the store answers a viewer 403. So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
 
 **The rack rule** (maintainer). For each rack a group touches, the share is the group's nodes in that rack divided by every inventory host with that `rack`, whatever its type: a PDU takes them all (my call). In the simulator `r00` holds 40 service, storage, login and management hosts. A share strictly above `stormRackPercent` (75) names the group by the rack. The rule applies to issue groups only, never to maintenance items, and an issue keeps its rack name once someone takes it (my call):
 
@@ -233,7 +233,7 @@ With 32 nodes per rack, 24 nodes is exactly 75% and is not named, 25 is. Nodes o
 
 An item's start is the earliest signal time of its nodes.
 
-**Its key.** `<cause>@<first node in inventory order>`, the DataTable `rowKey`. The panel's URL holds one node, `?issue=c129`: a node is in one item at most, so the node finds its item after any regrouping. When that node is in no item any more, the panel says "This issue is over" with its last title, as Alerts' panel says an alert is gone.
+**Its row** is keyed by its folded node set, the DataTable `rowKey`: a node is in one row at most, and a cause carries free text. The panel's URL holds one node, `?issue=c129`: a node is in one item at most, so the node finds its item after any regrouping. When that node is in no item any more, the panel says "This issue is over" with its last title, as Alerts' panel says an alert is gone.
 
 **The seeded world, at the start,** gives these items. The e2e tests and the user guide's screenshots can rely on them, except Back today, which depends on the time of day:
 
@@ -258,7 +258,7 @@ A stage comes from the state, never from a click. "Take it" changes a claim, whi
 | Back today | A node that came back to production today (below) | Who brought it back |
 
 - **A partial claim** keeps the item whole. The item is Taken, and its Who cell reads "jdoe, on 21 of 32 nodes" (my call).
-- **A claim ends when its item ends** (maintainer): when all its nodes are back in production. A claim holds the nodes taken together by one "Take it" (my call). It ends when every one of them is clear: `productionOf` says in production and no alert fires on it, so an alert-only issue ends when its alert does (my call). The store writes the end in the journal (a `claim` entry `ended`, text "Back in production", by `bbui`), which the Journal shows as "c[301-304]  Claim ended: Back in production". Claim entries read "Took it", "Took it over", "Released" and "Claim ended". In the POC the simulator checks it in a step of the tick, with no draw; in phase 2 the BBUI backend does, as it does for silences. A new problem on the same node starts again from Detected. "I'm done" still ends a claim at once.
+- **A claim ends when its item ends** (maintainer): when all its nodes are back in production. A claim holds the nodes taken together by one "Take it" (my call). It ends when every one of them is clear: `productionOf` says in production and no alert fires on it, silenced or not, as a silence mutes the alert and not the problem, and Now keeps its item. So an alert-only issue ends when its alert resolves (my call). The store writes the end in the journal (a `claim` entry `ended`, text "Back in production", by `bbui`), which the Journal shows as "c[301-304]  Claim ended: Back in production". Claim entries read "Took it", "Took it over", "Released" and "Claim ended". In the POC the simulator checks it in a step of the tick, with no draw; in phase 2 the BBUI backend does, as it does for silences. A new problem on the same node starts again from Detected. "I'm done" still ends a claim at once.
 - **Back today** comes from the board's `back` entries (section 11), as the packs keep no "back" event:
   - Each End maintenance or Resume entry written since midnight, in the zone of the Times preference, is a candidate. Plan endings write these entries too (section 9).
   - Its nodes count when `productionOf` (host spec) says they are in production now and they are in no item. A node counts once, in its newest entry.
@@ -285,7 +285,7 @@ A node is "ready to finish" when steps 1 and 2 of its Back to production are don
 - A `SegmentedControl`: "All 12", "Mine 2", "Unclaimed 5" (`?who=mine`, `?who=unclaimed`).
   - Mine: an item with a node I claim.
   - Unclaimed: an item, Back today aside, with no claimed node.
-- "Group by", a `Select`: Cause (the default), Person, Rack (`?group=`). Person and Rack regroup the rows: an item with nodes claimed by two people, or spread over two racks, becomes one row per person or per rack, with the same cause (my call). `DataTable` has no grouped rows, and a row stays one thing to act on.
+- "Group by", a `Select`: Cause (the default), Person, Rack (`?groupby=`; `?group=` is the Journal's function group). Person and Rack regroup the rows: an item with nodes claimed by two people, or spread over two racks, becomes one row per person or per rack, with the same cause (my call). `DataTable` has no grouped rows, and a row stays one thing to act on.
 - A search, "Filter nodes, causes, people…" (`?q=`). It matches a node name (also inside a folded set), the label, and the names in Who.
 
 **The table.** A Cosmos `DataTable`. Default order: stage (Detected, Taken, In maintenance, Back today), then rank, then the oldest first. So the unclaimed come first, the worst first (maintainer).
@@ -303,11 +303,11 @@ A node is "ready to finish" when steps 1 and 2 of its Back to production are don
 - **Age colors** (maintainer): green under 30 minutes, amber under 2 hours, red beyond. These are the defaults of `ageAmberMin` and `ageRedMin` (section 13). The color is a dot before the text, and the text carries the value, so the color is never alone. They apply to Detected and Taken only: a maintenance is planned work (my call).
 - **Last update:**
   - The newest of: the board's `last_updates` entry of each of the item's nodes, when written after the item's start; a drain by a person (`[mlefevre] …` at `slurmReasonAt`). Now never reads the paged journal (my call).
-  - It reads "25 min · "rebooting it"", or nothing. A viewer gets who, when and the kind: "25 min · note by jdoe".
+  - It reads "25 min · "rebooting it"", or nothing. A claim entry reads by its label ("Claim ended by bbui"), as it has no text of its own. A viewer gets who, when and the kind: "25 min · note by jdoe".
   - Maintenance: "step 2 of 5 · waiting for the NVMe" for one node, the first step not done (host spec, section 7), "2 of 4 ready to finish" for more.
   - Back: "out 3 h 12".
 - **No update for 2 h** (maintainer). A Taken item whose last update is older than `noUpdateMin` (120) reads, in amber, "No update for 2 h 10".
-- **Take it** claims the item's nodes that nobody holds. When every node is someone else's, the button reads "Take over…" and asks first, with the host spec's text. **Finish** opens `/hosts/<node>#back-to-production`; 9.4's card takes the focus when the hash names it.
+- **Take it** claims the item's nodes that nobody holds. When every node is someone else's, the button reads "Take over…" and asks first, with the host spec's text. **Finish** opens `/hosts/<node>`, and `/hosts/<node>#back-to-production` once the host page's Back to production card has that anchor and takes the focus when the hash names it.
 - **A row click,** or Enter on a row, opens the panel (`?issue=<first node>`).
 - **Empty states** (Cosmos `EmptyState`):
   - no item at all: "Nothing to handle", "No node is in error, drained, down or in maintenance, and no alert fires on a host.";
@@ -470,7 +470,7 @@ What was done through BBUI, searchable (maintainer, approved mockup).
 - Kind chips: All, Notes, Maintenances, Logbook, Actions (`?kind=`).
 - A period `Select`: Last 24 hours, 7 days, 30 days, 90 days. The default is 90 days, as in the mockup (`?period=`).
 - Three filters: Node, a node set field (`?node=`); Group, a `Select` of the function groups (`?group=`); Person, a `Select` of the authors (`?by=`).
-- The band's links add `?since=<time>`, shown as a removable chip "Since your visit".
+- The band's links add `?since=<time>` from a visit, shown as a removable chip "Since your visit", and `?period=24h` with none.
 
 **Kinds:**
 
@@ -588,7 +588,7 @@ Three reads, each for one use (my call):
 | `GET /api/v1/thread?hosts=<set>&since=<ISO>` | The panel's thread: entries on those nodes since then, oldest first, at most 200 | Operators; 403 for a viewer |
 | `GET /api/v1/journal?…` | The Journal tab only, paged | Operators; 403 for a viewer |
 
-**The board** is light: no page, no search. `today` is midnight in the user's zone. The answer carries `ETag: "<revision>-<today>"`, and the client reads it with every refresh with `If-None-Match`: the store answers 304 while its revision has not moved, so it updates when the revision changes. For a viewer every `text`, `title` and `reason` is null: who, when, node and kind stay, so Last update and Back today work for viewers without the journal.
+**The board** is light: no page, no search. `today` is midnight in the user's zone. The answer carries `ETag: "<revision>-<today>-<user>-<role>-<minute>"`, and the client reads it with every refresh with `If-None-Match`: the store answers 304 while none of them moves, so it updates when the revision changes, and once a minute as its windows (`back`, `since_last_visit`) slide. For a viewer every `text`, `title` and `reason` is null, and `first_seen` is empty, as its keys carry Slurm reasons: who, when, node and kind stay, so Last update and Back today work for viewers without the journal, and their untimed ages fall back to the snapshot's time.
 
 ```ts
 /** `GET /api/v1/board?today=<ISO>`: what Now, the band and the Overview tiles need. */
@@ -678,7 +678,7 @@ The writes. The POC calls the same operations on the simulated world. The host s
 |---|---|---|
 | `PUT /api/v1/claims` | `{ hosts, take_over }` | 200, the new claim: the nodes nobody holds; with `take_over`, every node, taken out of their old claims |
 | `POST /api/v1/claims/release` | `{ hosts }` | 204: releases the user's claims on them; a claim left with no node ends |
-| `PUT /api/v1/first-seen` | `{ at, keys }` | 204: keeps the time of a key it holds, sets `at` for a new one, drops the keys not sent |
+| `PUT /api/v1/first-seen` | `{ at, keys }` | 204: keeps the time of a key it holds, sets `at` for a new one, drops a key not sent for a day; 403 for a viewer |
 | `POST /api/v1/notes` | `{ hosts, text }` | 201, `BbuiNote` |
 | `POST /api/v1/journal` | `{ hosts, action, text, out_since, batches }` | 201, the entry: the record of an action |
 | `PUT /api/v1/me/last-visit` | none | 200, `{ last_visit }`, now |
@@ -715,7 +715,7 @@ export function handoverOf(items: readonly Item[], board: Board): Handover;
 - `claim`, `release` and `addNote` take a node list. The host page passes one node.
 - Each throws, and changes nothing, on a refused input; `useStoreWrite` gates them by role (host spec).
 
-**`runAction`** (`src/data/runAction.ts`, my call). It sends one action through `act`. Once the pack accepts it (a job id), it writes the journal entry through `store.recordAction`, with `out_since` for End maintenance and Resume: the earliest time a node left production, by the host spec's rule (section 7 there). It is plain TypeScript, so the Director uses it too. `useNodeAction` wraps it with the role gate, the toasts and, for power, the batches.
+**`runAction`** (`src/data/runAction.ts`, my call). It sends one action through `act`. Once the pack accepts it (a job id), it writes the journal entry through `store.recordAction`, with `out_since` for End maintenance and Resume: the earliest time a node left production, by the host spec's rule (section 7 there). A way back the board already holds on those nodes since they left keeps its `out_since`, so a Resume after End maintenance still counts from the maintenance's start. It is plain TypeScript, so the Director uses it too. `useNodeAction` wraps it with the role gate, the toasts and, for power, the batches.
 
 **Simulator:**
 
@@ -972,7 +972,7 @@ The tab list shows only the tabs that exist: Journal from 10.1, Now from 10.2 (i
 39. Assigning an item to someone else is out of scope.
 40. The panel's checked nodes are not in the URL: every node is checked when it opens.
 41. Probe now stays a button with no dialog, on several nodes too.
-42. The band counts since the visit and says "since your visit", "new" and "returned"; Back today counts since midnight and says "today". "See what changed" opens Now with `?since=visit`, where the counters count that window.
+42. The band counts since the visit and says "since your visit", "new" and "returned"; Back today counts since midnight and says "today". "See what changed" opens Now with `?since=visit`, where a counter's number is the rows it shows and its line says how many are new.
 43. The rack share counts every inventory host of the rack, whatever its type; the rule names issue groups only, never maintenance items, and an issue keeps its rack name once taken.
 44. A signal with no time takes the first time a UI saw it, kept in the store by key, and goes into the window like any other.
 45. A claim ends when every node it holds is clear: in production and with no firing alert. The simulator's worker step checks it in the POC, the BBUI backend in phase 2.

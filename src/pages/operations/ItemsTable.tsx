@@ -1,7 +1,7 @@
 // Now's table (spec §5): one row per item, part of one, or return; its stage, what it is, its
 // nodes, its age, who is on it, its last update, and the action it offers. A viewer reads no free
-// text (types.ts): the public titles, and who, when and the kind of an update. No row is keyed or
-// named by `Item.key`, which carries reasons.
+// text (types.ts): the public titles, and who, when and the kind of an update. A row is keyed by
+// its node set, never by its cause, which carries reasons.
 import {
   Avatar,
   AvatarGroup,
@@ -430,7 +430,7 @@ export function ItemsTable({
       aria-label="Items"
       rows={rows}
       columns={columns}
-      // The node set: a node is in one row at most, and a row's key carries reasons.
+      // The node set: a node is in one row at most, and a cause carries reasons.
       rowKey={(row) => fold(row.hosts)}
       renderRowAction={(row) => (
         <Action row={row} canAct={canAct} onTake={onTake} onTakeOver={onTakeOver} />

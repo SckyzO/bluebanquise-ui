@@ -789,21 +789,25 @@ describe('the host page', () => {
     expect(claimButton()).toHaveAccessibleName('Take over');
     cleanup();
 
-    // An alert fires on login3, and nothing else: there is something to be on.
+    // An alert fires on login3, and nothing else: there is something to be on. svc4's is
+    // silenced, and holds a claim all the same.
     mount('/hosts/login3', { source });
     expect(screen.getByText('In production')).toBeInTheDocument();
     expect(claimButton()).toHaveAccessibleName("I'm on it");
     cleanup();
+    mount('/hosts/svc4', { source });
+    expect(claimButton()).toHaveAccessibleName("I'm on it");
+    cleanup();
 
-    // svc4's alert is silenced, c288's is pending, c001 has none: nothing to be on.
-    for (const name of ['svc4', 'c288', 'c001']) {
+    // c288's alert is pending, c001 has none: nothing to be on.
+    for (const name of ['c288', 'c001']) {
       mount(`/hosts/${name}`, { source });
       expect(screen.getByRole('heading', { name, level: 1 })).toBeInTheDocument();
       expect(claimButton(), name).toBeNull();
       cleanup();
     }
 
-    // The store's rule: an alert holds the claim unless someone silenced it. An alert that an
+    // The store's rule: a firing alert holds the claim, silenced or not. An alert that an
     // inhibition suppresses still fires: c001's BMC alert, under a NodeDown that is silenced.
     const world = createWorld(Date.now());
     const fires = { host: 'c001', since: world.now, state: 'firing', derived: false } as const;

@@ -5,6 +5,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { useSnapshot, useSource } from '../../data/source';
 import type { Snapshot } from '../../data/model';
 import type { Handover } from './handover';
+import type { JournalPeriod } from './params';
 
 const selectNow = (s: Snapshot) => s.now;
 
@@ -19,7 +20,8 @@ const plural = (n: number, one: string, many = one) => (
  * The band "Since your visit", under the header on every tab (spec §2): four counts since the last
  * "Mark as read", or of the last 24 hours with none. A count of 0 is left out. Notes and
  * maintenances open the Journal from the visit + 1 ms (the board counts entries strictly after
- * it); with `canRead` false (a viewer: the Journal is locked) they are plain text, and a note's
+ * it), or on its last 24 hours with no visit, as the Journal names any `?since` "Since your
+ * visit"; with `canRead` false (a viewer: the Journal is locked) they are plain text, and a note's
  * text is never shown. "Mark as read" is a personal marker, not an action on the cluster, so a
  * viewer may use it and it does not go through `useStoreWrite`.
  */
@@ -33,7 +35,9 @@ export function HandoverBand({ handover, canRead }: { handover: Handover; canRea
     `/operations?${new URLSearchParams({
       tab: 'journal',
       kind,
-      since: new Date(since + 1).toISOString(),
+      ...(fromVisit
+        ? { since: new Date(since + 1).toISOString() }
+        : { period: '24h' satisfies JournalPeriod }),
     })}`;
 
   const counts: { key: string; text: ReactNode; href: string | null }[] = [];

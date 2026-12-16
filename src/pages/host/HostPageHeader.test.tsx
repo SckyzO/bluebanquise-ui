@@ -29,15 +29,18 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 afterEach(() => vi.clearAllMocks());
 
 const selectSources = (s: Snapshot) => s.sources;
+const selectAlerts = (s: Snapshot) => s.alerts;
 
 const stale = (world: World, pack: 'slurm' | 'operation') => {
   world.packs[pack].asOf = world.now - 4 * world.packs[pack].refresh * 1000;
 };
 
 /** The header and the page's one dialog, as the page wires them. */
-function Page({ name }: { name: string }) {
+function Page({ name, withAlerts = false }: { name: string; withAlerts?: boolean }) {
   const detail = useHostDetail(name)!;
   const sources = useSnapshot(selectSources);
+  const all = useSnapshot(selectAlerts);
+  const alerts = withAlerts ? all.filter((a) => a.host === name) : [];
   const [request, setRequest] = useState<DialogRequest | null>(null);
   const onClose = useCallback(() => setRequest(null), []);
   const direct = useDirectAction(name);
@@ -45,7 +48,7 @@ function Page({ name }: { name: string }) {
     <>
       <HostPageHeader
         input={{ detail, sources }}
-        alerts={[]}
+        alerts={alerts}
         paused={false}
         onPaused={() => {}}
         onOpen={(kind, returnFocus) => setRequest({ kind, returnFocus })}
@@ -66,7 +69,11 @@ function Page({ name }: { name: string }) {
 
 function mount(
   name: string,
-  { role = 'operator', source = createSimulatorSource() }: { role?: Role; source?: DataSource } = {}
+  {
+    role = 'operator',
+    source = createSimulatorSource(),
+    withAlerts = false,
+  }: { role?: Role; source?: DataSource; withAlerts?: boolean } = {}
 ) {
   const Harness = () => {
     const [r, setR] = useState<Role>(role);
@@ -74,7 +81,7 @@ function mount(
       <RoleContext value={{ role: r, setRole: setR, canAct: r !== 'viewer' }}>
         <button onClick={() => setR('viewer')}>Become viewer</button>
         <button onClick={() => setR('operator')}>Become operator</button>
-        <Page name={name} />
+        <Page name={name} withAlerts={withAlerts} />
       </RoleContext>
     );
   };
@@ -211,6 +218,12 @@ describe('HostPageHeader', () => {
     mountInput(withClaim({ by: 'mlefevre', since: Date.now() - 20 * 60_000 }));
     expect(screen.getByText(/^mlefevre is on it since /)).toBeInTheDocument();
     expect(claimButton()).toHaveAccessibleName('Take over');
+  });
+
+  it("offers I'm on it while a silenced alert holds the claim: svc4's NodeClockSkew", () => {
+    // A silence mutes the alert, not the problem: the store's worker keeps a claim on it.
+    mount('svc4', { withAlerts: true });
+    expect(screen.getByRole('button', { name: "I'm on it" })).toBeInTheDocument();
   });
 
   it('counts and marks nothing of a Supervision that never answered: c017 has its Resume only', () => {

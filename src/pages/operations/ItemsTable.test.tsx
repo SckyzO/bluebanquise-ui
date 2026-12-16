@@ -97,7 +97,7 @@ describe('ItemsTable', () => {
   it('marks my rows "yours"', () => {
     const { cellOf } = renderTable(
       rowsOf({
-        items: [makeItem({ hosts: ['c001'] }), makeItem({ hosts: ['c002'], cause: 'check:ssh' })],
+        items: [makeItem({ hosts: ['c001'] }), makeItem({ hosts: ['c002'] })],
         board: makeBoard({
           claims: [makeClaim('c-1', ['c001'], 'jdoe'), makeClaim('c-2', ['c002'], 'alice')],
         }),
@@ -117,10 +117,10 @@ describe('ItemsTable', () => {
       rowsOf({
         items: [
           makeItem({ hosts: ['c001'], start: NOW - 29 * MINUTE }),
-          makeItem({ hosts: ['c002'], cause: 'check:ssh', start: NOW - 30 * MINUTE }),
-          makeItem({ hosts: ['c003'], cause: 'check:drift', start: NOW - 2 * HOUR }),
+          makeItem({ hosts: ['c002'], start: NOW - 30 * MINUTE }),
+          makeItem({ hosts: ['c003'], start: NOW - 2 * HOUR }),
           // Found just now, no first-seen time yet: no age to show.
-          makeItem({ hosts: ['c004'], cause: 'check:smart', start: NOW, startIsFallback: true }),
+          makeItem({ hosts: ['c004'], start: NOW, startIsFallback: true }),
           makeItem({
             hosts: ['c020'],
             kind: 'maintenance',
@@ -149,9 +149,9 @@ describe('ItemsTable', () => {
     const { cellOf } = renderTable(
       rowsOf({
         items: [
-          makeItem({ hosts: expand('c[129-160]'), cause: 'alert:NodeDown' }),
+          makeItem({ hosts: expand('c[129-160]') }),
           makeItem({ hosts: ['c001'] }),
-          makeItem({ hosts: ['c002'], cause: 'check:ssh' }),
+          makeItem({ hosts: ['c002'] }),
           makeItem({
             hosts: ['c020'],
             kind: 'maintenance',
@@ -210,7 +210,6 @@ describe('ItemsTable', () => {
         makeItem({ hosts: ['c001'], title: 'Kernel errors (dmesg)' }),
         makeItem({
           hosts: ['c098'],
-          cause: 'slurm:drain:IB link flapping',
           chip: 'Drained',
           title: 'Slurm: drained, IB link flapping',
           publicTitle: 'Slurm: drained',
@@ -218,7 +217,6 @@ describe('ItemsTable', () => {
         }),
         makeItem({
           hosts: ['c211'],
-          cause: 'maint:jdoe:Zebra cable swap',
           kind: 'maintenance',
           chip: 'Maintenance',
           title: 'Zebra cable swap',
@@ -281,8 +279,8 @@ describe('ItemsTable', () => {
     const rows = rowsOf({
       items: [
         makeItem({ hosts: ['c001', 'c002'] }),
-        makeItem({ hosts: ['c010', 'c011'], cause: 'check:drift' }),
-        makeItem({ hosts: ['c020'], cause: 'check:services' }),
+        makeItem({ hosts: ['c010', 'c011'] }),
+        makeItem({ hosts: ['c020'] }),
         makeItem({ hosts: ['c301'], kind: 'maintenance', maintenance, start: since }),
       ],
       board: makeBoard({
@@ -383,9 +381,7 @@ describe('ItemsTable', () => {
   });
 
   it('25 rows a page', () => {
-    const items = expand('c[001-030]').map((host) =>
-      makeItem({ hosts: [host], cause: `check:${host}` })
-    );
+    const items = expand('c[001-030]').map((host) => makeItem({ hosts: [host] }));
     const { table } = renderTable(rowsOf({ items }));
     // The header, then the first page.
     expect(within(table).getAllByRole('row')).toHaveLength(26);

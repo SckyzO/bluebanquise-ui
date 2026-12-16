@@ -23,7 +23,7 @@ export function byHolders(a: Holder, b: Holder): number {
 
 /**
  * Stage, then rank, then the oldest: the unclaimed first, the worst first. A row's nodes are its
- * own, so its first node settles a tie, never its key, which a viewer must not be sorted on.
+ * own, so its first node settles a tie, never its cause, which a viewer must not be sorted on.
  */
 export function byDefaultOrder(a: Row, b: Row): number {
   return (

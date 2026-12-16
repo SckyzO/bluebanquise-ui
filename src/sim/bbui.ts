@@ -3,6 +3,7 @@
 // visits and the first-seen times, and the worker that ends claims. Times come from the world clock,
 // ids from one counter. The plans and their worker are planner.ts's, which writes through `write`.
 import { fold } from '../data/nodeset';
+import { holdsClaim } from '../data/production';
 import { isStale } from '../data/rules';
 import type { ActionRecord } from '../data/runAction';
 import {
@@ -12,7 +13,6 @@ import {
   validateOptionalLine,
 } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
-import { suppressions } from './alerts';
 import { supervisionState } from './supervision';
 import { host, type SimHost, type Step, type World } from './world';
 
@@ -253,8 +253,9 @@ export function releaseHosts(w: World, hosts: string[], user: string): void {
 /**
  * A host is clear when the packs that judge it vouch for it, fresh: Supervision probed it, its last
  * pass is not stale, and it is not in error or maintenance; a Slurm node is idle, mixed or allocated,
- * from a Slurm read that is not stale; and no alert fires on it (a silenced one does not, an
- * inhibited one does). A stale Slurm holds its own nodes only. Operation does not count, as for the
+ * from a Slurm read that is not stale; and no alert fires on it, silenced, inhibited or neither: a
+ * silence mutes the alert, not the problem, and Now keeps its item. A pending alert does not fire
+ * yet. A stale Slurm holds its own nodes only. Operation does not count, as for the
  * host page's production state: a host powered off fails its SSH check, so Supervision says it.
  * The worker's rule of the store design, section 7.
  */
@@ -276,8 +277,8 @@ function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
 export const bbuiWorker: Step = (w) => {
   if (w.bbui.claims.length === 0) return;
   const alerting = new Set<string>();
-  for (const [alert, held] of suppressions(w, w.now)) {
-    if (alert.host !== null && held.silencedBy.length === 0) alerting.add(alert.host);
+  for (const alert of w.alerts) {
+    if (holdsClaim(alert) && alert.host !== null) alerting.add(alert.host);
   }
   const ended = new Set(
     w.bbui.claims.filter((c) => c.hosts.every((name) => clear(w, host(w, name), alerting)))
