@@ -13,6 +13,8 @@ import {
   recordAction,
   releaseHosts,
   reportFirstSeen,
+  write,
+  type SimEntry,
 } from './bbui';
 import { STEPS } from './steps';
 import { bbuiHost, boardOf, journalPage } from './serialize/bbui';
@@ -25,8 +27,11 @@ const DAY = 86_400_000;
 const ISO_NOW = '2026-12-11T09:00:00.000Z';
 const POST = { text: 'entry', part: null, serial: null, ticket: null };
 
-// The seeds take the ids 1 to 25 (twenty entries, five claims that take two ids each, one for the
-// claim and one for its entry): a new world's first write is the 26th.
+// The seeds take the ids before FIRST: twenty entries, five claims that take two ids each (one for
+// the claim, one for its entry), then three plans that do the same. A new world's first write
+// takes FIRST; `id('n', 2)` is the note two ids after it.
+const FIRST = createWorld(NOW).bbui.nextId;
+const id = (prefix: 'n' | 'l' | 'j' | 'c', after = 0) => `${prefix}-${FIRST + after}`;
 
 const firingOn = (name: string): SimAlert => ({
   name: 'NodeHighLoad',
@@ -47,7 +52,7 @@ describe('addNote', () => {
     w.now += 60_000;
     const second = addNote(w, ['c017'], 'Back in production', 'mlefevre');
     expect(first).toEqual({
-      id: 'n-26',
+      id: id('n'),
       kind: 'note',
       hosts: ['c017'],
       action: null,
@@ -58,9 +63,9 @@ describe('addNote', () => {
       by: 'jdoe',
       at: NOW,
     });
-    expect(second.id).toBe('n-27');
+    expect(second.id).toBe(id('n', 1));
     expect(second.at).toBe(NOW + 60_000);
-    expect(w.bbui.entries.slice(0, 2).map((n) => n.id)).toEqual(['n-27', 'n-26']);
+    expect(w.bbui.entries.slice(0, 2).map((n) => n.id)).toEqual([id('n', 1), id('n')]);
   });
 
   it('refuses an unknown host, a blank, two-line or too long note, and changes nothing', () => {
@@ -109,7 +114,7 @@ describe('recordAction', () => {
       'jdoe'
     );
     expect(made).toEqual({
-      id: 'j-26',
+      id: id('j'),
       kind: 'action',
       hosts: ['c017', 'c018'],
       action: 'Drain',
@@ -125,16 +130,16 @@ describe('recordAction', () => {
     // An action that asked for no text, and a silence with no host matcher.
     w.now += 1000;
     expect(recordAction(w, { hosts: [], action: 'Silence', text: '' }, 'jdoe')).toMatchObject({
-      id: 'j-27',
+      id: id('j', 1),
       hosts: [],
       text: '',
       at: NOW + 1000,
     });
     expect(w.bbui.revision).toBe(revision + 2);
     // On the wire an entry with no host is an empty node set.
-    expect(journalPage(w.bbui.entries, query({})).entries.find((e) => e.id === 'j-27')?.hosts).toBe(
-      ''
-    );
+    expect(
+      journalPage(w.bbui.entries, query({})).entries.find((e) => e.id === id('j', 1))?.hosts
+    ).toBe('');
     // A record dated back takes its place by time: the list stays newest first.
     const back = recordAction(
       w,
@@ -192,7 +197,7 @@ describe('addLogbookEntry', () => {
       'jdoe'
     );
     expect(full).toEqual({
-      id: 'l-26',
+      id: id('l'),
       kind: 'logbook',
       hosts: ['c017'],
       action: null,
@@ -211,7 +216,7 @@ describe('addLogbookEntry', () => {
       'jdoe',
       NOW + 5
     );
-    expect(bare).toMatchObject({ id: 'l-27', part: null, serial: null, at: NOW + 5 });
+    expect(bare).toMatchObject({ id: id('l', 1), part: null, serial: null, at: NOW + 5 });
   });
 
   it('refuses a blank text, a two-line field or a part of 101 characters, and changes nothing', () => {
@@ -251,7 +256,7 @@ describe('one list of entries', () => {
     const page = journalPage(w.bbui.entries, query({ hosts: ['c017'] }));
     expect(page.entries).toEqual([
       {
-        id: 'j-28',
+        id: id('j', 2),
         kind: 'action',
         hosts: 'c017',
         action: 'End maintenance',
@@ -263,7 +268,7 @@ describe('one list of entries', () => {
         created_at: ISO_NOW,
       },
       {
-        id: 'l-27',
+        id: id('l', 1),
         kind: 'logbook',
         hosts: 'c017',
         action: null,
@@ -275,7 +280,7 @@ describe('one list of entries', () => {
         created_at: ISO_NOW,
       },
       {
-        id: 'n-26',
+        id: id('n'),
         kind: 'note',
         hosts: 'c017',
         action: null,
@@ -290,8 +295,8 @@ describe('one list of entries', () => {
     ]);
     // The host record reads the same rows: no text is stored twice.
     const record = bbuiHost(w, 'c017');
-    expect(record.notes.map((n) => n.id)).toEqual(['n-26']);
-    expect(record.logbook.map((e) => e.id)).toEqual(['l-27']);
+    expect(record.notes.map((n) => n.id)).toEqual([id('n')]);
+    expect(record.logbook.map((e) => e.id)).toEqual([id('l', 1)]);
   });
 
   it('claims write take, take over and release, a repeat claim writes nothing, and the worker writes ended by bbui', () => {
@@ -317,13 +322,13 @@ describe('one list of entries', () => {
     // c018 is clear, so its claim ends; c017 stays drained, so its claim stays.
     bbuiWorker(w, w.now);
     expect(w.bbui.revision).toBe(revision + 3);
-    // Each claim takes an id of its own, from the same counter: c-26, c-28, c-31.
+    // Each claim takes an id of its own, from the same counter: FIRST, FIRST + 2, FIRST + 5.
     expect(claims()).toEqual([
-      ['j-33', 'c018', 'ended', 'Back in production', 'bbui', NOW + 180_000],
-      ['j-32', 'c018', 'take', '', 'jdoe', NOW + 120_000],
-      ['j-30', 'c018', 'release', '', 'mlefevre', NOW + 120_000],
-      ['j-29', 'c018', 'take over', '', 'mlefevre', NOW + 60_000],
-      ['j-27', 'c018', 'take', '', 'jdoe', NOW],
+      [id('j', 7), 'c018', 'ended', 'Back in production', 'bbui', NOW + 180_000],
+      [id('j', 6), 'c018', 'take', '', 'jdoe', NOW + 120_000],
+      [id('j', 4), 'c018', 'release', '', 'mlefevre', NOW + 120_000],
+      [id('j', 3), 'c018', 'take over', '', 'mlefevre', NOW + 60_000],
+      [id('j', 1), 'c018', 'take', '', 'jdoe', NOW],
       ['j-25', 'c017', 'take', '', 'mlefevre', NOW - 20 * MIN],
     ]);
   });
@@ -337,21 +342,27 @@ describe('one list of entries', () => {
       addLogbookEntry(w, 'c017', POST, 'jdoe');
       recordAction(w, { hosts: ['c017'], action: 'Drain', text: '' }, 'jdoe');
     }
-    // 20 seeded entries and 600 writes: the seeds went first, then the writes up to n-125. l-126
-    // was written at the same time as n-125: the lower id went first.
+    // The seeded entries and 600 writes: the seeds went first, then the first 100 writes, up to
+    // the note FIRST + 99. The logbook entry after it was written at the same time: the lower id
+    // went first.
     expect(w.bbui.entries).toHaveLength(500);
-    expect(w.bbui.entries[0].id).toBe('j-625');
-    expect(w.bbui.entries.at(-1)?.id).toBe('l-126');
+    expect(w.bbui.entries[0].id).toBe(id('j', 599));
+    expect(w.bbui.entries.at(-1)?.id).toBe(id('l', 100));
   });
 
   it('breaks a tie on the time by the id: the lower one goes first', () => {
     const w = createWorld(NOW);
     w.caps.store = 4;
-    addLogbookEntry(w, 'c017', POST, 'jdoe'); // l-26
-    addNote(w, ['c017'], 'same time', 'jdoe'); // n-27
+    addLogbookEntry(w, 'c017', POST, 'jdoe'); // FIRST
+    addNote(w, ['c017'], 'same time', 'jdoe'); // FIRST + 1
     for (let i = 0; i < 3; i++) addNote(w, ['c017'], `later ${i}`, 'jdoe', NOW + 1 + i);
-    // The seeds went first, then l-26 before n-27, which were written at the same time.
-    expect(w.bbui.entries.map((e) => e.id)).toEqual(['n-30', 'n-29', 'n-28', 'n-27']);
+    // The seeds went first, then the logbook entry before the note written at the same time.
+    expect(w.bbui.entries.map((e) => e.id)).toEqual([
+      id('n', 4),
+      id('n', 3),
+      id('n', 2),
+      id('n', 1),
+    ]);
   });
 
   it('the same world gives the same ids and times', () => {
@@ -378,6 +389,48 @@ describe('one list of entries', () => {
   });
 });
 
+describe('write', () => {
+  const PLAN_ENTRY: Omit<SimEntry, 'id' | 'at'> = {
+    kind: 'plan',
+    hosts: ['c033', 'c034'],
+    action: 'drained',
+    text: 'PDU swap (plan p-26, alice)',
+    part: null,
+    serial: null,
+    ticket: null,
+    by: 'bbui',
+    plan: 'p-26',
+  };
+
+  it("files a plan's entry under a j- id with its plan, in its place by time, and moves the revision", () => {
+    const w = createWorld(NOW);
+    const revision = w.bbui.revision;
+    const made = write(w, { ...PLAN_ENTRY, at: NOW });
+    expect(made).toEqual({ id: id('j'), ...PLAN_ENTRY, at: NOW });
+    expect(w.bbui.entries[0]).toBe(made);
+    expect(w.bbui.revision).toBe(revision + 1);
+    // The returns of a plan carry when its nodes left production.
+    const back = write(w, {
+      ...PLAN_ENTRY,
+      action: 'Resume',
+      at: NOW + MIN,
+      outSince: NOW - HOUR,
+    });
+    expect(back).toMatchObject({ id: id('j', 1), plan: 'p-26', outSince: NOW - HOUR });
+    // Dated back, it takes its place by time.
+    const old = write(w, { ...PLAN_ENTRY, action: 'created', at: NOW - DAY });
+    expect(w.bbui.entries.indexOf(old)).toBeGreaterThan(1);
+  });
+
+  it('the entries of no plan keep their shape: no plan field', () => {
+    const w = createWorld(NOW);
+    const note = addNote(w, ['c017'], 'watching it', 'jdoe');
+    const action = recordAction(w, { hosts: ['c017'], action: 'Drain', text: 'fan' }, 'jdoe');
+    claimHosts(w, ['c018'], 'jdoe', false);
+    for (const e of [note, action, w.bbui.entries[0]]) expect(e).not.toHaveProperty('plan');
+  });
+});
+
 describe('the seeds', () => {
   it('a new world holds the seeds', () => {
     const w = createWorld(NOW);
@@ -395,7 +448,7 @@ describe('the seeds', () => {
     // The last day, newest first, in minutes ago: each claim wrote its take.
     const ago = (at: number) => (NOW - at) / MIN;
     const recent = w.bbui.entries
-      .filter((e) => e.at > NOW - 8 * DAY)
+      .filter((e) => e.at > NOW - 8 * DAY && e.kind !== 'plan')
       .map((e) => [e.id, e.kind, e.hosts.join(), e.action, e.text, e.by, ago(e.at)]);
     expect(recent).toEqual([
       ['j-25', 'claim', 'c017', 'take', '', 'mlefevre', 20],
@@ -434,8 +487,18 @@ describe('the seeds', () => {
       serial: 'S2B2C211',
       ticket: 'RMA 88217',
     });
-    expect(w.bbui.entries).toHaveLength(20);
-    expect(w.bbui.nextId).toBe(26);
+    // The plans' created entries, two days back, by their authors: planner.test.ts pins the plans.
+    expect(
+      w.bbui.entries
+        .filter((e) => e.kind === 'plan')
+        .map((e) => [e.id, e.plan, e.action, e.by, ago(e.at)])
+    ).toEqual([
+      ['j-31', 'p-30', 'created', 'jdoe', 2880],
+      ['j-29', 'p-28', 'created', 'alice', 2880],
+      ['j-27', 'p-26', 'created', 'mlefevre', 2880],
+    ]);
+    expect(w.bbui.entries).toHaveLength(23);
+    expect(w.bbui.nextId).toBe(32);
     expect(w.bbui.lastVisit).toEqual(new Map([['jdoe', NOW - 16 * HOUR]]));
     expect(w.bbui.firstSeen.size).toBe(0);
   });
@@ -478,13 +541,13 @@ describe('claimHosts and releaseHosts', () => {
       'c019',
     ]);
     expect(w.bbui.claims.at(-1)).toEqual({
-      id: 'c-26',
+      id: id('c'),
       hosts: ['c018', 'c019'],
       by: 'jdoe',
       since: NOW,
     });
     expect(w.bbui.entries[0]).toEqual({
-      id: 'j-27',
+      id: id('j', 1),
       kind: 'claim',
       hosts: ['c018', 'c019'],
       action: 'take',
@@ -505,19 +568,19 @@ describe('claimHosts and releaseHosts', () => {
       'c020',
     ]);
     expect(claimOf(w, 'c019')).toEqual({
-      id: 'c-28',
+      id: id('c', 2),
       hosts: ['c017', 'c019', 'c020'],
       by: 'alice',
       since: NOW + MIN,
     });
     expect(w.bbui.entries[0]).toMatchObject({
-      id: 'j-29',
+      id: id('j', 3),
       hosts: ['c017', 'c019', 'c020'],
       action: 'take over',
       by: 'alice',
     });
     // jdoe keeps c018. mlefevre's claim held c017 alone: it ended, and the take over says so.
-    expect(claimOf(w, 'c018')).toMatchObject({ id: 'c-26', hosts: ['c018'], since: NOW });
+    expect(claimOf(w, 'c018')).toMatchObject({ id: id('c'), hosts: ['c018'], since: NOW });
     expect(claimIds(w)).not.toContain('c-24');
     expect(w.bbui.entries.filter((e) => e.action === 'ended')).toEqual([]);
     expect(w.bbui.revision).toBe(revision + 2);
@@ -561,18 +624,18 @@ describe('claimHosts and releaseHosts', () => {
 
   it("releaseHosts keeps the user's other hosts, and throws for hosts the user does not hold", () => {
     const w = createWorld(NOW);
-    claimHosts(w, ['c018', 'c019', 'c020'], 'jdoe', false); // c-26
+    claimHosts(w, ['c018', 'c019', 'c020'], 'jdoe', false); // FIRST
     w.now += MIN;
     releaseHosts(w, ['c019'], 'jdoe');
     expect(claimOf(w, 'c018')).toEqual({
-      id: 'c-26',
+      id: id('c'),
       hosts: ['c018', 'c020'],
       by: 'jdoe',
       since: NOW,
     });
     expect(claimOf(w, 'c019')).toBeUndefined();
     expect(w.bbui.entries[0]).toMatchObject({
-      id: 'j-28',
+      id: id('j', 2),
       kind: 'claim',
       hosts: ['c019'],
       action: 'release',
@@ -586,7 +649,7 @@ describe('claimHosts and releaseHosts', () => {
     expect(claimOf(w, 'c017')?.by).toBe('mlefevre');
     // Its last host released, the claim ends: the release says it, with no ended entry.
     releaseHosts(w, ['c020'], 'jdoe');
-    expect(claimIds(w)).not.toContain('c-26');
+    expect(claimIds(w)).not.toContain(id('c'));
     expect(w.bbui.entries.filter((e) => e.action === 'ended')).toEqual([]);
 
     // jdoe holds none of these: 9.5's 409, and nothing changes.
@@ -637,20 +700,20 @@ describe('bbuiWorker', () => {
     const [a, b] = [host(w, 'c018'), host(w, 'c019')];
     a.slurm!.drain = true;
     b.sup.maintenance = { reason: 'r', by: 'jdoe', since: NOW };
-    claimHosts(w, ['c018', 'c019'], 'jdoe', false); // c-26
+    claimHosts(w, ['c018', 'c019'], 'jdoe', false); // FIRST
     bbuiWorker(w, w.now);
     // c018 comes back: c019 still holds the claim, whole.
     a.slurm!.drain = false;
     bbuiWorker(w, w.now);
-    expect(claimOf(w, 'c018')).toMatchObject({ id: 'c-26', hosts: ['c018', 'c019'] });
+    expect(claimOf(w, 'c018')).toMatchObject({ id: id('c'), hosts: ['c018', 'c019'] });
 
     w.now += MIN;
     b.sup.maintenance = null;
     const revision = w.bbui.revision;
     bbuiWorker(w, w.now);
-    expect(claimIds(w)).not.toContain('c-26');
+    expect(claimIds(w)).not.toContain(id('c'));
     expect(w.bbui.entries[0]).toEqual({
-      id: 'j-28',
+      id: id('j', 2),
       kind: 'claim',
       hosts: ['c018', 'c019'],
       action: 'ended',
@@ -784,8 +847,8 @@ describe('bbuiWorker', () => {
 
   it('a new problem on a host whose claim ended starts with no claim', () => {
     const w = createWorld(NOW);
-    claimHosts(w, ['c018', 'c019'], 'jdoe', false); // c-26
-    bbuiWorker(w, w.now); // j-28
+    claimHosts(w, ['c018', 'c019'], 'jdoe', false); // FIRST
+    bbuiWorker(w, w.now); // FIRST + 2
     expect(claimOf(w, 'c018')).toBeUndefined();
     host(w, 'c018').slurm!.drain = true;
     w.now += MIN;
@@ -795,7 +858,7 @@ describe('bbuiWorker', () => {
     // Whoever takes it next takes a free node: a new claim, its own id and time, and a take.
     expect(claimHosts(w, ['c018'], 'mlefevre', false)).toEqual(['c018']);
     expect(claimOf(w, 'c018')).toEqual({
-      id: 'c-29',
+      id: id('c', 3),
       hosts: ['c018'],
       by: 'mlefevre',
       since: NOW + MIN,
@@ -881,13 +944,13 @@ describe('bbuiHost', () => {
       host: 'c017',
       notes: [
         {
-          id: 'n-27',
+          id: id('n', 1),
           hosts: 'c017',
           text: 'new',
           author: 'mlefevre',
           created_at: '2026-12-11T09:01:00.000Z',
         },
-        { id: 'n-26', hosts: 'c017', text: 'old', author: 'jdoe', created_at: ISO_NOW },
+        { id: id('n'), hosts: 'c017', text: 'old', author: 'jdoe', created_at: ISO_NOW },
       ],
       claim: { user: 'mlefevre', since: '2026-12-11T08:40:00.000Z' },
       logbook: [],
@@ -988,7 +1051,7 @@ describe('journalPage', () => {
       w,
       { hosts: expand('c[001-032]'), action: 'Start maintenance', text: 'Rack 1 PDU swap' },
       'alice'
-    ); // j-26
+    ); // FIRST
     const ids = (change: Partial<JournalQuery>) =>
       journalPage(w.bbui.entries, query(change)).entries.map((e) => e.id);
 
@@ -1005,12 +1068,12 @@ describe('journalPage', () => {
     expect(ids({ text: 'MLEFEVRE' })).toEqual(
       w.bbui.entries.filter((e) => e.by === 'mlefevre').map((e) => e.id)
     );
-    expect(ids({ text: 'c017' })).toEqual(['j-26', 'j-25']);
+    expect(ids({ text: 'c017' })).toEqual([id('j'), 'j-25']);
     expect(journalPage(w.bbui.entries, query({ text: 'c017' })).entries[0].hosts).toBe(
       'c[001-032]'
     );
     // The node filter: an entry whose set holds any of the hosts.
-    expect(ids({ hosts: ['c017'] })).toEqual(['j-26', 'j-25']);
+    expect(ids({ hosts: ['c017'] })).toEqual([id('j'), 'j-25']);
     expect(ids({ hosts: ['c099', 'c145'] })).toEqual([nvme.id]);
 
     const kinds = (change: Partial<JournalQuery>) =>
@@ -1018,6 +1081,9 @@ describe('journalPage', () => {
     expect(kinds({ chip: 'maintenances' })).toEqual([
       'action Start maintenance',
       'action End maintenance',
+      'plan created',
+      'plan created',
+      'plan created',
       'action End maintenance',
       'action Start maintenance',
     ]);
@@ -1037,7 +1103,7 @@ describe('journalPage', () => {
     expect(ids({ by: 'alice' })).toEqual(
       w.bbui.entries.filter((e) => e.by === 'alice').map((e) => e.id)
     );
-    expect(ids({ by: 'alice' })[0]).toBe('j-26');
+    expect(ids({ by: 'alice' })[0]).toBe(id('j'));
 
     // The window is since <= at; its authors are the Person filter's options, sorted.
     const bmc = w.bbui.entries.find((e) => e.text === 'BMC firmware 2.14 to 2.16')!;
@@ -1056,10 +1122,10 @@ describe('journalPage', () => {
 
     // A page: the total counts every entry found.
     const all = ids({});
-    expect(all).toHaveLength(21);
+    expect(all).toHaveLength(24);
     const page = journalPage(w.bbui.entries, query({ offset: 2, limit: 3 }));
     expect(page.entries.map((e) => e.id)).toEqual(all.slice(2, 5));
-    expect(page.total).toBe(21);
+    expect(page.total).toBe(24);
   });
 });
 

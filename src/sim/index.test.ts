@@ -7,6 +7,8 @@ import { createSimulatorSource } from './index';
 import { after, createWorld } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+// A new world's first store id: the seeds take those before it.
+const FIRST = createWorld(NOW).bbui.nextId;
 
 // The world time of every tick the source runs.
 const { ticks } = vi.hoisted(() => ({ ticks: [] as number[] }));
@@ -248,7 +250,7 @@ describe('createSimulatorSource actions', () => {
     const unsubscribe = source.subscribe(listener);
     const before = source.getSnapshot();
     const id = source.store.addNote(['c017'], '  Swapped the DIMM ', 'jdoe');
-    expect(id).toBe('n-26'); // after the seeds' 25 ids
+    expect(id).toBe(`n-${FIRST}`); // after the seeds' ids
     expect(source.getSnapshot()).not.toBe(before);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(source.hostDetail('c017')?.store.notes).toEqual([

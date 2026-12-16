@@ -55,6 +55,51 @@ export function validateReason(
   return null;
 }
 
+/** What BBUI adds after a plan's reason when it drains or signs a step: " (plan p-3, alice)". */
+export const planSuffix = (id: string, author: string) => ` (plan ${id}, ${author})`;
+
+/**
+ * The longest reason a plan by `author` takes: what the drain takes for `bbui`, less what BBUI adds
+ * for an id up to p-9999. The dialog's guide: the store checks the reason with the plan's own id.
+ */
+export function planReasonMax(author: string): number {
+  return drainReasonMax('bbui') - [...planSuffix('p-9999', author)].length;
+}
+
+/** The leads "Drain from" offers, in hours before the start; the longest is the limit. */
+export const DRAIN_LEADS_H = [0, 1, 4, 12, 24];
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/**
+ * The error message for a plan's times, or null when they are valid: a start at least 5 minutes
+ * from now, an end after it, at most 7 days later, and a drain before the start, at most 24 hours
+ * before it. A drain that falls in the past is valid: the store drains at once. A time that is not
+ * a number fails its check.
+ */
+export function planWindowError(
+  plan: { drainAt: number; startsAt: number; endsAt: number },
+  now: number
+): string | null {
+  const { drainAt, startsAt, endsAt } = plan;
+  if (!(startsAt >= now + 5 * MINUTE)) return 'Start at least 5 minutes from now.';
+  if (!(endsAt > startsAt)) return 'End after the start.';
+  if (!(endsAt - startsAt <= 7 * 24 * HOUR)) return 'A plan lasts 7 days at most.';
+  if (!(drainAt <= startsAt && startsAt - drainAt <= Math.max(...DRAIN_LEADS_H) * HOUR)) {
+    return 'Drain from comes before the start, at most 24 hours before.';
+  }
+  return null;
+}
+
+/** The longest name "Who intervenes" takes. */
+const ASSIGNEE_MAX = 64;
+
+/** The error message for who intervenes on a plan, or null: one line of 1 to 64 characters. */
+export function assigneeError(name: string): string | null {
+  return validateReason(name, ASSIGNEE_MAX, { noun: 'name' });
+}
+
 /** The error message for a note, or null when it is valid: a reason's checks, naming it a note. */
 export function validateNote(text: string): string | null {
   return validateReason(text, STORE_TEXT_MAX, { noun: 'note' });

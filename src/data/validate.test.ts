@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DRAIN_LEADS_H,
+  assigneeError,
   drainReasonMax,
   parseNodeset,
+  planReasonMax,
+  planSuffix,
+  planWindowError,
   validateLogbookField,
   validateOptionalLine,
   validateReason,
@@ -155,5 +160,75 @@ describe('validateLogbookField', () => {
         `At most 100 characters: this ${field} has 101.`
       );
     }
+  });
+});
+
+describe('planWindowError', () => {
+  const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+  const at = (startsAt: number, endsAt: number, lead = 0) => ({
+    drainAt: startsAt - lead,
+    startsAt,
+    endsAt,
+  });
+
+  it('takes a start 5 minutes from now, an end after it, up to 7 days, drained up to 24 h before', () => {
+    expect(planWindowError(at(NOW + 5 * MIN, NOW + 6 * MIN), NOW)).toBeNull();
+    expect(planWindowError(at(NOW + HOUR, NOW + HOUR + 7 * DAY, 24 * HOUR), NOW)).toBeNull();
+    // A lead that reaches into the past is taken: the store drains at once.
+    expect(planWindowError(at(NOW + 30 * MIN, NOW + HOUR, 4 * HOUR), NOW)).toBeNull();
+  });
+
+  it('refuses a start too soon, an end not after it, and a plan longer than 7 days', () => {
+    expect(planWindowError(at(NOW + 5 * MIN - 1, NOW + HOUR), NOW)).toBe(
+      'Start at least 5 minutes from now.'
+    );
+    expect(planWindowError(at(NOW + HOUR, NOW + HOUR), NOW)).toBe('End after the start.');
+    expect(planWindowError(at(NOW + HOUR, NOW + HOUR + 7 * DAY + 1), NOW)).toBe(
+      'A plan lasts 7 days at most.'
+    );
+  });
+
+  it('refuses a drain after the start, or more than 24 hours before it', () => {
+    const late = { drainAt: NOW + 2 * HOUR, startsAt: NOW + HOUR, endsAt: NOW + 3 * HOUR };
+    const message = 'Drain from comes before the start, at most 24 hours before.';
+    expect(planWindowError(late, NOW)).toBe(message);
+    expect(planWindowError(at(NOW + HOUR, NOW + 2 * HOUR, 24 * HOUR + 1), NOW)).toBe(message);
+  });
+
+  it('refuses a time that is not a number', () => {
+    expect(planWindowError(at(NaN, NOW + HOUR), NOW)).toBe('Start at least 5 minutes from now.');
+    expect(planWindowError(at(NOW + HOUR, NaN), NOW)).toBe('End after the start.');
+    const drain = { drainAt: NaN, startsAt: NOW + HOUR, endsAt: NOW + 2 * HOUR };
+    expect(planWindowError(drain, NOW)).toMatch(/^Drain from/);
+  });
+
+  it('offers the leads of the dialog, the longest being the limit', () => {
+    expect(DRAIN_LEADS_H).toEqual([0, 1, 4, 12, 24]);
+  });
+});
+
+describe('planReasonMax and planSuffix', () => {
+  it('signs a plan\'s reason as " (plan p-3, alice)"', () => {
+    expect(planSuffix('p-3', 'alice')).toBe(' (plan p-3, alice)');
+  });
+
+  it("leaves what the drain takes for bbui once BBUI's suffix for p-9999 is counted", () => {
+    // 193 for bbui, less " (plan p-9999, alice)" (21) and " (plan p-9999, mlefevre)" (24).
+    expect(planReasonMax('alice')).toBe(drainReasonMax('bbui') - 21);
+    expect(planReasonMax('alice')).toBe(172);
+    expect(planReasonMax('mlefevre')).toBe(169);
+  });
+});
+
+describe('assigneeError', () => {
+  it('takes one line of 1 to 64 characters for who intervenes', () => {
+    expect(assigneeError('jdoe')).toBeNull();
+    expect(assigneeError('x'.repeat(64))).toBeNull();
+    expect(assigneeError('  ')).toBe('A name is required.');
+    expect(assigneeError('x'.repeat(65))).toBe('At most 64 characters: this name has 65.');
+    expect(assigneeError('a\nb')).toBe('One line only: the name holds a line break.');
   });
 });

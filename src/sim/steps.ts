@@ -4,6 +4,7 @@ import { computeAlerts } from './alerts';
 import { bbuiWorker } from './bbui';
 import { genLogs } from './logs';
 import { sampleMetrics } from './metrics';
+import { planWorker } from './planner';
 import { schedule } from './slurm';
 import { probeLoop } from './supervision';
 import type { Step } from './world';
@@ -14,5 +15,6 @@ export const STEPS: readonly Step[] = [
   computeAlerts,
   genLogs,
   sampleMetrics,
+  planWorker,
   bbuiWorker,
 ];

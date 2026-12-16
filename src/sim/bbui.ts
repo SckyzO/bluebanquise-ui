@@ -1,7 +1,7 @@
 // BBUI's own store, as the world plays its backend: one list of entries (the notes, the logbook,
-// the records of actions and the claim events: the journal), the claims, the last visits and the
-// first-seen times, and the worker that ends claims. Times come from the world clock, ids from one
-// counter.
+// the records of actions, the claim events and the plans' steps: the journal), the claims, the last
+// visits and the first-seen times, and the worker that ends claims. Times come from the world clock,
+// ids from one counter. The plans and their worker are planner.ts's, which writes through `write`.
 import { fold } from '../data/nodeset';
 import { isStale } from '../data/rules';
 import type { ActionRecord } from '../data/runAction';
@@ -16,13 +16,16 @@ import { suppressions } from './alerts';
 import { supervisionState } from './supervision';
 import { host, type SimHost, type Step, type World } from './world';
 
-/** An entry of the store: a note (`n-`), a logbook entry (`l-`), an action or a claim event (`j-`). */
+/**
+ * An entry of the store: a note (`n-`), a logbook entry (`l-`), an action, a claim event or a plan's
+ * (`j-`).
+ */
 export interface SimEntry {
   id: string;
-  kind: 'note' | 'logbook' | 'action' | 'claim';
+  kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan';
   /** The nodes it is on; none for an action on no host. */
   hosts: string[];
-  /** The action's name, or the claim's event; null for a note or a logbook entry. */
+  /** The action's name, or the claim's or the plan's event; null for a note or a logbook entry. */
   action: string | null;
   /** Empty for an action that asked none, and for a claim taken or released. */
   text: string;
@@ -34,6 +37,8 @@ export interface SimEntry {
   at: number;
   /** End maintenance and Resume: when the hosts left production, as the client saw it. */
   outSince?: number | null;
+  /** The plan it belongs to: a plan's entries only. */
+  plan?: string;
 }
 
 /** A claim (`c-`): the nodes one user took together. */
@@ -50,6 +55,7 @@ const PREFIX: Record<SimEntry['kind'], string> = {
   logbook: 'l',
   action: 'j',
   claim: 'j',
+  plan: 'j',
 };
 
 function needUser(user: string, what: string): void {
@@ -59,8 +65,9 @@ function needUser(user: string, what: string): void {
 /**
  * Writes an entry under the store's next id, in its place by time (a tie goes to the higher id), so
  * the list stays newest first; past `caps.store` the oldest goes. Every write moves the revision.
+ * The store's own writers check what they write first: this one checks nothing.
  */
-function write(w: World, entry: Omit<SimEntry, 'id'>): SimEntry {
+export function write(w: World, entry: Omit<SimEntry, 'id'>): SimEntry {
   const made: SimEntry = { id: `${PREFIX[entry.kind]}-${w.bbui.nextId++}`, ...entry };
   const { entries } = w.bbui;
   const place = entries.findIndex((e) => e.at <= made.at);
