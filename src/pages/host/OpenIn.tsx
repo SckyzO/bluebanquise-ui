@@ -13,12 +13,12 @@ export function OpenIn({ host }: { host: string }) {
       {/* The mockup's row of buttons: they wrap, three on the first line and Alertmanager on the
           next, with 8 px between them. */}
       <div role="group" aria-label="Open in" className="flex flex-wrap gap-2">
-        <ExternalLinkButton label="Grafana" url={grafanaUrl(links, host)} />
+        <ExternalLinkButton variant="secondary" label="Grafana" url={grafanaUrl(links, host)} />
         <Tooltip content="Opens the host's logs in Grafana Explore.">
-          <ExternalLinkButton label="Loki" url={exploreUrl(links, toLogQL({ host }))} />
+          <ExternalLinkButton variant="secondary" label="Loki" url={exploreUrl(links, toLogQL({ host }))} />
         </Tooltip>
-        <ExternalLinkButton label="Prometheus" url={prometheusUrl(links, host)} />
-        <ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links, host)} />
+        <ExternalLinkButton variant="secondary" label="Prometheus" url={prometheusUrl(links, host)} />
+        <ExternalLinkButton variant="secondary" label="Alertmanager" url={alertmanagerUrl(links, host)} />
       </div>
     </SideCard>
   );
