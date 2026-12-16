@@ -60,11 +60,10 @@ const days = new Map<string, Intl.DateTimeFormat>();
 // Fixed, as the month names of `en-GB` change with the ICU data ("Sept" in recent ones).
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/**
- * An absolute time in a sentence: `09:12` on the same day as `now`, `14 Dec 09:12` before it. The
- * day is compared in `timeZone`, not in the browser's. UTC says so, through `zoneSuffix`.
- */
-export function formatWhen(t: number, now: number, timeZone: string | undefined): string {
+type DayPart = 'year' | 'day' | 'month' | 'hour' | 'minute';
+
+/** A part of `t`'s date and time in `timeZone`, from one formatter per zone. */
+function dayPart(t: number, type: DayPart, timeZone: string | undefined): string {
   const key = timeZone ?? LOCAL_KEY;
   let day = days.get(key);
   if (day === undefined) {
@@ -79,14 +78,29 @@ export function formatWhen(t: number, now: number, timeZone: string | undefined)
     });
     days.set(key, day);
   }
-  const part = (ms: number, type: 'year' | 'day' | 'month' | 'hour' | 'minute') =>
-    day.formatToParts(ms).find((p) => p.type === type)?.value ?? '';
-  const clock = `${part(t, 'hour')}:${part(t, 'minute')}`;
-  const sameDay =
-    part(t, 'day') === part(now, 'day') &&
-    part(t, 'month') === part(now, 'month') &&
-    part(t, 'year') === part(now, 'year');
-  const month = MONTHS[Number(part(t, 'month')) - 1] ?? '';
-  const when = sameDay ? clock : `${part(t, 'day')} ${month} ${clock}`;
+  return day.formatToParts(t).find((p) => p.type === type)?.value ?? '';
+}
+
+const clockOf = (t: number, timeZone: string | undefined) =>
+  `${dayPart(t, 'hour', timeZone)}:${dayPart(t, 'minute', timeZone)}`;
+const dayOf = (t: number, timeZone: string | undefined) =>
+  `${dayPart(t, 'day', timeZone)} ${MONTHS[Number(dayPart(t, 'month', timeZone)) - 1] ?? ''}`;
+
+/**
+ * An absolute time in a sentence: `09:12` on the same day as `now`, `14 Dec 09:12` before it. The
+ * day is compared in `timeZone`, not in the browser's. UTC says so, through `zoneSuffix`.
+ */
+export function formatWhen(t: number, now: number, timeZone: string | undefined): string {
+  const same = (type: DayPart) => dayPart(t, type, timeZone) === dayPart(now, type, timeZone);
+  const sameDay = same('day') && same('month') && same('year');
+  const when = sameDay ? clockOf(t, timeZone) : `${dayOf(t, timeZone)} ${clockOf(t, timeZone)}`;
   return when + zoneSuffix(timeZone);
+}
+
+/**
+ * An absolute time in full, for a record kept for good (the logbook): `14 Dec 2026 09:12`, the
+ * day and the year whatever the day, in `timeZone`. UTC says so, through `zoneSuffix`.
+ */
+export function formatFull(t: number, timeZone: string | undefined): string {
+  return `${dayOf(t, timeZone)} ${dayPart(t, 'year', timeZone)} ${clockOf(t, timeZone)}${zoneSuffix(timeZone)}`;
 }

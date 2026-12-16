@@ -1,0 +1,102 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RoleContext } from '../../app/role';
+import { formatWhen } from '../../app/time';
+import type { HostClaim } from '../../data/model';
+import { DataSourceProvider, type DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { ClaimLine } from './ClaimLine';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+const MIN = 60_000;
+const DEMO =
+  'Kept in this tab until reload. BBUI keeps claims in its own database in phase 2, shared by the team.';
+
+/**
+ * The line of c017 with `claim`, its store writes spied on. `since` is minutes before the
+ * snapshot's time; the times the line writes follow the default preference, the browser's zone.
+ */
+function renderLine(
+  claim: { by: string; minutesAgo: number } | null,
+  { active = true }: { active?: boolean } = {}
+) {
+  const real = createSimulatorSource();
+  const now = real.getSnapshot().now;
+  const store = { ...real.store, claim: vi.fn(), release: vi.fn() };
+  const source = { ...real, store } as DataSource;
+  const held: HostClaim | null =
+    claim === null ? null : { by: claim.by, since: now - claim.minutesAgo * MIN };
+  const onTakeOver = vi.fn();
+  render(
+    <DataSourceProvider source={source}>
+      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <ClaimLine host="c017" claim={held} active={active} onTakeOver={onTakeOver} />
+      </RoleContext>
+    </DataSourceProvider>
+  );
+  const since = held === null ? '' : formatWhen(held.since, now, undefined);
+  return { store, onTakeOver, since };
+}
+
+describe('ClaimLine', () => {
+  it(`no claim: "I'm on it" with its tooltip`, () => {
+    const { store } = renderLine(null);
+    const button = screen.getByRole('button', { name: "I'm on it" });
+    expect(button).toHaveAccessibleDescription(
+      'Tells the team you handle this host. Kept by BBUI.'
+    );
+    expect(screen.queryByText(/is on it|are on it/)).toBeNull();
+    fireEvent.click(button);
+    expect(store.claim).toHaveBeenCalledWith('c017', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('You are on c017');
+  });
+
+  it(`your claim: your initials, "You are on it since HH:MM", "I'm done"`, () => {
+    const { store, since } = renderLine({ by: 'jdoe', minutesAgo: 20 });
+    // The avatar is for the eye: the sentence says who, so a screen reader hears it once.
+    expect(screen.getByText('J')).toBeInTheDocument();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText(`You are on it since ${since}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "I'm done" }));
+    expect(store.release).toHaveBeenCalledWith('c017', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('You are no longer on c017');
+    expect(store.claim).not.toHaveBeenCalled();
+  });
+
+  it(`another's claim: their initials, "mlefevre is on it since HH:MM", "Take over"`, () => {
+    const { store, onTakeOver, since } = renderLine({ by: 'mlefevre', minutesAgo: 20 });
+    expect(screen.getByText('M')).toBeInTheDocument();
+    // The sentence has an element of its own: its text, as a browser reads or copies it, does
+    // not start with the initials.
+    expect(screen.getByText(`mlefevre is on it since ${since}`).textContent).toBe(
+      `mlefevre is on it since ${since}`
+    );
+    // Take over asks first: the page's confirmation, not a write.
+    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    expect(onTakeOver).toHaveBeenCalledTimes(1);
+    expect(store.claim).not.toHaveBeenCalled();
+    expect(store.release).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('carries the Demo badge', async () => {
+    renderLine({ by: 'mlefevre', minutesAgo: 20 });
+    const badge = screen.getByText('Demo');
+    fireEvent.focus(badge.closest('[tabindex="0"]')!);
+    expect(await screen.findByText(DEMO)).toBeInTheDocument();
+  });
+
+  it('shows nothing while the host has nothing to handle', () => {
+    renderLine({ by: 'mlefevre', minutesAgo: 20 }, { active: false });
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByText(/is on it/)).toBeNull();
+    expect(screen.queryByText('Demo')).toBeNull();
+  });
+});

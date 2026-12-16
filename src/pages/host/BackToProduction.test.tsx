@@ -128,7 +128,11 @@ describe('BackToProduction', () => {
     const input = hostFixture('c017-mockup');
     const failing = input.detail.supervision.probes.filter((p) => p.ok === false);
     const steps: ProductionStep[] = [
-      { id: 'record', state: 'todo', hint: 'No start time is known: any note counts.' },
+      {
+        id: 'record',
+        state: 'todo',
+        hint: 'No start time is known: any note or logbook entry counts.',
+      },
       { id: 'probe', state: 'failed', failing },
       { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
       { id: 'endMaint', state: 'unknown', stale: { pack: 'supervision', since: null } },
@@ -137,7 +141,7 @@ describe('BackToProduction', () => {
     const { onOpen, onDirect } = show('c017-mockup', { steps });
     // The state is in the title, for a screen reader: the mark only draws it.
     expect(row(1)).toHaveTextContent(/^1Step 1, next: Repair it, then write down what was done/);
-    expect(row(1)).toHaveTextContent('No start time is known: any note counts.');
+    expect(row(1)).toHaveTextContent('No start time is known: any note or logbook entry counts.');
     fireEvent.click(within(row(1)).getByRole('button', { name: 'Add note…' }));
     expect(onOpen).toHaveBeenCalledWith('note', expect.anything());
 
@@ -370,6 +374,39 @@ describe('BackToProduction', () => {
     expect(returnFocus.current).toBe(
       screen.getByRole('button', { name: 'Run the remaining steps' })
     );
+  });
+
+  it('step 1 offers Logbook entry… beside Add note…', () => {
+    const { onOpen, again, steps } = show('c017');
+    // The mockup's line under the step: what counts as the record.
+    expect(row(1)).toHaveTextContent(
+      'Repair it, then write down what was done A note, or a logbook entry (part, serial, ticket)'
+    );
+    expect(
+      within(row(1))
+        .getAllByRole('button')
+        .map((b) => b.textContent)
+    ).toEqual(['Add note…', 'Logbook entry…']);
+    const entry = within(row(1)).getByRole('button', { name: 'Logbook entry…' });
+    fireEvent.click(entry);
+    expect(onOpen).toHaveBeenCalledWith('logbook', expect.anything());
+    // Its dialog gives the focus back to it, not to Add note…; once the entry ticks step 1 and
+    // both buttons go, to the next step's button.
+    const [, returnFocus] = onOpen.mock.calls[0]!;
+    expect(returnFocus.current).toBe(entry);
+    fireEvent.click(within(row(1)).getByRole('button', { name: 'Add note…' }));
+    expect(onOpen).toHaveBeenLastCalledWith('note', expect.anything());
+    expect(onOpen.mock.calls[1]![1].current).toBe(
+      within(row(1)).getByRole('button', { name: 'Add note…' })
+    );
+    const record: ProductionStep = {
+      id: 'record',
+      state: 'done',
+      record: { kind: 'logbook', text: 'Fan replaced', by: 'jdoe', at: 1 },
+    };
+    again([record, ...steps.slice(1)]);
+    expect(within(row(1)).queryByRole('button')).toBeNull();
+    expect(returnFocus.current).toBe(within(row(2)).getByRole('button', { name: 'Probe now' }));
   });
 
   it('moves the focus on when a direct step is done and its button goes', () => {

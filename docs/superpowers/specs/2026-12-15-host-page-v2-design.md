@@ -173,7 +173,7 @@ Two modules hold every name, so no screen spells an action its own way.
 
 ### 3. The header
 
-From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host name), the production pill, then the meta line as today (`fn_compute, hw_supermicro_as2125, os_rocky9` and `10.10.4.17, rack r01`). PR 9.5 adds the claim line under it (section 9). At the end of the line: the time range with its Pause, Probe now, Power ▾, Actions ▾.
+From the start of the line: the breadcrumb (Hosts › c017), the `h1` (the host name) and the production pill beside it, then the meta on a line of its own, in secondary text with no icon (`fn_compute, hw_supermicro_as2125, os_rocky9 · 10.10.4.17, rack r01`). PR 9.5 adds the claim line under it (section 9). At the end of the first line: the time range with its Pause, Probe now, Power ▾, Actions ▾. The meta and the claim line run under the controls, so each holds on one line from 1280 px (amended 2026-12-16: the mockup's three lines).
 
 **The production pill.** It is computed by `productionOf(host)` in `src/pages/host/production.ts`, from the packs' states (`host.packs`), which `normalize` already turns to `unknown` when they are stale:
 
@@ -306,7 +306,7 @@ Two columns from `xl`, the left one two thirds wide. One column below, in DOM or
    - The POC opens nothing: each shows its target in a toast, as `ExternalLinkButton` does.
 4. **Notes** (built in PR 9.2, see section 9).
    - The newest five notes, oldest of them first, each with its text, then "jdoe, 3 h ago". "Show all 12" lists the rest in place.
-   - Under them, a field "Add a note for the team" and an "Add" button. Enter adds too. A note is one line of at most 1000 characters, checked as a reason is (`validateReason`). The error shows under the field.
+   - Under them, a field and its "Add" button on one line. The field is named "Add a note for the team" and shows "Add a note for the team…" as its placeholder, with no label above it, as the mockup draws it (amended 2026-12-16). Enter adds too. A note is one line of at most 1000 characters, checked as a reason is (`validateReason`). The error shows under the field.
    - On success, the field clears, the focus stays in it, and a toast says "Note added to c017".
    - A "Demo" badge sits after the title. Its tooltip: "Kept in this tab until reload. BBUI keeps notes in its own database in phase 2, shared by the team."
 5. **Timeline.**
@@ -339,7 +339,7 @@ A card at the top of the Overview's left column, shown while `productionOf` says
 
 - **The record names who wrote it and when** (maintainer). The store keeps both with each note and each logbook entry (`by` and `at` in the model, `author` and `created_at` on the wire), and every place that shows a record shows them: step 1 once done ("Written 20 min ago by jdoe: DIMM B2 replaced", with "note" or "logbook entry"), the Notes card, the Logbook table, and the run's dialog.
 - **A non-Slurm node** has no step 5, so it counts four steps.
-- **When it left production** is the earliest of: the maintenance's `since`, `slurmReasonAt` of a drain or a down, and the time of the newest `Error` event while the host is out of production, acknowledged or not, so that acknowledging does not move the start (a new error moves it forward). When none is known, any note or entry counts, and step 1 says so: "No start time is known: any note counts."
+- **When it left production** is the earliest of: the maintenance's `since`, `slurmReasonAt` of a drain or a down, and the time of the newest `Error` event while the host is out of production, acknowledged or not, so that acknowledging does not move the start (a new error moves it forward). When none is known, any note or entry counts, and step 1 says so: "No start time is known: any note or logbook entry counts." (amended 2026-12-16: the hint named the note only.)
 - **Step 2 asks for a new pass after the record.** A pass from before the repair proves nothing. Writing a note can therefore untick step 2, which is right.
 - **States of a step:** done (a check mark, and what made it so, "No latched error"; step 2 reads "Last pass 2 min ago: every check passed", amended 2026-12-15: "Every probe passes" repeated its title), next (the first one to do, in the accent color), to do, blocked (its button disabled and the reason under it), running (a spinner, "Probing…"), failed (step 2 only: "Kernel errors (`dmesg`) still fails, 2 min ago"), and unknown ("No fresh data from Slurm since 10:02 UTC": not done, not blocked, its button disabled).
 - **Header:** "Back to production", "0 of 5 done", a Cosmos `ProgressBar` of the same value, and "Run the remaining steps".
@@ -475,8 +475,8 @@ store: { notes: HostNote[]; claim: HostClaim | null; logbook: LogbookEntry[] };
 - **Your claim:** an `Avatar` (your initials), "You are on it since 09:10 UTC", and "I'm done".
 - **Someone else's:** their `Avatar`, "mlefevre is on it since 09:10 UTC", and "Take over". Take over asks first: "mlefevre is on c017 since 09:10 UTC. Take over?", confirm "Take over".
 - The line carries the "Demo" badge.
-- A claim ends when it is released or taken over, or on its own once the host is back in production with no alert firing. Its end is logged. A new problem on the host starts with no claim (maintainer, 2026-12-15, from the Operations page answers).
-- The line shows only while the host has something to handle: a latched error, a drain or down state, a maintenance or a firing alert. Otherwise there is nothing to be on (my call).
+- A claim ends when it is released or taken over, or on its own once the host is back in production with no alert firing. Its end is logged (the Operations journal, store S5). A new problem on the host starts with no claim (maintainer, 2026-12-15, from the Operations page answers).
+- The line shows while the host has something to handle (a latched error, a drain or down state, a maintenance or a firing alert), and also while a claim is held. Otherwise there is nothing to be on (my call).
 
 ### 10. Removing `supervision.note`
 
@@ -509,7 +509,7 @@ In PR 9.2:
 ### 12. Narrow screens
 
 **390 px:**
-- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. The controls wrap on two lines: the time range, Pause and Probe now, then Power and Actions, each with its text, all visible and nothing clipped (amended 2026-12-15, the wrap the page has).
+- Header: the title and the pill wrap. The meta wraps. The claim line sits on its own line. Someone else's claim wraps onto two lines. The controls wrap on two lines: the time range, Pause and Probe now, then Power and Actions, each with its text, all visible and nothing clipped (amended 2026-12-15, the wrap the page has).
 - Band: each row stacks the chip and the title, then the reason, then the action at full width.
 - Tabs: the list scrolls sideways inside itself, the active tab kept in view (Cosmos `Tabs` does it).
 - Overview: one column in DOM order, the left column then the right one. State is not moved up with CSS `order`: the reading order and the focus order would then differ from what the eye sees. On a phone, the pill and the band already say what matters.
@@ -524,7 +524,7 @@ In PR 9.2:
 
 ### 13. Keyboard and focus
 
-- **Tab order:** breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the band's link or, while a run goes, its Stop button, at the end of the band's heading line (amended 2026-12-15, as section 4 places it), the band's actions in row order, the tab list (arrows between tabs, as Cosmos does), then the panel.
+- **Tab order:** breadcrumb, claim button, the line's Demo badge (a tab stop of its own, as its tooltip needs), time range, Pause, Probe now, Power, Actions, the band's link or, while a run goes, its Stop button, at the end of the band's heading line (amended 2026-12-15, as section 4 places it), the band's actions in row order, the tab list (arrows between tabs, as Cosmos does), then the panel.
 - **Menus:** Cosmos `Menu`. ArrowDown on the trigger opens on the first item, the arrows skip a disabled item, and Escape closes and gives the focus back to the trigger. Each description is linked to its item (`aria-describedby`, Cosmos #699).
 - **Dialogs:** wave 1's `initialFocus` puts the focus on the field. `returnFocus` gives it back to the opener. A dialog opened from a menu item gives it back to the menu's trigger, wave 1's chain past an opener that is gone.
 - **When the opener has gone,** because the action resolved its row or its step:
@@ -547,7 +547,7 @@ One pattern: Cosmos `EmptyState`, with a sentence that says why (open point 7 of
 | Jobs tab | "No job runs on c017.", plus "It is drained: no new job starts." or "Not a Slurm node: no job runs here." | none |
 | Jobs card | One line of text: "No job: c017 is drained.", or "No job runs on c017." with the same reason | none |
 | Latest logs | "No line from c017 in what Loki holds now." | none |
-| Notes | "No note yet": "Notes are for the team: what you tried, what you wait for." | A refused write: the message under the field, nothing sent |
+| Notes | One line of text: "No note yet. Notes are for the team: what you tried, what you wait for." | A refused write: the message under the field, nothing sent |
 | Timeline | "Nothing happened on this host yet." | none |
 | Logbook | "No entry yet": "Write down each part swapped, with its serial and its ticket." | A refused write: the message in the dialog |
 | Back to production | (the card shows only out of production) | The run's stop message in the band's run line |

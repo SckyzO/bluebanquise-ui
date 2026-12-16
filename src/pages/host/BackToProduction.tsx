@@ -7,6 +7,7 @@ import {
   CirclePlay,
   Lightbulb,
   MessageSquare,
+  NotebookPen,
   RefreshCw,
   Square,
   Wrench,
@@ -44,6 +45,9 @@ const TITLES: Record<StepId, string> = {
   resume: 'Resume in Slurm',
 };
 
+// What step 1 says while it is to do, as the mockup words it: what counts as the record.
+const RECORD_LINE = 'A note, or a logbook entry (part, serial, ticket)';
+
 // What a step says while its job runs.
 const WHILE_RUNNING: Record<Exclude<StepId, 'record'>, string> = {
   probe: 'Probing…',
@@ -56,14 +60,22 @@ type StepButton = { label: string; icon: LucideIcon } & (
   { dialog: HostDialog } | { direct: DirectKey }
 );
 
-// Each button has the icon of its action in the header and the Actions menu.
-const BUTTONS: Record<StepId, StepButton> = {
-  record: { label: menuLabel('note'), icon: MessageSquare, dialog: 'note' },
-  probe: { label: menuLabel('probe'), icon: RefreshCw, direct: 'probe' },
-  ack: { label: menuLabel('ack'), icon: Check, dialog: 'ack' },
-  endMaint: { label: menuLabel('maintStop'), icon: Wrench, dialog: 'maintStop' },
-  resume: { label: menuLabel('resume'), icon: CirclePlay, direct: 'resume' },
+// Each button has the icon of its action in the header and the Actions menu. Step 1 has two: a
+// note or a logbook entry is a record.
+const BUTTONS: Record<StepId, StepButton[]> = {
+  record: [
+    { label: menuLabel('note'), icon: MessageSquare, dialog: 'note' },
+    { label: 'Logbook entry…', icon: NotebookPen, dialog: 'logbook' },
+  ],
+  probe: [{ label: menuLabel('probe'), icon: RefreshCw, direct: 'probe' }],
+  ack: [{ label: menuLabel('ack'), icon: Check, dialog: 'ack' }],
+  endMaint: [{ label: menuLabel('maintStop'), icon: Wrench, dialog: 'maintStop' }],
+  resume: [{ label: menuLabel('resume'), icon: CirclePlay, direct: 'resume' }],
 };
+
+// What a step's button does, to tell step 1's two apart.
+const actionOf = (button: StepButton): string =>
+  'dialog' in button ? button.dialog : button.direct;
 
 // What a screen reader hears of a step's state, in its title: the mark only draws it.
 const STATE_WORDS: Record<ProductionStep['state'], string> = {
@@ -188,9 +200,12 @@ export function BackToProduction({
   const stateAtClick = useRef<ProductionStep['state'] | null>(null);
 
   // Where the focus goes when the button of a step is gone: the button of the next step that has
-  // one, else Run, else the card's heading. Read from the page when it is needed.
-  const stepButton = (id: StepId) =>
-    section.current?.querySelector<HTMLElement>(`[data-step-button="${id}"]`) ?? null;
+  // one, else Run, else the card's heading. Read from the page when it is needed. A step's first
+  // button stands for it.
+  const stepButton = (id: StepId, action?: string) =>
+    section.current?.querySelector<HTMLElement>(
+      `[data-step-button="${id}"]${action === undefined ? '' : `[data-step-action="${action}"]`}`
+    ) ?? null;
   const focusAfter = (id: StepId): HTMLElement | null => {
     const order = steps.map((s) => s.id);
     const later = [...order.slice(order.indexOf(id) + 1), ...order.slice(0, order.indexOf(id))];
@@ -204,9 +219,9 @@ export function BackToProduction({
       null
     );
   };
-  const returnFocusFor = (id: StepId): RefObject<HTMLElement | null> => ({
+  const returnFocusFor = (id: StepId, action: string): RefObject<HTMLElement | null> => ({
     get current() {
-      return stepButton(id) ?? focusAfter(id);
+      return stepButton(id, action) ?? focusAfter(id);
     },
     set current(_) {},
   });
@@ -351,7 +366,7 @@ export function BackToProduction({
         );
       }
       case 'todo':
-        return step.hint ?? null;
+        return step.hint ?? (step.id === 'record' ? RECORD_LINE : null);
     }
   };
 
@@ -472,7 +487,6 @@ export function BackToProduction({
             >
               {steps.map((step, i) => {
                 const inFlight = going && running.step === step.id;
-                const button = BUTTONS[step.id];
                 // The step in flight keeps its button, disabled and described by what it does.
                 const disabled = inFlight || step.state === 'blocked' || step.state === 'unknown';
                 const isNext = step === next && (step.state === 'todo' || step.state === 'failed');
@@ -499,24 +513,33 @@ export function BackToProduction({
                     danger={step.state === 'failed' && !inFlight}
                     action={
                       step.state === 'done' ? undefined : (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          icon={button.icon}
-                          data-step-button={step.id}
-                          disabled={disabled}
-                          aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
-                          onClick={() => {
-                            if ('dialog' in button) onOpen(button.dialog, returnFocusFor(step.id));
-                            else {
-                              pending.current = step.id;
-                              stateAtClick.current = step.state;
-                              onDirect(button.direct);
-                            }
-                          }}
-                        >
-                          {button.label}
-                        </Button>
+                        // Step 1's two buttons stack on a phone, as wide as one, so the title
+                        // keeps its room.
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          {BUTTONS[step.id].map((button) => (
+                            <Button
+                              key={actionOf(button)}
+                              variant="secondary"
+                              size="sm"
+                              icon={button.icon}
+                              data-step-button={step.id}
+                              data-step-action={actionOf(button)}
+                              disabled={disabled}
+                              aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
+                              onClick={() => {
+                                if ('dialog' in button) {
+                                  onOpen(button.dialog, returnFocusFor(step.id, button.dialog));
+                                } else {
+                                  pending.current = step.id;
+                                  stateAtClick.current = step.state;
+                                  onDirect(button.direct);
+                                }
+                              }}
+                            >
+                              {button.label}
+                            </Button>
+                          ))}
+                        </div>
                       )
                     }
                   />

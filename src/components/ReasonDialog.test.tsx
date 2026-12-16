@@ -68,6 +68,15 @@ describe('ReasonDialog', () => {
     expect(screen.getByText(/One line only/)).toBeInTheDocument();
   });
 
+  it('names the text by its noun: "this note has 1001"', () => {
+    const { confirm } = renderDialog({ label: 'Note', noun: 'note' });
+    fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), {
+      target: { value: 'x'.repeat(1001) },
+    });
+    expect(screen.getByText('At most 1000 characters: this note has 1001.')).toBeInTheDocument();
+    expect(confirm()).toBeDisabled();
+  });
+
   it('takes 193 characters of a drain reason for jdoe, and refuses 194', () => {
     const max = drainReasonMax('jdoe');
     expect(max).toBe(193);

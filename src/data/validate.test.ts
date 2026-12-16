@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { drainReasonMax, parseNodeset, validateReason } from './validate';
+import {
+  drainReasonMax,
+  parseNodeset,
+  validateLogbookField,
+  validateOptionalLine,
+  validateReason,
+} from './validate';
 
 const SLURM_NODES = new Set(['c001', 'c002', 'c003', 'c004', 'g042']);
 const KNOWN = new Set([...SLURM_NODES, 'io01', 'io02']);
@@ -90,11 +96,64 @@ describe('validateReason', () => {
     expect(validateReason('  disk swap\n', 200)).toBeNull();
     expect(validateReason(' -x', 200, { noLeadingDash: true })).toMatch(/-/);
   });
+
+  it('says "reason" by default, and names what it checks when told', () => {
+    expect(validateReason('x'.repeat(12), 10)).toBe('At most 10 characters: this reason has 12.');
+    expect(validateReason('', 1000, { noun: 'entry' })).toBe('An entry is required.');
+    expect(validateReason('a\nb', 1000, { noun: 'entry' })).toBe(
+      'One line only: the entry holds a line break.'
+    );
+    expect(validateReason('a\tb', 1000, { noun: 'entry' })).toBe(
+      'No control character (tab, escape…) in an entry.'
+    );
+    expect(validateReason('x'.repeat(1001), 1000, { noun: 'entry' })).toBe(
+      'At most 1000 characters: this entry has 1001.'
+    );
+  });
 });
 
 describe('drainReasonMax', () => {
   it('leaves what is left of 200 characters once "[<user>] " is counted', () => {
     expect(drainReasonMax('jdoe')).toBe(193);
     expect(drainReasonMax('mlefevre')).toBe(189);
+  });
+});
+
+describe('validateOptionalLine', () => {
+  it('takes a blank text and checks any other', () => {
+    expect(validateOptionalLine('', 100, 'ticket')).toBeNull();
+    expect(validateOptionalLine('   ', 100, 'ticket')).toBeNull();
+    expect(validateOptionalLine('RMA 88217', 100, 'ticket')).toBeNull();
+    expect(validateOptionalLine('a\nb', 100, 'ticket')).toMatch(/one line/i);
+    expect(validateOptionalLine('x'.repeat(101), 100, 'ticket')).toMatch(/100/);
+  });
+
+  it('names the field it checks: a part, a serial, a ticket, never a reason', () => {
+    expect(validateOptionalLine('x'.repeat(101), 100, 'part')).toBe(
+      'At most 100 characters: this part has 101.'
+    );
+    expect(validateOptionalLine('a\nb', 100, 'serial')).toBe(
+      'One line only: the serial holds a line break.'
+    );
+    expect(validateOptionalLine('a\tb', 100, 'ticket')).toBe(
+      'No control character (tab, escape…) in a ticket.'
+    );
+  });
+});
+
+describe('validateLogbookField', () => {
+  it('requires what was done, up to 1000 characters, and takes a blank part, serial or ticket', () => {
+    expect(validateLogbookField('text', ' ')).toBe('An entry is required.');
+    expect(validateLogbookField('text', 'x'.repeat(1000))).toBeNull();
+    expect(validateLogbookField('text', 'x'.repeat(1001))).toBe(
+      'At most 1000 characters: this entry has 1001.'
+    );
+    for (const field of ['part', 'serial', 'ticket'] as const) {
+      expect(validateLogbookField(field, '')).toBeNull();
+      expect(validateLogbookField(field, 'x'.repeat(100))).toBeNull();
+      expect(validateLogbookField(field, 'x'.repeat(101))).toBe(
+        `At most 100 characters: this ${field} has 101.`
+      );
+    }
   });
 });

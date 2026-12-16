@@ -296,6 +296,31 @@ export interface BbuiNote {
   created_at: string;
 }
 
+/** Who is on a host, since when. Times are ISO 8601 in UTC. */
+export interface BbuiClaim {
+  user: string;
+  since: string;
+}
+
+/** A node logbook entry: a repair, with the part, serial and ticket when there are any. */
+export interface BbuiLogbookEntry {
+  id: string;
+  text: string;
+  part: string | null;
+  serial: string | null;
+  ticket: string | null;
+  author: string;
+  created_at: string;
+}
+
+/** The body of `POST /api/v1/hosts/<host>/logbook`: a blank optional field is stored as null. */
+export interface BbuiLogbookPost {
+  text: string;
+  part: string | null;
+  serial: string | null;
+  ticket: string | null;
+}
+
 /**
  * `GET /api/v1/hosts/<host>`: what BBUI keeps about a host. Lists newest first. In phase 2 the
  * backend takes the author from the login, never from the body.
@@ -303,13 +328,18 @@ export interface BbuiNote {
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text the checks refuse, 404
  * for an unknown host):
  *
- * | Call                              | Body       | Answer           |
- * | --------------------------------- | ---------- | ---------------- |
- * | `POST /api/v1/hosts/<host>/notes` | `{ text }` | 201, `BbuiNote`  |
+ * | Call                                | Body              | Answer                                                  |
+ * | ----------------------------------- | ----------------- | ------------------------------------------------------- |
+ * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`        | 201, `BbuiNote`                                         |
+ * | `PUT /api/v1/hosts/<host>/claim`    | none              | 200, `BbuiClaim`: takes it, or takes it over            |
+ * | `DELETE /api/v1/hosts/<host>/claim` | none              | 204; 409 when there is no claim or it is someone else's |
+ * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost` | 201, `BbuiLogbookEntry`                                 |
  */
 export interface BbuiHostRecord {
   host: string;
   notes: BbuiNote[];
+  claim: BbuiClaim | null;
+  logbook: BbuiLogbookEntry[];
 }
 
 // ─── One read of every source ────────────────────────────────────────────────────

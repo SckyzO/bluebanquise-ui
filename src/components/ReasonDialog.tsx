@@ -11,6 +11,8 @@ type Props = {
   max: number;
   /** What the field is called: a reason, or a note. Default `Reason`. */
   label?: string;
+  /** What a refusal calls the text: "A note is required.". Default `reason`. */
+  noun?: string;
   confirmLabel: string;
   intent?: ButtonProps['intent'];
   /** A Slurm reason cannot start with "-": scontrol would read it as an option. */
@@ -35,6 +37,7 @@ export function ReasonDialog({
   text,
   max,
   label = 'Reason',
+  noun,
   confirmLabel,
   intent,
   noLeadingDash,
@@ -51,7 +54,7 @@ export function ReasonDialog({
   // with the action, or the action disabled it, the page heading takes the focus. A passive
   // cleanup: it runs after the Modal's, once the whole update that closed the dialog is on the page.
   useEffect(() => focusIfLost, []);
-  const error = validateReason(value, max, { noLeadingDash });
+  const error = validateReason(value, max, { noLeadingDash, noun });
   // An empty field is not an error yet: Confirm is disabled, and the label says what is expected.
   const shown = value.trim() === '' ? undefined : (error ?? undefined);
   return (
