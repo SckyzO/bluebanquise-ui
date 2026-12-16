@@ -105,7 +105,7 @@ describe('NotesCard', () => {
     fireEvent.change(field(), { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(addNote).not.toHaveBeenCalled();
-    expect(screen.queryByText(/reason is required/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/is required/i)).not.toBeInTheDocument();
   });
 
   it('says "No note yet" and its sentence in one line of text, above the field', () => {
