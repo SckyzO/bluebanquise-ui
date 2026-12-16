@@ -3,7 +3,7 @@ import type { Plan } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { HOUR, NOW } from './fixtures/ops';
-import { planName, upcomingPlans } from './planned';
+import { eventTitle, planName, upcomingPlans } from './planned';
 
 const DAY = 24 * HOUR;
 
@@ -71,6 +71,33 @@ describe('planName', () => {
     );
     expect(planName(makePlan('p-1', NOW, { ...nodes, kind: 'update' }))).toBe(
       'Update on c[033-035]'
+    );
+  });
+});
+
+describe('eventTitle', () => {
+  const hosts = ['c033', 'c034', 'c035'];
+
+  it('is the name, the node count and who intervenes, with no dot between them', () => {
+    expect(eventTitle(makePlan('p-1', NOW, { hosts }))).toBe('Fan swap, 3 nodes, jdoe');
+    expect(eventTitle(makePlan('p-1', NOW, { hosts, kind: 'update' }))).toBe(
+      'Fan swap, 3 nodes, jdoe'
+    );
+    expect(eventTitle(makePlan('p-1', NOW))).toBe('Fan swap, 1 node, jdoe');
+  });
+
+  it('a drain says so first, then its nodes and its reason as typed', () => {
+    expect(eventTitle(makePlan('p-1', NOW, { hosts, kind: 'drain', reason: 'Storage move' }))).toBe(
+      'Drain c[033-035], Storage move'
+    );
+  });
+
+  it("a viewer's title is the kind and the nodes, whatever the kind", () => {
+    expect(eventTitle(makePlan('p-1', NOW, { hosts, reason: null }))).toBe(
+      'Maintenance on c[033-035], 3 nodes, jdoe'
+    );
+    expect(eventTitle(makePlan('p-1', NOW, { hosts, reason: null, kind: 'drain' }))).toBe(
+      'Drain only on c[033-035], 3 nodes, jdoe'
     );
   });
 });

@@ -11,9 +11,9 @@ import {
   Tooltip,
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { USER, useRole } from '../../app/role';
-import { formatFull, useTimeZone } from '../../app/time';
+import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { slurmCellState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { ReasonDialog } from '../../components/ReasonDialog';
@@ -24,6 +24,7 @@ import { useSnapshot, useSource } from '../../data/source';
 import { STORE_TEXT_MAX } from '../../data/validate';
 import { JournalTable } from './JournalTab';
 import { PLAN_KIND_LABELS, PLAN_STATE_LABELS, nodeCount, planName } from './planned';
+import { formatDuration } from './age';
 import { useJournal } from './useJournal';
 
 const selectPlans = (s: Snapshot) => s.board.plans;
@@ -32,6 +33,8 @@ const selectNow = (s: Snapshot) => s.now;
 
 // A plan writes a handful of entries: one page holds them all.
 const JOURNAL_LIMIT = 100;
+// The nodes a page: the journal comes under them.
+const NODES_PAGE = 10;
 
 /** What the panel offers: Cancel… while the plan is scheduled, End now… until its end has run. */
 type Offer = 'cancel' | 'end';
@@ -97,9 +100,8 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const [asked, setAsked] = useState<Offer | null>(null);
-  // A role that cannot write closes the question and sends nothing. Set while rendering, so it
-  // does not come back with the role, as the page does for its note dialog.
-  if (asked !== null && !canAct) setAsked(null);
+  // Where the focus goes back as a reason dialog closes: the write takes its opener away.
+  const heading = useRef<HTMLSpanElement>(null);
 
   // End now… goes once the end has run: End now sets the end to now, and so does the end's timer.
   const offer: Offer | null =
@@ -108,6 +110,10 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
       : plan.state === 'running' && plan.endsAt > now
         ? 'end'
         : null;
+  // A role that cannot write closes the question and sends nothing, and so does a plan that no
+  // longer offers it (it started while Cancel… was open, or ended while End now… was). Set while
+  // rendering, so it does not come back with the role, as the page does for its note dialog.
+  if (asked !== null && (!canAct || asked !== offer)) setAsked(null);
   const name = planName(plan);
   const set = fold(plan.hosts);
 
@@ -122,7 +128,14 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   return (
     <>
       <Drawer open onClose={onClose} size="lg">
-        <Drawer.Header title={name} onClose={onClose} />
+        <Drawer.Header
+          title={
+            <span ref={heading} tabIndex={-1}>
+              {name}
+            </span>
+          }
+          onClose={onClose}
+        />
         <Drawer.Body>
           <div className="flex flex-col gap-6">
             <DescriptionList compact>
@@ -147,7 +160,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
               <DescriptionList.Item label="Drain from">
                 {plan.drainAt === plan.startsAt
                   ? 'At the start'
-                  : formatFull(plan.drainAt, timeZone)}
+                  : `${formatDuration(plan.startsAt - plan.drainAt)} before the start (${formatWhen(plan.drainAt, now, timeZone)})`}
               </DescriptionList.Item>
               <DescriptionList.Item label="Who intervenes">{plan.assignee}</DescriptionList.Item>
               <DescriptionList.Item label="Created">
@@ -192,6 +205,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
           confirmLabel={OFFERS[asked].confirm}
           cancelLabel={OFFERS[asked].dismiss}
           intent={asked === 'cancel' ? 'danger' : undefined}
+          returnFocus={heading}
           onConfirm={send}
           onClose={() => setAsked(null)}
         />
@@ -233,12 +247,15 @@ function PlanNodes({ plan, canOpen }: { plan: Plan; canOpen: boolean }) {
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">Nodes</h3>
+      {/* 10 a page, so the journal under it is in reach; cards on a phone, with no sideways scroll. */}
       <DataTable
         aria-label="Nodes"
         rows={rows}
         columns={columns}
         rowKey={(h) => h.name}
         rowHref={canOpen ? (h) => `/hosts/${h.name}` : undefined}
+        pageSize={NODES_PAGE}
+        mobileLayout="cards"
       />
     </section>
   );
@@ -261,6 +278,7 @@ function PlanJournal({ id }: { id: string }) {
     <section className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">Journal</h3>
       <JournalTable
+        compact
         aria-label="Journal"
         rows={page?.entries ?? []}
         loading={loading}

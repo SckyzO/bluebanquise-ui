@@ -1,6 +1,6 @@
 // The Planned tab's words and the plans it counts: pure functions of the board's plans, so the
 // tab's badge and its list below md count the same plans.
-import type { EventCalendarIntent } from '@sckyzo/cosmos-react';
+import type { BadgeProps, EventCalendarIntent } from '@sckyzo/cosmos-react';
 import type { Plan } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import type { PlanKind } from '../../data/plans';
@@ -21,6 +21,13 @@ export const PLAN_KIND_INTENTS: Record<PlanKind, EventCalendarIntent> = {
   maintenance: 'brand',
   drain: 'warning',
   update: 'violet',
+};
+
+/** The kind's badge in the list below md: the calendar's color where `Badge` has it, no violet. */
+export const PLAN_KIND_BADGES: Record<PlanKind, BadgeProps['intent']> = {
+  maintenance: 'brand',
+  drain: 'warning',
+  update: 'neutral',
 };
 
 export const PLAN_STATE_LABELS: Record<Plan['state'], string> = {
@@ -52,3 +59,15 @@ export function planName(plan: Plan): string {
 
 /** "32 nodes", "1 node". */
 export const nodeCount = (n: number): string => (n === 1 ? '1 node' : `${n} nodes`);
+
+/**
+ * A plan's event in the calendar, which shows only its first words: "rack r02 firmware, 32 nodes,
+ * mlefevre". A drain says so first, then its nodes and its reason, as the mockup has it: "Drain
+ * c[353-368], Storage move". A viewer's names the kind and the nodes (`planName`).
+ */
+export function eventTitle(plan: Plan): string {
+  if (plan.kind === 'drain' && plan.reason !== null) {
+    return `Drain ${fold(plan.hosts)}, ${plan.reason}`;
+  }
+  return [planName(plan), nodeCount(plan.hosts.length), plan.assignee].join(', ');
+}

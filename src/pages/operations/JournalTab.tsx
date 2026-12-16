@@ -17,7 +17,7 @@ import { Lock } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
-import { formatFull, useTimeZone } from '../../app/time';
+import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { badgeOf, eventLabel, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
 import { NodesetError, expand, fold } from '../../data/nodeset';
@@ -256,24 +256,71 @@ function journalColumns(timeZone: string | undefined): ColumnDef<JournalEntry>[]
       key: 'by',
       label: 'Who',
       width: '9rem',
-      render: (e) => (
-        <span className="inline-flex items-center gap-2">
-          <Avatar name={e.by} size="xs" />
-          {e.by}
-        </span>
-      ),
+      render: (e) => <Author by={e.by} />,
     },
   ];
 }
 
+// The plan panel's columns, to fit a drawer: no Kind (a plan's entries are all plan entries), a
+// short time, and who wrote it under what they wrote.
+const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
+  {
+    key: 'at',
+    label: 'When',
+    width: '9.5rem',
+    render: (e) => <ShortWhen at={e.at} />,
+  },
+  {
+    key: 'what',
+    label: 'What',
+    render: (e) => (
+      <span className="flex flex-col items-start gap-1">
+        <What entry={e} />
+        <span className="text-xs text-(--color-text-secondary)">
+          <Author by={e.by} />
+        </span>
+      </span>
+    ),
+  },
+];
+
 /**
- * The Journal's table, in the Times zone: the tab's, and a plan's entries in the plan panel. The
- * rows, the paging and the empty state are the caller's.
+ * The Journal's table, in the Times zone: the tab's, and with `compact` a plan's entries in the
+ * plan panel, as cards on a phone. The rows, the paging and the empty state are the caller's.
  */
-export function JournalTable(props: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'>) {
+export function JournalTable({
+  compact = false,
+  ...props
+}: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'> & { compact?: boolean }) {
   const timeZone = useTimeZone();
-  const columns = useMemo(() => journalColumns(timeZone), [timeZone]);
-  return <DataTable {...props} columns={columns} rowKey={(e) => e.id} />;
+  const columns = useMemo(
+    () => (compact ? COMPACT_COLUMNS : journalColumns(timeZone)),
+    [compact, timeZone]
+  );
+  return (
+    <DataTable
+      mobileLayout={compact ? 'cards' : undefined}
+      {...props}
+      columns={columns}
+      rowKey={(e) => e.id}
+    />
+  );
+}
+
+function Author({ by }: { by: string }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Avatar name={by} size="xs" />
+      {by}
+    </span>
+  );
+}
+
+// "09:12" today, "9 Dec 09:12" before: a plan's entries are days apart at most.
+function ShortWhen({ at }: { at: number }) {
+  const now = useSnapshot(selectMinute);
+  const timeZone = useTimeZone();
+  return <span className="whitespace-nowrap">{formatWhen(at, now, timeZone)}</span>;
 }
 
 // A node on its own opens its Events tab, or its Inventory tab for a logbook entry, where the

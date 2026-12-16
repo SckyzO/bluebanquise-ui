@@ -12,16 +12,18 @@ import {
 } from '@sckyzo/cosmos-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { formatWhen, useTimeZone } from '../../app/time';
+import { formatWhen, useTimeZone, zoneSuffix } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { dayKey, mondayOf, toCalendarDate } from './calendar';
 import { plannedParams } from './params';
 import {
+  PLAN_KIND_BADGES,
   PLAN_KIND_INTENTS,
   PLAN_KIND_LABELS,
   PLAN_STATE_LABELS,
+  eventTitle,
   nodeCount,
   planName,
   upcomingPlans,
@@ -31,9 +33,18 @@ import { PlanPanel } from './PlanPanel';
 const selectPlans = (s: Snapshot) => s.board.plans;
 const selectNow = (s: Snapshot) => s.now;
 
-/** A plan's event in the calendar: "rack r02 firmware · 32 nodes · mlefevre". */
-const planTitle = (plan: Plan) =>
-  [planName(plan), nodeCount(plan.hosts.length), plan.assignee].join(' · ');
+const sameMonth = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+
+/**
+ * When a plan runs, its start without the zone the end says once: "12 Dec 08:00 to 12:00 UTC", or
+ * "12 Dec 22:00 to 13 Dec 02:00 UTC" across midnight.
+ */
+function windowOf(plan: Plan, now: number, timeZone: string | undefined): string {
+  const start = formatWhen(plan.startsAt, now, timeZone);
+  const end = formatWhen(plan.endsAt, plan.startsAt, timeZone);
+  return `${start.slice(0, start.length - zoneSuffix(timeZone).length)} to ${end}`;
+}
 
 export function PlannedTab() {
   const [params, setParams] = useSearchParams();
@@ -64,8 +75,9 @@ export function PlannedTab() {
   // back to Week opens the week of the day they last showed.
   const [view, setView] = useState<CalendarView>('week');
   const [local, setLocal] = useState<Date | null>(null);
-  // The view the calendar moves to, from its onViewChange to the render that follows: the
-  // onDateChange it may send in between is for the new view.
+  // The view the calendar moves to. On a click of its switch, EventCalendar 0.14 calls
+  // onViewChange, then, when the new view's period differs, onDateChange with a date of its own:
+  // that onDateChange is for the new view. Set in changeView, cleared by the render that follows.
   const switching = useRef<CalendarView | null>(null);
   useEffect(() => {
     switching.current = null;
@@ -85,10 +97,15 @@ export function PlannedTab() {
   };
   const changeDate = (d: Date) => {
     const to = switching.current ?? view;
-    if (to !== 'week') setLocal(d);
-    // Back to Week the calendar picks a week of its own (the current one, from the current month):
-    // the week changeView chose stays.
-    else if (switching.current === null) showWeek(d);
+    if (to === 'week') {
+      // Back to Week the calendar picks a week of its own (the current one, from the current
+      // month): the week changeView chose stays.
+      if (switching.current === null) showWeek(d);
+    } else if (switching.current === null && to === 'month' && sameMonth(d, today)) {
+      // Moved to the month that holds today (Today, or back to it): that month stands for today,
+      // so back to Week opens today's week, not the week of the 1st.
+      setLocal(today);
+    } else setLocal(d);
   };
 
   // A cancelled plan is not drawn; an ended or held one stays on its days.
@@ -98,7 +115,7 @@ export function PlannedTab() {
         .filter((p) => p.state !== 'cancelled')
         .map((p) => ({
           id: p.id,
-          title: planTitle(p),
+          title: eventTitle(p),
           start: toCalendarDate(p.startsAt, timeZone),
           end: toCalendarDate(p.endsAt, timeZone),
           allDay: false,
@@ -158,12 +175,13 @@ function NextDays({
         <ul aria-labelledby={heading} className="flex flex-col gap-3">
           {plans.map((p) => (
             <li key={p.id}>
-              <Card padding="sm" interactive>
+              {/* Not `interactive`: the name is the one thing that opens the panel. */}
+              <Card padding="sm">
                 <div className="flex flex-col items-start gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge>{PLAN_KIND_LABELS[p.kind]}</Badge>
+                    <Badge intent={PLAN_KIND_BADGES[p.kind]}>{PLAN_KIND_LABELS[p.kind]}</Badge>
                     {p.state === 'running' && (
-                      <Badge intent="brand">{PLAN_STATE_LABELS.running}</Badge>
+                      <Badge intent="info">{PLAN_STATE_LABELS.running}</Badge>
                     )}
                   </div>
                   <button
@@ -174,10 +192,14 @@ function NextDays({
                     {planName(p)}
                   </button>
                   <p className="text-sm text-(--color-text-secondary)">
-                    {formatWhen(p.startsAt, now, timeZone)} to{' '}
-                    {formatWhen(p.endsAt, p.startsAt, timeZone)} ·{' '}
-                    <span className="font-mono">{fold(p.hosts)}</span>, {nodeCount(p.hosts.length)}{' '}
-                    · {p.assignee}
+                    {windowOf(p, now, timeZone)}:{' '}
+                    {/* A viewer's name is the kind and the set: the line does not say it again. */}
+                    {p.reason !== null && (
+                      <>
+                        <span className="font-mono">{fold(p.hosts)}</span>,{' '}
+                      </>
+                    )}
+                    {nodeCount(p.hosts.length)}, {p.assignee}
                   </p>
                 </div>
               </Card>
