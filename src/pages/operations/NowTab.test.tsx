@@ -123,12 +123,18 @@ describe('NowTab', () => {
     expect(screen.getByRole('radio', { name: /^Returned since your visit/ })).toHaveTextContent(
       /^Returned since your visit2/
     );
-    // The counters count that window: the band's 7 new issues are Detected 5 and Taken 2, though
-    // the table keeps c098, Taken before the visit.
+    // A counter counts the rows it filters to; its line says how many are new. The band's 7 new
+    // issues are Detected's 5 and Taken's 2: c098 was Taken before the visit.
     expect(screen.getByRole('link', { name: '7 new issues' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /^Detected/ })).toHaveTextContent(/^Detected5/);
-    expect(screen.getByRole('radio', { name: /^Taken/ })).toHaveTextContent(/^Taken2/);
-    expect(shown()).toContain('c098');
+    expect(screen.getByRole('radio', { name: /^Detected/ })).toHaveTextContent(
+      /^Detected55 new since your visit$/
+    );
+    const taken = screen.getByRole('radio', { name: /^Taken/ });
+    expect(taken).toHaveTextContent(/^Taken32 new since your visit$/);
+    // Picking Taken shows as many rows as it says.
+    fireEvent.click(taken);
+    expect(shown()).toEqual(['c017', 'io11', 'c098']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all stages' }));
 
     // Its tag takes it away: the day again.
     fireEvent.click(

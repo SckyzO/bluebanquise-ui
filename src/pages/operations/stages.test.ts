@@ -200,7 +200,7 @@ describe('the counters', () => {
     expect(counters.back).toEqual({ label: 'Back today', count: 1, line: '1 node', ...quiet });
   });
 
-  it('with ?since=visit, Detected and Taken count the issues new since the visit; every row stays', () => {
+  it('with ?since=visit, a counter still counts the rows it filters to; Detected and Taken say how many are new', () => {
     const visit = NOW - 2 * HOUR;
     const items = [
       makeItem({ hosts: ['c001'], start: visit + MINUTE }),
@@ -216,11 +216,19 @@ describe('the counters', () => {
     const visitView = stagesOf(
       stagesInput({ items, board, window: { kind: 'visit', from: visit } })
     );
-    expect(visitView.counters.detected).toMatchObject({
-      count: 1,
-      line: '1 node, oldest 1 h 59 (c001)',
+    // Picking a counter never shows more rows than it says.
+    expect(visitView.counters.detected).toEqual({
+      label: 'Detected',
+      count: 3,
+      line: '1 new since your visit',
+      overdue: false,
     });
-    expect(visitView.counters.taken).toMatchObject({ count: 1, line: '1 node' });
+    expect(visitView.counters.taken).toEqual({
+      label: 'Taken',
+      count: 2,
+      line: '1 new since your visit',
+      overdue: false,
+    });
     expect(visitView.rows.map((r) => [r.hosts[0], r.isNew])).toEqual([
       ['c002', false],
       ['c001', true],
@@ -228,9 +236,10 @@ describe('the counters', () => {
       ['c011', false],
       ['c010', true],
     ]);
-    // The day counts them all.
+    // The day says its own lines.
     const day = stagesOf(stagesInput({ items, board })).counters;
     expect([day.detected.count, day.taken.count]).toEqual([3, 2]);
+    expect(day.detected.line).toMatch(/^3 nodes, oldest /);
   });
 
   it('Back today counts since midnight; with ?since=visit, "Returned since your visit" counts since the visit, "In the last 24 hours" with none', () => {
