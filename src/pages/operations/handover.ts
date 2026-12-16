@@ -1,7 +1,7 @@
 // What the band "Since your visit" counts (spec §2): the news since the last "Mark as read", or of
 // the last 24 hours with none. Counts only: the band shows no free text.
 import type { Board, Snapshot } from '../../data/model';
-import { backRowsOf } from './backToday';
+import { backRowsOf, hostsInItems } from './backToday';
 import type { Item } from './types';
 
 const DAY = 86_400_000;
@@ -20,17 +20,21 @@ export interface Handover {
   maintenances: number;
 }
 
+/** Where the band starts, and Now with ?since=visit: the last visit, else 24 hours before `now`. */
+export function sinceOf(board: Board, now: number): number {
+  return board.me.lastVisit ?? now - DAY;
+}
+
 export function handoverOf(
   items: readonly Item[],
   board: Board,
   snapshot: Pick<Snapshot, 'now' | 'hosts' | 'sources'>
 ): Handover {
-  const visit = board.me.lastVisit;
-  const since = visit ?? snapshot.now - DAY;
-  const inItem = new Set(items.flatMap((i) => i.hosts));
+  const since = sinceOf(board, snapshot.now);
+  const inItem = hostsInItems(items);
   return {
     since,
-    fromVisit: visit !== null,
+    fromVisit: board.me.lastVisit !== null,
     // A visit at T has read what started at T. A start that is the snapshot's time, for want of
     // one, does not say when the issue started: a viewer's board has no first-seen time to settle
     // it, so its untimed issues would be new at every visit.

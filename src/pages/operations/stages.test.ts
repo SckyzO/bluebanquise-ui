@@ -25,6 +25,7 @@ import {
   makeEntry,
   stagesInput,
 } from './fixtures/stages';
+import { filterRows } from './rows';
 import { stagesOf, type Row, type StagesInput } from './stages';
 
 // The GPU scenario runs the 488 hosts for minutes of simulated time: past Vitest's 5 s on a GitHub
@@ -181,20 +182,19 @@ describe('the counters', () => {
     expect(counters.back).toEqual({ label: 'Back today', count: 1, line: '1 node' });
   });
 
-  it('Back today counts since midnight; with ?since=visit, "Returned since your visit" counts since the visit', () => {
+  it('Back today counts since midnight; with ?since=visit, "Returned since your visit" counts since the visit, "In the last 24 hours" with none', () => {
     const hosts = [makeHost('c088'), makeHost('c089'), makeHost('c090')];
-    const board = makeBoard({
-      back: [
-        makeReturn({ id: 'j-3', hosts: ['c088'], at: NOW - 40 * MINUTE }),
-        // 23:00 UTC yesterday: after the visit, before midnight.
-        makeReturn({ id: 'j-2', hosts: ['c089'], at: NOW - 10 * HOUR }),
-        makeReturn({ id: 'j-1', hosts: ['c090'], at: NOW - 20 * HOUR }),
-      ],
-    });
-    const snapshot = makeSnapshot({ hosts, board });
+    const back = [
+      makeReturn({ id: 'j-3', hosts: ['c088'], at: NOW - 40 * MINUTE }),
+      // 23:00 UTC yesterday: after the visit, before midnight.
+      makeReturn({ id: 'j-2', hosts: ['c089'], at: NOW - 10 * HOUR }),
+      makeReturn({ id: 'j-1', hosts: ['c090'], at: NOW - 20 * HOUR }),
+    ];
+    const visited = makeBoard({ me: { user: 'jdoe', lastVisit: NOW - 16 * HOUR }, back });
     // As the tab reads them: the returns of the window, then their stage.
-    const stagesFrom = (window: StagesInput['window']) =>
-      stagesOf(
+    const stagesFrom = (window: StagesInput['window'], board = visited) => {
+      const snapshot = makeSnapshot({ hosts, board });
+      return stagesOf(
         stagesInput({
           board,
           snapshot,
@@ -202,12 +202,16 @@ describe('the counters', () => {
           window,
         })
       );
+    };
     const today = stagesFrom({ kind: 'today', from: TODAY });
     expect(today.rows.map((r) => r.key)).toEqual(['back:j-3']);
     expect(today.counters.back).toMatchObject({ label: 'Back today', count: 1 });
     const since = stagesFrom({ kind: 'visit', from: NOW - 16 * HOUR });
     expect(since.rows.map((r) => r.key)).toEqual(['back:j-2', 'back:j-3']);
     expect(since.counters.back).toMatchObject({ label: 'Returned since your visit', count: 2 });
+    // No visit: the window is the band's, the last 24 hours, and the counter says so.
+    const none = stagesFrom({ kind: 'visit', from: NOW - 24 * HOUR }, makeBoard({ back }));
+    expect(none.counters.back).toMatchObject({ label: 'In the last 24 hours', count: 3 });
   });
 });
 
@@ -493,6 +497,196 @@ describe('actions and news', () => {
         .map((r) => r.hosts[0]);
     expect(news({ kind: 'visit', from: visit })).toEqual(['c001']);
     expect(news({ kind: 'today', from: TODAY })).toEqual([]);
+  });
+});
+
+describe('group by', () => {
+  // c[129-144] in r05, c[145-160] in r06.
+  const rackHosts = expand('c[129-160]').map((name) =>
+    makeHost(name, { rack: name <= 'c144' ? 'r05' : 'r06' })
+  );
+
+  it('splits a row by person and by rack, with the same cause and stage; the counters count the item once', () => {
+    const item = makeItem({ hosts: expand('c[129-160]'), cause: 'alert:NodeDown' });
+    const input = (groupby: StagesInput['groupby']) =>
+      stagesInput({
+        items: [item],
+        board: makeBoard({
+          claims: [
+            makeClaim('c-1', expand('c[129-149]'), 'jdoe'),
+            makeClaim('c-2', expand('c[150-155]'), 'alice'),
+          ],
+        }),
+        snapshot: makeSnapshot({ hosts: rackHosts }),
+        groupby,
+      });
+
+    const people = stagesOf(input('person'));
+    expect(
+      people.rows.map((r) => [r.key, r.hosts.length, r.who.holders, r.who.mine, r.action])
+    ).toEqual([
+      [
+        `${item.key}#jdoe`,
+        21,
+        [{ user: 'jdoe', count: 21, hosts: expand('c[129-149]'), mine: true }],
+        true,
+        null,
+      ],
+      [
+        `${item.key}#alice`,
+        6,
+        [{ user: 'alice', count: 6, hosts: expand('c[150-155]'), mine: false }],
+        false,
+        'takeOver',
+      ],
+      // Nobody holds the rest.
+      [`${item.key}#`, 5, [], false, null],
+    ]);
+    for (const r of people.rows) {
+      expect(r).toMatchObject({ item, stage: 'taken', who: { total: r.hosts.length } });
+    }
+    expect(people.counters.taken.count).toBe(1);
+
+    const racks = stagesOf(input('rack')).rows;
+    expect(racks.map((r) => [r.key, r.hosts, r.who.holders.map((h) => [h.user, h.count])])).toEqual(
+      [
+        [`${item.key}#r05`, expand('c[129-144]'), [['jdoe', 16]]],
+        [
+          `${item.key}#r06`,
+          expand('c[145-160]'),
+          [
+            ['alice', 6],
+            ['jdoe', 5],
+          ],
+        ],
+      ]
+    );
+    expect(racks.every((r) => r.item === item)).toBe(true);
+
+    expect(stagesOf(input('cause')).rows.map((r) => r.key)).toEqual([item.key]);
+  });
+
+  it('a part reads its own Last update; the free part of a Taken item reads Unclaimed, with no "No update"', () => {
+    const item = makeItem({
+      hosts: expand('c[129-160]'),
+      cause: 'alert:NodeDown',
+      start: NOW - 4 * HOUR,
+    });
+    const board = makeBoard({
+      claims: [
+        makeClaim('c-1', expand('c[129-149]'), 'jdoe', NOW - 3 * HOUR),
+        makeClaim('c-2', expand('c[150-155]'), 'alice', NOW - 3 * HOUR),
+      ],
+      lastUpdates: {
+        c129: makeEntry({
+          id: 'j-1',
+          kind: 'claim',
+          action: 'take',
+          hosts: expand('c[129-149]'),
+          at: NOW - 3 * HOUR,
+          text: '',
+        }),
+        c150: makeEntry({
+          id: 'n-2',
+          hosts: ['c150'],
+          by: 'alice',
+          at: NOW - 10 * MINUTE,
+          text: 'reseating the PDU',
+        }),
+      },
+    });
+    const [whole] = stagesOf(stagesInput({ items: [item], board })).rows;
+    expect(whole.lastUpdate).toMatchObject({ by: 'alice', text: 'reseating the PDU' });
+    expect(whole.noUpdateFor).toBeNull();
+
+    const parts = stagesOf(stagesInput({ items: [item], board, groupby: 'person' })).rows;
+    const [mine, alices, free] = parts;
+    expect(mine.lastUpdate).toMatchObject({ by: 'jdoe', label: 'Took it' });
+    expect(mine.noUpdateFor).toBe(3 * HOUR);
+    expect(alices.lastUpdate).toMatchObject({ by: 'alice', text: 'reseating the PDU' });
+    expect(alices.noUpdateFor).toBeNull();
+    // Nobody is on it: nobody owes news on it.
+    expect(free).toMatchObject({
+      stage: 'taken',
+      lastUpdate: null,
+      noUpdateFor: null,
+      action: null,
+      who: { holders: [], total: 5, mine: false },
+    });
+    expect(filterRows(parts, { who: 'unclaimed', stage: null, q: '' }, true)).toEqual([free]);
+  });
+
+  it('a part of a maintenance counts its own nodes ready to finish; one node ready reads Finish', () => {
+    const since = NOW - 2 * HOUR;
+    const maintenance = { since, by: 'jdoe', reason: 'DIMM B2 swap' };
+    const done = { record: since + MINUTE, probed: since + 2 * MINUTE };
+    const nodes = [
+      maintenanceNode('c001', maintenance, done),
+      maintenanceNode('c002', maintenance),
+      maintenanceNode('c003', maintenance, done),
+    ];
+    const racks: Record<string, string> = { c001: 'r01', c002: 'r01', c003: 'r02' };
+    const input = (groupby: StagesInput['groupby']) =>
+      stagesInput({
+        items: [
+          makeItem({
+            hosts: ['c001', 'c002', 'c003'],
+            cause: 'maint:jdoe:DIMM B2 swap',
+            kind: 'maintenance',
+            maintenance,
+            start: since,
+          }),
+        ],
+        snapshot: makeSnapshot({
+          hosts: nodes.map((n) => ({ ...n.host, rack: racks[n.host.name] })),
+        }),
+        details: new Map(nodes.map((n) => [n.host.name, n.detail])),
+        groupby,
+      });
+
+    const [whole] = stagesOf(input('cause')).rows;
+    expect(whole).toMatchObject({
+      ready: 2,
+      lastUpdate: { kind: 'ready', ready: 2, total: 3 },
+      action: null,
+    });
+    const split = stagesOf(input('rack'));
+    const [r01, r02] = split.rows;
+    expect(r01).toMatchObject({
+      hosts: ['c001', 'c002'],
+      ready: 1,
+      lastUpdate: { kind: 'ready', ready: 1, total: 2 },
+      action: null,
+      who: { startedBy: 'jdoe' },
+    });
+    expect(r02).toMatchObject({
+      hosts: ['c003'],
+      ready: 1,
+      lastUpdate: { kind: 'step', step: 4, total: 5, text: 'End maintenance' },
+      action: 'finish',
+    });
+    expect(split.counters.maintenance).toEqual({
+      label: 'In maintenance',
+      count: 1,
+      line: '3 nodes, 2 ready to finish',
+    });
+  });
+
+  it('a row with one person or one rack stays as it is', () => {
+    const input = stagesInput({
+      items: [
+        makeItem({ hosts: ['c001', 'c002'] }),
+        makeItem({ hosts: ['c003', 'c004'], cause: 'check:ssh' }),
+      ],
+      board: makeBoard({ claims: [makeClaim('c-1', ['c003', 'c004'], 'alice')] }),
+      back: [makeBack({ hosts: ['c088', 'c089'] })],
+      snapshot: makeSnapshot({
+        hosts: ['c001', 'c002', 'c003', 'c004'].map((name) => makeHost(name, { rack: 'r01' })),
+      }),
+    });
+    const { rows } = stagesOf(input);
+    expect(stagesOf({ ...input, groupby: 'person' }).rows).toEqual(rows);
+    expect(stagesOf({ ...input, groupby: 'rack' }).rows).toEqual(rows);
   });
 });
 

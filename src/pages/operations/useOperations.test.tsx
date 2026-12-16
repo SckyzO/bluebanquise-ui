@@ -1,0 +1,189 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Host, Snapshot } from '../../data/model';
+import { makeReturn } from './fixtures/back';
+import {
+  HOUR,
+  MINUTE,
+  NOW,
+  maintenanceDetail,
+  makeAlert,
+  makeBoard,
+  makeHost,
+  makeSnapshot,
+  playScenario,
+} from './fixtures/ops';
+import { fakeSource, nowWrapper } from './fixtures/source';
+import { handoverOf } from './handover';
+import { useMaintenanceDetails, useOperations } from './useOperations';
+import { useReportFirstSeen } from './useReportFirstSeen';
+
+// The GPU scenario runs the 488 hosts for minutes of simulated time, rendering at every tick: past
+// Vitest's 5 s on a GitHub runner.
+const SCENARIO_TIMEOUT = 30_000;
+
+/** A node whose dmesg check fails with no Error event naming it: a signal with no time. */
+const failing = (name: string): Host =>
+  makeHost(name, {
+    packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+    failed: ['dmesg'],
+  });
+
+describe('useReportFirstSeen', () => {
+  it('reports the untimed keys on a change, a new revision and every 10 minutes, not every tick', () => {
+    const first = makeSnapshot({ hosts: [failing('c001'), makeHost('c002')] });
+    const { source, reportFirstSeen, publish } = fakeSource(first);
+    renderHook(() => useReportFirstSeen(), { wrapper: nowWrapper(source) });
+    expect(reportFirstSeen).toHaveBeenCalledTimes(1);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, ['c001|check:dmesg']);
+
+    const at = (ms: number, over: Partial<Snapshot> = {}) =>
+      makeSnapshot({ hosts: first.hosts, board: first.board, now: NOW + ms, ...over });
+    act(() => {
+      for (let s = 1; s <= 30; s++) publish(at(s * 1000));
+    });
+    expect(reportFirstSeen).toHaveBeenCalledTimes(1);
+
+    const both = [failing('c001'), failing('c002')];
+    act(() => publish(at(31_000, { hosts: both })));
+    expect(reportFirstSeen).toHaveBeenCalledTimes(2);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 31_000, [
+      'c001|check:dmesg',
+      'c002|check:dmesg',
+    ]);
+
+    // Another write to the store: the keys go again.
+    const board = makeBoard({ revision: 2 });
+    act(() => publish(at(32_000, { hosts: both, board })));
+    expect(reportFirstSeen).toHaveBeenCalledTimes(3);
+
+    // Every 10 minutes, so a key the store keeps never goes a day without being sent.
+    act(() => publish(at(10 * MINUTE - 1000, { hosts: both, board })));
+    expect(reportFirstSeen).toHaveBeenCalledTimes(3);
+    act(() => publish(at(10 * MINUTE, { hosts: both, board })));
+    expect(reportFirstSeen).toHaveBeenCalledTimes(4);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 10 * MINUTE, [
+      'c001|check:dmesg',
+      'c002|check:dmesg',
+    ]);
+  });
+});
+
+describe('useMaintenanceDetails', () => {
+  it('reads the details of the nodes in maintenance, once per snapshot', () => {
+    const node = makeHost('c020', {
+      packs: { supervision: 'maintenance', operation: 'ok', slurm: 'ok' },
+    });
+    const detail = maintenanceDetail(node, { since: NOW - HOUR, by: 'jdoe', reason: 'BIOS' });
+    const snapshot = makeSnapshot({ hosts: [makeHost('c001'), node] });
+    const { source, hostDetail, publish } = fakeSource(snapshot, (name) =>
+      name === 'c020' ? detail : null
+    );
+    const { result, rerender } = renderHook(() => useMaintenanceDetails(), {
+      wrapper: nowWrapper(source),
+    });
+    expect([...result.current]).toEqual([['c020', detail]]);
+    expect(hostDetail.mock.calls).toEqual([['c020']]);
+    rerender();
+    expect(hostDetail).toHaveBeenCalledTimes(1);
+    act(() => publish({ ...snapshot, now: NOW + 1000 }));
+    expect(hostDetail).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('useOperations', () => {
+  // c001 came back 20 hours ago, before midnight; c002 an hour ago; c003 too, but an alert fires
+  // on it now.
+  const hosts = [makeHost('c001'), makeHost('c002'), makeHost('c003')];
+  const back = [
+    makeReturn({ id: 'j-3', hosts: ['c003'], at: NOW - HOUR }),
+    makeReturn({ id: 'j-2', hosts: ['c002'], at: NOW - HOUR }),
+    makeReturn({ id: 'j-1', hosts: ['c001'], at: NOW - 20 * HOUR }),
+  ];
+  const alerts = [makeAlert({ name: 'NodeHighLoad', host: 'c003', since: NOW - 10 * MINUTE })];
+  const render = (snapshot: Snapshot, window: 'today' | 'visit') =>
+    renderHook(() => useOperations(window, 'cause'), {
+      wrapper: nowWrapper(fakeSource(snapshot).source),
+    }).result.current;
+  const backOf = (ops: ReturnType<typeof render>) => ops.back.map((b) => b.hosts[0]);
+
+  it('Back today starts at midnight; with ?since=visit, where the band starts: the last visit, else 24 hours back', () => {
+    const visited = makeBoard({ me: { user: 'jdoe', lastVisit: NOW - 22 * HOUR }, back });
+    const snapshot = makeSnapshot({ hosts, alerts, board: visited });
+
+    const today = render(snapshot, 'today');
+    // c003 is in an item: not back, whatever its return says.
+    expect(backOf(today)).toEqual(['c002']);
+    expect(today.stages.counters.back).toMatchObject({ label: 'Back today', count: 1 });
+
+    const since = render(snapshot, 'visit');
+    expect(backOf(since)).toEqual(['c002', 'c001']);
+    expect(since.stages.counters.back).toMatchObject({
+      label: 'Returned since your visit',
+      count: 2,
+    });
+    expect(handoverOf(since.items, visited, snapshot).returned).toBe(2);
+
+    const none = makeSnapshot({ hosts, alerts, board: makeBoard({ back }) });
+    const day = render(none, 'visit');
+    expect(backOf(day)).toEqual(['c002', 'c001']);
+    expect(day.stages.counters.back).toMatchObject({ label: 'In the last 24 hours', count: 2 });
+    expect(handoverOf(day.items, none.board, none).returned).toBe(2);
+  });
+
+  it('names the packs with no fresh data, and counts the firing alerts about no host', () => {
+    const base = makeSnapshot({ hosts, alerts });
+    const snapshot: Snapshot = {
+      ...base,
+      alerts: [
+        ...alerts,
+        makeAlert({ name: 'Watchdog', host: null }),
+        makeAlert({ name: 'TargetDown', host: null, state: 'pending' }),
+      ],
+      sources: {
+        ...base.sources,
+        operation: { ...base.sources.operation, asOf: 0 },
+        slurm: { ...base.sources.slurm, asOf: NOW - 10 * MINUTE },
+      },
+    };
+    const ops = render(snapshot, 'today');
+    expect(ops.stale).toEqual([
+      { pack: 'operation', since: null },
+      { pack: 'slurm', since: NOW - 10 * MINUTE },
+    ]);
+    expect(ops.hostless).toBe(1);
+    expect(ops.items.map((i) => i.hosts)).toEqual([['c003']]);
+    expect(ops.board).toBe(snapshot.board);
+  });
+});
+
+describe('the GPU scenario', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it(
+    'g042 is In maintenance after step 5, then Back today after the last step',
+    () => {
+      const play = playScenario('gpu');
+      const { result } = renderHook(() => useOperations('today', 'cause'), {
+        wrapper: nowWrapper(play.source),
+      });
+      const g042 = () => result.current.stages.rows.find((r) => r.hosts.includes('g042'));
+      act(() => play.step(5));
+      expect(g042()).toMatchObject({ stage: 'maintenance' });
+      act(() => play.step(3));
+      expect(g042()).toMatchObject({
+        stage: 'back',
+        who: { holders: [{ user: 'jdoe', mine: true }] },
+      });
+      expect(result.current.items.some((i) => i.hosts.includes('g042'))).toBe(false);
+      play.unsubscribe();
+    },
+    SCENARIO_TIMEOUT
+  );
+});

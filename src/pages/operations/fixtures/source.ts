@@ -1,0 +1,66 @@
+// Test helper of the Now tab's hooks and components: a source that gives the snapshots a test
+// publishes, and the providers they read, the role and the Times zone in UTC.
+import { createElement, type ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { vi } from 'vitest';
+import { DEFAULT_PREFERENCES } from '../../../app/preferences';
+import { PreferencesContext } from '../../../app/preferencesContext';
+import { RoleContext, type Role } from '../../../app/role';
+import type { Snapshot } from '../../../data/model';
+import { DataSourceProvider, type DataSource } from '../../../data/source';
+import { DEFAULT_APPEARANCE } from '../../../app/appearance';
+
+/**
+ * A source that holds one snapshot until the test publishes the next, and spies on what the Now
+ * tab calls: `hostDetail` (null unless `details` has it) and `store.reportFirstSeen`.
+ */
+export function fakeSource(first: Snapshot, details: DataSource['hostDetail'] = () => null) {
+  let snapshot = first;
+  const listeners = new Set<() => void>();
+  const reportFirstSeen = vi.fn<DataSource['store']['reportFirstSeen']>();
+  const hostDetail = vi.fn<DataSource['hostDetail']>(details);
+  const source = {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => snapshot,
+    hostDetail,
+    store: { reportFirstSeen },
+  } as unknown as DataSource;
+  return {
+    source,
+    reportFirstSeen,
+    hostDetail,
+    publish(next: Snapshot) {
+      snapshot = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+const UTC = {
+  preferences: { ...DEFAULT_PREFERENCES, times: 'utc' as const },
+  setPreference: () => {},
+  appearance: DEFAULT_APPEARANCE,
+  setAppearance: () => {},
+};
+
+/** The providers of a Now component: the source, the role, times in UTC, a router for links. */
+export function nowWrapper(source: DataSource, role: Role = 'operator') {
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return createElement(
+      DataSourceProvider,
+      { source },
+      createElement(
+        RoleContext,
+        { value: { role, setRole: () => {}, canAct: role !== 'viewer' } },
+        createElement(
+          PreferencesContext,
+          { value: UTC },
+          createElement(MemoryRouter, null, children)
+        )
+      )
+    );
+  };
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expand } from '../../data/nodeset';
 import { HOUR, MINUTE, NOW, makeBoard, makeItem } from './fixtures/ops';
 import { makeBack, makeClaim, makeRow, stagesInput } from './fixtures/stages';
-import { byDefaultOrder, filterRows, splitRows, whoCounts } from './rows';
+import { byDefaultOrder, filterRows, freeHosts, whoCounts } from './rows';
 import { stagesOf, type Row } from './stages';
 
 const keys = (rows: readonly Row[]) => rows.map((r) => r.key);
@@ -139,69 +139,14 @@ describe('filters', () => {
   });
 });
 
-describe('group by', () => {
-  it('splits a row by person and by rack, with the same cause', () => {
-    const item = makeItem({ hosts: expand('c[129-160]'), cause: 'alert:NodeDown' });
+describe('Take it', () => {
+  it('takes the nodes nobody holds, in inventory order', () => {
     const [row] = stagesOf(
       stagesInput({
-        items: [item],
-        board: makeBoard({
-          claims: [
-            makeClaim('c-1', expand('c[129-149]'), 'jdoe'),
-            makeClaim('c-2', expand('c[150-155]'), 'alice'),
-          ],
-        }),
+        items: [makeItem({ hosts: expand('c[001-004]') })],
+        board: makeBoard({ claims: [makeClaim('c-1', ['c002'], 'alice')] }),
       })
     ).rows;
-    const rackOf = (host: string) => (host <= 'c144' ? 'r05' : 'r06');
-
-    const people = splitRows([row], 'person', rackOf);
-    expect(people.map((r) => [r.key, r.hosts.length, r.who.holders, r.who.mine, r.action])).toEqual(
-      [
-        [
-          `${item.key}#jdoe`,
-          21,
-          [{ user: 'jdoe', count: 21, hosts: expand('c[129-149]'), mine: true }],
-          true,
-          null,
-        ],
-        [
-          `${item.key}#alice`,
-          6,
-          [{ user: 'alice', count: 6, hosts: expand('c[150-155]'), mine: false }],
-          false,
-          'takeOver',
-        ],
-        // Nobody holds the rest.
-        [`${item.key}#`, 5, [], false, null],
-      ]
-    );
-    for (const r of people) {
-      expect(r).toMatchObject({ item, stage: 'taken', who: { total: r.hosts.length } });
-    }
-
-    const racks = splitRows([row], 'rack', rackOf);
-    expect(racks.map((r) => [r.key, r.hosts, r.who.holders.map((h) => [h.user, h.count])])).toEqual(
-      [
-        [`${item.key}#r05`, expand('c[129-144]'), [['jdoe', 16]]],
-        [
-          `${item.key}#r06`,
-          expand('c[145-160]'),
-          [
-            ['alice', 6],
-            ['jdoe', 5],
-          ],
-        ],
-      ]
-    );
-    expect(racks.every((r) => r.item === item)).toBe(true);
-
-    expect(splitRows([row], 'cause', rackOf)).toEqual([row]);
-  });
-
-  it('a row with one person or one rack stays as it is', () => {
-    const rows = mixed();
-    expect(splitRows(rows, 'person', () => 'r01')).toEqual(rows);
-    expect(splitRows(rows, 'rack', () => 'r01')).toEqual(rows);
+    expect(freeHosts(row)).toEqual(['c001', 'c003', 'c004']);
   });
 });
