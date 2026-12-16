@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the Playwright suite against the runtime image, on a private docker network: no host port
-# is used. A second container with a broken BBUI_CLUSTER_NAME proves the warning banner.
+# is used. A second container with a broken BBUI_CLUSTER_NAME proves the warning banner, a third
+# runs under a base path, and two more read a mounted template, at the new and the legacy path.
 # Everything it starts is removed on exit, success or not. Usage: docker/e2e-image.sh <image>
 set -euo pipefail
 
@@ -11,10 +12,12 @@ network="$run_id"
 good="$run_id-good"
 bad="$run_id-bad"
 kpi="$run_id-kpi"
+base="$run_id-base"
+mounted="$run_id-mounted"
 template_dir=$(mktemp -d)
 
 cleanup() {
-  docker rm -f "$good" "$bad" "$kpi" > /dev/null 2>&1 || true
+  docker rm -f "$good" "$bad" "$kpi" "$base" "$mounted" > /dev/null 2>&1 || true
   rm -rf "$template_dir"
   docker network rm "$network" > /dev/null 2>&1 || true
 }
@@ -33,6 +36,11 @@ start() { # name, extra docker run args...
   return 1
 }
 
+# The image has no wget: the container's own node asks.
+fetch_in() { # container, url
+  docker exec "$1" node -e 'fetch(process.argv[1]).then((r) => r.text()).then((t) => process.stdout.write(t))' "$2"
+}
+
 # GHCR links the package to the repository this label names, and the release workflow may push
 # only to a package linked to this one. Without a label of its own, the image keeps nginx's.
 source_label=$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$image")
@@ -44,23 +52,39 @@ fi
 docker network create "$network" > /dev/null
 start "$good" -e BBUI_CLUSTER_NAME=zephyr
 start "$bad" -e BBUI_CLUSTER_NAME='a"b'
+start "$base" -e BBUI_BASE_PATH=/webui/bbui/ -e BBUI_CLUSTER_NAME=quartz
 
-# The README recipe for `kpis`: a template mounted over the image's own, quotes escaped as \".
-# The expression must come back intact from /config.json.
+# The README recipe for `kpis`: a template mounted at /etc/bluebanquise-ui, quotes escaped as \".
+# The expression must come back intact from /config.json, from the new path and from the legacy
+# one, which logs that it stops being read.
 expression='avg(gpu_util{job="dcgm"})'
 printf '%s' '{"clusterName":"${BBUI_CLUSTER_NAME}","kpis":{"gpuAllocated":"avg(gpu_util{job=\"dcgm\"})"}}' \
   > "$template_dir/config.json.template"
 chmod 644 "$template_dir/config.json.template"
+check_kpi() { # container
+  local served got
+  served=$(fetch_in "$1" http://127.0.0.1:8080/config.json)
+  got=$(printf '%s' "$served" | sed -n 's/.*"gpuAllocated":"\(.*\)"}}$/\1/p' | sed 's/\\"/"/g')
+  if [ "$got" != "$expression" ]; then
+    echo "a mounted template did not give back the expression in $1: $served" >&2
+    exit 1
+  fi
+}
+start "$mounted" -v "$template_dir/config.json.template:/etc/bluebanquise-ui/config.json.template:ro"
+check_kpi "$mounted"
+if docker logs "$mounted" 2>&1 | grep -q 'stops being read'; then
+  echo "the new template path logged the legacy warning" >&2
+  exit 1
+fi
 start "$kpi" -v "$template_dir/config.json.template:/etc/nginx/templates/config.json.template:ro"
-served=$(docker exec "$kpi" wget -q -O- http://127.0.0.1:8080/config.json)
-got=$(printf '%s' "$served" | sed -n 's/.*"gpuAllocated":"\(.*\)"}}$/\1/p' | sed 's/\\"/"/g')
-if [ "$got" != "$expression" ]; then
-  echo "a mounted template did not give back the expression: $served" >&2
+check_kpi "$kpi"
+if ! docker logs "$kpi" 2>&1 | grep -q 'stops being read two releases from now'; then
+  echo "the legacy template path did not log its warning" >&2
   exit 1
 fi
 
 # The preset the image ships: the template's nodeMapStyle key, rendered from BBUI_NODE_MAP_PRESET.
-served=$(docker exec "$good" wget -q -O- http://127.0.0.1:8080/config.json)
+served=$(fetch_in "$good" http://127.0.0.1:8080/config.json)
 case "$served" in
   *'"nodeMapStyle":{"preset":"bluebanquise"}'*) ;;
   *)
@@ -73,7 +97,17 @@ docker run --rm --network "$network" \
   -u "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD:/workspace" -v "$PWD/.git:/workspace/.git:ro" -w /workspace \
   -e PLAYWRIGHT_BASE_URL="http://$good:8080" \
+  -e BASE_PATH_URL="http://$base:8080/webui/bbui/" \
   -e BAD_CONFIG_URL="http://$bad:8080" \
   -e EXPECT_CLUSTER_NAME=zephyr \
   -e E2E_IMAGE=1 \
   "$playwright" node_modules/.bin/playwright test
+
+# `docker stop` sends SIGTERM and waits 10 s for the exit: the server must not make it wait.
+started=$(date +%s)
+docker stop "$good" > /dev/null
+took=$(($(date +%s) - started))
+if [ "$took" -ge 5 ]; then
+  echo "docker stop took ${took}s: the server does not exit on SIGTERM" >&2
+  exit 1
+fi

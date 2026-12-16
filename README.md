@@ -51,7 +51,7 @@ make run     # builds bluebanquise-ui:latest, runs it read-only on http://localh
 
 ## Configuration
 
-One image for every environment. At start, `/config.json` is rendered from these variables:
+One image for every environment. It runs a small Node server that serves the app, `/healthz` and `/metrics` (request counts, Prometheus format; both outside the base path). It renders `/config.json` from these variables, in memory, so the root filesystem can stay read-only:
 
 | Variable                          | Meaning                                                                           | Default                          |
 | --------------------------------- | --------------------------------------------------------------------------------- | -------------------------------- |
@@ -64,6 +64,8 @@ One image for every environment. At start, `/config.json` is rendered from these
 | `BBUI_SLURM_PARTITIONS_LAYOUT`    | How the Slurm page shows partitions: `auto`, `cards` or `table`                   | `auto`                           |
 | `BBUI_SLURM_PARTITIONS_CARDS_MAX` | With `auto`, the most partitions shown as cards; more than that, a table          | `4`                              |
 | `BBUI_NODE_MAP_PRESET`            | The node map style's preset: `bluebanquise`, `colorblind`, `contrast` or `shapes` | `bluebanquise`                   |
+| `BBUI_BASE_PATH`                  | The path the UI is served under, for a reverse proxy that keeps the prefix        | `/`                              |
+| `BBUI_LISTEN`                     | Address and port the server listens on (`make run` maps 8080 itself)              | `0.0.0.0:8080`                   |
 
 ```bash
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
@@ -97,7 +99,7 @@ Every preset tells the states of a layer apart by more than color. `config.json`
 
 A bad value shows the banner and takes the preset's value for that part. Two states of a layer drawn the same cannot be refused in a deployed file: the banner names them ("nodeMapStyle draws Mixed and Allocated the same.") and the map draws them as written.
 
-There is no `BBUI_*` variable for the edits. Deploy them by mounting a template over `/etc/nginx/templates/config.json.template`, as for `kpis`, with the `nodeMapStyle` object written in it. In the demo, an admin's override replaces the deployed style whole, in that browser only.
+There is no `BBUI_*` variable for the edits. Deploy them by mounting a template at `/etc/bluebanquise-ui/config.json.template`, as for `kpis`, with the `nodeMapStyle` object written in it. In the demo, an admin's override replaces the deployed style whole, in that browser only.
 
 Each person can pick their own style in Settings, Preferences, Node map style. It is kept in this browser, and once saved the admin's changes to the site style no longer reach it; "Site style" goes back to following them.
 
@@ -111,19 +113,19 @@ Each person can pick their own style in Settings, Preferences, Node map style. I
 | `gpuAllocated` | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
 | `clusterPower` | `sum(ipmi_dcmi_power_consumption_watts)`        |
 
-There is no `BBUI_*` variable for them: a PromQL label matcher carries double quotes, and the image substitutes variables into the JSON as they are. A deployment sets `kpis` by mounting its own template over `/etc/nginx/templates/config.json.template`, with each quote written as `\"` and each backslash as `\\` (a PromQL regex such as `\\.` is `\\\\.` in the JSON). The start script renders it into `/tmp/config.json`, which nginx serves, and it still substitutes the `BBUI_*` variables you write in it:
+There is no `BBUI_*` variable for them: a PromQL label matcher carries double quotes, and the image substitutes variables into the JSON as they are. A deployment sets `kpis` by mounting its own template at `/etc/bluebanquise-ui/config.json.template`, with each quote written as `\"` and each backslash as `\\` (a PromQL regex such as `\\.` is `\\\\.` in the JSON). The server renders it in memory, and it still substitutes the `BBUI_*` variables you write in it. The old nginx path, `/etc/nginx/templates/config.json.template`, still works for two releases, with a warning line in the log:
 
 ```json
 { "clusterName": "${BBUI_CLUSTER_NAME}", "kpis": { "gpuAllocated": "avg(gpu_util{job=\"dcgm\"})" } }
 ```
 
 ```bash
-docker run --read-only --tmpfs /tmp -p 8080:8080 \
-  -v "$PWD/config.json.template:/etc/nginx/templates/config.json.template:ro" \
+docker run --read-only -p 8080:8080 \
+  -v "$PWD/config.json.template:/etc/bluebanquise-ui/config.json.template:ro" \
   ghcr.io/sckyzo/bluebanquise-ui
 ```
 
-Your template replaces the whole file, so copy the other keys from `docker/config.json.template` into it. Do not mount a file on `/tmp/config.json` itself: the start script renders to that path, so a read-only mount stops the container, and a writable one is overwritten. The demo answers the default expressions only; Settings shows them for an admin, and "Download config.json" writes them.
+Your template replaces the whole file, so copy the other keys from `docker/config.json.template` into it. The demo answers the default expressions only; Settings shows them for an admin, and "Download config.json" writes them.
 
 ## Presenter keys and the Director
 
@@ -231,7 +233,7 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 
 - the packs' APIs (summary contract v1), Alertmanager v2, the Prometheus HTTP API and Loki;
 - the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
-- an nginx reverse proxy enabled by environment variables;
+- a relay in BBUI's own server (the store spec);
 - authentication with the user's own login, never a service secret in the browser;
 - BBUI's own store (notes, claims, logbook), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
 

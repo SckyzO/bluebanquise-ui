@@ -1,5 +1,5 @@
-# bluebanquise-ui runtime image: the built SPA behind an unprivileged nginx.
-# One image for every environment: /config.json is rendered from BBUI_* variables at start.
+# bluebanquise-ui runtime image: the built SPA, served by the Node server of server/.
+# One image for every environment: /config.json is rendered from BBUI_* variables, in memory.
 #
 #   docker build -t bluebanquise-ui .
 #   docker run --rm --read-only --tmpfs /tmp -p 8080:8080 -e BBUI_CLUSTER_NAME=atlas bluebanquise-ui
@@ -16,22 +16,23 @@ RUN pnpm install --frozen-lockfile
 COPY --chown=node:node . .
 RUN pnpm build
 
-# Runtime stage: nginx 1.30 on Alpine, runs as uid 101 and listens on 8080.
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+# Runtime stage: the same Node as the build, without npm. The server bundle needs no node_modules.
+FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9
 
-# The base image labels itself as nginx's. GHCR links the package to the repository in `source`,
-# and the release workflow can push only to a package linked to this one.
+# GHCR links the package to the repository in `source`, and the release workflow can push
+# only to a package linked to this one.
 LABEL org.opencontainers.image.source=https://github.com/SckyzO/bluebanquise-ui \
       org.opencontainers.image.url=https://github.com/SckyzO/bluebanquise-ui \
       org.opencontainers.image.title=bluebanquise-ui \
       org.opencontainers.image.description="One pane over a BlueBanquise cluster, on a simulated cluster" \
       org.opencontainers.image.licenses=MIT
 
-# The entrypoint renders /etc/nginx/templates/*.template into /tmp at start, substituting
-# only BBUI_* variables: the root filesystem stays read-only, /tmp is the one writable path.
-ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
-    NGINX_ENVSUBST_FILTER='^BBUI_' \
-    BBUI_CLUSTER_NAME=atlas \
+# The runtime needs `node` only.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx
+
+# The server renders /config.json from these in memory: the root filesystem can stay read-only.
+# BBUI_LISTEN is not here: it defaults to 0.0.0.0:8080, and `make run` maps that port itself.
+ENV BBUI_CLUSTER_NAME=atlas \
     BBUI_GRAFANA_URL=http://mg1:3000/d/bb-node/node \
     BBUI_EXPLORE_URL=http://mg1:3000/explore \
     BBUI_ALERTMANAGER_URL=http://mg1:9093 \
@@ -39,16 +40,16 @@ ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
     BBUI_THANOS_URL=http://mg1:10902 \
     BBUI_SLURM_PARTITIONS_LAYOUT=auto \
     BBUI_SLURM_PARTITIONS_CARDS_MAX=4 \
-    BBUI_NODE_MAP_PRESET=bluebanquise
+    BBUI_NODE_MAP_PRESET=bluebanquise \
+    BBUI_BASE_PATH=/
 
-# default.conf listens on 8080 with the stock page: replaced by bbui.conf.
-RUN rm /etc/nginx/conf.d/default.conf
-COPY docker/nginx.conf /etc/nginx/nginx.conf
-COPY docker/bbui.conf /etc/nginx/conf.d/bbui.conf
-COPY docker/security-headers.conf /etc/nginx/snippets/security-headers.conf
-COPY docker/config.json.template /etc/nginx/templates/config.json.template
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /app/dist /app/dist
+COPY --from=build /app/dist-server /app/dist-server
+COPY docker/config.json.template /app/docker/config.json.template
 
+USER node
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
+  CMD ["node", "/app/dist-server/bbui.js", "healthcheck"]
+ENTRYPOINT ["node", "/app/dist-server/bbui.js"]
+CMD ["serve"]

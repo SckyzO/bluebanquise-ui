@@ -55,6 +55,12 @@ test('a missing asset is a 404, never the app page', async ({ request }) => {
   expect(res.headers()).toMatchObject(SECURITY);
 });
 
+test('a missing asset is not cached', async ({ request }) => {
+  test.skip(process.env.E2E_IMAGE === undefined, skipReason);
+  const res = await request.get('/assets/index-gone.js');
+  expect(res.headers()['cache-control']).toBe('no-store');
+});
+
 test('scripts are gzipped for a browser that accepts it', async ({ request }) => {
   test.skip(process.env.E2E_IMAGE === undefined, skipReason);
   const page = await (await request.get('/')).text();
