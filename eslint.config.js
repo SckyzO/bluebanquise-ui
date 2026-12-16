@@ -14,6 +14,7 @@ export default tseslint.config(
       'mockup/**',
       'docs/**',
       '.superpowers/**',
+      '**/dist-server/**',
     ],
   },
   js.configs.recommended,
