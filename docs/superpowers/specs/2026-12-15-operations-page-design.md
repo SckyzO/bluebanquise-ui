@@ -162,7 +162,7 @@ The entry records what was sent; the result stays in the pack's job.
 **Header.** A Cosmos `PageHeader`:
 
 - Title "Operations", and the line "atlas, 488 hosts. You are jdoe (operator)."
-- A "Demo" badge after the title. Its tooltip: "Claims, notes, the journal and the plans live in this tab until reload. BBUI keeps them in its own database in phase 2." It is the host spec's badge, once for the page (my call).
+- A "Demo" badge after the title: the host spec's badge, once for the page, for "claims, notes, the journal and the plans". Its tooltip: "Kept in this tab until reload. BBUI keeps claims, notes, the journal and the plans in its own database in phase 2, shared by the team." (my call).
 - "Plan a maintenance" (section 9) and "Add a note" (a node set and one line of 1000 characters). For a viewer, both are disabled with "Operator role needed."
 
 **Since your last visit.** A band under the header, on every tab.
@@ -640,10 +640,12 @@ export interface BbuiPlan {
   /** The nodes that did not come back, as a node set; null otherwise. */
   held: string | null;
 }
-/** `GET /api/v1/journal?q=&kinds=&hosts=&group=&by=&since=&until=&offset=&limit=`, newest first. The thread read answers `{ entries }`, oldest first. */
+/** `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&until=&offset=&limit=`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. The thread read answers `{ entries }`, oldest first. */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
   total: number;
+  /** The authors of the entries in the window, sorted: the Person filter's options. */
+  authors: string[];
 }
 export interface BbuiJournalEntry {
   id: string;
@@ -708,7 +710,7 @@ export function handoverOf(items: readonly Item[], board: Board): Handover;
 **Source** (`src/data/source.ts`):
 
 - The board comes with the snapshot. `DataSource.queryJournal(q)` and `DataSource.queryThread(hosts, since)` return promises, like `queryLogs`, and are asked again when `board.revision` changes.
-- `DataSource.identify({ user, role })`, called by the role switcher, is the demo's stand-in for the login: the simulated store filters the board and refuses the journal and the thread for a viewer, as phase 2's backend will from the session (my call).
+- `Director.setIdentity({ user, role })`, called by the role switcher, is the demo's stand-in for the login: the simulated store filters the board and refuses the journal and the thread for a viewer, as phase 2's backend will from the session (my call). It sits on the Director, the one simulator-only API, not on `DataSource`. The Times zone is a real input: `DataSource.setTimeZone` gives the board's `today`.
 - The host spec's `store` gains `recordAction`, `markRead`, `plan`, `cancelPlan`, `endPlan` and `linkSilence`.
 - `claim`, `release` and `addNote` take a node list. The host page passes one node.
 - Each throws, and changes nothing, on a refused input; `useStoreWrite` gates them by role (host spec).
@@ -717,12 +719,12 @@ export function handoverOf(items: readonly Item[], board: Board): Handover;
 
 **Simulator:**
 
-- `src/sim/bbui.ts` (host spec) grows `World.bbui`: claims with their nodes, notes with their node set, the journal, `lastVisit` per user, plans, silence links, first-seen times and `revision`.
+- `src/sim/bbui.ts` (host spec) grows `World.bbui`: claims with their nodes, one list of entries (notes with their node set, logbook entries, actions, claims, plans: the store design's section 5, so no text is stored twice), `lastVisit` per user, plans, silence links, first-seen times and `revision`.
 - One step appended at the end of `STEPS`, with no random draw, plays the BBUI backend's worker: it ends the claims whose nodes are all clear and expires the silences whose maintenance ended, each with its journal entry.
-- Times come from `w.now`, ids from counters (`p-<n>` for plans, `j-<n>` for journal entries).
+- Times come from `w.now`, ids from the store's one counter with the store design's prefixes: `n-<n>` notes, `l-<n>` logbook entries, `j-<n>` the other journal entries, `c-<n>` claims, `p-<n>` plans.
 - `serialize/bbui.ts` writes `BbuiBoard` into the wire bundle, rebuilt only when the revision or `today` moves, and answers the journal and the thread.
 - `src/sim/planner.ts` runs the plans (section 9).
-- A new cap, `caps.journal: 500` entries, the oldest dropped first (`caps.test.ts`). The host spec's `caps.store` still bounds notes and logbook entries.
+- The host spec's `caps.store` becomes 500 and bounds every entry, the oldest dropped first (`caps.test.ts`).
 
 **Seeds** (`baseline.ts`, store only). Fixed texts, times from `now`, no draw, no change to a pack's state, so no pinned figure moves:
 
@@ -872,7 +874,7 @@ Gaps, for `docs/cosmos-ports.md`:
 
 - 10.1:
   - `src/pages/Operations.tsx`, `src/pages/operations/JournalTab.tsx`, `useJournal.ts`, `NoteDialog.tsx`, `params.ts`;
-  - `src/data/runAction.ts`, `src/data/normalize/bbui.ts` (the journal);
+  - `src/data/runAction.ts`, `src/data/journalKinds.ts`;
   - `tests/e2e/operations.spec.ts`.
 - 10.2, in `src/pages/operations/`:
   - pure: `issues.ts`, `stages.ts`, `backToday.ts`, `age.ts`, `handover.ts`;
@@ -887,7 +889,7 @@ Gaps, for `docs/cosmos-ports.md`:
 **Change:**
 
 - Data: `wire.ts`, `model.ts`, `source.ts`, `validate.ts` (plan windows), `normalize/index.ts` (`failed`, `board`).
-- Simulator: `world.ts` (`bbui`, `caps.journal`), `bbui.ts`, `serialize/bbui.ts`, `serialize/index.ts`, `alerts.ts` (host lists, comment, `endsAt`), `steps.ts`, `baseline.ts`, `index.ts`, `scenarios.ts`, `director.ts`.
+- Simulator: `world.ts` (`bbui`, `caps.store`), `bbui.ts`, `serialize/bbui.ts`, `serialize/index.ts`, `alerts.ts` (host lists, comment, `endsAt`), `steps.ts`, `baseline.ts`, `index.ts`, `scenarios.ts`, `director.ts`.
 - App: `pages.ts`, `routes.tsx`, `Shell.tsx` (`BatchRunner`), `Palette.tsx`, `src/config.ts` and `docker/config.json.template` (`operations`).
 - Host page: `src/pages/Host.tsx`, `src/pages/host/HostActionDialogs.tsx`, `ActionsMenu.tsx` (replaced by `NodeMenus`), `src/components/PowerMenu.tsx`.
 - Alerts: `src/pages/alerts/useAlertActions.ts`. Overview: `src/pages/Overview.tsx`.
@@ -910,8 +912,8 @@ Six pull requests, each with a working app at its end, and none adding code that
 
 | PR | Title | Content | Cosmos | Needs |
 |---|---|---|---|---|
-| 10.1 | `feat(operations): the page and its journal` | Route, sidebar, header with Add a note, the Journal tab; the journal in the store (wire, normalize, `queryJournal`), the board with its `revision` only, notes on several nodes, `runAction` on every surface and in the Director, the history seeds, `caps.journal`; e2e 9 | 0.12 | 9.5 |
-| 10.2 | `feat(operations): the Now tab` | `Host.failed`; the board's claims (with their end), last visit, `last_updates`, `back`, `since_last_visit`, `first_seen`, role filter and `identify`; `itemsOf`, stages, Back today, counters, table, filters, Take it, Finish, the band; the Settings section and keys; the claim and back seeds; e2e 1 to 4, 12, 13 | 0.12 | 10.1 |
+| 10.1 | `feat(operations): the page and its journal` | Route, sidebar, header with Add a note, the Journal tab; the journal in the store (wire, normalize, `queryJournal`), the board with its `revision` only, notes on several nodes, `runAction` on every surface and in the Director, the claim's end in the journal, the history seeds, one list of entries under `caps.store`, `Director.setIdentity`; e2e 9 | 0.12 | 9.5 |
+| 10.2 | `feat(operations): the Now tab` | `Host.failed`; the board's claims (with their end), last visit, `last_updates`, `back` with `out_since` and the production rules in `src/data`, `since_last_visit`, `first_seen`, role filter and `setTimeZone`; `itemsOf`, stages, Back today, counters, table, filters, Take it, Finish, the band; the Settings section and keys; the claim and back seeds; e2e 1 to 4, 12, 13 | 0.12 | 10.1 |
 | 10.3 | `feat(actions): one dialog for an action on one node or many` | `src/components/actions/`; the host page and the palette move to it (section 15) | Wave 1: Modal focus, Menu.Item description | 10.1 |
 | 10.4 | `feat(operations): the issue panel` | Panel, facts, the thread read and thread, menus on the checked nodes, acting claims, the silence dialog and its Alertmanager changes, "until the maintenance ends" and its link step; e2e 5 to 8 | Wave 1: Menu.Item description, DataTable `card={false}` | 10.2, 10.3 |
 | 10.5 | `feat(operations): planned maintenances` | Planner, plan wire and writes, seeds, the Planned tab, Plan a maintenance, dialog, panel, Director scenario; e2e 10 | 0.12 | 10.2 |
@@ -963,9 +965,9 @@ The tab list shows only the tabs that exist: Journal from 10.1, Now from 10.2 (i
 32. Finish links to the host page's Back to production, for a one-node item only.
 33. Back today and Last update come from the board, which the store builds from its journal; End maintenance and Resume carry an `out_since` the client records.
 34. Three reads: a light board for Now, the band and the tiles, sent with every refresh behind an ETag on the revision; a thread read for the panel; the paged journal for the Journal tab only.
-35. The board, the thread and the journal are filtered by role in the store; `identify` stands in for the login in the POC.
+35. The board, the thread and the journal are filtered by role in the store; `Director.setIdentity` stands in for the login in the POC.
 36. A note on several nodes is one note with a node set.
-37. `caps.journal` is 500.
+37. One list of entries, as the store design's section 5, under `caps.store` at 500.
 38. Plans and their timers live in the world; the Director moves a plan's start and end for the demo.
 39. Assigning an item to someone else is out of scope.
 40. The panel's checked nodes are not in the URL: every node is checked when it opens.

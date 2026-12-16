@@ -6,7 +6,7 @@
 
 **Architecture:**
 - The Now tab is computed, never stored. Pure functions in `src/pages/operations/` (`itemsOf`, `stagesOf`, `backRowsOf`, `handoverOf`, `factsOf`) read the snapshot, the board and the host details of the nodes in maintenance. A stage is the state: nobody moves an item.
-- BBUI's store grows a journal, claims on node lists, last visits, first-seen times, silence links and plans. It goes wire ("BBUI store, API v1" in `wire.ts`), then `normalize/bbui.ts`, then `Snapshot.board` (light, every refresh), plus two promise reads, `queryJournal` and `queryThread`. The simulated world plays the backend (`src/sim/bbui.ts`, `src/sim/planner.ts`), filtered by the identity the role switcher gives (`DataSource.identify`).
+- BBUI's store grows a journal, claims on node lists, last visits, first-seen times, silence links and plans. It goes wire ("BBUI store, API v1" in `wire.ts`), then `normalize/bbui.ts`, then `Snapshot.board` (light, every refresh), plus two promise reads, `queryJournal` and `queryThread`. The simulated world plays the backend (`src/sim/bbui.ts`, `src/sim/planner.ts`), filtered by the identity the role switcher gives the Director (`Director.setIdentity`, the demo's stand-in for the login).
 - Every pack or Alertmanager action, on every surface and in the Director, goes through `runAction` (`src/data/runAction.ts`): it sends the action, then writes its journal entry once the pack accepts it. The multi-node pieces live in `src/components/actions/`: pure menus, guards and impact, one dialog with its result per node, and a `BatchRunner` in the Shell that sends power batches and the second step of a take-out across page changes.
 
 **Tech Stack:** React 19, react-router 7, TypeScript, Vite, Tailwind 4, Cosmos (`@sckyzo/cosmos-react`, `@sckyzo/cosmos-charts`) on the wave 1 release, which BB UI reaches in 9.3. Vitest with Testing Library, Playwright. Everything runs in Docker through `make` and `./devctl`.
@@ -53,9 +53,9 @@ All other tasks use Cosmos 0.12 components only.
 - A component BB UI builds because Cosmos lacks it is marked "Cosmos candidate" in its pull request and in the README's Known limitations.
 
 **Repo rules**
-- The simulator is deterministic: no `Date.now`, `Math.random`, `setTimeout` or `setInterval` in `src/sim/` outside `index.ts`. Times come from `w.now`, ids from the store's counter (`j-<n>` journal entries, `k-<n>` claims, `p-<n>` plans). No new random draw, and no change to the seeded pack figures that tests pin.
+- The simulator is deterministic: no `Date.now`, `Math.random`, `setTimeout` or `setInterval` in `src/sim/` outside `index.ts`. Times come from `w.now`, ids from the store's one counter, with the store spec's prefixes (`n-<n>` notes, `l-<n>` logbook entries, `j-<n>` the other journal entries, `c-<n>` claims, `p-<n>` plans). No new random draw, and no change to the seeded pack figures that tests pin.
 - Data goes wire, then `normalize/`, then the model, the store included. The UI never reads simulator internals. The Director is the one simulator-only API.
-- No dead code: a field, a prop or a copy string lands with the task that reads it. So the journal page has no `out_since` (only the board's `back` reads it), `batches` lands in 10.3 (the Journal's What column reads it), and `plan` lands in 10.5.
+- No dead code: a field, a prop or a copy string lands with the task that reads it. So `out_since`, with the production rules' move to `src/data`, lands in 10.2, where the board's `back` reads it; `batches` lands in 10.3 (the Journal's What column reads it), and `plan` lands in 10.5.
 - A bug fix comes with a test that fails before it.
 - Vitest's timeout is 5 s. A test that runs the cluster for minutes of simulated time gets an explicit third argument (`RACK_PLAY_TIMEOUT`, `30_000`).
 - End-to-end tests wait on conditions in the page, never on sleeps.
@@ -72,7 +72,7 @@ All other tasks use Cosmos 0.12 components only.
 - Viewer: "States and names only: the page and Now, counters, items, nodes, ages, who, and Last update as who, when and kind. No free text: no reasons, notes, comments, records or plan reasons, and no thread. The Journal tab is locked." Actions, header buttons and "Take it" are disabled with "Operator role needed.". Mark as read works.
 - Operator: everything, except power on more than one node. Admin: everything, and the Operations section of Settings, Configuration.
 - "A role change closes an open dialog and sends nothing."
-- The store enforces the viewer rule, not only the screens: the board's `text`, `title` and `reason` are null, the journal and the thread answer 403.
+- The store enforces the viewer rule, not only the screens: the board's `text`, `title` and `reason` are null, the journal and the thread answer 403. The simulated store does it for these reads; the store spec's refusal of a viewer's writes comes with its S2.
 
 **Copy**
 - The spec fixes the dialogs' copy and the disabled reasons (§7), the band (§2), the empty states (§5, §8), the Demo badge's tooltip and the journal's note. The rest is the builder's, in the UI's tone.
@@ -106,9 +106,9 @@ All other tasks use Cosmos 0.12 components only.
 ## Decisions this plan takes
 
 1. 10.3 waits for 10.2 and runs beside 10.5 (above).
-2. `identify` lands in 10.1 with the first read it guards, the journal; the spec's table put it in 10.2. It carries the Times zone too, so the source computes the board's `today` as a client would send `?today=`.
-3. `HostInput`, `productionOf`, `toHandle` and `leftProductionAt` move from `src/pages/host/production.ts` to `src/data/production.ts`: `runAction` (data) and `menuItems` (components) read them, and neither may import a page.
-4. `runAction` takes the action's name and a `send` closure, so `actionAsks.ts` stays the one place that calls `act`. Probe now is never written. Take out of production is written once, under its own name. A journal refusal after the pack accepted keeps the action and warns.
+2. The demo's stand-in for the login is `Director.setIdentity({ user, role })`, from 10.1 with the first read it guards, the journal. It sits on the Director, not on `DataSource`: CLAUDE.md makes the Director the one simulator-only API, and phase 2's server reads the session. The Times zone is a real input: `DataSource.setTimeZone` in 10.2 gives the board's `today`, as a client sends `?today=`.
+3. The production rules move from `src/pages/host/production.ts` to `src/data/production.ts` in 10.2 (Task 10), with `runAction`'s `outSince`: `runAction` (data) and `menuItems` (components) read them, and neither may import a page. `src/pages/host/production.ts` re-exports them, so the host page's importers do not change.
+4. `runAction` takes the action's name and a `send` closure, the one place that calls `act`. Probe now is never written. Take out of production is written once, under its own name. A journal refusal after the pack accepted keeps the action and warns.
 5. Until 10.3 gives them a dialog, Resume, Power on, Next boot device and the Alerts page's silences record an empty text.
 6. `BbuiJournalPage` gains `authors`, the options of the Person filter, and the thread read gains `more`, true when it left older entries out.
 7. An action on no host (the silence of an alert with no `host` label) is recorded with `hosts: ''`, which the normalizer keeps as `[]`.
@@ -119,6 +119,14 @@ All other tasks use Cosmos 0.12 components only.
 12. A plan's end waits for its jobs in the store's worker step, which runs every tick, not on polling timers.
 13. 10.2 uses `StaleBadge`, as the spec's Cosmos table says; its delivery table said 0.12.
 14. The palette half of end-to-end test 7 lands in 10.3, where the palette moves to the shared dialog.
+
+15. After 9.5 (2026-12-16), against main and the store spec (`docs/superpowers/specs/2026-12-15-bbui-store-design.md`, #57):
+    - The store keeps one list of entries (store spec §5): a note or a logbook entry is its own journal row, under its `n-` or `l-` id, and no text is stored twice. One cap, `caps.store`, at 500.
+    - 9.5's `endClaims` writes the claim's `ended` entry from 10.1, so the journal never shows a claim that does not end. 10.2's worker adds the store spec's rule: a host whose data is stale, or that no pack names, is not clear.
+    - The journal's wire filters by `chip`, not by kinds, carries `authors`, and has no `group=`: the server holds no groups, so the Journal tab sends a group's hosts.
+    - An entry of a kind the client does not know is kept, named by its kind. A redacted (null) text is the store spec's S4.
+    - The host page is being redesigned. 10.1 touches it only where its senders and its `addNote` call must change.
+    - BB UI is on Cosmos 0.14 (8.4, then #63). A task's "0.12" or wave 1 component is there as named.
 
 ## Review Focus
 
@@ -132,161 +140,156 @@ All other tasks use Cosmos 0.12 components only.
 
 ## PR 10.1: the page and its journal (branch `feat/operations-journal`)
 
-### Task 1: The production rules in `src/data`, and `runAction`
+### Task 1: `runAction`
 
 **Files:**
-- Create: `src/data/production.ts`, `src/data/production.test.ts` (moved), `src/data/runAction.ts`, `src/data/runAction.test.ts`
-- Modify: `src/pages/host/production.ts`, `src/pages/host/production.test.ts`, and every importer the type check lists
+- Create: `src/data/runAction.ts`, `src/data/runAction.test.ts`
 
 **Interfaces:**
-- Consumes: host plan Tasks 11 and 20, unchanged in behavior.
-- Produces:
-  - `src/data/production.ts`: `HostInput`, `productionOf`, `toHandle`, `leftProductionAt`, moved with their tests. `src/pages/host/production.ts` imports them and keeps the rest.
-  - In `runAction.ts`:
-    ```ts
-    export interface ActionRequest {
-      /** The action's name ("Drain", "End maintenance", "Silence"): what the journal records. */
-      name: string;
-      /** The hosts it acts on; empty for a silence with no host matcher. */
-      hosts: string[];
-      /** What the user typed; '' for an action that asks none. */
-      reason: string;
-      /** Sends it through `act`: the job id, or the silence id. */
-      send: (act: Actions) => string;
-      /** The name to record instead of `name`; null records nothing. */
-      journalAs?: string | null;
-    }
-    export interface ActionRecord { hosts: string[]; action: string; text: string; outSince: number | null }
-    export interface RunActionEnv {
-      act: Actions;
-      record(entry: ActionRecord, user: string): void;
-      /** The earliest time one of the hosts left production (`leftProductionAt`), null when none is known. */
-      outSince(hosts: string[]): number | null;
-    }
-    export interface RunResult { id: string; journalError: string | null }
-    export function runAction(env: RunActionEnv, request: ActionRequest, user: string): RunResult;
-    ```
+- Consumes: `Actions` (`src/data/source.ts`).
+- Produces, in `runAction.ts`:
+  ```ts
+  export interface ActionRequest {
+    /** The action's name ("Drain", "End maintenance", "Silence"): what the journal records. */
+    name: string;
+    /** The hosts it acts on; empty for a silence with no host matcher. */
+    hosts: string[];
+    /** What the user typed; '' for an action that asks none. */
+    reason: string;
+    /** Sends it through `act`: the job id, or the silence id. */
+    send: (act: Actions) => string;
+    /** The name to record instead of `name`; null records nothing. */
+    journalAs?: string | null;
+  }
+  export interface ActionRecord { hosts: string[]; action: string; text: string }
+  export interface RunActionEnv {
+    act: Actions;
+    record(entry: ActionRecord, user: string): void;
+  }
+  export interface RunResult { id: string; journalError: string | null }
+  export function runAction(env: RunActionEnv, request: ActionRequest, user: string): RunResult;
+  ```
 - The rules, in order:
-  1. For End maintenance and Resume only, read `env.outSince(hosts)` before sending.
-  2. Send. A throw goes up, and nothing is recorded.
-  3. Record `{ hosts, action: journalAs ?? name, text: reason, outSince }`, except for Probe now and for `journalAs: null`.
-  4. A record that throws keeps the action: `{ id, journalError: e.message }`.
+  1. Send. A throw goes up, and nothing is recorded.
+  2. Record `{ hosts, action: journalAs ?? name, text: reason }`, except for Probe now and for `journalAs: null`.
+  3. A record that throws keeps the action: `{ id, journalError: e.message }`.
+- 10.2 adds `outSince` (Task 10), with the production rules' move to `src/data`.
 
-- [ ] **Step 1: Move the production rules** and their tests. Run `./devctl run pnpm vitest run src/data/production.test.ts src/pages/host/`. Expected: PASS, unchanged.
-- [ ] **Step 2: Write the failing tests** in `runAction.test.ts`, with a stubbed env:
+- [ ] **Step 1: Write the failing tests** in `runAction.test.ts`, with a stubbed env:
   - `sends, then records who, what, which nodes and why`;
   - `records nothing when the pack refuses`;
   - `writes no entry for Probe now`;
   - `records Take out of production under its own name, and a step with journalAs null not at all`;
-  - `gives End maintenance and Resume the time the hosts left production, read before sending`;
   - `keeps the job id and gives the reason when the journal refuses the entry`.
-- [ ] **Step 3: Run** it. Expected: FAIL, module not found.
-- [ ] **Step 4: Implement** `runAction`.
-- [ ] **Step 5: Run** `make check`. Expected: PASS.
-- [ ] **Step 6: Commit** `refactor(data): move the production rules out of the host page, and add runAction`
+- [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data/runAction.test.ts`. Expected: FAIL, module not found.
+- [ ] **Step 3: Implement** `runAction`.
+- [ ] **Step 4: Run** `make check`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(data): send an action and record it with runAction`
 
-### Task 2: The journal in the simulated store (a batch: wire, normalizer, world)
+### Task 2: One journal in the simulated store (a batch: wire, normalizer, world)
 
 **Files:**
-- Modify: `src/data/wire.ts`, `src/data/model.ts`, `src/data/normalize/bbui.ts`, `src/data/normalize/bbui.test.ts`, `src/sim/world.ts`, `src/sim/bbui.ts`, `src/sim/bbui.test.ts`, `src/sim/serialize/bbui.ts`, `src/sim/baseline.ts`, `src/sim/caps.test.ts`
+- Modify: `src/data/wire.ts`, `src/data/model.ts`, `src/data/normalize/bbui.ts`, `src/data/normalize/bbui.test.ts`, `src/sim/world.ts`, `src/sim/bbui.ts`, `src/sim/bbui.test.ts`, `src/sim/serialize/bbui.ts`, `src/sim/baseline.ts`, `src/sim/caps.test.ts`, `src/sim/index.ts` (its `addNote` call), and the fixtures that build a `HostNote` without `hosts`: `src/pages/Host.test.tsx`, `src/pages/host/NotesCard.test.tsx`, `src/pages/host/production.test.ts`
 - Create: `src/data/journalKinds.ts`, `src/data/journalKinds.test.ts`
 
 **Interfaces:**
-- Consumes: `ActionRecord` (Task 1); 9.2's `addNote` and 9.5's `addLogbookEntry`, `claim`, `release`.
+- Consumes: `ActionRecord` (Task 1); 9.2's `addNote` and 9.5's `addLogbookEntry`, `claim`, `release`, `endClaims`.
+- The store spec decides the storage (`docs/superpowers/specs/2026-12-15-bbui-store-design.md`, section 5): one list of entries, so no text is stored twice. A note is its own journal row under its `n-` id, a logbook entry under its `l-` id; actions and claims get `j-` ids. The host record's notes and logbook are queries on that list.
 - Produces:
-  - wire: `BbuiNote` gains `hosts: string`. `BbuiBoard { revision: number }` (Tasks 10 and 31 add the rest). `BbuiJournalEntry` as spec §11 without `out_since`, `batches` and `plan`. `BbuiJournalPage { entries: BbuiJournalEntry[]; total: number; authors: string[] }`, documented as `GET /api/v1/journal?q=&kinds=&hosts=&group=&by=&since=&until=&offset=&limit=`; `POST /api/v1/journal` with `{ hosts, action, text, out_since }` in the write table.
-  - model: `HostNote` gains `hosts: string[]`. `Board { revision: number }`. `JournalEntry { id; kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan'; hosts: string[]; action: string | null; text: string; part: string | null; serial: string | null; ticket: string | null; by: string; at: number }`. `JournalPage { entries: JournalEntry[]; total: number; authors: string[] }`. `JournalQuery { text: string; chip: JournalChip | null; hosts: string[]; group: string | null; by: string | null; since: number; until: number | null; offset: number; limit: number }`.
-  - `journalKinds.ts`: `type JournalChip = 'notes' | 'maintenances' | 'logbook' | 'actions'`; `chipOf(kind, action): JournalChip`; `badgeOf(kind, action): 'Note' | 'Logbook' | 'Maintenance' | 'Action' | 'Claim' | 'Plan'`. Maintenances are Start maintenance, End maintenance, Take out of production, and every `plan` entry. Claims go under Actions.
-  - normalize: `fromBbuiJournal(wire: BbuiJournalPage): JournalPage` and `fromBbuiBoard(wire: BbuiBoard): Board`. An entry whose time does not parse, or whose non-empty node set does not expand, is dropped. `''` is kept as `[]`.
+  - wire: `BbuiNote` gains `hosts: string`. `BbuiBoard { revision: number }` (Tasks 10 and 31 add the rest). `BbuiJournalEntry` as spec §11 without `out_since`, `batches` and `plan`. `BbuiJournalPage { entries: BbuiJournalEntry[]; total: number; authors: string[] }`, documented as `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&until=&offset=&limit=`, where `chip` is `notes`, `maintenances`, `logbook` or `actions`; `POST /api/v1/journal` with `{ hosts, action, text }` in the write table.
+  - model: `HostNote` gains `hosts: string[]`. `Board { revision: number }`. `JournalEntry { id; kind: string; hosts: string[]; action: string | null; text: string; part: string | null; serial: string | null; ticket: string | null; by: string; at: number }`: `kind` is `note`, `logbook`, `action`, `claim` or `plan` today, and the wire may grow more (the store spec's "v1 only grows"). `JournalPage { entries: JournalEntry[]; total: number; authors: string[] }`. `JournalQuery { text: string; chip: JournalChip | null; hosts: string[]; by: string | null; since: number; until: number | null; offset: number; limit: number }`. A group filter is the Journal tab's: it sends the group's hosts (Task 7).
+  - `journalKinds.ts`: `type JournalChip = 'notes' | 'maintenances' | 'logbook' | 'actions'`; `chipOf(kind, action): JournalChip | null`; `badgeOf(kind, action): string`: `Note`, `Logbook`, `Maintenance`, `Action`, `Claim`, `Plan`, and for a kind it does not know, the kind itself with a capital, under no chip. Maintenances are Start maintenance, End maintenance, Take out of production, and every `plan` entry. Claims go under Actions.
+  - normalize: `fromBbuiJournal(wire: BbuiJournalPage): JournalPage` and `fromBbuiBoard(wire: BbuiBoard): Board`. An entry whose time does not parse, or whose non-empty node set does not expand, is dropped. `''` is kept as `[]`. `fromBbuiHost` reads a note's `hosts`.
   - sim:
-    - `World.bbui` gains `journal: SimJournalEntry[]` (newest first) and `revision: number`; `World.caps.journal = 500`, the oldest dropped first.
-    - `SimJournalEntry { id; kind; hosts: string[]; action: string | null; text: string; part; serial; ticket; outSince: number | null; by: string; at: number }`.
-    - `recordAction(w, record: ActionRecord, user: string, at = w.now): SimJournalEntry`. It throws, and changes nothing, for an unknown host, an empty user, or a text `validateReason(text, STORE_TEXT_MAX)` refuses. An empty text is taken: an action that asked none.
-    - `addNote(w, hosts: string[], text, user, at)`: one note with its node set, and one `note` entry.
-    - `addLogbookEntry` writes a `logbook` entry. `claim` and `release` write `claim` entries, with the action `take`, `take over` or `release`.
+    - `World.bbui.notes` and `World.bbui.logbook` become `World.bbui.entries: SimEntry[]`, newest first, with `revision: number`. `World.caps.store` becomes 500 and bounds every entry, the oldest dropped first.
+    - `SimEntry { id; kind: 'note' | 'logbook' | 'action' | 'claim'; hosts: string[]; action: string | null; text: string; part; serial; ticket; by: string; at: number }`. Ids come from the store's one counter: `n-<n>`, `l-<n>`, `j-<n>`.
+    - `recordAction(w, record: ActionRecord, user: string, at = w.now): SimEntry`. It throws, and changes nothing, for an unknown host, an empty user, or a text `validateReason(text, STORE_TEXT_MAX)` refuses. An empty text is taken: an action that asked none. Empty `hosts` is taken: a silence with no host matcher.
+    - `addNote(w, hosts: string[], text, user, at)`: one note entry with its node set.
+    - `claim` and `release` write `claim` entries, with the action `take`, `take over` or `release`. A claim the holder already has changes nothing and writes nothing. `endClaims` writes `ended`, by `bbui`, with the text `` `${host} back in production` ``, for each claim it ends.
     - Every write moves `revision` up by one.
-    - `bbuiHost` lists the notes whose set holds the host.
-    - `journalPage(w, q: JournalQuery): BbuiJournalPage` in `serialize/bbui.ts`, newest first:
+    - `bbuiHost` lists the note entries whose set holds the host, and the host's logbook entries.
+    - `journalPage(entries: readonly SimEntry[], q: JournalQuery): BbuiJournalPage` in `serialize/bbui.ts`, a pure function over the entries, newest first:
       - the text matches the text, part, serial, ticket and author, case-insensitive;
       - a node matches an entry whose set holds it;
-      - `group` matches an entry with a host in that function group;
       - the window is `since <= at < until`;
       - `authors` lists the authors of the entries in that window, sorted.
-  - Seeds: six history entries (spec §11), all older than 8 days and none on c017 or c211, among them the logbook entry "NVMe swapped", ticket "RMA 87120", on c145, 73 days ago, and the note "BMC firmware 2.14 to 2.16" on `c[321-352]`, 33 days ago. The other four, and their authors, are the builder's. The seeds of 9.2 and 9.5 now write their journal entries too.
+  - Seeds: six history entries (spec §11), all older than 8 days and none on c017 or c211, among them the logbook entry "NVMe swapped", ticket "RMA 87120", on c145, 73 days ago, and the note "BMC firmware 2.14 to 2.16" on `c[321-352]`, 33 days ago. The other four, and their authors, are the builder's. The seeds of 9.2 and 9.5 stay, as entries, and 9.5's claim writes its `take`.
 
 - [ ] **Step 1: Write the failing tests:**
-  - `journalKinds.test.ts`: `files each action under its chip and its badge`.
-  - `normalize/bbui.test.ts`: `turns a journal page into the model, times in ms`; `drops an entry whose time does not parse or whose node set does not expand, and keeps an empty set`; `turns the board's revision into the model`.
+  - `journalKinds.test.ts`: `files each action under its chip and its badge`; `an unknown kind is named by itself, under no chip`.
+  - `normalize/bbui.test.ts`: `turns a journal page into the model, times in ms`; `drops an entry whose time does not parse or whose node set does not expand, and keeps an empty set`; `keeps an entry of a kind it does not know`; `turns the board's revision into the model`.
   - `sim/bbui.test.ts`:
     - `records an action at the world clock with the next id, and moves the revision`;
     - `refuses an unknown host, an empty user or a second line, and changes nothing`;
-    - `one note on c[001-004] shows on each of the four host records`;
-    - `notes, logbook entries and claims write their own entries`;
-    - `the journal page finds "nvme" in a ticket's entry, c017 in an entry on c[001-032], a chip, a group, an author, a window, a page`;
-    - `keeps caps.journal entries, the oldest dropped first`;
-    - `a new world has the seeds, none on c017 or c211, none younger than 8 days`;
+    - `one note on c[001-004] shows on each of the four host records, stored once`;
+    - `notes and logbook entries are journal rows under their own ids`;
+    - `claims write take, take over and release, a repeat claim writes nothing, and endClaims writes ended by bbui`;
+    - `the journal page finds "nvme" in a ticket's entry, c017 in an entry on c[001-032], a chip, an author, a window, a page`;
+    - `keeps caps.store entries, the oldest dropped first`;
+    - `the six history seeds are older than 8 days and none is on c017 or c211`;
     - `the same world gives the same ids and times`.
-  - `caps.test.ts`: the churn records an action each round, and `expectWorldCaps` checks 500 journal entries.
+  - `caps.test.ts`: the churn records an action each round, and `expectWorldCaps` checks 500 entries.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data/journalKinds.test.ts src/data/normalize/bbui.test.ts src/sim/bbui.test.ts src/sim/caps.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** them.
-- [ ] **Step 4: Run** them, then `./devctl run pnpm vitest run src/sim/`. Expected: PASS, no seeded figure moved.
-- [ ] **Step 5: Commit** `feat(store): keep a journal of what was done through BBUI`
+- [ ] **Step 4: Run** them, then `./devctl run pnpm vitest run src/sim/`, then `make check`. Expected: PASS, no seeded figure moved.
+- [ ] **Step 5: Commit** `feat(store): keep one journal of what was done through BBUI`
 
-### Task 3: The journal and the identity on the data source
+### Task 3: The journal on the data source, and who reads it
 
 **Files:**
-- Modify: `src/data/source.ts`, `src/data/wire.ts` (`WireBundle.board`), `src/data/model.ts` (`Snapshot.board`), `src/data/normalize/index.ts`, `src/data/normalize/index.test.ts`, `src/sim/serialize/index.ts`, `src/sim/index.ts`, `src/sim/index.test.ts`, `src/data/runAction.ts`, `src/data/runAction.test.ts`, `src/app/role.ts`, `src/app/Shell.tsx`, and the hand-built `DataSource` stubs the type check lists
+- Modify: `src/data/source.ts`, `src/data/wire.ts` (`WireBundle.board`), `src/data/model.ts` (`Snapshot.board`), `src/data/normalize/index.ts`, `src/data/normalize/index.test.ts`, `src/sim/serialize/index.ts`, `src/sim/index.ts`, `src/sim/index.test.ts`, `src/sim/director.ts`, `src/sim/director.test.ts`, `src/data/runAction.ts`, `src/data/runAction.test.ts`, `src/app/role.ts`, `src/app/Shell.tsx`, the hand-built `DataSource` stubs the type check lists, and the `addNote` callers: `src/pages/host/HostActionDialogs.tsx`, `src/pages/host/NotesCard.tsx`, `src/pages/host-old/HostActions.tsx`, `src/sim/caps.test.ts`, with the tests that assert their calls (`NotesCard.test.tsx`, `HostPageHeader.test.tsx`, `host-old/HostOldPage.test.tsx`, `Host.test.tsx`, `useStepRun.test.tsx`)
 - Create: `src/app/useIdentify.ts`
 
 **Interfaces:**
 - Consumes: Tasks 1 and 2.
 - Produces:
   - `type StoreRole = 'viewer' | 'operator' | 'admin'` in `source.ts`; `role.ts`'s `Role` is that type.
-  - `interface Identity { user: string; role: StoreRole; timeZone: string | undefined }`.
-  - `DataSource.identify(who: Identity): void`: the demo's stand-in for the login. It publishes when the identity changes.
-  - `DataSource.queryJournal(q: JournalQuery): Promise<JournalPage>`. It rejects for a viewer with "The journal holds notes and reasons: operators only.".
+  - `interface Identity { user: string; role: StoreRole }`.
+  - `Director.setIdentity(who: Identity): void`: the demo's stand-in for the login, on the Director because it is simulator-only (CLAUDE.md). It publishes when the identity changes. The data source of phase 2 has no Director: the server reads the session.
+  - `DataSource.queryJournal(q: JournalQuery): Promise<JournalPage>`. The simulator rejects it for a viewer with "The journal holds notes and reasons: operators only.".
   - `StoreActions.addNote(hosts: string[], text: string, user: string): string`, and `recordAction(record: ActionRecord, user: string): string`, the entry's id.
   - `Snapshot.board: Board`.
-  - `runEnvOf(source: DataSource): RunActionEnv`. `outSince` builds each host's `HostInput` from `source.getSnapshot()` and `source.hostDetail(host)`, and takes the earliest `leftProductionAt`, nulls skipped.
-  - `createSimulatorSource(first?, identity: Identity = { user: 'jdoe', role: 'operator', timeZone: undefined })`: the demo starts as an operator, as `RoleProvider` does. Reset cluster keeps the identity.
-  - `useIdentify()`, called in the Shell, sends `{ user: USER, role, timeZone: timeZoneOf(times) }` on mount and on every change.
-- The host page's 9.2 call `addNote(host, …)` becomes `addNote([host], …)`.
+  - `runEnvOf(source: DataSource): RunActionEnv`: `act` and `store.recordAction`.
+  - The simulator starts as `{ user: 'jdoe', role: 'operator' }`, as `RoleProvider` does. Reset cluster keeps the identity.
+  - `useIdentify()`, called in the Shell, calls `director?.setIdentity({ user: USER, role })` on mount and on every role change.
+- The host page's 9.2 call `addNote(host, …)` becomes `addNote([host], …)`. Nothing else on the host page changes.
 
 - [ ] **Step 1: Write the failing tests:**
   - `sim/index.test.ts`:
     - `queryJournal answers the seeded history, newest first`;
-    - `refuses the journal to a viewer once identified as one`;
+    - `refuses the journal to a viewer once the Director says so`;
     - `recordAction publishes, and board.revision goes up`;
     - `addNote on c[001-004] is one note on four host records`;
     - `the identity survives Reset cluster`.
   - `normalize/index.test.ts`: `the snapshot carries the board`.
-  - `runAction.test.ts`: `runEnvOf reads when c211 left production from the source`.
+  - `runAction.test.ts`: `runEnvOf records through the source's store`.
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement** them.
 - [ ] **Step 4: Run** `make check`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(store): read the journal and say who reads it through the data source`
+- [ ] **Step 5: Commit** `feat(store): read the journal through the data source, as the role allows`
 
 ### Task 4: Every screen sends through `runAction`
 
 **Files:**
 - Modify:
-  - `src/components/useRunAction.ts` and its test;
-  - the host page: `src/pages/host/HostActionDialogs.tsx` (with `useDirectAction`), `src/pages/host/useStepRun.ts`, `src/pages/host-old/HostActions.tsx`, and their tests;
+  - `src/components/useRunAction.tsx` and its test;
+  - the host page: `src/pages/host/HostActionDialogs.tsx` (with `useDirectAction`), `src/pages/host/useStepRun.ts`, `src/pages/host-old/HostActions.tsx`, and the tests that cover them: `src/pages/host/HostPageHeader.test.tsx`, `src/pages/Host.test.tsx`, `src/pages/host/useStepRun.test.tsx`, `src/pages/host-old/HostActions.test.tsx`, `src/pages/host-old/HostActions.focus.test.tsx`, `src/pages/host-old/HostOldPage.test.tsx`;
   - `src/app/Palette.tsx`, `src/pages/slurm/DrainForm.tsx`, `src/pages/slurm/OutOfProduction.tsx`, `src/pages/alerts/useAlertActions.ts`, and their tests
 
 **Interfaces:**
 - Consumes: `runAction`, `runEnvOf` (Tasks 1 and 3).
 - Produces:
   - `useRunAction(): (title: string, request: ActionRequest, onRefused?: (message: string) => void) => string | null`. It replaces the host plan's `send` argument. A `journalError` adds `toast.warning('Not written to the journal', { description })` after the success toast.
+  - The `send` closure is the one place that calls `act`. `DrainForm`, `OutOfProduction` and `useAlertActions`, which call `act` themselves today, build theirs.
   - `useStepRun`: each Back to production step sends `{ name, hosts: [host], reason }`, with the run's reason for the Supervision steps and `''` for Resume (Task 22 gives Resume the reason). Take out sends its Drain with `journalAs: 'Take out of production'`, and its Start maintenance with `journalAs: null`.
-  - `useAlertActions` sends through `runAction(runEnvOf(source), …)` and keeps its toasts: Silence names `[a.host]`, or `[]` with no host; Expire silence names the silence's host matcher, or `[]`.
+  - `useAlertActions` sends through `runAction(runEnvOf(source), …)` and keeps its own gate and toasts. Silence names `[a.host]`, or `[]` with no host; Silence host names `[host]`; Expire silence names the silence's host matcher, or `[]`, and its `send` returns the silence's id, as `expireSilence` returns nothing.
 
 - [ ] **Step 1: Write the failing tests:**
   - `useRunAction.test.tsx`: `writes the journal entry of what it sent`; `warns when the journal refuses, and still gives the job id`.
   - `Palette.test.tsx`: `Drain… on c[001-004] writes "Drain" and its reason in the journal`.
   - `HostPageHeader.test.tsx`: `Acknowledge error… writes its journal entry`.
-  - `useStepRun.test.tsx`: `a run writes one entry per step, End maintenance and Resume with when c211 left production`; `a take-out writes one entry, "Take out of production"`.
-  - `Alerts.test.tsx`: `silencing an alert writes "Silence" in the journal`.
+  - `useStepRun.test.tsx`: `a run writes one entry per step`; `a take-out writes one entry, "Take out of production"`.
+  - `Alerts.test.tsx`: `silencing an alert writes "Silence" in the journal`; `silencing a host writes "Silence" on that host`; `expiring a silence writes "Expire silence"`.
   - The Slurm page's tests: `Resume from Out of production writes "Resume"`.
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement** them. The old page goes through `useRunAction` like the rest; its buttons do not change.
@@ -300,25 +303,26 @@ All other tasks use Cosmos 0.12 components only.
 
 **Interfaces:**
 - Consumes: `runAction`, `runEnvOf` (Tasks 1 and 3); `actionName` (9.1).
-- Produces: `DirectorEnv.run(request: ActionRequest, user: string): string` and `ScenarioContext.run`. `sim/index.ts` builds it with `runAction(runEnvOf(source), request, user).id`.
+- Produces: `DirectorEnv.run(request: ActionRequest, user: string): string` and `ScenarioContext.run`. `sim/index.ts` builds it with `runAction(runEnvOf(source), request, user).id`; `createDirector` is called before the source object exists today, so `run` reads the source once it is built.
 - The presenter steps use `run`, named by `actionName`, with these reasons: the GPU scenario's power reset "GPU swapped", its Resume "GPU replaced, probes green"; the rack's Resume "rack r05 PDU breaker reset by facilities". The other reasons stay as they are. Probe now still goes through `run`, which writes nothing for it.
 
 - [ ] **Step 1: Write the failing tests** in `scenarios.test.ts`:
-  - `the GPU scenario leaves its actions in the journal, by jdoe, End maintenance and Resume with when g042 left production`;
+  - `the GPU scenario leaves its actions in the journal, by jdoe`;
   - `the rack scenario's acknowledge and resume are in the journal`, with `RACK_PLAY_TIMEOUT`.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim/scenarios.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** it.
-- [ ] **Step 4: Run** `./devctl run pnpm vitest run src/sim/`. Expected: PASS.
+- [ ] **Step 4: Run** `./devctl run pnpm vitest run src/sim/`, then `make check`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(scenarios): the Director's steps write the journal`
 
 ### Task 6: The page, its header and Add a note
 
 **Files:**
 - Create: `src/pages/Operations.tsx`, `src/pages/Operations.test.tsx`, `src/pages/operations/params.ts`, `src/pages/operations/params.test.ts`, `src/pages/operations/NoteDialog.tsx`, `src/pages/operations/NoteDialog.test.tsx`
+- Move: `src/pages/host/DemoBadge.tsx` to `src/components/DemoBadge.tsx`, with its three importers (`ClaimLine.tsx`, `Logbook.tsx`, `NotesCard.tsx`)
 - Modify: `src/app/pages.ts`, `src/app/routes.tsx`, `src/app/App.test.tsx`, `src/pages/host/NotesCard.tsx`, `src/pages/host/NotesCard.test.tsx`
 
 **Interfaces:**
-- Consumes: `StoreActions.addNote` (Task 3), `useStoreWrite`, `parseNodeset`, `STORE_TEXT_MAX`.
+- Consumes: `StoreActions.addNote` (Task 3), `useStoreWrite`, `parseNodeset`, `validateNote`, `STORE_TEXT_MAX`, `NOTE_ASK` (its field label and confirm label), `DemoBadge`.
 - Produces:
   - `PAGES` entry `{ label: 'Operations', to: '/operations', icon: ClipboardList, operatorOnly: false }`, after Overview. The route `operations`, titled "Operations", with no lock.
   - `params.ts`:
@@ -326,10 +330,10 @@ All other tasks use Cosmos 0.12 components only.
     - `tabOf(params: URLSearchParams): OperationsTab`, where an unknown tab is the first;
     - `withTab(params, tab): URLSearchParams`: the first tab deletes `tab`, the other parameters stay. A tab change replaces the URL entry.
     - `journalParams(params): { text: string; chip: JournalChip | null; period: '24h' | '7d' | '30d' | '90d'; node: string; group: string | null; by: string | null; since: number | null }`, from `?jq`, `?kind`, `?period` (default `90d`), `?node`, `?group`, `?by`, `?since` (ISO). A value it does not read is its default.
-  - The header: `PageHeader` "Operations", the line `` `${clusterName}, ${n} hosts. You are ${USER} (${role}).` ``, the "Demo" `Badge` with the spec's tooltip, and "Add a note", disabled for a viewer with "Operator role needed.".
-  - `NoteDialog({ onClose }: { onClose(): void })`. Fields "Nodes", a node set checked against the inventory, and "Note", one line, `STORE_TEXT_MAX`. Confirm "Add note". The toast is `` `Note added to ${fold(hosts)}` ``. Task 21 adds `hosts?`, a fixed set.
+  - The header: `PageHeader` "Operations", the line `` `${clusterName}, ${n} hosts. You are ${USER} (${role}).` ``, `DemoBadge` with `what` "claims, notes, the journal and the plans", and "Add a note", disabled for a viewer with "Operator role needed.".
+  - `NoteDialog({ onClose }: { onClose(): void })`. Fields "Nodes", a node set checked against the inventory, and the note field of `NOTE_ASK`, checked by `validateNote`: one line, `STORE_TEXT_MAX`. Confirm is `NOTE_ASK`'s. The toast is `` `Note added to ${fold(hosts)}` ``. Task 21 adds `hosts?`, a fixed set. The note's copy and checks are not written a second time.
   - `NotesCard` adds "on c[301-304]" after the author of a note on several nodes.
-- Cosmos: wave 1 `Modal` `initialFocus`; 0.12 `PageHeader`, `Badge`, `Tooltip`, `Button`, `Tabs`, `Input`.
+- Cosmos: `Modal` `initialFocus`; `PageHeader`, `Tooltip`, `Button`, `Tabs`, `Input`.
 
 - [ ] **Step 1: Write the failing tests:**
   - `params.test.ts`: `an unknown or missing tab opens the first`; `withTab keeps the other parameters`; `journalParams falls back to its defaults on ?period=1y, ?kind=foo and ?since=yesterday` (Review Focus 2).
@@ -349,17 +353,17 @@ All other tasks use Cosmos 0.12 components only.
 - Modify: `src/pages/Operations.tsx`
 
 **Interfaces:**
-- Consumes: `queryJournal` (Task 3), `journalParams` (Task 6), `badgeOf` (Task 2), `formatWhen`.
+- Consumes: `queryJournal` (Task 3), `journalParams` (Task 6), `badgeOf` (Task 2), `formatFull`.
 - Produces:
   - `useJournal(q: JournalQuery): { page: JournalPage | null; loading: boolean; error: string | null }`. It asks again when `q` or `board.revision` changes, and drops an answer to an older query.
   - `JournalTab()`, spec §8:
     - The controls write the URL. The period gives `since = now - period`; a later `?since` wins and shows as a removable `Tag` "Since your visit".
-    - Person lists `page.authors`; Group lists the function groups of the snapshot's hosts.
-    - A `DataTable` in `manual` mode, 25 rows a page, newest first. Its columns: When (`formatWhen`), Kind (`badgeOf`), What (the node set in mono, then the text, then ", part …", ", serial …", ", <ticket>" when set), Who (`Avatar` and name). The page goes back to 1 on a filter change.
+    - Person lists `page.authors`; Group lists the function groups of the snapshot's hosts. A group sends its hosts in `JournalQuery.hosts`, with the node filter's when both are set (the hosts in both).
+    - A `DataTable` in `manual` mode, 25 rows a page, newest first. Its columns: When (`formatFull`, with the year, as the Logbook), Kind (`badgeOf`), What (the node set in mono, then the text, then ", part …", ", serial …", ", <ticket>" when set), Who (`Avatar` and name). The page goes back to 1 on a filter change.
     - A row's node links to `/hosts/<n>?tab=events`, or `?tab=inventory` for a logbook entry; a set to `/hosts?q=<set>`; an empty set has no link.
     - The note under the search, the empty state and its "Clear filters", spec §8.
-    - A viewer gets a lock in the pattern of `RequireOperator`, "The journal holds notes and reasons: operators only.", and no query is sent.
-- Cosmos 0.12: `DataTable`, `SearchInput`, `SegmentedControl` (All, Notes, Maintenances, Logbook, Actions), `Select`, `Input`, `Tag`, `Avatar`, `Badge`, `EmptyState`, `Link`.
+    - A viewer gets a lock, an `EmptyState` with the `Lock` icon as Settings' Configuration tab has, "The journal holds notes and reasons: operators only.", and no query is sent.
+- Cosmos: `DataTable`, `SearchInput`, `SegmentedControl` (All, Notes, Maintenances, Logbook, Actions), `Select`, `Input`, `Tag`, `Avatar`, `Badge`, `EmptyState`, `Link`.
 
 - [ ] **Step 1: Write the failing tests:**
   - `useJournal.test.tsx`: `asks again when the board's revision moves`; `drops an answer to an older query`.
@@ -367,6 +371,7 @@ All other tasks use Cosmos 0.12 components only.
     - `"NVMe" finds the c145 logbook entry`;
     - `"c017" finds an entry on c[001-032]`;
     - `the Notes chip filters, in the URL as ?kind=notes`;
+    - `a group sends its hosts`;
     - `a node opens its Events tab, a logbook entry its Inventory tab, a set the Hosts page`;
     - `the Since your visit tag removes ?since`;
     - `a viewer sees the lock and no query is sent`;
@@ -383,7 +388,7 @@ All other tasks use Cosmos 0.12 components only.
 - Modify: `tests/e2e/smoke.spec.ts`, `README.md`
 
 - [ ] **Step 1: Write the tests:** smoke adds `{ path: '/operations', h1: 'Operations' }`. Spec e2e 9: "NVMe" finds the c145 logbook entry; the Notes chip filters; a viewer sees the lock.
-- [ ] **Step 2: README** (spec, "The README", 10.1): Operations under Screens, with the Journal tab; the Known limitations line on the journal.
+- [ ] **Step 2: README** (spec, "The README", 10.1): Operations under Screens, with the Journal tab. The Known limitations line on the journal extends the existing one ("Notes, claims and the logbook live in the simulated BBUI store, which resets with the cluster.") rather than adding a second.
 - [ ] **Step 3: Run** `make check`, `make test-e2e`, and `make test-e2e-image IMAGE=bluebanquise-ui:task-8`, then `docker rmi bluebanquise-ui:task-8`. Expected: PASS.
 - [ ] **Step 4: Commit** `test(operations): end-to-end checks of the journal`
 
@@ -391,13 +396,14 @@ All other tasks use Cosmos 0.12 components only.
 
 | Group | Tasks | Waits for |
 |---|---|---|
-| 1 | 1 ∥ 2 (2 a batch) | 9.5 merged |
-| 2 | 3 | Tasks 1 and 2 |
-| 3 | 4 ∥ 5 ∥ 6 | Task 3. 4 owns the UI senders, 5 `src/sim/`, 6 the page and `NotesCard` |
-| 4 | 7 | Task 6 (`Operations.tsx`) |
-| 5 | 8 | all of the above |
+| 1 | 1 | 9.5 merged |
+| 2 | 2 (a batch) | Task 1 (`ActionRecord`) |
+| 3 | 3 | Task 2 |
+| 4 | 4 ∥ 5 ∥ 6 | Task 3. 4 owns the UI senders and their tests, 5 `src/sim/`, 6 the page, `DemoBadge` and `NotesCard` |
+| 5 | 7 | Task 6 (`Operations.tsx`) |
+| 6 | 8 | all of the above |
 
-`wire.ts` and `model.ts` belong to Task 2 then Task 3; `runAction.ts` to Task 1 then Task 3; `sim/index.ts` to Task 3 then Task 5.
+`wire.ts` and `model.ts` belong to Task 2 then Task 3; `runAction.ts` to Task 1 then Task 3; `sim/index.ts` to Task 2, Task 3, then Task 5; `sim/director.ts` to Task 3 then Task 5; `NotesCard.test.tsx` to Task 2, Task 3, then Task 6; `Host.test.tsx` to Task 2, Task 3, then Task 4.
 
 ### PR checks (10.1)
 
@@ -414,14 +420,15 @@ All other tasks use Cosmos 0.12 components only.
 **Interfaces:**
 - Consumes: 9.5's claims and its `endClaims` step; the journal (Task 2).
 - Produces:
-  - `World.bbui.claims: SimClaim[]` replaces 9.5's map by host. `SimClaim { id: string; hosts: string[]; by: string; since: number }`, the id `k-<n>`.
+  - From 10.1: `ActionRecord` (`src/data/runAction.ts`) and `SimEntry` gain `outSince: number | null`, which `recordAction` stores. The seeds' End maintenance and Resume carry it.
+  - `World.bbui.claims: SimClaim[]` replaces 9.5's map by host. `SimClaim { id: string; hosts: string[]; by: string; since: number }`, the id `c-<n>`.
   - `claimHosts(w, hosts: string[], user: string, takeOver: boolean, at = w.now): string[]`, the hosts taken.
     - Without `takeOver`, it takes the hosts nobody holds. With it, it takes every host, out of their old claims; a claim left with no host ends.
     - One `claim` entry, `take` or `take over`. With no host to take, it takes nothing and writes nothing.
     - It throws for an unknown host or an empty user.
   - `releaseHosts(w, hosts: string[], user: string): void`. It takes the hosts out of the user's claims and writes a `release` entry. It throws when the user holds none of them, 9.5's 409.
   - 9.5's `claim(w, host, user)` is `claimHosts(w, [host], user, true)`, and `release(w, host, user)` is `releaseHosts(w, [host], user)`. The host record's `claim` is the claim that holds the host.
-  - `bbuiWorker: Step` replaces `endClaims`, last in `STEPS`, with no random draw. A claim ends when every host it holds is clear in the world: Supervision not in error or maintenance and not latched, a Slurm node idle, mixed or allocated, and no alert firing on it. The end writes a `claim` entry, action `ended`, text `` `${fold(hosts)} back in production` ``, by `bbui`.
+  - `bbuiWorker: Step` replaces `endClaims`, last in `STEPS`, with no random draw. A claim ends when every host it holds is clear in the world: Supervision not in error or maintenance and not latched, a Slurm node idle, mixed or allocated, and no alert firing on it. A host whose pack is stale, or that no pack names, is not clear (store spec §6). The end writes a `claim` entry, action `ended`, text `` `${fold(hosts)} back in production` ``, by `bbui`.
   - `World.bbui.lastVisit: Map<string, number>`; `markRead(w, user, at = w.now): number`.
   - `World.bbui.firstSeen: Map<string, number>`; `reportFirstSeen(w, at: number, keys: string[]): void` keeps a known key's time, sets `at` for a new one, and drops the keys not sent. The revision moves only when the map changed.
   - Seeds (spec §11, "Seeds"), through these functions so they write their entries:
@@ -437,6 +444,7 @@ All other tasks use Cosmos 0.12 components only.
   - `releaseHosts keeps the user's other hosts, and throws for hosts the user does not hold`;
   - `the worker ends a claim once all its hosts are clear, not when one is, with "c[301-304] back in production" by bbui`;
   - `an alert-only claim ends with its alert`;
+  - `a host whose Slurm read is stale keeps its claim`;
   - `a new problem on a host whose claim ended starts with no claim`;
   - `markRead sets the user's last visit to the world clock`;
   - `reportFirstSeen keeps, sets and drops keys, and moves the revision only on a change`;
@@ -450,12 +458,16 @@ All other tasks use Cosmos 0.12 components only.
 ### Task 10: The board through the layers
 
 **Files:**
-- Modify: `src/data/wire.ts`, `src/data/model.ts`, `src/data/normalize/bbui.ts`, `src/data/normalize/bbui.test.ts`, `src/data/normalize/index.ts`, `src/data/normalize/index.test.ts`, `src/data/source.ts`, `src/sim/serialize/bbui.ts`, `src/sim/index.ts`, `src/sim/index.test.ts`, `src/sim/scenarios.ts`, `src/sim/scenarios.test.ts`, `src/pages/host/ClaimLine.tsx` (its call), `src/pages/Host.test.tsx`
-- Create: `src/data/day.ts`, `src/data/day.test.ts`
+- Modify: `src/data/wire.ts`, `src/data/model.ts`, `src/data/normalize/bbui.ts`, `src/data/normalize/bbui.test.ts`, `src/data/normalize/index.ts`, `src/data/normalize/index.test.ts`, `src/data/source.ts`, `src/sim/serialize/bbui.ts`, `src/sim/index.ts`, `src/sim/index.test.ts`, `src/sim/scenarios.ts`, `src/sim/scenarios.test.ts`, `src/pages/host/ClaimLine.tsx` (its call), `src/pages/Host.test.tsx`, `src/pages/host/production.ts`, `src/pages/host/production.test.ts`, `src/data/runAction.ts`, `src/data/runAction.test.ts`, `src/app/useIdentify.ts`
+- Create: `src/data/day.ts`, `src/data/day.test.ts`, `src/data/production.ts`, `src/data/production.test.ts` (moved)
 
 **Interfaces:**
 - Consumes: Task 9.
 - Produces:
+  - From 10.1, with their reader:
+    - The production rules move to `src/data/production.ts` with their tests: `HostInput`, `PackInput`, `Pack`, `Production`, `isStale`, `latchedAt`, `slurmOut`, `inMaintenance`, `productionOf`, `toHandle`, `leftProductionAt`. `src/pages/host/production.ts` re-exports them and keeps the rest, so its importers do not change.
+    - `RunActionEnv` gains `outSince(hosts: string[]): number | null`. For End maintenance and Resume only, `runAction` reads it before sending and records it. `runEnvOf.outSince` builds each host's `HostInput` from the snapshot and `hostDetail`, with that host's own alerts and events, and takes the earliest `leftProductionAt`, nulls skipped.
+    - The wire's `out_since`, on `BbuiBoardEntry` and in `POST /api/v1/journal`.
   - `Host.failed: string[]`: the checks that failed at the last pass, from the wire's `failed`, in the pack's order.
   - wire: `BbuiBoard` and `BbuiBoardEntry` as spec §11, without `plans` (Task 31).
   - model:
@@ -485,7 +497,7 @@ All other tasks use Cosmos 0.12 components only.
     - `back`: the End maintenance and Resume entries since the earlier of `today` and the last visit, 7 days at most. `title` is the newest logbook entry on those nodes written while they were out, else the newest note, else the entry's text;
     - `since_last_visit`: the `note` entries, and the entries of the Maintenances chip, written by someone else since the visit, or in the last 24 hours with none;
     - `first_seen` as kept.
-  - The source computes `today = startOfDay(now, identity.timeZone)`. It rebuilds the board only when the revision, `today` or the identity moved, and keeps the same object otherwise.
+  - `DataSource.setTimeZone(timeZone: string | undefined)`, called by `useIdentify` with the Times preference: the source computes `today = startOfDay(now, timeZone)`, as phase 2's client sends `?today=`. It rebuilds the board only when the revision, `today` or the identity moved, and keeps the same object otherwise.
   - `StoreActions`:
     - `claim(hosts: string[], user: string, takeOver: boolean): string[]`, the hosts taken;
     - `release(hosts: string[], user: string): void`;
@@ -495,6 +507,7 @@ All other tasks use Cosmos 0.12 components only.
   - The GPU scenario's step "Operator acknowledges and starts maintenance" also calls `ctx.store.claim(['g042'], PRESENTER, false)`.
 
 - [ ] **Step 1: Write the failing tests:**
+  - `runAction.test.ts`: `gives End maintenance and Resume the time the hosts left production, read before sending`; `runEnvOf reads when c211 left production from the source`.
   - `day.test.ts`: `midnight of one instant in UTC and in Asia/Tokyo`.
   - `normalize/bbui.test.ts`: `turns the board into the model, claims indexed by host`; `drops a bad entry`.
   - `normalize/index.test.ts`: `keeps the failed checks of a host`.
