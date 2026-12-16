@@ -1,6 +1,7 @@
 // The Planned tab (spec §9): the plans of a week in a calendar, colored by kind, or below md the
-// plans of the next 7 days in a list; a plan opens its panel. The week (`?week=`) and the plan
-// (`?plan=`) are in the URL; the calendar's Month and Day views are the tab's own, out of it.
+// plans of the next 7 days in a list; a plan opens its panel, and for an operator an empty slot
+// opens the plan dialog at its time. The week (`?week=`) and the plan (`?plan=`) are in the URL;
+// the calendar's Month and Day views are the tab's own, out of it.
 // Times follow the Times preference: `calendar.ts` hands the calendar dates in that zone.
 import {
   Badge,
@@ -10,14 +11,16 @@ import {
   type CalendarEvent,
   type CalendarView,
 } from '@sckyzo/cosmos-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
+import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone, zoneSuffix } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
-import { dayKey, mondayOf, toCalendarDate } from './calendar';
+import { dayKey, fromCalendarDate, mondayOf, toCalendarDate } from './calendar';
 import { plannedParams } from './params';
+import { PLAN_DEFAULT_HOUR, PlanDialog } from './PlanDialog';
 import {
   PLAN_KIND_BADGES,
   PLAN_KIND_INTENTS,
@@ -52,6 +55,34 @@ export function PlannedTab() {
   const plans = useSnapshot(selectPlans);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
+  const { canAct } = useRole();
+
+  // The time of the slot that opened the plan dialog. A role that cannot write closes it and sends
+  // nothing. Set while rendering, so the dialog does not come back with the role, as the page does
+  // for its own dialogs.
+  const [slot, setSlot] = useState<number | null>(null);
+  if (slot !== null && !canAct) setSlot(null);
+  // A timed slot opens the dialog at its time, an all-day one on its day at the dialog's own hour.
+  const openSlot = (start: Date, { allDay }: { allDay: boolean }) => {
+    const at = allDay
+      ? new Date(start.getFullYear(), start.getMonth(), start.getDate(), PLAN_DEFAULT_HOUR)
+      : start;
+    setSlot(fromCalendarDate(at, timeZone));
+  };
+  // Where the dialog gives the focus back, read as it closes: the calendar's hour grid, the one
+  // stop of its slots, while it is on the page.
+  const calendarBox = useRef<HTMLDivElement>(null);
+  const grid = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return (
+          calendarBox.current?.querySelector<HTMLElement>('[role="group"][tabindex="0"]') ?? null
+        );
+      },
+      set current(_) {},
+    }),
+    []
+  );
 
   // A default leaves the address: null removes the parameter. The other parameters stay.
   const change = (key: 'week' | 'plan', value: string | null) =>
@@ -126,7 +157,7 @@ export function PlannedTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="hidden md:block">
+      <div ref={calendarBox} className="hidden md:block">
         <EventCalendar
           events={events}
           view={view}
@@ -135,6 +166,8 @@ export function PlannedTab() {
           onDateChange={changeDate}
           today={today}
           onEventClick={(e) => change('plan', e.id)}
+          // A viewer's grid offers no slot: no cursor, nothing to click.
+          onSlotClick={canAct ? openSlot : undefined}
           // The app writes its times in 24 hours, as en-GB does.
           locale="en-GB"
           labels={{ empty: (period) => `Nothing planned this ${period}` }}
@@ -147,6 +180,9 @@ export function PlannedTab() {
         onOpen={(id) => change('plan', id)}
       />
       {plan !== null && <PlanPanel id={plan} onClose={() => change('plan', null)} />}
+      {slot !== null && canAct && (
+        <PlanDialog at={slot} onClose={() => setSlot(null)} returnFocus={grid} />
+      )}
     </div>
   );
 }

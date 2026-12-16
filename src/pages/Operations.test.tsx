@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,13 +39,65 @@ describe('Operations', () => {
     ).toBeInTheDocument();
   });
 
-  it('Add a note is disabled for a viewer, with "Operator role needed."', () => {
+  it('Plan a maintenance and Add a note are disabled for a viewer, with "Operator role needed."', () => {
     renderPage('viewer');
-    const button = screen.getByRole('button', { name: 'Add a note' });
-    expect(button).toBeDisabled();
-    // The tooltip describes the focusable wrapper of the disabled button: Now's disabled Take it
-    // buttons carry the same words.
-    expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
+    for (const name of ['Plan a maintenance', 'Add a note']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      // The tooltip describes the focusable wrapper of the disabled button: Now's disabled Take it
+      // buttons carry the same words.
+      expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
+    }
+  });
+
+  it('Plan a maintenance comes first, a secondary button with its icon', () => {
+    renderPage('operator');
+    const plan = screen.getByRole('button', { name: 'Plan a maintenance' });
+    const note = screen.getByRole('button', { name: 'Add a note' });
+    expect(plan.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(plan.querySelector('svg')).not.toBeNull();
+    expect(plan).toHaveClass('bg-white');
+    expect(note).toHaveClass('bg-brand-500');
+  });
+
+  it('opens the plan dialog for an operator, and gives the focus back to its button', async () => {
+    renderPage('operator');
+    const button = screen.getByRole('button', { name: 'Plan a maintenance' });
+    button.focus();
+    fireEvent.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Plan a maintenance' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it('closes the plan dialog on a role change, writes nothing, and stays closed when the role comes back', () => {
+    const plan = vi.fn(() => 'p-99');
+    const real = createSimulatorSource();
+    const source = { ...real, store: { ...real.store, plan } } as DataSource;
+    function Harness() {
+      const [role, set] = useState<Role>('operator');
+      return (
+        <DataSourceProvider source={source}>
+          <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+            <MemoryRouter>
+              <Operations />
+              <button onClick={() => set('viewer')}>Be a viewer</button>
+              <button onClick={() => set('operator')}>Be an operator</button>
+            </MemoryRouter>
+          </RoleContext>
+        </DataSourceProvider>
+      );
+    }
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Plan a maintenance' }));
+    fireEvent.change(screen.getByLabelText('Nodes'), { target: { value: 'c[065-068]' } });
+    fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'BIOS 2.4' } });
+    fireEvent.click(screen.getByText('Be a viewer'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Be an operator'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(plan).not.toHaveBeenCalled();
   });
 
   it('opens the note dialog for an operator', () => {

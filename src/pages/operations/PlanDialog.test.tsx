@@ -1,0 +1,448 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createElement, useState, type ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { DEFAULT_PREFERENCES, type TimeZonePref } from '../../app/preferences';
+import { PreferencesContext } from '../../app/preferencesContext';
+import { RoleContext, type Role } from '../../app/role';
+import { DataSourceProvider, type DataSource } from '../../data/source';
+import { planReasonMax } from '../../data/validate';
+import { createSimulatorSource } from '../../sim';
+import { createPlan } from '../../sim/planner';
+import { createWorld, type World } from '../../sim/world';
+import { Operations } from '../Operations';
+import { HOUR, MINUTE, NOW } from './fixtures/ops';
+import { PlanDialog } from './PlanDialog';
+import { PlannedTab } from './PlannedTab';
+
+// The toasts the store writes say, spied on.
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+// jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it, and the
+// calendar its keyboard cursor.
+Element.prototype.scrollIntoView = () => {};
+
+// The seeded world at NOW, Friday 11 December 2026 09:00 UTC, held there: only Date is faked, so
+// the source finds no tick due. Its "rack r02 firmware" holds c[033-064] on Saturday 12, 08:00 to
+// 12:00 UTC. The browser is in Paris, an hour ahead of the UTC the app shows: the pickers and the
+// calendar draw in the browser's zone, and must still read and write the Times zone.
+const savedTZ = process.env.TZ;
+beforeEach(() => {
+  process.env.TZ = 'Europe/Paris';
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  // jsdom has no matchMedia: a desktop, where the calendar draws its whole week.
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    media: query,
+    matches: query === '(min-width: 40rem)' || query === '(min-width: 640px)',
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  if (savedTZ === undefined) delete process.env.TZ;
+  else process.env.TZ = savedTZ;
+});
+
+/** The simulator for jdoe, an operator, with its plan writes spied on. */
+function spiedSource(world: World = createWorld(NOW)) {
+  const real = createSimulatorSource(world);
+  real.director.setIdentity({ user: 'jdoe', role: 'operator' });
+  const plan = vi.fn(real.store.plan);
+  const source = { ...real, store: { ...real.store, plan } } as DataSource;
+  return { source, plan };
+}
+
+/** The providers of the page: the source, the role, the Times zone, a router at `url`. */
+function providers(source: DataSource, role: Role, url = '/', times: TimeZonePref = 'utc') {
+  const preferences = {
+    preferences: { ...DEFAULT_PREFERENCES, times },
+    setPreference: () => {},
+    appearance: DEFAULT_APPEARANCE,
+    setAppearance: () => {},
+  };
+  return function Providers({ children }: { children: ReactNode }) {
+    return (
+      <DataSourceProvider source={source}>
+        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <PreferencesContext value={preferences}>
+            <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>
+          </PreferencesContext>
+        </RoleContext>
+      </DataSourceProvider>
+    );
+  };
+}
+
+/** The dialog alone, opened at `at`, for jdoe, an operator. */
+function renderDialog(
+  at: number | null,
+  { world = createWorld(NOW), times = 'utc' as TimeZonePref } = {}
+) {
+  const spied = spiedSource(world);
+  const onClose = vi.fn();
+  const view = render(createElement(PlanDialog, { at, onClose }), {
+    wrapper: providers(spied.source, 'operator', '/', times),
+  });
+  return { ...spied, onClose, ...view };
+}
+
+const dialog = () => screen.getByRole('dialog', { name: 'Plan a maintenance' });
+const field = (label: string | RegExp) => within(dialog()).getByLabelText(label);
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(field(label), { target: { value } });
+const submit = () => within(dialog()).getByRole('button', { name: 'Plan maintenance' });
+/** The message under the field `label`: its description, or its error. */
+const said = (label: string | RegExp) => {
+  const ids = field(label).getAttribute('aria-describedby') ?? '';
+  return ids
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ');
+};
+/** Picks a day in the calendar of the date field `label`. */
+const pickDay = (label: string, day: RegExp) => {
+  fireEvent.click(field(label));
+  const calendar = screen.getByRole('dialog', { name: `${label} calendar` });
+  fireEvent.click(within(calendar).getByRole('button', { name: day }));
+};
+
+const calendar = () => screen.getByRole('group', { name: /^Schedule for/ });
+const day = (name: RegExp) => within(calendar()).getByRole('group', { name });
+/** A click on the empty slot of `day` at `hour`, as the grid places it: 48 px an hour. */
+const clickSlot = (name: RegExp, hour: number) =>
+  fireEvent.click(day(name), { clientY: hour * 48 + 5 });
+
+describe('PlanDialog', () => {
+  it('plans an Update on c[065-068] and shows it in the calendar', () => {
+    const { source, plan } = spiedSource();
+    render(<Operations />, { wrapper: providers(source, 'operator', '/operations?tab=planned') });
+    fireEvent.click(screen.getByRole('button', { name: 'Plan a maintenance' }));
+
+    // Tomorrow 08:00 to 12:00 in the Times zone, drained 4 h before, by me.
+    expect(field('Kind')).toHaveValue('maintenance');
+    expect(field('Start')).toHaveTextContent('12 Dec 2026');
+    expect(field('Start time')).toHaveValue('08:00');
+    expect(field('End')).toHaveTextContent('12 Dec 2026');
+    expect(field('End time')).toHaveValue('12:00');
+    expect(field('Drain from')).toHaveValue('4');
+    expect(said('Drain from')).toContain('Drains the Slurm nodes from 12 Dec 04:00 UTC.');
+    expect(field('Who intervenes')).toHaveValue('jdoe');
+    expect(document.activeElement).toBe(field('Nodes'));
+    expect(submit()).toBeDisabled();
+
+    type('Kind', 'update');
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, '  BIOS 2.4 ');
+    fireEvent.click(submit());
+
+    expect(plan).toHaveBeenCalledWith(
+      {
+        kind: 'update',
+        hosts: ['c065', 'c066', 'c067', 'c068'],
+        reason: 'BIOS 2.4',
+        drainAt: Date.UTC(2026, 11, 12, 4),
+        startsAt: Date.UTC(2026, 11, 12, 8),
+        endsAt: Date.UTC(2026, 11, 12, 12),
+        assignee: 'jdoe',
+      },
+      'jdoe'
+    );
+    expect(toast.success).toHaveBeenCalledWith('Planned: c[065-068]');
+    expect(screen.queryByRole('dialog', { name: 'Plan a maintenance' })).not.toBeInTheDocument();
+    // On Saturday, in the Update's violet, beside rack r02 firmware.
+    const event = within(day(/^Saturday,? 12 December 2026$/)).getByRole('button', {
+      name: /^BIOS 2\.4, 4 nodes, jdoe/,
+    });
+    expect(event).toHaveClass('border-violet-500');
+  });
+
+  it('refuses a start less than 5 minutes ahead, an end before the start, and more than 7 days', () => {
+    const { plan } = renderDialog(NOW + 3 * MINUTE);
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'BIOS 2.4');
+    expect(field('Start time')).toHaveValue('09:03');
+    expect(within(dialog()).getByText('Start at least 5 minutes from now.')).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+
+    // A later start moves the end with it: the plan keeps its 4 hours.
+    type('Start time', '10:00');
+    expect(field('End time')).toHaveValue('14:00');
+    expect(within(dialog()).queryByText(/minutes from now/)).not.toBeInTheDocument();
+    expect(submit()).toBeEnabled();
+
+    type('End time', '09:30');
+    expect(within(dialog()).getByText('End after the start.')).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+
+    // Friday 18, 10:01: 7 days and a minute.
+    type('End time', '10:01');
+    pickDay('End', /December 18th, 2026/);
+    expect(field('End')).toHaveTextContent('18 Dec 2026');
+    expect(within(dialog()).getByText('A plan lasts 7 days at most.')).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+
+    // 7 days exactly is fine.
+    type('End time', '10:00');
+    expect(within(dialog()).queryByText(/7 days at most/)).not.toBeInTheDocument();
+    expect(submit()).toBeEnabled();
+
+    // A time field emptied.
+    type('End time', '');
+    expect(within(dialog()).getByText('Enter a start time and an end time.')).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+    expect(plan).not.toHaveBeenCalled();
+  });
+
+  it('refuses an overlap, naming the node and the plan in the Times zone', () => {
+    // A plan of alice's on c003 that drains 4 h before its start: Saturday 04:00 to 12:00 UTC.
+    const world = createWorld(NOW);
+    createPlan(
+      world,
+      {
+        kind: 'maintenance',
+        hosts: ['c003'],
+        reason: 'PSU swap',
+        drainAt: Date.UTC(2026, 11, 12, 4),
+        startsAt: Date.UTC(2026, 11, 12, 8),
+        endsAt: Date.UTC(2026, 11, 12, 12),
+        assignee: 'alice',
+      },
+      'alice'
+    );
+    const { plan, unmount } = renderDialog(null, { world });
+    type(/^Reason/, 'BIOS 2.4');
+    type('Nodes', 'c[030-033]');
+    expect(said('Nodes')).toBe('c033 is in "rack r02 firmware" on Sat 08:00 to 12:00 UTC.');
+    expect(submit()).toBeDisabled();
+    // The window a plan holds runs from its drain.
+    type('Nodes', 'c003');
+    expect(said('Nodes')).toBe('c003 is in "PSU swap" on Sat 04:00 to 12:00 UTC.');
+    expect(submit()).toBeDisabled();
+
+    // Saturday 13:00, drained at the start: after PSU swap, free.
+    type('Drain from', '0');
+    type('Start time', '13:00');
+    expect(said('Nodes')).toBe('1 node, 1 Slurm node, no running job');
+    expect(submit()).toBeEnabled();
+    // Its own window runs from its drain too: 4 h before is 09:00, inside PSU swap.
+    type('Drain from', '4');
+    expect(said('Nodes')).toBe('c003 is in "PSU swap" on Sat 04:00 to 12:00 UTC.');
+    expect(submit()).toBeDisabled();
+    expect(plan).not.toHaveBeenCalled();
+    unmount();
+
+    // The browser's own zone, Paris: an hour ahead, and no zone said.
+    renderDialog(null, { world, times: 'local' });
+    type('Nodes', 'c[030-033]');
+    expect(said('Nodes')).toBe('c033 is in "rack r02 firmware" on Sat 09:00 to 13:00.');
+  });
+
+  it('names the day and month of a plan that starts a week out or more', () => {
+    // Today is Friday 11: a weekday names a day up to Thursday 17. Friday 18 is a week out.
+    const world = createWorld(NOW);
+    const days = [
+      { host: 'c003', reason: 'PSU swap', date: 17 },
+      { host: 'c004', reason: 'Fan swap', date: 18 },
+      { host: 'c005', reason: 'DIMM swap', date: 24 },
+    ];
+    for (const { host, reason, date } of days) {
+      createPlan(
+        world,
+        {
+          kind: 'maintenance',
+          hosts: [host],
+          reason,
+          drainAt: Date.UTC(2026, 11, date, 8),
+          startsAt: Date.UTC(2026, 11, date, 8),
+          endsAt: Date.UTC(2026, 11, date, 12),
+          assignee: 'alice',
+        },
+        'alice'
+      );
+    }
+    const said17 = 'c003 is in "PSU swap" on Thu 08:00 to 12:00 UTC.';
+    const said18 = 'c004 is in "Fan swap" on Fri 18 Dec 08:00 to 12:00 UTC.';
+    const said24 = 'c005 is in "DIMM swap" on Thu 24 Dec 08:00 to 12:00 UTC.';
+    for (const [date, host, message] of [
+      [17, 'c003', said17],
+      [18, 'c004', said18],
+      [24, 'c005', said24],
+    ] as const) {
+      const { unmount } = renderDialog(Date.UTC(2026, 11, date, 9), { world });
+      type('Nodes', host);
+      expect(said('Nodes')).toBe(message);
+      unmount();
+    }
+  });
+
+  it('says the node count, the Slurm nodes and their running jobs', () => {
+    renderDialog(null);
+    type('Nodes', 'c[065-068]');
+    expect(said('Nodes')).toBe('4 nodes, 4 Slurm nodes, 1 running job (emoreau)');
+    type('Nodes', 'g[001-004]');
+    expect(said('Nodes')).toBe('4 nodes, 4 Slurm nodes, 3 running jobs (cnguyen, fpetit, hroux)');
+    // Past three people, the rest are counted.
+    type('Nodes', 'g[001-008]');
+    expect(said('Nodes')).toBe(
+      '8 nodes, 8 Slurm nodes, 5 running jobs (adupont, cnguyen, dlaurent and 2 more)'
+    );
+    type('Nodes', 'c001,login1');
+    expect(said('Nodes')).toBe('2 nodes, 1 Slurm node, no running job');
+    type('Nodes', 'login[1-2]');
+    expect(said('Nodes')).toBe('2 nodes, no Slurm node');
+    type('Nodes', 'x999');
+    expect(said('Nodes')).toBe('Not in the inventory: x999');
+
+    // A Drain only plan drains Slurm nodes, or nothing.
+    type(/^Reason/, 'Network cut');
+    type('Nodes', 'login[1-2]');
+    expect(submit()).toBeEnabled();
+    type('Kind', 'drain');
+    expect(said('Kind')).toBe('Drain, then resume at the end.');
+    expect(said('Nodes')).toBe('None of them is a Slurm node.');
+    expect(submit()).toBeDisabled();
+  });
+
+  it("a slot click opens it at that time; a viewer's slot does nothing", async () => {
+    const { source } = spiedSource();
+    const { unmount } = render(<PlannedTab />, {
+      wrapper: providers(source, 'operator', '/operations?tab=planned'),
+    });
+    clickSlot(/^Saturday,? 12 December 2026$/, 14);
+    expect(field('Start')).toHaveTextContent('12 Dec 2026');
+    expect(field('Start time')).toHaveValue('14:00');
+    expect(field('End')).toHaveTextContent('12 Dec 2026');
+    expect(field('End time')).toHaveValue('18:00');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Plan a maintenance' })).not.toBeInTheDocument();
+    // The focus goes back to the calendar.
+    await waitFor(() => expect(document.activeElement).toBe(calendar()));
+
+    // The all-day row opens that day, at the dialog's own time.
+    const allDay = within(calendar()).getByRole('group', { name: 'All-day events' });
+    // Its cells, after the "All-day" label: Monday first.
+    const sunday = allDay.firstElementChild!.children[7];
+    fireEvent.click(sunday);
+    expect(field('Start')).toHaveTextContent('13 Dec 2026');
+    expect(field('Start time')).toHaveValue('08:00');
+    expect(field('End time')).toHaveValue('12:00');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+
+    // The keyboard has a cursor on the slots.
+    fireEvent.keyDown(calendar(), { key: 'ArrowDown' });
+    expect(screen.getByText(/Press Enter to choose this time\.$/)).toBeInTheDocument();
+    unmount();
+
+    // A viewer's grid offers no slot: no cursor, no all-day row, no dialog.
+    render(<PlannedTab />, { wrapper: providers(source, 'viewer', '/operations?tab=planned') });
+    fireEvent.keyDown(calendar(), { key: 'ArrowDown' });
+    fireEvent.keyDown(calendar(), { key: 'Enter' });
+    expect(screen.queryByText(/Press Enter to choose/)).not.toBeInTheDocument();
+    expect(
+      within(calendar()).queryByRole('group', { name: 'All-day events' })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a role change closes the dialog and sends nothing', () => {
+    const { source, plan } = spiedSource();
+    function Harness() {
+      const [role, set] = useState<Role>('operator');
+      return (
+        <DataSourceProvider source={source}>
+          <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+            <MemoryRouter initialEntries={['/operations?tab=planned']}>
+              <PlannedTab />
+              <button onClick={() => set('viewer')}>Be a viewer</button>
+              <button onClick={() => set('operator')}>Be an operator</button>
+            </MemoryRouter>
+          </RoleContext>
+        </DataSourceProvider>
+      );
+    }
+    render(<Harness />);
+    clickSlot(/^Saturday,? 12 December 2026$/, 14);
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'BIOS 2.4');
+    fireEvent.click(screen.getByText('Be a viewer'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Be an operator'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(plan).not.toHaveBeenCalled();
+  });
+
+  it('a start 30 minutes ahead with the default 4 h lead drains at once', () => {
+    const { plan, source } = renderDialog(NOW + 30 * MINUTE);
+    expect(field('Drain from')).toHaveValue('4');
+    expect(said('Drain from')).toContain('Drains the Slurm nodes at once: that time is past.');
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'Fan swap');
+    expect(submit()).toBeEnabled();
+    fireEvent.click(submit());
+    expect(plan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        drainAt: NOW + 30 * MINUTE - 4 * HOUR,
+        startsAt: NOW + 30 * MINUTE,
+        endsAt: NOW + 30 * MINUTE + 4 * HOUR,
+      }),
+      'jdoe'
+    );
+    // The store drains it now.
+    const made = source.getSnapshot().board.plans.find((p) => p.reason === 'Fan swap');
+    expect(made?.drainAt).toBe(NOW);
+  });
+
+  it('checks the reason and who intervenes as the store does', () => {
+    const max = planReasonMax('jdoe');
+    renderDialog(null);
+    type('Nodes', 'c[065-068]');
+    // The reason's guide: what the drain takes, less what BBUI signs it with.
+    expect(within(dialog()).getByText(`0/${max}`)).toBeInTheDocument();
+    type(/^Reason/, '-x');
+    expect(said(/^Reason/)).toBe('A reason cannot start with "-".');
+    type(/^Reason/, 'x'.repeat(max + 1));
+    expect(said(/^Reason/)).toBe(`At most ${max} characters: this reason has ${max + 1}.`);
+    expect(submit()).toBeDisabled();
+    type(/^Reason/, 'x'.repeat(max));
+    expect(submit()).toBeEnabled();
+
+    type('Who intervenes', ' ');
+    expect(said('Who intervenes')).toBe('A name is required.');
+    expect(submit()).toBeDisabled();
+    type('Who intervenes', 'a'.repeat(65));
+    expect(said('Who intervenes')).toBe('At most 64 characters: this name has 65.');
+    expect(submit()).toBeDisabled();
+    type('Who intervenes', 'mlefevre');
+    expect(submit()).toBeEnabled();
+  });
+
+  it('a refused write keeps the dialog open and says why', () => {
+    const { plan, onClose } = renderDialog(null);
+    // As the store answers 409 when another plan took the node meanwhile.
+    plan.mockImplementationOnce(() => {
+      throw new Error('c065 is in "Fan swap" from 2026-12-12 08:00 to 12:00 UTC.');
+    });
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'BIOS 2.4');
+    fireEvent.click(submit());
+    expect(toast.error).toHaveBeenCalledWith('Not saved', {
+      description: 'c065 is in "Fan swap" from 2026-12-12 08:00 to 12:00 UTC.',
+    });
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(field(/^Reason/)).toHaveValue('BIOS 2.4');
+  });
+});
