@@ -44,6 +44,12 @@ export function slurmOut(host: Host): boolean {
   return host.slurm === 'drain' || host.slurm === 'down';
 }
 
+/** Slurm stores a drain reason as `[<user>] <reason>`; one with no brackets has no author. */
+export function slurmReasonParts(reason: string): { by: string | null; reason: string } {
+  const match = /^\[([^\]]+)\]\s*(.*)$/s.exec(reason);
+  return match === null ? { by: null, reason } : { by: match[1]!, reason: match[2]! };
+}
+
 /** Supervision says maintenance: the one test of it, for the pill's count and the band's row. */
 export function inMaintenance(host: Host): boolean {
   return host.packs.supervision === 'maintenance';

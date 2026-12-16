@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Host } from './model';
 import { hostFixture } from '../pages/host/fixtures/hosts';
-import { latchedAt, productionOf } from './production';
+import { latchedAt, productionOf, slurmReasonParts } from './production';
 
 const of = (name: Parameters<typeof hostFixture>[0], on?: string) =>
   productionOf(hostFixture(name, on));
@@ -68,5 +68,15 @@ describe('latchedAt', () => {
     expect(errors.length).toBeGreaterThan(0);
     expect(latchedAt(input.events)).toBe(Math.max(...errors.map((e) => e.ts)));
     expect(latchedAt([])).toBeNull();
+  });
+});
+
+describe('slurmReasonParts', () => {
+  it('reads who wrote a Slurm reason', () => {
+    expect(slurmReasonParts('[mlefevre] disk swap')).toEqual({
+      by: 'mlefevre',
+      reason: 'disk swap',
+    });
+    expect(slurmReasonParts('Not responding')).toEqual({ by: null, reason: 'Not responding' });
   });
 });

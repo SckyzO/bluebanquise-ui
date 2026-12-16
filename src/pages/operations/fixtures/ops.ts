@@ -2,7 +2,7 @@
 // through the source, as the screens get it; `playScenario` plays a Director scenario on it; the
 // builders make a snapshot, a board or an item by hand, for the cases the seeds do not hold.
 import { vi } from 'vitest';
-import { expand } from '../../data/nodeset';
+import { expand } from '../../../data/nodeset';
 import type {
   Alert,
   Board,
@@ -14,12 +14,13 @@ import type {
   Snapshot,
   SourceId,
   SourceTile,
-} from '../../data/model';
-import { inMaintenance } from '../../data/production';
-import type { DataSource } from '../../data/source';
-import { createSimulatorSource } from '../../sim';
-import { createWorld, type World } from '../../sim/world';
-import type { Item, Signal } from './types';
+} from '../../../data/model';
+import { inMaintenance } from '../../../data/production';
+import type { DataSource } from '../../../data/source';
+import { createSimulatorSource } from '../../../sim';
+import { createWorld, type World } from '../../../sim/world';
+import { untimedKeys } from '../issues';
+import type { Item, Signal } from '../types';
 
 export const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 export const MINUTE = 60_000;
@@ -48,21 +49,31 @@ export function seededOps(world: World = createWorld(NOW)): Ops {
 }
 
 /**
- * A Director scenario on the seeded world at NOW, as the presenter plays it. Under fake timers set
- * at NOW, by the caller's `beforeEach`: the source's clock is the real one.
+ * A Director scenario on the seeded world at NOW, as the presenter plays it, with the UI reporting
+ * the untimed keys. Under fake timers set at NOW, by the caller's `beforeEach`: the source's clock
+ * is the real one.
  */
 export function playScenario(id: 'gpu' | 'rack') {
   const source = createSimulatorSource(createWorld(NOW));
   // A source nobody listens to does not tick.
   const unsubscribe = source.subscribe(() => {});
   source.director.select(id);
+  // As the Shell does: the keys go to the store as soon as a snapshot shows them.
+  const report = () => {
+    const snapshot = source.getSnapshot();
+    source.store.reportFirstSeen(snapshot.now, untimedKeys(snapshot));
+  };
   return {
     source,
-    /** The next `n` steps, each followed by `seconds` of the clock. */
+    /** The next `n` steps, each followed by `seconds` of the clock, tick by tick. */
     step(n = 1, seconds = 20) {
       for (let i = 0; i < n; i++) {
         source.director.next();
-        vi.advanceTimersByTime(seconds * 1000);
+        report();
+        for (let s = 0; s < seconds; s++) {
+          vi.advanceTimersByTime(1000);
+          report();
+        }
       }
     },
     ops: () => opsOf(source),
@@ -110,6 +121,7 @@ export function makeAlert(over: Partial<Alert> & Pick<Alert, 'name'>): Alert {
     summary: '',
     since: NOW,
     state: 'firing',
+    silencedBy: [],
     ...over,
   };
 }
@@ -248,6 +260,7 @@ export function makeItem(over: Partial<Item> = {}): Item {
     racks: [],
     outside: 0,
     start,
+    startIsFallback: false,
     signals: new Map(hosts.map((h) => [h, signal(h)])),
     also: [],
     silencedUntil: null,

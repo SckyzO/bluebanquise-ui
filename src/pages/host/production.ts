@@ -7,6 +7,7 @@ import {
   inMaintenance,
   isStale,
   leftProductionAt,
+  slurmReasonParts,
   type HostInput,
   type Pack,
 } from '../../data/production';
@@ -19,6 +20,7 @@ export {
   leftProductionAt,
   productionOf,
   slurmOut,
+  slurmReasonParts,
   toHandle,
   type HostInput,
   type Pack,
@@ -63,12 +65,6 @@ export function noFreshData(
   }
   const at = pack === 'supervision' ? `, last pass at ${when(since)}` : ` since ${when(since)}`;
   return title ? `${name}: no fresh data${at}` : `No fresh data from ${name}${at}`;
-}
-
-/** Slurm stores a drain reason as `[<user>] <reason>`; one with no brackets has no author. */
-export function slurmReasonParts(reason: string): { by: string | null; reason: string } {
-  const match = /^\[([^\]]+)\]\s*(.*)$/s.exec(reason);
-  return match === null ? { by: null, reason } : { by: match[1]!, reason: match[2]! };
 }
 
 export type StepId = 'record' | 'probe' | 'ack' | 'endMaint' | 'resume';

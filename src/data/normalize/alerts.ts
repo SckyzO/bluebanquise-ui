@@ -33,6 +33,7 @@ export function fromAmAlerts(a: AmAlertV2[]): Alert[] {
     ...alertFields(alert.labels, alert.annotations),
     since: Date.parse(alert.startsAt),
     state: amState(alert.status),
+    silencedBy: alert.status.silencedBy,
   }));
 }
 
@@ -55,6 +56,8 @@ export function fromPromAlerts(r: PromAlertsResponse): Alert[] {
       ...alertFields(alert.labels, alert.annotations),
       since: Date.parse(alert.activeAt),
       state: 'pending',
+      // Alertmanager does not have it yet: no silence holds it.
+      silencedBy: [],
     }));
 }
 

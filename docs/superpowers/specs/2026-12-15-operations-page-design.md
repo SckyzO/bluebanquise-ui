@@ -189,7 +189,7 @@ The items are computed by a pure function, `itemsOf(snapshot, board, details, co
 |---|---|---|---|---|---|
 | Supervision | in maintenance | `maint:<by>:<reason>` | the reason ("DIMM B2 swap") | `maintenance.since` | none |
 | Alertmanager | `NodeDown`, firing or silenced | `alert:NodeDown` | "Node down" | the alert's `since` | critical |
-| Supervision | a failed or latched check | `check:<id>` | "Kernel errors (`dmesg`)" | the newest `Error` event of the host, else its last pass | error |
+| Supervision | a failed or latched check | `check:<id>` | "Kernel errors (`dmesg`)" | the newest `Error` event that names the check, else first seen (below) | error |
 | Alertmanager | another alert with a `host` label, firing or silenced | `alert:<alertname>` | the alert name | the alert's `since` | its severity |
 | Slurm | down | `slurm:down:<reason>` | "Slurm: down, Not responding" | `slurmReasonAt`, else first seen (below) | error |
 | Slurm | drained or draining | `slurm:drain:<reason>` | "Slurm: drained, IB link flapping" | `slurmReasonAt`, else first seen | info |
@@ -221,7 +221,7 @@ Why: a maintenance says why someone took the node out; a node that is gone expla
 2. The first node starts a group. A node joins the current group when its time is at most `stormWindowMin` (5 minutes) after the group's first node. Otherwise it starts the next group (maintainer). The window is anchored on the first node, not chained, so a slow cascade over an hour does not become one row (my call).
 3. Maintenance groups the same way: same `by`, same reason, started within the window.
 
-**A signal with no time of its own** (a Slurm reason with no `reason_time`) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, with the snapshot's `now`; the store keeps the first time of each key and drops the keys no longer sent (section 11). So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
+**A signal with no time of its own** (a Slurm reason with no `reason_time`; a check no `Error` event names, as one that starts failing once the error is latched, since a latched host writes no new event) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, with the snapshot's `now`; the store keeps the first time of each key and drops the keys no longer sent (section 11). So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
 
 **The rack rule** (maintainer). For each rack a group touches, the share is the group's nodes in that rack divided by every inventory host with that `rack`, whatever its type: a PDU takes them all (my call). In the simulator `r00` holds 40 service, storage, login and management hosts. A share strictly above `stormRackPercent` (75) names the group by the rack. The rule applies to issue groups only, never to maintenance items, and an issue keeps its rack name once someone takes it (my call):
 

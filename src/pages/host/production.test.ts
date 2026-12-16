@@ -14,7 +14,6 @@ import {
   productionRecord,
   productionSteps,
   runBlockedReason,
-  slurmReasonParts,
   stepsDone,
   stoppedAt,
   type HostInput,
@@ -371,13 +370,6 @@ describe('runBlockedReason', () => {
     expect(runBlockedReason(stale, false)).toBe(
       'Slurm has no fresh data: the steps cannot be checked.'
     );
-  });
-});
-
-describe('slurmReasonParts', () => {
-  it('reads who wrote a Slurm reason', () => {
-    expect(slurmReasonParts('[mlefevre] disk swap')).toEqual({ by: 'mlefevre', reason: 'disk swap' });
-    expect(slurmReasonParts('Not responding')).toEqual({ by: null, reason: 'Not responding' });
   });
 });
 

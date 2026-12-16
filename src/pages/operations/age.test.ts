@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_OPERATIONS } from '../../config';
 import { ageTone, formatDuration, noUpdateFor, noUpdateText } from './age';
-import { HOUR, MINUTE, NOW, makeItem } from './opsFixtures';
+import { HOUR, MINUTE, NOW, makeItem } from './fixtures/ops';
 
 const SECOND = 1000;
 

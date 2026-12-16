@@ -3,17 +3,8 @@
 // past a share of it. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
 import { checkLabel } from '../../data/checks';
-import type {
-  Alert,
-  Board,
-  ClusterEvent,
-  Host,
-  HostDetail,
-  Silence,
-  Snapshot,
-} from '../../data/model';
-import { inMaintenance, isStale } from '../../data/production';
-import { slurmReasonParts } from '../host/production';
+import type { Alert, Board, Host, HostDetail, Snapshot } from '../../data/model';
+import { inMaintenance, isStale, slurmReasonParts } from '../../data/production';
 import type { Chip, Item, Signal } from './types';
 
 const MINUTE = 60_000;
@@ -35,15 +26,30 @@ type Raw = Omit<Signal, 'host' | 'at'> & { at: number | null };
 // A maintenance signal carries who and why, for its item.
 type Found = Raw & { maintenance?: Item['maintenance'] };
 
+/** A Supervision Error event, by the checks it names. */
+interface SupervisionError {
+  ts: number;
+  checks: string[];
+}
+
+// "Failed: ssh, dmesg", as the pack writes it; the simulator's seeds write "failed: dmesg".
+const FAILED = /^failed:(.*)$/is;
+const checksOf = (text: string) =>
+  (FAILED.exec(text)?.[1] ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id !== '');
+
 /** What the signals read of a snapshot, indexed once for all its hosts. */
 interface Reads {
   sources: Snapshot['sources'];
   now: number;
   /** By host: the alerts that are a signal, at most one per name, the most severe, then oldest, first. */
   alerts: Map<string, Alert[]>;
-  /** By host: its newest Supervision Error event. */
-  errors: Map<string, ClusterEvent>;
-  active: Silence[];
+  /** By host: its Supervision Error events, newest first. */
+  errors: Map<string, SupervisionError[]>;
+  /** By id: when each silence ends. */
+  silenceEnds: Map<string, number>;
   details: ReadonlyMap<string, HostDetail>;
 }
 
@@ -72,52 +78,32 @@ function readsOf(snapshot: Snapshot, details: ReadonlyMap<string, HostDetail>): 
       list.filter((a) => !names.has(a.name) && names.add(a.name))
     );
   }
-  const errors = new Map<string, ClusterEvent>();
+  const errors = new Map<string, SupervisionError[]>();
   for (const e of snapshot.events) {
     if (e.kind !== 'Error' || e.src !== 'supervision' || e.host === null) continue;
-    const kept = errors.get(e.host);
-    if (kept === undefined || e.ts > kept.ts) errors.set(e.host, e);
+    const event = { ts: e.ts, checks: checksOf(e.text) };
+    const list = errors.get(e.host);
+    if (list === undefined) errors.set(e.host, [event]);
+    else list.push(event);
   }
+  for (const list of errors.values()) list.sort((a, b) => b.ts - a.ts);
   return {
     sources: snapshot.sources,
     now: snapshot.now,
     alerts,
     errors,
-    active: snapshot.silences.filter((s) => s.state === 'active'),
+    silenceEnds: new Map(snapshot.silences.map((s) => [s.id, s.endsAt])),
     details,
   };
 }
 
-// Alertmanager's rule: every matcher holds on the alert's labels, a label the alert lacks read as
-// empty, a regular expression matching the whole value. A pattern JavaScript cannot read (RE2's
-// `(?i)`) matches nothing here: the row then misses its "until", not its alert.
-function silences(s: Silence, a: Alert): boolean {
-  const labels: Record<string, string> = {
-    alertname: a.name,
-    severity: a.severity,
-    host: a.host ?? '',
-    rack: a.rack ?? '',
-  };
-  return s.matchers.every((m) => {
-    const value = labels[m.name] ?? '';
-    if (!m.isRegex) return (value === m.value) === m.isEqual;
-    let pattern: RegExp;
-    try {
-      pattern = new RegExp(`^(?:${m.value})$`);
-    } catch {
-      return false;
-    }
-    return pattern.test(value) === m.isEqual;
-  });
-}
-
-function alertSignal(a: Alert, label: string, active: Silence[]): Raw {
+function alertSignal(a: Alert, label: string, silenceEnds: ReadonlyMap<string, number>): Raw {
+  // Silenced until the last of the silences Alertmanager names for it ends. A time interval mutes
+  // with no silence: no end to say.
   let until: number | null = null;
-  if (a.state === 'silenced') {
-    // Silenced until the last silence on it ends.
-    for (const s of active) {
-      if ((until === null || s.endsAt > until) && silences(s, a)) until = s.endsAt;
-    }
+  for (const id of a.silencedBy ?? []) {
+    const end = silenceEnds.get(id);
+    if (end !== undefined && (until === null || end > until)) until = end;
   }
   return {
     cause: `alert:${a.name}`,
@@ -130,19 +116,21 @@ function alertSignal(a: Alert, label: string, active: Silence[]): Raw {
   };
 }
 
-// "Failed: ssh, dmesg", as the pack writes it; the simulator's seeds write "failed: dmesg".
-const FAILED = /^failed:\s*([^,\s]+)/i;
-
 /**
  * The first check that fails, in the pack's order; with none failing now, a latched error takes the
- * first check its newest Error event names, else `check:latched`. Its time is that event's; with
- * none, it has no time of its own.
+ * first check its newest Error event names, else `check:latched`. A check's time is the newest
+ * Error event that names it: one that fails after the error latched has none of its own.
  */
-function checkSignal(h: Host, error: ClusterEvent | undefined): Raw | null {
+function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
   if (h.failed.length === 0 && !h.latched) return null;
-  const id = h.failed[0] ?? (error === undefined ? undefined : FAILED.exec(error.text)?.[1]);
+  const newest = errors.at(0);
+  const id = h.failed.at(0) ?? newest?.checks.at(0);
   const name = id === undefined ? 'Latched error' : checkLabel(id);
   const label = id === undefined || name === id ? name : `${name} (${id})`;
+  const at =
+    id === undefined
+      ? (newest?.ts ?? null)
+      : (errors.find((e) => e.checks.includes(id))?.ts ?? null);
   return {
     cause: `check:${id ?? 'latched'}`,
     label,
@@ -150,7 +138,7 @@ function checkSignal(h: Host, error: ClusterEvent | undefined): Raw | null {
     also: name,
     chip: 'Error',
     rank: 1,
-    at: error?.ts ?? null,
+    at,
     silencedUntil: null,
   };
 }
@@ -178,10 +166,12 @@ function maintenanceSignal(
   detail: HostDetail | undefined,
   now: number
 ): Raw & { maintenance: NonNullable<Item['maintenance']> } {
-  // Supervision's summary says maintenance, its detail says who and why. Until the detail is read,
-  // the node is still in maintenance, not in some issue of its other signals.
-  const maintenance = detail?.supervision.maintenance ?? { by: '', reason: '', since: now };
-  const { by, reason, since } = maintenance;
+  // Supervision's summary says maintenance, its detail says who, why and since when. Until the
+  // detail is read, the node is still in maintenance, not in some issue of its other signals, with
+  // no time of its own.
+  const read = detail?.supervision.maintenance ?? null;
+  const maintenance = read ?? { by: '', reason: '', since: now };
+  const { by, reason } = maintenance;
   return {
     cause: `maint:${by}:${reason}`,
     label: reason === '' ? 'In maintenance' : reason,
@@ -189,7 +179,7 @@ function maintenanceSignal(
     also: 'In maintenance',
     chip: 'Maintenance',
     rank: 4,
-    at: since,
+    at: read === null ? null : read.since,
     silencedUntil: null,
     maintenance,
   };
@@ -205,10 +195,10 @@ function signalsOf(h: Host, r: Reads): Found[] {
   if (supervision && inMaintenance(h)) {
     signals.push(maintenanceSignal(r.details.get(h.name), r.now));
   }
-  if (down !== undefined) signals.push(alertSignal(down, 'Node down', r.active));
-  const check = supervision ? checkSignal(h, r.errors.get(h.name)) : null;
+  if (down !== undefined) signals.push(alertSignal(down, 'Node down', r.silenceEnds));
+  const check = supervision ? checkSignal(h, r.errors.get(h.name) ?? []) : null;
   if (check !== null) signals.push(check);
-  for (const a of alerts) if (a !== down) signals.push(alertSignal(a, a.name, r.active));
+  for (const a of alerts) if (a !== down) signals.push(alertSignal(a, a.name, r.silenceEnds));
   const slurm = isStale(input, 'slurm') ? null : slurmSignal(h);
   if (slurm !== null) signals.push(slurm);
   return signals;
@@ -219,6 +209,8 @@ interface Node {
   host: Host;
   index: number;
   signal: Signal;
+  /** The signal's time is the snapshot's: none from the packs, none seen yet. */
+  fallback: boolean;
   others: Raw[];
   maintenance: Item['maintenance'];
 }
@@ -293,6 +285,7 @@ function itemOf(group: Node[], rackSize: Map<string, number>, config: Operations
     racks,
     outside: racks.length === 0 ? 0 : nodes.filter((n) => !named.has(n.host.rack)).length,
     start: first.signal.at,
+    startIsFallback: first.fallback,
     signals: new Map(nodes.map((n) => [n.host.name, n.signal])),
     also: alsoOf(nodes),
     // Silenced while every node is, until the first of their silences ends.
@@ -320,11 +313,12 @@ export function itemsOf(
     const [first, ...others] = signalsOf(host, r);
     if (first === undefined) return;
     const { maintenance = null, ...raw } = first;
-    const at = raw.at ?? board.firstSeen.get(`${host.name}|${raw.cause}`) ?? snapshot.now;
+    const known = raw.at ?? board.firstSeen.get(`${host.name}|${raw.cause}`);
     const node: Node = {
       host,
       index,
-      signal: { ...raw, host: host.name, at },
+      signal: { ...raw, host: host.name, at: known ?? snapshot.now },
+      fallback: known === undefined,
       others,
       maintenance,
     };
@@ -338,7 +332,11 @@ export function itemsOf(
   const span = config.stormWindowMin * MINUTE;
   const items: Item[] = [];
   for (const nodes of byCause.values()) {
-    nodes.sort((a, b) => a.signal.at - b.signal.at || a.index - b.index);
+    // On a tie, a node with a time of its own goes first: it starts the group.
+    nodes.sort(
+      (a, b) =>
+        a.signal.at - b.signal.at || Number(a.fallback) - Number(b.fallback) || a.index - b.index
+    );
     let group: Node[] = [];
     for (const node of nodes) {
       if (group.length > 0 && node.signal.at - group[0].signal.at > span) {
@@ -357,11 +355,14 @@ export function itemsOf(
  * the store for their first-seen times.
  */
 export function untimedKeys(snapshot: Snapshot): string[] {
-  // A maintenance always has its time: the details do not change the keys.
+  // A maintenance gets its time with its detail, not from the store: never sent, so the details
+  // are not needed here.
   const r = readsOf(snapshot, new Map());
   const keys: string[] = [];
   for (const h of snapshot.hosts) {
-    for (const s of signalsOf(h, r)) if (s.at === null) keys.push(`${h.name}|${s.cause}`);
+    for (const s of signalsOf(h, r)) {
+      if (s.at === null && s.maintenance === undefined) keys.push(`${h.name}|${s.cause}`);
+    }
   }
   return keys.sort();
 }

@@ -16,7 +16,7 @@ import {
   makeSnapshot,
   playScenario,
   seededOps,
-} from './opsFixtures';
+} from './fixtures/ops';
 import type { Item } from './types';
 
 // The rack scenario runs the 488 hosts for minutes of simulated time: about 2 s on a workstation,
@@ -67,8 +67,8 @@ const nodeDown = (host: string, since = NOW - 10 * MINUTE) =>
   makeAlert({ name: 'NodeDown', severity: 'critical', host, since });
 const highLoad = (host: string, since: number) =>
   makeAlert({ name: 'NodeHighLoad', severity: 'warning', host, since });
-const silence = (over: Partial<Silence> & Pick<Silence, 'matchers' | 'endsAt'>): Silence => ({
-  id: `s-${over.endsAt}`,
+const silence = (over: Partial<Silence> & Pick<Silence, 'id' | 'endsAt'>): Silence => ({
+  matchers: [],
   createdBy: 'akim',
   comment: 'chrony rework',
   startsAt: NOW - HOUR,
@@ -286,6 +286,28 @@ describe('signals', () => {
     ]);
   });
 
+  it('a check is timed by the newest Error event that names it; with none, it takes its first-seen time', () => {
+    // Latched 41 min ago on services; bmc fails since, with no Error event of its own (the error
+    // was latched already).
+    const c145 = makeHost('c145', { latched: true, failed: ['bmc', 'services'] });
+    const events = [
+      { ...errorEvent('c145', NOW - 41 * MINUTE, []), text: 'failed: services' },
+      errorEvent('c145', NOW - 3 * HOUR, ['dmesg']),
+    ];
+    const { snapshot, items } = run({ hosts: [c145], events });
+    expect(untimedKeys(snapshot)).toEqual(['c145|check:bmc']);
+    expect(items.map((i) => [i.key, i.start])).toEqual([['check:bmc@c145', NOW]]);
+    const seen = makeBoard({ firstSeen: { 'c145|check:bmc': NOW - 2 * MINUTE } });
+    expect(itemsOfCase({ hosts: [c145], events, board: seen }).map((i) => i.start)).toEqual([
+      NOW - 2 * MINUTE,
+    ]);
+    // An older event that names it times it.
+    const named = [...events, errorEvent('c145', NOW - 5 * HOUR, ['bmc', 'dmesg'])];
+    expect(itemsOfCase({ hosts: [c145], events: named }).map((i) => i.start)).toEqual([
+      NOW - 5 * HOUR,
+    ]);
+  });
+
   it('[supervision] dmesg and [jdoe] dmesg are one cause', () => {
     const drained = (name: string, reason: string) =>
       makeHost(name, { slurm: 'drain', slurmReason: reason, slurmReasonAt: NOW - MINUTE });
@@ -302,12 +324,17 @@ describe('signals', () => {
   });
 
   it('a silenced alert makes a signal marked silenced; an inhibited one never names its node; a pending one and a host-less one make none', () => {
-    const skew = (host: string, state: Alert['state']) =>
-      makeAlert({ name: 'NodeClockSkew', host, since: NOW - 3 * HOUR, state });
     const { snapshot, items } = run({
       hosts: [makeHost('svc4'), makeHost('c001'), makeHost('c002'), makeHost('c003')],
       alerts: [
-        skew('svc4', 'silenced'),
+        // Alertmanager names the silences that hold it; one of them is not in the list any more.
+        makeAlert({
+          name: 'NodeClockSkew',
+          host: 'svc4',
+          since: NOW - 3 * HOUR,
+          state: 'silenced',
+          silencedBy: ['s-4h', 's-6h', 's-gone'],
+        }),
         // Only an inhibited alert: nothing names c001.
         makeAlert({
           name: 'BlueBanquiseHostError',
@@ -324,14 +351,10 @@ describe('signals', () => {
         makeAlert({ name: 'NodesFlapping', state: 'pending' }),
       ],
       silences: [
-        silence({
-          matchers: [equal('alertname', 'NodeClockSkew'), equal('host', 'svc4')],
-          endsAt: NOW + 4 * HOUR,
-        }),
-        silence({ matchers: [equal('host', 'svc4')], endsAt: NOW + 6 * HOUR }),
-        // Ended, or on another host: they do not hold it.
-        silence({ matchers: [equal('host', 'svc4')], endsAt: NOW + 8 * HOUR, state: 'expired' }),
-        silence({ matchers: [equal('host', 'svc5')], endsAt: NOW + 9 * HOUR }),
+        silence({ id: 's-4h', endsAt: NOW + 4 * HOUR }),
+        silence({ id: 's-6h', endsAt: NOW + 6 * HOUR }),
+        // Its labels match, but Alertmanager does not name it for the alert.
+        silence({ id: 's-9h', matchers: [equal('host', 'svc4')], endsAt: NOW + 9 * HOUR }),
       ],
     });
     expect(byKey(items).map((i) => [i.key, i.silencedUntil, i.also])).toEqual([
@@ -345,48 +368,25 @@ describe('signals', () => {
     expect(hostlessFiring(snapshot)).toBe(1);
   });
 
-  it('an item is silenced while every node of it is, until the first silence ends', () => {
-    const skew = (host: string, state: Alert['state'] = 'silenced') =>
-      makeAlert({ name: 'NodeClockSkew', host, since: NOW - HOUR, state });
+  it('an item is silenced while every node of it is, until the first of their silences ends', () => {
+    const skew = (host: string, silencedBy: string[], state: Alert['state'] = 'silenced') =>
+      makeAlert({ name: 'NodeClockSkew', host, since: NOW - HOUR, state, silencedBy });
     const silences = [
-      // A regular expression on svc1 and svc2, a negation on all but svc2.
-      silence({
-        matchers: [{ name: 'host', value: 'svc1|svc2', isRegex: true, isEqual: true }],
-        endsAt: NOW + HOUR,
-      }),
-      silence({
-        matchers: [{ name: 'host', value: 'svc2', isRegex: false, isEqual: false }],
-        endsAt: NOW + 3 * HOUR,
-      }),
+      silence({ id: 's-1h', endsAt: NOW + HOUR }),
+      silence({ id: 's-3h', endsAt: NOW + 3 * HOUR }),
     ];
     const hosts = makeHosts('svc[1-3]');
-    const both = itemsOfCase({ hosts, alerts: [skew('svc1'), skew('svc2')], silences });
-    expect(both.map((i) => [i.hosts, i.silencedUntil])).toEqual([[['svc1', 'svc2'], NOW + HOUR]]);
-    const three = itemsOfCase({
-      hosts,
-      alerts: [skew('svc1'), skew('svc2'), skew('svc3', 'firing')],
-      silences,
-    });
-    expect(three.map((i) => [i.hosts, i.silencedUntil])).toEqual([
-      [['svc1', 'svc2', 'svc3'], null],
+    const silenced = (alerts: Alert[]) =>
+      itemsOfCase({ hosts, alerts, silences }).map((i) => [i.hosts, i.silencedUntil]);
+    // svc1 until its last silence ends, 3 h; svc2 until 1 h: the item until 1 h.
+    expect(silenced([skew('svc1', ['s-1h', 's-3h']), skew('svc2', ['s-1h'])])).toEqual([
+      [['svc1', 'svc2'], NOW + HOUR],
     ]);
-  });
-
-  it('a silence pattern JavaScript cannot read gives no end, and the items still come', () => {
-    const items = itemsOfCase({
-      hosts: [makeHost('svc1')],
-      alerts: [makeAlert({ name: 'NodeClockSkew', host: 'svc1', state: 'silenced' })],
-      // RE2's inline flag, which Alertmanager takes.
-      silences: [
-        silence({
-          matchers: [{ name: 'host', value: '(?i)SVC1', isRegex: true, isEqual: true }],
-          endsAt: NOW + HOUR,
-        }),
-      ],
-    });
-    expect(items.map((i) => [i.key, i.silencedUntil])).toEqual([
-      ['alert:NodeClockSkew@svc1', null],
-    ]);
+    expect(
+      silenced([skew('svc1', ['s-3h']), skew('svc2', ['s-1h']), skew('svc3', [], 'firing')])
+    ).toEqual([[['svc1', 'svc2', 'svc3'], null]]);
+    // Muted by a time interval: silenced, by no silence, so with no end to say.
+    expect(silenced([skew('svc1', [])])).toEqual([[['svc1'], null]]);
   });
 });
 
@@ -508,11 +508,26 @@ describe('grouping', () => {
       'c004|check:dmesg',
     ]);
     // c001's first-seen time goes into the window like any other: c002 joins it. c003 was never
-    // seen yet (a viewer's board has none): the snapshot's time.
-    expect(byKey(items).map((i) => [i.hosts, i.start])).toEqual([
-      [['c004'], NOW - 15 * MINUTE],
-      [['c001', 'c002'], NOW - 40 * MINUTE],
-      [['c003'], NOW],
+    // seen yet: the snapshot's time, said to be one.
+    expect(byKey(items).map((i) => [i.hosts, i.start, i.startIsFallback])).toEqual([
+      [['c004'], NOW - 15 * MINUTE, false],
+      [['c001', 'c002'], NOW - 40 * MINUTE, false],
+      [['c003'], NOW, true],
+    ]);
+  });
+
+  it("a viewer's untimed signal starts at the snapshot's time, said to be a fallback", () => {
+    // A viewer's board has no first-seen times: their keys carry Slurm reasons.
+    const viewer = makeBoard({ me: { user: 'guest', lastVisit: null } });
+    const hosts = [
+      makeHost('c001', { slurm: 'drain', slurmReason: '[jdoe] IB link', slurmReasonAt: null }),
+      makeHost('c002', { slurm: 'drain', slurmReason: '[jdoe] PSU', slurmReasonAt: NOW - HOUR }),
+    ];
+    expect(
+      byKey(itemsOfCase({ hosts, board: viewer })).map((i) => [i.key, i.start, i.startIsFallback])
+    ).toEqual([
+      ['slurm:drain:IB link@c001', NOW, true],
+      ['slurm:drain:PSU@c002', NOW - HOUR, false],
     ]);
   });
 
@@ -525,9 +540,11 @@ describe('grouping', () => {
     });
     const snapshot = makeSnapshot({ hosts: [host] });
     const items = itemsOf(snapshot, snapshot.board, new Map(), DEFAULT_OPERATIONS);
-    expect(items.map((i) => [i.kind, i.title, i.publicTitle, i.start])).toEqual([
-      ['maintenance', 'In maintenance', 'In maintenance', NOW],
+    expect(items.map((i) => [i.kind, i.title, i.publicTitle, i.start, i.startIsFallback])).toEqual([
+      ['maintenance', 'In maintenance', 'In maintenance', NOW, true],
     ]);
+    // Its time comes with its detail: it is not one to report.
+    expect(untimedKeys(snapshot)).toEqual([]);
   });
 });
 
@@ -748,12 +765,11 @@ describe('the rack scenario', () => {
         ],
       ]);
       // Step 2 only shows the Alerts page; step 3 brings the power back, and the nodes boot. c145
-      // was latched before the power loss: its check takes that Error event's time, 41 min ago,
-      // out of the rack's window.
+      // was latched before the power loss, so no Error event names its bmc check: it takes the
+      // time the UI first saw it, with the rack.
       play.step(2);
       expect(onRack().map((i) => [i.title, fold(i.hosts)])).toEqual([
-        ['BMC answers (bmc)', 'c145'],
-        ['BMC answers (bmc) in rack r05', 'c[129-144,146-160]'],
+        ['BMC answers (bmc) in rack r05', 'c[129-160]'],
       ]);
       // Acknowledged and resumed: the rack's item is over. c145's service failed before it all,
       // and still does: its seeded item is back.

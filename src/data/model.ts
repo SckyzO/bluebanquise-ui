@@ -267,6 +267,11 @@ export interface Alert {
   summary: string;
   since: number;
   state: 'firing' | 'pending' | 'silenced' | 'inhibited';
+  /**
+   * The ids of the silences Alertmanager says hold it. The normalizer always sets it, empty when
+   * none does; an alert a test builds by hand may leave it out.
+   */
+  silencedBy?: string[];
 }
 
 /** An Alertmanager silence. */
