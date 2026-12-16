@@ -243,6 +243,7 @@ describe('the Director', () => {
       store: act,
       publish: () => {},
       rebuild: () => {},
+      identify: () => {},
     });
     director.select('gpu');
     director.autoplay(true);

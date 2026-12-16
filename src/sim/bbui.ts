@@ -58,7 +58,7 @@ function write(w: World, entry: Omit<SimEntry, 'id'>): SimEntry {
 const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
 
 /**
- * Adds a note on hosts, one entry for all of them. Throws, and changes nothing, for an unknown host,
+ * Adds a note on hosts, one entry for all of them. Throws, and changes nothing, for no host, an unknown host,
  * an empty user or a text that is not one line of 1 to `STORE_TEXT_MAX` characters.
  */
 export function addNote(
@@ -68,6 +68,7 @@ export function addNote(
   user: string,
   at = w.now
 ): SimEntry {
+  if (hosts.length === 0) throw new Error('A note needs a node.');
   for (const name of hosts) host(w, name);
   needUser(user, 'A note');
   const error = validateNote(text);

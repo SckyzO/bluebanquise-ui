@@ -148,7 +148,7 @@ export function HostActions({ detail }: { detail: HostDetail }) {
           onClose={() => setDialog(null)}
           onConfirm={(text) => {
             setDialog(null);
-            storeWrite(`Note added to ${host.name}`, () => store.addNote(host.name, text, USER));
+            storeWrite(`Note added to ${host.name}`, () => store.addNote([host.name], text, USER));
           }}
         />
       )}

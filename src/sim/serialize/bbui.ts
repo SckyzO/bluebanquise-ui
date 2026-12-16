@@ -2,7 +2,7 @@
 import { chipOf } from '../../data/journalKinds';
 import type { JournalQuery } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import type { BbuiHostRecord, BbuiJournalEntry, BbuiJournalPage } from '../../data/wire';
+import type { BbuiBoard, BbuiHostRecord, BbuiJournalEntry, BbuiJournalPage } from '../../data/wire';
 import type { SimEntry } from '../bbui';
 import { host, type World } from '../world';
 
@@ -39,6 +39,9 @@ export function bbuiHost(w: World, name: string): BbuiHostRecord {
   };
 }
 
+/** The store's board: its revision. */
+export const bbuiBoard = (w: World): BbuiBoard => ({ revision: w.bbui.revision });
+
 const toWire = (e: SimEntry): BbuiJournalEntry => ({
   id: e.id,
   kind: e.kind,
@@ -63,7 +66,7 @@ export function journalPage(entries: readonly SimEntry[], q: JournalQuery): Bbui
   const said = (e: SimEntry) =>
     [e.text, e.part, e.serial, e.ticket, e.by].some((f) => f?.toLowerCase().includes(text)) ||
     e.hosts.some((h) => h.toLowerCase() === text);
-  const within = entries.filter((e) => q.since <= e.at && (q.until === null || e.at < q.until));
+  const within = entries.filter((e) => q.since <= e.at);
   const found = within.filter(
     (e) =>
       (q.chip === null || chipOf(e.kind, e.action) === q.chip) &&

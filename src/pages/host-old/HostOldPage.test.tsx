@@ -340,7 +340,7 @@ describe('the host page', () => {
       target: { value: ' waiting for NVMe ' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add note' }));
-    expect(addNote).toHaveBeenCalledWith('c017', 'waiting for NVMe', 'jdoe');
+    expect(addNote).toHaveBeenCalledWith(['c017'], 'waiting for NVMe', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('Note added to c017');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const panel = within(screen.getByRole('region', { name: 'Notes' }));

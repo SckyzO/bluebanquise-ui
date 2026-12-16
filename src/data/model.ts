@@ -192,9 +192,8 @@ export interface JournalQuery {
   /** An entry whose set holds one of them; none filters nothing. A group sends its hosts. */
   hosts: string[];
   by: string | null;
-  /** The window, in ms: since <= at < until; null until is open. */
+  /** The window opens at this time, in ms: since <= at. */
   since: number;
-  until: number | null;
   offset: number;
   limit: number;
 }
@@ -345,4 +344,6 @@ export interface Snapshot {
     /** GPUs allocated over GPUs of the Slurm nodes, 0 to 1. Empty on a cluster with no GPU. */
     gpuAllocRatio: Series;
   };
+  /** BBUI's own store: what changed in it. */
+  board: Board;
 }

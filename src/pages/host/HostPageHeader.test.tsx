@@ -432,7 +432,7 @@ describe('HostPageHeader', () => {
       target: { value: 'RMA 88231' },
     });
     fireEvent.click(dialog.getByRole('button', { name: 'Add note' }));
-    expect(addNote).toHaveBeenCalledWith('c017', 'RMA 88231', 'jdoe');
+    expect(addNote).toHaveBeenCalledWith(['c017'], 'RMA 88231', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('Note added to c017');
   });
 

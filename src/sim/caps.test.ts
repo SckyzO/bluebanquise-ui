@@ -18,7 +18,7 @@ interface Calls {
   maintStart(hosts: string[], reason: string, user: string): void;
   maintStop(hosts: string[], reason: string, user: string): void;
   probe(hosts: string[], user: string): void;
-  addNote(host: string, text: string, user: string): void;
+  addNote(hosts: string[], text: string, user: string): void;
   addLogbookEntry(host: string, text: string, user: string): void;
   recordAction(record: ActionRecord, user: string): void;
 }
@@ -38,7 +38,7 @@ function churn(calls: Calls, round: number) {
   const action = round % 2 === 0 ? 'Start maintenance' : 'End maintenance';
   calls.recordAction({ hosts: maintenance, action, text: `round ${round}` }, 'jdoe');
   calls.probe(['c004'], 'jdoe');
-  calls.addNote('c007', `store note ${round}`, 'jdoe');
+  calls.addNote(['c007'], `store note ${round}`, 'jdoe');
   calls.addLogbookEntry('c007', `store entry ${round}`, 'jdoe');
 }
 
@@ -60,7 +60,7 @@ describe('caps', () => {
       maintStart: (hosts, reason, user) => void maintStart(w, hosts, reason, user),
       maintStop: (hosts, reason, user) => void maintStop(w, hosts, reason, user),
       probe: (hosts, user) => void probe(w, hosts, user),
-      addNote: (host, text, user) => void addNote(w, [host], text, user),
+      addNote: (hosts, text, user) => void addNote(w, hosts, text, user),
       addLogbookEntry: (host, text, user) =>
         void addLogbookEntry(w, host, { text, part: null, serial: null, ticket: null }, user),
       recordAction: (record, user) => void recordAction(w, record, user),

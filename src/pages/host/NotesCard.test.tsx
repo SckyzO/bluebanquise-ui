@@ -81,13 +81,13 @@ describe('NotesCard', () => {
     field().focus();
     fireEvent.change(field(), { target: { value: ' first ' } });
     fireEvent.submit(field().closest('form')!);
-    expect(addNote).toHaveBeenLastCalledWith('c017', 'first', 'jdoe');
+    expect(addNote).toHaveBeenLastCalledWith(['c017'], 'first', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('Note added to c017');
     expect(field()).toHaveValue('');
     expect(field()).toHaveFocus();
     fireEvent.change(field(), { target: { value: 'second' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(addNote).toHaveBeenLastCalledWith('c017', 'second', 'jdoe');
+    expect(addNote).toHaveBeenLastCalledWith(['c017'], 'second', 'jdoe');
     expect(addNote).toHaveBeenCalledTimes(2);
     expect(field()).toHaveFocus();
   });

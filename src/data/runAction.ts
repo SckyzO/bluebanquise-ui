@@ -1,5 +1,5 @@
 import { actionName } from './actionNames';
-import type { Actions } from './source';
+import type { Actions, DataSource } from './source';
 
 export interface ActionRequest {
   /** The action's name ("Drain", "End maintenance", "Silence"): what the journal records. */
@@ -24,6 +24,12 @@ export interface RunActionEnv {
   act: Actions;
   record(entry: ActionRecord, user: string): void;
 }
+
+/** What `runAction` needs of a data source: its actions, and its store to record into. */
+export const runEnvOf = (source: DataSource): RunActionEnv => ({
+  act: source.act,
+  record: (entry, user) => void source.store.recordAction(entry, user),
+});
 
 export interface RunResult {
   id: string;

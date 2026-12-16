@@ -236,7 +236,7 @@ export function HostActionDialogs({
         onClose={onClose}
         onConfirm={(text) => {
           onClose();
-          storeWrite(`Note added to ${name}`, () => store.addNote(name, text, USER));
+          storeWrite(`Note added to ${name}`, () => store.addNote([name], text, USER));
         }}
       />
     );

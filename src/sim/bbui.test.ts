@@ -51,6 +51,7 @@ describe('addNote', () => {
       'At most 1000 characters: this note has 1001.'
     );
     expect(() => addNote(w, ['c017'], 'text', '  ')).toThrow();
+    expect(() => addNote(w, [], 'text', 'jdoe')).toThrow('A note needs a node.');
     expect(w.bbui).toEqual(before);
   });
 
@@ -554,7 +555,6 @@ const query = (change: Partial<JournalQuery>): JournalQuery => ({
   hosts: [],
   by: null,
   since: NOW - 90 * DAY,
-  until: null,
   offset: 0,
   limit: 25,
   ...change,
@@ -604,13 +604,14 @@ describe('journalPage', () => {
     );
     expect(ids({ by: 'alice' })[0]).toBe('j-10');
 
-    // The window is since <= at < until; its authors are the Person filter's options, sorted.
+    // The window is since <= at; its authors are the Person filter's options, sorted.
     const bmc = w.bbui.entries.find((e) => e.text === 'BMC firmware 2.14 to 2.16')!;
-    const span = query({ since: bmc.at, until: NOW - 12 * DAY });
-    expect(journalPage(w.bbui.entries, span).entries.map((e) => e.id)).toEqual([bmc.id]);
-    expect(journalPage(w.bbui.entries, span).authors).toEqual([bmc.by]);
-    expect(ids({ since: bmc.at + 1, until: NOW - 12 * DAY })).toEqual([]);
-    expect(ids({ since: bmc.at - 1, until: bmc.at })).toEqual([]);
+    const from = query({ since: bmc.at });
+    expect(journalPage(w.bbui.entries, from).entries.map((e) => e.id)).toContain(bmc.id);
+    expect(journalPage(w.bbui.entries, from).total).toBe(
+      w.bbui.entries.filter((e) => e.at >= bmc.at).length
+    );
+    expect(ids({ since: bmc.at + 1 })).not.toContain(bmc.id);
     // The other filters do not narrow the authors.
     expect(journalPage(w.bbui.entries, query({ by: 'alice', chip: 'notes' })).authors).toEqual([
       'alice',

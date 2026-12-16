@@ -31,7 +31,7 @@ export function NotesCard({ host, notes, now }: { host: string; notes: HostNote[
     const refused = validateNote(text);
     setError(refused ?? undefined);
     if (refused !== null) return;
-    if (storeWrite(`Note added to ${host}`, () => store.addNote(host, text.trim(), USER))) {
+    if (storeWrite(`Note added to ${host}`, () => store.addNote([host], text.trim(), USER))) {
       setText('');
       field.current?.focus();
     }

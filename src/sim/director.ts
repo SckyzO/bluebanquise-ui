@@ -1,7 +1,7 @@
 // The Director: the demo's script. It runs a scenario step by step, or on autoplay, against the
 // world of the simulator. It is not part of the DataSource: phase 2 has no Director.
 import type { RangeMetric } from '../data/range';
-import type { Actions, StoreActions } from '../data/source';
+import type { Actions, Identity, StoreActions } from '../data/source';
 import { measuredSince } from './history';
 import { SCENARIOS, type Scenario } from './scenarios';
 import { int, mulberry32 } from './rng';
@@ -43,6 +43,12 @@ export interface Director {
    * sample its ring still holds. Before it, the history of a range query is generated.
    */
   measuredSince(metric: RangeMetric, host?: string): number;
+  /**
+   * The demo's stand-in for the login: who the store answers to (a viewer reads no journal). It
+   * publishes when the identity changes. The data source of phase 2 has no Director: the server
+   * reads the session.
+   */
+  setIdentity(who: Identity): void;
   /** The simulated "Test connection": a latency, the same for the same URL every time. */
   testSource(url: string): { latencyMs: number };
 }
@@ -56,6 +62,8 @@ interface DirectorEnv {
   publish(): void;
   /** Replace the world by a new one from the same seed. */
   rebuild(): void;
+  /** Sets who is logged in; publishes when it changed. */
+  identify(who: Identity): void;
 }
 
 const INITIAL: DirectorState = {
@@ -177,6 +185,7 @@ export function createDirector(env: DirectorEnv): Director {
       for (const ch of url) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
       return { latencyMs: int(mulberry32(h), 5, 40) };
     },
+    setIdentity: (who) => env.identify(who),
     runStart: () => env.world().runStart,
     measuredSince: (metric, host) => measuredSince(env.world(), metric, host),
     reset() {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDirector } from './director';
 import { sampleMetrics } from './metrics';
 import { createWorld } from './world';
@@ -11,6 +11,7 @@ describe('director testSource', () => {
     store: {} as never,
     publish: () => {},
     rebuild: () => {},
+    identify: () => {},
   });
 
   it('is the same twice and between 5 and 40 ms', () => {
@@ -34,6 +35,7 @@ describe('director runStart', () => {
       store: {} as never,
       publish: () => {},
       rebuild: () => {},
+      identify: () => {},
     });
     world.now += 600_000;
     expect(director.runStart()).toBe(start);
@@ -51,6 +53,7 @@ describe('director measuredSince', () => {
       store: {} as never,
       publish: () => {},
       rebuild: () => {},
+      identify: () => {},
     });
     // Runs the clock on to `minutes` after the start, a sample every 5 s.
     const run = (minutes: number) => {
@@ -77,5 +80,21 @@ describe('director measuredSince', () => {
     run(55);
     expect(director.measuredSince('cpu', 'c001')).toBe(start + 40 * MIN + 5000);
     expect(director.measuredSince('clusterPowerW')).toBe(start + 25 * MIN + 5000);
+  });
+});
+
+describe('director setIdentity', () => {
+  it('tells the simulator who is logged in', () => {
+    const identify = vi.fn();
+    const director = createDirector({
+      world: () => createWorld(Date.UTC(2026, 11, 14)),
+      act: {} as never,
+      store: {} as never,
+      publish: () => {},
+      rebuild: () => {},
+      identify,
+    });
+    director.setIdentity({ user: 'jdoe', role: 'viewer' });
+    expect(identify).toHaveBeenCalledWith({ user: 'jdoe', role: 'viewer' });
   });
 });

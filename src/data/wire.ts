@@ -384,11 +384,11 @@ export interface BbuiJournalEntry {
 }
 
 /**
- * `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&until=&offset=&limit=`, newest first. `q` looks in
+ * `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `q` looks in
  * the text, part, serial, ticket and author, in any case, and a node name finds the entries whose
  * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
  * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
- * groups. The window is `since <= created_at < until`, ISO 8601 in UTC.
+ * groups. The window is `since <= created_at`, ISO 8601 in UTC.
  */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
@@ -425,4 +425,6 @@ export interface WireBundle {
   packJobs: PackJobs;
   /** slurmrestd `GET /slurm/v0.0.46/jobs`. */
   jobs: SlurmrestdJobs;
+  /** BBUI's store, `GET /api/v1/board`. */
+  board: BbuiBoard;
 }
