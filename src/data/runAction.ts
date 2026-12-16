@@ -31,6 +31,8 @@ export interface RunActionEnv {
    * When the earliest of these hosts left production, as the client sees it now; null when none of
    * them did, or no pack says when. A way back already recorded on a host while it is still out
    * (End maintenance, then Resume) keeps the time it recorded.
+   * An entry's `outSince` is the earliest across its node set, so a later action on part of that
+   * set can carry a sibling's earlier time.
    */
   outSince(hosts: string[]): number | null;
   record(entry: ActionRecord, user: string): void;

@@ -173,7 +173,7 @@ The entry records what was sent; the result stays in the pack's job.
   - "3 notes" and "1 maintenance started" open Journal, kind Notes or Maintenances, since the visit (`?since=<visit + 1 ms>`), or on its last 24 hours (`?period=24h`) with no visit. For a viewer they are plain text: the Journal is locked.
 - A count of 0 is left out; with none, "Nothing new since your visit". At the end: "See what changed", which opens Now with `?since=visit` (my call), and "Mark as read".
 - New issues are Detected and Taken items that started after the visit. Returned counts the board's back entries after it (section 4). Notes and maintenances are the board's `since_last_visit` counts: entries written by someone else, as my own writes are not news to me (my call).
-- **Two windows, two names** (my call). The band counts since my visit; the Back today counter and tile count since midnight. They never share a word: the band and the `?since=visit` view say "since your visit", "new" and "returned", the default view and Overview say "today" and "Back today". With `?since=visit`, a removable chip "Since your visit, yesterday 18:04" sits above the table. A counter still counts the rows it filters to, so a pick never shows more than it says: Detected's and Taken's lines read "5 new since your visit", and the fourth, "Returned since your visit", counts the returns since the visit.
+- **Two windows, two names** (my call). The band counts since my visit; the Back today counter and tile count since midnight. They never share a word: the band and the `?since=visit` view say "since your visit", "new" and "returned", the default view and Overview say "today" and "Back today". With `?since=visit`, a removable chip "Since your visit, yesterday 18:04" sits above the table. A counter still counts the rows it filters to, so a pick never shows more than it says: Detected's and Taken's lines read "N new since your visit", and the fourth, "Returned since your visit", counts the returns since the visit.
 - **The last visit** is the time of my last "Mark as read", kept per user by the store (section 11). It moves only on that click, so a reload or a visit does not lose the news (my call). With no record, the band counts the last 24 hours and says "In the last 24 hours".
 - "Mark as read" sets it to now. A viewer can mark as read: it is a personal marker, not an action on the cluster (my call).
 
@@ -303,7 +303,7 @@ A node is "ready to finish" when steps 1 and 2 of its Back to production are don
 - **Age colors** (maintainer): green under 30 minutes, amber under 2 hours, red beyond. These are the defaults of `ageAmberMin` and `ageRedMin` (section 13). The color is a dot before the text, and the text carries the value, so the color is never alone. They apply to Detected and Taken only: a maintenance is planned work (my call).
 - **Last update:**
   - The newest of: the board's `last_updates` entry of each of the item's nodes, when written after the item's start; a drain by a person (`[mlefevre] …` at `slurmReasonAt`). Now never reads the paged journal (my call).
-  - It reads "25 min · "rebooting it"", or nothing. A viewer gets who, when and the kind: "25 min · note by jdoe".
+  - It reads "25 min · "rebooting it"", or nothing. A claim entry reads by its label ("Claim ended by bbui"), as it has no text of its own. A viewer gets who, when and the kind: "25 min · note by jdoe".
   - Maintenance: "step 2 of 5 · waiting for the NVMe" for one node, the first step not done (host spec, section 7), "2 of 4 ready to finish" for more.
   - Back: "out 3 h 12".
 - **No update for 2 h** (maintainer). A Taken item whose last update is older than `noUpdateMin` (120) reads, in amber, "No update for 2 h 10".
@@ -972,7 +972,7 @@ The tab list shows only the tabs that exist: Journal from 10.1, Now from 10.2 (i
 39. Assigning an item to someone else is out of scope.
 40. The panel's checked nodes are not in the URL: every node is checked when it opens.
 41. Probe now stays a button with no dialog, on several nodes too.
-42. The band counts since the visit and says "since your visit", "new" and "returned"; Back today counts since midnight and says "today". "See what changed" opens Now with `?since=visit`, where the counters count that window.
+42. The band counts since the visit and says "since your visit", "new" and "returned"; Back today counts since midnight and says "today". "See what changed" opens Now with `?since=visit`, where a counter's number is the rows it shows and its line says how many are new.
 43. The rack share counts every inventory host of the rack, whatever its type; the rule names issue groups only, never maintenance items, and an issue keeps its rack name once taken.
 44. A signal with no time takes the first time a UI saw it, kept in the store by key, and goes into the window like any other.
 45. A claim ends when every node it holds is clear: in production and with no firing alert. The simulator's worker step checks it in the POC, the BBUI backend in phase 2.
