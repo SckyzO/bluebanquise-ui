@@ -1,0 +1,87 @@
+import { Button, Input, Modal, Textarea } from '@sckyzo/cosmos-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { focusIfLost } from '../../app/focus';
+import { USER } from '../../app/role';
+import { NOTE_ASK } from '../../components/actionAsks';
+import { useStoreWrite } from '../../components/useStoreWrite';
+import { fold } from '../../data/nodeset';
+import type { Snapshot } from '../../data/model';
+import { useSnapshot, useSource } from '../../data/source';
+import { parseNodeset, validateNote } from '../../data/validate';
+
+const selectHosts = (s: Snapshot) => s.hosts;
+
+/**
+ * Adds a note on a node set. The set is checked against the inventory, the note as the host
+ * page's is (`validateNote`): Add note stays disabled until both are valid, so a set refused in
+ * part, or a text the store would refuse, sends nothing. It closes once the store has the note.
+ */
+export function NoteDialog({ onClose }: { onClose: () => void }) {
+  const { store } = useSource();
+  const storeWrite = useStoreWrite();
+  const hosts = useSnapshot(selectHosts);
+  const [nodes, setNodes] = useState('');
+  const [text, setText] = useState('');
+  const first = useRef<HTMLInputElement>(null);
+  // When the opener goes away with the write, the page heading takes the focus, as ReasonDialog does.
+  useEffect(() => focusIfLost, []);
+
+  const known = useMemo(() => new Set(hosts.map((h) => h.name)), [hosts]);
+  const parsed = useMemo(
+    () => parseNodeset(nodes, (name) => (known.has(name) ? null : `Not in the inventory: ${name}`)),
+    [nodes, known]
+  );
+  const set = 'hosts' in parsed ? parsed.hosts : null;
+  const noteError = validateNote(text);
+
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    if (set === null || noteError !== null) return;
+    if (storeWrite(`Note added to ${fold(set)}`, () => store.addNote(set, text.trim(), USER))) {
+      onClose();
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} size="md" initialFocus={first}>
+      <Modal.Header title="Add a note" description={NOTE_ASK.text} onClose={onClose} />
+      <form onSubmit={add} noValidate>
+        <Modal.Body className="space-y-4">
+          <Input
+            label="Nodes"
+            className="font-mono"
+            placeholder="c[001-004]"
+            value={nodes}
+            error={
+              nodes.trim() === '' || set !== null ? undefined : (parsed as { error: string }).error
+            }
+            ref={first}
+            onChange={(e) => setNodes(e.target.value)}
+          />
+          <Textarea
+            label={NOTE_ASK.field}
+            labelTrailing={
+              <span className="font-mono text-xs text-(--color-text-secondary)">
+                {[...text.trim()].length}/{NOTE_ASK.max}
+              </span>
+            }
+            rows={3}
+            value={text}
+            // An empty field is not an error yet: Add note is disabled, and the label says what
+            // is expected.
+            error={text.trim() === '' ? undefined : (noteError ?? undefined)}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={set === null || noteError !== null}>
+            {NOTE_ASK.confirm}
+          </Button>
+        </Modal.Footer>
+      </form>
+    </Modal>
+  );
+}
