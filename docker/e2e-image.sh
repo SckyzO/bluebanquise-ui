@@ -17,7 +17,7 @@ mounted="$run_id-mounted"
 template_dir=$(mktemp -d)
 
 cleanup() {
-  docker rm -f "$good" "$bad" "$kpi" "$base" "$mounted" > /dev/null 2>&1 || true
+  docker rm -f "$good" "$bad" "$kpi" "$base" "$mounted" "$run_id-early" > /dev/null 2>&1 || true
   rm -rf "$template_dir"
   docker network rm "$network" > /dev/null 2>&1 || true
 }
@@ -105,11 +105,22 @@ docker run --rm --network "$network" \
   -e E2E_IMAGE=1 \
   "$playwright" node_modules/.bin/playwright test
 
-# `docker stop` sends SIGTERM and waits 10 s for the exit: the server must not make it wait.
-started=$(date +%s)
-docker stop "$good" > /dev/null
-took=$(($(date +%s) - started))
-if [ "$took" -ge 5 ]; then
-  echo "docker stop took ${took}s: the server does not exit on SIGTERM" >&2
-  exit 1
-fi
+# `docker stop` sends SIGTERM. The grace period is raised to 10 s so that a server which ignores
+# the signal fails here (exit 137, or a slow stop) instead of passing on a short default grace.
+check_stop() { # container, label
+  local started took code
+  started=$(date +%s)
+  docker stop -t 10 "$1" > /dev/null
+  took=$(($(date +%s) - started))
+  code=$(docker inspect -f '{{.State.ExitCode}}' "$1")
+  if [ "$code" != 0 ] || [ "$took" -ge 5 ]; then
+    echo "$2: docker stop gave exit code $code after ${took}s: the server must exit 0 on SIGTERM, in under 5 s" >&2
+    exit 1
+  fi
+}
+check_stop "$good" "a running server"
+
+# A SIGTERM right after `docker run`, before the server listens, must stop it too.
+early="$run_id-early"
+docker run -d --name "$early" --network "$network" --read-only --tmpfs /tmp "$image" > /dev/null
+check_stop "$early" "a server stopped at once"

@@ -12,14 +12,17 @@ const paths: Paths = {
   legacyTemplate: LEGACY_TEMPLATE_PATH,
 };
 
+// The listeners go up before main runs: as PID 1, Node drops a SIGTERM that arrives while the
+// server starts, and `docker stop` right after `docker run` would end in a kill (exit 137).
+const stopped = new Promise<void>((resolve) => {
+  process.once('SIGTERM', () => resolve());
+  process.once('SIGINT', () => resolve());
+});
+
 const io: Io = {
   out: (line) => console.log(line),
   err: (line) => console.error(line),
-  waitForStop: () =>
-    new Promise((resolve) => {
-      process.once('SIGTERM', () => resolve());
-      process.once('SIGINT', () => resolve());
-    }),
+  waitForStop: () => stopped,
 };
 
 process.exitCode = await main(process.argv.slice(2), process.env, io, paths);
