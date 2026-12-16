@@ -261,6 +261,23 @@ describe('endClaims', () => {
     endClaims(w);
     expect(w.bbui.claims.has('c018')).toBe(false);
   });
+  it('an inhibited alert keeps the claim', () => {
+    const w = createWorld(NOW);
+    claim(w, 'c018', 'jdoe');
+    const base = {
+      severity: 'critical',
+      host: 'c018',
+      summary: 'x',
+      since: NOW,
+      state: 'firing',
+      derived: false,
+    } as const;
+    w.alerts.push({ ...base, name: 'NodeDown' }, { ...base, name: 'BlueBanquiseHostError' });
+    // The silence takes NodeDown out. The host error stays, inhibited by it: a rule's doing, not a person's.
+    silence(w, { alertname: 'NodeDown', host: 'c018' }, 1, 'jdoe');
+    endClaims(w);
+    expect(w.bbui.claims.has('c018')).toBe(true);
+  });
 });
 
 describe('bbuiHost', () => {
