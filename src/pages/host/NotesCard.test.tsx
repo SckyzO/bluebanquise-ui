@@ -95,7 +95,7 @@ describe('NotesCard', () => {
     const { addNote } = renderCard([]);
     fireEvent.change(field(), { target: { value: 'x'.repeat(1001) } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(screen.getByText(/At most 1000 characters/)).toBeInTheDocument();
+    expect(screen.getByText('At most 1000 characters: this note has 1001.')).toBeInTheDocument();
     expect(addNote).not.toHaveBeenCalled();
     expect(field()).toHaveValue('x'.repeat(1001));
   });

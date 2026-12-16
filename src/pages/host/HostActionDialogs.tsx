@@ -229,6 +229,7 @@ export function HostActionDialogs({
         title={NOTE_ASK.title(name)}
         text={NOTE_ASK.text}
         label={NOTE_ASK.field}
+        noun={NOTE_ASK.noun}
         max={NOTE_ASK.max}
         confirmLabel={NOTE_ASK.confirm}
         returnFocus={returnFocus}

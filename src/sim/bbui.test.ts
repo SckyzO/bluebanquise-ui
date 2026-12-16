@@ -26,12 +26,17 @@ describe('addNote', () => {
     expect(w.bbui.notes.slice(0, 2).map((n) => n.id)).toEqual(['n-4', 'n-3']);
   });
 
-  it('refuses an unknown host, a blank or two-line text, and changes nothing', () => {
+  it('refuses an unknown host, a blank, two-line or too long note, and changes nothing', () => {
     const w = createWorld(NOW);
     const before = structuredClone(w.bbui);
     expect(() => addNote(w, 'nope', 'text', 'jdoe')).toThrow('nope');
-    expect(() => addNote(w, 'c017', '   ', 'jdoe')).toThrow('A reason is required.');
-    expect(() => addNote(w, 'c017', 'one\ntwo', 'jdoe')).toThrow('One line only');
+    expect(() => addNote(w, 'c017', '   ', 'jdoe')).toThrow('A note is required.');
+    expect(() => addNote(w, 'c017', 'one\ntwo', 'jdoe')).toThrow(
+      'One line only: the note holds a line break.'
+    );
+    expect(() => addNote(w, 'c017', 'x'.repeat(1001), 'jdoe')).toThrow(
+      'At most 1000 characters: this note has 1001.'
+    );
     expect(() => addNote(w, 'c017', 'text', '  ')).toThrow();
     expect(w.bbui).toEqual(before);
   });

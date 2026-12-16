@@ -1,6 +1,6 @@
 // BBUI's own store, as the world plays its backend: the notes, the logbook and the claim of each
 // host. Times come from the world clock, ids from a counter.
-import { STORE_TEXT_MAX, validateLogbookField, validateReason } from '../data/validate';
+import { validateLogbookField, validateNote } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
 import { suppressions } from './alerts';
 import { host, type World } from './world';
@@ -56,7 +56,7 @@ function trimStore({ bbui, caps }: World): void {
 export function addNote(w: World, name: string, text: string, user: string, at = w.now): SimNote {
   host(w, name);
   needUser(user, 'A note');
-  const error = validateReason(text, STORE_TEXT_MAX);
+  const error = validateNote(text);
   if (error !== null) throw new Error(error);
   const note: SimNote = { id: `n-${w.bbui.nextId++}`, host: name, text: text.trim(), by: user, at };
   w.bbui.notes.unshift(note);

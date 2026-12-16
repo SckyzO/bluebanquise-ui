@@ -425,6 +425,17 @@ describe('HostPageHeader', () => {
     expect(toast.success).toHaveBeenCalledWith('Note added to c017');
   });
 
+  it('the Add note dialog calls the text a note when it refuses it', () => {
+    mount('c017');
+    fireEvent.click(openActions().getByRole('menuitem', { name: 'Add note…' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox', { name: /Note/ }), {
+      target: { value: 'x'.repeat(1001) },
+    });
+    expect(dialog.getByText('At most 1000 characters: this note has 1001.')).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Add note' })).toBeDisabled();
+  });
+
   it('Power off… asks first', () => {
     const real = createSimulatorSource();
     const power = vi.fn(real.act.power);

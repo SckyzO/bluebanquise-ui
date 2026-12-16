@@ -106,6 +106,7 @@ export const NOTE_ASK = {
   title: (host: string) => `Add a note to ${host}`,
   text: 'A note for the team, kept by BBUI.',
   field: 'Note',
+  noun: 'note',
   max: STORE_TEXT_MAX,
   confirm: 'Add note',
 } as const;

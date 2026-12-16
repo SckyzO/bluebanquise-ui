@@ -6,7 +6,7 @@ import { Panel } from '../../components/Panel';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostNote } from '../../data/model';
 import { useSource } from '../../data/source';
-import { STORE_TEXT_MAX, validateReason } from '../../data/validate';
+import { validateNote } from '../../data/validate';
 import { DemoBadge } from './DemoBadge';
 
 const SHOWN = 5;
@@ -27,7 +27,7 @@ export function NotesCard({ host, notes, now }: { host: string; notes: HostNote[
   const add = (e: FormEvent) => {
     e.preventDefault();
     if (text.trim() === '') return;
-    const refused = validateReason(text, STORE_TEXT_MAX);
+    const refused = validateNote(text);
     setError(refused ?? undefined);
     if (refused !== null) return;
     if (storeWrite(`Note added to ${host}`, () => store.addNote(host, text.trim(), USER))) {

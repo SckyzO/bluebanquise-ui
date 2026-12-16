@@ -55,6 +55,11 @@ export function validateReason(
   return null;
 }
 
+/** The error message for a note, or null when it is valid: a reason's checks, naming it a note. */
+export function validateNote(text: string): string | null {
+  return validateReason(text, STORE_TEXT_MAX, { noun: 'note' });
+}
+
 /**
  * The error message for an optional one-line field: null for a blank text, else `validateReason`'s,
  * naming the field (`noun`: "part", "serial", "ticket").
