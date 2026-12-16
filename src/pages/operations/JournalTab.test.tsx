@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
 import { expand } from '../../data/nodeset';
+import type { JournalEntry, JournalPage, JournalQuery } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { JournalTab } from './JournalTab';
@@ -102,7 +103,7 @@ describe('JournalTab', () => {
     const set = await rowOf(/BMC firmware 2\.14/);
     expect(within(set).getByRole('link', { name: 'c[321-352]' })).toHaveAttribute(
       'href',
-      '/hosts?q=c%5B321-352%5D'
+      '/hosts?nodes=c%5B321-352%5D'
     );
   });
 
@@ -140,5 +141,107 @@ describe('JournalTab', () => {
         "What was done through BBUI. Commands run from a shell are in the packs' AUDIT lines, on Logs."
       )
     ).toBeInTheDocument();
+  });
+
+  it('sends no query, and says nothing found, for a node outside the group', async () => {
+    const { queryJournal } = renderTab('/operations?group=fn_gpu&node=c001');
+    expect(
+      await screen.findByText('Nothing in the journal for these filters.')
+    ).toBeInTheDocument();
+    expect(queryJournal).not.toHaveBeenCalled();
+  });
+
+  it('ignores an unknown group: the default view, no hosts sent', async () => {
+    const { queryJournal } = renderTab('/operations?group=nope');
+    await screen.findByText(/Hung on an NFS mount/);
+    expect(queryJournal.mock.calls.every(([q]) => q.hosts.length === 0)).toBe(true);
+    expect(screen.getByLabelText('Group')).toHaveValue('');
+    expect(screen.queryByRole('option', { name: 'nope' })).not.toBeInTheDocument();
+  });
+
+  it('offers Clear filters only when a filter is set', async () => {
+    const { queryJournal } = renderTab('/operations?jq=zzzz');
+    await screen.findByText('Nothing in the journal for these filters.');
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    expect(queryJournal).toHaveBeenCalled();
+  });
+
+  it('shows Since your visit only when ?since leads, and sends it', async () => {
+    const recent = new Date(Date.now() - 3_600_000).toISOString();
+    const first = renderTab(`/operations?since=${recent}`);
+    expect(await screen.findByText('Since your visit')).toBeInTheDocument();
+    await waitFor(() => expect(first.queryJournal).toHaveBeenCalled());
+    expect(first.queryJournal.mock.calls.at(-1)![0].since).toBe(Date.parse(recent));
+  });
+
+  it('hides Since your visit when the period reaches back further', async () => {
+    const old = new Date(Date.now() - 20 * 86_400_000).toISOString();
+    const { queryJournal } = renderTab(`/operations?period=24h&since=${old}`);
+    await waitFor(() => expect(queryJournal).toHaveBeenCalled());
+    expect(screen.queryByText('Since your visit')).not.toBeInTheDocument();
+    expect(queryJournal.mock.calls.at(-1)![0].since).toBeGreaterThan(Date.parse(old));
+  });
+
+  it('ties the note to the search by aria-describedby', () => {
+    renderTab();
+    const note = screen.getByText(/What was done through BBUI/);
+    expect(search()).toHaveAttribute('aria-describedby', note.id);
+  });
+
+  it('goes back to page 1 on a filter change', async () => {
+    renderTab('/operations', 'operator', (s) => {
+      for (let i = 1; i <= 30; i++)
+        s.store.addNote(['c001'], `bulk ${String(i).padStart(2, '0')}`, 'jdoe');
+    });
+    await screen.findByText('bulk 30');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(screen.queryByText('bulk 30')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('radio', { name: 'Notes' }));
+    await screen.findByText('bulk 30');
+  });
+
+  it('clamps the page when the total shrinks under it', async () => {
+    let total = 60;
+    const entry = (i: number): JournalEntry => ({
+      id: `n-${i}`,
+      kind: 'note',
+      hosts: ['c001'],
+      action: null,
+      text: `row ${i}`,
+      part: null,
+      serial: null,
+      ticket: null,
+      by: 'jdoe',
+      at: Date.now(),
+    });
+    const real = createSimulatorSource();
+    const queryJournal = vi.fn(async (q: JournalQuery): Promise<JournalPage> => ({
+      entries: Array.from({ length: Math.max(0, Math.min(q.limit, total - q.offset)) }, (_, i) =>
+        entry(q.offset + i)
+      ),
+      total,
+      authors: [],
+    }));
+    const source = { ...real, queryJournal } as DataSource;
+    render(
+      <DataSourceProvider source={source}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <MemoryRouter>
+            <JournalTab />
+          </MemoryRouter>
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    await screen.findByText('row 0');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('row 25');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('row 50');
+    total = 30;
+    act(() => {
+      source.store.addNote(['c001'], 'moves the revision', 'jdoe');
+    });
+    await screen.findByText('row 25');
+    expect(queryJournal.mock.calls.at(-1)![0].offset).toBe(25);
   });
 });

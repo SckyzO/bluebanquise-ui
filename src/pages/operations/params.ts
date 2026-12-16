@@ -21,9 +21,20 @@ export function withTab(params: URLSearchParams, tab: OperationsTab): URLSearchP
 // An ISO 8601 date-time with its zone: Date.parse alone reads "12" as a date and a time with no
 // offset in the local zone.
 const ISO_ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-const PERIODS = ['24h', '7d', '30d', '90d'] as const;
+const DAY = 86_400_000;
 
-export type JournalPeriod = (typeof PERIODS)[number];
+/** The Journal's periods, shortest first: the label of the select and the window it opens. */
+export const PERIODS = {
+  '24h': { label: 'Last 24 hours', ms: DAY },
+  '7d': { label: 'Last 7 days', ms: 7 * DAY },
+  '30d': { label: 'Last 30 days', ms: 30 * DAY },
+  '90d': { label: 'Last 90 days', ms: 90 * DAY },
+} as const;
+
+export type JournalPeriod = keyof typeof PERIODS;
+
+export const PERIOD_KEYS = Object.keys(PERIODS) as JournalPeriod[];
+export const DEFAULT_PERIOD: JournalPeriod = '90d';
 
 export interface JournalQuery {
   text: string;
@@ -48,7 +59,7 @@ export function journalParams(params: URLSearchParams): JournalQuery {
   return {
     text: params.get('jq') ?? '',
     chip: JOURNAL_CHIPS.find((chip) => chip === kind) ?? null,
-    period: PERIODS.find((p) => p === period) ?? '90d',
+    period: PERIOD_KEYS.find((p) => p === period) ?? DEFAULT_PERIOD,
     node: params.get('node') ?? '',
     group: params.get('group') || null,
     by: params.get('by') || null,

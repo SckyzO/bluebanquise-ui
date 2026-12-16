@@ -13,7 +13,7 @@ import {
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { Lock } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatFull, useTimeZone } from '../../app/time';
@@ -21,21 +21,11 @@ import { badgeOf, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKind
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
 import { NodesetError, expand, fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
-import { journalParams, type JournalPeriod } from './params';
+import { DEFAULT_PERIOD, PERIODS, PERIOD_KEYS, journalParams } from './params';
 import { useJournal } from './useJournal';
 
 const PAGE_SIZE = 25;
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
-
-const PERIODS: { value: JournalPeriod; label: string; ms: number }[] = [
-  { value: '24h', label: 'Last 24 hours', ms: DAY },
-  { value: '7d', label: 'Last 7 days', ms: 7 * DAY },
-  { value: '30d', label: 'Last 30 days', ms: 30 * DAY },
-  { value: '90d', label: 'Last 90 days', ms: 90 * DAY },
-];
-const DEFAULT_PERIOD: JournalPeriod = '90d';
-
 const CHIP_LABELS: Record<JournalChip, string> = {
   notes: 'Notes',
   maintenances: 'Maintenances',
@@ -46,10 +36,6 @@ const KIND_OPTIONS = [
   { value: 'all', label: 'All' },
   ...JOURNAL_CHIPS.map((chip) => ({ value: chip, label: CHIP_LABELS[chip] })),
 ];
-
-// The store reads an empty `hosts` as no filter. A group or a node set that holds no host must
-// find nothing, so it sends a name no host has.
-const NO_HOST = [''];
 
 // The filters of the URL, which the page goes back to 1 on.
 const FILTER_KEYS = ['jq', 'kind', 'period', 'node', 'group', 'by', 'since'] as const;
@@ -93,7 +79,7 @@ function withCurrent(values: string[], current: string | null): string[] {
 
 function JournalBody() {
   const [params, setParams] = useSearchParams();
-  const filters = journalParams(params);
+  const parsed = journalParams(params);
   const now = useSnapshot(selectMinute);
   const hosts = useSnapshot(selectHosts);
   const timeZone = useTimeZone();
@@ -112,34 +98,49 @@ function JournalBody() {
     );
 
   const groups = useMemo(() => [...new Set(hosts.map((h) => h.group))].sort(), [hosts]);
-  const node = nodesOf(filters.node);
-  const queried = useMemo<string[]>(() => {
+  // A group the inventory does not have opens the default view, as an unknown kind or period does.
+  const filters = {
+    ...parsed,
+    group: parsed.group !== null && groups.includes(parsed.group) ? parsed.group : null,
+  };
+  const node = useMemo(() => nodesOf(filters.node), [filters.node]);
+  // The hosts to ask for: none is no filter; null is a group and a node with no host in common,
+  // which finds nothing and is not sent (the store reads an empty list as no filter).
+  const queried = useMemo<string[] | null>(() => {
     const ofNode = 'hosts' in node ? node.hosts : [];
     if (filters.group === null) return ofNode;
     const ofGroup = hosts.filter((h) => h.group === filters.group).map((h) => h.name);
-    const both = ofNode.length === 0 ? ofGroup : ofGroup.filter((h) => ofNode.includes(h));
-    return both.length === 0 ? NO_HOST : both;
-    // `node` follows `filters.node`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hosts, filters.group, filters.node]);
+    if (ofNode.length === 0) return ofGroup;
+    const wanted = new Set(ofNode);
+    const both = ofGroup.filter((h) => wanted.has(h));
+    return both.length === 0 ? null : both;
+  }, [hosts, filters.group, node]);
 
   // The page goes back to 1 when a filter changes: it is kept with the filters it was chosen for.
   const filterKey = JSON.stringify(filters);
   const [chosen, setChosen] = useState({ key: filterKey, page: 1 });
   const page = chosen.key === filterKey ? chosen.page : 1;
 
-  const period = PERIODS.find((p) => p.value === filters.period)!;
-  const query: JournalQuery = {
-    text: filters.text,
-    chip: filters.chip,
-    hosts: queried,
-    by: filters.by,
-    // A later `?since` wins over the period.
-    since: Math.max(now - period.ms, filters.since ?? 0),
-    offset: (page - 1) * PAGE_SIZE,
-    limit: PAGE_SIZE,
-  };
+  const windowStart = now - PERIODS[filters.period].ms;
+  // A later `?since` wins over the period.
+  const sinceLeads = filters.since !== null && filters.since > windowStart;
+  const query: JournalQuery | null =
+    queried === null
+      ? null
+      : {
+          text: filters.text,
+          chip: filters.chip,
+          hosts: queried,
+          by: filters.by,
+          since: sinceLeads ? filters.since! : windowStart,
+          offset: (page - 1) * PAGE_SIZE,
+          limit: PAGE_SIZE,
+        };
   const { page: answer, loading, error } = useJournal(query);
+  // A write can leave the page past the last one: go back to the last, which asks again. Set while
+  // rendering, as the Operations page does for its dialog.
+  const last = Math.max(1, Math.ceil((answer?.total ?? 0) / PAGE_SIZE));
+  if (page > last) setChosen({ key: filterKey, page: last });
 
   const columns = useMemo<ColumnDef<JournalEntry>[]>(
     () => [
@@ -177,6 +178,8 @@ function JournalBody() {
   );
 
   const clear = () => change(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
+  const filtered = JSON.stringify(filters) !== JSON.stringify(journalParams(new URLSearchParams()));
+  const noteId = useId();
   const authors = withCurrent(answer?.authors ?? [], filters.by);
 
   return (
@@ -184,11 +187,12 @@ function JournalBody() {
       <div className="flex flex-col gap-1">
         <SearchInput
           aria-label="Search the journal"
+          aria-describedby={noteId}
           placeholder="Search the text, the part, the serial, the ticket, the author or a node"
           value={filters.text}
           onChange={(v) => change({ jq: v })}
         />
-        <p className="text-xs text-(--color-text-secondary)">
+        <p id={noteId} className="text-xs text-(--color-text-secondary)">
           What was done through BBUI. Commands run from a shell are in the packs&apos; AUDIT lines,
           on Logs.
         </p>
@@ -202,7 +206,7 @@ function JournalBody() {
         />
         <Select
           label="Period"
-          options={PERIODS.map(({ value, label }) => ({ value, label }))}
+          options={PERIOD_KEYS.map((value) => ({ value, label: PERIODS[value].label }))}
           value={filters.period}
           onChange={(e) =>
             change({ period: e.target.value === DEFAULT_PERIOD ? null : e.target.value })
@@ -236,9 +240,7 @@ function JournalBody() {
           value={filters.by ?? ''}
           onChange={(e) => change({ by: e.target.value })}
         />
-        {filters.since !== null && (
-          <Tag onRemove={() => change({ since: null })}>Since your visit</Tag>
-        )}
+        {sinceLeads && <Tag onRemove={() => change({ since: null })}>Since your visit</Tag>}
       </div>
       <DataTable
         aria-label="Journal"
@@ -254,9 +256,11 @@ function JournalBody() {
         error={error}
         emptyTitle="Nothing in the journal for these filters."
         emptyAction={
-          <Button variant="secondary" onClick={clear}>
-            Clear filters
-          </Button>
+          filtered ? (
+            <Button variant="secondary" onClick={clear}>
+              Clear filters
+            </Button>
+          ) : undefined
         }
       />
     </div>
@@ -267,7 +271,7 @@ function JournalBody() {
 // repairs are kept; a set opens the Hosts page on it. An action on no host has no link.
 function nodeHref(entry: JournalEntry): string | null {
   if (entry.hosts.length === 0) return null;
-  if (entry.hosts.length > 1) return `/hosts?${new URLSearchParams({ q: fold(entry.hosts) })}`;
+  if (entry.hosts.length > 1) return `/hosts?${new URLSearchParams({ nodes: fold(entry.hosts) })}`;
   const tab = entry.kind === 'logbook' ? 'inventory' : 'events';
   return `/hosts/${entry.hosts[0]}?tab=${tab}`;
 }

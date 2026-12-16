@@ -68,4 +68,44 @@ describe('useJournal', () => {
     await waitFor(() => expect(result.current.error).toBe('operators only'));
     expect(result.current.loading).toBe(false);
   });
+
+  it('sends no request for no query and answers an empty page', () => {
+    const real = createSimulatorSource();
+    const queryJournal = vi.fn(real.queryJournal);
+    const source = { ...real, queryJournal } as DataSource;
+    const { result } = renderHook(() => useJournal(null), { wrapper: withSource(source) });
+    expect(queryJournal).not.toHaveBeenCalled();
+    expect(result.current).toEqual({
+      page: { entries: [], total: 0, authors: [] },
+      loading: false,
+      error: null,
+    });
+  });
+
+  it('keeps the rows undimmed on a refresh and loads on a filter change', async () => {
+    const real = createSimulatorSource();
+    const held: ((p: JournalPage) => void)[] = [];
+    const queryJournal = vi.fn(() => new Promise<JournalPage>((resolve) => held.push(resolve)));
+    const source = { ...real, queryJournal } as DataSource;
+    const { result, rerender } = renderHook(({ q }) => useJournal(q), {
+      wrapper: withSource(source),
+      initialProps: { q: Q },
+    });
+    await act(async () => held[0](pageOf(1)));
+    expect(result.current.loading).toBe(false);
+    // The clock moves the window: asked again, rows stay.
+    rerender({ q: { ...Q, since: 60_000 } });
+    expect(queryJournal).toHaveBeenCalledTimes(2);
+    expect(result.current.loading).toBe(false);
+    await act(async () => held[1](pageOf(1)));
+    // The revision moves: same.
+    act(() => {
+      source.store.addNote(['c017'], 'moves the revision', 'jdoe');
+    });
+    await waitFor(() => expect(queryJournal).toHaveBeenCalledTimes(3));
+    expect(result.current.loading).toBe(false);
+    await act(async () => held[2](pageOf(1)));
+    rerender({ q: { ...Q, since: 60_000, chip: 'notes' } });
+    expect(result.current.loading).toBe(true);
+  });
 });

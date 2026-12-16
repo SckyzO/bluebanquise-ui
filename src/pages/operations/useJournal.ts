@@ -10,44 +10,57 @@ interface Answer {
   error: string | null;
 }
 
+// What no query answers: nothing found, with no request.
+const NOTHING: Answer = {
+  page: { entries: [], total: 0, authors: [] },
+  loading: false,
+  error: null,
+};
+
 /**
- * The journal for `q`. It asks again when the query or the board's revision changes, so a write
- * (the user's own, or another user's, in phase 2) shows without a reload. The last page stays on
- * screen while the next one loads, and an answer to a query that is no longer the current one is
- * dropped.
+ * The journal for `q`; `null` is a query that can match nothing (a group and a node with no host
+ * in common), answered empty without a request. It asks again when the query or the board's
+ * revision changes, so a write shows without a reload. The last page stays on screen while the
+ * next one loads, and an answer to a query that is no longer the current one is dropped.
+ * `loading` is true when the filters, the page or the kind change; a refresh, from the clock
+ * sliding the window or from the revision, keeps the rows as they are.
  */
-export function useJournal(q: JournalQuery): Answer {
+export function useJournal(q: JournalQuery | null): Answer {
   const source = useSource();
   const revision = useSnapshot(selectRevision);
   // The effect depends on the query's content, not on the identity of an object built per render.
-  const key = JSON.stringify(q);
-  // The request an answer belongs to: the answer in state is loading until it is the current one.
-  const request = `${revision}:${key}`;
+  const key = q === null ? null : JSON.stringify(q);
+  // What the user asked, apart from the window the clock slides: the answer in state is loading
+  // until it belongs to this.
+  const asked = q === null ? null : JSON.stringify({ ...q, since: 0 });
   const [answer, setAnswer] = useState<{
-    request: string;
+    asked: string;
     page: JournalPage | null;
     error: string | null;
   } | null>(null);
   useEffect(() => {
+    if (key === null || asked === null) return;
     let current = true;
     source.queryJournal(JSON.parse(key) as JournalQuery).then(
       (page) => {
-        if (current) setAnswer({ request, page, error: null });
+        if (current) setAnswer({ asked, page, error: null });
       },
       (e: unknown) => {
         if (current) {
           const error = e instanceof Error ? e.message : 'The journal could not be read.';
-          setAnswer({ request, page: null, error });
+          setAnswer({ asked, page: null, error });
         }
       }
     );
     return () => {
       current = false;
     };
-  }, [source, key, request]);
+    // `revision` is not read: it says the store may have changed.
+  }, [source, key, asked, revision]);
+  if (asked === null) return NOTHING;
   return {
     page: answer?.page ?? null,
-    loading: answer?.request !== request,
+    loading: answer?.asked !== asked,
     error: answer?.error ?? null,
   };
 }
