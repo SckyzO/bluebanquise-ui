@@ -64,8 +64,9 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   const listeners = new Set<() => void>();
   // The alert events and the notifications are made from the snapshots, not by the world.
   let feed = createFeed(world.caps);
-  // The board as a client keeps it behind the store's ETag, `<revision>-<today>`, for one user:
-  // read again when one of them moves, or a minute has passed, and the same object until then.
+  // The board as a client keeps it behind the store's ETag (wire.ts, BbuiBoard): the revision,
+  // today, the user, the role and the minute. Read again when one of them moves, the same object
+  // until then.
   let kept: { world: World; key: string; board: Board } | null = null;
   function boardFor(w: World): Board {
     const today = startOfDay(w.now, timeZone);

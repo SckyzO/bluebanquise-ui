@@ -358,9 +358,11 @@ export interface BbuiHostRecord {
 /**
  * `GET /api/v1/board?today=<ISO>`: what Now, the band and the Overview tiles need, for the user of
  * the request. `today` is midnight in the user's zone. The answer carries `ETag:
- * "<revision>-<today>"`: a client asks again with `If-None-Match` and keeps what it has on a 304.
- * For a viewer every `text` and `title` is null and `first_seen` is empty, as its keys carry Slurm
- * reasons: who, when, node and kind stay.
+ * "<revision>-<today>-<user>-<role>-<minute>"`, `<minute>` being the time in whole minutes: a client
+ * asks again with `If-None-Match` and keeps what it has on a 304. The revision alone is not enough:
+ * the windows of `back` and `since_last_visit` slide with the clock with no write, and the user and
+ * the role change what the board holds. For a viewer every `text` and `title` is null and
+ * `first_seen` is empty, as its keys carry Slurm reasons: who, when, node and kind stay.
  */
 export interface BbuiBoard {
   /** Goes up with every write, the store's own included: a claim ended, a visit. */
@@ -378,8 +380,9 @@ export interface BbuiBoard {
    */
   back: (BbuiBoardEntry & { title: string | null })[];
   /**
-   * Written by someone else since the last visit, or in the last 24 hours with none: the notes, and
-   * the maintenances started (Start maintenance and Take out of production, whatever the kind).
+   * Written by someone else strictly after the last visit (a visit at T has read what was written at
+   * T), or in the last 24 hours with none: the notes, and the maintenances started (Start
+   * maintenance and Take out of production, whatever the kind).
    */
   since_last_visit: { notes: number; maintenances: number };
   /** By `<host>|<cause>`: when a UI first saw a signal that has no time of its own. */
@@ -389,7 +392,11 @@ export interface BbuiBoard {
 /** A journal entry as the board gives it. */
 export interface BbuiBoardEntry {
   id: string;
-  kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan';
+  /**
+   * `note`, `logbook`, `action`, `claim` or `plan` today. v1 only grows, so a client keeps a kind it
+   * does not know.
+   */
+  kind: string;
   /** A node set. */
   hosts: string;
   action: string | null;

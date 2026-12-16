@@ -367,4 +367,16 @@ describe('fromBbuiBoard', () => {
     expect(model.back.map((e) => [e.id, e.outSince])).toEqual([['j-2', null]]);
     expect([...model.firstSeen.keys()]).toEqual(['c002|check:ssh']);
   });
+
+  it('keeps an entry of a kind it does not know', () => {
+    // v1 only grows: the store design adds watch-list entries.
+    const watch = boardEntry({ id: 'w-1', kind: 'watch', hosts: 'c018', action: 'added' });
+    const model = fromBbuiBoard(board({ last_updates: { c018: watch } }));
+    expect(model.lastUpdates.get('c018')).toMatchObject({
+      id: 'w-1',
+      kind: 'watch',
+      hosts: ['c018'],
+      action: 'added',
+    });
+  });
 });

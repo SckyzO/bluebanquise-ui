@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LogQuery } from '../data/logQuery';
 import type { JournalQuery, LogLine } from '../data/model';
 import { expand } from '../data/nodeset';
+import { recordAction } from './bbui';
 import { createSimulatorSource } from './index';
 import { after, createWorld } from './world';
 
@@ -681,6 +682,7 @@ describe('createSimulatorSource actions', () => {
 
 describe('the board', () => {
   const MIN = 60_000;
+  const HOUR = 60 * MIN;
   const board = (source: ReturnType<typeof createSimulatorSource>) => source.getSnapshot().board;
 
   it('the board is the same object while the revision and the day hold', () => {
@@ -789,6 +791,29 @@ describe('the board', () => {
     // In Chicago (UTC-6), today started at 06:00 UTC: c122 came back yesterday there.
     source.setTimeZone('America/Chicago');
     expect(back()).toEqual([['c088', 'Resume', 'alice', 'Fan replaced']]);
+  });
+
+  it('back with no last visit covers the last 24 hours, before midnight too', () => {
+    const world = createWorld(NOW);
+    const resume = (name: string, ago: number) =>
+      recordAction(
+        world,
+        { hosts: [name], action: 'Resume', text: '', outSince: null },
+        'mlefevre',
+        NOW - ago
+      );
+    // 20 h ago is yesterday in UTC but within the last 24 hours; 25 h ago is not.
+    resume('c050', 20 * HOUR);
+    resume('c051', 25 * HOUR);
+    const source = createSimulatorSource(world);
+    source.setTimeZone('UTC');
+    const hosts = () => board(source).back.map((e) => e.hosts.join());
+    // jdoe's visit, 16 h ago, comes after the return of c050.
+    expect(hosts()).toEqual(['c088', 'c122', 'c122']);
+    // alice has no visit: the last 24 hours, which start before midnight.
+    source.director.setIdentity({ user: 'alice', role: 'operator' });
+    expect(board(source).me.lastVisit).toBeNull();
+    expect(hosts()).toEqual(['c088', 'c122', 'c122', 'c050']);
   });
 
   it('since_last_visit counts only what others wrote since the visit', () => {

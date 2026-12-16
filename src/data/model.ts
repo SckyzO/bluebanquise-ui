@@ -163,7 +163,8 @@ export interface Claim {
 /** A journal entry as the board gives it. */
 export interface BoardEntry {
   id: string;
-  kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan';
+  /** `note`, `logbook`, `action`, `claim` or `plan` today; a kind the client does not know is kept. */
+  kind: string;
   hosts: string[];
   /** The action's name, or the claim's event; null for a note or a logbook entry. */
   action: string | null;

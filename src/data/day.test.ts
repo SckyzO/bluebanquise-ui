@@ -14,12 +14,12 @@ describe('startOfDay', () => {
   });
 
   it('an entry at 23:50 yesterday in the chosen zone is not today', () => {
-    // 09:00 in Tokyo on 12 December; 23:50 there the day before is 14:50 UTC on 11 December,
-    // which is still "today" in UTC.
-    const now = Date.UTC(2026, 11, 12, 0, 0);
+    // 23:00 UTC on 11 December is 08:00 on 12 December in Tokyo. An entry at 23:50 on 11 December
+    // in Tokyo, 14:50 UTC, is today in UTC and yesterday in Tokyo: only the zone tells them apart.
+    const now = Date.UTC(2026, 11, 11, 23);
     const entry = Date.UTC(2026, 11, 11, 14, 50);
+    expect(entry).toBeGreaterThanOrEqual(startOfDay(now, 'UTC'));
     expect(entry).toBeLessThan(startOfDay(now, 'Asia/Tokyo'));
-    expect(entry).toBeGreaterThanOrEqual(startOfDay(entry, 'UTC'));
   });
 
   it('finds midnight across a change of daylight saving time', () => {
