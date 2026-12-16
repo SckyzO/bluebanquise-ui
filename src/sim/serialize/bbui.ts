@@ -139,9 +139,15 @@ export function boardOf(w: World, who: Identity, today: number): BbuiBoard {
       user: c.by,
       since: iso(c.since),
     })),
-    // The scheduled and running plans, and those that finished in the last 7 days.
+    // The scheduled and running plans, and those that ended or were held in the last 7 days, or
+    // were cancelled in them (a cancelled plan keeps its planned end).
     plans: w.bbui.plans
-      .filter((p) => p.state === 'scheduled' || p.state === 'running' || p.endsAt >= w.now - WEEK)
+      .filter(
+        (p) =>
+          p.state === 'scheduled' ||
+          p.state === 'running' ||
+          (p.state === 'cancelled' ? (p.cancelledAt ?? p.endsAt) : p.endsAt) >= w.now - WEEK
+      )
       .map((p) => planToWire(p, canRead)),
     me: { user: who.user, last_visit: visit === null ? null : iso(visit) },
     last_updates: Object.fromEntries(lastUpdates),

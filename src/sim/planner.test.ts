@@ -82,6 +82,7 @@ describe('createPlan', () => {
       createdAt: NOW,
       state: 'scheduled',
       held: [],
+      cancelledAt: null,
       epoch: 0,
       drainJob: null,
       probeJob: null,

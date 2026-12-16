@@ -6,6 +6,7 @@ import type { PlanInput } from '../data/plans';
 import { recordAction } from './bbui';
 import { createSimulatorSource } from './index';
 import { cancelPlan, createPlan, startPlanNow } from './planner';
+import { boardOf } from './serialize/bbui';
 import { STEPS } from './steps';
 import { after, createWorld, tick, type World } from './world';
 
@@ -869,13 +870,13 @@ describe('plans through the source', () => {
   // A plan starts at least 5 minutes ahead.
   const SOON = 5 * 60_000;
   // Runs the world to `at`, in steps of 10 s: the timers due, then one tick of every step.
-  const to = (w: World, at: number) => {
-    for (let t = w.now + 10_000; t <= at; t += 10_000) tick(w, t, STEPS);
+  const to = (w: World, at: number, step = 10_000) => {
+    for (let t = w.now + step; t <= at; t += step) tick(w, t, STEPS);
   };
   const plans = (source: ReturnType<typeof createSimulatorSource>) =>
     source.getSnapshot().board.plans;
 
-  it('plan, cancelPlan and endPlan publish', () => {
+  it('plan and cancelPlan publish, and the board lists the new plan', () => {
     const source = createSimulatorSource();
     source.setTimeZone('UTC');
     const listener = vi.fn();
@@ -989,35 +990,50 @@ describe('plans through the source', () => {
     expect(seen[0].hosts).toHaveLength(32);
   });
 
-  it('keeps the scheduled and running plans, and those finished in the last 7 days', () => {
-    const w = createWorld(NOW);
-    const old = createPlan(w, input({ hosts: ['c010'] }), 'alice');
-    const recent = createPlan(w, input({ hosts: ['c011'] }), 'alice');
-    cancelPlan(w, old.id, 'Postponed', 'alice');
-    cancelPlan(w, recent.id, 'Postponed', 'alice');
-    // Two ended plans, one 8 days ago and one 6 days ago, and a held one.
-    const finished = (name: string, state: 'ended' | 'held', endsAt: number) => {
-      const plan = createPlan(w, input({ hosts: [name] }), 'alice');
-      plan.state = state;
-      plan.endsAt = endsAt;
-      plan.drainAt = endsAt - HOUR;
-      plan.startsAt = endsAt - HOUR;
-      return plan;
-    };
+  it('keeps a plan on the board for 7 days after it ended or was cancelled', () => {
     const DAY = 24 * HOUR;
-    const ended8 = finished('c012', 'ended', NOW - 8 * DAY);
-    const ended6 = finished('c013', 'ended', NOW - 6 * DAY);
-    const held6 = finished('c014', 'held', NOW - 6 * DAY);
-    old.endsAt = NOW - 8 * DAY;
-    old.drainAt = NOW - 9 * DAY;
-    old.startsAt = NOW - 9 * DAY;
-    const source = createSimulatorSource(w);
-    source.setTimeZone('UTC');
-    const ids = plans(source).map((p) => p.id);
-    expect(ids).toEqual(expect.arrayContaining([ended6.id, held6.id, recent.id]));
-    expect(ids).not.toContain(ended8.id);
-    expect(ids).not.toContain(old.id);
-  });
+    const w = createWorld(NOW);
+    const who = { user: 'jdoe', role: 'operator' } as const;
+    const onBoard = () => boardOf(w, who, NOW).plans.map((p) => p.id);
+    // Cancelled now, though it was due 20 days ahead; one ended at 10:00; one held.
+    const far = createPlan(
+      w,
+      input({
+        hosts: ['c010'],
+        drainAt: NOW + 20 * DAY,
+        startsAt: NOW + 20 * DAY,
+        endsAt: NOW + 20 * DAY + HOUR,
+      }),
+      'alice'
+    );
+    cancelPlan(w, far.id, 'Postponed', 'alice');
+    expect(far.endsAt).toBe(NOW + 20 * DAY + HOUR);
+    const done = createPlan(
+      w,
+      input({ hosts: ['c011'], drainAt: NOW, startsAt: NOW + SOON, endsAt: NOW + 2 * SOON }),
+      'alice'
+    );
+    to(w, NOW + HOUR, 60_000);
+    expect(done.state).toBe('ended');
+    expect(onBoard()).toContain(done.id);
+    expect(onBoard()).toContain(far.id);
+    // Run the clock on by an hour at a time.
+    to(w, NOW + 6 * DAY, HOUR);
+    expect(onBoard()).toContain(far.id);
+    expect(onBoard()).toContain(done.id);
+    // Exactly 7 days after the cancel, it is still there; a second later it is gone.
+    to(w, NOW + 7 * DAY, HOUR);
+    expect(w.now).toBe(NOW + 7 * DAY);
+    expect(onBoard()).toContain(far.id);
+    tick(w, w.now + 1000, STEPS);
+    expect(onBoard()).not.toContain(far.id);
+    // The ended plan stays until 7 days after its end, to the second.
+    expect(done.endsAt).toBe(NOW + 2 * SOON);
+    tick(w, done.endsAt + 7 * DAY, STEPS);
+    expect(onBoard()).toContain(done.id);
+    tick(w, w.now + 1000, STEPS);
+    expect(onBoard()).not.toContain(done.id);
+  }, 60_000);
 
   it('a plan change publishes a board with the new times', () => {
     const w = createWorld(NOW);

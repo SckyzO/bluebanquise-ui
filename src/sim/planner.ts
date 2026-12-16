@@ -47,6 +47,8 @@ export interface SimPlan {
   state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
   /** The nodes that did not come back, once it finished. */
   held: string[];
+  /** When it was cancelled, null otherwise: its end stays as planned, so the calendar keeps its slot. */
+  cancelledAt: number | null;
   /** Goes up when its times move or it ends early: a timer of an older epoch does nothing. */
   epoch: number;
   /** Its own drain job, which its return waits for; null until it drains. */
@@ -381,6 +383,7 @@ export function createPlan(w: World, input: PlanInput, user: string, at = w.now)
     createdAt: at,
     state: 'scheduled',
     held: [],
+    cancelledAt: null,
     epoch: 0,
     drainJob: null,
     probeJob: null,
@@ -424,6 +427,7 @@ export function cancelPlan(w: World, id: string, reason: string, user: string): 
     throw new Error(`Plan ${id} is ${plan.state}: only a scheduled plan can be cancelled.`);
   }
   plan.state = 'cancelled';
+  plan.cancelledAt = w.now;
   plan.epoch++;
   record(w, plan, 'cancelled', plan.hosts, reason.trim(), user);
   returnWhenIdle(w, plan, new Map());

@@ -464,11 +464,11 @@ export interface BbuiJournalEntry {
 }
 
 /**
- * `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `q` looks in
+ * `GET /api/v1/journal?q=&chip=&hosts=&by=&plan=&since=&offset=&limit=`, newest first. `q` looks in
  * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
  * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
  * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
- * groups. The window is `since <= created_at`, ISO 8601 in UTC.
+ * groups. `plan` is a plan id: only the entries of that plan. The window is `since <= created_at`, ISO 8601 in UTC.
  */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
