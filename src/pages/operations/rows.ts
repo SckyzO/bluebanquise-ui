@@ -1,11 +1,17 @@
-// What the Now tab does with its rows: their default order and action, the filters of the toolbar,
-// and Group by. A viewer's search reads the public titles only (types.ts).
+// What the Now tab does with its rows: their default order and action, and the filters of the
+// toolbar. A viewer's search reads the public titles only (types.ts).
 import { fold } from '../../data/nodeset';
 import type { NowFilters } from './params';
 import type { Holder, Row, Who } from './stages';
 import type { Stage } from './types';
 
-const STAGE_ORDER: Record<Stage, number> = { detected: 0, taken: 1, maintenance: 2, back: 3 };
+/** Detected, Taken, In maintenance, Back today: the default order, and the Stage column's. */
+export const STAGE_ORDER: Record<Stage, number> = {
+  detected: 0,
+  taken: 1,
+  maintenance: 2,
+  back: 3,
+};
 
 /** What a viewer reads in What for a return, whose title is free text. */
 const BACK_TITLE = 'Back in production';
@@ -87,64 +93,8 @@ export function whoCounts(rows: readonly Row[]): { all: number; mine: number; un
   };
 }
 
-/** A row's nodes by the person who holds them, the nodes nobody holds last, under ''. */
-function byPerson(row: Row): [string, string[]][] {
-  const parts: [string, string[]][] = row.who.holders.map((h) => [h.user, h.hosts]);
+/** The row's nodes nobody holds, in inventory order: what Take it claims. */
+export function freeHosts(row: Pick<Row, 'hosts' | 'who'>): string[] {
   const held = new Set(row.who.holders.flatMap((h) => h.hosts));
-  const free = row.hosts.filter((h) => !held.has(h));
-  if (free.length > 0) parts.push(['', free]);
-  return parts;
-}
-
-function byRack(row: Row, rackOf: (host: string) => string): [string, string[]][] {
-  const racks = new Map<string, string[]>();
-  for (const host of row.hosts) {
-    const rack = rackOf(host);
-    const hosts = racks.get(rack);
-    if (hosts === undefined) racks.set(rack, [host]);
-    else hosts.push(host);
-  }
-  return [...racks];
-}
-
-/** The part of a row on some of its nodes: the same item, its own Who and action. */
-function partOf(row: Row, suffix: string, hosts: string[]): Row {
-  const inPart = new Set(hosts);
-  const holders = row.who.holders
-    .map((h) => {
-      const theirs = h.hosts.filter((name) => inPart.has(name));
-      return { ...h, count: theirs.length, hosts: theirs };
-    })
-    .filter((h) => h.count > 0)
-    .sort(byHolders);
-  const who: Who = {
-    holders,
-    total: hosts.length,
-    mine: row.stage !== 'back' && holders.some((h) => h.mine),
-    startedBy: row.who.startedBy,
-  };
-  return {
-    ...row,
-    key: `${row.key}#${suffix}`,
-    hosts,
-    who,
-    action: actionOf(row.stage, who, row.action === 'finish'),
-  };
-}
-
-/**
- * Group by person or rack: a row whose nodes two people hold, or that two racks hold, becomes one
- * row per person or rack, with the same cause. `DataTable` has no grouped rows, and a row stays one
- * thing to act on. A row of one person or one rack stays as it is.
- */
-export function splitRows(
-  rows: readonly Row[],
-  by: 'cause' | 'person' | 'rack',
-  rackOf: (host: string) => string
-): Row[] {
-  if (by === 'cause') return [...rows];
-  return rows.flatMap((row) => {
-    const parts = by === 'person' ? byPerson(row) : byRack(row, rackOf);
-    return parts.length < 2 ? [row] : parts.map(([suffix, hosts]) => partOf(row, suffix, hosts));
-  });
+  return row.hosts.filter((h) => !held.has(h));
 }

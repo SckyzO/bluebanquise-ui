@@ -11,7 +11,10 @@ import { NOW, maintenanceDetail, makeBoard, makeHost, makeItem, makeSnapshot } f
 /** Midnight UTC before NOW: where Back today starts. */
 export const TODAY = startOfDay(NOW, 'UTC');
 
-/** An input with nothing in it, read by an operator, Back today since midnight UTC; `over` fills it. */
+/**
+ * An input with nothing in it, read by an operator, Back today since midnight UTC, one row per
+ * item; `over` fills it.
+ */
 export function stagesInput(over: Partial<StagesInput> = {}): StagesInput {
   return {
     items: [],
@@ -22,6 +25,7 @@ export function stagesInput(over: Partial<StagesInput> = {}): StagesInput {
     config: DEFAULT_OPERATIONS,
     window: { kind: 'today', from: TODAY },
     canRead: true,
+    groupby: 'cause',
     ...over,
   };
 }
