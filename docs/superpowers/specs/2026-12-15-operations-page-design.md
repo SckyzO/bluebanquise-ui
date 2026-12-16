@@ -521,7 +521,7 @@ Probe now is not written: it changes nothing (my call).
 | Drain from | At the start, or 1 h, 4 h, 12 h or 24 h before it. Default 4 h before, so running jobs can end (my call) |
 | Who intervenes | A user name, default me |
 | Author, created | From the store |
-| State | Scheduled, Running, Ended, Held (some nodes did not come back), Cancelled |
+| State | Scheduled, Running, Ended, Held (some nodes were not brought back, or a step failed on them), Cancelled |
 
 - **The dialog** shows the node count, the Slurm nodes, their running jobs now. It refuses a plan that overlaps another one on a node: "c065 is in "rack r02 firmware" on Tue 08:00 to 12:00." (my call).
 - **The panel** (`Drawer`, `?plan=<id>`): the fields, the nodes and their state, the plan's journal, "Cancel…" while scheduled and "End now…" while running, each with a reason.
@@ -638,7 +638,7 @@ export interface BbuiPlan {
   author: string;
   created_at: string;
   state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
-  /** The nodes that did not come back, as a node set; null otherwise. */
+  /** The nodes not brought back, or that a step failed on, as a node set; null otherwise. */
   held: string | null;
 }
 /** `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. The thread read answers `{ entries }`, oldest first. */

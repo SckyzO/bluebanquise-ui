@@ -345,7 +345,7 @@ export interface BbuiLogbookPost {
  * | `PUT /api/v1/first-seen`            | `{ at, keys }`                                                    | 204: a key held keeps its time, a new one takes `at`; a key not sent for a day goes                    |
  * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | 201, `BbuiPlan`                                                                                        |
  * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless scheduled                                                                  |
- * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless running                                                                    |
+ * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless running and not already ending                                             |
  *
  * Notes, logbook entries, claims and plans write their own journal entries in the store; the client
  * writes only the actions'. A claim emptied by a take-over or a release ends with that entry; the
@@ -415,7 +415,7 @@ export interface BbuiPlan {
   author: string;
   created_at: string;
   state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
-  /** The nodes that did not come back, as a node set; null otherwise. */
+  /** The nodes not brought back, or that a step failed on, as a node set; null otherwise. */
   held: string | null;
 }
 

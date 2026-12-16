@@ -177,7 +177,7 @@ export interface Plan {
   /** When it was made, in ms. */
   at: number;
   state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
-  /** The nodes that did not come back; empty otherwise. */
+  /** The nodes not brought back, or that a step failed on; empty otherwise. */
   held: string[];
 }
 

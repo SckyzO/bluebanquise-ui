@@ -51,7 +51,7 @@ export interface SimPlan {
   by: string;
   createdAt: number;
   state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
-  /** The nodes that did not come back, once it finished. */
+  /** The nodes not brought back, or that a step failed on, once it finished. */
   held: string[];
   /** When it was cancelled, null otherwise: its end stays as planned, so the calendar keeps its slot. */
   cancelledAt: number | null;

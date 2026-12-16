@@ -121,7 +121,7 @@ export interface StoreActions {
   /**
    * `POST /api/v1/plans/<id>/end`: ends a running plan now, with the reason typed. Throws, and
    * changes nothing, for an unknown plan (404), a reason the store refuses (400), or a plan that is
-   * not running (409).
+   * not running or is already ending (409).
    */
   endPlan(id: string, reason: string, user: string): void;
   /** Adds a logbook entry to a host; gives the id of the entry. */
