@@ -7,9 +7,9 @@ import { advance, createWorld, host as simHost } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
-// For the tests that play the rack scenario through: the whole cluster (488 hosts) runs for minutes
-// of simulated time. CPU bound, they take 1.5 to 3 s on a workstation and over twice that on a
-// GitHub runner, past the default 5 s.
+// For the tests that play a scenario through (the rack's, and the GPU's journal): the whole cluster
+// (488 hosts) runs for minutes of simulated time. CPU bound, they take 1.5 to 3 s on a workstation
+// and over twice that on a GitHub runner, past the default 5 s.
 const RACK_PLAY_TIMEOUT = 20_000;
 
 beforeEach(() => {
@@ -75,7 +75,7 @@ describe('the GPU scenario', () => {
       ['Resume', 'GPU replaced, probes green', 'jdoe'],
     ]);
     unsubscribe();
-  });
+  }, RACK_PLAY_TIMEOUT);
 
   it('ends with g042 ok, resumed, and no GPU alert', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
