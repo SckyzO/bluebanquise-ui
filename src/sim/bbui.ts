@@ -3,6 +3,7 @@
 // first-seen times, and the worker that ends claims. Times come from the world clock, ids from one
 // counter.
 import { fold } from '../data/nodeset';
+import { holdsClaim } from '../data/production';
 import { isStale } from '../data/rules';
 import type { ActionRecord } from '../data/runAction';
 import {
@@ -270,7 +271,7 @@ export const bbuiWorker: Step = (w) => {
   if (w.bbui.claims.length === 0) return;
   const alerting = new Set<string>();
   for (const alert of w.alerts) {
-    if (alert.state === 'firing' && alert.host !== null) alerting.add(alert.host);
+    if (holdsClaim(alert) && alert.host !== null) alerting.add(alert.host);
   }
   const ended = new Set(
     w.bbui.claims.filter((c) => c.hosts.every((name) => clear(w, host(w, name), alerting)))

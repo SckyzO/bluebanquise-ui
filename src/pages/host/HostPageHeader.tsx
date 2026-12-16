@@ -11,6 +11,7 @@ import { useSnapshot } from '../../data/source';
 import { ActionsMenu } from './ActionsMenu';
 import { ClaimLine } from './ClaimLine';
 import type { OpenDialog } from './HostActionDialogs';
+import { holdsClaim } from '../../data/production';
 import { dataAt, isStale, noFreshData, productionOf, toHandle, type PackInput } from './production';
 
 const selectNow = (s: Snapshot) => s.now;
@@ -40,12 +41,11 @@ function ProductionPill({ input }: { input: PackInput }) {
 }
 
 /**
- * Something to be on, for the claim line: a state the Actions menu counts, or an alert that fires
- * and that nobody silenced. It is the store's rule for keeping a claim: an inhibition is a rule's
- * doing, not a person's, so an inhibited alert still holds one.
+ * Something to be on, for the claim line: a state the Actions menu counts, or an alert that
+ * holds a claim, silenced or not (`holdsClaim`, the store's rule for keeping one).
  */
 const somethingToHandle = (input: PackInput, alerts: Alert[]) =>
-  toHandle(input) > 0 || alerts.some((a) => a.state === 'firing' || a.state === 'inhibited');
+  toHandle(input) > 0 || alerts.some(holdsClaim);
 
 /**
  * The header of the host page, as the mockup draws it: the breadcrumb, then the name and its
