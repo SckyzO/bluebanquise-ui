@@ -29,12 +29,17 @@ async function start(basePath: string): Promise<void> {
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
 }
 
-const SECURITY = [
-  'x-content-type-options',
-  'x-frame-options',
-  'referrer-policy',
-  'content-security-policy',
-];
+const SECURITY: Record<string, string> = {
+  'content-security-policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+};
+
+function expectSecurity(res: { headers: Record<string, unknown> }): void {
+  for (const [name, value] of Object.entries(SECURITY)) expect(res.headers[name]).toBe(value);
+}
 
 describe('under /', () => {
   beforeEach(() => start('/'));
@@ -44,7 +49,7 @@ describe('under /', () => {
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-cache');
     expect(res.headers.etag).toBeTruthy();
-    for (const name of SECURITY) expect(res.headers[name]).toBeTruthy();
+    expectSecurity(res);
     expect(res.body.toString()).toContain('src="/assets/index-abc.js"');
   });
 
@@ -122,14 +127,17 @@ describe('under /', () => {
   });
 
   it('carries the security headers on every answer', async () => {
+    const etag = (await send(server, '/')).headers.etag ?? '';
     const answers = [
       await send(server, '/'),
+      await send(server, '/', { headers: { 'If-None-Match': etag } }),
       await send(server, '/assets/gone.js'),
       await send(server, '/healthz'),
       await send(server, '/metrics'),
       await send(server, '/', { method: 'POST' }),
     ];
-    for (const res of answers) for (const name of SECURITY) expect(res.headers[name]).toBeTruthy();
+    expect(answers[1]?.status).toBe(304);
+    for (const res of answers) expectSecurity(res);
   });
 
   it('refuses the absolute form', async () => {
@@ -167,6 +175,7 @@ describe('under /webui/bbui/', () => {
     expect(res.status).toBe(301);
     expect(res.headers.location).toBe('/webui/bbui/?director=1');
     expect(res.headers['cache-control']).toBe('no-store');
+    expectSecurity(res);
   });
 
   it('404s outside the base and never redirects to a request-built URL', async () => {
