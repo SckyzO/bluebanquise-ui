@@ -23,6 +23,8 @@ import { after, host, type SimHost, type Step, type World } from './world';
 
 /** The user BBUI's backend runs the plans as. */
 const BBUI = 'bbui';
+// The pack actions' own names: a plan's start and return count as the people's do.
+const START_MAINTENANCE = actionName('supervision', 'maintenance start');
 const END_MAINTENANCE = actionName('supervision', 'maintenance stop');
 const RESUME = actionName('slurm', 'resume');
 
@@ -194,18 +196,22 @@ function drainStep(w: World, plan: SimPlan): void {
   record(w, plan, 'drained', slurm, noted(plan, left, failures), BBUI);
 }
 
-// The start: maintenance on every node, as bbui, and the plan runs. A Drain only plan only runs.
+// The start: maintenance on every node, as bbui, under the pack action's name, so the band counts
+// it as a maintenance started; and the plan runs. A Drain only plan only runs: it starts no
+// maintenance, so it writes no entry.
 function startStep(w: World, plan: SimPlan): void {
   plan.state = 'running';
+  if (plan.kind === 'drain') {
+    w.bbui.revision++;
+    return;
+  }
   const left = new Map<string, string[]>();
   const failures: Failures = new Map();
-  if (plan.kind !== 'drain') {
-    const targets = toActOn(w, plan, plan.hosts, left);
-    const start = (names: string[]) => maintStart(w, names, signed(plan), BBUI);
-    plan.maintained = send(targets, start, failures).took;
-    plan.failed.push(...failedOn(failures));
-  }
-  record(w, plan, 'started', plan.hosts, noted(plan, left, failures), BBUI);
+  const targets = toActOn(w, plan, plan.hosts, left);
+  const start = (names: string[]) => maintStart(w, names, signed(plan), BBUI);
+  plan.maintained = send(targets, start, failures).took;
+  plan.failed.push(...failedOn(failures));
+  record(w, plan, START_MAINTENANCE, plan.hosts, noted(plan, left, failures), BBUI);
 }
 
 // The end: Probe now on the nodes it put in maintenance that are still in it, and `planWorker`

@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { actionName } from '../data/actionNames';
+import { isStart } from '../data/journalKinds';
 import { fold } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
 import { drainReasonMax } from '../data/validate';
@@ -34,6 +36,8 @@ const NODES = ['c033', 'c034', 'c035', 'c036'];
 const DRAIN = NOW + HOUR;
 const START = NOW + 2 * HOUR;
 const END = NOW + 3 * HOUR;
+// The planned start's action: the pack's own name, as a person's start is recorded.
+const START_MAINTENANCE = actionName('supervision', 'maintenance start');
 // How the steps sign the first plan a test makes, by alice.
 const SIGNED = `PDU swap (plan p-${FIRST}, alice)`;
 
@@ -265,11 +269,13 @@ describe('the planner', () => {
       ).toEqual([
         ['plan', 'created', set, 'alice', 'PDU swap', NOW, undefined],
         ['plan', 'drained', set, 'bbui', SIGNED, DRAIN, undefined],
-        ['plan', 'started', set, 'bbui', SIGNED, START, undefined],
+        ['plan', START_MAINTENANCE, set, 'bbui', SIGNED, START, undefined],
         ['plan', 'End maintenance', set, 'bbui', SIGNED, END + 1000, DRAIN],
         ['plan', 'Resume', set, 'bbui', SIGNED, END + 1000, DRAIN],
         ['plan', 'ended', set, 'bbui', SIGNED, END + 1000, undefined],
       ]);
+      // The band counts the planned start as a maintenance started, by its name.
+      expect(isStart(entriesOf(w, plan)[2].action)).toBe(true);
     },
     PLAN_TIMEOUT
   );
@@ -302,8 +308,11 @@ describe('the planner', () => {
     () => {
       const w = createWorld(NOW);
       const plan = createPlan(w, input({ kind: 'drain' }), 'alice');
+      to(w, START - 1);
+      const revision = w.bbui.revision;
       to(w, START);
       expect(plan.state).toBe('running');
+      expect(w.bbui.revision).toBe(revision + 1);
       expect(NODES.map((name) => [drained(w, name), maintenanceBy(w, name)])).toEqual(
         NODES.map(() => [true, null])
       );
@@ -313,8 +322,8 @@ describe('the planner', () => {
       expect(NODES.some((name) => drained(w, name))).toBe(false);
       expect(entriesOf(w, plan).map((e) => [e.action, e.at, e.outSince])).toEqual([
         ['created', NOW, undefined],
+        // It starts no maintenance: no entry at its start.
         ['drained', DRAIN, undefined],
-        ['started', START, undefined],
         ['Resume', END, DRAIN],
         ['ended', END, undefined],
       ]);
@@ -382,7 +391,7 @@ describe('the planner', () => {
       expect(text).toEqual([
         ['created', 'c[033-036]', 'PDU swap'],
         ['drained', 'c[033-036]', `${SIGNED}. ${left}`],
-        ['started', 'c[033-036]', `${SIGNED}. ${left}`],
+        [START_MAINTENANCE, 'c[033-036]', `${SIGNED}. ${left}`],
         ['End maintenance', 'c[033-034]', SIGNED],
         ['Resume', 'c[033-034]', SIGNED],
         ['ended', 'c[033-036]', SIGNED],
@@ -474,7 +483,7 @@ describe('the planner', () => {
       expect(entriesOf(w, plan).map((e) => [e.action, e.by, e.text])).toEqual([
         ['created', 'alice', 'PDU swap'],
         ['drained', 'bbui', SIGNED],
-        ['started', 'bbui', SIGNED],
+        [START_MAINTENANCE, 'bbui', SIGNED],
         ['end now', 'jdoe', 'Done early'],
         ['End maintenance', 'bbui', SIGNED],
         ['Resume', 'bbui', SIGNED],
@@ -502,7 +511,7 @@ describe('the planner', () => {
       expect(entriesOf(w, plan).map((e) => [e.action, e.at])).toEqual([
         ['created', NOW],
         ['drained', NOW + 10 * MIN],
-        ['started', NOW + 10 * MIN],
+        [START_MAINTENANCE, NOW + 10 * MIN],
       ]);
       expect(NODES.map((name) => [drained(w, name), maintenanceBy(w, name)])).toEqual(
         NODES.map(() => [true, 'bbui'])
@@ -544,7 +553,7 @@ describe('the planner', () => {
       expect(entriesOf(w, plan).map((e) => [e.action, e.at, e.outSince])).toEqual([
         ['created', NOW, undefined],
         ['drained', DRAIN, undefined],
-        ['started', DRAIN + 1000, undefined],
+        [START_MAINTENANCE, DRAIN + 1000, undefined],
         ['End maintenance', END + 1000, DRAIN],
         ['Resume', END + 1000, DRAIN],
         ['ended', END + 1000, undefined],
