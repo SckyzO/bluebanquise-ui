@@ -463,6 +463,33 @@ describe('last update', () => {
     });
   });
 
+  it("a claim reads by its label, never by the store's text", () => {
+    // The worker ended a claim on c001: its text is the store's, "Back in production", written
+    // while the item is still open for an operator.
+    const item = makeItem({ hosts: ['c001'], start: NOW, startIsFallback: true });
+    const board = makeBoard({
+      lastUpdates: {
+        c001: makeEntry({
+          id: 'j-1',
+          kind: 'claim',
+          action: 'ended',
+          by: 'bbui',
+          at: NOW - MINUTE,
+          text: 'Back in production',
+        }),
+      },
+    });
+    const [row] = stagesOf(stagesInput({ items: [item], board, canRead: true })).rows;
+    expect(row.lastUpdate).toEqual({
+      kind: 'entry',
+      at: NOW - MINUTE,
+      by: 'bbui',
+      entryKind: 'claim',
+      label: 'Claim ended',
+      text: null,
+    });
+  });
+
   it('"No update for 2 h 40" on Taken only', () => {
     const { rows } = stagesOf(seeded());
     const quiet = rows.filter((r) => r.noUpdateFor !== null);

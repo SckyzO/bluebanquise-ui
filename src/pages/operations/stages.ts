@@ -62,7 +62,7 @@ export type LastUpdate =
        * a logbook entry.
        */
       label: string | null;
-      /** What was written: null for a viewer, and when nothing was. */
+      /** What a person wrote: null for a viewer, for a claim, and when nothing was. */
       text: string | null;
     }
   /** One node in maintenance: its first step not done, by its name, which a viewer reads too. */
@@ -260,7 +260,9 @@ function entryUpdate(
         by: entry.by,
         entryKind: entry.kind,
         label: eventLabel(entry.kind, entry.action),
-        text: canRead ? entry.text || null : null,
+        // A claim's text is the store's ("Back in production"), not a person's: it reads by its
+        // label, "Claim ended by bbui".
+        text: canRead && entry.kind !== 'claim' ? entry.text || null : null,
       });
     }
     const host = r.hosts.get(name);
