@@ -582,7 +582,7 @@ The page uses 0.12 where it has what is needed, and these pieces of the wave 1 r
 
 From 0.12, unchanged: `Tabs` (`badge`, the list that scrolls), `Menu.Group` with its `label`, `Menu.Item` `badge` and `disabled`, `HealthDot`, `Tooltip`, `StackedList`, `Timeline`, `ProgressBar`, `Avatar`, `DescriptionList`, `EmptyState`, `ErrorState`, `Spinner`, `Input`, `Textarea`, `Sparkline`, `LogViewer`.
 
-The Back to production steps and the band are `StackedList` items. If `StackedList` cannot carry a step's state and button as the mockup draws them, the builder writes the gap in `docs/cosmos-ports.md`, as for every gap.
+The Back to production steps and the band were to be `StackedList` items. `StackedList` cannot carry a step's state and button, nor the band's chip column, as the mockup draws them: both draw their own lists, and `docs/cosmos-ports.md` holds the gaps (amended 2026-12-16).
 
 **If the release is late:**
 - PRs 9.1 and 9.2 need nothing new, so they go first, on 0.12.
@@ -702,7 +702,7 @@ Five pull requests, each with a working app at its end. 9.1 and 9.2 land before 
 - The icons of the chips and the steps, within "status is never color alone".
 - The copy not fixed above, in the UI's tone. The copy of the dialogs and the descriptions is fixed.
 - How `useStepRun` keeps its state across renders, within the pure reducer.
-- Which `StackedList` slots carry the chip, the reason and the button.
+- How the band's own rows lay out the chip, the reason and the button (amended 2026-12-16: not `StackedList` slots, see section 4).
 
 ## My calls
 
