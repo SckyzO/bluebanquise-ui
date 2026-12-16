@@ -66,12 +66,14 @@ export function journalPage(entries: readonly SimEntry[], q: JournalQuery): Bbui
   const said = (e: SimEntry) =>
     [e.text, e.part, e.serial, e.ticket, e.by].some((f) => f?.toLowerCase().includes(text)) ||
     e.hosts.some((h) => h.toLowerCase() === text);
+  // A group sends about 400 hosts: one lookup per entry host, not a scan of the list per entry.
+  const wanted = new Set(q.hosts);
   const within = entries.filter((e) => q.since <= e.at);
   const found = within.filter(
     (e) =>
       (q.chip === null || chipOf(e.kind, e.action) === q.chip) &&
       (q.by === null || e.by === q.by) &&
-      (q.hosts.length === 0 || q.hosts.some((h) => e.hosts.includes(h))) &&
+      (wanted.size === 0 || e.hosts.some((h) => wanted.has(h))) &&
       (text === '' || said(e))
   );
   return {

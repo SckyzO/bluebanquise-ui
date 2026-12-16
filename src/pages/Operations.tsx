@@ -6,6 +6,7 @@ import { DemoBadge } from '../components/DemoBadge';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
+import { JournalTab } from './operations/JournalTab';
 import { NoteDialog } from './operations/NoteDialog';
 import { tabOf, withTab, type OperationsTab } from './operations/params';
 
@@ -54,7 +55,9 @@ export function Operations() {
         <Tabs.List>
           <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
         </Tabs.List>
-        <Tabs.Panel value="journal">{null}</Tabs.Panel>
+        <Tabs.Panel value="journal">
+          <JournalTab />
+        </Tabs.Panel>
       </Tabs>
       {noting && canAct && <NoteDialog onClose={() => setNoting(false)} />}
     </div>
