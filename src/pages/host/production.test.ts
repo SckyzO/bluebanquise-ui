@@ -214,7 +214,7 @@ describe('productionSteps', () => {
     expect(leftProductionAt(c145)).toBeNull();
     expect(productionSteps(c145)[0]).toMatchObject({
       state: 'todo',
-      hint: 'No start time is known: any note counts.',
+      hint: 'No start time is known: any note or logbook entry counts.',
     });
   });
 
@@ -286,15 +286,18 @@ describe('productionSteps', () => {
     expect(productionRecord(input)).toEqual({ kind: 'note', text: 'second', by: 'b', at: t });
   });
 
-  it('with no start time known, any note counts, and step 1 says so', () => {
+  it('with no start time known, any note or logbook entry counts, and step 1 says so', () => {
     const quiet = bend(hostFixture('c001'), { notes: [] });
     // A host in production has no start time: not a case of the card, but the rule still holds.
     expect(productionSteps(quiet)[0]).toMatchObject({
       state: 'todo',
-      hint: 'No start time is known: any note counts.',
+      hint: 'No start time is known: any note or logbook entry counts.',
     });
     const noted = bend(quiet, { notes: [{ text: 'ancient', by: 'a', at: 1 }] });
     expect(productionSteps(noted)[0]).toMatchObject({ state: 'done' });
+    const entry = { text: 'ancient', part: null, serial: null, ticket: null, by: 'a', at: 1 };
+    const logged = bend(quiet, { logbook: [entry] });
+    expect(productionSteps(logged)[0]).toMatchObject({ state: 'done' });
     expect(productionSteps(c017)[0]?.hint).toBeUndefined();
   });
 

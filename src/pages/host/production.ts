@@ -153,7 +153,7 @@ export interface ProductionStep {
   hint?: string;
 }
 
-const NO_START_TIME = 'No start time is known: any note counts.';
+const NO_START_TIME = 'No start time is known: any note or logbook entry counts.';
 const SLURM_UP = ['idle', 'mix', 'alloc'];
 
 /**
