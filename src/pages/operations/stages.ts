@@ -24,6 +24,7 @@ import {
 } from '../../data/production';
 import { formatDuration, noUpdateFor } from './age';
 import { medianOut } from './backToday';
+import { isNewSince } from './handover';
 import type { NowFilters } from './params';
 import { actionOf, byDefaultOrder, byHolders, freeHosts } from './rows';
 import type { BackRow, Item, Stage } from './types';
@@ -346,8 +347,7 @@ function issueRow(item: Item, hosts: string[], stage: Stage, input: StagesInput,
         ? noUpdateFor(item, lastUpdate?.at ?? null, snapshot.now, config)
         : null,
     ready: 0,
-    // As the band counts a new issue: a start no first-seen time has settled yet is no news.
-    isNew: window.kind === 'visit' && !item.startIsFallback && item.start > window.from,
+    isNew: window.kind === 'visit' && isNewSince(item, window.from),
     action: actionOf(stage, who, false),
   };
 }

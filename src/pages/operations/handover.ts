@@ -25,6 +25,16 @@ export function sinceOf(board: Board, now: number): number {
   return board.me.lastVisit ?? now - DAY;
 }
 
+/**
+ * An issue that started after `since`, as the band counts it and Now marks it "New". A visit at T
+ * has read what started at T. A start that is the snapshot's time, for want of one, does not say
+ * when the issue started: a viewer's board has no first-seen time to settle it, so its untimed
+ * issues would be new at every visit. A maintenance is planned work, not news.
+ */
+export function isNewSince(item: Item, since: number): boolean {
+  return item.kind === 'issue' && !item.startIsFallback && item.start > since;
+}
+
 export function handoverOf(
   items: readonly Item[],
   board: Board,
@@ -35,11 +45,7 @@ export function handoverOf(
   return {
     since,
     fromVisit: board.me.lastVisit !== null,
-    // A visit at T has read what started at T. A start that is the snapshot's time, for want of
-    // one, does not say when the issue started: a viewer's board has no first-seen time to settle
-    // it, so its untimed issues would be new at every visit.
-    newIssues: items.filter((i) => i.kind === 'issue' && !i.startIsFallback && i.start > since)
-      .length,
+    newIssues: items.filter((i) => isNewSince(i, since)).length,
     returned: backRowsOf(board, snapshot, inItem, since).length,
     notes: board.sinceLastVisit.notes,
     maintenances: board.sinceLastVisit.maintenances,

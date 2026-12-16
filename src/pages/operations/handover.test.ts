@@ -11,7 +11,7 @@ import {
   makeSnapshot,
   seededOps,
 } from './fixtures/ops';
-import { handoverOf } from './handover';
+import { handoverOf, isNewSince } from './handover';
 import { itemsOf } from './issues';
 
 const VISIT = NOW - 16 * HOUR;
@@ -99,5 +99,18 @@ describe('handoverOf', () => {
       notes: 1,
       maintenances: 0,
     });
+  });
+});
+
+describe('isNewSince', () => {
+  it('an issue is new when it started after the window opens, with a start of its own', () => {
+    expect(isNewSince(makeItem({ start: VISIT + MINUTE }), VISIT)).toBe(true);
+    // A visit at T has read what started at T.
+    expect(isNewSince(makeItem({ start: VISIT }), VISIT)).toBe(false);
+    expect(isNewSince(makeItem({ start: VISIT - MINUTE }), VISIT)).toBe(false);
+    // A start that is the snapshot's time, for want of one, says nothing of when it started.
+    expect(isNewSince(makeItem({ start: NOW, startIsFallback: true }), VISIT)).toBe(false);
+    // A maintenance is planned work, not news.
+    expect(isNewSince(makeItem({ kind: 'maintenance', start: VISIT + MINUTE }), VISIT)).toBe(false);
   });
 });
