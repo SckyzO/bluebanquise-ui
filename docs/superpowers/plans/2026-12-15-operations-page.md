@@ -244,14 +244,14 @@ All other tasks use Cosmos 0.12 components only.
 - Consumes: Tasks 1 and 2.
 - Produces:
   - `type StoreRole = 'viewer' | 'operator' | 'admin'` in `source.ts`; `role.ts`'s `Role` is that type.
-  - `interface Identity { user: string; role: StoreRole }`.
+  - `interface Identity { role: StoreRole }`. Task 10 adds `user`, with the board that reads it.
   - `Director.setIdentity(who: Identity): void`: the demo's stand-in for the login, on the Director because it is simulator-only (CLAUDE.md). It publishes when the identity changes. The data source of phase 2 has no Director: the server reads the session.
   - `DataSource.queryJournal(q: JournalQuery): Promise<JournalPage>`. The simulator rejects it for a viewer with "The journal holds notes and reasons: operators only.".
   - `StoreActions.addNote(hosts: string[], text: string, user: string): string`, and `recordAction(record: ActionRecord, user: string): string`, the entry's id.
   - `Snapshot.board: Board`.
   - `runEnvOf(source: DataSource): RunActionEnv`: `act` and `store.recordAction`.
-  - The simulator starts as `{ user: 'jdoe', role: 'operator' }`, as `RoleProvider` does. Reset cluster keeps the identity.
-  - `useIdentify()`, called in the Shell, calls `director?.setIdentity({ user: USER, role })` on mount and on every role change.
+  - The simulator starts as `{ role: 'operator' }`, as `RoleProvider` does. Reset cluster keeps the identity.
+  - `useIdentify()`, called in the Shell, calls `director?.setIdentity({ role })` in a layout effect, on mount and on every role change, so the store knows the role before a page's own effect asks it anything.
 - The host page's 9.2 call `addNote(host, …)` becomes `addNote([host], …)`. Nothing else on the host page changes.
 
 - [ ] **Step 1: Write the failing tests:**
@@ -465,6 +465,7 @@ All other tasks use Cosmos 0.12 components only.
 - Consumes: Task 9.
 - Produces:
   - From 10.1, with their reader:
+    - `Identity` gains `user: string`, and `useIdentify` sends `{ user: USER, role }`.
     - The production rules move to `src/data/production.ts` with their tests: `HostInput`, `PackInput`, `Pack`, `Production`, `isStale`, `latchedAt`, `slurmOut`, `inMaintenance`, `productionOf`, `toHandle`, `leftProductionAt`. `src/pages/host/production.ts` re-exports them and keeps the rest, so its importers do not change.
     - `RunActionEnv` gains `outSince(hosts: string[]): number | null`. For End maintenance and Resume only, `runAction` reads it before sending and records it. `runEnvOf.outSince` builds each host's `HostInput` from the snapshot and `hostDetail`, with that host's own alerts and events, and takes the earliest `leftProductionAt`, nulls skipped.
     - The wire's `out_since`, on `BbuiBoardEntry` and in `POST /api/v1/journal`.
