@@ -32,9 +32,17 @@ export default defineConfig({
   // The e2e runner reaches the dev server over the compose network (docker-compose.yml).
   server: { allowedHosts: ['bluebanquise-ui'] },
   test: {
-    // The e2e specs (tests/e2e) are Playwright's.
-    include: ['src/**/*.test.{ts,tsx}'],
-    environment: 'jsdom',
-    setupFiles: './src/test-setup.ts',
+    // The e2e specs (tests/e2e) are Playwright's. Inline projects inherit this config.
+    projects: [
+      {
+        test: {
+          name: 'app',
+          include: ['src/**/*.test.{ts,tsx}'],
+          environment: 'jsdom',
+          setupFiles: './src/test-setup.ts',
+        },
+      },
+      { test: { name: 'server', include: ['server/**/*.test.ts'], environment: 'node' } },
+    ],
   },
 });
