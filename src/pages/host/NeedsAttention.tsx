@@ -1,10 +1,11 @@
 // The Needs attention band under the host's header (spec section 4): one row per thing to handle.
-import { Badge, Button, Link, RelativeTime, toast, type Intent } from '@sckyzo/cosmos-react';
-import { Check, CirclePlay, ExternalLink, Wrench, type LucideIcon } from 'lucide-react';
+import { Badge, Button, Link, RelativeTime, type Intent } from '@sckyzo/cosmos-react';
+import { Check, CirclePlay, Wrench, type LucideIcon } from 'lucide-react';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { menuLabel } from '../../components/actionAsks';
+import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { useConfig } from '../../config';
 import type { ProbeResult } from '../../data/model';
 import { firingFor, focusAfterRowGone, rowAction, rowId, type AttentionRow } from './attention';
@@ -145,11 +146,12 @@ function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
   }
 }
 
-// The band's frame. With rows, the mockup's amber, as Cosmos tints a warning; with none, the band
-// is its status alone, in the tone of the run's line. Cosmos has no tinted card, and an
-// AlertBanner cannot hold the run's live region (docs/cosmos-ports.md).
+// The band's frame. With rows, the mockup's amber: in a dark theme its near-black fill, darker than
+// the warning surface of Cosmos, which would lift the band off the page; in a light one, that
+// surface. With no row, the band is its status alone, in the tone of the run's line. Cosmos has no
+// tinted card, and an AlertBanner cannot hold the run's live region (docs/cosmos-ports.md).
 const FRAME: Record<'warning' | 'info' | 'success' | 'danger' | 'neutral', string> = {
-  warning: 'border-amber-200 bg-amber-50 dark:border-amber-500/25 dark:bg-amber-500/10',
+  warning: 'border-amber-200 bg-amber-50 dark:border-amber-500/25 dark:bg-[#140f05]',
   info: 'border-blue-200 bg-blue-50 dark:border-blue-500/20 dark:bg-blue-500/10',
   success: 'border-green-200 bg-green-50 dark:border-green-500/20 dark:bg-green-500/10',
   danger: 'border-red-200 bg-red-50 dark:border-red-500/20 dark:bg-red-500/10',
@@ -227,7 +229,7 @@ export function NeedsAttention({
         data-band-line=""
         data-band-alone={alone ? '' : undefined}
         className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3.5 py-1 ${
-          alone ? '' : 'border-b border-amber-200 dark:border-amber-500/20'
+          alone ? '' : 'border-b border-amber-200 dark:border-amber-500/15'
         }`}
       >
         <h2
@@ -239,7 +241,7 @@ export function NeedsAttention({
         {hasStatus && <div data-band-status="">{status}</div>}
       </div>
       {rows.length > 0 && (
-        <ul role="list" className="divide-y divide-amber-200/70 dark:divide-amber-500/10">
+        <ul role="list" className="divide-y divide-amber-200/70 dark:divide-amber-500/8">
           {rows.map((row) => {
             const id = rowId(row);
             if (row.kind === 'moreAlerts') {
@@ -256,30 +258,19 @@ export function NeedsAttention({
             const { chip, title, reason } = lookOf(row, now, tz);
             const action = rowAction(row);
             // The mockup's buttons: secondary, small, the action's icon first.
-            const look = {
-              variant: 'secondary',
-              size: 'sm',
-              className: 'w-full sm:w-auto',
-            } as const;
             const button =
               action === 'alertmanager' && row.kind === 'alert' ? (
-                // A deep link: the POC opens nothing, it shows where Alertmanager would open.
-                <Button
-                  {...look}
-                  icon={ExternalLink}
-                  data-row-action={id}
+                <ExternalLinkButton
+                  variant="secondary"
+                  label="Alertmanager"
                   aria-label={`Alertmanager: ${row.alert.name}`}
-                  onClick={() =>
-                    toast('Alertmanager', {
-                      description: `Would open ${alertmanagerAlertUrl(links, row.alert.name, row.alert.host)}`,
-                    })
-                  }
-                >
-                  Alertmanager
-                </Button>
+                  url={alertmanagerAlertUrl(links, row.alert.name, row.alert.host)}
+                  data-row-action={id}
+                />
               ) : action === 'ack' || action === 'maintStop' || action === 'resume' ? (
                 <Button
-                  {...look}
+                  variant="secondary"
+                  size="sm"
                   icon={BUTTON[action].icon}
                   data-row-action={id}
                   onClick={() => onAction(action, returnFocusFor(id, withAction))}
@@ -298,7 +289,7 @@ export function NeedsAttention({
                   )}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm text-(--color-text-primary)">{title}</p>
+                  <p className="text-sm text-(--color-text-base)">{title}</p>
                   {reason !== null && (
                     // One line on a wide screen, as the mockup cuts it; the whole of it on hover.
                     // The space keeps the title and the reason apart in a copy of the text.
@@ -313,7 +304,8 @@ export function NeedsAttention({
                     </>
                   )}
                 </div>
-                {button !== null && <div>{button}</div>}
+                {/* On a phone, the action takes the row's full width. */}
+                {button !== null && <div className="max-sm:*:w-full">{button}</div>}
               </li>
             );
           })}
