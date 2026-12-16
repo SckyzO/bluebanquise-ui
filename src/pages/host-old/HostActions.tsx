@@ -143,6 +143,7 @@ export function HostActions({ detail }: { detail: HostDetail }) {
           text={NOTE_ASK.text}
           label={NOTE_ASK.field}
           max={NOTE_ASK.max}
+          noun={NOTE_ASK.noun}
           confirmLabel={NOTE_ASK.confirm}
           onClose={() => setDialog(null)}
           onConfirm={(text) => {
