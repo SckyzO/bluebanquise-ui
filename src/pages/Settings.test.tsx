@@ -964,6 +964,15 @@ describe('the Operations thresholds', () => {
     expect(field('Group the same cause within (minutes)')).toHaveValue('10');
   });
 
+  it('says under the amber age that it stays below the red one', () => {
+    show('admin');
+    expect(
+      screen.getByText('A whole number from 1 to 1440, below the red age')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('A whole number from 1 to 1440')).not.toBeInTheDocument();
+    expect(screen.getByText('A whole number from 2 to 2880')).toBeInTheDocument();
+  });
+
   it('keeps Save disabled while the amber age is not below the red one', () => {
     show('admin');
     type(AMBER, '120');
