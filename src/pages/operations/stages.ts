@@ -73,8 +73,6 @@ export type LastUpdate =
   | { kind: 'out'; ms: number | null };
 
 export interface Row {
-  /** The item's key, or `back:<entry id>`; `#<person>` or `#<rack>` once Group by splits it. */
-  key: string;
   stage: Stage;
   item: Item | null;
   back: BackRow | null;
@@ -291,13 +289,7 @@ function entryUpdate(
 }
 
 /** A row on the nodes `hosts` of a maintenance: all of them, or the part Group by gives. */
-function maintenanceRow(
-  item: Item,
-  hosts: string[],
-  key: string,
-  input: StagesInput,
-  r: Reads
-): Row {
+function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Reads): Row {
   const who = whoOf(item, hosts, input.board);
   const steps = hosts.map((name) => stepsOf(name, input.details, r));
   const ready = steps.filter(isReady).length;
@@ -316,7 +308,6 @@ function maintenanceRow(
           };
   }
   return {
-    key,
     stage: 'maintenance',
     item,
     back: null,
@@ -337,19 +328,11 @@ function maintenanceRow(
  * whole, so the part of a Taken item that nobody holds is Taken too, reads Unclaimed, and offers
  * Take it.
  */
-function issueRow(
-  item: Item,
-  hosts: string[],
-  key: string,
-  stage: Stage,
-  input: StagesInput,
-  r: Reads
-): Row {
+function issueRow(item: Item, hosts: string[], stage: Stage, input: StagesInput, r: Reads): Row {
   const { board, config, snapshot, window } = input;
   const who = whoOf(item, hosts, board);
   const lastUpdate = entryUpdate(item, hosts, board, r, input.canRead);
   return {
-    key,
     stage,
     item,
     back: null,
@@ -370,7 +353,7 @@ function issueRow(
 }
 
 /** A row on the nodes `hosts` of a return: all of them, or a rack's. */
-function backRow(back: BackRow, hosts: string[], key: string, board: Board): Row {
+function backRow(back: BackRow, hosts: string[], board: Board): Row {
   const who: Who = {
     holders: [{ user: back.by, count: hosts.length, hosts, mine: back.by === board.me.user }],
     total: hosts.length,
@@ -378,7 +361,6 @@ function backRow(back: BackRow, hosts: string[], key: string, board: Board): Row
     startedBy: null,
   };
   return {
-    key,
     stage: 'back',
     item: null,
     back,
@@ -464,21 +446,21 @@ function backLabel({ window, board }: StagesInput): string {
 }
 
 function itemRow(item: Item, input: StagesInput, r: Reads): Row {
-  if (item.kind === 'maintenance') return maintenanceRow(item, item.hosts, item.key, input, r);
+  if (item.kind === 'maintenance') return maintenanceRow(item, item.hosts, input, r);
   const taken = item.hosts.some((name) => input.board.claimByHost.has(name));
-  return issueRow(item, item.hosts, item.key, taken ? 'taken' : 'detected', input, r);
+  return issueRow(item, item.hosts, taken ? 'taken' : 'detected', input, r);
 }
 
-/** A row's nodes by who holds them, most nodes first; the nodes nobody holds last, under ''. */
-function byPerson(row: Row): [string, string[]][] {
-  const parts: [string, string[]][] = row.who.holders.map((h) => [h.user, h.hosts]);
+/** A row's nodes by who holds them, most nodes first; the nodes nobody holds last. */
+function byPerson(row: Row): string[][] {
+  const parts = row.who.holders.map((h) => h.hosts);
   const free = freeHosts(row);
-  if (free.length > 0) parts.push(['', free]);
+  if (free.length > 0) parts.push(free);
   return parts;
 }
 
 /** A row's nodes by rack, in the order its nodes meet them. */
-function byRack(row: Row, r: Reads): [string, string[]][] {
+function byRack(row: Row, r: Reads): string[][] {
   const racks = new Map<string, string[]>();
   for (const name of row.hosts) {
     const rack = r.hosts.get(name)?.rack ?? '';
@@ -486,7 +468,7 @@ function byRack(row: Row, r: Reads): [string, string[]][] {
     if (hosts === undefined) racks.set(rack, [name]);
     else hosts.push(name);
   }
-  return [...racks];
+  return [...racks.values()];
 }
 
 /**
@@ -496,13 +478,12 @@ function byRack(row: Row, r: Reads): [string, string[]][] {
 function split(row: Row, input: StagesInput, r: Reads): Row[] {
   const parts = input.groupby === 'person' ? byPerson(row) : byRack(row, r);
   if (parts.length < 2) return [row];
-  return parts.map(([suffix, hosts]) => {
-    const key = `${row.key}#${suffix}`;
-    if (row.back !== null) return backRow(row.back, hosts, key, input.board);
+  return parts.map((hosts) => {
+    if (row.back !== null) return backRow(row.back, hosts, input.board);
     const item = row.item!;
     return item.kind === 'maintenance'
-      ? maintenanceRow(item, hosts, key, input, r)
-      : issueRow(item, hosts, key, row.stage, input, r);
+      ? maintenanceRow(item, hosts, input, r)
+      : issueRow(item, hosts, row.stage, input, r);
   });
 }
 
@@ -511,7 +492,7 @@ export function stagesOf(input: StagesInput): Stages {
   const r = readsOf(input.snapshot, input.items);
   const rows = [
     ...input.items.map((item) => itemRow(item, input, r)),
-    ...input.back.map((b) => backRow(b, b.hosts, b.key, input.board)),
+    ...input.back.map((b) => backRow(b, b.hosts, input.board)),
   ].sort(byDefaultOrder);
   return {
     rows: input.groupby === 'cause' ? rows : rows.flatMap((row) => split(row, input, r)),

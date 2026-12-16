@@ -14,8 +14,7 @@ export function hostsInItems(items: readonly Item[]): Set<string> {
 /**
  * The rows of the returns at or after `from` (midnight, or the last visit): their nodes that are in
  * production now and in no item, each node once, in its newest return. A return left with no node
- * is no row. The key, `back:<entry id>`, carries no free text; the title is null on a viewer's
- * board. Newest first.
+ * is no row. The title is null on a viewer's board. Newest first.
  */
 export function backRowsOf(
   board: Board,
@@ -42,7 +41,6 @@ export function backRowsOf(
     for (const name of e.hosts) met.add(name);
     if (hosts.length === 0) continue;
     rows.push({
-      key: `back:${e.id}`,
       hosts,
       title: e.title,
       by: e.by,

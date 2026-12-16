@@ -22,12 +22,11 @@ describe('handoverOf', () => {
     const items = [
       makeItem({ hosts: ['c010'], start: VISIT + 2 * HOUR }),
       // Started before the visit, or at it: the visit has read it.
-      makeItem({ hosts: ['c011'], cause: 'check:ssh', start: VISIT - HOUR }),
-      makeItem({ hosts: ['c012'], cause: 'check:drift', start: VISIT }),
+      makeItem({ hosts: ['c011'], start: VISIT - HOUR }),
+      makeItem({ hosts: ['c012'], start: VISIT }),
       // A maintenance is not an issue.
       makeItem({
         hosts: ['c009'],
-        cause: 'maint:jdoe:DIMM B2 swap',
         kind: 'maintenance',
         start: VISIT + HOUR,
       }),
@@ -57,7 +56,7 @@ describe('handoverOf', () => {
     const snapshot = makeSnapshot({ hosts: makeHosts('c[001-012]') });
     const items = [
       makeItem({ hosts: ['c010'], start: NOW - 23 * HOUR }),
-      makeItem({ hosts: ['c011'], cause: 'check:ssh', start: NOW - 25 * HOUR }),
+      makeItem({ hosts: ['c011'], start: NOW - 25 * HOUR }),
     ];
     const board = makeBoard({
       me: { user: 'jdoe', lastVisit: null },

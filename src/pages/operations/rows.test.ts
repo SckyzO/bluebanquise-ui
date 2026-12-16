@@ -5,15 +5,16 @@ import { makeBack, makeClaim, makeRow, stagesInput } from './fixtures/stages';
 import { byDefaultOrder, filterRows, freeHosts, whoCounts } from './rows';
 import { stagesOf, type Row } from './stages';
 
-const keys = (rows: readonly Row[]) => rows.map((r) => r.key);
+/** The first node of each row: the order test names its one node after what the row is. */
+const names = (rows: readonly Row[]) => rows.map((r) => r.hosts[0]);
 const ALL = { who: 'all', stage: null, q: '' } as const;
 
 describe('order', () => {
   it('orders by stage, then rank, then the oldest', () => {
-    const row = (key: string, stage: Row['stage'], rank: number, at: number) =>
-      makeRow({ key, stage, item: makeItem({ hosts: [key], rank, start: at }), hosts: [key], at });
+    const row = (name: string, stage: Row['stage'], rank: number, at: number) =>
+      makeRow({ stage, item: makeItem({ hosts: [name], rank, start: at }), hosts: [name], at });
     const rows = [
-      makeRow({ key: 'back', stage: 'back', item: null, back: makeBack(), hosts: ['c088'] }),
+      makeRow({ stage: 'back', item: null, back: makeBack(), hosts: ['back'] }),
       row('maint', 'maintenance', 4, NOW - 5 * HOUR),
       row('taken-warning', 'taken', 2, NOW - 3 * HOUR),
       row('detected-info-old', 'detected', 3, NOW - 9 * HOUR),
@@ -21,7 +22,7 @@ describe('order', () => {
       row('detected-critical-new', 'detected', 0, NOW - MINUTE),
       row('detected-critical-old', 'detected', 0, NOW - HOUR),
     ];
-    expect(keys([...rows].sort(byDefaultOrder))).toEqual([
+    expect(names([...rows].sort(byDefaultOrder))).toEqual([
       'detected-critical-old',
       'detected-critical-new',
       'detected-info-old',
@@ -38,7 +39,6 @@ function mixed(): Row[] {
   const maintenance = (host: string) =>
     makeItem({
       hosts: [host],
-      cause: `maint:mlefevre:${host}`,
       kind: 'maintenance',
       maintenance: { by: 'mlefevre', reason: 'DIMM B2 swap', since: NOW - HOUR },
     });
@@ -46,8 +46,8 @@ function mixed(): Row[] {
     stagesInput({
       items: [
         makeItem({ hosts: ['c001'] }),
-        makeItem({ hosts: ['c002'], cause: 'check:ssh' }),
-        makeItem({ hosts: ['c003'], cause: 'check:drift' }),
+        makeItem({ hosts: ['c002'] }),
+        makeItem({ hosts: ['c003'] }),
         maintenance('c004'),
         maintenance('c005'),
       ],
@@ -82,11 +82,10 @@ describe('filters', () => {
         items: [
           makeItem({
             hosts: expand('c[129-160]'),
-            cause: 'alert:NodeDown',
             title: 'Rack r05 is down',
           }),
-          makeItem({ hosts: ['c001'], cause: 'check:dmesg', title: 'Kernel errors (dmesg)' }),
-          makeItem({ hosts: ['c002'], cause: 'check:ssh', title: 'SSH (ssh)' }),
+          makeItem({ hosts: ['c001'], title: 'Kernel errors (dmesg)' }),
+          makeItem({ hosts: ['c002'], title: 'SSH (ssh)' }),
         ],
         board: makeBoard({ claims: [makeClaim('c-1', ['c002'], 'alice')] }),
         back: [makeBack({ hosts: ['c088'], by: 'mlefevre', title: 'Fan replaced' })],
@@ -109,7 +108,6 @@ describe('filters', () => {
         items: [
           makeItem({
             hosts: ['c211'],
-            cause: 'maint:jdoe:DIMM B2 swap',
             kind: 'maintenance',
             title: 'DIMM B2 swap',
             publicTitle: 'In maintenance',
@@ -117,7 +115,6 @@ describe('filters', () => {
           }),
           makeItem({
             hosts: ['c098'],
-            cause: 'slurm:drain:IB link flapping',
             title: 'Slurm: drained, IB link flapping',
             publicTitle: 'Slurm: drained',
           }),

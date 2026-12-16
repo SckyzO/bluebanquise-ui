@@ -48,7 +48,7 @@ const rowOf = (rows: Row[], host: string) => rows.find((r) => r.hosts.includes(h
 
 describe('stages and who', () => {
   it('Detected and Taken follow the claims; a partial claim reads "jdoe, on 21 of 32 nodes"; a maintenance with no claim reads "started by mlefevre"', () => {
-    const rack = makeItem({ hosts: expand('c[129-160]'), cause: 'alert:NodeDown' });
+    const rack = makeItem({ hosts: expand('c[129-160]') });
     const free = makeItem({ hosts: ['c001'] });
     const quiet = makeItem({
       hosts: ['g013'],
@@ -130,14 +130,13 @@ describe('the counters', () => {
   it("the counters' lines", () => {
     // Out 1 h, 2 h 06 and 5 h: the median is the middle one.
     const back = [
-      makeBack({ key: 'back:a', hosts: ['c088'], at: NOW - HOUR, outSince: NOW - 2 * HOUR }),
+      makeBack({ hosts: ['c088'], at: NOW - HOUR, outSince: NOW - 2 * HOUR }),
       makeBack({
-        key: 'back:b',
         hosts: ['c089'],
         at: NOW - HOUR,
         outSince: NOW - 3 * HOUR - 6 * MINUTE,
       }),
-      makeBack({ key: 'back:c', hosts: ['c090'], at: NOW - HOUR, outSince: NOW - 6 * HOUR }),
+      makeBack({ hosts: ['c090'], at: NOW - HOUR, outSince: NOW - 6 * HOUR }),
     ];
     expect(stagesOf(seeded({ back })).counters).toEqual({
       detected: {
@@ -165,14 +164,12 @@ describe('the counters', () => {
       makeItem({ hosts: ['c001'], start: NOW, startIsFallback: true }),
       makeItem({
         hosts: ['c002', 'c003'],
-        cause: 'check:services',
         start: NOW,
         startIsFallback: true,
       }),
     ];
     const taken = makeItem({
       hosts: ['c010', 'c011'],
-      cause: 'check:drift',
       start: NOW - 10 * MINUTE,
     });
     const maintenance = makeItem({
@@ -204,11 +201,11 @@ describe('the counters', () => {
     const visit = NOW - 2 * HOUR;
     const items = [
       makeItem({ hosts: ['c001'], start: visit + MINUTE }),
-      makeItem({ hosts: ['c002'], cause: 'check:ssh', start: visit - MINUTE }),
+      makeItem({ hosts: ['c002'], start: visit - MINUTE }),
       // No time of its own yet: no news, as the band counts it.
-      makeItem({ hosts: ['c003'], cause: 'check:drift', start: NOW, startIsFallback: true }),
-      makeItem({ hosts: ['c010'], cause: 'check:services', start: visit + 2 * MINUTE }),
-      makeItem({ hosts: ['c011'], cause: 'check:bmc', start: visit - HOUR }),
+      makeItem({ hosts: ['c003'], start: NOW, startIsFallback: true }),
+      makeItem({ hosts: ['c010'], start: visit + 2 * MINUTE }),
+      makeItem({ hosts: ['c011'], start: visit - HOUR }),
     ];
     const board = makeBoard({
       claims: [makeClaim('c-1', ['c010'], 'alice'), makeClaim('c-2', ['c011'], 'alice')],
@@ -265,10 +262,10 @@ describe('the counters', () => {
       );
     };
     const today = stagesFrom({ kind: 'today', from: TODAY });
-    expect(today.rows.map((r) => r.key)).toEqual(['back:j-3']);
+    expect(today.rows.map((r) => r.hosts)).toEqual([['c088']]);
     expect(today.counters.back).toMatchObject({ label: 'Back today', count: 1 });
     const since = stagesFrom({ kind: 'visit', from: NOW - 16 * HOUR });
-    expect(since.rows.map((r) => r.key)).toEqual(['back:j-2', 'back:j-3']);
+    expect(since.rows.map((r) => r.hosts)).toEqual([['c089'], ['c088']]);
     expect(since.counters.back).toMatchObject({ label: 'Returned since your visit', count: 2 });
     // No visit: the window is the band's, the last 24 hours, and the counter says so.
     const none = stagesFrom({ kind: 'visit', from: NOW - 24 * HOUR }, makeBoard({ back }));
@@ -502,10 +499,7 @@ describe('last update', () => {
   it('a Back today row reads its time out, unknown when its entry does not say', () => {
     const { rows } = stagesOf(
       stagesInput({
-        back: [
-          makeBack({ key: 'back:a', hosts: ['c088'] }),
-          makeBack({ key: 'back:b', hosts: ['c122'], outSince: null }),
-        ],
+        back: [makeBack({ hosts: ['c088'] }), makeBack({ hosts: ['c122'], outSince: null })],
       })
     );
     expect(rowOf(rows, 'c088').lastUpdate).toEqual({ kind: 'out', ms: 3 * HOUR + 12 * MINUTE });
@@ -524,9 +518,9 @@ describe('actions and news', () => {
     const waiting = maintenanceNode('c302', maintenance);
     const items = [
       makeItem({ hosts: ['c001'] }),
-      makeItem({ hosts: ['c010', 'c011'], cause: 'check:drift' }),
-      makeItem({ hosts: ['c020'], cause: 'check:services' }),
-      makeItem({ hosts: ['c030', 'c031'], cause: 'check:ssh' }),
+      makeItem({ hosts: ['c010', 'c011'] }),
+      makeItem({ hosts: ['c020'] }),
+      makeItem({ hosts: ['c030', 'c031'] }),
       makeItem({ hosts: ['c301'], kind: 'maintenance', maintenance, start: since }),
       makeItem({ hosts: ['c302'], kind: 'maintenance', maintenance, start: since + 1 }),
       makeItem({
@@ -572,9 +566,9 @@ describe('actions and news', () => {
     const visit = NOW - 2 * HOUR;
     const items = [
       makeItem({ hosts: ['c001'], start: visit + 1 }),
-      makeItem({ hosts: ['c002'], cause: 'check:ssh', start: visit }),
+      makeItem({ hosts: ['c002'], start: visit }),
       // Its time is the snapshot's until a first-seen time settles it.
-      makeItem({ hosts: ['c003'], cause: 'check:drift', start: NOW, startIsFallback: true }),
+      makeItem({ hosts: ['c003'], start: NOW, startIsFallback: true }),
       makeItem({
         hosts: ['c004'],
         kind: 'maintenance',
@@ -598,7 +592,7 @@ describe('group by', () => {
   );
 
   it('splits a row by person and by rack, with the same cause and stage; the counters count the item once', () => {
-    const item = makeItem({ hosts: expand('c[129-160]'), cause: 'alert:NodeDown' });
+    const item = makeItem({ hosts: expand('c[129-160]') });
     const input = (groupby: StagesInput['groupby']) =>
       stagesInput({
         items: [item],
@@ -613,25 +607,16 @@ describe('group by', () => {
       });
 
     const people = stagesOf(input('person'));
-    expect(
-      people.rows.map((r) => [r.key, r.hosts.length, r.who.holders, r.who.mine, r.action])
-    ).toEqual([
+    expect(people.rows.map((r) => [r.hosts.length, r.who.holders, r.who.mine, r.action])).toEqual([
+      [21, [{ user: 'jdoe', count: 21, hosts: expand('c[129-149]'), mine: true }], true, null],
       [
-        `${item.key}#jdoe`,
-        21,
-        [{ user: 'jdoe', count: 21, hosts: expand('c[129-149]'), mine: true }],
-        true,
-        null,
-      ],
-      [
-        `${item.key}#alice`,
         6,
         [{ user: 'alice', count: 6, hosts: expand('c[150-155]'), mine: false }],
         false,
         'takeOver',
       ],
       // Nobody holds the rest: Take it, on those nodes.
-      [`${item.key}#`, 5, [], false, 'take'],
+      [5, [], false, 'take'],
     ]);
     for (const r of people.rows) {
       expect(r).toMatchObject({ item, stage: 'taken', who: { total: r.hosts.length } });
@@ -639,28 +624,24 @@ describe('group by', () => {
     expect(people.counters.taken.count).toBe(1);
 
     const racks = stagesOf(input('rack')).rows;
-    expect(racks.map((r) => [r.key, r.hosts, r.who.holders.map((h) => [h.user, h.count])])).toEqual(
+    expect(racks.map((r) => [r.hosts, r.who.holders.map((h) => [h.user, h.count])])).toEqual([
+      [expand('c[129-144]'), [['jdoe', 16]]],
       [
-        [`${item.key}#r05`, expand('c[129-144]'), [['jdoe', 16]]],
+        expand('c[145-160]'),
         [
-          `${item.key}#r06`,
-          expand('c[145-160]'),
-          [
-            ['alice', 6],
-            ['jdoe', 5],
-          ],
+          ['alice', 6],
+          ['jdoe', 5],
         ],
-      ]
-    );
+      ],
+    ]);
     expect(racks.every((r) => r.item === item)).toBe(true);
 
-    expect(stagesOf(input('cause')).rows.map((r) => r.key)).toEqual([item.key]);
+    expect(stagesOf(input('cause')).rows.map((r) => r.hosts)).toEqual([item.hosts]);
   });
 
   it('a part reads its own Last update; the free part of a Taken item reads Unclaimed, with no "No update"', () => {
     const item = makeItem({
       hosts: expand('c[129-160]'),
-      cause: 'alert:NodeDown',
       start: NOW - 4 * HOUR,
     });
     const board = makeBoard({
@@ -722,7 +703,6 @@ describe('group by', () => {
         items: [
           makeItem({
             hosts: ['c001', 'c002', 'c003'],
-            cause: 'maint:jdoe:DIMM B2 swap',
             kind: 'maintenance',
             maintenance,
             start: since,
@@ -766,7 +746,7 @@ describe('group by', () => {
 
   it('the free part of a split Taken item offers Take it on its nodes, the whole item does not', () => {
     // c[129-144] in r05, nobody on them; c[145-160] in r06, alice on c[145-150].
-    const item = makeItem({ hosts: expand('c[129-160]'), cause: 'alert:NodeDown' });
+    const item = makeItem({ hosts: expand('c[129-160]') });
     const input = (groupby: StagesInput['groupby']) =>
       stagesInput({
         items: [item],
@@ -794,10 +774,7 @@ describe('group by', () => {
 
   it('a row with one person or one rack stays as it is', () => {
     const input = stagesInput({
-      items: [
-        makeItem({ hosts: ['c001', 'c002'] }),
-        makeItem({ hosts: ['c003', 'c004'], cause: 'check:ssh' }),
-      ],
+      items: [makeItem({ hosts: ['c001', 'c002'] }), makeItem({ hosts: ['c003', 'c004'] })],
       board: makeBoard({ claims: [makeClaim('c-1', ['c003', 'c004'], 'alice')] }),
       back: [makeBack({ hosts: ['c088', 'c089'] })],
       snapshot: makeSnapshot({
@@ -831,7 +808,7 @@ describe('the GPU scenario', () => {
       };
       play.step(3);
       expect(g042()).toMatchObject({ stage: 'detected', action: 'take' });
-      expect(g042()!.item!.cause).toBe('alert:GPUXidError');
+      expect(g042()!.item!.title).toBe('GPUXidError');
       play.step(2);
       const row = g042()!;
       expect(row.stage).toBe('maintenance');

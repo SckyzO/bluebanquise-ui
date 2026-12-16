@@ -139,7 +139,9 @@ describe('useOperations', () => {
     renderHook(() => useOperations(window, 'cause'), {
       wrapper: nowWrapper(fakeSource(snapshot).source),
     }).result.current;
-  const backOf = (ops: ReturnType<typeof render>) => ops.back.map((b) => b.hosts[0]);
+  // The Back today rows, in the table's order: the oldest return first.
+  const backOf = (ops: ReturnType<typeof render>) =>
+    ops.stages.rows.filter((r) => r.stage === 'back').map((r) => r.hosts[0]);
 
   it('Back today starts at midnight; with ?since=visit, where the band starts: the last visit, else 24 hours back', () => {
     const visited = makeBoard({ me: { user: 'jdoe', lastVisit: NOW - 22 * HOUR }, back });
@@ -151,7 +153,7 @@ describe('useOperations', () => {
     expect(today.stages.counters.back).toMatchObject({ label: 'Back today', count: 1 });
 
     const since = render(snapshot, 'visit');
-    expect(backOf(since)).toEqual(['c002', 'c001']);
+    expect(backOf(since)).toEqual(['c001', 'c002']);
     expect(since.stages.counters.back).toMatchObject({
       label: 'Returned since your visit',
       count: 2,
@@ -160,7 +162,7 @@ describe('useOperations', () => {
 
     const none = makeSnapshot({ hosts, alerts, board: makeBoard({ back }) });
     const day = render(none, 'visit');
-    expect(backOf(day)).toEqual(['c002', 'c001']);
+    expect(backOf(day)).toEqual(['c001', 'c002']);
     expect(day.stages.counters.back).toMatchObject({ label: 'In the last 24 hours', count: 2 });
     expect(handoverOf(day.items, none.board, none).returned).toBe(2);
   });
