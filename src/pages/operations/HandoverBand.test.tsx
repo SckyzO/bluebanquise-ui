@@ -93,4 +93,13 @@ describe('HandoverBand', () => {
     expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Since your visit' })).not.toBeInTheDocument();
   });
+
+  it('with no record, the Journal links open its last 24 hours, not a "since your visit"', () => {
+    renderBand({ ...base, since: VISIT, fromVisit: false });
+    // The Journal tags a `?since` "Since your visit": with no visit, its own period says the window.
+    expect(hrefOf('3 notes')).toBe('/operations?tab=journal&kind=notes&period=24h');
+    expect(hrefOf('1 maintenance started')).toBe(
+      '/operations?tab=journal&kind=maintenances&period=24h'
+    );
+  });
 });

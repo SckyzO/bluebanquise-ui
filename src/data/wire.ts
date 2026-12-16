@@ -345,7 +345,8 @@ export interface BbuiLogbookPost {
  *
  * Notes, logbook entries and claims write their own journal entries in the store; the client writes
  * only the actions'. A claim emptied by a take-over or a release ends with that entry; the store's
- * worker ends a claim once all its nodes are clear, with `ended` by `bbui`.
+ * worker ends a claim once all its nodes are clear, with `ended` by `bbui`. A firing alert on a node
+ * holds its claim, silenced or not: only a pending or resolved one does not.
  */
 export interface BbuiHostRecord {
   host: string;

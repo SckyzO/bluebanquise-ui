@@ -71,7 +71,7 @@ describe('useReportFirstSeen', () => {
     ]);
   });
 
-  it('reports again when the identity changes, another role or another user, with nothing else moved', () => {
+  it('sends nothing for a viewer; reports at once for an operator, and for another user', () => {
     const first = makeSnapshot({ hosts: [failing('c001')] });
     const { source, reportFirstSeen, publish } = fakeSource(first);
     // One wrapper for the whole test, reading the role as it is: a new one would mount the hook
@@ -87,19 +87,25 @@ describe('useReportFirstSeen', () => {
       );
     }
     const { rerender } = renderHook(() => useReportFirstSeen(), { wrapper: Wrapper });
-    expect(reportFirstSeen).toHaveBeenCalledTimes(1);
+    // The keys carry Slurm reasons: phase 2's store answers a viewer 403, so the UI sends nothing,
+    // not even when a key comes.
+    expect(reportFirstSeen).not.toHaveBeenCalled();
+    const both = [failing('c001'), failing('c002')];
+    act(() => publish({ ...first, hosts: both }));
+    expect(reportFirstSeen).not.toHaveBeenCalled();
 
-    // The store dropped the viewer's report: the operator's goes at once.
+    // An operator's report goes at once.
     role = 'operator';
     rerender();
-    expect(reportFirstSeen).toHaveBeenCalledTimes(2);
+    expect(reportFirstSeen).toHaveBeenCalledTimes(1);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, ['c001|check:dmesg', 'c002|check:dmesg']);
     rerender();
-    expect(reportFirstSeen).toHaveBeenCalledTimes(2);
+    expect(reportFirstSeen).toHaveBeenCalledTimes(1);
 
     // Another user, as the board names who reads it: the same revision, the same keys.
-    act(() => publish({ ...first, board: makeBoard({ me: { user: 'alice', lastVisit: null } }) }));
-    expect(reportFirstSeen).toHaveBeenCalledTimes(3);
-    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, ['c001|check:dmesg']);
+    const alice = makeBoard({ me: { user: 'alice', lastVisit: null } });
+    act(() => publish({ ...first, hosts: both, board: alice }));
+    expect(reportFirstSeen).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -139,7 +145,9 @@ describe('useOperations', () => {
     renderHook(() => useOperations(window, 'cause'), {
       wrapper: nowWrapper(fakeSource(snapshot).source),
     }).result.current;
-  const backOf = (ops: ReturnType<typeof render>) => ops.back.map((b) => b.hosts[0]);
+  // The Back today rows, in the table's order: the oldest return first.
+  const backOf = (ops: ReturnType<typeof render>) =>
+    ops.stages.rows.filter((r) => r.stage === 'back').map((r) => r.hosts[0]);
 
   it('Back today starts at midnight; with ?since=visit, where the band starts: the last visit, else 24 hours back', () => {
     const visited = makeBoard({ me: { user: 'jdoe', lastVisit: NOW - 22 * HOUR }, back });
@@ -151,7 +159,7 @@ describe('useOperations', () => {
     expect(today.stages.counters.back).toMatchObject({ label: 'Back today', count: 1 });
 
     const since = render(snapshot, 'visit');
-    expect(backOf(since)).toEqual(['c002', 'c001']);
+    expect(backOf(since)).toEqual(['c001', 'c002']);
     expect(since.stages.counters.back).toMatchObject({
       label: 'Returned since your visit',
       count: 2,
@@ -160,7 +168,7 @@ describe('useOperations', () => {
 
     const none = makeSnapshot({ hosts, alerts, board: makeBoard({ back }) });
     const day = render(none, 'visit');
-    expect(backOf(day)).toEqual(['c002', 'c001']);
+    expect(backOf(day)).toEqual(['c001', 'c002']);
     expect(day.stages.counters.back).toMatchObject({ label: 'In the last 24 hours', count: 2 });
     expect(handoverOf(day.items, none.board, none).returned).toBe(2);
   });

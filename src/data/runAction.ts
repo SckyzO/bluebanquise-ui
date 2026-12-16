@@ -1,7 +1,7 @@
 import { actionName } from './actionNames';
 import { isReturn } from './journalKinds';
 import { leftProductionAt } from './production';
-import type { Snapshot } from './model';
+import type { BoardEntry, Snapshot } from './model';
 import type { Actions, DataSource } from './source';
 
 export interface ActionRequest {
@@ -29,7 +29,10 @@ export interface RunActionEnv {
   act: Actions;
   /**
    * When the earliest of these hosts left production, as the client sees it now; null when none of
-   * them did, or no pack says when.
+   * them did, or no pack says when. A way back already recorded on a host while it is still out
+   * (End maintenance, then Resume) keeps the time it recorded.
+   * An entry's `outSince` is the earliest across its node set, so a later action on part of that
+   * set can carry a sibling's earlier time.
    */
   outSince(hosts: string[]): number | null;
   record(entry: ActionRecord, user: string): void;
@@ -40,6 +43,7 @@ export const runEnvOf = (source: DataSource): RunActionEnv => ({
   act: source.act,
   outSince: (hosts) => {
     const snap: Snapshot = source.getSnapshot();
+    const { back, lastUpdates } = snap.board;
     const marks: number[] = [];
     for (const name of hosts) {
       const host = snap.hosts.find((h) => h.name === name);
@@ -51,7 +55,17 @@ export const runEnvOf = (source: DataSource): RunActionEnv => ({
         events: snap.events.filter((e) => e.host === name),
         sources: snap.sources,
       });
-      if (at !== null) marks.push(at);
+      if (at === null) continue;
+      marks.push(at);
+      // A way back recorded on the node since then said when it left: once a maintenance that
+      // began before the drain has ended, the packs say only the drain. The board holds the returns
+      // of today and since the visit, and each node's newest entry of the week.
+      const earlier = (e: BoardEntry | undefined) => {
+        if (e === undefined || e.outSince === null || e.at < at || !isReturn(e.action)) return;
+        if (e.hosts.includes(name)) marks.push(e.outSince);
+      };
+      for (const e of back) earlier(e);
+      earlier(lastUpdates.get(name));
     }
     return marks.length === 0 ? null : Math.min(...marks);
   },

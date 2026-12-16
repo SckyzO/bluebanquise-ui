@@ -52,7 +52,6 @@ export function makeEntry(over: Partial<BoardEntry> = {}): BoardEntry {
 /** A return to production: by default alice's on c088, 40 minutes before NOW, out since 3 h 52. */
 export function makeBack(over: Partial<BackRow> = {}): BackRow {
   return {
-    key: 'back:j-1',
     hosts: ['c088'],
     title: 'Fan replaced',
     by: 'alice',
@@ -114,7 +113,6 @@ export function makeRow(over: Partial<Row> = {}): Row {
   const item = over.item === undefined ? makeItem() : over.item;
   const hosts = over.hosts ?? item?.hosts ?? [];
   return {
-    key: item?.key ?? 'back:j-1',
     stage: 'detected',
     item,
     back: null,

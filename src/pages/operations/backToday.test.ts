@@ -49,7 +49,6 @@ describe('backRowsOf', () => {
     });
     expect(rows([back])).toEqual([
       {
-        key: 'back:j-7',
         hosts: ['c001', 'c002'],
         title: 'DIMM A1 swapped',
         by: 'mlefevre',
@@ -63,11 +62,11 @@ describe('backRowsOf', () => {
     const lastNight = makeReturn({ id: 'j-2', hosts: ['c002'], at: TODAY - 10 * MINUTE });
     const midnight = makeReturn({ id: 'j-3', hosts: ['c003'], at: TODAY });
     // The board holds yesterday's too when the last visit was yesterday: its window is the wider.
-    expect(rows([midnight, lastNight]).map((r) => r.key)).toEqual(['back:j-3']);
+    expect(rows([midnight, lastNight]).map((r) => r.hosts)).toEqual([['c003']]);
     // From the visit, yesterday's counts.
-    expect(rows([midnight, lastNight], { from: NOW - 16 * HOUR }).map((r) => r.key)).toEqual([
-      'back:j-3',
-      'back:j-2',
+    expect(rows([midnight, lastNight], { from: NOW - 16 * HOUR }).map((r) => r.hosts)).toEqual([
+      ['c003'],
+      ['c002'],
     ]);
   });
 
@@ -76,7 +75,7 @@ describe('backRowsOf', () => {
     const alone = makeReturn({ id: 'j-4', hosts: ['c003'], at: NOW - 2 * HOUR });
     // A row left with no node is no row.
     expect(rows([both, alone], { inItem: ['c002', 'c003'] })).toEqual([
-      expect.objectContaining({ key: 'back:j-5', hosts: ['c001'] }),
+      expect.objectContaining({ hosts: ['c001'], at: NOW - HOUR }),
     ]);
   });
 
@@ -109,7 +108,7 @@ describe('backRowsOf', () => {
       makeReturn({ id: 'j-6', action: 'Start maintenance', hosts: ['c003'] }),
       makeReturn({ id: 'j-5', kind: 'note', action: null, hosts: ['c004'] }),
     ];
-    expect(rows(back).map((r) => r.key)).toEqual(['back:j-9', 'back:j-8']);
+    expect(rows(back).map((r) => r.hosts)).toEqual([['c001'], ['c002']]);
   });
 
   it('a host in two entries counts once, in the newer', () => {
@@ -119,15 +118,15 @@ describe('backRowsOf', () => {
       // Every node of it came back again later: no row.
       makeReturn({ id: 'j-7', hosts: ['c002'], at: NOW - 3 * HOUR }),
     ];
-    expect(rows(back).map((r) => [r.key, r.hosts])).toEqual([
-      ['back:j-9', ['c001']],
-      ['back:j-8', ['c002']],
+    expect(rows(back).map((r) => [r.hosts, r.at])).toEqual([
+      [['c001'], NOW - 30 * MINUTE],
+      [['c002'], NOW - 2 * HOUR],
     ]);
   });
 
   it("the title is null for a viewer's board", () => {
     const back = makeReturn({ id: 'j-3', text: null, title: null });
-    expect(rows([back])).toEqual([expect.objectContaining({ key: 'back:j-3', title: null })]);
+    expect(rows([back])).toEqual([expect.objectContaining({ title: null })]);
   });
 
   it('out time, and null when unknown', () => {
@@ -149,16 +148,12 @@ describe('backRowsOf', () => {
       [['c088'], 'Fan replaced', 'alice', NOW - 40 * MINUTE, NOW - 3 * HOUR - 52 * MINUTE],
       [['c122'], 'DIMM A1 swapped', 'mlefevre', NOW - 3 * HOUR - 15 * MINUTE, NOW - 27 * HOUR],
     ]);
-    // c122's End maintenance and Resume share a time: one row, the Resume's, which the store lists
-    // first as the later write.
+    // c122's End maintenance and Resume share a time: one row, as the store lists the Resume first,
+    // the later write.
     expect(board.back.map((e) => [e.hosts, e.action])).toEqual([
       [['c088'], 'Resume'],
       [['c122'], 'Resume'],
       [['c122'], 'End maintenance'],
-    ]);
-    expect(back.map((r) => r.key)).toEqual([
-      `back:${board.back[0]!.id}`,
-      `back:${board.back[1]!.id}`,
     ]);
   });
 
@@ -176,7 +171,6 @@ describe('backRowsOf', () => {
 describe('medianOut', () => {
   // A row out for `ms`, null when its time out is unknown.
   const row = (ms: number | null, i: number): BackRow => ({
-    key: `back:j-${i}`,
     hosts: [`c00${i}`],
     title: null,
     by: 'alice',

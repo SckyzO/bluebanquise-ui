@@ -11,7 +11,7 @@ import {
   makeSnapshot,
   seededOps,
 } from './fixtures/ops';
-import { handoverOf } from './handover';
+import { handoverOf, isNewSince } from './handover';
 import { itemsOf } from './issues';
 
 const VISIT = NOW - 16 * HOUR;
@@ -22,12 +22,11 @@ describe('handoverOf', () => {
     const items = [
       makeItem({ hosts: ['c010'], start: VISIT + 2 * HOUR }),
       // Started before the visit, or at it: the visit has read it.
-      makeItem({ hosts: ['c011'], cause: 'check:ssh', start: VISIT - HOUR }),
-      makeItem({ hosts: ['c012'], cause: 'check:drift', start: VISIT }),
+      makeItem({ hosts: ['c011'], start: VISIT - HOUR }),
+      makeItem({ hosts: ['c012'], start: VISIT }),
       // A maintenance is not an issue.
       makeItem({
         hosts: ['c009'],
-        cause: 'maint:jdoe:DIMM B2 swap',
         kind: 'maintenance',
         start: VISIT + HOUR,
       }),
@@ -57,7 +56,7 @@ describe('handoverOf', () => {
     const snapshot = makeSnapshot({ hosts: makeHosts('c[001-012]') });
     const items = [
       makeItem({ hosts: ['c010'], start: NOW - 23 * HOUR }),
-      makeItem({ hosts: ['c011'], cause: 'check:ssh', start: NOW - 25 * HOUR }),
+      makeItem({ hosts: ['c011'], start: NOW - 25 * HOUR }),
     ];
     const board = makeBoard({
       me: { user: 'jdoe', lastVisit: null },
@@ -100,5 +99,18 @@ describe('handoverOf', () => {
       notes: 1,
       maintenances: 0,
     });
+  });
+});
+
+describe('isNewSince', () => {
+  it('an issue is new when it started after the window opens, with a start of its own', () => {
+    expect(isNewSince(makeItem({ start: VISIT + MINUTE }), VISIT)).toBe(true);
+    // A visit at T has read what started at T.
+    expect(isNewSince(makeItem({ start: VISIT }), VISIT)).toBe(false);
+    expect(isNewSince(makeItem({ start: VISIT - MINUTE }), VISIT)).toBe(false);
+    // A start that is the snapshot's time, for want of one, says nothing of when it started.
+    expect(isNewSince(makeItem({ start: NOW, startIsFallback: true }), VISIT)).toBe(false);
+    // A maintenance is planned work, not news.
+    expect(isNewSince(makeItem({ kind: 'maintenance', start: VISIT + MINUTE }), VISIT)).toBe(false);
   });
 });

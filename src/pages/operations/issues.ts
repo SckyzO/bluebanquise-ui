@@ -266,7 +266,6 @@ function itemOf(group: Node[], rackSize: Map<string, number>, config: Operations
   const first = group[0];
   const nodes = [...group].sort((a, b) => a.index - b.index);
   const hosts = nodes.map((n) => n.host.name);
-  const { cause } = first.signal;
   const maintenance = first.maintenance;
   // Planned work is never a storm: the rule names issues only, taken or not.
   const racks = maintenance === null ? namingRacks(nodes, rackSize, config.stormRackPercent) : [];
@@ -274,8 +273,6 @@ function itemOf(group: Node[], rackSize: Map<string, number>, config: Operations
   const [title, publicTitle] = titlesOf(first.signal, racks);
   const ends = nodes.map((n) => n.signal.silencedUntil);
   return {
-    key: `${cause}@${hosts[0]}`,
-    cause,
     kind: maintenance === null ? 'issue' : 'maintenance',
     title,
     publicTitle,
@@ -286,7 +283,6 @@ function itemOf(group: Node[], rackSize: Map<string, number>, config: Operations
     outside: racks.length === 0 ? 0 : nodes.filter((n) => !named.has(n.host.rack)).length,
     start: first.signal.at,
     startIsFallback: first.fallback,
-    signals: new Map(nodes.map((n) => [n.host.name, n.signal])),
     also: alsoOf(nodes),
     // Silenced while every node is, until the first of their silences ends.
     silencedUntil: ends.every((e): e is number => e !== null) ? Math.min(...ends) : null,
@@ -297,7 +293,8 @@ function itemOf(group: Node[], rackSize: Map<string, number>, config: Operations
 /**
  * The items of the snapshot. `details` are the host details of the nodes in maintenance; the
  * board gives the first-seen times of the signals with no time of their own, the snapshot's time
- * standing in for one not seen yet (a viewer's board has none). Ordered by rank, then the oldest.
+ * standing in for one not seen yet (a viewer's board has none). Ordered by rank, then the oldest;
+ * a tie keeps the order the causes are met in the inventory, as the rows sort again anyway.
  */
 export function itemsOf(
   snapshot: Snapshot,
@@ -347,7 +344,7 @@ export function itemsOf(
     }
     items.push(itemOf(group, rackSize, config));
   }
-  return items.sort((a, b) => a.rank - b.rank || a.start - b.start || (a.key < b.key ? -1 : 1));
+  return items.sort((a, b) => a.rank - b.rank || a.start - b.start);
 }
 
 /**
@@ -365,11 +362,6 @@ export function untimedKeys(snapshot: Snapshot): string[] {
     }
   }
   return keys.sort();
-}
-
-/** The item a node is in: one at most, so `?issue=<node>` finds it after any regrouping. */
-export function itemOfHost(items: readonly Item[], host: string): Item | undefined {
-  return items.find((i) => i.hosts.includes(host));
 }
 
 /** The firing alerts with no `host` label: about no node, so in no item. */

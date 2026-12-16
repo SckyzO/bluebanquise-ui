@@ -202,6 +202,7 @@ export interface BoardEntry {
 export interface Board {
   /** Goes up with every write to the store, the store's own included. */
   revision: number;
+  /** Mirrors the wire's claims (Operations spec, section 11): the screens read `claimByHost`. */
   claims: Claim[];
   /** The claim that holds each host held. */
   claimByHost: ReadonlyMap<string, Claim>;

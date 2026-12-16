@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Host, LogbookEntry } from './model';
 import { hostFixture } from '../pages/host/fixtures/hosts';
 import {
+  holdsClaim,
   latchedAt,
   leftProductionAt,
   noFreshData,
@@ -386,5 +387,15 @@ describe('productionSteps', () => {
       state: 'unknown',
       stale: { pack: 'slurm', since: null },
     });
+  });
+});
+
+describe('holdsClaim', () => {
+  it('holds for a firing alert, silenced or inhibited or neither, and not for a pending one', () => {
+    expect(
+      (['firing', 'silenced', 'inhibited', 'pending'] as const).map((state) =>
+        holdsClaim({ state })
+      )
+    ).toEqual([true, true, true, false]);
   });
 });

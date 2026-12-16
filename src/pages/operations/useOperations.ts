@@ -13,7 +13,7 @@ import { backRowsOf, hostsInItems } from './backToday';
 import { sinceOf } from './handover';
 import { hostlessFiring, itemsOf } from './issues';
 import { stagesOf, type Stages, type StagesInput } from './stages';
-import type { BackRow, Item } from './types';
+import type { Item } from './types';
 
 const selectSnapshot = (s: Snapshot) => s;
 
@@ -44,8 +44,6 @@ export interface StalePack {
 /** What Now reads of one snapshot: the page reads it once, for the tab, its badge and the band. */
 export interface NowData {
   items: Item[];
-  /** The returns of the window, as Back today lists them. */
-  back: BackRow[];
   stages: Stages;
   board: Board;
   /** The firing alerts about no host: in no item. */
@@ -96,7 +94,6 @@ export function useOperations(
     });
     return {
       items,
-      back,
       stages,
       board,
       hostless: hostlessFiring(snapshot),
