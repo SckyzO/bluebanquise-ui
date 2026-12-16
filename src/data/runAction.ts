@@ -18,6 +18,8 @@ export interface ActionRecord {
   hosts: string[];
   action: string;
   text: string;
+  /** End maintenance and Resume: when the hosts left production, as the client saw it. */
+  outSince?: number | null;
 }
 
 export interface RunActionEnv {
