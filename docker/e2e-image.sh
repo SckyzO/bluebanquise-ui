@@ -123,4 +123,18 @@ check_stop "$good" "a running server"
 # A SIGTERM right after `docker run`, before the server listens, must stop it too.
 early="$run_id-early"
 docker run -d --name "$early" --network "$network" --read-only --tmpfs /tmp "$image" > /dev/null
+# Wait for Node's SIGTERM handler (bit 0x4000 of SigCgt): PID 1 drops a signal that comes before it.
+caught=0
+for _ in $(seq 1 100); do
+  mask=$(docker exec "$early" sh -c 'grep SigCgt /proc/1/status' 2> /dev/null | awk '{print $2}') || mask=
+  if [ -n "$mask" ] && [ $((0x$mask & 0x4000)) -ne 0 ]; then
+    caught=1
+    break
+  fi
+  sleep 0.05
+done
+if [ "$caught" != 1 ]; then
+  echo "$early: PID 1 installed no SIGTERM handler within 5 s" >&2
+  exit 1
+fi
 check_stop "$early" "a server stopped at once"
