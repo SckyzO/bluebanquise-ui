@@ -257,3 +257,137 @@ test.describe('the Now tab', () => {
     });
   }
 });
+
+// Planned on the seeded world, its clock set to Friday 11 December 2026 09:00 UTC before the load:
+// the world starts then, so its three plans fall on Saturday 12, Sunday 13 and Monday 14, the next
+// week. The clock runs on from there. The browser is in UTC, so the local Times zone is UTC too.
+test.describe('Planned', () => {
+  test.use({ timezoneId: 'UTC' });
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+  });
+
+  const calendar = (page: Page) => page.getByRole('group', { name: /^Schedule for/ });
+  /** A day of the week shown, by its accessible name: "Saturday 12 December 2026". */
+  const day = (page: Page, name: RegExp) => calendar(page).getByRole('group', { name });
+
+  test('the three seeded plans sit in their weeks, and an Update planned on c[065-068] from the dialog joins them', async ({
+    page,
+  }) => {
+    await page.goto('/operations?tab=planned');
+    await expect(
+      day(page, /^Saturday,? 12 December 2026$/).getByRole('button', {
+        name: /^rack r02 firmware, 32 nodes, mlefevre/,
+      })
+    ).toBeVisible();
+    await expect(
+      day(page, /^Sunday,? 13 December 2026$/).getByRole('button', {
+        name: /^Drain c\[353-368\], Storage move/,
+      })
+    ).toBeVisible();
+    await expect(calendar(page).getByRole('button', { name: /Slurm 24\.05\.5/ })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Next week' }).click();
+    await expect(page).toHaveURL(/[?&]week=2026-12-14/);
+    await expect(
+      day(page, /^Monday,? 14 December 2026$/).getByRole('button', {
+        name: /^Slurm 24\.05\.5 on partition gpu, 32 nodes, jdoe/,
+      })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Previous week' }).click();
+    await expect(page).not.toHaveURL(/[?&]week=/);
+
+    // The header's button opens the dialog on tomorrow, 08:00 to 12:00.
+    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
+    await dialog.getByLabel('Kind').selectOption('update');
+    await dialog.getByLabel('Nodes').fill('c[065-068]');
+    // The nodes' line counts them, their Slurm nodes and the jobs running on them now.
+    await expect(dialog.getByText(/^4 nodes, 4 Slurm nodes, /)).toBeVisible();
+    await dialog.getByLabel(/^Reason/).fill('BIOS 2.4');
+    await dialog.getByRole('button', { name: 'Plan maintenance' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: 'Planned: c[065-068]' })
+    ).toBeVisible();
+
+    // On Saturday, beside rack r02 firmware.
+    const saturday = day(page, /^Saturday,? 12 December 2026$/);
+    await expect(saturday.getByRole('button', { name: /^BIOS 2\.4, 4 nodes, jdoe/ })).toBeVisible();
+    await expect(saturday.getByRole('button', { name: /^rack r02 firmware/ })).toBeVisible();
+  });
+
+  test('the Director plays its planned maintenance: c[065-068] go into maintenance, then show in Back today', async ({
+    page,
+  }) => {
+    await page.goto('/?director=1');
+    const director = page.getByRole('region', { name: 'Director' });
+    const pick = director.getByRole('button', { name: 'Planned maintenance on c[065-068]' });
+    await expect(pick).toBeVisible();
+    // The three titles wrap in the card, which clips what runs past its edge: the last one ends
+    // inside it.
+    const card = (await director.boundingBox())!;
+    const button = (await pick.boundingBox())!;
+    expect(button.x + button.width).toBeLessThanOrEqual(card.x + card.width);
+    await pick.click();
+    const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+    // Follow is on with every new world: the first step opens Planned. Once on Operations, a step
+    // leaves the page as it is (DirectorHost), so the presenter picks the tab and the stage.
+    await director.getByRole('button', { name: 'Start' }).click();
+    await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
+    await expect(page).toHaveURL(/\/operations\?tab=planned$/);
+    await expect(
+      day(page, /^Friday,? 11 December 2026$/).getByRole('button', {
+        name: /^BIOS 2\.19 update, 4 nodes, jdoe/,
+      })
+    ).toBeVisible();
+
+    // The table, not the cards DataTable draws for a phone.
+    const rowOf = (nodes: string) =>
+      page
+        .getByRole('table', { name: 'Items' })
+        .getByRole('row')
+        .filter({ has: page.getByText(nodes, { exact: true }) });
+    await page.getByRole('tab', { name: /^Now/ }).click();
+    await director.getByRole('button', { name: 'Next step' }).click();
+    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+    // The plan drains them and starts their maintenance at the next tick, signed with its id.
+    await expect(rowOf('c[065-068]')).toContainText(/BIOS 2\.19 update \(plan p-\d+, jdoe\)/);
+
+    await director.getByRole('button', { name: 'Next step' }).click();
+    await expect(steps.nth(2)).toHaveAttribute('aria-current', 'step');
+    await director.getByRole('button', { name: 'Next step' }).click();
+    await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
+    // Every probe passed: the plan brought the four back, on its record.
+    await page.getByRole('radio', { name: /^Back today/ }).click();
+    await expect(rowOf('c[065-068]')).toBeVisible();
+  });
+
+  test('at 390 px, Planned lists the next 7 days and does not scroll sideways', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The app scrolls inside the shell: the document and every ancestor of main must hold 390 px.
+    const sideways = () =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        if (document.documentElement.scrollWidth > 390) out.push('html');
+        for (let el = document.querySelector('main'); el; el = el.parentElement) {
+          if (el.scrollWidth > 390) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
+        }
+        return out;
+      });
+
+    await page.goto('/operations?tab=planned');
+    const list = page.getByRole('list', { name: 'Next 7 days' });
+    await expect(list.getByRole('listitem')).toHaveCount(3);
+    await expect(list.getByRole('button')).toHaveText([
+      'rack r02 firmware',
+      'Storage move',
+      'Slurm 24.05.5 on partition gpu',
+    ]);
+    // The week's calendar gives way to the list.
+    await expect(calendar(page)).toBeHidden();
+    expect(await sideways()).toEqual([]);
+  });
+});

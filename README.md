@@ -20,8 +20,9 @@ Screens:
   - **Take out of production** (Actions menu) asks a reason, drains the node in Slurm, then starts maintenance.
   - **Back to production**: while the host is out of production, a card on Overview lists the steps back (write down what was done, probe, acknowledge the error, end maintenance, resume) with the facts of how it was taken out. Each step has its own button, or **Run the remaining steps** sends them in order, stops at the first one that fails, and can be stopped from the card or from the band, on any tab.
   - **Logbook** (Inventory tab): the repairs of the node, newest first, each with what was done, the part, its serial and its ticket or RMA, who wrote it and when. "Add entry" writes one, and so does "Logbook entry…" on the first step of Back to production, where an entry counts as the written record, as a note does.
-- **Operations**: what was done through BBUI. Its header holds Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab, after Now (below), lists every note, maintenance, logbook entry and action sent through BBUI (Drain, Power reset, silences, claims), newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
+- **Operations**: what was done through BBUI. Its header holds Plan a maintenance and Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab, after Now (below), lists every note, maintenance, logbook entry and action sent through BBUI (Drain, Power reset, silences, claims), newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
   - **Now**, the tab that opens first: what needs someone, by stage (Detected, Taken, In maintenance, Back today), the unclaimed and the worst first. The stage counters filter the table, Mine, Unclaimed and a search narrow it, and Group by splits it by cause, person or rack, all in the URL. **Take it** claims the free nodes of an item, Take over… takes someone else's after asking, and Finish opens the host. A band under the header says what changed since your last visit, until Mark as read.
+  - **Planned**: the planned maintenances, a week at a time in a calendar colored by kind (Maintenance, Drain only, Update), in the zone of Settings, Time, with the week in the URL; below `md`, a list of the next 7 days. A plan opens its panel: what it holds, its nodes and their state, its journal, and Cancel… while it is scheduled or End now… while it runs, each with a reason. **Plan a maintenance**, from the header or from an empty slot of the calendar, asks the kind, the nodes, a reason, the start and the end, when to drain and who intervenes, and refuses a node another plan holds at that time. At its times the plan drains the Slurm nodes and starts their maintenance, as `bbui`, then probes them at its end and brings back those whose checks pass, on its signed reason. The others stay in maintenance and show in Now as "Plan ended: still fails" and the check. A viewer sees the kind and the nodes of each plan, not its reason, and cannot plan.
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.
 - **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label.
 - **Logs**: Loki, with filters and a live view.
@@ -188,10 +189,11 @@ A notification for several alerts that share a rack, a group, a hardware group o
 | `s` / Shift+S     | Alerts: silence the focused alert, or its host, for 2 h (operator)      |
 | `x`               | Alerts: fold or unfold the group of the focused alert                   |
 
-Two scenarios, each run step by step or on autoplay:
+Three scenarios, each run step by step or on autoplay:
 
 1. GPU failure on g042: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, then the presenter acknowledges, starts maintenance, swaps the GPU and writes it in g042's logbook, power resets it, probes, ends maintenance and resumes it in Slurm.
 2. Rack r05 power loss: 32 compute nodes (`c[129-160]`) go dark at once, BMC errors and Slurm nodes down, Alertmanager groups the alerts, then power returns, the rack is probed, acknowledged and resumed.
+3. Planned maintenance on c[065-068]: jdoe plans an Update that drains at its start, 10 minutes ahead, for 10 minutes. The Director moves its start to now, then its end: the plan drains the four nodes, puts them in maintenance, probes them and brings them back on its own, and Back today lists them.
 
 The Director also has Follow (the UI follows each step to its page), Freeze Operation data, and Reset cluster, which returns to the baseline.
 
@@ -262,7 +264,8 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 - the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
 - an nginx reverse proxy enabled by environment variables;
 - authentication with the user's own login, never a service secret in the browser;
-- BBUI's own store (notes, claims, logbook, journal), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
+- BBUI's own store (notes, claims, logbook, journal, plans), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
+- BBUI's backend runs the planned maintenances.
 - BBUI's backend ends the claims whose nodes are back in production.
 
 The simulator already speaks the wire formats of these sources, so phase 2 is a change of transport, not a rewrite of the screens.
@@ -270,7 +273,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 ## Known limitations
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
-- Notes, claims, the logbook and the journal live in the simulated BBUI store, which resets with the cluster. The journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
+- Notes, claims, the logbook, the journal and the plans live in the simulated BBUI store, which resets with the cluster. The journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
 - Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
 - `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs tab say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
 - On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 and 0.14.0 closed.

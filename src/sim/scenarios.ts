@@ -1,11 +1,13 @@
-// The incident scenarios of the Director (spec 6.5). A step that only the world can do (a GPU
-// overheating, a log line, a rack losing power) acts on the world; a step the presenter does in
-// the UI goes through `runAction` as a click does, by `jdoe`, so it lands in the journal.
-import { expand } from '../data/nodeset';
+// The scenarios of the Director (spec 6.5). A step that only the world can do (a GPU overheating, a
+// log line, a rack losing power, a plan's time coming) acts on the world; a step the presenter does
+// in the UI goes through `runAction` as a click does, by `jdoe`, so it lands in the journal, and a
+// plan goes through the store as the plan dialog sends it.
+import { expand, fold } from '../data/nodeset';
 import { actionName } from '../data/actionNames';
 import type { ActionRequest } from '../data/runAction';
 import type { StoreActions } from '../data/source';
 import { bootSequence, consolePush } from './operation';
+import { endPlanNow, startPlanNow } from './planner';
 import { loseNode, restoreNode } from './slurm';
 import { probePass } from './supervision';
 import { after, host, type World } from './world';
@@ -53,7 +55,7 @@ interface ScenarioStep {
 }
 
 export interface Scenario {
-  id: 'gpu' | 'rack';
+  id: 'gpu' | 'rack' | 'plan';
   title: string;
   desc: string;
   steps: ScenarioStep[];
@@ -302,4 +304,61 @@ const rack: Scenario = {
   ],
 };
 
-export const SCENARIOS: readonly Scenario[] = [gpu, rack];
+const MINUTE = 60_000;
+const PLAN_HOSTS = 'c[065-068]';
+const PLAN_REASON = 'BIOS 2.19 update';
+
+// The scenario's plan: the newest on its nodes with its reason, found in the world, so Reset
+// cluster, which builds a new world, leaves nothing behind.
+function scenarioPlan(w: World) {
+  const plan = w.bbui.plans
+    .filter((p) => p.reason === PLAN_REASON && fold(p.hosts) === PLAN_HOSTS)
+    .at(-1);
+  if (plan === undefined) throw new Error(`There is no plan "${PLAN_REASON}" on ${PLAN_HOSTS}.`);
+  return plan;
+}
+
+// Spec section 11: the plan's own steps run on world timers, as BBUI's backend runs them, and its
+// signed reason is the written record that brings its nodes back. The Director only moves its times.
+const planned: Scenario = {
+  id: 'plan',
+  title: `Planned maintenance on ${PLAN_HOSTS}`,
+  desc: 'A plan takes four nodes out and brings them back on its own: drain, maintenance, probe, resume.',
+  steps: [
+    {
+      label: `${PRESENTER} plans an Update on ${PLAN_HOSTS}, 10 minutes ahead, for 10 minutes`,
+      view: '/operations?tab=planned',
+      // It drains at its start (spec section 11).
+      run: ({ w, store }) => {
+        const startsAt = w.now + 10 * MINUTE;
+        store.plan(
+          {
+            kind: 'update',
+            hosts: expand(PLAN_HOSTS),
+            reason: PLAN_REASON,
+            drainAt: startsAt,
+            startsAt,
+            endsAt: startsAt + 10 * MINUTE,
+            assignee: PRESENTER,
+          },
+          PRESENTER
+        );
+      },
+    },
+    {
+      label: 'The plan starts',
+      view: '/operations?stage=maintenance',
+      // Its drain and its start move to now: the next tick drains the nodes, then starts them.
+      run: ({ w }) => startPlanNow(w, scenarioPlan(w).id),
+    },
+    {
+      label: 'The plan ends',
+      view: '/operations?tab=journal',
+      // The end probes the nodes; those that pass come back once the probe ends.
+      run: ({ w }) => endPlanNow(w, scenarioPlan(w).id),
+    },
+    { label: 'Back in production', view: '/operations?stage=back' },
+  ],
+};
+
+export const SCENARIOS: readonly Scenario[] = [gpu, rack, planned];

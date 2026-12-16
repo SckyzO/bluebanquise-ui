@@ -3,8 +3,9 @@
 // past a share of it. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
 import { checkLabel } from '../../data/checks';
-import type { Alert, Board, Host, HostDetail, Snapshot } from '../../data/model';
+import type { Alert, Board, Host, HostDetail, Plan, Snapshot } from '../../data/model';
 import { inMaintenance, isStale, slurmReasonParts } from '../../data/production';
+import { planSuffix } from '../../data/validate';
 import type { Chip, Item, Signal } from './types';
 
 const MINUTE = 60_000;
@@ -116,6 +117,12 @@ function alertSignal(a: Alert, label: string, silenceEnds: ReadonlyMap<string, n
   };
 }
 
+/** A check as Now names it: "Kernel errors (dmesg)", or its id alone for one the UI does not know. */
+function checkTitle(id: string): string {
+  const name = checkLabel(id);
+  return name === id ? name : `${name} (${id})`;
+}
+
 /**
  * The first check that fails, in the pack's order; with none failing now, a latched error takes the
  * first check its newest Error event names, else `check:latched`. A check's time is the newest
@@ -126,7 +133,7 @@ function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
   const newest = errors.at(0);
   const id = h.failed.at(0) ?? newest?.checks.at(0);
   const name = id === undefined ? 'Latched error' : checkLabel(id);
-  const label = id === undefined || name === id ? name : `${name} (${id})`;
+  const label = id === undefined ? name : checkTitle(id);
   const at =
     id === undefined
       ? (newest?.ts ?? null)
@@ -261,8 +268,36 @@ function alsoOf(nodes: Node[]): Item['also'] {
     .map(({ label, count }) => ({ label, count }));
 }
 
-/** One item from a group of nodes of one cause, the earliest first. */
-function itemOf(group: Node[], rackSize: Map<string, number>, config: OperationsConfig): Item {
+/**
+ * The title of the nodes a plan held at its end (spec section 9): still in its maintenance, signed
+ * with its id, and in its `held`. "Plan ended: still fails Kernel errors (dmesg)", by the first
+ * check that fails on them, or "Plan ended: still fails" with none failing now. Null for any other
+ * maintenance: one someone started on a held node since is theirs, and keeps its reason.
+ */
+function heldTitle(
+  nodes: Node[],
+  maintenance: NonNullable<Item['maintenance']>,
+  held: readonly Plan[]
+): string | null {
+  const plan = held.find(
+    (p) =>
+      maintenance.reason.endsWith(planSuffix(p.id, p.by)) &&
+      nodes.every((n) => p.held.includes(n.host.name))
+  );
+  if (plan === undefined) return null;
+  const check = nodes.map((n) => n.host.failed.at(0)).find((id) => id !== undefined);
+  return check === undefined
+    ? 'Plan ended: still fails'
+    : `Plan ended: still fails ${checkTitle(check)}`;
+}
+
+/** One item from a group of nodes of one cause, the earliest first. `held`: the held plans. */
+function itemOf(
+  group: Node[],
+  rackSize: Map<string, number>,
+  config: OperationsConfig,
+  held: readonly Plan[]
+): Item {
   const first = group[0];
   const nodes = [...group].sort((a, b) => a.index - b.index);
   const hosts = nodes.map((n) => n.host.name);
@@ -270,7 +305,10 @@ function itemOf(group: Node[], rackSize: Map<string, number>, config: Operations
   // Planned work is never a storm: the rule names issues only, taken or not.
   const racks = maintenance === null ? namingRacks(nodes, rackSize, config.stormRackPercent) : [];
   const named = new Set(racks);
-  const [title, publicTitle] = titlesOf(first.signal, racks);
+  const [reasonTitle, publicTitle] = titlesOf(first.signal, racks);
+  // A viewer still reads "In maintenance", as for any maintenance.
+  const planEnded = maintenance === null ? null : heldTitle(nodes, maintenance, held);
+  const title = planEnded ?? reasonTitle;
   const ends = nodes.map((n) => n.signal.silencedUntil);
   return {
     kind: maintenance === null ? 'issue' : 'maintenance',
@@ -327,6 +365,7 @@ export function itemsOf(
   // The storm rule: the window is anchored on the group's first node, not chained, so a slow
   // cascade does not become one row.
   const span = config.stormWindowMin * MINUTE;
+  const held = board.plans.filter((p) => p.state === 'held');
   const items: Item[] = [];
   for (const nodes of byCause.values()) {
     // On a tie, a node with a time of its own goes first: it starts the group.
@@ -337,12 +376,12 @@ export function itemsOf(
     let group: Node[] = [];
     for (const node of nodes) {
       if (group.length > 0 && node.signal.at - group[0].signal.at > span) {
-        items.push(itemOf(group, rackSize, config));
+        items.push(itemOf(group, rackSize, config, held));
         group = [];
       }
       group.push(node);
     }
-    items.push(itemOf(group, rackSize, config));
+    items.push(itemOf(group, rackSize, config, held));
   }
   return items.sort((a, b) => a.rank - b.rank || a.start - b.start);
 }

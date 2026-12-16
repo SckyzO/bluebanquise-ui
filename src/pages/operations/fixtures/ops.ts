@@ -18,6 +18,7 @@ import type {
 import { inMaintenance } from '../../../data/production';
 import type { DataSource } from '../../../data/source';
 import { createSimulatorSource } from '../../../sim';
+import type { Scenario } from '../../../sim/scenarios';
 import { createWorld, type World } from '../../../sim/world';
 import { untimedKeys } from '../issues';
 import type { Item } from '../types';
@@ -53,8 +54,10 @@ export function seededOps(world: World = createWorld(NOW)): Ops {
  * the untimed keys. Under fake timers set at NOW, by the caller's `beforeEach`: the source's clock
  * is the real one.
  */
-export function playScenario(id: 'gpu' | 'rack') {
-  const source = createSimulatorSource(createWorld(NOW));
+export function playScenario(id: Scenario['id']) {
+  // Its world, for a test that makes a node fail on the way.
+  const world = createWorld(NOW);
+  const source = createSimulatorSource(world);
   // A source nobody listens to does not tick.
   const unsubscribe = source.subscribe(() => {});
   source.director.select(id);
@@ -65,6 +68,7 @@ export function playScenario(id: 'gpu' | 'rack') {
   };
   return {
     source,
+    world,
     /** The next `n` steps, each followed by `seconds` of the clock, tick by tick. */
     step(n = 1, seconds = 20) {
       for (let i = 0; i < n; i++) {

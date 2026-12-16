@@ -109,7 +109,7 @@ export function Director({
         </Card.Header>
         <Card.Body>
           <div className="flex flex-col gap-3">
-            <div role="group" aria-label="Scenario" className="flex gap-2">
+            <div role="group" aria-label="Scenario" className="flex flex-wrap gap-2">
               {director.scenarios.map((s) => (
                 <Button
                   key={s.id}

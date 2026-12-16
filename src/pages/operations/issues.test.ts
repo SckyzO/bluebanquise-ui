@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_OPERATIONS, type OperationsConfig } from '../../config';
-import type { Alert, Board, Host, HostDetail, Silence, Snapshot } from '../../data/model';
+import type { Alert, Board, Host, HostDetail, Plan, Silence, Snapshot } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
+import { host as simHost } from '../../sim/world';
 import { hostlessFiring, itemsOf, untimedKeys } from './issues';
 import {
   HOUR,
@@ -600,6 +601,80 @@ describe('the rack rule', () => {
   });
 });
 
+describe('a held plan', () => {
+  const SINCE = NOW - 2 * HOUR;
+  // How the plan p-9 by jdoe signs the maintenance it starts, as bbui.
+  const SIGNED = 'BIOS 2.19 update (plan p-9, jdoe)';
+  const plan = (over: Partial<Plan> = {}): Plan => ({
+    id: 'p-9',
+    kind: 'update',
+    hosts: expand('c[065-068]'),
+    reason: 'BIOS 2.19 update',
+    drainAt: SINCE,
+    startsAt: SINCE,
+    endsAt: NOW - HOUR,
+    assignee: 'jdoe',
+    by: 'jdoe',
+    at: SINCE - HOUR,
+    state: 'held',
+    held: ['c066', 'c067'],
+    ...over,
+  });
+  const inPlan = { since: SINCE, by: 'bbui', reason: SIGNED };
+  const titles = (c: Case) =>
+    byNode(itemsOfCase(c)).map((i) => [fold(i.hosts), i.kind, i.title, i.publicTitle]);
+
+  it('titles the nodes it left in maintenance "Plan ended: still fails" and their first failed check; the public title stays "In maintenance"', () => {
+    expect(
+      titles({
+        hosts: [
+          makeHost('c066'),
+          makeHost('c067', { failed: ['dmesg', 'ib_errors'], latched: false }),
+        ],
+        maintenance: { c066: inPlan, c067: inPlan },
+        board: makeBoard({ plans: [plan()] }),
+      })
+    ).toEqual([
+      [
+        'c[066-067]',
+        'maintenance',
+        'Plan ended: still fails Kernel errors (dmesg)',
+        'In maintenance',
+      ],
+    ]);
+  });
+
+  it('with no check failing now, reads "Plan ended: still fails"', () => {
+    expect(
+      titles({
+        hosts: [makeHost('c066')],
+        maintenance: { c066: inPlan },
+        board: makeBoard({ plans: [plan()] }),
+      })
+    ).toEqual([['c066', 'maintenance', 'Plan ended: still fails', 'In maintenance']]);
+  });
+
+  it('keeps the reason while the plan runs, and on a maintenance someone started since on a held node', () => {
+    const failing = { failed: ['dmesg'] };
+    // Running: its nodes are in its maintenance, nothing is held yet.
+    expect(
+      titles({
+        hosts: [makeHost('c066', failing)],
+        maintenance: { c066: inPlan },
+        board: makeBoard({ plans: [plan({ state: 'running', held: [] })] }),
+      })
+    ).toEqual([['c066', 'maintenance', SIGNED, 'In maintenance']]);
+    // alice ended the plan's maintenance on c066 and started her own: it is hers.
+    expect(
+      titles({
+        hosts: [makeHost('c066', failing)],
+        maintenance: { c066: { since: NOW - 10 * MINUTE, by: 'alice', reason: 'DIMM A1 swap' } },
+        board: makeBoard({ plans: [plan()] }),
+      })
+    ).toEqual([['c066', 'maintenance', 'DIMM A1 swap', 'In maintenance']]);
+  });
+});
+
 describe('viewers', () => {
   it('the public title of a maintenance is "In maintenance", of a drain "Slurm: drained"', () => {
     const reasons = [
@@ -722,6 +797,46 @@ describe('the rack scenario', () => {
       play.step(2);
       expect(onRack().map((i) => [i.title, fold(i.hosts)])).toEqual([
         ['Services running (services)', 'c145'],
+      ]);
+      play.unsubscribe();
+    },
+    SCENARIO_TIMEOUT
+  );
+});
+
+describe('the planned maintenance scenario', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it(
+    'a node made to fail stays in maintenance and shows in Now: "Plan ended: still fails Kernel errors (dmesg)"',
+    () => {
+      const play = playScenario('plan');
+      const planned = new Set(expand('c[065-068]'));
+      const onPlan = () => {
+        const { snapshot, board, details } = play.ops();
+        return itemsOf(snapshot, board, details, DEFAULT_OPERATIONS)
+          .filter((i) => i.hosts.some((h) => planned.has(h)))
+          .map((i) => [i.kind, fold(i.hosts), i.title, i.publicTitle]);
+      };
+      // Started: the four are in the plan's maintenance, under its signed reason.
+      play.step(2);
+      const id = play.source
+        .getSnapshot()
+        .board.plans.find((p) => p.reason === 'BIOS 2.19 update')!.id;
+      expect(onPlan()).toEqual([
+        ['maintenance', 'c[065-068]', `BIOS 2.19 update (plan ${id}, jdoe)`, 'In maintenance'],
+      ]);
+      // c066's kernel log fills with errors, and still does at the end's probe.
+      simHost(play.world, 'c066').faults.dmesg = 'EXT4-fs error (device nvme0n1p3)';
+      play.step(1);
+      expect(onPlan()).toEqual([
+        ['maintenance', 'c066', 'Plan ended: still fails Kernel errors (dmesg)', 'In maintenance'],
       ]);
       play.unsubscribe();
     },

@@ -147,6 +147,7 @@ The entry records what was sent; the result stays in the pack's job.
 - The panel's node table has no temperature column; its Cause column shows the alert summary.
 - A journal row opens the node's Events tab, not "the right date": the host page has no time travel.
 - The Planned tab follows the Times preference, not always UTC. Racks hold 32 compute nodes, as in the simulator, not 96.
+- The mockup's caption has the plan's detail list "the Slurm jobs that end before the window". The model has no job end times (Out of scope), so the panel shows the nodes and their state, and the dialog counts the running jobs.
 
 ## Design
 

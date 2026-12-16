@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { expand } from '../data/nodeset';
+import { expand, fold } from '../data/nodeset';
 import { createSimulatorSource } from './index';
 import { createDirector } from './director';
 import { SCENARIOS } from './scenarios';
@@ -300,6 +300,198 @@ describe('the rack scenario', () => {
         expect(host(name).slurm).not.toMatch(/drain|down/);
       }
       unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+});
+
+describe('the planned maintenance scenario', () => {
+  const MINUTE = 60_000;
+  const NODES = expand('c[065-068]');
+  // What c066's kernel log says once it fails, as c017's does in the baseline.
+  const EXT4 = 'EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074';
+
+  // The scenario on a world of its own, played through the source as the presenter plays it.
+  function planned() {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const unsubscribe = source.subscribe(() => {});
+    source.director.select('plan');
+    const step = (n = 1, seconds = 20) => {
+      for (let i = 0; i < n; i++) {
+        source.director.next();
+        vi.advanceTimersByTime(seconds * 1000);
+      }
+    };
+    // Its plan, as the board gives it: the newest on c[065-068].
+    const plan = () =>
+      source
+        .getSnapshot()
+        .board.plans.filter((p) => fold(p.hosts) === fold(NODES))
+        .at(-1);
+    // How the plan's steps sign, in the drain reason and the maintenance.
+    const signed = () => `BIOS 2.19 update (plan ${plan()!.id}, jdoe)`;
+    const state = (name: string) => {
+      const h = simHost(world, name);
+      return { drained: h.slurm!.drain, reason: h.slurm!.reason, maintenance: h.sup.maintenance };
+    };
+    // The plan's journal entries, oldest first, as [action, nodes, by].
+    const entries = async () => {
+      const page = await source.queryJournal({
+        text: '',
+        chip: null,
+        hosts: [],
+        by: null,
+        plan: plan()!.id,
+        since: 0,
+        offset: 0,
+        limit: 100,
+      });
+      return page.entries.map((e) => [e.action, fold(e.hosts), e.by]).reverse();
+    };
+    return { world, source, step, plan, signed, state, entries, unsubscribe };
+  }
+
+  it('names its four steps, the last one opening Back today', () => {
+    const scenario = SCENARIOS.find((s) => s.id === 'plan')!;
+    expect(scenario.title).toBe('Planned maintenance on c[065-068]');
+    expect(scenario.steps.map((s) => s.label)).toEqual([
+      'jdoe plans an Update on c[065-068], 10 minutes ahead, for 10 minutes',
+      'The plan starts',
+      'The plan ends',
+      'Back in production',
+    ]);
+    // Only the view changes: Back today lists what the plan's end brought back.
+    expect(scenario.steps[3]).toEqual({
+      label: 'Back in production',
+      view: '/operations?stage=back',
+    });
+  });
+
+  it(
+    "c[065-068] are drained, then in maintenance, then back on the plan's record, with the journal entries",
+    async () => {
+      const play = planned();
+      play.step(1);
+      // An Update that drains at its start, 10 minutes ahead, for 10 minutes, by jdoe.
+      expect(play.plan()).toMatchObject({
+        kind: 'update',
+        hosts: NODES,
+        reason: 'BIOS 2.19 update',
+        drainAt: NOW + 10 * MINUTE,
+        startsAt: NOW + 10 * MINUTE,
+        endsAt: NOW + 20 * MINUTE,
+        assignee: 'jdoe',
+        by: 'jdoe',
+        state: 'scheduled',
+      });
+      for (const name of NODES)
+        expect(play.state(name)).toMatchObject({ drained: false, maintenance: null });
+
+      // The start moves to now: the plan drains its nodes, then starts their maintenance, as bbui.
+      play.step(1);
+      expect(play.plan()).toMatchObject({ state: 'running', startsAt: NOW + 20_000 });
+      for (const name of NODES) {
+        expect(play.state(name)).toEqual({
+          drained: true,
+          reason: `[bbui] ${play.signed()}`,
+          maintenance: { since: NOW + 20_000, by: 'bbui', reason: play.signed() },
+        });
+      }
+
+      // The end moves to now: every probe passes, and the plan brings the four back on its record.
+      play.step(1);
+      expect(play.plan()).toMatchObject({ state: 'ended', held: [] });
+      for (const name of NODES)
+        expect(play.state(name)).toMatchObject({ drained: false, maintenance: null });
+      expect(await play.entries()).toEqual([
+        ['created', 'c[065-068]', 'jdoe'],
+        ['drained', 'c[065-068]', 'bbui'],
+        ['Start maintenance', 'c[065-068]', 'bbui'],
+        ['End maintenance', 'c[065-068]', 'bbui'],
+        ['Resume', 'c[065-068]', 'bbui'],
+        ['ended', 'c[065-068]', 'bbui'],
+      ]);
+
+      // Back today holds the plan's return, out since its drain.
+      play.step(1);
+      expect(play.source.director.getState()).toMatchObject({ step: 3, error: null });
+      const back = play.source
+        .getSnapshot()
+        .board.back.filter((e) => e.kind === 'plan')
+        .map((e) => [e.action, fold(e.hosts), e.outSince]);
+      expect(back).toEqual(
+        expect.arrayContaining([
+          ['End maintenance', 'c[065-068]', NOW + 20_000],
+          ['Resume', 'c[065-068]', NOW + 20_000],
+        ])
+      );
+      expect(back).toHaveLength(2);
+      play.unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
+  it(
+    'a node made to fail stays in maintenance and drained, and the plan is held with it',
+    async () => {
+      const play = planned();
+      play.step(2);
+      // c066's kernel log fills with errors during the maintenance, and still does at the end's probe.
+      simHost(play.world, 'c066').faults.dmesg = EXT4;
+      play.step(1);
+      expect(play.plan()).toMatchObject({ state: 'held', held: ['c066'] });
+      expect(play.state('c066')).toMatchObject({
+        drained: true,
+        maintenance: { by: 'bbui', reason: play.signed() },
+      });
+      for (const name of ['c065', 'c067', 'c068']) {
+        expect(play.state(name)).toMatchObject({ drained: false, maintenance: null });
+      }
+      expect((await play.entries()).slice(3)).toEqual([
+        ['End maintenance', 'c[065,067-068]', 'bbui'],
+        ['Resume', 'c[065,067-068]', 'bbui'],
+        ['held', 'c066', 'bbui'],
+      ]);
+      play.unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
+  it(
+    'Next before the start has run stops at "The plan starts" and says why; the next Next ends it',
+    () => {
+      const play = planned();
+      play.step(1);
+      // The start's steps are world timers: they run at the next tick, not before.
+      play.source.director.next();
+      play.source.director.next();
+      const id = play.plan()!.id;
+      expect(play.source.director.getState()).toMatchObject({
+        step: 1,
+        error: `Plan ${id} is scheduled: only a running plan can be ended.`,
+      });
+      vi.advanceTimersByTime(1000);
+      play.step(1);
+      expect(play.source.director.getState()).toMatchObject({ step: 2, error: null });
+      expect(play.plan()!.state).toBe('ended');
+      play.unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
+  it(
+    'finds its plan in the world: after Reset cluster it plays again on the new one',
+    () => {
+      const play = planned();
+      play.step(1);
+      play.source.director.reset();
+      expect(play.plan()).toBeUndefined();
+      play.source.director.select('plan');
+      play.step(2);
+      expect(play.plan()).toMatchObject({ state: 'running' });
+      expect(play.source.director.getState().error).toBeNull();
+      play.unsubscribe();
     },
     RACK_PLAY_TIMEOUT
   );
