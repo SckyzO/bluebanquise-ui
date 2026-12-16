@@ -43,9 +43,9 @@ ENV BBUI_CLUSTER_NAME=atlas \
     BBUI_NODE_MAP_PRESET=bluebanquise \
     BBUI_BASE_PATH=/
 
-COPY --from=build /app/dist /app/dist
-COPY --from=build /app/dist-server /app/dist-server
-COPY docker/config.json.template /app/docker/config.json.template
+COPY --from=build --chown=root:root /app/dist /app/dist
+COPY --from=build --chown=root:root /app/dist-server /app/dist-server
+COPY --chown=root:root docker/config.json.template /app/docker/config.json.template
 
 USER node
 EXPOSE 8080

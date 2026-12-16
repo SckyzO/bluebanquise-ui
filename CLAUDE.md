@@ -15,6 +15,7 @@ Everything runs in containers. The host needs `docker`, `make` and `git`, nothin
 ## Layout
 
 - `src/sim/`: the simulator. `world.ts` (world, scheduler, `createWorld`), one file per pack (`supervision.ts`, `operation.ts`, `slurm.ts`), `alerts.ts`, `metrics.ts`, `logs.ts`, `jobs.ts`, `scenarios.ts` and `director.ts`. `serialize/` writes the world in the real wire formats. `index.ts` is `createSimulatorSource`, the `DataSource` of the POC.
+- `server/`: the Node server of the runtime image. Settings, `config.json`, the site and handler, metrics, and the `bbui` command (`bbui.ts`, bundled to `dist-server/bbui.js`).
 - `src/data/`: `wire.ts` (real API formats), `normalize/` (wire to model, the future phase-2 adapters), `model.ts`, `rules.ts` (BlueBanquise rules), `source.ts` (`DataSource`, `useSnapshot`, `useActions`, `useHostDetail`).
 - `src/app/` (shell, routes, roles, palette, notifications, Director UI), `src/pages/`, `src/components/`.
 - `tests/e2e/` (Playwright), `tests/make/` (shell check of `make run`), `tests/build/` (chunk size check of `dist/`), `docker/` (runtime image), `.github/workflows/` (`ci.yml`, `release.yml`).
