@@ -1,0 +1,62 @@
+// What the Now tab lists: the items computed from the packs (issues.ts), their stages and the
+// returns to production.
+
+/** What a signal, or an item, says on its first line. */
+export type Chip = 'Critical' | 'Error' | 'Down' | 'Warning' | 'Info' | 'Drained' | 'Maintenance';
+
+/** One thing wrong on one node, read from a pack or from Alertmanager. */
+export interface Signal {
+  host: string;
+  /** `alert:NodeDown`, `check:dmesg`, `slurm:down:Not responding`, `maint:<by>:<reason>`. */
+  cause: string;
+  /** "Slurm: drained, IB link flapping"; `publicLabel` has no free text: "Slurm: drained". */
+  label: string;
+  publicLabel: string;
+  /** Its name in "Also on these nodes": "Slurm down", "BMC answers". */
+  also: string;
+  chip: Chip;
+  rank: number;
+  /** Its own time, else when a UI first saw it, else the snapshot's. */
+  at: number;
+  /** A silenced alert: when the last silence on it ends. */
+  silencedUntil: number | null;
+}
+
+/** One row of Now: the nodes that share a cause, grouped by the storm rule. */
+export interface Item {
+  /** `<cause>@<first node in inventory order>`. */
+  key: string;
+  cause: string;
+  kind: 'issue' | 'maintenance';
+  title: string;
+  /** The title with no free text, for a viewer: "In maintenance", "Slurm: drained". */
+  publicTitle: string;
+  chip: Chip;
+  rank: number;
+  /** Inventory order. */
+  hosts: string[];
+  /** The racks that name it, and the nodes outside them: 0 when no rack names it. */
+  racks: string[];
+  outside: number;
+  /** The earliest signal time of its nodes. */
+  start: number;
+  /** The signal that put each node in the item, by host. */
+  signals: ReadonlyMap<string, Signal>;
+  /** The nodes' other signals, by name: "Also on these nodes: BMC answers (32), Slurm down (32)". */
+  also: { label: string; count: number }[];
+  /** Every node's signal is silenced: until the first of their silences ends. */
+  silencedUntil: number | null;
+  maintenance: { by: string; reason: string; since: number } | null;
+}
+
+export type Stage = 'detected' | 'taken' | 'maintenance' | 'back';
+
+/** A row of Back today: nodes one End maintenance or Resume entry brought back to production. */
+export interface BackRow {
+  key: string;
+  hosts: string[];
+  title: string | null;
+  by: string;
+  at: number;
+  outSince: number | null;
+}

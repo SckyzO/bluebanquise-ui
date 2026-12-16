@@ -1,0 +1,766 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_OPERATIONS, type OperationsConfig } from '../../config';
+import type { Alert, Board, Host, HostDetail, Silence, Snapshot } from '../../data/model';
+import { expand, fold } from '../../data/nodeset';
+import { hostlessFiring, itemOfHost, itemsOf, untimedKeys } from './issues';
+import {
+  HOUR,
+  MINUTE,
+  NOW,
+  errorEvent,
+  maintenanceDetail,
+  makeAlert,
+  makeBoard,
+  makeHost,
+  makeHosts,
+  makeSnapshot,
+  playScenario,
+  seededOps,
+} from './opsFixtures';
+import type { Item } from './types';
+
+// The rack scenario runs the 488 hosts for minutes of simulated time: about 2 s on a workstation,
+// more than twice that on a GitHub runner, past Vitest's 5 s.
+const SCENARIO_TIMEOUT = 20_000;
+
+interface Case {
+  hosts: Host[];
+  alerts?: Alert[];
+  silences?: Silence[];
+  events?: Snapshot['events'];
+  /** The nodes in maintenance, with their detail. */
+  maintenance?: Record<string, { since: number; by: string; reason: string }>;
+  board?: Board;
+  config?: Partial<OperationsConfig>;
+  sources?: Partial<Snapshot['sources']>;
+}
+
+// A snapshot by hand, and its items. A node in `maintenance` is in maintenance for Supervision.
+function run(c: Case): { snapshot: Snapshot; items: Item[] } {
+  const maint = c.maintenance ?? {};
+  const hosts = c.hosts.map((h) =>
+    maint[h.name] === undefined
+      ? h
+      : { ...h, packs: { ...h.packs, supervision: 'maintenance' as const } }
+  );
+  const base = makeSnapshot();
+  const snapshot = makeSnapshot({
+    hosts,
+    alerts: c.alerts ?? [],
+    silences: c.silences ?? [],
+    events: c.events ?? [],
+    sources: { ...base.sources, ...c.sources },
+    board: c.board ?? makeBoard(),
+  });
+  const details = new Map<string, HostDetail>(
+    hosts
+      .filter((h) => maint[h.name] !== undefined)
+      .map((h) => [h.name, maintenanceDetail(h, maint[h.name])])
+  );
+  const config = { ...DEFAULT_OPERATIONS, ...c.config };
+  return { snapshot, items: itemsOf(snapshot, snapshot.board, details, config) };
+}
+
+const itemsOfCase = (c: Case) => run(c).items;
+const byKey = (items: Item[]) => [...items].sort((a, b) => (a.key < b.key ? -1 : 1));
+const nodeDown = (host: string, since = NOW - 10 * MINUTE) =>
+  makeAlert({ name: 'NodeDown', severity: 'critical', host, since });
+const highLoad = (host: string, since: number) =>
+  makeAlert({ name: 'NodeHighLoad', severity: 'warning', host, since });
+const silence = (over: Partial<Silence> & Pick<Silence, 'matchers' | 'endsAt'>): Silence => ({
+  id: `s-${over.endsAt}`,
+  createdBy: 'akim',
+  comment: 'chrony rework',
+  startsAt: NOW - HOUR,
+  state: 'active',
+  ...over,
+});
+const equal = (name: string, value: string) => ({ name, value, isRegex: false, isEqual: true });
+
+describe('signals', () => {
+  // One host per source, each with a cause of its own.
+  const sourcesCase = (): Case => ({
+    hosts: [
+      makeHost('m1', {
+        slurm: 'drain',
+        slurmReason: '[jdoe] DIMM swap',
+        slurmReasonAt: NOW - HOUR,
+      }),
+      makeHost('d1', { power: 'off' }),
+      makeHost('k1', {
+        latched: true,
+        failed: ['dmesg'],
+        packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+      }),
+      makeHost('a1'),
+      makeHost('i1'),
+      makeHost('s1', {
+        slurm: 'down',
+        slurmReason: 'Not responding',
+        slurmReasonAt: NOW - 40 * MINUTE,
+      }),
+      makeHost('s2', {
+        slurm: 'drain',
+        slurmReason: '[jdoe] IB link',
+        slurmReasonAt: NOW - 50 * MINUTE,
+      }),
+    ],
+    maintenance: { m1: { since: NOW - HOUR, by: 'jdoe', reason: 'DIMM swap' } },
+    alerts: [
+      nodeDown('d1', NOW - 10 * MINUTE),
+      highLoad('a1', NOW - 30 * MINUTE),
+      makeAlert({ name: 'NodeTempHigh', severity: 'info', host: 'i1', since: NOW - 35 * MINUTE }),
+    ],
+    events: [errorEvent('k1', NOW - 20 * MINUTE, ['dmesg'])],
+  });
+  const summary = (items: Item[]) =>
+    byKey(items).map((i) => [i.key, i.kind, i.title, i.chip, i.rank, i.start]);
+
+  it('each source gives its signal, and a stale pack gives none', () => {
+    expect(summary(itemsOfCase(sourcesCase()))).toEqual([
+      ['alert:NodeDown@d1', 'issue', 'Node down', 'Critical', 0, NOW - 10 * MINUTE],
+      ['alert:NodeHighLoad@a1', 'issue', 'NodeHighLoad', 'Warning', 2, NOW - 30 * MINUTE],
+      ['alert:NodeTempHigh@i1', 'issue', 'NodeTempHigh', 'Info', 3, NOW - 35 * MINUTE],
+      ['check:dmesg@k1', 'issue', 'Kernel errors (dmesg)', 'Error', 1, NOW - 20 * MINUTE],
+      ['maint:jdoe:DIMM swap@m1', 'maintenance', 'DIMM swap', 'Maintenance', 4, NOW - HOUR],
+      [
+        'slurm:down:Not responding@s1',
+        'issue',
+        'Slurm: down, Not responding',
+        'Down',
+        1,
+        NOW - 40 * MINUTE,
+      ],
+      [
+        'slurm:drain:IB link@s2',
+        'issue',
+        'Slurm: drained, IB link',
+        'Drained',
+        3,
+        NOW - 50 * MINUTE,
+      ],
+    ]);
+
+    // Data older than three refresh periods: normalize says unknown for each host of the pack.
+    const stale = sourcesCase();
+    stale.hosts = stale.hosts.map((h) => ({
+      ...h,
+      packs: { ...h.packs, supervision: 'unknown', slurm: 'unknown' },
+    }));
+    stale.maintenance = {};
+    expect(summary(itemsOfCase(stale)).map(([key]) => key)).toEqual([
+      'alert:NodeDown@d1',
+      'alert:NodeHighLoad@a1',
+      'alert:NodeTempHigh@i1',
+    ]);
+
+    // A pack that never answered: no summary, so no key on the hosts and a tile with no time.
+    const silent = sourcesCase();
+    silent.hosts = silent.hosts.map(({ packs: { slurm: _slurm, ...packs }, ...h }) => ({
+      ...h,
+      packs,
+    }));
+    silent.sources = { slurm: { ...makeSnapshot().sources.slurm, asOf: 0, refresh: 0 } };
+    expect(summary(itemsOfCase(silent)).map(([key]) => key)).toEqual([
+      'alert:NodeDown@d1',
+      'alert:NodeHighLoad@a1',
+      'alert:NodeTempHigh@i1',
+      'check:dmesg@k1',
+      'maint:jdoe:DIMM swap@m1',
+    ]);
+  });
+
+  it('a host whose Supervision state is unknown gives no check and no maintenance signal', () => {
+    const never = makeHost('c301', {
+      latched: true,
+      failed: ['dmesg'],
+      packs: { supervision: 'unknown', operation: 'ok', slurm: 'ok' },
+    });
+    const items = run({
+      hosts: [never],
+      events: [errorEvent('c301', NOW - HOUR, ['dmesg'])],
+    }).items;
+    expect(items).toEqual([]);
+    // Its detail still says maintenance: Supervision does not, so it is not.
+    const snapshot = makeSnapshot({ hosts: [never] });
+    const details = new Map([
+      ['c301', maintenanceDetail(never, { since: NOW - HOUR, by: 'jdoe', reason: 'RAM' })],
+    ]);
+    expect(itemsOf(snapshot, snapshot.board, details, DEFAULT_OPERATIONS)).toEqual([]);
+    // The other packs still count.
+    const drained = {
+      ...never,
+      slurm: 'drain' as const,
+      slurmReason: '[jdoe] RAM',
+      slurmReasonAt: NOW,
+    };
+    expect(itemsOfCase({ hosts: [drained] }).map((i) => i.title)).toEqual(['Slurm: drained, RAM']);
+  });
+
+  it('one cause per node, in the order maintenance, NodeDown, check, other alert, Slurm down, Slurm drained', () => {
+    const everything = (): Case => ({
+      hosts: [
+        makeHost('c001', {
+          latched: true,
+          failed: ['dmesg'],
+          slurm: 'down',
+          slurmReason: 'Not responding',
+          slurmReasonAt: NOW - 5 * MINUTE,
+        }),
+      ],
+      maintenance: { c001: { since: NOW - HOUR, by: 'jdoe', reason: 'DIMM swap' } },
+      alerts: [nodeDown('c001'), highLoad('c001', NOW - 20 * MINUTE)],
+      events: [errorEvent('c001', NOW - 30 * MINUTE, ['dmesg'])],
+    });
+    const causes: string[] = [];
+    const c = everything();
+    const step = (change: (c: Case) => void) => {
+      change(c);
+      const items = itemsOfCase(c);
+      expect(items).toHaveLength(1);
+      causes.push(items[0].cause);
+    };
+    step(() => {});
+    step((c) => (c.maintenance = {}));
+    step((c) => (c.alerts = c.alerts!.filter((a) => a.name !== 'NodeDown')));
+    step((c) => (c.hosts = [{ ...c.hosts[0], latched: false, failed: [] }]));
+    step((c) => (c.alerts = []));
+    step((c) => (c.hosts = [{ ...c.hosts[0], slurm: 'drain', slurmReason: '[jdoe] IB' }]));
+    expect(causes).toEqual([
+      'maint:jdoe:DIMM swap',
+      'alert:NodeDown',
+      'check:dmesg',
+      'alert:NodeHighLoad',
+      'slurm:down:Not responding',
+      'slurm:drain:IB',
+    ]);
+
+    // The others are listed with the item, in the same order.
+    expect(itemsOfCase(everything())[0].also).toEqual([
+      { label: 'Node down', count: 1 },
+      { label: 'Kernel errors', count: 1 },
+      { label: 'NodeHighLoad', count: 1 },
+      { label: 'Slurm down', count: 1 },
+    ]);
+  });
+
+  it('among the other alerts, the most severe first, then the oldest, then by name', () => {
+    const alerts = [
+      makeAlert({ name: 'B', severity: 'warning', host: 'c001', since: NOW - 10 * MINUTE }),
+      makeAlert({ name: 'A', severity: 'warning', host: 'c001', since: NOW - 10 * MINUTE }),
+      makeAlert({ name: 'D', severity: 'warning', host: 'c001', since: NOW - 30 * MINUTE }),
+      makeAlert({ name: 'C', severity: 'critical', host: 'c001', since: NOW - MINUTE }),
+    ];
+    const causeWith = (names: string[]) =>
+      itemsOfCase({
+        hosts: [makeHost('c001')],
+        alerts: alerts.filter((a) => names.includes(a.name)),
+      })[0].cause;
+    expect(causeWith(['A', 'B', 'C', 'D'])).toBe('alert:C');
+    expect(causeWith(['A', 'B', 'D'])).toBe('alert:D');
+    expect(causeWith(['A', 'B'])).toBe('alert:A');
+  });
+
+  it('the first failed check names it; a latched error that passes now takes the check of its newest Error event, else check:latched', () => {
+    const items = itemsOfCase({
+      hosts: [
+        makeHost('c001', { latched: true, failed: ['ssh', 'dmesg', 'drift'] }),
+        makeHost('c002', { latched: true }),
+        // The simulator's seeds write the event in lower case.
+        makeHost('c003', { latched: true }),
+        makeHost('c004', { latched: true }),
+      ],
+      events: [
+        errorEvent('c001', NOW - HOUR, ['ssh', 'dmesg', 'drift']),
+        errorEvent('c002', NOW - 2 * HOUR, ['mce']),
+        errorEvent('c002', NOW - HOUR, ['bmc', 'dmesg']),
+        { ...errorEvent('c003', NOW - HOUR, []), text: 'failed: disk_smart' },
+      ],
+    });
+    expect(byKey(items).map((i) => [i.key, i.title, i.start])).toEqual([
+      ['check:bmc@c002', 'BMC answers (bmc)', NOW - HOUR],
+      ['check:disk_smart@c003', 'Disk health (SMART) (disk_smart)', NOW - HOUR],
+      // Its event left the feed: no time of its own, and none seen yet.
+      ['check:latched@c004', 'Latched error', NOW],
+      ['check:ssh@c001', 'SSH reachable (ssh)', NOW - HOUR],
+    ]);
+  });
+
+  it('[supervision] dmesg and [jdoe] dmesg are one cause', () => {
+    const drained = (name: string, reason: string) =>
+      makeHost(name, { slurm: 'drain', slurmReason: reason, slurmReasonAt: NOW - MINUTE });
+    const items = itemsOfCase({
+      hosts: [
+        drained('c001', '[supervision] dmesg'),
+        drained('c002', '[jdoe] dmesg'),
+        drained('c003', 'dmesg'),
+      ],
+    });
+    expect(items.map((i) => [i.key, i.title, i.hosts])).toEqual([
+      ['slurm:drain:dmesg@c001', 'Slurm: drained, dmesg', ['c001', 'c002', 'c003']],
+    ]);
+  });
+
+  it('a silenced alert makes a signal marked silenced; an inhibited one never names its node; a pending one and a host-less one make none', () => {
+    const skew = (host: string, state: Alert['state']) =>
+      makeAlert({ name: 'NodeClockSkew', host, since: NOW - 3 * HOUR, state });
+    const { snapshot, items } = run({
+      hosts: [makeHost('svc4'), makeHost('c001'), makeHost('c002'), makeHost('c003')],
+      alerts: [
+        skew('svc4', 'silenced'),
+        // Only an inhibited alert: nothing names c001.
+        makeAlert({
+          name: 'BlueBanquiseHostError',
+          severity: 'critical',
+          host: 'c001',
+          state: 'inhibited',
+        }),
+        // NodeDown names c002; what it inhibits is not listed with it either.
+        nodeDown('c002'),
+        makeAlert({ name: 'NodeBMCUnreachable', host: 'c002', state: 'inhibited' }),
+        makeAlert({ name: 'NodeMemoryPressure', host: 'c003', state: 'pending' }),
+        makeAlert({ name: 'SlurmNodesDrainedLong', severity: 'info', state: 'firing' }),
+        makeAlert({ name: 'Watchdog', severity: 'info', state: 'silenced' }),
+        makeAlert({ name: 'NodesFlapping', state: 'pending' }),
+      ],
+      silences: [
+        silence({
+          matchers: [equal('alertname', 'NodeClockSkew'), equal('host', 'svc4')],
+          endsAt: NOW + 4 * HOUR,
+        }),
+        silence({ matchers: [equal('host', 'svc4')], endsAt: NOW + 6 * HOUR }),
+        // Ended, or on another host: they do not hold it.
+        silence({ matchers: [equal('host', 'svc4')], endsAt: NOW + 8 * HOUR, state: 'expired' }),
+        silence({ matchers: [equal('host', 'svc5')], endsAt: NOW + 9 * HOUR }),
+      ],
+    });
+    expect(byKey(items).map((i) => [i.key, i.silencedUntil, i.also])).toEqual([
+      ['alert:NodeClockSkew@svc4', NOW + 6 * HOUR, []],
+      ['alert:NodeDown@c002', null, []],
+    ]);
+    expect(
+      items.find((i) => i.key === 'alert:NodeClockSkew@svc4')!.signals.get('svc4')
+    ).toMatchObject({ silencedUntil: NOW + 6 * HOUR });
+    // Only the firing one: a silenced or pending alert is not "firing".
+    expect(hostlessFiring(snapshot)).toBe(1);
+  });
+
+  it('an item is silenced while every node of it is, until the first silence ends', () => {
+    const skew = (host: string, state: Alert['state'] = 'silenced') =>
+      makeAlert({ name: 'NodeClockSkew', host, since: NOW - HOUR, state });
+    const silences = [
+      // A regular expression on svc1 and svc2, a negation on all but svc2.
+      silence({
+        matchers: [{ name: 'host', value: 'svc1|svc2', isRegex: true, isEqual: true }],
+        endsAt: NOW + HOUR,
+      }),
+      silence({
+        matchers: [{ name: 'host', value: 'svc2', isRegex: false, isEqual: false }],
+        endsAt: NOW + 3 * HOUR,
+      }),
+    ];
+    const hosts = makeHosts('svc[1-3]');
+    const both = itemsOfCase({ hosts, alerts: [skew('svc1'), skew('svc2')], silences });
+    expect(both.map((i) => [i.hosts, i.silencedUntil])).toEqual([[['svc1', 'svc2'], NOW + HOUR]]);
+    const three = itemsOfCase({
+      hosts,
+      alerts: [skew('svc1'), skew('svc2'), skew('svc3', 'firing')],
+      silences,
+    });
+    expect(three.map((i) => [i.hosts, i.silencedUntil])).toEqual([
+      [['svc1', 'svc2', 'svc3'], null],
+    ]);
+  });
+
+  it('a silence pattern JavaScript cannot read gives no end, and the items still come', () => {
+    const items = itemsOfCase({
+      hosts: [makeHost('svc1')],
+      alerts: [makeAlert({ name: 'NodeClockSkew', host: 'svc1', state: 'silenced' })],
+      // RE2's inline flag, which Alertmanager takes.
+      silences: [
+        silence({
+          matchers: [{ name: 'host', value: '(?i)SVC1', isRegex: true, isEqual: true }],
+          endsAt: NOW + HOUR,
+        }),
+      ],
+    });
+    expect(items.map((i) => [i.key, i.silencedUntil])).toEqual([
+      ['alert:NodeClockSkew@svc1', null],
+    ]);
+  });
+});
+
+describe('grouping', () => {
+  it('5 min joins, 5 min 1 s starts a new group, a chain over 12 min gives three groups', () => {
+    const t0 = NOW - HOUR;
+    const loads = (times: Record<string, number>) => ({
+      hosts: Object.keys(times).map((name) => makeHost(name)),
+      alerts: Object.entries(times).map(([name, at]) => highLoad(name, at)),
+    });
+    const groups = (c: Case) => itemsOfCase(c).map((i) => [i.hosts, i.start]);
+    expect(
+      groups(loads({ c001: t0, c002: t0 + 5 * MINUTE, c003: t0 + 5 * MINUTE + 1000 }))
+    ).toEqual([
+      [['c001', 'c002'], t0],
+      [['c003'], t0 + 5 * MINUTE + 1000],
+    ]);
+    // Anchored on the group's first node, not chained: one every 2 min.
+    const chain = loads(
+      Object.fromEntries(expand('c[001-007]').map((name, i) => [name, t0 + i * 2 * MINUTE]))
+    );
+    expect(groups(chain)).toEqual([
+      [['c001', 'c002', 'c003'], t0],
+      [['c004', 'c005', 'c006'], t0 + 6 * MINUTE],
+      [['c007'], t0 + 12 * MINUTE],
+    ]);
+    // The window is a setting.
+    expect(groups({ ...chain, config: { stormWindowMin: 10 } }).map(([hosts]) => hosts)).toEqual([
+      ['c001', 'c002', 'c003', 'c004', 'c005', 'c006'],
+      ['c007'],
+    ]);
+  });
+
+  it('groups by time, and lists its nodes in inventory order', () => {
+    const items = itemsOfCase({
+      hosts: makeHosts('c[001-003]'),
+      alerts: [
+        highLoad('c003', NOW - 3 * MINUTE),
+        highLoad('c001', NOW - MINUTE),
+        highLoad('c002', NOW - 2 * MINUTE),
+      ],
+    });
+    expect(items.map((i) => [i.key, i.hosts, i.start])).toEqual([
+      ['alert:NodeHighLoad@c001', ['c001', 'c002', 'c003'], NOW - 3 * MINUTE],
+    ]);
+  });
+
+  it('maintenance groups by who, reason and window', () => {
+    const t0 = NOW - 2 * HOUR;
+    const items = itemsOfCase({
+      hosts: makeHosts('c[001-005]'),
+      maintenance: {
+        c001: { since: t0, by: 'jdoe', reason: 'DIMM swap' },
+        c002: { since: t0 + 3 * MINUTE, by: 'jdoe', reason: 'DIMM swap' },
+        c003: { since: t0 + 20 * MINUTE, by: 'jdoe', reason: 'DIMM swap' },
+        c004: { since: t0, by: 'alice', reason: 'DIMM swap' },
+        c005: { since: t0, by: 'jdoe', reason: 'PSU swap' },
+      },
+    });
+    expect(byKey(items).map((i) => [i.key, i.hosts, i.kind, i.title, i.maintenance])).toEqual([
+      [
+        'maint:alice:DIMM swap@c004',
+        ['c004'],
+        'maintenance',
+        'DIMM swap',
+        { by: 'alice', reason: 'DIMM swap', since: t0 },
+      ],
+      [
+        'maint:jdoe:DIMM swap@c001',
+        ['c001', 'c002'],
+        'maintenance',
+        'DIMM swap',
+        { by: 'jdoe', reason: 'DIMM swap', since: t0 },
+      ],
+      [
+        'maint:jdoe:DIMM swap@c003',
+        ['c003'],
+        'maintenance',
+        'DIMM swap',
+        { by: 'jdoe', reason: 'DIMM swap', since: t0 + 20 * MINUTE },
+      ],
+      [
+        'maint:jdoe:PSU swap@c005',
+        ['c005'],
+        'maintenance',
+        'PSU swap',
+        { by: 'jdoe', reason: 'PSU swap', since: t0 },
+      ],
+    ]);
+  });
+
+  it('a signal with no time takes its first-seen time', () => {
+    const drained = (name: string, at: number | null) =>
+      makeHost(name, { slurm: 'drain', slurmReason: '[jdoe] IB link', slurmReasonAt: at });
+    const c: Case = {
+      hosts: [
+        drained('c001', null),
+        drained('c002', NOW - 38 * MINUTE),
+        drained('c003', null),
+        // A failed check whose Error event is gone: no time of its own either.
+        makeHost('c004', { latched: true, failed: ['dmesg'] }),
+        // Stale: not a signal, so not sent.
+        {
+          ...drained('c005', null),
+          packs: { supervision: 'ok', operation: 'ok', slurm: 'unknown' },
+        },
+      ],
+      board: makeBoard({
+        firstSeen: {
+          'c001|slurm:drain:IB link': NOW - 40 * MINUTE,
+          'c004|check:dmesg': NOW - 15 * MINUTE,
+        },
+      }),
+    };
+    const { snapshot, items } = run(c);
+    expect(untimedKeys(snapshot)).toEqual([
+      'c001|slurm:drain:IB link',
+      'c003|slurm:drain:IB link',
+      'c004|check:dmesg',
+    ]);
+    // c001's first-seen time goes into the window like any other: c002 joins it. c003 was never
+    // seen yet (a viewer's board has none): the snapshot's time.
+    expect(byKey(items).map((i) => [i.hosts, i.start])).toEqual([
+      [['c004'], NOW - 15 * MINUTE],
+      [['c001', 'c002'], NOW - 40 * MINUTE],
+      [['c003'], NOW],
+    ]);
+  });
+
+  it('a node Supervision says is in maintenance, with no detail read yet, still gives its maintenance', () => {
+    const host = makeHost('c001', {
+      packs: { supervision: 'maintenance', operation: 'ok', slurm: 'ok' },
+      slurm: 'drain',
+      slurmReason: '[jdoe] DIMM swap',
+      slurmReasonAt: NOW - HOUR,
+    });
+    const snapshot = makeSnapshot({ hosts: [host] });
+    const items = itemsOf(snapshot, snapshot.board, new Map(), DEFAULT_OPERATIONS);
+    expect(items.map((i) => [i.kind, i.title, i.publicTitle, i.start])).toEqual([
+      ['maintenance', 'In maintenance', 'In maintenance', NOW],
+    ]);
+  });
+});
+
+describe('the rack rule', () => {
+  const R05 = 'c[129-160]';
+  const rack = (ns: string, name: string) => makeHosts(ns, { rack: name });
+  const downOn = (ns: string) => expand(ns).map((name) => nodeDown(name));
+  const dmesgOn = (hosts: Host[], ns: string) => {
+    const names = new Set(expand(ns));
+    return hosts.map((h) => (names.has(h.name) ? { ...h, latched: true, failed: ['dmesg'] } : h));
+  };
+  const named = (items: Item[]) =>
+    items.map((i) => [i.title, i.publicTitle, i.racks, i.outside, i.hosts.length]);
+
+  it('24 of 32 is not named, 25 is', () => {
+    const hosts = rack(R05, 'r05');
+    expect(named(itemsOfCase({ hosts, alerts: downOn('c[129-152]') }))).toEqual([
+      ['Node down', 'Node down', [], 0, 24],
+    ]);
+    expect(named(itemsOfCase({ hosts, alerts: downOn('c[129-153]') }))).toEqual([
+      ['Rack r05 is down', 'Rack r05 is down', ['r05'], 0, 25],
+    ]);
+    expect(named(itemsOfCase({ hosts: dmesgOn(hosts, 'c[129-153]') }))).toEqual([
+      ['Kernel errors (dmesg) in rack r05', 'Kernel errors (dmesg) in rack r05', ['r05'], 0, 25],
+    ]);
+    // The share is a setting.
+    expect(
+      named(itemsOfCase({ hosts, alerts: downOn('c[129-153]'), config: { stormRackPercent: 80 } }))
+    ).toEqual([['Node down', 'Node down', [], 0, 25]]);
+  });
+
+  it('two racks read "Racks r05, r06 are down", with "+ 3 nodes" outside', () => {
+    const hosts = [...rack(R05, 'r05'), ...rack('c[161-192]', 'r06'), ...rack('c[193-224]', 'r07')];
+    expect(named(itemsOfCase({ hosts, alerts: downOn('c[129-195]') }))).toEqual([
+      ['Racks r05, r06 are down', 'Racks r05, r06 are down', ['r05', 'r06'], 3, 67],
+    ]);
+    expect(named(itemsOfCase({ hosts: dmesgOn(hosts, 'c[129-195]') }))).toEqual([
+      [
+        'Kernel errors (dmesg) in racks r05, r06',
+        'Kernel errors (dmesg) in racks r05, r06',
+        ['r05', 'r06'],
+        3,
+        67,
+      ],
+    ]);
+  });
+
+  it('r00 counts all its hosts, whatever their type', () => {
+    const r00 = [
+      ...makeHosts('mg[1-2]', { rack: 'r00', group: 'fn_management', slurm: null }),
+      ...makeHosts('login[1-4]', { rack: 'r00', group: 'fn_login', slurm: null }),
+      ...makeHosts('mds[1-2],io[01-24]', { rack: 'r00', group: 'fn_storage', slurm: null }),
+      ...makeHosts('svc[1-8]', { rack: 'r00', group: 'fn_service', slurm: null }),
+    ];
+    // Every storage host, but 26 of the 40 hosts of the rack.
+    expect(named(itemsOfCase({ hosts: r00, alerts: downOn('mds[1-2],io[01-24]') }))).toEqual([
+      ['Node down', 'Node down', [], 0, 26],
+    ]);
+    expect(
+      named(itemsOfCase({ hosts: r00, alerts: downOn('mds[1-2],io[01-24],login[1-4],svc1') }))
+    ).toEqual([['Rack r00 is down', 'Rack r00 is down', ['r00'], 0, 31]]);
+  });
+
+  it('a maintenance item is never named by its rack', () => {
+    const hosts = rack(R05, 'r05');
+    const maintenance = Object.fromEntries(
+      expand(R05).map((name) => [name, { since: NOW - HOUR, by: 'jdoe', reason: 'PDU swap' }])
+    );
+    expect(named(itemsOfCase({ hosts, maintenance }))).toEqual([
+      ['PDU swap', 'In maintenance', [], 0, 32],
+    ]);
+  });
+
+  it('a claimed group keeps its rack name', () => {
+    const board = makeBoard({
+      claims: [{ id: 'c-1', hosts: expand('c[129-140]'), by: 'jdoe', since: NOW - MINUTE }],
+    });
+    expect(named(itemsOfCase({ hosts: rack(R05, 'r05'), alerts: downOn(R05), board }))).toEqual([
+      ['Rack r05 is down', 'Rack r05 is down', ['r05'], 0, 32],
+    ]);
+  });
+});
+
+describe('viewers', () => {
+  it('the public title of a maintenance is "In maintenance", of a drain "Slurm: drained"', () => {
+    const reasons = [
+      'DIMM B2 swap',
+      'IB link flapping',
+      'Not responding',
+      'cable cut by facilities',
+    ];
+    const items = itemsOfCase({
+      hosts: [
+        makeHost('c001', {
+          slurm: 'drain',
+          slurmReason: '[jdoe] DIMM B2 swap',
+          slurmReasonAt: NOW,
+        }),
+        makeHost('c002', {
+          slurm: 'drain',
+          slurmReason: '[mlefevre] IB link flapping',
+          slurmReasonAt: NOW,
+        }),
+        makeHost('c003', { slurm: 'down', slurmReason: 'Not responding', slurmReasonAt: NOW }),
+        ...makeHosts('c[129-160]', {
+          rack: 'r05',
+          slurm: 'down',
+          slurmReason: 'cable cut by facilities',
+          slurmReasonAt: NOW,
+        }),
+      ],
+      maintenance: { c001: { since: NOW, by: 'jdoe', reason: 'DIMM B2 swap' } },
+    });
+    expect(byKey(items).map((i) => [i.title, i.publicTitle])).toEqual([
+      ['DIMM B2 swap', 'In maintenance'],
+      ['Slurm: down, Not responding', 'Slurm: down'],
+      ['Slurm: down, cable cut by facilities in rack r05', 'Slurm: down in rack r05'],
+      ['Slurm: drained, IB link flapping', 'Slurm: drained'],
+    ]);
+    const shown = items.flatMap((i) => [
+      i.publicTitle,
+      ...i.also.map((a) => a.label),
+      ...[...i.signals.values()].flatMap((s) => [s.publicLabel, s.also]),
+    ]);
+    for (const text of shown) for (const reason of reasons) expect(text).not.toContain(reason);
+    // c001's drain, under its maintenance, is listed by its name only.
+    expect(items.find((i) => i.kind === 'maintenance')!.also).toEqual([
+      { label: 'Slurm drained', count: 1 },
+    ]);
+  });
+});
+
+describe('itemOfHost', () => {
+  it('itemOfHost finds the item by another node after its first node recovers', () => {
+    const hosts = makeHosts('c[129-135]');
+    const before = itemsOfCase({ hosts, alerts: expand('c[129-135]').map((n) => nodeDown(n)) });
+    expect(itemOfHost(before, 'c131')!.key).toBe('alert:NodeDown@c129');
+    const after = itemsOfCase({ hosts, alerts: expand('c[130-135]').map((n) => nodeDown(n)) });
+    expect(itemOfHost(after, 'c131')!.key).toBe('alert:NodeDown@c130');
+    expect(itemOfHost(after, 'c129')).toBeUndefined();
+  });
+});
+
+describe('the seeded world', () => {
+  it('the seeded world gives the items of spec §3', () => {
+    const { snapshot, board, details } = seededOps();
+    const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+    expect(
+      byKey(items).map((i) => [fold(i.hosts), i.kind, i.title, i.start, i.silencedUntil])
+    ).toEqual([
+      ['io11', 'issue', 'LustreOSTSpaceLow', NOW - 7 * HOUR, null],
+      ['svc4', 'issue', 'NodeClockSkew', NOW - 3 * HOUR, NOW + 4 * HOUR],
+      ['login3', 'issue', 'NodeHighLoad', NOW - 18 * MINUTE, null],
+      ['c330', 'issue', 'BMC answers (bmc)', NOW - 2.2 * HOUR, null],
+      ['io07', 'issue', 'Disk health (SMART) (disk_smart)', NOW - 52 * MINUTE, null],
+      ['c017', 'issue', 'Kernel errors (dmesg)', NOW - 3 * HOUR, null],
+      ['c145', 'issue', 'Services running (services)', NOW - 41 * MINUTE, null],
+      ['c[211-212]', 'maintenance', 'DIMM B2 swap', NOW - 2 * HOUR, null],
+      ['g013', 'maintenance', 'GPU firmware update', NOW - 5 * HOUR, null],
+      ['c098', 'issue', 'Slurm: drained, IB link flapping, investigating', NOW - 26 * HOUR, null],
+    ]);
+    expect(byKey(items).map((i) => i.key)).toEqual([
+      'alert:LustreOSTSpaceLow@io11',
+      'alert:NodeClockSkew@svc4',
+      'alert:NodeHighLoad@login3',
+      'check:bmc@c330',
+      'check:disk_smart@io07',
+      'check:dmesg@c017',
+      'check:services@c145',
+      'maint:jdoe:DIMM B2 swap@c211',
+      'maint:mlefevre:GPU firmware update@g013',
+      'slurm:drain:IB link flapping, investigating@c098',
+    ]);
+    expect(items.find((i) => i.key === 'maint:jdoe:DIMM B2 swap@c211')!.also).toEqual([
+      { label: 'Slurm drained', count: 2 },
+      { label: 'Node down', count: 1 },
+    ]);
+    expect(items.find((i) => i.key === 'check:dmesg@c017')!.also).toEqual([
+      { label: 'BlueBanquiseHostError', count: 1 },
+      { label: 'Slurm drained', count: 1 },
+    ]);
+    // SlurmNodesDrainedLong is about no host; every seeded signal has a time of its own.
+    expect(hostlessFiring(snapshot)).toBe(1);
+    expect(untimedKeys(snapshot)).toEqual([]);
+  });
+});
+
+describe('the rack scenario', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it(
+    'the rack scenario: after step 1, one item "Rack r05 is down", c[129-160], 32 nodes; after power returns, "BMC answers (bmc) in rack r05"; after step 5, none of the rack',
+    () => {
+      const play = playScenario('rack');
+      const r05 = new Set(expand('c[129-160]'));
+      const onRack = () => {
+        const { snapshot, board, details } = play.ops();
+        return itemsOf(snapshot, board, details, DEFAULT_OPERATIONS).filter((i) =>
+          i.hosts.some((h) => r05.has(h))
+        );
+      };
+      play.step(1);
+      expect(onRack().map((i) => [i.title, fold(i.hosts), i.hosts.length, i.also])).toEqual([
+        [
+          'Rack r05 is down',
+          'c[129-160]',
+          32,
+          [
+            { label: 'BMC answers', count: 32 },
+            { label: 'Slurm down', count: 32 },
+          ],
+        ],
+      ]);
+      // Step 2 only shows the Alerts page; step 3 brings the power back, and the nodes boot. c145
+      // was latched before the power loss: its check takes that Error event's time, 41 min ago,
+      // out of the rack's window.
+      play.step(2);
+      expect(onRack().map((i) => [i.title, fold(i.hosts)])).toEqual([
+        ['BMC answers (bmc)', 'c145'],
+        ['BMC answers (bmc) in rack r05', 'c[129-144,146-160]'],
+      ]);
+      // Acknowledged and resumed: the rack's item is over. c145's service failed before it all,
+      // and still does: its seeded item is back.
+      play.step(2);
+      expect(onRack().map((i) => i.key)).toEqual(['check:services@c145']);
+      play.unsubscribe();
+    },
+    SCENARIO_TIMEOUT
+  );
+});
