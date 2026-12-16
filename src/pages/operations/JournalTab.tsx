@@ -132,6 +132,7 @@ function JournalBody() {
           chip: filters.chip,
           hosts: queried,
           by: filters.by,
+          plan: null,
           since: sinceLeads ? filters.since! : windowStart,
           offset: (page - 1) * PAGE_SIZE,
           limit: PAGE_SIZE,

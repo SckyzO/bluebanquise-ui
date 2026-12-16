@@ -74,6 +74,22 @@ const CLAIM_LABELS: Record<string, string> = {
   ended: 'Claim ended',
 };
 
+const PLAN_LABELS: Record<string, string> = {
+  created: 'Planned',
+  drained: 'Drained',
+  'end now': 'Ended early',
+  ended: 'Ended',
+  held: 'Held',
+  cancelled: 'Cancelled',
+};
+
+// The pack actions a plan runs, which keep their own names.
+const PLAN_PACK_ACTIONS = new Set([
+  actionName('supervision', 'maintenance start'),
+  actionName('supervision', 'maintenance stop'),
+  actionName('slurm', 'resume'),
+]);
+
 /**
  * What an entry says before its text: a claim event in words, an action by its name; null for a
  * note, a logbook entry or a kind this client does not know, which are their text alone.
@@ -84,6 +100,9 @@ export function eventLabel(kind: string, action: string | null): string | null {
       return (action !== null && CLAIM_LABELS[action]) || null;
     case 'action':
       return action;
+    case 'plan':
+      if (action === null) return null;
+      return PLAN_LABELS[action] ?? (PLAN_PACK_ACTIONS.has(action) ? action : null);
     default:
       return null;
   }

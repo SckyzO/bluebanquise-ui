@@ -208,6 +208,7 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
 interface BoardParts {
   revision?: number;
   claims?: Claim[];
+  plans?: Board['plans'];
   me?: Board['me'];
   lastUpdates?: Record<string, BoardEntry>;
   back?: Board['back'];
@@ -224,6 +225,7 @@ export function makeBoard(parts: BoardParts = {}): Board {
     revision: parts.revision ?? 1,
     claims,
     claimByHost,
+    plans: parts.plans ?? [],
     me: parts.me ?? { user: 'jdoe', lastVisit: null },
     lastUpdates: new Map(Object.entries(parts.lastUpdates ?? {})),
     back: parts.back ?? [],

@@ -369,6 +369,11 @@ export interface BbuiBoard {
   revision: number;
   /** One per "Take it": the nodes taken together. */
   claims: { id: string; hosts: string; user: string; since: string }[];
+  /**
+   * The scheduled and running plans, and those that ended, were held or were cancelled in the last
+   * 7 days.
+   */
+  plans: BbuiPlan[];
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
   /** By host: the newest entry on that node in the last 7 days. An item's last update. */
@@ -387,6 +392,26 @@ export interface BbuiBoard {
   since_last_visit: { notes: number; maintenances: number };
   /** By `<host>|<cause>`: when a UI first saw a signal that has no time of its own. */
   first_seen: Record<string, string>;
+}
+
+/** A planned maintenance, as the board gives it. Times are ISO 8601 in UTC. */
+export interface BbuiPlan {
+  /** `p-`. */
+  id: string;
+  kind: 'maintenance' | 'drain' | 'update';
+  /** A node set. */
+  hosts: string;
+  /** Null for a viewer. */
+  reason: string | null;
+  drain_at: string;
+  starts_at: string;
+  ends_at: string;
+  assignee: string;
+  author: string;
+  created_at: string;
+  state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
+  /** The nodes that did not come back, as a node set; null otherwise. */
+  held: string | null;
 }
 
 /** A journal entry as the board gives it. */
@@ -432,6 +457,8 @@ export interface BbuiJournalEntry {
   part: string | null;
   serial: string | null;
   ticket: string | null;
+  /** The plan an entry belongs to: a plan's entries only. */
+  plan: string | null;
   author: string;
   created_at: string;
 }

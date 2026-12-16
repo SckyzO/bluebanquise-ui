@@ -1,7 +1,15 @@
 // BBUI's own store: the wire records of a host, the journal and the board, as the model reads them.
-import type { Board, BoardEntry, Claim, HostStore, JournalEntry, JournalPage } from '../model';
+import type {
+  Board,
+  BoardEntry,
+  Claim,
+  HostStore,
+  JournalEntry,
+  JournalPage,
+  Plan,
+} from '../model';
 import { expand, NodesetError } from '../nodeset';
-import type { BbuiBoard, BbuiBoardEntry, BbuiHostRecord, BbuiJournalPage } from '../wire';
+import type { BbuiBoard, BbuiBoardEntry, BbuiHostRecord, BbuiJournalPage, BbuiPlan } from '../wire';
 
 // The nodes of a wire node set: none for an empty one (an action on no host), null for a set that
 // does not expand.
@@ -70,6 +78,7 @@ export function fromBbuiJournal(wire: BbuiJournalPage): JournalPage {
       part: e.part,
       serial: e.serial,
       ticket: e.ticket,
+      plan: e.plan,
       by: e.author,
       at,
     });
@@ -105,10 +114,38 @@ function boardEntryOf(e: BbuiBoardEntry): BoardEntry | null {
   };
 }
 
+// A plan, null when a time does not parse or a node set does not expand. A plan with no held
+// nodes has none.
+function planOf(p: BbuiPlan): Plan | null {
+  const drainAt = msOf(p.drain_at);
+  const startsAt = msOf(p.starts_at);
+  const endsAt = msOf(p.ends_at);
+  const at = msOf(p.created_at);
+  const hosts = nodesOf(p.hosts);
+  const held = p.held === null ? [] : nodesOf(p.held);
+  if (drainAt === null || startsAt === null || endsAt === null || at === null) return null;
+  if (hosts === null || held === null) return null;
+  return {
+    id: p.id,
+    kind: p.kind,
+    hosts,
+    reason: p.reason,
+    drainAt,
+    startsAt,
+    endsAt,
+    assignee: p.assignee,
+    by: p.author,
+    at,
+    state: p.state,
+    held,
+  };
+}
+
 /**
  * The board of the store, times in ms, node sets expanded, the claims also by host. A claim or an
  * entry whose time does not parse, or whose node set does not expand, is dropped, and so is a
- * first-seen time that does not parse; a last visit that does not parse is none. `back` is newest
+ * first-seen time that does not parse; a last visit that does not parse is none. A plan whose times
+ * or node sets do not read is dropped. `back` is newest
  * first.
  */
 export function fromBbuiBoard(wire: BbuiBoard): Board {
@@ -118,6 +155,11 @@ export function fromBbuiBoard(wire: BbuiBoard): Board {
     const hosts = nodesOf(c.hosts);
     if (since === null || hosts === null) continue;
     claims.push({ id: c.id, hosts, by: c.user, since });
+  }
+  const plans: Plan[] = [];
+  for (const p of wire.plans) {
+    const plan = planOf(p);
+    if (plan !== null) plans.push(plan);
   }
   const claimByHost = new Map<string, Claim>();
   for (const c of claims) for (const name of c.hosts) claimByHost.set(name, c);
@@ -146,6 +188,7 @@ export function fromBbuiBoard(wire: BbuiBoard): Board {
     revision: wire.revision,
     claims,
     claimByHost,
+    plans,
     me: {
       user: wire.me.user,
       lastVisit: wire.me.last_visit === null ? null : msOf(wire.me.last_visit),

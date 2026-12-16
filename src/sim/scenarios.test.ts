@@ -51,6 +51,7 @@ async function actionsOf(source: ReturnType<typeof createSimulatorSource>, host:
     chip: null,
     hosts: [host],
     by: null,
+    plan: null,
     since: 0,
     offset: 0,
     limit: 100,
@@ -62,20 +63,24 @@ async function actionsOf(source: ReturnType<typeof createSimulatorSource>, host:
 }
 
 describe('the GPU scenario', () => {
-  it('leaves its actions in the journal, by jdoe', async () => {
-    const { source, step, unsubscribe } = demo('gpu');
-    step(8);
-    // Probe now is not recorded; the step's acknowledge is, when the probe latched the host.
-    const actions = await actionsOf(source, 'g042');
-    expect(actions).toEqual([
-      ['Acknowledge error', 'GPU 2 off the bus, RMA #4471 opened', 'jdoe'],
-      ['Start maintenance', 'GPU swap', 'jdoe'],
-      ['Power reset', 'GPU swapped', 'jdoe'],
-      ['End maintenance', 'GPU replaced, probes green', 'jdoe'],
-      ['Resume', 'GPU replaced, probes green', 'jdoe'],
-    ]);
-    unsubscribe();
-  }, RACK_PLAY_TIMEOUT);
+  it(
+    'leaves its actions in the journal, by jdoe',
+    async () => {
+      const { source, step, unsubscribe } = demo('gpu');
+      step(8);
+      // Probe now is not recorded; the step's acknowledge is, when the probe latched the host.
+      const actions = await actionsOf(source, 'g042');
+      expect(actions).toEqual([
+        ['Acknowledge error', 'GPU 2 off the bus, RMA #4471 opened', 'jdoe'],
+        ['Start maintenance', 'GPU swap', 'jdoe'],
+        ['Power reset', 'GPU swapped', 'jdoe'],
+        ['End maintenance', 'GPU replaced, probes green', 'jdoe'],
+        ['Resume', 'GPU replaced, probes green', 'jdoe'],
+      ]);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it('ends with g042 ok, resumed, and no GPU alert', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
@@ -184,6 +189,7 @@ describe('the GPU scenario', () => {
         chip: null,
         hosts: ['g042'],
         by: null,
+        plan: null,
         since: 0,
         offset: 0,
         limit: 100,

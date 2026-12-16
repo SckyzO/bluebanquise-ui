@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LogQuery } from '../data/logQuery';
 import type { JournalQuery, LogLine } from '../data/model';
 import { expand } from '../data/nodeset';
+import type { PlanInput } from '../data/plans';
 import { recordAction } from './bbui';
 import { createSimulatorSource } from './index';
-import { after, createWorld } from './world';
+import { cancelPlan, createPlan, startPlanNow } from './planner';
+import { STEPS } from './steps';
+import { after, createWorld, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 // A new world's first store id: the seeds take those before it.
@@ -314,6 +317,7 @@ describe('createSimulatorSource actions', () => {
       chip: null,
       hosts: [],
       by: null,
+      plan: null,
       since: NOW - 90 * 86_400_000,
       offset: 0,
       limit: 25,
@@ -847,5 +851,207 @@ describe('the board', () => {
     expect(board(source).me).toEqual({ user: 'alice', lastVisit: null });
     expect(count()).toEqual({ notes: 4, maintenances: 2 });
     unsubscribe();
+  });
+});
+
+describe('plans through the source', () => {
+  const HOUR = 3_600_000;
+  const input = (change: Partial<PlanInput> = {}): PlanInput => ({
+    kind: 'maintenance',
+    hosts: ['c001', 'c002'],
+    reason: 'PDU swap',
+    drainAt: NOW + HOUR,
+    startsAt: NOW + 2 * HOUR,
+    endsAt: NOW + 3 * HOUR,
+    assignee: 'jdoe',
+    ...change,
+  });
+  // A plan starts at least 5 minutes ahead.
+  const SOON = 5 * 60_000;
+  // Runs the world to `at`, in steps of 10 s: the timers due, then one tick of every step.
+  const to = (w: World, at: number) => {
+    for (let t = w.now + 10_000; t <= at; t += 10_000) tick(w, t, STEPS);
+  };
+  const plans = (source: ReturnType<typeof createSimulatorSource>) =>
+    source.getSnapshot().board.plans;
+
+  it('plan, cancelPlan and endPlan publish', () => {
+    const source = createSimulatorSource();
+    source.setTimeZone('UTC');
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    const seeded = plans(source).length;
+    const id = source.store.plan(input(), 'alice');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(plans(source)).toHaveLength(seeded + 1);
+    expect(plans(source).find((p) => p.id === id)).toMatchObject({
+      state: 'scheduled',
+      hosts: ['c001', 'c002'],
+      reason: 'PDU swap',
+      by: 'alice',
+      startsAt: NOW + 2 * HOUR,
+    });
+
+    source.store.cancelPlan(id, 'Postponed', 'alice');
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(plans(source).find((p) => p.id === id)?.state).toBe('cancelled');
+
+    unsubscribe();
+  });
+
+  it('endPlan publishes, and the board shows when the plan ended', () => {
+    const w = createWorld(NOW);
+    const plan = createPlan(
+      w,
+      input({ hosts: ['c003'], drainAt: NOW, startsAt: NOW + SOON, endsAt: NOW + HOUR }),
+      'alice'
+    );
+    to(w, NOW + SOON + 10_000);
+    expect(plan.state).toBe('running');
+    const source = createSimulatorSource(w);
+    source.setTimeZone('UTC');
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    expect(plans(source).find((p) => p.id === plan.id)).toMatchObject({
+      state: 'running',
+      endsAt: NOW + HOUR,
+    });
+    source.store.endPlan(plan.id, 'Done early', 'alice');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(plans(source).find((p) => p.id === plan.id)?.endsAt).toBe(w.now);
+    unsubscribe();
+  });
+
+  it('an overlap is refused and publishes nothing', () => {
+    const source = createSimulatorSource();
+    const id = source.store.plan(input(), 'alice');
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    const before = source.getSnapshot();
+    expect(() => source.store.plan(input({ hosts: ['c002', 'c009'] }), 'bob')).toThrow(
+      /c002 is in "PDU swap"/
+    );
+    expect(() => source.store.plan(input({ reason: '' }), 'bob')).toThrow();
+    expect(() => source.store.plan(input({ hosts: ['nope'] }), 'bob')).toThrow('nope');
+    expect(() => source.store.cancelPlan('p-0', 'why', 'bob')).toThrow('p-0');
+    expect(() => source.store.endPlan(id, 'why', 'bob')).toThrow(/only a running plan/);
+    expect(source.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it('queryJournal filters by plan', async () => {
+    const source = createSimulatorSource();
+    source.setTimeZone('UTC');
+    const query = (plan: string | null): JournalQuery => ({
+      text: '',
+      chip: null,
+      hosts: [],
+      by: null,
+      plan,
+      since: NOW - 90 * 86_400_000,
+      offset: 0,
+      limit: 25,
+    });
+    const [first, second] = plans(source);
+    const page = await source.queryJournal(query(first.id));
+    expect(page.entries).toHaveLength(1);
+    expect(page.entries[0]).toMatchObject({ kind: 'plan', action: 'created', plan: first.id });
+    expect(page.total).toBe(1);
+    const all = await source.queryJournal(query(null));
+    expect(all.total).toBeGreaterThan(3);
+    expect(all.entries.filter((e) => e.plan !== null).map((e) => e.plan)).toEqual(
+      expect.arrayContaining([first.id, second.id])
+    );
+    expect(all.entries.filter((e) => e.plan === null).length).toBeGreaterThan(0);
+    const none = await source.queryJournal(query('p-0'));
+    expect(none.total).toBe(0);
+    // A new plan's cancel is in its thread, with the reason typed.
+    const id = source.store.plan(input(), 'alice');
+    source.store.cancelPlan(id, 'Postponed', 'alice');
+    const thread = await source.queryJournal(query(id));
+    expect(thread.entries.map((e) => [e.action, e.by, e.text])).toEqual([
+      ['cancelled', 'alice', 'Postponed'],
+      ['created', 'alice', 'PDU swap'],
+    ]);
+  });
+
+  it("a viewer's board has no plan reason", () => {
+    const source = createSimulatorSource();
+    source.setTimeZone('UTC');
+    expect(plans(source).every((p) => typeof p.reason === 'string')).toBe(true);
+    source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+    const seen = plans(source);
+    expect(seen).toHaveLength(3);
+    expect(seen.every((p) => p.reason === null)).toBe(true);
+    // Who, when, nodes and state stay.
+    expect(seen[0]).toMatchObject({ by: 'mlefevre', state: 'scheduled' });
+    expect(seen[0].hosts).toHaveLength(32);
+  });
+
+  it('keeps the scheduled and running plans, and those finished in the last 7 days', () => {
+    const w = createWorld(NOW);
+    const old = createPlan(w, input({ hosts: ['c010'] }), 'alice');
+    const recent = createPlan(w, input({ hosts: ['c011'] }), 'alice');
+    cancelPlan(w, old.id, 'Postponed', 'alice');
+    cancelPlan(w, recent.id, 'Postponed', 'alice');
+    // Two ended plans, one 8 days ago and one 6 days ago, and a held one.
+    const finished = (name: string, state: 'ended' | 'held', endsAt: number) => {
+      const plan = createPlan(w, input({ hosts: [name] }), 'alice');
+      plan.state = state;
+      plan.endsAt = endsAt;
+      plan.drainAt = endsAt - HOUR;
+      plan.startsAt = endsAt - HOUR;
+      return plan;
+    };
+    const DAY = 24 * HOUR;
+    const ended8 = finished('c012', 'ended', NOW - 8 * DAY);
+    const ended6 = finished('c013', 'ended', NOW - 6 * DAY);
+    const held6 = finished('c014', 'held', NOW - 6 * DAY);
+    old.endsAt = NOW - 8 * DAY;
+    old.drainAt = NOW - 9 * DAY;
+    old.startsAt = NOW - 9 * DAY;
+    const source = createSimulatorSource(w);
+    source.setTimeZone('UTC');
+    const ids = plans(source).map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining([ended6.id, held6.id, recent.id]));
+    expect(ids).not.toContain(ended8.id);
+    expect(ids).not.toContain(old.id);
+  });
+
+  it('a plan change publishes a board with the new times', () => {
+    const w = createWorld(NOW);
+    const source = createSimulatorSource(w);
+    source.setTimeZone('UTC');
+    const unsubscribe = source.subscribe(() => {});
+    const seeded = plans(source)[0];
+    const board = source.getSnapshot().board;
+    startPlanNow(w, seeded.id);
+    vi.advanceTimersByTime(1000);
+    const moved = plans(source).find((p) => p.id === seeded.id)!;
+    expect(source.getSnapshot().board).not.toBe(board);
+    expect(moved.startsAt).toBe(NOW);
+    expect(moved.startsAt).not.toBe(seeded.startsAt);
+    unsubscribe();
+  });
+
+  it("a plan's ending is in the board's back, with its out_since", () => {
+    const w = createWorld(NOW);
+    const plan = createPlan(
+      w,
+      input({ hosts: ['c040'], drainAt: NOW, startsAt: NOW + SOON, endsAt: NOW + SOON + 120_000 }),
+      'alice'
+    );
+    to(w, NOW + 900_000);
+    expect(plan.state).toBe('ended');
+    const source = createSimulatorSource(w);
+    source.setTimeZone('UTC');
+    const back = source.getSnapshot().board.back.filter((e) => e.kind === 'plan');
+    expect(back.map((e) => [e.action, e.hosts, e.by])).toEqual(
+      expect.arrayContaining([['End maintenance', ['c040'], 'bbui']])
+    );
+    const ending = back.find((e) => e.action === 'End maintenance')!;
+    // The nodes left production when the plan drained them.
+    expect(ending.outSince).toBe(NOW);
   });
 });
