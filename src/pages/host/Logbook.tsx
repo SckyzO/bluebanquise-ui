@@ -26,16 +26,17 @@ export function Logbook({
   const timeZone = useTimeZone();
   const columns = useMemo<ColumnDef<LogbookEntry>[]>(
     () => [
-      // What was done takes what the others leave.
       {
         key: 'at',
         label: 'When',
         width: '12rem',
         render: (e) => <span className="whitespace-nowrap">{formatFull(e.at, timeZone)}</span>,
       },
+      // What was done takes what the others leave, never under 10rem: the table scrolls first.
       {
         key: 'text',
         label: 'What was done',
+        minWidth: '10rem',
         render: (e) => <span className="break-words">{e.text}</span>,
       },
       { key: 'part', label: 'Part', width: '11rem', render: (e) => e.part ?? NONE },

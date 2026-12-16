@@ -83,6 +83,17 @@ describe('Logbook', () => {
     expect(within(table).getByText('FN3C017')).toHaveClass('font-mono');
   });
 
+  it('keeps What was done at least 10rem wide', () => {
+    const entry = { text: 'DIMM B2 replaced', part: null, serial: null, ticket: null };
+    const world = createWorld(Date.now());
+    addLogbookEntry(world, 'c017', entry, 'jdoe');
+    renderLogbook(createSimulatorSource(world).hostDetail('c017')!.store.logbook);
+    // The table asks its fixed columns, 48rem, then 10rem for the one that takes the rest.
+    expect(screen.getByRole('table', { name: 'Logbook of c017' }).style.minWidth).toBe(
+      'calc(58rem)'
+    );
+  });
+
   it('says "No entry yet" with its sentence', () => {
     renderLogbook([]);
     expect(screen.getByText('No entry yet')).toBeInTheDocument();
