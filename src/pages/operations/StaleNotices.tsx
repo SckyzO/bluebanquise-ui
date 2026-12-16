@@ -1,15 +1,10 @@
 import { StaleBadge } from '@sckyzo/cosmos-react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { STALE_LABELS } from '../../components/staleLabels';
+import { PACK_NAMES } from '../../data/actionNames';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import type { StalePack } from './useOperations';
-
-const NAMES: Record<StalePack['pack'], string> = {
-  supervision: 'Supervision',
-  operation: 'Operation',
-  slurm: 'Slurm',
-};
 
 // What Now does without the pack: its signals are left out, or its state unknown.
 const LEFT_OUT: Record<StalePack['pack'], string> = {
@@ -31,8 +26,8 @@ export function StaleNotices({ stale }: { stale: StalePack[] }) {
         <li key={pack} className="flex flex-wrap items-center gap-2 text-sm">
           <span>
             {since === null
-              ? `${NAMES[pack]} has not answered yet: `
-              : `${NAMES[pack]} has no fresh data since ${formatWhen(since, now, timeZone)}: `}
+              ? `${PACK_NAMES[pack]} has not answered yet: `
+              : `${PACK_NAMES[pack]} has no fresh data since ${formatWhen(since, now, timeZone)}: `}
             {LEFT_OUT[pack]}
           </span>
           {/* On the snapshot's clock, as the sentence: the two say the same age. */}
