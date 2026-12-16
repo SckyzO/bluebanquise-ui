@@ -328,7 +328,7 @@ export interface BbuiLogbookPost {
  * backend takes the author from the login, never from the body.
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text the checks refuse, 404
- * for an unknown host):
+ * for an unknown host; 403 on the journal for a viewer, who reads no free text):
  *
  * | Call                                | Body                      | Answer                                                  |
  * | ----------------------------------- | ------------------------- | ------------------------------------------------------- |
@@ -336,6 +336,7 @@ export interface BbuiLogbookPost {
  * | `PUT /api/v1/hosts/<host>/claim`    | none                      | 200, `BbuiClaim`: takes it, or takes it over            |
  * | `DELETE /api/v1/hosts/<host>/claim` | none                      | 204; 409 when there is no claim or it is someone else's |
  * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`         | 201, `BbuiLogbookEntry`                                 |
+ * | `POST /api/v1/notes`                | `{ hosts, text }`         | 201, `BbuiNote`: one note on a node set                 |
  * | `POST /api/v1/journal`              | `{ hosts, action, text }` | 201, `BbuiJournalEntry`: the record of an action        |
  *
  * Notes, logbook entries and claims write their own journal entries in the store; the client writes
@@ -385,7 +386,7 @@ export interface BbuiJournalEntry {
 
 /**
  * `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `q` looks in
- * the text, part, serial, ticket and author, in any case, and a node name finds the entries whose
+ * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
  * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
  * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
  * groups. The window is `since <= created_at`, ISO 8601 in UTC.
