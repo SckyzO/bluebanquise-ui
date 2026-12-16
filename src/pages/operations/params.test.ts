@@ -16,6 +16,15 @@ describe('operations params', () => {
     expect(withTab(q('stage=taken'), 'journal').toString()).toBe('stage=taken&tab=journal');
   });
 
+  it('withTab drops ?since: the visit on Now, a time on the Journal', () => {
+    expect(withTab(q('since=visit&stage=back'), 'journal').toString()).toBe(
+      'stage=back&tab=journal'
+    );
+    expect(
+      withTab(q('tab=journal&kind=notes&since=2026-12-15T08:00:00.001Z'), 'now').toString()
+    ).toBe('kind=notes');
+  });
+
   it('journalParams reads its parameters', () => {
     expect(
       journalParams(

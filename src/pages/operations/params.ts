@@ -11,9 +11,16 @@ export function tabOf(tab: string | null): OperationsTab {
   return OPERATIONS_TABS.find((t) => t === tab) ?? OPERATIONS_TABS[0];
 }
 
-/** The parameters with this tab chosen; the other parameters stay. */
+/**
+ * The parameters a tab change drops, as their meaning is one tab's: `since` is the visit on Now
+ * (`?since=visit`) and a time on the Journal.
+ */
+const DROPPED_ON_TAB_CHANGE = ['since'] as const;
+
+/** The parameters with this tab chosen; the others stay, but those a tab change drops. */
 export function withTab(params: URLSearchParams, tab: OperationsTab): URLSearchParams {
   const next = new URLSearchParams(params);
+  for (const key of DROPPED_ON_TAB_CHANGE) next.delete(key);
   if (tab === OPERATIONS_TABS[0]) next.delete('tab');
   else next.set('tab', tab);
   return next;
