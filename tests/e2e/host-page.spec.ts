@@ -79,8 +79,9 @@ async function bandRows(page: Page) {
     items.map((li) => {
       const [chip, what, action] = [...li.children].map((el) => el.getBoundingClientRect());
       const row = li.getBoundingClientRect();
-      const button = li.querySelector('button')!.getBoundingClientRect();
-      return { row, chip: chip!, what: what!, action: action!, button };
+      // A row with nothing to do here (no fresh data, BMC error) has no action.
+      const button = li.querySelector('button')?.getBoundingClientRect() ?? null;
+      return { row, chip: chip!, what: what!, action: action ?? null, button };
     })
   );
 }
@@ -96,6 +97,7 @@ test.describe('the band at 390 px', () => {
     expect(rows.length).toBeGreaterThan(1);
     for (const { row, chip, what, button } of rows) {
       expect(chip.bottom).toBeLessThanOrEqual(what.top + 1);
+      if (button === null) continue;
       expect(what.bottom).toBeLessThanOrEqual(button.top + 1);
       // The row's width, its padding aside.
       expect(button.width).toBeGreaterThan(row.width - 40);
@@ -118,7 +120,7 @@ test.describe('the band at 1340 px', () => {
       expect(Math.round(chip.width)).toBe(Math.round(first!.chip.width));
       expect(Math.round(what.left)).toBe(Math.round(first!.what.left));
       expect(what.left).toBeGreaterThanOrEqual(chip.right);
-      expect(action.left).toBeGreaterThanOrEqual(what.right);
+      if (action !== null) expect(action.left).toBeGreaterThanOrEqual(what.right);
     }
   });
 });
