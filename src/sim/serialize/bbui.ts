@@ -3,18 +3,18 @@ import { chipOf } from '../../data/journalKinds';
 import type { JournalQuery } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import type { BbuiBoard, BbuiHostRecord, BbuiJournalEntry, BbuiJournalPage } from '../../data/wire';
-import type { SimEntry } from '../bbui';
+import { claimOf, type SimEntry } from '../bbui';
 import { host, type World } from '../world';
 
 const iso = (at: number) => new Date(at).toISOString();
 
 /**
  * What the store keeps about a host, newest first: the notes whose set holds it, its logbook and
- * its claim. Throws for a host the inventory lacks.
+ * the claim that holds it. Throws for a host the inventory lacks.
  */
 export function bbuiHost(w: World, name: string): BbuiHostRecord {
   host(w, name);
-  const claim = w.bbui.claims.get(name);
+  const claim = claimOf(w, name);
   const on = (kind: SimEntry['kind']) =>
     w.bbui.entries.filter((e) => e.kind === kind && e.hosts.includes(name));
   return {
