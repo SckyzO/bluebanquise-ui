@@ -75,4 +75,5 @@ docker run --rm --network "$network" \
   -e PLAYWRIGHT_BASE_URL="http://$good:8080" \
   -e BAD_CONFIG_URL="http://$bad:8080" \
   -e EXPECT_CLUSTER_NAME=zephyr \
+  -e E2E_IMAGE=1 \
   "$playwright" node_modules/.bin/playwright test
