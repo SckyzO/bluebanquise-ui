@@ -1,6 +1,6 @@
 import { Badge, RelativeTime, StaleBadge } from '@sckyzo/cosmos-react';
 import { Bell, CircleX, Cpu, Layers, Power, Shield, type LucideIcon } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { POWER_LOOKS } from '../../components/powerLooks';
@@ -38,21 +38,9 @@ function Checks({ probes }: { probes: ProbeResult[] }) {
   ));
 }
 
-/**
- * A fact on one line. CSS cuts it with an ellipsis; its full text stays in the DOM, and the title
- * gives it to the mouse.
- */
+/** A fact on a line of its own. A long one wraps, as in the mockup: cut, it would lose its time. */
 function Line({ children }: { children: ReactNode }) {
-  const line = useRef<HTMLParagraphElement>(null);
-  // The fact holds times that move: the title takes the text of each render.
-  useLayoutEffect(() => {
-    line.current!.title = line.current!.textContent ?? '';
-  });
-  return (
-    <p ref={line} className="truncate">
-      {children}
-    </p>
-  );
+  return <p>{children}</p>;
 }
 
 /**
