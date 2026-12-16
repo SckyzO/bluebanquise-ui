@@ -10,9 +10,9 @@ test('a host page loads, links and reloads under the base path', async ({ page }
   await expect(page.getByRole('heading', { level: 1, name: 'c017' })).toBeVisible();
   await expect(page.getByText('quartz').first()).toBeVisible();
   await page.getByRole('link', { name: 'Hosts', exact: true }).first().click();
-  await expect(page).toHaveURL(/\/webui\/bbui\/hosts/);
-  await page.goto(`${baseUrl}hosts/c017`);
+  // Anchored on the list: the page already started under /webui/bbui/hosts/c017.
+  await expect(page).toHaveURL(/\/webui\/bbui\/hosts\/?(\?|$)/);
   await page.reload();
-  await expect(page).toHaveURL(/\/webui\/bbui\/hosts\/c017/);
-  await expect(page.getByRole('heading', { level: 1, name: 'c017' })).toBeVisible();
+  await expect(page).toHaveURL(/\/webui\/bbui\/hosts\/?(\?|$)/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Hosts' })).toBeVisible();
 });

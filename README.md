@@ -120,7 +120,7 @@ There is no `BBUI_*` variable for them: a PromQL label matcher carries double qu
 ```
 
 ```bash
-docker run --read-only -p 8080:8080 \
+docker run --read-only --tmpfs /tmp -p 8080:8080 \
   -v "$PWD/config.json.template:/etc/bluebanquise-ui/config.json.template:ro" \
   ghcr.io/sckyzo/bluebanquise-ui
 ```

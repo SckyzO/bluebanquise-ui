@@ -42,7 +42,7 @@ fetch_in() { # container, url
 }
 
 # GHCR links the package to the repository this label names, and the release workflow may push
-# only to a package linked to this one. Without a label of its own, the image keeps nginx's.
+# only to a package linked to this one. Without a label of its own, the image would carry no source label.
 source_label=$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$image")
 if [ "$source_label" != "https://github.com/SckyzO/bluebanquise-ui" ]; then
   echo "org.opencontainers.image.source is '$source_label', not this repository" >&2
@@ -72,13 +72,15 @@ check_kpi() { # container
 }
 start "$mounted" -v "$template_dir/config.json.template:/etc/bluebanquise-ui/config.json.template:ro"
 check_kpi "$mounted"
-if docker logs "$mounted" 2>&1 | grep -q 'stops being read'; then
+logs=$(docker logs "$mounted" 2>&1)
+if grep -q 'stops being read' <<< "$logs"; then
   echo "the new template path logged the legacy warning" >&2
   exit 1
 fi
 start "$kpi" -v "$template_dir/config.json.template:/etc/nginx/templates/config.json.template:ro"
 check_kpi "$kpi"
-if ! docker logs "$kpi" 2>&1 | grep -q 'stops being read two releases from now'; then
+logs=$(docker logs "$kpi" 2>&1)
+if ! grep -q 'stops being read two releases from now' <<< "$logs"; then
   echo "the legacy template path did not log its warning" >&2
   exit 1
 fi
