@@ -640,7 +640,7 @@ export interface BbuiPlan {
   /** The nodes that did not come back, as a node set; null otherwise. */
   held: string | null;
 }
-/** `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&until=&offset=&limit=`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. The thread read answers `{ entries }`, oldest first. */
+/** `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. The thread read answers `{ entries }`, oldest first. */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
   total: number;
