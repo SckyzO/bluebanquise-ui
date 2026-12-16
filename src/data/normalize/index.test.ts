@@ -101,10 +101,15 @@ describe('fromWire', () => {
     audit: { status: 'success', data: { resultType: 'streams', result: [] } },
     supervisionEvents: {},
     packJobs: { supervision: [], operation: [], slurm: [] },
+    board: { revision: 7 },
   };
   const inventory = ['a', 'b', 'c', 'd'].map(inventoryHost);
   const snapshot = fromWire(wire, inventory, T * 1000, 1);
   const at = (name: string) => snapshot.hosts.find((h) => h.name === name)!;
+
+  it('the snapshot carries the board', () => {
+    expect(snapshot.board).toEqual({ revision: 7 });
+  });
 
   it('reads the power state from the Operation text', () => {
     expect(at('a').power).toBe('on');

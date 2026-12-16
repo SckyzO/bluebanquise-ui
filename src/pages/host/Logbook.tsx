@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { formatFull, useTimeZone } from '../../app/time';
 import { Panel } from '../../components/Panel';
 import type { LogbookEntry } from '../../data/model';
-import { DemoBadge } from './DemoBadge';
+import { DemoBadge } from '../../components/DemoBadge';
 
 // An optional field left blank.
 const NONE = '—';

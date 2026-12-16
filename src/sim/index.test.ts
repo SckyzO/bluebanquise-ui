@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LogQuery } from '../data/logQuery';
-import type { LogLine } from '../data/model';
+import type { JournalQuery, LogLine } from '../data/model';
+import { expand } from '../data/nodeset';
 import { createSimulatorSource } from './index';
 import { after, createWorld } from './world';
 
@@ -245,12 +246,12 @@ describe('createSimulatorSource actions', () => {
     const listener = vi.fn();
     const unsubscribe = source.subscribe(listener);
     const before = source.getSnapshot();
-    const id = source.store.addNote('c017', '  Swapped the DIMM ', 'jdoe');
-    expect(id).toBe('n-3');
+    const id = source.store.addNote(['c017'], '  Swapped the DIMM ', 'jdoe');
+    expect(id).toBe('n-10'); // after the nine seeds
     expect(source.getSnapshot()).not.toBe(before);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(source.hostDetail('c017')?.store.notes).toEqual([
-      { id, text: 'Swapped the DIMM', by: 'jdoe', at: NOW },
+      { id, hosts: ['c017'], text: 'Swapped the DIMM', by: 'jdoe', at: NOW },
     ]);
     expect(source.hostDetail('c018')?.store.notes).toEqual([]);
     unsubscribe();
@@ -259,10 +260,106 @@ describe('createSimulatorSource actions', () => {
   it('throws on a two-line note and publishes nothing', () => {
     const source = createSimulatorSource();
     const before = source.getSnapshot();
-    expect(() => source.store.addNote('c017', 'two\nlines', 'jdoe')).toThrow(/one line/i);
-    expect(() => source.store.addNote('nope', 'text', 'jdoe')).toThrow('nope');
+    expect(() => source.store.addNote(['c017'], 'two\nlines', 'jdoe')).toThrow(/one line/i);
+    expect(() => source.store.addNote(['nope'], 'text', 'jdoe')).toThrow('nope');
     expect(source.getSnapshot()).toBe(before);
     expect(source.hostDetail('c017')?.store.notes).toEqual([]);
+  });
+
+  it('refuses a note on no node, and publishes nothing', () => {
+    const source = createSimulatorSource();
+    const before = source.getSnapshot();
+    expect(() => source.store.addNote([], 'text', 'jdoe')).toThrow('A note needs a node.');
+    expect(source.getSnapshot()).toBe(before);
+  });
+
+  it('addNote on c[001-004] is one note on four host records', () => {
+    const source = createSimulatorSource();
+    const id = source.store.addNote(expand('c[001-004]'), 'Rack 1 PDU checked', 'jdoe');
+    for (const name of expand('c[001-004]')) {
+      expect(source.hostDetail(name)?.store.notes.map((n) => n.id)).toEqual([id]);
+    }
+    expect(source.hostDetail('c005')?.store.notes).toEqual([]);
+    const notes = source.hostDetail('c001')!.store.notes;
+    expect(notes[0].hosts).toEqual(['c001', 'c002', 'c003', 'c004']);
+  });
+
+  it('recordAction publishes, and board.revision goes up', () => {
+    const source = createSimulatorSource();
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    const before = source.getSnapshot();
+    const id = source.store.recordAction(
+      { hosts: ['c017'], action: 'Drain', text: 'disk swap' },
+      'jdoe'
+    );
+    expect(id).toMatch(/^j-\d+$/);
+    const after = source.getSnapshot();
+    expect(after).not.toBe(before);
+    expect(after.board.revision).toBeGreaterThan(before.board.revision);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(() =>
+      source.store.recordAction({ hosts: ['nope'], action: 'Drain', text: '' }, 'jdoe')
+    ).toThrow('nope');
+    expect(source.getSnapshot()).toBe(after);
+    unsubscribe();
+  });
+
+  describe('the journal', () => {
+    const query = (change: Partial<JournalQuery> = {}): JournalQuery => ({
+      text: '',
+      chip: null,
+      hosts: [],
+      by: null,
+      since: NOW - 90 * 86_400_000,
+      offset: 0,
+      limit: 25,
+      ...change,
+    });
+
+    it('queryJournal answers the seeded history, newest first', async () => {
+      const source = createSimulatorSource();
+      source.store.recordAction({ hosts: ['c017'], action: 'Drain', text: 'disk swap' }, 'jdoe');
+      const page = await source.queryJournal(query());
+      expect(page.total).toBeGreaterThan(5);
+      expect(page.entries[0]).toMatchObject({ action: 'Drain', text: 'disk swap', by: 'jdoe' });
+      expect(page.entries[0].hosts).toEqual(['c017']);
+      const times = page.entries.map((e) => e.at);
+      expect(times).toEqual([...times].sort((a, b) => b - a));
+      expect(page.authors).toContain('jdoe');
+      const notes = await source.queryJournal(query({ chip: 'notes' }));
+      expect(notes.entries.length).toBeGreaterThan(0);
+      expect(notes.entries.every((e) => e.kind === 'note')).toBe(true);
+    });
+
+    it('refuses the journal to a viewer once the Director says so', async () => {
+      const source = createSimulatorSource();
+      await expect(source.queryJournal(query())).resolves.toMatchObject({});
+      source.director.setIdentity({ role: 'viewer' });
+      await expect(source.queryJournal(query())).rejects.toThrow(
+        'The journal holds notes and reasons: operators only.'
+      );
+      source.director.setIdentity({ role: 'admin' });
+      await expect(source.queryJournal(query())).resolves.toMatchObject({});
+    });
+
+    it('publishes when the identity changes, and not when it stays', () => {
+      const source = createSimulatorSource();
+      const listener = vi.fn();
+      const unsubscribe = source.subscribe(listener);
+      source.director.setIdentity({ role: 'operator' });
+      expect(listener).not.toHaveBeenCalled();
+      source.director.setIdentity({ role: 'viewer' });
+      expect(listener).toHaveBeenCalledTimes(1);
+      unsubscribe();
+    });
+
+    it('the identity survives Reset cluster', async () => {
+      const source = createSimulatorSource();
+      source.director.setIdentity({ role: 'viewer' });
+      source.director.reset();
+      await expect(source.queryJournal(query())).rejects.toThrow('operators only');
+    });
   });
 
   it('each store write publishes', () => {
@@ -316,7 +413,7 @@ describe('createSimulatorSource actions', () => {
 
   it("empties the notes on the Director's Reset cluster", () => {
     const source = createSimulatorSource();
-    source.store.addNote('c017', 'Swapped the DIMM', 'jdoe');
+    source.store.addNote(['c017'], 'Swapped the DIMM', 'jdoe');
     expect(source.hostDetail('c017')?.store.notes).toHaveLength(1);
     source.director.reset();
     expect(source.hostDetail('c017')?.store.notes).toEqual([]);

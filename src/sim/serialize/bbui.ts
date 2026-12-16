@@ -1,33 +1,85 @@
-// BBUI's store in its wire format: `GET /api/v1/hosts/<host>`.
-import type { BbuiHostRecord } from '../../data/wire';
+// BBUI's store in its wire format: `GET /api/v1/hosts/<host>` and `GET /api/v1/journal`.
+import { chipOf } from '../../data/journalKinds';
+import type { JournalQuery } from '../../data/model';
+import { fold } from '../../data/nodeset';
+import type { BbuiBoard, BbuiHostRecord, BbuiJournalEntry, BbuiJournalPage } from '../../data/wire';
+import type { SimEntry } from '../bbui';
 import { host, type World } from '../world';
 
-/** What the store keeps about a host, newest first. Throws for a host the inventory lacks. */
+const iso = (at: number) => new Date(at).toISOString();
+
+/**
+ * What the store keeps about a host, newest first: the notes whose set holds it, its logbook and
+ * its claim. Throws for a host the inventory lacks.
+ */
 export function bbuiHost(w: World, name: string): BbuiHostRecord {
   host(w, name);
   const claim = w.bbui.claims.get(name);
+  const on = (kind: SimEntry['kind']) =>
+    w.bbui.entries.filter((e) => e.kind === kind && e.hosts.includes(name));
   return {
     host: name,
-    notes: w.bbui.notes
-      .filter((n) => n.host === name)
-      .map((n) => ({
-        id: n.id,
-        text: n.text,
-        author: n.by,
-        created_at: new Date(n.at).toISOString(),
-      })),
-    claim:
-      claim === undefined ? null : { user: claim.by, since: new Date(claim.since).toISOString() },
-    logbook: w.bbui.logbook
-      .filter((e) => e.host === name)
-      .map((e) => ({
-        id: e.id,
-        text: e.text,
-        part: e.part,
-        serial: e.serial,
-        ticket: e.ticket,
-        author: e.by,
-        created_at: new Date(e.at).toISOString(),
-      })),
+    notes: on('note').map((n) => ({
+      id: n.id,
+      hosts: fold(n.hosts),
+      text: n.text,
+      author: n.by,
+      created_at: iso(n.at),
+    })),
+    claim: claim === undefined ? null : { user: claim.by, since: iso(claim.since) },
+    logbook: on('logbook').map((e) => ({
+      id: e.id,
+      text: e.text,
+      part: e.part,
+      serial: e.serial,
+      ticket: e.ticket,
+      author: e.by,
+      created_at: iso(e.at),
+    })),
+  };
+}
+
+/** The store's board: its revision. */
+export const bbuiBoard = (w: World): BbuiBoard => ({ revision: w.bbui.revision });
+
+const toWire = (e: SimEntry): BbuiJournalEntry => ({
+  id: e.id,
+  kind: e.kind,
+  hosts: fold(e.hosts),
+  action: e.action,
+  text: e.text,
+  part: e.part,
+  serial: e.serial,
+  ticket: e.ticket,
+  author: e.by,
+  created_at: iso(e.at),
+});
+
+/**
+ * The store's answer to the Journal tab, from its entries, newest first. The text is looked for in
+ * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
+ * set holds it; the hosts filter keeps an entry whose set holds one of them. The authors are those
+ * of the window, whatever the other filters: the Person filter's options.
+ */
+export function journalPage(entries: readonly SimEntry[], q: JournalQuery): BbuiJournalPage {
+  const text = q.text.trim().toLowerCase();
+  const said = (e: SimEntry) =>
+    [e.action, e.text, e.part, e.serial, e.ticket, e.by].some((f) =>
+      f?.toLowerCase().includes(text)
+    ) || e.hosts.some((h) => h.toLowerCase() === text);
+  // A group sends about 400 hosts: one lookup per entry host, not a scan of the list per entry.
+  const wanted = new Set(q.hosts);
+  const within = entries.filter((e) => q.since <= e.at);
+  const found = within.filter(
+    (e) =>
+      (q.chip === null || chipOf(e.kind, e.action) === q.chip) &&
+      (q.by === null || e.by === q.by) &&
+      (wanted.size === 0 || e.hosts.some((h) => wanted.has(h))) &&
+      (text === '' || said(e))
+  );
+  return {
+    entries: found.slice(q.offset, q.offset + q.limit).map(toWire),
+    total: found.length,
+    authors: [...new Set(within.map((e) => e.by))].sort(),
   };
 }

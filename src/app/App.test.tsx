@@ -132,6 +132,23 @@ describe('App', () => {
     expect(sidebar().getByRole('link', { name: 'Slurm' })).toBeInTheDocument();
     expect(sidebar().getByRole('link', { name: 'Logs' })).toBeInTheDocument();
   });
+
+  it('/operations opens for a viewer', () => {
+    renderAt('/operations');
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Viewer/ }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Operations' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByText('Operations')).toBeVisible();
+  });
+
+  it('the sidebar lists Operations after Overview', () => {
+    renderAt('/');
+    const links = within(screen.getByRole('navigation', { name: 'Main navigation' })).getAllByRole(
+      'link'
+    );
+    const names = links.map((l) => l.textContent);
+    expect(names.indexOf('Operations')).toBe(names.indexOf('Overview') + 1);
+  });
 });
 
 // A device whose color scheme the test changes: `matchMedia` answers the dark query from it and

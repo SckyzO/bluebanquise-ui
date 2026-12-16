@@ -8,6 +8,7 @@ import {
   NOTE_ASK,
   REASON_ASKS,
   actionToast,
+  requestOf,
   type ConfirmKey,
   type ReasonKey,
 } from '../../components/actionAsks';
@@ -15,7 +16,7 @@ import { ReasonDialog } from '../../components/ReasonDialog';
 import { useRunAction } from '../../components/useRunAction';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
-import { useActions, useSnapshot, useSource } from '../../data/source';
+import { useSnapshot, useSource } from '../../data/source';
 import { SUPERVISION_MAX } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
@@ -100,7 +101,6 @@ export function HostActionDialogs({
   onRun: (kind: 'back' | 'takeOut', reason: string | null) => void;
 }) {
   const { canAct } = useRole();
-  const act = useActions();
   const { store } = useSource();
   const runAction = useRunAction();
   const storeWrite = useStoreWrite();
@@ -236,7 +236,7 @@ export function HostActionDialogs({
         onClose={onClose}
         onConfirm={(text) => {
           onClose();
-          storeWrite(`Note added to ${name}`, () => store.addNote(name, text, USER));
+          storeWrite(`Note added to ${name}`, () => store.addNote([name], text, USER));
         }}
       />
     );
@@ -258,7 +258,7 @@ export function HostActionDialogs({
         onClose={onClose}
         onConfirm={() => {
           onClose();
-          runAction(actionToast(ask.name, hosts), () => ask.send(act, hosts));
+          runAction(actionToast(ask.name, hosts), requestOf(ask, hosts));
         }}
       />
     );
@@ -277,7 +277,7 @@ export function HostActionDialogs({
       onClose={onClose}
       onConfirm={(reason) => {
         onClose();
-        runAction(actionToast(ask.name, hosts), () => ask.send(act, hosts, reason));
+        runAction(actionToast(ask.name, hosts), requestOf(ask, hosts, reason));
       }}
     />
   );

@@ -12,7 +12,7 @@ import { useStepRun } from './useStepRun';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 
 beforeEach(() => vi.useFakeTimers());
@@ -39,7 +39,13 @@ function spied() {
     drain: vi.fn(real.act.drain),
     maintStart: vi.fn(real.act.maintStart),
   };
-  return { real, source: { ...real, act: acts } as DataSource, acts };
+  const store = { ...real.store, recordAction: vi.fn(real.store.recordAction) };
+  return {
+    real,
+    source: { ...real, act: acts, store } as DataSource,
+    acts,
+    recordAction: store.recordAction,
+  };
 }
 
 /** The hook as the page holds it: the page's input, and steps 2 to 5 from it. */
@@ -86,7 +92,7 @@ describe('useStepRun', () => {
     () => {
       const { real, source, acts } = spied();
       // Step 1: the repair is written down, so the last pass, older, no longer counts.
-      real.store.addNote('c211', 'DIMM B2 replaced', 'jdoe');
+      real.store.addNote(['c211'], 'DIMM B2 replaced', 'jdoe');
       // Under StrictMode, so that "one send per step" holds against effects run twice.
       const { result } = mount(source, 'c211', { strict: true });
       expect(result.current.view).toBeNull();
@@ -140,6 +146,38 @@ describe('useStepRun', () => {
     },
     RUN_TIMEOUT
   );
+
+  it(
+    'a run writes one entry per step',
+    () => {
+      const { real, source, recordAction } = spied();
+      real.store.addNote(['c211'], 'DIMM B2 replaced', 'jdoe');
+      const { result } = mount(source, 'c211');
+      act(() => result.current.start('back', 'DIMM B2 replaced'));
+      // Each play is one render: the run moves a step per snapshot, as the first test plays it.
+      play(5_000);
+      play(35_000);
+      expect(result.current.view?.done).toBe(true);
+      // Probe now is never written, and c211 has no error to acknowledge.
+      expect(recordAction.mock.calls).toEqual([
+        [{ hosts: ['c211'], action: 'End maintenance', text: 'DIMM B2 replaced' }, 'jdoe'],
+        [{ hosts: ['c211'], action: 'Resume', text: '' }, 'jdoe'],
+      ]);
+    },
+    RUN_TIMEOUT
+  );
+
+  it('a take-out writes one entry, "Take out of production"', () => {
+    const { source, recordAction } = spied();
+    const { result } = mount(source, 'c001');
+    act(() => result.current.start('takeOut', 'disk swap'));
+    play(1_000);
+    expect(result.current.view?.done).toBe(true);
+    // The drain is filed under the take-out's name, and Start maintenance writes nothing.
+    expect(recordAction.mock.calls).toEqual([
+      [{ hosts: ['c001'], action: 'Take out of production', text: 'disk swap' }, 'jdoe'],
+    ]);
+  });
 
   it("a refusal stops the run with the pack's message", () => {
     const { real, source, acts } = spied();
@@ -203,7 +241,7 @@ describe('useStepRun', () => {
     'Stop ends after the step in flight',
     () => {
       const { real, source, acts } = spied();
-      real.store.addNote('c211', 'DIMM B2 replaced', 'jdoe');
+      real.store.addNote(['c211'], 'DIMM B2 replaced', 'jdoe');
       const { result } = mount(source, 'c211');
       // Stop at once, before any snapshot lists the job: the run waits for one that does.
       act(() => {
@@ -238,7 +276,7 @@ describe('useStepRun', () => {
     'an unmount sends nothing more',
     () => {
       const { real, source, acts } = spied();
-      real.store.addNote('c211', 'DIMM B2 replaced', 'jdoe');
+      real.store.addNote(['c211'], 'DIMM B2 replaced', 'jdoe');
       const { result, unmount } = mount(source, 'c211');
       act(() => result.current.start('back', 'DIMM B2 replaced'));
       expect(acts.probe).toHaveBeenCalledTimes(1);
@@ -266,7 +304,7 @@ describe('useStepRun', () => {
     'the Director\'s Reset cluster stops the run with "Lost track…"',
     () => {
       const { real, source, acts } = spied();
-      real.store.addNote('c211', 'DIMM B2 replaced', 'jdoe');
+      real.store.addNote(['c211'], 'DIMM B2 replaced', 'jdoe');
       const { result } = mount(source, 'c211');
       act(() => result.current.start('back', 'DIMM B2 replaced'));
       play(1_000);

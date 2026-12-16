@@ -5,7 +5,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostClaim, Snapshot } from '../../data/model';
 import { useSnapshot, useSource } from '../../data/source';
-import { DemoBadge } from './DemoBadge';
+import { DemoBadge } from '../../components/DemoBadge';
 
 const selectNow = (s: Snapshot) => s.now;
 

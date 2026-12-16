@@ -43,6 +43,7 @@ import { useGlobalShortcuts } from './shortcuts';
 import { THEMES } from './themes';
 import { usePreferences } from './preferencesContext';
 import { USER, useRole, type Role } from './role';
+import { useIdentify } from './useIdentify';
 import { WatchList } from './WatchList';
 import type { RouteHandle } from './routes';
 
@@ -97,6 +98,7 @@ export function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const director = useDirector();
+  useIdentify();
   useGlobalShortcuts(() => setHelpOpen(true));
   useRouteFocus();
 
