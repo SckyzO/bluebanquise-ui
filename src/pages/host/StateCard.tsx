@@ -38,11 +38,6 @@ function Checks({ probes }: { probes: ProbeResult[] }) {
   ));
 }
 
-/** A fact on a line of its own. A long one wraps, as in the mockup: cut, it would lose its time. */
-function Line({ children }: { children: ReactNode }) {
-  return <p>{children}</p>;
-}
-
 /**
  * A system's row. A pack row's `freshness` follows the name, on the badge's line: at the end of
  * the reason, it would leave the reason a third of the narrow column.
@@ -112,35 +107,35 @@ export function StateCard({ input }: { input: HostInput }) {
   let supervisionFacts: ReactNode;
   if (supervisionState === 'unknown') {
     // As the band and the pill say it: never probed, or the time of the last pass.
-    supervisionFacts = <Line>{noFresh('supervision')}</Line>;
+    supervisionFacts = <p>{noFresh('supervision')}</p>;
   } else {
     supervisionFacts = (
       <>
         {inMaintenance(host) && supervision.maintenance !== null && (
-          <Line>
+          <p>
             In maintenance since {when(supervision.maintenance.since)} by{' '}
             {supervision.maintenance.by}: {supervision.maintenance.reason}
-          </Line>
+          </p>
         )}
         {host.latched && (
-          <Line>
+          <p>
             Error latched{latchedSince !== null && <> {ago(latchedSince)}</>}
             {failed.length > 0 && (
               <>
                 : <Checks probes={failed} /> failed
               </>
             )}
-          </Line>
+          </p>
         )}
         {!inMaintenance(host) &&
           (supervision.lastProbe === null ? (
-            <Line>Never probed</Line>
+            <p>Never probed</p>
           ) : failed.length > 0 ? (
-            <Line>
+            <p>
               <Checks probes={failed} /> fails at the last pass, {ago(supervision.lastProbe)}
-            </Line>
+            </p>
           ) : (
-            <Line>Every probe passed, last pass {ago(supervision.lastProbe)}</Line>
+            <p>Every probe passed, last pass {ago(supervision.lastProbe)}</p>
           ))}
       </>
     );
@@ -160,7 +155,7 @@ export function StateCard({ input }: { input: HostInput }) {
 
   return (
     <SideCard title="State">
-      <div className="divide-y divide-gray-100 dark:divide-white/5">
+      <div className="divide-y divide-(--color-border)">
         <div role="group" aria-label="Federated state" className={`${ROW} pb-row-6`}>
           <Layers aria-hidden className={ICON} />
           <span className="text-sm">Federated state</span>
@@ -173,7 +168,7 @@ export function StateCard({ input }: { input: HostInput }) {
             </p>
           )}
         </div>
-        <ul aria-label="States by system" className="divide-y divide-gray-100 dark:divide-white/5">
+        <ul aria-label="States by system" className="divide-y divide-(--color-border)">
           <Row
             icon={Shield}
             title="Supervision"
@@ -188,7 +183,7 @@ export function StateCard({ input }: { input: HostInput }) {
               badge={<NodeStateBadge layer="slurm" state="unknown" />}
               freshness={freshness('slurm')}
             >
-              <Line>{noFresh('slurm')}</Line>
+              <p>{noFresh('slurm')}</p>
             </Row>
           ) : slurm === null ? (
             <Row icon={Cpu} title="Slurm" badge={<NodeStateBadge layer="slurm" state="none" />} />
@@ -199,7 +194,7 @@ export function StateCard({ input }: { input: HostInput }) {
               badge={<NodeStateBadge layer="slurm" state={host.slurm!} />}
               freshness={freshness('slurm')}
             >
-              <Line>
+              <p>
                 {host.slurm === 'drain' ? (
                   <>
                     Drained{host.slurmReasonAt !== null && <> {ago(host.slurmReasonAt)}</>}
@@ -214,8 +209,8 @@ export function StateCard({ input }: { input: HostInput }) {
                 ) : (
                   slurm.text
                 )}
-              </Line>
-              {host.partitions.length > 0 && <Line>Partitions: {host.partitions.join(', ')}</Line>}
+              </p>
+              {host.partitions.length > 0 && <p>Partitions: {host.partitions.join(', ')}</p>}
             </Row>
           )}
           <Row
@@ -226,7 +221,7 @@ export function StateCard({ input }: { input: HostInput }) {
             }
             freshness={freshness('operation')}
           >
-            <Line>{stale('operation') ? noFresh('operation') : power.text}</Line>
+            <p>{stale('operation') ? noFresh('operation') : power.text}</p>
           </Row>
           <Row
             icon={Bell}
@@ -246,9 +241,9 @@ export function StateCard({ input }: { input: HostInput }) {
             }
           >
             {firing.map((a) => (
-              <Line key={a.fp}>
+              <p key={a.fp}>
                 {a.name}, {firingFor(a.since, now)}
-              </Line>
+              </p>
             ))}
           </Row>
         </ul>
