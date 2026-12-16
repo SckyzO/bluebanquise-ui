@@ -728,13 +728,18 @@ describe('bbuiWorker', () => {
     });
   });
 
-  it('a silenced alert does not hold it', () => {
+  it('a silenced alert keeps the claim, as Now keeps its item', () => {
     const w = createWorld(NOW);
     claimHosts(w, ['c018', 'c019'], 'jdoe', false);
     w.alerts.push({ ...firingOn('c018'), name: 'Probe' });
     bbuiWorker(w, w.now);
     expect(claimOf(w, 'c018')).toBeDefined();
+    // The silence mutes the alert, not the problem: Now still lists it, "Silenced until …".
     silence(w, { alertname: 'Probe', host: 'c018' }, 1, 'jdoe');
+    bbuiWorker(w, w.now);
+    expect(claimOf(w, 'c018')).toBeDefined();
+    // Resolved, it holds nothing any more.
+    w.alerts.pop();
     bbuiWorker(w, w.now);
     expect(claimOf(w, 'c018')).toBeUndefined();
   });
