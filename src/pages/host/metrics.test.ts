@@ -17,10 +17,10 @@ describe('smooth', () => {
     expect(smooth([0, 2, 4, 6, 8, 10, 12], 3)).toEqual([1, 5, 10]);
   });
 
-  it('draws the longest series, 360 points, as 60, and flattens what only jitters', () => {
+  it('draws the longest series, 360 points, as 30, and flattens what only jitters', () => {
     const jitter = Array.from({ length: 360 }, (_, i) => (i % 2 === 0 ? 0 : 10));
     const out = smooth(jitter);
-    expect(out).toHaveLength(60);
+    expect(out).toHaveLength(30);
     expect(out.every((v) => v === 5)).toBe(true);
   });
 

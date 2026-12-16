@@ -37,7 +37,7 @@ export const METRICS: Metric[] = [
 ];
 
 /** The most points a sparkline of the Overview draws. */
-export const SPARK_POINTS = 60;
+export const SPARK_POINTS = 30;
 
 /**
  * A series as a sparkline draws it: averaged into `buckets` consecutive groups of nearly the same
