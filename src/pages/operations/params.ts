@@ -66,3 +66,32 @@ export function journalParams(params: URLSearchParams): JournalFilters {
     since: Number.isNaN(since) ? null : since,
   };
 }
+
+// The stages the URL accepts. This must match `Stage` in `stages.ts`.
+const NOW_STAGES = ['detected', 'taken', 'maintenance', 'back'] as const;
+const NOW_WHO = ['all', 'mine', 'unclaimed'] as const;
+const NOW_GROUPS = ['cause', 'person', 'rack'] as const;
+
+export interface NowFilters {
+  stage: (typeof NOW_STAGES)[number] | null;
+  who: (typeof NOW_WHO)[number];
+  /** Now's "Group by", from `?groupby=`: `?group=` is the Journal's function-group filter. */
+  groupby: (typeof NOW_GROUPS)[number];
+  q: string;
+  /** `?since=visit`: the window opens at the last visit. */
+  sinceVisit: boolean;
+}
+
+/** The Now tab's filters: a value this does not read is the filter's default, never an error. */
+export function nowParams(params: URLSearchParams): NowFilters {
+  const stage = params.get('stage');
+  const who = params.get('who');
+  const groupby = params.get('groupby');
+  return {
+    stage: NOW_STAGES.find((s) => s === stage) ?? null,
+    who: NOW_WHO.find((w) => w === who) ?? NOW_WHO[0],
+    groupby: NOW_GROUPS.find((g) => g === groupby) ?? NOW_GROUPS[0],
+    q: params.get('q') ?? '',
+    sinceVisit: params.get('since') === 'visit',
+  };
+}
