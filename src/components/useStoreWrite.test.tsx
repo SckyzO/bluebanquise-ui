@@ -34,6 +34,19 @@ describe('useStoreWrite', () => {
     expect(toast.success).toHaveBeenCalledWith('Note added to c017');
   });
 
+  it('toasts what the write did, when `done` is computed from its result', () => {
+    const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
+    let ok = false;
+    act(() => {
+      ok = result.current(
+        (taken: string[]) => `You are on ${taken.join(', ')}`,
+        () => ['c002']
+      );
+    });
+    expect(ok).toBe(true);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
+  });
+
   it('toasts the refusal and returns false', () => {
     const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
     let ok = true;

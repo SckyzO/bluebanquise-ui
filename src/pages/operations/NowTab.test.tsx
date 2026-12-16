@@ -217,6 +217,37 @@ describe('NowTab', () => {
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
   });
 
+  it('Take it toasts the nodes the store took: a race left one to someone else', () => {
+    const hosts = ['c001', 'c002'].map((name) =>
+      makeHost(name, {
+        packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+        failed: ['dmesg'],
+      })
+    );
+    const fake = fakeSource(
+      makeSnapshot({
+        hosts,
+        events: hosts.map((h) => errorEvent(h.name, NOW - 10 * MINUTE, ['dmesg'])),
+      })
+    );
+    // The board says both are free; alice took c001 before the write reached the store.
+    const claim = vi.fn(() => ['c002']);
+    const source = { ...fake.source, store: { ...fake.source.store, claim } } as DataSource;
+    renderNow('/operations', { source });
+    fireEvent.click(
+      within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' })
+    );
+    expect(claim).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'jdoe', false);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
+
+    // Nothing left to take: the toast does not say "You are on".
+    claim.mockReturnValueOnce([]);
+    fireEvent.click(
+      within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' })
+    );
+    expect(toast.success).toHaveBeenLastCalledWith('Already taken: c[001-002]');
+  });
+
   it('Take over… asks first, then takes every node', async () => {
     const source = seededSource();
     const claim = vi.spyOn(source.store, 'claim');

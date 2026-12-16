@@ -147,18 +147,18 @@ export function NowTab({ ops }: { ops: NowData }) {
   const holders = asked === null ? [] : othersOn(asked, board);
   if (asked !== null && (!canAct || holders.length === 0)) setAsked(null);
 
-  // Take it hands over the free nodes (D17), so the toast names what is taken. A claim that went
-  // through takes its button with it, as the row changes: the focus then goes to the page's
-  // heading rather than <body> (R-F3). Counted, so each claim runs the effect once, after the
-  // commit that removed the button.
+  // The toast names the nodes the store took (D17), as it says: someone may have taken some of
+  // them since the board was read. A claim that went through takes its button with it, as the row
+  // changes: the focus then goes to the page's heading rather than <body> (R-F3). Counted, so each
+  // claim runs the effect once, after the commit that removed the button.
   const [claimed, setClaimed] = useState(0);
   useEffect(() => {
     if (claimed > 0) focusIfLost();
   }, [claimed]);
   const claim = (hosts: string[], takeOver: boolean) => {
-    if (storeWrite(`You are on ${fold(hosts)}`, () => store.claim(hosts, USER, takeOver))) {
-      setClaimed((n) => n + 1);
-    }
+    const done = (taken: string[]) =>
+      taken.length === 0 ? `Already taken: ${fold(hosts)}` : `You are on ${fold(taken)}`;
+    if (storeWrite(done, () => store.claim(hosts, USER, takeOver))) setClaimed((n) => n + 1);
   };
 
   const lastVisit = board.me.lastVisit;
