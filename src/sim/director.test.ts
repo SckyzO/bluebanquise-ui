@@ -94,7 +94,7 @@ describe('director setIdentity', () => {
       rebuild: () => {},
       identify,
     });
-    director.setIdentity({ user: 'jdoe', role: 'viewer' });
-    expect(identify).toHaveBeenCalledWith({ user: 'jdoe', role: 'viewer' });
+    director.setIdentity({ role: 'viewer' });
+    expect(identify).toHaveBeenCalledWith({ role: 'viewer' });
   });
 });

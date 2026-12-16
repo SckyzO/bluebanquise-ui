@@ -43,7 +43,7 @@ type SimulatorSource = DataSource & { director: Director };
 export function createSimulatorSource(first: World = createWorld(Date.now())): SimulatorSource {
   let world = first;
   // Who is logged in, as the Director's setIdentity says: the world is replaced by a reset, this is not.
-  let identity: Identity = { user: 'jdoe', role: 'operator' };
+  let identity: Identity = { role: 'operator' };
   const listeners = new Set<() => void>();
   // The alert events and the notifications are made from the snapshots, not by the world.
   let feed = createFeed(world.caps);
@@ -188,7 +188,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       for (const tail of tails) tail.last = world.logs.at(-1);
     },
     identify(who) {
-      if (who.user === identity.user && who.role === identity.role) return;
+      if (who.role === identity.role) return;
       identity = who;
       publish();
     },

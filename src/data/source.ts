@@ -25,9 +25,8 @@ import type { BbuiLogbookPost } from './wire';
 /** What a user may do in BBUI: a viewer reads states and names, an operator acts, an admin configures. */
 export type StoreRole = 'viewer' | 'operator' | 'admin';
 
-/** Who is logged in. Phase 2's server reads it from the session. */
+/** Who is logged in, as far as the store reads it. Phase 2's server reads it from the session. */
 export interface Identity {
-  user: string;
   role: StoreRole;
 }
 

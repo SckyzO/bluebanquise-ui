@@ -335,11 +335,11 @@ describe('createSimulatorSource actions', () => {
     it('refuses the journal to a viewer once the Director says so', async () => {
       const source = createSimulatorSource();
       await expect(source.queryJournal(query())).resolves.toMatchObject({});
-      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+      source.director.setIdentity({ role: 'viewer' });
       await expect(source.queryJournal(query())).rejects.toThrow(
         'The journal holds notes and reasons: operators only.'
       );
-      source.director.setIdentity({ user: 'jdoe', role: 'admin' });
+      source.director.setIdentity({ role: 'admin' });
       await expect(source.queryJournal(query())).resolves.toMatchObject({});
     });
 
@@ -347,16 +347,16 @@ describe('createSimulatorSource actions', () => {
       const source = createSimulatorSource();
       const listener = vi.fn();
       const unsubscribe = source.subscribe(listener);
-      source.director.setIdentity({ user: 'jdoe', role: 'operator' });
+      source.director.setIdentity({ role: 'operator' });
       expect(listener).not.toHaveBeenCalled();
-      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+      source.director.setIdentity({ role: 'viewer' });
       expect(listener).toHaveBeenCalledTimes(1);
       unsubscribe();
     });
 
     it('the identity survives Reset cluster', async () => {
       const source = createSimulatorSource();
-      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+      source.director.setIdentity({ role: 'viewer' });
       source.director.reset();
       await expect(source.queryJournal(query())).rejects.toThrow('operators only');
     });
