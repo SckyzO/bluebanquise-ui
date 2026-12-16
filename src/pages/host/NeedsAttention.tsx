@@ -1,5 +1,6 @@
 // The Needs attention band under the host's header (spec section 4): one row per thing to handle.
-import { Badge, Button, Link, RelativeTime, StackedList, type Intent } from '@sckyzo/cosmos-react';
+import { Badge, Button, Link, RelativeTime, type Intent } from '@sckyzo/cosmos-react';
+import { Check, CirclePlay, Wrench, type LucideIcon } from 'lucide-react';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -23,11 +24,12 @@ const SEVERITY_LABEL: Record<string, string> = {
   info: 'Info',
 };
 
-// The page's own words for the button of each action the band runs itself.
-const BUTTON: Record<BandAction, string> = {
-  ack: menuLabel('ack'),
-  maintStop: menuLabel('maintStop'),
-  resume: menuLabel('resume'),
+// The page's own words for the button of each action the band runs itself, with the icon the
+// action has in the header's Actions menu and in the Back to production card.
+const BUTTON: Record<BandAction, { label: string; icon: LucideIcon }> = {
+  ack: { label: menuLabel('ack'), icon: Check },
+  maintStop: { label: menuLabel('maintStop'), icon: Wrench },
+  resume: { label: menuLabel('resume'), icon: CirclePlay },
 };
 
 const firstLine = (output: string): string => output.split('\n')[0] ?? '';
@@ -44,7 +46,7 @@ function Checks({ checks }: { checks: ProbeResult[] }) {
 interface Look {
   chip: { label: string; intent: Intent } | null;
   title: ReactNode;
-  reason: ReactNode;
+  reason: string | null;
 }
 
 function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
@@ -144,14 +146,22 @@ function lookOf(row: AttentionRow, now: number, tz: string | undefined): Look {
   }
 }
 
-// The band with no row is its status alone, on a line tinted as Cosmos tints an AlertBanner, which
-// cannot hold the run's live region (docs/cosmos-ports.md).
-const LINE_TONE: Record<'info' | 'success' | 'danger' | 'neutral', string> = {
+// The band's frame. With rows, the mockup's amber: in a dark theme its near-black fill, darker than
+// the warning surface of Cosmos, which would lift the band off the page; in a light one, that
+// surface. With no row, the band is its status alone, in the tone of the run's line. Cosmos has no
+// tinted card, and an AlertBanner cannot hold the run's live region (docs/cosmos-ports.md).
+const FRAME: Record<'warning' | 'info' | 'success' | 'danger' | 'neutral', string> = {
+  warning: 'border-amber-200 bg-amber-50 dark:border-amber-500/25 dark:bg-[#140f05]',
   info: 'border-blue-200 bg-blue-50 dark:border-blue-500/20 dark:bg-blue-500/10',
   success: 'border-green-200 bg-green-50 dark:border-green-500/20 dark:bg-green-500/10',
   danger: 'border-red-200 bg-red-50 dark:border-red-500/20 dark:bg-red-500/10',
   neutral: 'border-(--color-border) bg-(--color-bg-panel)',
 };
+
+// A row: a column of chips 110 px wide, the title and its reason, the action. On a phone they stack,
+// the action at full width (spec section 12).
+const ROW =
+  'grid gap-x-3 gap-y-1.5 px-3.5 py-row-8 sm:grid-cols-[110px_minmax(0,1fr)_auto] sm:items-center';
 
 /**
  * The band: hidden with no row and no `status`. An action reports to `onAction` with a
@@ -184,20 +194,16 @@ export function NeedsAttention({
 
   if (rows.length === 0 && !hasStatus) return null;
 
+  // The rows' action buttons: each carries the id of its row.
+  const actionButtons = (): HTMLElement[] => [
+    ...(section.current?.querySelectorAll<HTMLElement>('button[data-row-action]') ?? []),
+  ];
   const buttonOf = (id: string): HTMLElement | null =>
-    // A row's marker is the button itself, or the span that wraps it (the Alertmanager one).
-    [...(section.current?.querySelectorAll<HTMLElement>('[data-row-action]') ?? [])]
-      .filter((el) => el.dataset.rowAction === id)
-      .map((el) => (el.matches('button') ? el : el.querySelector<HTMLElement>('button')))
-      .find((el) => el !== null) ?? null;
+    actionButtons().find((el) => el.dataset.rowAction === id) ?? null;
 
   // The ids of the rows now, read from the page when the focus comes back: a dialog that closes
   // in the same commit as its action reads them before any effect of the commit has run.
-  // Only the markers that are, or wrap, a button: the "more alerts" Link carries one too.
-  const idsOnPage = (): string[] =>
-    [...(section.current?.querySelectorAll<HTMLElement>('[data-row-action]') ?? [])]
-      .filter((el) => el.matches('button') || el.querySelector('button') !== null)
-      .map((el) => el.dataset.rowAction!);
+  const idsOnPage = (): string[] => actionButtons().map((el) => el.dataset.rowAction!);
 
   const returnFocusFor = (gone: string, before: string[]): RefObject<HTMLElement | null> => ({
     get current() {
@@ -214,69 +220,96 @@ export function NeedsAttention({
   const host = rows.find((r) => r.kind === 'alert')?.alert.host ?? null;
 
   return (
-    <section ref={section} aria-labelledby="needs-attention" className="flex flex-col gap-2">
+    <section
+      ref={section}
+      aria-labelledby="needs-attention"
+      className={`rounded-xl border ${FRAME[alone ? (tone ?? 'neutral') : 'warning']}`}
+    >
       <div
         data-band-line=""
         data-band-alone={alone ? '' : undefined}
-        className={
-          alone
-            ? `flex items-center rounded-xl border px-4 py-1 ${LINE_TONE[tone ?? 'neutral']}`
-            : 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1'
-        }
+        className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3.5 py-1 ${
+          alone ? '' : 'border-b border-amber-200 dark:border-amber-500/15'
+        }`}
       >
-        <h2 id="needs-attention" className={alone ? 'sr-only' : 'text-base font-semibold'}>
+        <h2
+          id="needs-attention"
+          className={alone ? 'sr-only' : 'text-sm font-semibold text-amber-700 dark:text-amber-400'}
+        >
           Needs attention
         </h2>
         {hasStatus && <div data-band-status="">{status}</div>}
       </div>
       {rows.length > 0 && (
-        <StackedList card>
+        <ul role="list" className="divide-y divide-amber-200/70 dark:divide-amber-500/8">
           {rows.map((row) => {
             const id = rowId(row);
             if (row.kind === 'moreAlerts') {
               return (
-                <StackedList.Item
-                  key={id}
-                  title={
-                    <Link href={`/alerts?q=${encodeURIComponent(host ?? '')}`} data-row-action={id}>
+                <li key={id} className={ROW}>
+                  <span className="text-sm sm:col-start-2">
+                    <Link href={`/alerts?q=${encodeURIComponent(host ?? '')}`}>
                       {row.count} more firing {row.count === 1 ? 'alert' : 'alerts'}
                     </Link>
-                  }
-                />
+                  </span>
+                </li>
               );
             }
             const { chip, title, reason } = lookOf(row, now, tz);
             const action = rowAction(row);
+            // The mockup's buttons: secondary, small, the action's icon first.
+            const button =
+              action === 'alertmanager' && row.kind === 'alert' ? (
+                <ExternalLinkButton
+                  variant="secondary"
+                  label="Alertmanager"
+                  aria-label={`Alertmanager: ${row.alert.name}`}
+                  url={alertmanagerAlertUrl(links, row.alert.name, row.alert.host)}
+                  data-row-action={id}
+                />
+              ) : action === 'ack' || action === 'maintStop' || action === 'resume' ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={BUTTON[action].icon}
+                  data-row-action={id}
+                  onClick={() => onAction(action, returnFocusFor(id, withAction))}
+                >
+                  {BUTTON[action].label}
+                </Button>
+              ) : null;
             return (
-              <StackedList.Item
-                key={id}
-                badge={chip && <Badge intent={chip.intent}>{chip.label}</Badge>}
-                title={title}
-                description={reason}
-                trailing={
-                  action === 'alertmanager' && row.kind === 'alert' ? (
-                    <span data-row-action={id}>
-                      <ExternalLinkButton
-                        label="Alertmanager"
-                        aria-label={`Alertmanager: ${row.alert.name}`}
-                        url={alertmanagerAlertUrl(links, row.alert.name, row.alert.host)}
-                      />
-                    </span>
-                  ) : action === 'ack' || action === 'maintStop' || action === 'resume' ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      data-row-action={id}
-                      onClick={() => onAction(action, returnFocusFor(id, withAction))}
-                    >
-                      {BUTTON[action]}
-                    </Button>
-                  ) : undefined
-                }
-              />
+              <li key={id} className={ROW}>
+                {/* The chip fills its column, as the mockup draws it; on a phone, its own width. */}
+                <span className="flex">
+                  {chip && (
+                    <Badge intent={chip.intent} className="sm:flex-1">
+                      {chip.label}
+                    </Badge>
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm text-(--color-text-base)">{title}</p>
+                  {reason !== null && (
+                    // One line on a wide screen, as the mockup cuts it; the whole of it on hover.
+                    // The space keeps the title and the reason apart in a copy of the text.
+                    <>
+                      {' '}
+                      <p
+                        className="text-xs text-(--color-text-secondary) sm:truncate"
+                        title={reason}
+                      >
+                        {reason}
+                      </p>
+                    </>
+                  )}
+                </div>
+                {/* On a phone, the action takes the row's full width. */}
+                {button !== null && <div className="max-sm:*:w-full">{button}</div>}
+              </li>
             );
           })}
-        </StackedList>
+        </ul>
       )}
     </section>
   );

@@ -160,8 +160,8 @@ function HostPage({ detail }: { detail: HostDetail }) {
       <div className="flex flex-wrap items-center gap-2">
         <RunLine view={run.view} onStop={run.stop} alone={rows.length === 0} />
         {run.view === null && out && (
-          // The mockup's link: small and quiet, with an arrow down to the card.
-          <TabLink tab="overview" onTab={toSteps} variant="subtle" className="text-xs">
+          // The mockup's link: small, light, with an arrow down to the card.
+          <TabLink tab="overview" onTab={toSteps} variant="opacity-hover" className="text-xs">
             {`${left} ${left === 1 ? 'step' : 'steps'} to production`}
             <ArrowDown aria-hidden className="size-3.5" />
           </TabLink>

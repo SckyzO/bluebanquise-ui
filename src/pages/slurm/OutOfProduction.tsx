@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
 import { focusHeading } from '../../app/focus';
 import { USER } from '../../app/role';
+import { slurmCellState } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { useRunAction } from '../../components/useRunAction';
@@ -63,7 +64,7 @@ export function OutOfProduction() {
       {
         key: 'state',
         label: 'State',
-        render: (h) => <NodeStateBadge layer="slurm" state={h.slurm!} />,
+        render: (h) => <NodeStateBadge layer="slurm" state={slurmCellState(h)} />,
       },
       {
         key: 'reason',
