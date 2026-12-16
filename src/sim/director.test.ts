@@ -7,7 +7,7 @@ describe('director testSource', () => {
   const world = createWorld(Date.UTC(2026, 11, 14));
   const director = createDirector({
     world: () => world,
-    act: {} as never,
+    run: () => '',
     store: {} as never,
     publish: () => {},
     rebuild: () => {},
@@ -31,7 +31,7 @@ describe('director runStart', () => {
     const world = createWorld(start);
     const director = createDirector({
       world: () => world,
-      act: {} as never,
+      run: () => '',
       store: {} as never,
       publish: () => {},
       rebuild: () => {},
@@ -49,7 +49,7 @@ describe('director measuredSince', () => {
     const world = createWorld(start);
     const director = createDirector({
       world: () => world,
-      act: {} as never,
+      run: () => '',
       store: {} as never,
       publish: () => {},
       rebuild: () => {},
@@ -88,7 +88,7 @@ describe('director setIdentity', () => {
     const identify = vi.fn();
     const director = createDirector({
       world: () => createWorld(Date.UTC(2026, 11, 14)),
-      act: {} as never,
+      run: () => '',
       store: {} as never,
       publish: () => {},
       rebuild: () => {},

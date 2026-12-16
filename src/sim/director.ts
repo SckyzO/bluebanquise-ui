@@ -1,7 +1,8 @@
 // The Director: the demo's script. It runs a scenario step by step, or on autoplay, against the
 // world of the simulator. It is not part of the DataSource: phase 2 has no Director.
 import type { RangeMetric } from '../data/range';
-import type { Actions, Identity, StoreActions } from '../data/source';
+import type { ActionRequest } from '../data/runAction';
+import type { Identity, StoreActions } from '../data/source';
 import { measuredSince } from './history';
 import { SCENARIOS, type Scenario } from './scenarios';
 import { int, mulberry32 } from './rng';
@@ -56,7 +57,8 @@ export interface Director {
 /** What the Director needs of the simulator. */
 interface DirectorEnv {
   world(): World;
-  act: Actions;
+  /** Sends an action through `runAction`: the job id. */
+  run(request: ActionRequest, user: string): string;
   store: StoreActions;
   /** The world changed: read it again. */
   publish(): void;
@@ -137,7 +139,7 @@ export function createDirector(env: DirectorEnv): Director {
       });
     };
     try {
-      scenario.steps[step + 1].run?.({ w: env.world(), act: env.act, store: env.store, later });
+      scenario.steps[step + 1].run?.({ w: env.world(), run: env.run, store: env.store, later });
     } catch (e) {
       if (!(e instanceof Error)) throw e;
       set({ auto: false, error: e.message });

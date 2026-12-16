@@ -10,6 +10,7 @@ import {
   fromSupervisionHost,
   fromWire,
 } from '../data/normalize';
+import { runAction, runEnvOf } from '../data/runAction';
 import type { DataSource, Identity } from '../data/source';
 import { expireSilence, silence } from './alerts';
 import { addLogbookEntry, addNote, claim, recordAction, release } from './bbui';
@@ -176,9 +177,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     addLogbookEntry: (host, entry, user) => done(addLogbookEntry(world, host, entry, user).id),
   };
 
+  // The Director is built before the source object, so `run` reads it once it exists.
   const director = createDirector({
     world: () => world,
-    act,
+    run: (request, user) => runAction(runEnvOf(source), request, user).id,
     store,
     publish,
     rebuild() {
@@ -194,7 +196,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
   });
 
-  return {
+  const source: SimulatorSource = {
     director,
     subscribe(listener) {
       listeners.add(listener);
@@ -243,4 +245,5 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     act,
     store,
   };
+  return source;
 }
