@@ -14,17 +14,22 @@ import { useBatches, type SendKey, type SentAction } from './useBatches';
 export const TAKE_OUT_ONE_BY_ONE =
   'Take out of production runs from the host page, one node at a time.';
 
-/**
- * Sends `key` on `hosts` with the reason typed. `checked` is how many nodes were checked, the
- * left-out ones included: the admin rule counts them, as the menu did. Gives what was sent, or null
- * when nothing was, `onRefused` then having why.
- */
+export interface SendOptions {
+  /** Gets why nothing was sent: the role's refusal or the pack's, for the dialog to show. */
+  onRefused?: (message: string) => void;
+  /**
+   * How many nodes were checked, the left-out ones included: the admin rule counts them, as the
+   * menu did. By default, the hosts sent.
+   */
+  checked?: number;
+}
+
+/** Sends `key` on `hosts` with the reason typed. Gives what was sent, or null when nothing was. */
 export type SendNodeAction = (
   key: SendKey,
   hosts: string[],
   reason: string,
-  onRefused?: (message: string) => void,
-  checked?: number
+  options?: SendOptions
 ) => SentAction | null;
 
 /**
@@ -47,7 +52,7 @@ export function useNodeAction(): SendNodeAction {
   }, [role]);
 
   return useCallback<SendNodeAction>(
-    (key, hosts, reason, onRefused, checked = hosts.length) => {
+    (key, hosts, reason, { onRefused, checked = hosts.length } = {}) => {
       const title = actionToast(key === 'takeOut' ? TAKE_OUT_ASK.name : askOf(key).name, hosts);
       const refuse = (message: string) => {
         toast.error(`${title}: refused`, { description: message });

@@ -51,8 +51,12 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       const ask = askOf(key);
       const hosts = batches.flat();
       const count = batches.length;
+      // The first toast names the whole action: refused, nothing at all is sent. The others say
+      // their batch.
       const title = (i: number) =>
-        `${actionToast(ask.name, batches[i]!)}, batch ${i + 1} of ${count}`;
+        i === 0
+          ? actionToast(ask.name, hosts)
+          : `${actionToast(ask.name, batches[i]!)}, batch ${i + 1} of ${count}`;
       // The one entry of the action: every host, and in how many batches.
       const first = run(
         title(0),

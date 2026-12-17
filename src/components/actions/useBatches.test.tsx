@@ -46,7 +46,7 @@ function mount(role: Role) {
       </RoleProvider>
     </DataSourceProvider>
   );
-  const { result } = renderHook(
+  const { result, unmount } = renderHook(
     () => ({ send: useNodeAction(), batches: useBatches(), role: useRole() }),
     { wrapper }
   );
@@ -66,7 +66,7 @@ function mount(role: Role) {
   /** The action as the result reads it now. */
   const now = (id: string) => result.current.batches.get(id)!;
   const setRole = (next: Role) => act(() => result.current.role.setRole(next));
-  return { source, power, recordAction, send, trySend, now, setRole };
+  return { source, power, recordAction, send, trySend, now, setRole, unmount };
 }
 
 describe('useBatches', () => {
@@ -115,6 +115,12 @@ describe('useBatches', () => {
     );
     play(2 * BATCH_GAP_MS);
     expect(recordAction).toHaveBeenCalledTimes(1);
+    // The first toast names the action, the others their batch.
+    expect(vi.mocked(toast.success).mock.calls.map(([title]) => title)).toEqual([
+      'Power reset c[001-017]',
+      'Power reset c[009-016], batch 2 of 3',
+      'Power reset c017, batch 3 of 3',
+    ]);
   });
 
   it.each<Role>(['operator', 'viewer'])(
@@ -183,13 +189,25 @@ describe('useBatches', () => {
       throw new Error('Already in a running job, wait for its end: c001');
     });
     const onRefused = vi.fn();
-    expect(trySend('powerReset', names(17), 'cooling check', onRefused)).toBeNull();
+    expect(trySend('powerReset', names(17), 'cooling check', { onRefused })).toBeNull();
     expect(onRefused).toHaveBeenCalledExactlyOnceWith(
       'Already in a running job, wait for its end: c001'
     );
+    // Nothing is sent: the toast names the whole action, not its first batch.
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Power reset c[001-017]: refused', {
+      description: 'Already in a running job, wait for its end: c001',
+    });
     play(3 * BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(1);
     expect(recordAction).not.toHaveBeenCalled();
+  });
+
+  it('the batches left stop when the runner goes', () => {
+    const { power, send, unmount } = mount('admin');
+    send('powerReset', names(17), 'cooling check');
+    unmount();
+    play(3 * BATCH_GAP_MS);
+    expect(power).toHaveBeenCalledTimes(1);
   });
 });
 

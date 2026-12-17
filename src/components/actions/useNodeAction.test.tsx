@@ -65,7 +65,7 @@ describe('useNodeAction', () => {
     const packs = stubAct();
     const { send, recordAction } = mount('operator', { act: packs });
     const onRefused = vi.fn();
-    expect(send('powerOn', ['c001', 'c002'], 'rack back', onRefused)).toBeNull();
+    expect(send('powerOn', ['c001', 'c002'], 'rack back', { onRefused })).toBeNull();
     expect(packs.power).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
     expect(onRefused).toHaveBeenCalledExactlyOnceWith('Admin only on more than one node.');
@@ -79,11 +79,11 @@ describe('useNodeAction', () => {
     const { send } = mount('operator', { act: packs });
     const onRefused = vi.fn();
     // Two nodes checked, one left out as already on: the menu counts two, so does the send.
-    expect(send('powerOn', ['c001'], 'rack back', onRefused, 2)).toBeNull();
+    expect(send('powerOn', ['c001'], 'rack back', { onRefused, checked: 2 })).toBeNull();
     expect(packs.power).not.toHaveBeenCalled();
     expect(onRefused).toHaveBeenCalledWith('Admin only on more than one node.');
     // One node checked: the operator keeps it.
-    expect(send('powerOn', ['c001'], 'rack back', onRefused, 1)).not.toBeNull();
+    expect(send('powerOn', ['c001'], 'rack back', { onRefused, checked: 1 })).not.toBeNull();
     expect(packs.power).toHaveBeenCalledExactlyOnceWith(['c001'], 'on', 'jdoe');
   });
 
@@ -91,7 +91,7 @@ describe('useNodeAction', () => {
     const packs = stubAct();
     const { send, recordAction } = mount('viewer', { act: packs });
     const onRefused = vi.fn();
-    expect(send('drain', ['c001'], 'disk swap', onRefused)).toBeNull();
+    expect(send('drain', ['c001'], 'disk swap', { onRefused })).toBeNull();
     expect(packs.drain).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
     expect(onRefused).toHaveBeenCalledWith('Operator role needed.');
@@ -161,7 +161,7 @@ describe('useNodeAction', () => {
     });
     const { send, recordAction } = mount('operator', { act: packs });
     const onRefused = vi.fn();
-    expect(send('drain', ['c001'], 'disk swap', onRefused)).toBeNull();
+    expect(send('drain', ['c001'], 'disk swap', { onRefused })).toBeNull();
     expect(onRefused).toHaveBeenCalledExactlyOnceWith(
       'Already in a running job, wait for its end: c001'
     );
@@ -172,7 +172,7 @@ describe('useNodeAction', () => {
     const packs = stubAct();
     const { send, recordAction } = mount('operator', { act: packs });
     const onRefused = vi.fn();
-    expect(send('takeOut', ['c001', 'c002', 'c003', 'c004'], 'cooling', onRefused)).toBeNull();
+    expect(send('takeOut', ['c001', 'c002', 'c003', 'c004'], 'cooling', { onRefused })).toBeNull();
     for (const call of Object.values(packs)) expect(call).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
     expect(onRefused).toHaveBeenCalledExactlyOnceWith(TAKE_OUT_ONE_BY_ONE);
@@ -186,7 +186,7 @@ describe('useNodeAction', () => {
     const packs = stubAct();
     const { send, recordAction } = mount('operator', { act: packs });
     const onRefused = vi.fn();
-    expect(send('takeOut', ['c001'], 'cooling', onRefused)).toBeNull();
+    expect(send('takeOut', ['c001'], 'cooling', { onRefused })).toBeNull();
     for (const call of Object.values(packs)) expect(call).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
     expect(onRefused).toHaveBeenCalledExactlyOnceWith(TAKE_OUT_ONE_BY_ONE);
