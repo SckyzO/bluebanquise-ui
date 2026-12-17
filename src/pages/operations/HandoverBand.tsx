@@ -52,14 +52,14 @@ export function HandoverLine({
           // Commas between the counts, no " · ", each on the count it follows: the row's gap
           // spaces them.
           counts.map((c, i) => {
-            const text = (
+            const label = (
               <>
                 <strong>{c.count}</strong> {c.words}
               </>
             );
             return (
               <span key={c.key}>
-                {c.href === null ? <span>{text}</span> : <Link href={c.href}>{text}</Link>}
+                {c.href === null ? <span>{label}</span> : <Link href={c.href}>{label}</Link>}
                 {i < counts.length - 1 && ', '}
               </span>
             );
