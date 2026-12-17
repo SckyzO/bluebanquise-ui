@@ -81,6 +81,7 @@ function mount(
       <RoleContext value={{ role: r, setRole: setR, canAct: r !== 'viewer' }}>
         <button onClick={() => setR('viewer')}>Become viewer</button>
         <button onClick={() => setR('operator')}>Become operator</button>
+        <button onClick={() => setR('admin')}>Become admin</button>
         <BatchRunner>
           <Page name={name} withAlerts={withAlerts} />
         </BatchRunner>
@@ -589,6 +590,22 @@ describe('HostPageHeader', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: /^Actions/ })).toHaveFocus();
+  });
+
+  it('a role change closes the take-out dialog, and sends nothing', () => {
+    const real = createSimulatorSource();
+    const drain = vi.fn(real.act.drain);
+    mount('c001', { source: { ...real, act: { ...real.act, drain } } as DataSource });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /^Take out of production…/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Take c001 out of production' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'PSU swap' },
+    });
+    // An operator who becomes an admin can still act: the dialog closes all the same, as every
+    // action dialog does on a role change.
+    fireEvent.click(screen.getByText('Become admin'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(drain).not.toHaveBeenCalled();
   });
 
   it('does not reopen a dialog closed by a downgrade when the role comes back', () => {

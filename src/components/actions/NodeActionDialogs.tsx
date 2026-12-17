@@ -13,10 +13,11 @@ export interface NodeActionRequest {
 
 /**
  * The dialog of a menu item, whoever opened it: the action dialog, or the note dialog on the
- * item's nodes. Edit inventory, which is not there yet, opens nothing, and so does Take out of
- * production: the host page runs it through `ActionDialog` with its own `onConfirm`, and the set's
- * chain comes with the panel in 10.4. Any change of the role closes it and sends nothing (spec
- * §12): an admin who becomes an operator no longer powers several nodes.
+ * item's nodes. Edit inventory, which is not there yet, opens nothing. `onConfirm`, when given,
+ * takes the reason in place of sending: Take out of production opens only with it, as the host
+ * page runs it as its own run, and the set's chain comes with the panel in 10.4. Any change of the
+ * role closes the dialog and sends nothing (spec §12): an admin who becomes an operator no longer
+ * powers several nodes.
  *
  * Hold the request in state: a new request object, even for the same item, opens a new dialog and
  * drops what was typed.
@@ -26,6 +27,7 @@ export function NodeActionDialogs({
   context,
   prefill,
   onClose,
+  onConfirm,
 }: {
   request: NodeActionRequest | null;
   /** Where the dialog comes from, after the system: "HostHighTemperature in rack r10". */
@@ -33,6 +35,8 @@ export function NodeActionDialogs({
   /** The reason the action dialog opens with. */
   prefill: string;
   onClose(): void;
+  /** Takes the reason, trimmed, in place of sending. */
+  onConfirm?(reason: string): void;
 }) {
   const { role } = useRole();
   // The role each request opened with, and a new dialog for each request: a dialog of the last one
@@ -51,7 +55,7 @@ export function NodeActionDialogs({
       <NoteDialog key={opened.n} hosts={item.hosts} returnFocus={returnFocus} onClose={onClose} />
     );
   }
-  if (item.key === 'takeOut' || !isActionItem(item)) return null;
+  if ((item.key === 'takeOut' && onConfirm === undefined) || !isActionItem(item)) return null;
   return (
     <ActionDialog
       key={opened.n}
@@ -60,6 +64,7 @@ export function NodeActionDialogs({
       prefill={prefill}
       returnFocus={returnFocus}
       onClose={onClose}
+      onConfirm={onConfirm}
     />
   );
 }

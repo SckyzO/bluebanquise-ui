@@ -333,18 +333,29 @@ describe('ActionDialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('a Take out request opens nothing: the host page runs it, the panel comes in 10.4', () => {
-    const { wrap } = dialogSource();
-    render(
+  it('a Take out request opens only with an onConfirm, which takes the reason', () => {
+    const { wrap, packs } = dialogSource();
+    const onConfirm = vi.fn();
+    const request = { item: itemOf('takeOut', ['c301']) };
+    const { rerender } = render(
+      wrap(<NodeActionDialogs request={request} context={null} prefill="" onClose={() => {}} />)
+    );
+    // With no onConfirm, nothing sends it yet: the set's chain comes with the panel in 10.4.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    rerender(
       wrap(
         <NodeActionDialogs
-          request={{ item: itemOf('takeOut', ['c301', 'c302']) }}
-          context={CONTEXT}
-          prefill=""
+          request={request}
+          context={null}
+          prefill="PSU swap"
           onClose={() => {}}
+          onConfirm={onConfirm}
         />
       )
     );
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Take c301 out of production' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Take out c301' }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith('PSU swap');
+    expect(packs.drain).not.toHaveBeenCalled();
   });
 });

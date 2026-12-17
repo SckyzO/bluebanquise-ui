@@ -3,8 +3,6 @@ import { useEffect, useState, type ComponentProps, type RefObject } from 'react'
 import { focusIfLost } from '../../app/focus';
 import { USER, useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
-import { ActionDialog } from '../../components/actions/ActionDialog';
-import { isActionItem } from '../../components/actions/actionText';
 import {
   NodeActionDialogs,
   type NodeActionRequest,
@@ -84,8 +82,8 @@ function GoneOpenerConfirm(props: ComponentProps<typeof Modal.Alert>) {
 
 /**
  * The page's one open dialog, whoever asked for it. The actions on the host go through the shared
- * dialogs, prefilled with `prefill`: `NodeActionDialogs`, and `ActionDialog` for Take out of
- * production, whose Confirm starts the page's take-out run. It renders nothing while the role
+ * dialogs, `NodeActionDialogs`, prefilled with `prefill`; the Confirm of Take out of production
+ * starts the page's take-out run. It renders nothing while the role
  * cannot act, and a role that loses the right while it is open closes it: nothing is sent. The run's
  * dialog always asks a reason, from step 1's record, reads `steps` and `record` as they are now,
  * and closes once no step is left; `onRun` starts the page's run with the reason given.
@@ -142,26 +140,22 @@ export function HostActionDialogs({
   if (!canAct || request === null || stale) return null;
 
   if (request.kind === 'item') {
-    const { item, returnFocus } = request;
-    // Taking the host out is the page's run, Drain then Start maintenance: the dialog asks its
-    // reason, and Confirm starts the run.
-    if (item.key === 'takeOut' && isActionItem(item)) {
-      return (
-        <ActionDialog
-          item={item}
-          context={null}
-          prefill={prefill}
-          returnFocus={returnFocus}
-          onClose={onClose}
-          onConfirm={(reason) => {
-            onClose();
-            onRun('takeOut', reason);
-          }}
-        />
-      );
-    }
     return (
-      <NodeActionDialogs request={request} context={null} prefill={prefill} onClose={onClose} />
+      <NodeActionDialogs
+        request={request}
+        context={null}
+        prefill={prefill}
+        onClose={onClose}
+        // Taking the host out is the page's run, Drain then Start maintenance: Confirm starts it.
+        onConfirm={
+          request.item.key === 'takeOut'
+            ? (reason) => {
+                onClose();
+                onRun('takeOut', reason);
+              }
+            : undefined
+        }
+      />
     );
   }
 
