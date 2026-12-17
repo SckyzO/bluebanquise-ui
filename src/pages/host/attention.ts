@@ -5,6 +5,7 @@ import {
   inMaintenance,
   isStale,
   latchedAt,
+  noFreshData,
   slurmReasonParts,
   type HostInput,
   type Pack,
@@ -81,6 +82,43 @@ export function attentionRows(input: HostInput): AttentionRow[] {
   for (const alert of firing.slice(0, ALERT_ROWS)) rows.push({ kind: 'alert', alert });
   if (firing.length > ALERT_ROWS) rows.push({ kind: 'moreAlerts', count: firing.length - ALERT_ROWS });
   return rows;
+}
+
+/** The checks by label and id: "Kernel errors (dmesg), BMC (ipmi)". */
+const checksText = (checks: ProbeResult[]): string =>
+  checks.map((c) => `${c.label} (${c.id})`).join(', ');
+
+/**
+ * The title of a row as one line of text, the prefill of a reason on the host page (spec §7): the
+ * band's title, less its relative times ("15 min ago", "firing for 3 h"), which a reason kept in
+ * the journal would outlive. Its absolute times stay, in `when`'s words.
+ */
+export function attentionText(row: AttentionRow, when: (t: number) => string): string {
+  switch (row.kind) {
+    case 'stale':
+      return noFreshData(row.pack, row.since, when, 'title');
+    case 'latched': {
+      const failed = row.checks.length > 0;
+      const what = failed ? `${checksText(row.checks)} failed` : 'error latched';
+      return row.at === null
+        ? `Supervision: ${what}${failed ? ', latched' : ''}, not acknowledged`
+        : `Supervision: ${what}`;
+    }
+    case 'failing':
+      return `Supervision: ${checksText(row.checks)} fails under maintenance`;
+    case 'drained':
+      return `Slurm: drained${row.by === null ? '' : ` by ${row.by}`}`;
+    case 'down':
+      return row.at === null ? 'Slurm: down' : `Slurm: down since ${when(row.at)}`;
+    case 'maintenance':
+      return `Supervision: in maintenance since ${when(row.since)} by ${row.by}`;
+    case 'bmc':
+      return 'Operation: the BMC does not answer';
+    case 'alert':
+      return `Alert ${row.alert.name}`;
+    case 'moreAlerts':
+      return `${row.count} more firing ${row.count === 1 ? 'alert' : 'alerts'}`;
+  }
 }
 
 export function rowAction(row: AttentionRow): RowAction | null {

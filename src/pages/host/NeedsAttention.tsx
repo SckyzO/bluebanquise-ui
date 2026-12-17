@@ -24,8 +24,8 @@ const SEVERITY_LABEL: Record<string, string> = {
   info: 'Info',
 };
 
-// The page's own words for the button of each action the band runs itself, with the icon the
-// action has in the header's Actions menu and in the Back to production card.
+// The button of each action the band opens the dialog of, named and drawn as its item in the
+// header's Actions menu and its button in the Back to production card.
 const BUTTON: Record<BandAction, { label: string; icon: LucideIcon }> = {
   ack: { label: menuLabel('ack'), icon: Check },
   maintStop: { label: menuLabel('maintStop'), icon: Wrench },

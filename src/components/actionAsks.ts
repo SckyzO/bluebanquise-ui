@@ -42,8 +42,9 @@ export interface ConfirmAsk {
 }
 
 /**
- * An action that asks nothing. `item` is its menu label when the name does not fit the menu;
- * `description` the sentence under its menu item: Probe now is a button, it has none.
+ * An action its pack takes with no reason. `item` is its menu label when the name does not fit the
+ * menu; `description` the sentence under its menu item: Probe now is a button, it has none. Every
+ * one but Probe now asks a reason in the action dialog all the same, which the journal keeps.
  */
 export interface DirectAsk {
   name: string;
@@ -113,7 +114,6 @@ export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
 export const TAKE_OUT_ASK = {
   name: TAKE_OUT_OF_PRODUCTION,
   description: 'Drains it in Slurm, then starts maintenance. Asks a reason first.',
-  text: 'Drains it in Slurm (running jobs finish, no new job starts), then starts maintenance (the probe loop skips it). It stops if a step fails.',
   // The reason goes to the drain too: the drain's limit holds.
   max: REASON_ASKS.drain.max,
   noLeadingDash: REASON_ASKS.drain.noLeadingDash,
@@ -208,14 +208,27 @@ export const POWER_KEYS: Record<PowerAction, DirectKey | ConfirmKey> = {
   bios: 'bootBios',
 };
 
-/** What a menu item or button says: the name, ending with "…" when a dialog follows. */
+/**
+ * What a menu item or button says: the name, ending with "…" when a dialog follows. Every action
+ * that changes a node asks a reason (spec §15): only Probe now, and Edit inventory, which is not
+ * there yet, open none.
+ */
 export function menuLabel(key: ActionKey | NodeActionKey): string {
+  if (key === 'probe') return DIRECT_ASKS.probe.name;
   if (key === 'note') return `${NOTE_ASK.name}…`;
   if (key === 'takeOut') return `${TAKE_OUT_ASK.name}…`;
   if (key === 'editInventory') return INVENTORY_ASK.name;
   if (key in REASON_ASKS) return `${REASON_ASKS[key as ReasonKey].name}…`;
   if (key in CONFIRM_ASKS) return `${CONFIRM_ASKS[key as ConfirmKey].name}…`;
-  const ask = DIRECT_ASKS[key as DirectKey];
+  return `${directName(key as DirectKey)}…`;
+}
+
+/**
+ * The label of an action its pack takes with no reason, on the old host page, which runs it with no
+ * dialog: "Network (PXE)" in its Power menu.
+ */
+export function directName(key: DirectKey): string {
+  const ask = DIRECT_ASKS[key];
   return ask.item ?? ask.name;
 }
 

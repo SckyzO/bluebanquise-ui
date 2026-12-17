@@ -251,6 +251,9 @@ test("the band's Acknowledge error on c017 moves the focus to the next row's act
   // Resume waits for Slurm to show the node back, which takes up to one refresh (30 s).
   test.setTimeout(60_000);
   const band = page.getByRole('region', { name: 'Needs attention' });
+  // A row's action, by the row it acts on: the band sits behind the open dialog, where a role
+  // query does not reach.
+  const rowAction = (row: string) => page.locator(`[data-row-action="${row}"]`);
 
   // c017: the error, the drain and an alert. The row after the error is the drain's Resume.
   await page.goto('/hosts/c017');
@@ -258,15 +261,22 @@ test("the band's Acknowledge error on c017 moves the focus to the next row's act
   await band.getByRole('button', { name: 'Acknowledge error…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(/^Reason/).fill('fixed');
-  await dialog.getByRole('button', { name: 'Acknowledge error', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Acknowledge error on c017', exact: true }).click();
+  // The dialog shows the result: once the row is gone, Close gives the focus to the next row's.
+  await expect(rowAction('latched')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(band.getByRole('button', { name: 'Acknowledge error…' })).toHaveCount(0);
-  await expect(band.getByRole('button', { name: 'Resume' })).toBeFocused();
+  await expect(band.getByRole('button', { name: 'Resume…' })).toBeFocused();
 
-  // c098 has one row, the drain: once it is gone there is no action left, and the focus goes to the h1.
+  // c098 has one row, the drain: Resume asks its reason, prefilled with the row's title. Once the
+  // row is gone there is no action left, and the focus goes to the h1.
   await page.goto('/hosts/c098');
   await expect(band.getByRole('listitem')).toHaveCount(1);
-  await band.getByRole('button', { name: 'Resume' }).click();
+  await band.getByRole('button', { name: 'Resume…' }).click();
+  await expect(dialog.getByLabel(/^Reason/)).toHaveValue(/^Slurm: drained by mlefevre, $/);
+  await dialog.getByRole('button', { name: 'Resume c098', exact: true }).click();
+  await expect(rowAction('drained')).toHaveCount(0, { timeout: 40_000 });
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(band).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'c098', level: 1 })).toBeFocused();
 });
@@ -364,7 +374,7 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
   await page.getByRole('menuitem', { name: /^Take out of production…/ }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(/^Reason/).fill('swapping the PSU');
-  await dialog.getByRole('button', { name: 'Take out', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Take out c001', exact: true }).click();
   await expect(dialog).toBeHidden();
 
   // Maintenance and the end toast come at once; Slurm shows the drain at its next refresh.

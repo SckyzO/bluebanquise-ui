@@ -9,6 +9,7 @@ import {
   TAKE_OUT_ASK,
   actionToast,
   askOf,
+  directName,
   PROBE_TOOLTIP,
   menuDescription,
   menuLabel,
@@ -32,9 +33,18 @@ describe('actionAsks', () => {
     expect(menuLabel('powerReset')).toBe('Power reset…');
     expect(menuLabel('note')).toBe('Add note…');
     expect(menuLabel('probe')).toBe('Probe now');
-    expect(menuLabel('bootPxe')).toBe('Network (PXE)');
-    expect(menuLabel('bootDisk')).toBe('Disk');
-    expect(menuLabel('bootBios')).toBe('BIOS setup');
+    // Every action that changes a node asks a reason (spec §15 item 1): only Probe now does not.
+    expect(menuLabel('resume')).toBe('Resume…');
+    expect(menuLabel('powerOn')).toBe('Power on…');
+    expect(menuLabel('bootPxe')).toBe('Network (PXE)…');
+    expect(menuLabel('bootDisk')).toBe('Disk…');
+    expect(menuLabel('bootBios')).toBe('BIOS setup…');
+  });
+
+  it('directName names what the old host page runs with no dialog, with no "…"', () => {
+    expect(directName('resume')).toBe('Resume');
+    expect(directName('powerOn')).toBe('Power on');
+    expect(directName('bootPxe')).toBe('Network (PXE)');
   });
 
   it('askOf finds the ask of each action sent on a pack', () => {
@@ -104,9 +114,6 @@ describe('actionAsks', () => {
 
   it("the take-out ask: the drain's limit, danger, Take out", () => {
     expect(TAKE_OUT_ASK.name).toBe('Take out of production');
-    expect(TAKE_OUT_ASK.text).toBe(
-      'Drains it in Slurm (running jobs finish, no new job starts), then starts maintenance (the probe loop skips it). It stops if a step fails.'
-    );
     expect(TAKE_OUT_ASK.max).toBe(drainReasonMax('jdoe'));
     expect(TAKE_OUT_ASK.noLeadingDash).toBe(true);
     expect(TAKE_OUT_ASK.danger).toBe(true);

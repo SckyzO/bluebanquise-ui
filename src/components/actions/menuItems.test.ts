@@ -82,7 +82,7 @@ describe('menuItems', () => {
     ]);
     const all = items(MIXED);
     expect(all.get('powerReset')).toMatchObject({ group: 'power', label: 'Power reset…' });
-    expect(all.get('bootPxe')).toMatchObject({ group: 'boot', label: 'Network (PXE)' });
+    expect(all.get('bootPxe')).toMatchObject({ group: 'boot', label: 'Network (PXE)…' });
     expect(all.get('takeOut')).toMatchObject({
       group: 'production',
       label: 'Take out of production…',
@@ -90,7 +90,7 @@ describe('menuItems', () => {
     expect(all.get('note')).toMatchObject({ group: 'supervision', label: 'Add note…' });
     expect(all.get('resume')).toMatchObject({
       group: 'slurm',
-      label: 'Resume',
+      label: 'Resume…',
       description: 'The node takes jobs again.',
     });
     // No node checked, no menu.

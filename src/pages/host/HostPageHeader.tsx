@@ -1,18 +1,23 @@
-import { Badge, Breadcrumb, Button, IconBox, Tooltip } from '@sckyzo/cosmos-react';
-import { RefreshCw, Server } from 'lucide-react';
-import { useCallback, useEffect } from 'react';
-import { focusIfLost } from '../../app/focus';
+import { Badge, Breadcrumb, IconBox, Tooltip } from '@sckyzo/cosmos-react';
+import { Server } from 'lucide-react';
+import type { RefObject } from 'react';
 import { useTimeZone, formatWhen } from '../../app/time';
-import { POWER_KEYS, PROBE_TOOLTIP, menuLabel, type DirectKey } from '../../components/actionAsks';
-import { PowerMenu } from '../../components/PowerMenu';
+import type { MenuItem } from '../../components/actions/menuItems';
+import { NodeMenus } from '../../components/actions/NodeMenus';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
 import type { Alert, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { ActionsMenu } from './ActionsMenu';
 import { ClaimLine } from './ClaimLine';
 import type { OpenDialog } from './HostActionDialogs';
 import { holdsClaim } from '../../data/production';
-import { dataAt, isStale, noFreshData, productionOf, toHandle, type PackInput } from './production';
+import {
+  dataAt,
+  noFreshData,
+  productionOf,
+  stillRunning,
+  toHandle,
+  type PackInput,
+} from './production';
 
 const selectNow = (s: Snapshot) => s.now;
 
@@ -50,9 +55,10 @@ const somethingToHandle = (input: PackInput, alerts: Alert[]) =>
 /**
  * The header of the host page, as the mockup draws it: the breadcrumb, then the name and its
  * production pill on one line, the meta on the next, the claim line under it, and at the end of
- * the first line the time range, Probe now, Power and Actions. The dialogs are the page's
- * (`HostActionDialogs`); `running`, the kind of the page's run while one goes, is the Actions
- * menu's. `alerts` are the host's own, whatever their state.
+ * the first line the time range and the node menus on the host: Probe now, Power and Actions. A
+ * menu item goes to `onAction`, Take over to `onOpen`: the dialogs are the page's
+ * (`HostActionDialogs`). `running`, the kind of the page's run while one goes, disables Take out
+ * of production. `alerts` are the host's own, whatever their state.
  */
 export function HostPageHeader({
   input,
@@ -60,7 +66,7 @@ export function HostPageHeader({
   paused,
   onPaused,
   onOpen,
-  onDirect,
+  onAction,
   running,
 }: {
   input: PackInput;
@@ -68,33 +74,10 @@ export function HostPageHeader({
   paused: boolean;
   onPaused: (paused: boolean) => void;
   onOpen: OpenDialog;
-  onDirect: (key: DirectKey) => void;
+  onAction: (item: MenuItem, returnFocus: RefObject<HTMLElement | null>) => void;
   running?: 'back' | 'takeOut' | null;
 }) {
   const { host, inventory: h } = input.detail;
-  // A Supervision probe job that runs on this host holds it.
-  const probing = useSnapshot(
-    useCallback(
-      (s: Snapshot) =>
-        s.actions.some(
-          (j) =>
-            j.pack === 'supervision' &&
-            j.action === 'probe' &&
-            j.state === 'running' &&
-            j.hosts.includes(host.name)
-        ),
-      [host.name]
-    )
-  );
-  // Probe now disables itself while the job runs: the focus goes to the heading, not to <body>.
-  useEffect(() => {
-    if (probing) focusIfLost();
-  }, [probing]);
-  // With stale Operation data nothing is disabled: the pack answers for itself.
-  const power =
-    !isStale(input, 'operation') && (host.power === 'on' || host.power === 'off')
-      ? host.power
-      : null;
   return (
     // Cosmos's PageHeader has no slot after the title, and keeps its meta in the title's column,
     // beside the controls (docs/cosmos-ports.md). Here the meta and the claim line run under the
@@ -136,21 +119,11 @@ export function HostPageHeader({
         </div>
         <div className="col-[1/-1] mt-3 flex flex-wrap items-center gap-2 @min-[56rem]:col-[3] @min-[56rem]:row-start-1 @min-[56rem]:mt-0">
           <TimeRangeControls paused={paused} onPaused={onPaused} />
-          <Tooltip content={PROBE_TOOLTIP}>
-            <Button icon={RefreshCw} loading={probing} onClick={() => onDirect('probe')}>
-              {probing ? 'Probing…' : menuLabel('probe')}
-            </Button>
-          </Tooltip>
-          <PowerMenu
-            power={power}
-            tooltip="Operation runs bluebanquise-power through the BMC. Off and reset kill the running jobs."
-            onPick={(action) => {
-              const key = POWER_KEYS[action];
-              if (key === 'powerOff' || key === 'powerReset') onOpen(key);
-              else onDirect(key);
-            }}
+          <NodeMenus
+            hosts={[host]}
+            onOpen={onAction}
+            running={running ? stillRunning(running) : null}
           />
-          <ActionsMenu input={input} onOpen={onOpen} onDirect={onDirect} running={running} />
         </div>
       </div>
     </div>
