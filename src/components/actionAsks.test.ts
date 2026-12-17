@@ -6,10 +6,12 @@ import {
   DIRECT_ASKS,
   NOTE_ASK,
   REASON_ASKS,
+  TAKE_OUT_ASK,
   actionToast,
   PROBE_TOOLTIP,
   menuDescription,
   menuLabel,
+  requestOf,
 } from './actionAsks';
 
 const stub = () =>
@@ -81,5 +83,53 @@ describe('actionAsks', () => {
     expect(menuDescription('note')).toBe('A note for the team, kept by BBUI.');
     expect(menuDescription('probe')).toBeNull();
     expect(PROBE_TOOLTIP).toBe("Runs this host's probes now, outside the regular loop.");
+  });
+
+  it('names and describes Take out of production and Edit inventory', () => {
+    expect(menuLabel('takeOut')).toBe('Take out of production…');
+    expect(menuDescription('takeOut')).toBe(
+      'Drains it in Slurm, then starts maintenance. Asks a reason first.'
+    );
+    expect(menuLabel('editInventory')).toBe('Edit inventory');
+    expect(menuDescription('editInventory')).toBe('Edits this host in the BlueBanquise inventory.');
+  });
+
+  it("the take-out ask: the drain's limit, danger, Take out", () => {
+    expect(TAKE_OUT_ASK.name).toBe('Take out of production');
+    expect(TAKE_OUT_ASK.text).toBe(
+      'Drains it in Slurm (running jobs finish, no new job starts), then starts maintenance (the probe loop skips it). It stops if a step fails.'
+    );
+    expect(TAKE_OUT_ASK.max).toBe(drainReasonMax('jdoe'));
+    expect(TAKE_OUT_ASK.noLeadingDash).toBe(true);
+    expect(TAKE_OUT_ASK.danger).toBe(true);
+    expect(TAKE_OUT_ASK.confirm).toBe('Take out');
+  });
+
+  it("a direct or confirm ask's reason goes to the journal only: the journal's limit", () => {
+    expect(DIRECT_ASKS.resume.max).toBe(1000);
+    expect(DIRECT_ASKS.powerOn.max).toBe(1000);
+    expect(DIRECT_ASKS.bootPxe.max).toBe(1000);
+    expect(CONFIRM_ASKS.powerOff.max).toBe(1000);
+    expect(CONFIRM_ASKS.powerReset.max).toBe(1000);
+    // Probe now asks none.
+    expect(DIRECT_ASKS.probe.max).toBeUndefined();
+  });
+
+  it('requestOf keeps the reason of every ask, for the journal', () => {
+    const act = stub();
+    const resume = requestOf(DIRECT_ASKS.resume, ['c017'], 'fan replaced');
+    expect(resume).toMatchObject({ name: 'Resume', hosts: ['c017'], reason: 'fan replaced' });
+    resume.send(act);
+    expect(act.resume).toHaveBeenCalledWith(['c017'], 'jdoe');
+    expect(requestOf(CONFIRM_ASKS.powerReset, ['c017'], 'hung')).toMatchObject({
+      name: 'Power reset',
+      reason: 'hung',
+    });
+    const drain = requestOf(REASON_ASKS.drain, ['c017'], 'fan');
+    expect(drain.reason).toBe('fan');
+    drain.send(act);
+    expect(act.drain).toHaveBeenCalledWith(['c017'], 'fan', 'jdoe');
+    // A caller that asks none sends ''.
+    expect(requestOf(DIRECT_ASKS.probe, ['c017']).reason).toBe('');
   });
 });

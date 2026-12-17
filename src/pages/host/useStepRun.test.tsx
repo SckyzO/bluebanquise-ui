@@ -169,11 +169,32 @@ describe('useStepRun', () => {
           },
           'jdoe',
         ],
-        [{ hosts: ['c211'], action: 'Resume', text: '', outSince: expect.any(Number) }, 'jdoe'],
+        [
+          {
+            hosts: ['c211'],
+            action: 'Resume',
+            text: 'DIMM B2 replaced',
+            outSince: expect.any(Number),
+          },
+          'jdoe',
+        ],
       ]);
     },
     RUN_TIMEOUT
   );
+
+  it('the run sends its reason to Resume', () => {
+    const { real, source, recordAction } = spied();
+    real.store.addNote(['c211'], 'DIMM B2 replaced', 'jdoe');
+    const { result } = mount(source, 'c211');
+    act(() => result.current.start('back', 'DIMM B2 replaced'));
+    // End maintenance and Resume go within the pass of Probe now.
+    play(5_000);
+    expect(recordAction).toHaveBeenLastCalledWith(
+      { hosts: ['c211'], action: 'Resume', text: 'DIMM B2 replaced', outSince: expect.any(Number) },
+      'jdoe'
+    );
+  });
 
   it('a take-out writes one entry, "Take out of production"', () => {
     const { source, recordAction } = spied();

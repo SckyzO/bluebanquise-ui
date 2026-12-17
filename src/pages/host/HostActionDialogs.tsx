@@ -7,6 +7,7 @@ import {
   CONFIRM_ASKS,
   NOTE_ASK,
   REASON_ASKS,
+  TAKE_OUT_ASK,
   actionToast,
   requestOf,
   type ConfirmKey,
@@ -72,9 +73,6 @@ function GoneOpenerConfirm(props: ComponentProps<typeof Modal.Alert>) {
   useEffect(() => focusIfLost, []);
   return <Modal.Alert {...props} />;
 }
-
-const TAKE_OUT_TEXT =
-  'Drains it in Slurm (running jobs finish, no new job starts), then starts maintenance (the probe loop skips it). It stops if a step fails.';
 
 /**
  * The page's one open dialog, whoever asked for it. It renders nothing while the role cannot act,
@@ -187,7 +185,7 @@ export function HostActionDialogs({
     return (
       <ReasonDialog
         title={`Take ${name} out of production`}
-        text={TAKE_OUT_TEXT}
+        text={TAKE_OUT_ASK.text}
         max={drain.max}
         noLeadingDash={drain.noLeadingDash}
         intent="danger"
