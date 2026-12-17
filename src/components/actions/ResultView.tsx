@@ -1,7 +1,7 @@
 import { Button, Modal, ProgressBar, Spinner } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router';
+import { useMatch, useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
@@ -84,8 +84,8 @@ function Mark({ state }: { state: RowState }) {
 /**
  * What an action sent from the dialog did, node by node, read from its pack jobs as they report:
  * done with the pack's detail, failed with its Retry, or not done yet. The tally is read once, when
- * no node is left to wait for. "Retry the N failed" and "Open c304" come then. Closing stops
- * nothing: the jobs go on.
+ * no node is left to wait for. "Retry the N failed" and "Open c304" come then, but not on c304's
+ * own page. Closing stops nothing: the jobs go on.
  */
 export function ResultView({
   sent,
@@ -101,6 +101,8 @@ export function ResultView({
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const navigate = useNavigate();
+  // The host whose page is open, if any: "Open c017" there would open the page already shown.
+  const here = useMatch('/hosts/:name')?.params.name ?? null;
   const jobs = useMemo(() => new Map(actions.map((job) => [job.id, job])), [actions]);
   const rows = rowsOf(sent, jobs, timeZone);
   const done = rows.filter((row) => row.state === 'done').length;
@@ -173,7 +175,7 @@ export function ResultView({
             Retry the {failed.length} failed
           </Button>
         )}
-        {finished && failed.length === 1 && (
+        {finished && failed.length === 1 && failed[0] !== here && (
           <Button
             variant="secondary"
             onClick={() => {
