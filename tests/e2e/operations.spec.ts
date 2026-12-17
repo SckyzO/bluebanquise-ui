@@ -495,4 +495,47 @@ test.describe('Overview tiles', () => {
     });
     expect(sideways).toEqual([]);
   });
+
+  test('a long plan reason keeps the four tiles at their height, with the full reason a hover away', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+    const labels = [
+      'Issues, nobody on it',
+      'In maintenance',
+      'Back in production today',
+      'Planned, next 7 days',
+    ];
+    await expect(tile(page, labels[3]!)).toBeVisible();
+    const heights = async () =>
+      Promise.all(labels.map(async (l) => (await tile(page, l).boundingBox())!.height));
+    const [before] = await heights();
+
+    // Planned on Saturday 06:00, ahead of the seeded rack r02 firmware at 08:00: the next plan.
+    const reason = `Replace the spine switch firmware ${'and verify every uplink '.repeat(5)}end`; // 157 characters: under the dialog's cap of 173
+    await page.goto('/operations?tab=planned');
+    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
+    await dialog.getByLabel('Kind').selectOption('update');
+    await dialog.getByLabel('Nodes').fill('c[065-068]');
+    await dialog.getByLabel(/^Reason/).fill(reason);
+    await dialog.getByLabel('Start time').fill('06:00');
+    await dialog.getByRole('button', { name: 'Plan maintenance' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Overview', exact: true })
+      .click();
+
+    const planned = tile(page, 'Planned, next 7 days');
+    await expect(planned.getByText(/^next: .*Replace the spine/)).toBeVisible();
+    expect(await heights()).toEqual([before, before, before, before]);
+    expect(await scrollWidths(page, 1280)).toEqual([]);
+    // The full reason stays reachable.
+    await expect(
+      planned.locator('[title]').filter({ hasText: 'Replace the spine' })
+    ).toHaveAttribute('title', new RegExp(`^next: .*${reason}`));
+  });
 });

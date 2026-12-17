@@ -64,6 +64,7 @@ export function OperationsTiles() {
   const maintenance = rows.filter((r) => r.stage === 'maintenance');
   const oldestMaintenance = oldestOf(maintenance);
   const plans = upcomingPlans(ops.board.plans, now);
+  const planned = nextPlan(plans, canRead, now, timeZone);
 
   return (
     <div className="flex flex-col gap-3">
@@ -110,7 +111,13 @@ export function OperationsTiles() {
           icon={Layers}
           href="/operations?tab=planned"
           value={plans.length}
-          sub={nextPlan(plans, canRead, now, timeZone)}
+          sub={
+            // One line, ended by an ellipsis: a plan's reason is free text up to 173 characters, and
+            // the tiles of a row share a height. The title keeps the whole line.
+            <span className="block truncate" title={planned}>
+              {planned}
+            </span>
+          }
         />
       </KpiGrid>
     </div>
