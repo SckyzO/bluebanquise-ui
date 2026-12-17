@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { BbuiBoard, BbuiBoardEntry, BbuiJournalEntry, BbuiHostRecord } from '../wire';
+import type {
+  BbuiBoard,
+  BbuiBoardEntry,
+  BbuiJournalEntry,
+  BbuiHostRecord,
+  BbuiPlan,
+} from '../wire';
 import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal } from './bbui';
 
 const record = (notes: BbuiHostRecord['notes']): BbuiHostRecord => ({
@@ -148,6 +154,7 @@ const entry = (change: Partial<BbuiJournalEntry>): BbuiJournalEntry => ({
   part: null,
   serial: null,
   ticket: null,
+  plan: null,
   author: 'jdoe',
   created_at: '2026-12-11T09:00:00Z',
   ...change,
@@ -254,6 +261,7 @@ const boardEntry = (change: Partial<BbuiBoardEntry>): BbuiBoardEntry => ({
 const board = (change: Partial<BbuiBoard>): BbuiBoard => ({
   revision: 42,
   claims: [],
+  plans: [],
   me: { user: 'jdoe', last_visit: null },
   last_updates: {},
   back: [],
@@ -262,7 +270,61 @@ const board = (change: Partial<BbuiBoard>): BbuiBoard => ({
   ...change,
 });
 
+// A plan: mlefevre's maintenance of c[033-034], held on c034, since the 10th.
+const wirePlan = (change: Partial<BbuiPlan>): BbuiPlan => ({
+  id: 'p-7',
+  kind: 'maintenance',
+  hosts: 'c[033-034]',
+  reason: 'rack r02 firmware',
+  drain_at: '2026-12-10T04:00:00Z',
+  starts_at: '2026-12-10T08:00:00Z',
+  ends_at: '2026-12-10T12:00:00Z',
+  assignee: 'jdoe',
+  author: 'mlefevre',
+  created_at: '2026-12-08T09:00:00Z',
+  state: 'held',
+  held: 'c034',
+  ...change,
+});
+
 describe('fromBbuiBoard', () => {
+  it("turns the board's plans into the model", () => {
+    const model = fromBbuiBoard(
+      board({ plans: [wirePlan({}), wirePlan({ id: 'p-8', state: 'scheduled', held: null })] })
+    );
+    expect(model.plans).toEqual([
+      {
+        id: 'p-7',
+        kind: 'maintenance',
+        hosts: ['c033', 'c034'],
+        reason: 'rack r02 firmware',
+        drainAt: Date.UTC(2026, 11, 10, 4),
+        startsAt: Date.UTC(2026, 11, 10, 8),
+        endsAt: Date.UTC(2026, 11, 10, 12),
+        assignee: 'jdoe',
+        by: 'mlefevre',
+        at: Date.UTC(2026, 11, 8, 9),
+        state: 'held',
+        held: ['c034'],
+      },
+      expect.objectContaining({ id: 'p-8', state: 'scheduled', held: [] }),
+    ]);
+  });
+
+  it("a viewer's plan has no reason, and a plan whose time or node set does not read is dropped", () => {
+    const model = fromBbuiBoard(
+      board({
+        plans: [
+          wirePlan({ reason: null }),
+          wirePlan({ id: 'p-9', starts_at: 'soon' }),
+          wirePlan({ id: 'p-10', hosts: 'c[033-' }),
+          wirePlan({ id: 'p-11', held: 'c[03-' }),
+        ],
+      })
+    );
+    expect(model.plans.map((p) => [p.id, p.reason])).toEqual([['p-7', null]]);
+  });
+
   it('turns the board into the model, claims indexed by host', () => {
     const c211 = { id: 'c-16', hosts: 'c[211-212]', user: 'jdoe', since: '2026-12-11T07:10:00Z' };
     const c017 = { id: 'c-24', hosts: 'c017', user: 'mlefevre', since: '2026-12-11T08:40:00Z' };

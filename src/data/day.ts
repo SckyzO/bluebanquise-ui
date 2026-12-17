@@ -8,8 +8,8 @@ const DAY = 86_400_000;
 const walls = new Map<string, Intl.DateTimeFormat>();
 const LOCAL_KEY = '\0local';
 
-// The wall clock of `t` in the zone, read as if it were UTC: its offset is the zone's.
-function wallClock(t: number, timeZone: string | undefined): number {
+/** The wall clock of `t` in the zone, read as if it were UTC: its offset is the zone's. */
+export function wallClock(t: number, timeZone: string | undefined): number {
   const key = timeZone ?? LOCAL_KEY;
   let wall = walls.get(key);
   if (wall === undefined) {
@@ -29,6 +29,17 @@ function wallClock(t: number, timeZone: string | undefined): number {
   for (const p of wall.formatToParts(t)) part[p.type] = Number(p.value);
   const ms = ((t % 1000) + 1000) % 1000;
   return Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute, part.second, ms);
+}
+
+/**
+ * The time whose wall clock in the zone is `wall` (a wall clock read as if it were UTC): what
+ * `wallClock` undoes. A wall clock keeps the offset of its own day across a change of daylight
+ * saving time; one in the hour the zone skips lands an hour off.
+ */
+export function fromWallClock(wall: number, timeZone: string | undefined): number {
+  // Back from the wall clock by the zone's offset there, then by the change of offset in between.
+  const guess = wall - (wallClock(wall, timeZone) - wall);
+  return guess + (wall - wallClock(guess, timeZone));
 }
 
 /**

@@ -47,6 +47,9 @@ function fakeSource(first: Snapshot) {
       markRead: unused,
       reportFirstSeen: unused,
       addLogbookEntry: unused,
+      plan: unused,
+      cancelPlan: unused,
+      endPlan: unused,
     },
   };
   const publish = (next: Snapshot) => {

@@ -11,6 +11,7 @@ const Q: JournalQuery = {
   chip: null,
   hosts: [],
   by: null,
+  plan: null,
   since: 0,
   offset: 0,
   limit: 25,

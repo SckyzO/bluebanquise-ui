@@ -5,6 +5,7 @@ import { baseline } from './baseline';
 import type { SimClaim, SimEntry } from './bbui';
 import { GROUPS, INVENTORY, type Group } from './inventory';
 import { backfillMetrics, createMetricStore, type MetricStore } from './metrics';
+import type { SimPlan } from './planner';
 import { int, mulberry32, type Rng } from './rng';
 
 /** Supervision maintenance of a host. */
@@ -187,13 +188,15 @@ export interface World {
   /**
    * BBUI's store: its one list of entries, the journal, newest first, at most `caps.store`; the
    * claims, in the order they were taken, a host in one at most; the last visit of each user; the
-   * first-seen times, by `<host>|<cause>`, with when a UI last sent each.
+   * first-seen times, by `<host>|<cause>`, with when a UI last sent each; the plans, in the order
+   * they were made, every one kept: the entries cap drops a plan's old entries, never the plan.
    */
   bbui: {
     entries: SimEntry[];
     claims: SimClaim[];
     lastVisit: Map<string, number>;
     firstSeen: Map<string, { at: number; lastSent: number }>;
+    plans: SimPlan[];
     /** The number of the next id, whatever its prefix. */
     nextId: number;
     /** Goes up with every write. */
@@ -361,6 +364,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
       claims: [],
       lastVisit: new Map(),
       firstSeen: new Map(),
+      plans: [],
       nextId: 1,
       revision: 0,
     },

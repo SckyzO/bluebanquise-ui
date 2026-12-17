@@ -100,6 +100,13 @@ export function audit(w: World, e: AuditEntry): void {
   pushJournal(w, e.pack, `AUDIT ${line}`);
 }
 
+/** The hosts among these that a running job of the pack holds. */
+export function busyHosts(w: World, pack: ActionJob['pack'], hosts: string[]): string[] {
+  return hosts.filter((name) =>
+    w.actions.some((j) => j.pack === pack && j.state === 'running' && j.hosts.includes(name))
+  );
+}
+
 /**
  * What the pack APIs do before they start a job: refuse a request for a host a running job of the
  * pack holds, with the AUDIT line of a refused request. `action` is the AUDIT action. Throws.
@@ -111,9 +118,7 @@ export function refuseIfBusy(
   hosts: string[],
   user: string
 ): void {
-  const busy = hosts.filter((name) =>
-    w.actions.some((j) => j.pack === pack && j.state === 'running' && j.hosts.includes(name))
-  );
+  const busy = busyHosts(w, pack, hosts);
   if (busy.length === 0) return;
   const message = `Already in a running job, wait for its end: ${fold(busy)}`;
   audit(w, { user, pack, action, hosts, result: 'failed', job: '', message });

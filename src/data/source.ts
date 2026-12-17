@@ -18,6 +18,7 @@ import type {
   Series,
   Snapshot,
 } from './model';
+import type { PlanInput } from './plans';
 import type { RangeQuery } from './range';
 import type { ActionRecord } from './runAction';
 import type { BbuiLogbookPost } from './wire';
@@ -105,6 +106,24 @@ export interface StoreActions {
    * the store keeps the first time of each. A viewer's report changes nothing (phase 2: 403).
    */
   reportFirstSeen(at: number, keys: string[]): void;
+  /**
+   * `POST /api/v1/plans`: plans a maintenance by `user`, its author; gives the id of the plan. Throws,
+   * and changes nothing, for no node, an unknown one, a text or a window the checks refuse (phase 2's
+   * server answers 400 or 404), or a node another plan holds in that window (409).
+   */
+  plan(input: PlanInput, user: string): string;
+  /**
+   * `POST /api/v1/plans/<id>/cancel`: cancels a scheduled plan, with the reason typed. Throws, and
+   * changes nothing, for an unknown plan (404), a reason the store refuses (400), or a plan that is
+   * not scheduled (409).
+   */
+  cancelPlan(id: string, reason: string, user: string): void;
+  /**
+   * `POST /api/v1/plans/<id>/end`: ends a running plan now, with the reason typed. Throws, and
+   * changes nothing, for an unknown plan (404), a reason the store refuses (400), or a plan that is
+   * not running or is already ending (409).
+   */
+  endPlan(id: string, reason: string, user: string): void;
   /** Adds a logbook entry to a host; gives the id of the entry. */
   addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): string;
 }

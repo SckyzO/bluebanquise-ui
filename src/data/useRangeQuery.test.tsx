@@ -45,6 +45,9 @@ function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
       markRead: unused,
       reportFirstSeen: unused,
       addLogbookEntry: unused,
+      plan: unused,
+      cancelPlan: unused,
+      endPlan: unused,
     },
   };
   return {

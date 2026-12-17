@@ -327,26 +327,30 @@ export interface BbuiLogbookPost {
  * `GET /api/v1/hosts/<host>`: what BBUI keeps about a host. Lists newest first. In phase 2 the
  * backend takes the author from the login, never from the body.
  *
- * The writes (an error answers `{ "error": "<message>" }`: 400 for a text the checks refuse, 404
- * for an unknown host; 403 on the journal and on first-seen for a viewer, who reads no free text):
+ * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
+ * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state; 403 on
+ * the journal and on first-seen for a viewer, who reads no free text):
  *
- * | Call                                | Body                                 | Answer                                                                                                 |
- * | ----------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
- * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`                           | 201, `BbuiNote`                                                                                        |
- * | `PUT /api/v1/hosts/<host>/claim`    | none                                 | 200, `BbuiClaim`: takes it, or takes it over                                                           |
- * | `DELETE /api/v1/hosts/<host>/claim` | none                                 | 204; 409 when there is no claim or it is someone else's                                                |
- * | `PUT /api/v1/claims`                | `{ hosts, take_over }`               | 200, the new claim (`c-`): the free nodes, with `take_over` the others' too; none when nothing is left |
- * | `POST /api/v1/claims/release`       | `{ hosts }`                          | 204: the user's nodes among them leave their claims; 409 when the user holds none                      |
- * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`                    | 201, `BbuiLogbookEntry`                                                                                |
- * | `POST /api/v1/notes`                | `{ hosts, text }`                    | 201, `BbuiNote`: one note on a node set                                                                |
- * | `POST /api/v1/journal`              | `{ hosts, action, text, out_since }` | 201, `BbuiJournalEntry`: the record of an action; `out_since` for End maintenance and Resume only      |
- * | `PUT /api/v1/me/last-visit`         | none                                 | 200, `{ last_visit }`: now                                                                             |
- * | `PUT /api/v1/first-seen`            | `{ at, keys }`                       | 204: a key held keeps its time, a new one takes `at`; a key not sent for a day goes                    |
+ * | Call                                | Body                                                              | Answer                                                                                                 |
+ * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+ * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`                                                        | 201, `BbuiNote`                                                                                        |
+ * | `PUT /api/v1/hosts/<host>/claim`    | none                                                              | 200, `BbuiClaim`: takes it, or takes it over                                                           |
+ * | `DELETE /api/v1/hosts/<host>/claim` | none                                                              | 204; 409 when there is no claim or it is someone else's                                                |
+ * | `PUT /api/v1/claims`                | `{ hosts, take_over }`                                            | 200, the new claim (`c-`): the free nodes, with `take_over` the others' too; none when nothing is left |
+ * | `POST /api/v1/claims/release`       | `{ hosts }`                                                       | 204: the user's nodes among them leave their claims; 409 when the user holds none                      |
+ * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`                                                 | 201, `BbuiLogbookEntry`                                                                                |
+ * | `POST /api/v1/notes`                | `{ hosts, text }`                                                 | 201, `BbuiNote`: one note on a node set                                                                |
+ * | `POST /api/v1/journal`              | `{ hosts, action, text, out_since }`                              | 201, `BbuiJournalEntry`: the record of an action; `out_since` for End maintenance and Resume only      |
+ * | `PUT /api/v1/me/last-visit`         | none                                                              | 200, `{ last_visit }`: now                                                                             |
+ * | `PUT /api/v1/first-seen`            | `{ at, keys }`                                                    | 204: a key held keeps its time, a new one takes `at`; a key not sent for a day goes                    |
+ * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | 201, `BbuiPlan`                                                                                        |
+ * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless scheduled                                                                  |
+ * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless running and not already ending                                             |
  *
- * Notes, logbook entries and claims write their own journal entries in the store; the client writes
- * only the actions'. A claim emptied by a take-over or a release ends with that entry; the store's
- * worker ends a claim once all its nodes are clear, with `ended` by `bbui`. A firing alert on a node
- * holds its claim, silenced or not: only a pending or resolved one does not.
+ * Notes, logbook entries, claims and plans write their own journal entries in the store; the client
+ * writes only the actions'. A claim emptied by a take-over or a release ends with that entry; the
+ * store's worker ends a claim once all its nodes are clear, with `ended` by `bbui`. A firing alert
+ * on a node holds its claim, silenced or not: only a pending or resolved one does not.
  */
 export interface BbuiHostRecord {
   host: string;
@@ -370,6 +374,11 @@ export interface BbuiBoard {
   revision: number;
   /** One per "Take it": the nodes taken together. */
   claims: { id: string; hosts: string; user: string; since: string }[];
+  /**
+   * The scheduled and running plans, and those that ended, were held or were cancelled in the last
+   * 7 days.
+   */
+  plans: BbuiPlan[];
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
   /** By host: the newest entry on that node in the last 7 days. An item's last update. */
@@ -388,6 +397,26 @@ export interface BbuiBoard {
   since_last_visit: { notes: number; maintenances: number };
   /** By `<host>|<cause>`: when a UI first saw a signal that has no time of its own. */
   first_seen: Record<string, string>;
+}
+
+/** A planned maintenance, as the board gives it. Times are ISO 8601 in UTC. */
+export interface BbuiPlan {
+  /** `p-`. */
+  id: string;
+  kind: 'maintenance' | 'drain' | 'update';
+  /** A node set. */
+  hosts: string;
+  /** Null for a viewer. */
+  reason: string | null;
+  drain_at: string;
+  starts_at: string;
+  ends_at: string;
+  assignee: string;
+  author: string;
+  created_at: string;
+  state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
+  /** The nodes not brought back, or that a step failed on, as a node set; null otherwise. */
+  held: string | null;
 }
 
 /** A journal entry as the board gives it. */
@@ -433,16 +462,18 @@ export interface BbuiJournalEntry {
   part: string | null;
   serial: string | null;
   ticket: string | null;
+  /** The plan an entry belongs to: a plan's entries only. */
+  plan: string | null;
   author: string;
   created_at: string;
 }
 
 /**
- * `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `q` looks in
+ * `GET /api/v1/journal?q=&chip=&hosts=&by=&plan=&since=&offset=&limit=`, newest first. `q` looks in
  * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
  * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
  * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
- * groups. The window is `since <= created_at`, ISO 8601 in UTC.
+ * groups. `plan` is a plan id: only the entries of that plan. The window is `since <= created_at`, ISO 8601 in UTC.
  */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];

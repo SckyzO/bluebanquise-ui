@@ -10,8 +10,10 @@ import type {
   BbuiHostRecord,
   BbuiJournalEntry,
   BbuiJournalPage,
+  BbuiPlan,
 } from '../../data/wire';
 import { claimOf, type SimEntry } from '../bbui';
+import type { SimPlan } from '../planner';
 import { host, type World } from '../world';
 
 const iso = (at: number) => new Date(at).toISOString();
@@ -71,6 +73,25 @@ function titleOf(entries: readonly SimEntry[], back: SimEntry): string {
   return (meanwhile('logbook') ?? meanwhile('note') ?? back).text;
 }
 
+// A plan as the board gives it. The worker's own state (its jobs, the nodes it drained) stays in
+// the world.
+function planToWire(p: SimPlan, canRead: boolean): BbuiPlan {
+  return {
+    id: p.id,
+    kind: p.kind,
+    hosts: fold(p.hosts),
+    reason: canRead ? p.reason : null,
+    drain_at: iso(p.drainAt),
+    starts_at: iso(p.startsAt),
+    ends_at: iso(p.endsAt),
+    assignee: p.assignee,
+    author: p.by,
+    created_at: iso(p.createdAt),
+    state: p.state,
+    held: p.held.length === 0 ? null : fold(p.held),
+  };
+}
+
 /**
  * `GET /api/v1/board?today=<ISO>` for `who`, `today` being midnight in their zone. A viewer gets no
  * text, no title and no first-seen key (Operations spec, section 11).
@@ -118,6 +139,16 @@ export function boardOf(w: World, who: Identity, today: number): BbuiBoard {
       user: c.by,
       since: iso(c.since),
     })),
+    // The scheduled and running plans, and those that ended or were held in the last 7 days, or
+    // were cancelled in them (a cancelled plan keeps its planned end).
+    plans: w.bbui.plans
+      .filter(
+        (p) =>
+          p.state === 'scheduled' ||
+          p.state === 'running' ||
+          (p.state === 'cancelled' ? (p.cancelledAt ?? p.endsAt) : p.endsAt) >= w.now - WEEK
+      )
+      .map((p) => planToWire(p, canRead)),
     me: { user: who.user, last_visit: visit === null ? null : iso(visit) },
     last_updates: Object.fromEntries(lastUpdates),
     back,
@@ -141,6 +172,7 @@ const toWire = (e: SimEntry): BbuiJournalEntry => ({
   part: e.part,
   serial: e.serial,
   ticket: e.ticket,
+  plan: e.plan ?? null,
   author: e.by,
   created_at: iso(e.at),
 });
@@ -164,6 +196,7 @@ export function journalPage(entries: readonly SimEntry[], q: JournalQuery): Bbui
     (e) =>
       (q.chip === null || chipOf(e.kind, e.action) === q.chip) &&
       (q.by === null || e.by === q.by) &&
+      (q.plan === null || e.plan === q.plan) &&
       (wanted.size === 0 || e.hosts.some((h) => wanted.has(h))) &&
       (text === '' || said(e))
   );

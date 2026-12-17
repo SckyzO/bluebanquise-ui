@@ -55,6 +55,73 @@ export function validateReason(
   return null;
 }
 
+/** What BBUI adds after a plan's reason when it drains or signs a step: " (plan p-3, alice)". */
+export const planSuffix = (id: string, author: string) => ` (plan ${id}, ${author})`;
+
+/**
+ * The longest reason a plan by `author` takes: what the drain takes for `bbui`, less what BBUI adds
+ * for an id up to p-9999. The dialog's guide: the store checks the reason with the plan's own id.
+ */
+export function planReasonMax(author: string): number {
+  return drainReasonMax('bbui') - [...planSuffix('p-9999', author)].length;
+}
+
+/** The leads "Drain from" offers, in hours before the start; the longest is the limit. */
+export const DRAIN_LEADS_H = [0, 1, 4, 12, 24] as const;
+
+const MINUTE = 60_000;
+/** An hour in ms: the unit of `DRAIN_LEADS_H`. */
+export const HOUR = 60 * MINUTE;
+
+/** Why a plan that runs longer than a week is refused: the End date says it. */
+export const PLAN_TOO_LONG = 'A plan lasts 7 days at most.';
+
+/**
+ * The error message for a plan's times, or null when they are valid: a start at least 5 minutes
+ * from now, an end after it, at most 7 days later, and a drain before the start, at most 24 hours
+ * before it. A drain that falls in the past is valid: the store drains at once. A time that is not
+ * a number fails its check.
+ */
+export function planWindowError(
+  plan: { drainAt: number; startsAt: number; endsAt: number },
+  now: number
+): string | null {
+  const { drainAt, startsAt, endsAt } = plan;
+  if (!(startsAt >= now + 5 * MINUTE)) return 'Start at least 5 minutes from now.';
+  if (!(endsAt > startsAt)) return 'End after the start.';
+  if (!(endsAt - startsAt <= 7 * 24 * HOUR)) return PLAN_TOO_LONG;
+  if (!(drainAt <= startsAt && startsAt - drainAt <= Math.max(...DRAIN_LEADS_H) * HOUR)) {
+    return 'Drain from comes before the start, at most 24 hours before.';
+  }
+  return null;
+}
+
+/** The longest name "Who intervenes" takes. */
+const ASSIGNEE_MAX = 64;
+// A user name's characters: ASCII letters and digits, ".", "_" and "-".
+const USER_NAME_CHARS = /^[A-Za-z0-9._-]+$/;
+const USER_NAME_START = /^[A-Za-z0-9]/;
+
+/**
+ * The error message for who intervenes on a plan, or null: a user name of 1 to 64 ASCII letters,
+ * digits, ".", "_" and "-", that starts with a letter or a digit. A viewer sees it, so it is never
+ * free text. The name is checked without the spaces around it, as the store keeps it: send
+ * `name.trim()`. The store and the plan dialog both check it here.
+ */
+export function assigneeError(name: string): string | null {
+  const value = name.trim();
+  if (value === '') return 'A user name is required.';
+  if (!USER_NAME_CHARS.test(value)) {
+    return 'Who intervenes is a user name: letters, digits, . _ or -.';
+  }
+  if (!USER_NAME_START.test(value)) return 'A user name starts with a letter or a digit.';
+  // ASCII only by now: a character is a UTF-16 unit.
+  if (value.length > ASSIGNEE_MAX) {
+    return `At most ${ASSIGNEE_MAX} characters: this name has ${value.length}.`;
+  }
+  return null;
+}
+
 /** The error message for a note, or null when it is valid: a reason's checks, naming it a note. */
 export function validateNote(text: string): string | null {
   return validateReason(text, STORE_TEXT_MAX, { noun: 'note' });

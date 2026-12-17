@@ -2,10 +2,12 @@
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
 import type { ActionJob, ClusterEvent } from '../data/model';
 import { expand } from '../data/nodeset';
+import type { PlanKind } from '../data/plans';
 import { computeAlerts } from './alerts';
 import { addLogbookEntry, addNote, claimHosts, markRead, recordAction } from './bbui';
 import { genLogs } from './logs';
 import { initialConsole } from './operation';
+import { createPlan } from './planner';
 import { hex, uuid } from './rng';
 import { fillCluster } from './slurm';
 import { host, pushEvent, type SimAlert, type World } from './world';
@@ -135,6 +137,29 @@ function storeRecent(w: World, now: number): void {
   claimHosts(w, ['io11'], 'jdoe', false, now - 30 * MINUTE);
   addNote(w, ['io11'], 'Purging old scratch, 4 TB to go', 'jdoe', now - 25 * MINUTE);
   claimHosts(w, ['c017'], 'mlefevre', false, now - 20 * MINUTE);
+}
+
+// The plans of the Operations spec (section 9), made after the other store seeds (they draw
+// nothing), their created entries two days back: older than jdoe's last visit and the last day,
+// newer than the history. Day 1 starts at the next UTC midnight, so no step comes within 8 hours;
+// each plan drains at its start, and its author intervenes. The store only: their steps are timers.
+function storePlans(w: World, now: number): void {
+  const today = Math.floor(now / DAY) * DAY;
+  const plan = (
+    kind: PlanKind,
+    set: string,
+    reason: string,
+    by: string,
+    [day, from, to]: [number, number, number]
+  ) => {
+    const startsAt = today + day * DAY + from * HOUR;
+    const endsAt = today + day * DAY + to * HOUR;
+    const input = { kind, hosts: expand(set), reason, drainAt: startsAt, startsAt, endsAt };
+    createPlan(w, { ...input, assignee: by }, by, now - 2 * DAY);
+  };
+  plan('maintenance', 'c[033-064]', 'rack r02 firmware', 'mlefevre', [1, 8, 12]);
+  plan('drain', 'c[353-368]', 'Storage move', 'alice', [2, 12, 16]);
+  plan('update', 'g[001-032]', 'Slurm 24.05.5 on partition gpu', 'jdoe', [3, 8, 14]);
 }
 
 function doneJob(
@@ -313,6 +338,7 @@ export function baseline(w: World, now: number): void {
   drain(w, 'g013', '[mlefevre] GPU firmware update', now - 5 * HOUR);
   storeHistory(w, now);
   storeRecent(w, now);
+  storePlans(w, now);
 
   drain(w, 'c098', '[mlefevre] IB link flapping, investigating', now - 26 * HOUR);
 

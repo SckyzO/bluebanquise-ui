@@ -81,6 +81,7 @@ describe('useIdentify, against a page below it', () => {
             chip: null,
             hosts: [],
             by: null,
+            plan: null,
             since: 0,
             offset: 0,
             limit: 5,

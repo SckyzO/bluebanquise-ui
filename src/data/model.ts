@@ -1,6 +1,7 @@
 // The domain model the screens read. Every time is in milliseconds since 1970; refresh periods
 // stay in seconds, as the packs give them.
 import type { JournalChip } from './journalKinds';
+import type { PlanKind } from './plans';
 import type { PackState } from './wire';
 
 /** Power as Operation reads it from the BMC; `bmc` is a BMC that does not answer. */
@@ -160,6 +161,26 @@ export interface Claim {
   since: number;
 }
 
+/** A planned maintenance. Times in ms, node sets expanded. */
+export interface Plan {
+  id: string;
+  kind: PlanKind;
+  hosts: string[];
+  /** null for a viewer. */
+  reason: string | null;
+  drainAt: number;
+  startsAt: number;
+  endsAt: number;
+  assignee: string;
+  /** Its author. */
+  by: string;
+  /** When it was made, in ms. */
+  at: number;
+  state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
+  /** The nodes not brought back, or that a step failed on; empty otherwise. */
+  held: string[];
+}
+
 /** A journal entry as the board gives it. */
 export interface BoardEntry {
   id: string;
@@ -185,6 +206,8 @@ export interface Board {
   claims: Claim[];
   /** The claim that holds each host held. */
   claimByHost: ReadonlyMap<string, Claim>;
+  /** Scheduled and running plans, and those that ended, were held or cancelled in the last 7 days. */
+  plans: Plan[];
   /** `lastVisit`: the user's last "Mark as read", in ms; null when there is none. */
   me: { user: string; lastVisit: number | null };
   /** By host: the newest entry on it in the last 7 days. */
@@ -234,6 +257,8 @@ export interface JournalQuery {
   /** An entry whose set holds one of them; none filters nothing. A group sends its hosts. */
   hosts: string[];
   by: string | null;
+  /** The entries of that plan only; null filters nothing. */
+  plan: string | null;
   /** The window opens at this time, in ms: since <= at. */
   since: number;
   offset: number;

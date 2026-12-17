@@ -30,6 +30,7 @@ import { bbuiHost, boardOf, journalPage } from './serialize/bbui';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
+import { cancelPlan, createPlan, endPlan } from './planner';
 import { queryLines, tailLines } from './query';
 import { createDirector, type Director } from './director';
 import { drain, resume } from './slurm-actions';
@@ -221,6 +222,15 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       if (world.bbui.revision !== revision) publish();
     },
     recordAction: (record, user) => done(recordAction(world, record, user).id),
+    plan: (input, user) => done(createPlan(world, input, user).id),
+    cancelPlan(id, reason, user) {
+      cancelPlan(world, id, reason, user);
+      publish();
+    },
+    endPlan(id, reason, user) {
+      endPlan(world, id, reason, user);
+      publish();
+    },
     addLogbookEntry: (host, entry, user) => done(addLogbookEntry(world, host, entry, user).id),
   };
 
