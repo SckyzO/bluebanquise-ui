@@ -60,11 +60,7 @@ export function ActionsMenu({
         <Menu.Item
           icon={LogOut}
           disabled={running !== null}
-          description={
-            running === null
-              ? 'Drains it in Slurm, then starts maintenance. Asks a reason first.'
-              : stillRunning(running)
-          }
+          description={running === null ? menuDescription('takeOut') : stillRunning(running)}
           onSelect={() => onOpen('takeOut')}
         >
           <MenuLabel>Take out of production…</MenuLabel>
