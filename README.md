@@ -215,8 +215,8 @@ Roles (switcher in the user menu):
 | Role     | Can                                                                                                                                                                                                                                                             |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | viewer   | Overview (summaries, map, firing alerts), Hosts and Alerts, read only. Host pages and actions are locked, and there is no link to Loki Explore. Slurm and Logs are not in the sidebar nor in the palette, and a direct link to either shows the page-level lock |
-| operator | Everything per host and per node, every action                                                                                                                                                                                                                  |
-| admin    | Same as operator, plus the Configuration tab of Settings (cluster name, links, Slurm layout, data sources) and an "Edit inventory" button that is disabled ("Coming next")                                                                                      |
+| operator | Everything per host and per node, every action, but power on, off and reset on more than one node                                                                                                                                                               |
+| admin    | Same as operator, plus power on, off and reset on more than one node, the Configuration tab of Settings (cluster name, links, Slurm layout, data sources) and an "Edit inventory" button that is disabled ("Coming next")                                       |
 
 On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish, Plan a maintenance, Cancel…, End now… and Add a note are disabled ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it, and the admin also sets its thresholds in Settings, Configuration.
 
@@ -266,6 +266,8 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 - BBUI's own store (notes, claims, logbook, journal, plans), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
 - BBUI's backend runs the planned maintenances.
 - BBUI's backend ends the claims whose nodes are back in production.
+- The journal entry of a power change in batches names only the hosts sent, not those of the batches a closed tab stopped.
+- BBUI's backend writes the "not sent" entry of a power change in batches whose user became a viewer before the last batch, since the store refuses a viewer's writes.
 
 The simulator already speaks the wire formats of these sources, so phase 2 is a change of transport, not a rewrite of the screens.
 
@@ -274,6 +276,8 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
 - Notes, claims, the logbook, the journal and the plans live in the simulated BBUI store, which resets with the cluster. The journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
 - Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
+- A power change on more than 8 nodes goes in batches from the browser: closing the tab stops the batches not sent yet, and the journal entry, written with the first batch, still names every host.
+- The Slurm page's Drain or resume form and its Out of production list do not go through the action dialog: they ask no typed count above 16 nodes, and their Resume asks no reason.
 - `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs tab say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
 - On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 and 0.14.0 closed.
 
