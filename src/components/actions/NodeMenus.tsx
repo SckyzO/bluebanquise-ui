@@ -64,6 +64,15 @@ const GROUP_LABELS: Record<MenuGroup, string> = {
 const POWER_TOOLTIP =
   'Operation runs bluebanquise-power through the BMC. Off and reset kill the running jobs.';
 
+/**
+ * How long the pointer or the focus stays on a menu's trigger before its tooltip opens. As an item
+ * opens its dialog, the menu gives the focus back to the trigger and the dialog takes it at once:
+ * Cosmos's `Tooltip` reads that focus and that blur, in one task, against the state it rendered, and
+ * stayed open over the dialog, so the first Escape closed it and not the dialog. With a delay, the
+ * blur cancels the opening before it is due (docs/cosmos-ports.md).
+ */
+const TRIGGER_TOOLTIP_DELAY_MS = 300;
+
 const selectSources = (s: Snapshot) => s.sources;
 
 /** The dot of an item that N counts: a bare dot, named for a screen reader. */
@@ -201,7 +210,7 @@ export function NodeMenus({
         </Button>
       </Tooltip>
       <Menu>
-        <Tooltip content={POWER_TOOLTIP}>
+        <Tooltip content={POWER_TOOLTIP} delay={TRIGGER_TOOLTIP_DELAY_MS}>
           <Menu.Trigger ref={powerTrigger} variant="secondary" icon={Power}>
             Power
           </Menu.Trigger>
@@ -222,6 +231,7 @@ export function NodeMenus({
       </Menu>
       <Menu>
         <Tooltip
+          delay={TRIGGER_TOOLTIP_DELAY_MS}
           content={
             (one
               ? 'Supervision, Slurm and inventory actions on this host.'

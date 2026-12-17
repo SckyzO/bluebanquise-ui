@@ -197,6 +197,37 @@ describe('NodeMenus', () => {
     expect(power.getByRole('menuitem', { name: 'Network (PXE)…' })).toBeEnabled();
   });
 
+  it("keeps a trigger's tooltip shut when the focus only passes through it, as a dialog opens", () => {
+    vi.useFakeTimers();
+    try {
+      mount((host) => [host('c017')]);
+      const tooltipOf = (trigger: HTMLElement) =>
+        document.getElementById(trigger.getAttribute('aria-describedby')!)!;
+      const field = document.createElement('input');
+      document.body.append(field);
+      for (const trigger of [
+        screen.getByRole('button', { name: 'Power' }),
+        screen.getByRole('button', { name: /^Actions/ }),
+      ]) {
+        // The menu gives the focus back to its trigger as the dialog takes it, in the same task.
+        reactAct(() => {
+          trigger.focus();
+          field.focus();
+        });
+        reactAct(() => void vi.runAllTimers());
+        expect(tooltipOf(trigger)).toHaveClass('opacity-0');
+        // A real visit still opens it.
+        reactAct(() => trigger.focus());
+        reactAct(() => void vi.runAllTimers());
+        expect(tooltipOf(trigger)).toHaveClass('opacity-100');
+        reactAct(() => field.focus());
+      }
+      field.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a viewer gets Probe now disabled with its reason, as every item', () => {
     const { packs } = mount((host) => [host('c017')], 'viewer');
     const probe = screen.getByRole('button', { name: 'Probe now' });
