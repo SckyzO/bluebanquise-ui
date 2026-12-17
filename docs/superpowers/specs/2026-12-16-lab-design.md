@@ -1,6 +1,6 @@
 # The lab: a simulated BlueBanquise site for phase 2
 
-Status: draft for review (2026-12-16)
+Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1.
 
 The lab is a docker compose that plays a BlueBanquise site. One Node container, "the site", runs the existing simulator (`src/sim`) on the real clock and answers as the packs, the exporters and rsyslog would. Next to it run a real Prometheus, Alertmanager, Loki with Alloy, Apache, and BBUI in live mode. Phase 2 is built and tested against it.
 
@@ -264,25 +264,26 @@ The browser's behavior does not change: the scenario tests stay green as they ar
 | Pack | Where | Routes (relative to `/webui/<pack>/`) | From |
 |---|---|---|---|
 | Supervision | `mg1:8091` | `GET api/summary`, `api/hosts`, `api/hosts/<host>`, `api/hosts/<host>/events`, `api/jobs/<job>`; `POST api/hosts/<host>/probe`, `…/acknowledge`; `POST` and `DELETE api/hosts/<host>/maintenance` | `supervisionSummary`, `supervisionHosts`, `supervisionHost`, `supervisionEvents`, `packJobs` |
-| Operation | `mg1:8092` | `GET api/summary`, `api/hosts/<host>/console?offset=&inode=`, `api/jobs?host=`, `api/jobs/<job>`; `POST api/power`, `api/boot` | `operationSummary`, `consoleOf`, `packJobs` |
+| Operation | `mg1:8092` | `GET api/summary`, `api/hosts/<host>/console?offset=&inode=`, `api/jobs?host=`, `api/jobs/<job>`; `POST api/power`, `api/boot` | `operationSummary`, `consoleWire`, `packJobs` |
 | Slurm | `mg1:8095` | `GET api/summary`, `api/hosts`, `api/jobs?host=`, `api/jobs/<job>`; `POST api/drain`, `api/resume` | `slurmSummary`, `slurmHosts`, `packJobs` |
 | Supervision exporter | `mg1:9810` | `GET /metrics`, with no login, as upstream | Section 5 |
 | slurmrestd | `mg1:6820` | `GET /slurm/v0.0.46/jobs` | `slurmrestdJobs` |
 
 - `api/summary` is open to viewers; every other route needs `operator`, as the READMEs say.
-- A write answers `202 {"job": "<id>", "url": "api/jobs/<id>", "message": …}`, then the job follows the world's timers.
+- A probe, power, boot, drain or resume answers `202 {"job": "<id>", "url": "api/jobs/<id>", "message": …}`, then the job follows the world's timers. Supervision's acknowledge and maintenance answer at once, `200 {"message": …}` or `409 {"error": …}`, as the pack's code does.
 - How BBUI authenticates to slurmrestd (JWT) is the sources spec's question. Until then the lab checks the header pair slurmrestd's JWT login uses (`X-SLURM-USER-NAME`, `X-SLURM-USER-TOKEN`) against a token in `lab/users/` (my call; the header names are unverified).
 
 **Logins, by the rules of `webui_auth.py`.** The site uses `server/auth/`, the module the store spec places in S3 (its section 3). It lands with the lab's first PR instead, so the simulated packs and BBUI share one implementation (section 13).
 
 - **The users files.** `users.yml`, then `users.d/*.yml` in alphabetical order. The first definition wins. An entry needs `password_hash` and `role`, and the levels are `viewer` < `operator` < `admin`. The files are read again when one changes.
+- **The reader.** The `yaml` package, 2.9.1, reads the files as PyYAML's `safe_load` does in `webui_auth.py`, so a file the packs accept is never refused (maintainer).
 - **Hashes.** Werkzeug's `scrypt` and `pbkdf2:sha256`. An unknown user is checked against a dummy hash, so it takes as long as a wrong password.
 - **The answers:**
   - 401 with `WWW-Authenticate: Basic realm="BlueBanquise"`, without credentials or with wrong ones;
   - 403 for a level too low;
   - 415 for a write that is not `application/json`;
-  - 400 for a text that is not one line of at most 1000 characters;
-  - 404 as JSON for a host the inventory does not have.
+  - 400 for a text that is not one line of at most 1000 characters, and for a Slurm drain reason over 200 characters with its `[<user>] ` prefix (`MAX_REASON` in the Slurm pack's `common.py`);
+  - 404 as JSON for a host in the path that the inventory does not have. A host the pack does not know inside a JSON body (power, boot, drain, resume) gets 400 with the pack's message.
 - **Audit lines.** Every accepted write is audited, and so are the 403 and 415 refusals, with the method and path as the action, by the existing `audit` of `src/sim/jobs.ts`. A wrong password, a bad text or an unknown host leaves no line, as the README says. The packs' escaping and 8000-character cut apply. Each line goes to the site's stdout and, as syslog, to Loki (section 6).
 - **The lab's users** live in `lab/users/users.yml`:
 
@@ -593,7 +594,7 @@ BBUI itself gains nothing.
 |---|---|
 | `lab-render` | Reference variables and simulator inventory to `lab/.render/`: targets, network aliases, `prometheus.yml`, rules, `alertmanager.yml`, `config.alloy`. It runs in the dev image |
 | `lab-check` | `lab-render`, the site image, `promtool check config` and `check rules`, `amtool check-config`, `alloy fmt`, `loki -verify-config`, each in its pinned image, and the floor versions of section 9 |
-| `lab-up` | `lab-render`, the images, `compose up` with the demo profile, then waits for `/lab/api/health` and prints the URLs |
+| `lab-up` | `lab-render`, the images, `compose up` with the demo profile, then waits for `/lab/api/health` and prints the URLs. In L1, before the render and the health page exist, the demo file publishes Apache only and `lab-up` waits on the compose healthchecks |
 | `lab-down` | Stops the lab, volumes kept |
 | `lab-clean` | Stops it, drops the volumes and `lab/.render/` |
 | `lab-test` | The test profile under its own project name, the tests from a runner container on the network, then down whatever the result. Exit code of the tests |
@@ -605,7 +606,7 @@ BBUI itself gains nothing.
 
 - **The demo lab is one per machine.** Its project is `bbui-lab`. `make lab-up` refuses when a lab started from another worktree runs, and names that worktree; each container carries the label `org.bluebanquise-ui.lab.worktree`.
 - **`lab-test` uses its own project,** `bbui-lab-test-<8 hex of the worktree path>`, so it never touches the demo.
-- **`lab-test`, `test-e2e` and `test-e2e-image` take the shared e2e lock,** `flock /tmp/bbui-e2e.lock`. Two of them never run at once on one machine, and a second one waits with a message.
+- **`lab-test`, `test-e2e` and `test-e2e-image` take the shared e2e lock,** `flock /tmp/bbui-e2e.lock`. Two of them never run at once on one machine, and a second one waits with a message. `flock` comes from util-linux: the README lists it next to docker, make and git for these targets (maintainer).
 
 **No CI job** (maintainer). The lab is a proof of concept and runs on a workstation. `make check` stays the gate of a pull request. If the lab moves to the maintainer's own Git server and CI runner, a job there runs `make lab-check lab-test`.
 
@@ -671,6 +672,8 @@ BBUI itself gains nothing.
    - a viewer: 200 on `api/summary`, 403 on `api/hosts`, and 403 on a write, with a `refused` audit line;
    - an operator's write sent as a form: 415, with a `refused` audit line;
    - the same write in JSON: 202, then the job ends `success`, and `api/hosts/<host>` shows the change.
+
+   In L1 the `refused` audit lines reach only the site's stdout, which the runner cannot read: unit tests on the same handler cover them, and the lab checks them through Loki from L3.
 6. **The summary contract.** Every pack's `api/summary` has the shape of the federator README's example: contract 1 and every field.
 7. **The prod rules.** `/api/v1/rules` lists the groups of the copied files, and no rule is unhealthy after two evaluations. The CPU rules have data for the login and service hosts.
 8. **The world and the chain agree.** The hosts that do not answer by `/lab/api/expected`, the lab's predicate, are the hosts with `DemoHostDown` firing, once its `for` has passed.
@@ -725,7 +728,7 @@ The lab comes after S1 and S2 of the store spec, and before the sources spec and
 
 | PR | Title | Content | Needs |
 |---|---|---|---|
-| L1 | `feat(lab): a simulated site that serves the packs` | `src/sim/drive.ts`, with `index.ts` on it; `server/auth/`; the site with the packs' routes and writes, and slurmrestd; `vite.lab.config.ts` and the image; Apache; the users files; the base and test compose files; `lab-up`, `-down`, `-clean`, `-test`; the e2e lock; tests 5 and 6 | S1 merged: the SSR build and the Node runtime image |
+| L1 | `feat(lab): a simulated site that serves the packs` | `src/sim/drive.ts`, with `index.ts` on it; `server/auth/`; the site with the packs' routes and writes, and slurmrestd; `vite.lab.config.ts` and the image; Apache; the users files; the base and test compose files, and a first demo file that publishes Apache only; `lab-up`, `-down`, `-clean`, `-test`; the e2e lock; tests 5 and 6 | S1 merged: the SSR build and the Node runtime image |
 | L2 | `feat(lab): exporters, Prometheus and Alertmanager` | `upAt`, `xid`, the lab's predicate; the exporter views and the `Host` dispatch; the render (targets, aliases, `prometheus.yml`, `alertmanager.yml`) from `lab/reference/`; the copied prod rules and `SOURCE.md`; `bluebanquise.yml`, `demo.yml`; the webhook receiver; the control API; `lab-check`; tests 1 to 3, 7 and 8 | L1 |
 | L3 | `feat(lab): logs through Alloy to Loki` | The syslog sender; `config.alloy` with the `fn` rules; Loki; the health page's log check; test 4 | L2 |
 | L4 | `feat(lab): the control page and the demo profile` | The page; Grafana and its data sources; the published ports; `lab-scenario`, `-reset`, `-logs`; the README section | L2, L3 |
