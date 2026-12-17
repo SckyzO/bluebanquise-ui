@@ -11,7 +11,7 @@ import {
   makeSnapshot,
   seededOps,
 } from './fixtures/ops';
-import { handoverOf, isNewSince } from './handover';
+import { handoverOf, handoverText, isNewSince, type Handover } from './handover';
 import { itemsOf } from './issues';
 
 const VISIT = NOW - 16 * HOUR;
@@ -112,5 +112,84 @@ describe('isNewSince', () => {
     expect(isNewSince(makeItem({ start: NOW, startIsFallback: true }), VISIT)).toBe(false);
     // A maintenance is planned work, not news.
     expect(isNewSince(makeItem({ kind: 'maintenance', start: VISIT + MINUTE }), VISIT)).toBe(false);
+  });
+});
+
+describe('handoverText', () => {
+  const news: Handover = {
+    since: VISIT,
+    fromVisit: true,
+    newIssues: 4,
+    returned: 2,
+    notes: 3,
+    maintenances: 1,
+  };
+  // The Journal from the visit + 1 ms: since_last_visit counts what comes strictly after it.
+  const after = encodeURIComponent(new Date(VISIT + 1).toISOString());
+
+  it('says the window, then each count with its words and its place, in the band order', () => {
+    expect(handoverText(news, true, NOW, 'UTC')).toEqual({
+      name: 'Since your visit',
+      since: 'Since your visit, 10 Dec 17:00 UTC',
+      counts: [
+        { key: 'issues', count: 4, words: 'new issues', href: '/operations?since=visit' },
+        {
+          key: 'returned',
+          count: 2,
+          words: 'returned to production',
+          href: '/operations?since=visit&stage=back',
+        },
+        {
+          key: 'notes',
+          count: 3,
+          words: 'notes',
+          href: `/operations?tab=journal&kind=notes&since=${after}`,
+        },
+        {
+          key: 'maintenances',
+          count: 1,
+          words: 'maintenance started',
+          href: `/operations?tab=journal&kind=maintenances&since=${after}`,
+        },
+      ],
+      nothing: 'Nothing new since your visit',
+    });
+  });
+
+  it('words a count of one, and leaves out a count of 0', () => {
+    const one = { ...news, newIssues: 1, returned: 0, notes: 1, maintenances: 2 };
+    expect(
+      handoverText(one, true, NOW, 'UTC').counts.map((c) => [c.key, c.count, c.words])
+    ).toEqual([
+      ['issues', 1, 'new issue'],
+      ['notes', 1, 'note'],
+      ['maintenances', 2, 'maintenances started'],
+    ]);
+    const none = { ...news, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
+    expect(handoverText(none, true, NOW, 'UTC').counts).toEqual([]);
+  });
+
+  it('a viewer gets notes and maintenances with no place: the Journal is locked', () => {
+    expect(handoverText(news, false, NOW, 'UTC').counts.map((c) => [c.key, c.href])).toEqual([
+      ['issues', '/operations?since=visit'],
+      ['returned', '/operations?since=visit&stage=back'],
+      ['notes', null],
+      ['maintenances', null],
+    ]);
+  });
+
+  it('with no visit, names the last 24 hours, and the Journal opens its own period', () => {
+    const text = handoverText({ ...news, fromVisit: false }, true, NOW, 'UTC');
+    expect(text).toMatchObject({
+      name: 'In the last 24 hours',
+      since: 'In the last 24 hours',
+      nothing: 'Nothing new in the last 24 hours',
+    });
+    expect(text.counts.map((c) => c.href)).toEqual([
+      '/operations?since=visit',
+      '/operations?since=visit&stage=back',
+      '/operations?tab=journal&kind=notes&period=24h',
+      '/operations?tab=journal&kind=maintenances&period=24h',
+    ]);
   });
 });

@@ -148,6 +148,7 @@ The entry records what was sent; the result stays in the pack's job.
 - A journal row opens the node's Events tab, not "the right date": the host page has no time travel.
 - The Planned tab follows the Times preference, not always UTC. Racks hold 32 compute nodes, as in the simulator, not 96.
 - The mockup's caption has the plan's detail list "the Slurm jobs that end before the window". The model has no job end times (Out of scope), so the panel shows the nodes and their state, and the dialog counts the running jobs.
+- The Overview's four Operations tiles share one row from about 1440 px, or with the sidebar collapsed. Below that they sit two by two, and in one column on a phone, as the Cosmos `KpiGrid` steps its columns, the same as the KPI row above them.
 
 ## Design
 
@@ -553,12 +554,12 @@ Each drains at its start, so no seeded timer fires within 8 hours.
 
 A section under the KPI row: the handover line, then four tiles in the wave 1 `KpiGrid`. Each tile is a `KpiCard` with an `href` to Operations, filtered (maintainer).
 
-**Handover line:** "Since your visit (yesterday 18:04 UTC): 4 new issues · 2 returned · 3 notes", and "Operations →" at the end. The counts are the band's, each a link to the same place, and the line keeps the band's words, so "2 returned" since the visit never reads like the tile's "Back in production today".
+**Handover line:** "Since your visit, 10 Dec 17:00 UTC: 7 new issues, 2 returned to production, 1 note", and "Operations →" at the end. The counts are the band's, each a link to the same place, and the line keeps the band's words, so "2 returned" since the visit never reads like the tile's "Back in production today".
 
 | Tile | Value | Sub | Link |
 |---|---|---|---|
-| Issues, nobody on it | Detected items | "of 8 issues · oldest 3 h (svc4)" | `/operations?stage=detected` |
-| In maintenance | Maintenance items | "3 nodes · oldest since 06:20 (g013)" | `?stage=maintenance` |
+| Issues, nobody on it | Detected items | "of 8 issues, oldest 3 h (svc4)" | `/operations?stage=detected` |
+| In maintenance | Maintenance items | "3 nodes, oldest since 06:20 (g013)" | `?stage=maintenance` |
 | Back in production today | Back today rows | "median time out 2 h 06" | `?stage=back` |
 | Planned, next 7 days | Plans running now or starting within 7 days | "next: Tue 08:00, rack r02 (32 nodes)" | `?tab=planned` |
 

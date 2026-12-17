@@ -1,7 +1,10 @@
 // What the band "Since your visit" counts (spec §2): the news since the last "Mark as read", or of
-// the last 24 hours with none. Counts only: the band shows no free text.
+// the last 24 hours with none. Counts only: the band shows no free text. The band and the
+// Overview's handover line (spec §10) say it in the same words, from `handoverText`.
+import { formatWhen } from '../../app/time';
 import type { Board, Snapshot } from '../../data/model';
 import { backRowsOf, hostsInItems } from './backToday';
+import type { JournalPeriod } from './params';
 import type { Item } from './types';
 
 const DAY = 86_400_000;
@@ -49,5 +52,88 @@ export function handoverOf(
     returned: backRowsOf(board, snapshot, inItem, since).length,
     notes: board.sinceLastVisit.notes,
     maintenances: board.sinceLastVisit.maintenances,
+  };
+}
+
+/** One count of the band: the number, then its words, and where it leads. */
+export interface HandoverCount {
+  key: 'issues' | 'returned' | 'notes' | 'maintenances';
+  count: number;
+  /** For one or for several: "new issue", "new issues", "returned to production". */
+  words: string;
+  /** Null for a viewer's notes and maintenances: the Journal is locked, so they are plain text. */
+  href: string | null;
+}
+
+/** What the band says, and the Overview's handover line with it. */
+export interface HandoverText {
+  /** Its window, which names the region: "Since your visit", "In the last 24 hours". */
+  name: string;
+  /** Before the counts: "Since your visit, 10 Dec 17:00 UTC", or "In the last 24 hours". */
+  since: string;
+  /** The counts above 0, in the band's order. */
+  counts: HandoverCount[];
+  /** What it says with no count: "Nothing new since your visit". */
+  nothing: string;
+}
+
+/**
+ * The band's words for `handover`, with their links (spec §2), so the band and the Overview line
+ * (spec §10) never say it two ways. New issues open Now with ?since=visit, returns its Back stage.
+ * Notes and maintenances open the Journal from the visit + 1 ms (the board counts entries strictly
+ * after it), or on its last 24 hours with no visit, as the Journal names any `?since` "Since your
+ * visit"; with `canRead` false (a viewer) they lead nowhere, and a note's text is never shown.
+ */
+export function handoverText(
+  handover: Handover,
+  canRead: boolean,
+  now: number,
+  timeZone: string | undefined
+): HandoverText {
+  const { since, fromVisit } = handover;
+  const journal = (kind: 'notes' | 'maintenances') =>
+    canRead
+      ? `/operations?${new URLSearchParams({
+          tab: 'journal',
+          kind,
+          ...(fromVisit
+            ? { since: new Date(since + 1).toISOString() }
+            : { period: '24h' satisfies JournalPeriod }),
+        })}`
+      : null;
+  const all: HandoverCount[] = [
+    {
+      key: 'issues',
+      count: handover.newIssues,
+      words: handover.newIssues === 1 ? 'new issue' : 'new issues',
+      href: '/operations?since=visit',
+    },
+    {
+      key: 'returned',
+      count: handover.returned,
+      words: 'returned to production',
+      href: '/operations?since=visit&stage=back',
+    },
+    {
+      key: 'notes',
+      count: handover.notes,
+      words: handover.notes === 1 ? 'note' : 'notes',
+      href: journal('notes'),
+    },
+    {
+      key: 'maintenances',
+      count: handover.maintenances,
+      words: handover.maintenances === 1 ? 'maintenance started' : 'maintenances started',
+      href: journal('maintenances'),
+    },
+  ];
+  return {
+    name: fromVisit ? 'Since your visit' : 'In the last 24 hours',
+    since: fromVisit
+      ? `Since your visit, ${formatWhen(since, now, timeZone)}`
+      : 'In the last 24 hours',
+    // A count of 0 is left out.
+    counts: all.filter((c) => c.count > 0),
+    nothing: fromVisit ? 'Nothing new since your visit' : 'Nothing new in the last 24 hours',
   };
 }
