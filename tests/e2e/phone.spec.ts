@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { scrollWidths } from './helpers';
 
 // Every page at 390 px (an iPhone 14), as operator then as admin: nothing scrolls sideways, nothing
 // in `main` ends past the screen, and a full-page screenshot goes to test-results/phone/.
@@ -56,20 +57,6 @@ async function misfits(page: Page, roots: string): Promise<string[]> {
     },
     { width: WIDTH, roots }
   );
-}
-
-// The app scrolls inside the shell, not the document, so the document's own width proves nothing:
-// the document and every ancestor of `main` that scrolls must be at most 390 px wide inside.
-async function scrollWidths(page: Page): Promise<string[]> {
-  return page.evaluate((width) => {
-    const out: string[] = [];
-    const root = document.documentElement;
-    if (root.scrollWidth > width) out.push(`html (${root.scrollWidth})`);
-    for (let el = document.querySelector('main'); el; el = el.parentElement) {
-      if (el.scrollWidth > width) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
-    }
-    return out;
-  }, WIDTH);
 }
 
 // Make the viewport as tall as the page's content, so a full-page screenshot shows all of it.
@@ -153,7 +140,7 @@ for (const role of ['Operator', 'Admin'] as const) {
       // A drawer covers the page: the page gets its own picture first.
       if (visit.open) await shoot(page, role, `${visit.name}-list`);
       await visit.open?.(page);
-      expect(await scrollWidths(page)).toEqual([]);
+      expect(await scrollWidths(page, WIDTH)).toEqual([]);
       // The drawer slides in: measure it once it has stopped.
       await expect
         .poll(() =>

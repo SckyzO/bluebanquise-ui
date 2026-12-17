@@ -1,19 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { journalParams, tabOf, withTab } from './params';
+import { journalParams, nowParams, plannedParams, tabOf, withTab } from './params';
 
 const q = (s: string) => new URLSearchParams(s);
 
 describe('operations params', () => {
-  it('an unknown or missing tab opens the first', () => {
-    expect(tabOf(q(''))).toBe('journal');
-    expect(tabOf(q('tab=nope'))).toBe('journal');
-    expect(tabOf(q('tab=journal'))).toBe('journal');
+  it('the Now tab is the default: an unknown or missing tab opens it', () => {
+    expect(tabOf(null)).toBe('now');
+    expect(tabOf('nope')).toBe('now');
+    expect(tabOf('now')).toBe('now');
+    expect(tabOf('journal')).toBe('journal');
+    expect(tabOf('planned')).toBe('planned');
   });
 
-  it('withTab keeps the other parameters', () => {
-    expect(withTab(q('tab=journal&node=c001&jq=fan'), 'journal').toString()).toBe(
-      'node=c001&jq=fan'
+  it('withTab keeps the other parameters, and leaves Now out of the URL', () => {
+    expect(withTab(q('tab=journal&node=c001&jq=fan'), 'now').toString()).toBe('node=c001&jq=fan');
+    expect(withTab(q('stage=taken'), 'journal').toString()).toBe('stage=taken&tab=journal');
+  });
+
+  it("withTab closes the plan panel when it leaves Planned, and keeps Planned's week", () => {
+    expect(withTab(q('tab=planned&plan=p-3&week=2026-12-14'), 'now').toString()).toBe(
+      'week=2026-12-14'
     );
+    expect(withTab(q('tab=planned&plan=p-3'), 'journal').toString()).toBe('tab=journal');
+    expect(withTab(q('plan=p-3'), 'planned').toString()).toBe('plan=p-3&tab=planned');
+  });
+
+  it('withTab drops ?since: the visit on Now, a time on the Journal', () => {
+    expect(withTab(q('since=visit&stage=back'), 'journal').toString()).toBe(
+      'stage=back&tab=journal'
+    );
+    expect(
+      withTab(q('tab=journal&kind=notes&since=2026-12-15T08:00:00.001Z'), 'now').toString()
+    ).toBe('kind=notes');
   });
 
   it('journalParams reads its parameters', () => {
@@ -53,5 +71,57 @@ describe('operations params', () => {
     expect(since('2026-12-15')).toBeNull();
     expect(since('2026-12-15T10:00:00Z')).toBe(Date.UTC(2026, 11, 15, 10));
     expect(since('2026-12-15T11:00:00+01:00')).toBe(Date.UTC(2026, 11, 15, 10));
+  });
+
+  it('nowParams reads its parameters', () => {
+    expect(nowParams(q('stage=taken&who=mine&groupby=rack&q=c01&since=visit'))).toEqual({
+      stage: 'taken',
+      who: 'mine',
+      groupby: 'rack',
+      q: 'c01',
+      sinceVisit: true,
+    });
+  });
+
+  it('nowParams falls back on ?stage=foo, ?who=bar and ?groupby=baz', () => {
+    expect(nowParams(q('stage=foo&who=bar&groupby=baz&since=2026-12-15T08:00:00Z'))).toEqual({
+      stage: null,
+      who: 'all',
+      groupby: 'cause',
+      q: '',
+      sinceVisit: false,
+    });
+    expect(nowParams(q(''))).toEqual({
+      stage: null,
+      who: 'all',
+      groupby: 'cause',
+      q: '',
+      sinceVisit: false,
+    });
+  });
+
+  it("?group= is the Journal's filter and does not set Now's grouping", () => {
+    expect(nowParams(q('group=rack')).groupby).toBe('cause');
+    expect(nowParams(q('group=person')).groupby).toBe('cause');
+  });
+
+  it('plannedParams reads ?week as a date and keeps ?plan', () => {
+    expect(plannedParams(q('week=2026-12-16&plan=p-12'))).toEqual({
+      week: '2026-12-16',
+      plan: 'p-12',
+    });
+    expect(plannedParams(q(''))).toEqual({ week: null, plan: null });
+    expect(plannedParams(q('plan='))).toEqual({ week: null, plan: null });
+  });
+
+  it('?week=2026-13-45 is the current week; ?plan=p-999 is kept, and the panel says so', () => {
+    expect(plannedParams(q('week=2026-13-45&plan=p-999'))).toEqual({ week: null, plan: 'p-999' });
+    // A date has to survive a round trip: 30 February does not.
+    const week = (v: string) => plannedParams(q(`week=${encodeURIComponent(v)}`)).week;
+    expect(week('2026-02-30')).toBeNull();
+    expect(week('2026-12-1')).toBeNull();
+    expect(week('2026-12-14T00:00:00Z')).toBeNull();
+    expect(week('0026-12-14')).toBeNull();
+    expect(week('2028-02-29')).toBe('2028-02-29');
   });
 });

@@ -15,6 +15,22 @@ const MAINTENANCES = new Set([
 
 const isMaintenance = (action: string | null) => action !== null && MAINTENANCES.has(action);
 
+// The two ways back to production, by name whatever the kind of entry: a plan's ending writes them
+// too. When the nodes had left production is recorded with them.
+const RETURNS = new Set([
+  actionName('supervision', 'maintenance stop'),
+  actionName('slurm', 'resume'),
+]);
+
+/** End maintenance or Resume: a return to production. */
+export const isReturn = (action: string | null) => action !== null && RETURNS.has(action);
+
+// A maintenance started, by name whatever the kind, so a planned start counts.
+const STARTS = new Set([actionName('supervision', 'maintenance start'), TAKE_OUT_OF_PRODUCTION]);
+
+/** Start maintenance or Take out of production: what the band counts as a maintenance started. */
+export const isStart = (action: string | null) => action !== null && STARTS.has(action);
+
 /** The chip an entry goes under; null for a kind this client does not know. Claims are Actions. */
 export function chipOf(kind: string, action: string | null): JournalChip | null {
   switch (kind) {
@@ -58,6 +74,22 @@ const CLAIM_LABELS: Record<string, string> = {
   ended: 'Claim ended',
 };
 
+const PLAN_LABELS: Record<string, string> = {
+  created: 'Planned',
+  drained: 'Drained',
+  'end now': 'Ended early',
+  ended: 'Ended',
+  held: 'Held',
+  cancelled: 'Cancelled',
+};
+
+// The pack actions a plan runs, which keep their own names.
+const PLAN_PACK_ACTIONS = new Set([
+  actionName('supervision', 'maintenance start'),
+  actionName('supervision', 'maintenance stop'),
+  actionName('slurm', 'resume'),
+]);
+
 /**
  * What an entry says before its text: a claim event in words, an action by its name; null for a
  * note, a logbook entry or a kind this client does not know, which are their text alone.
@@ -68,6 +100,9 @@ export function eventLabel(kind: string, action: string | null): string | null {
       return (action !== null && CLAIM_LABELS[action]) || null;
     case 'action':
       return action;
+    case 'plan':
+      if (action === null) return null;
+      return PLAN_LABELS[action] ?? (PLAN_PACK_ACTIONS.has(action) ? action : null);
     default:
       return null;
   }

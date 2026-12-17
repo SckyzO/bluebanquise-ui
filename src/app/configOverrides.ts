@@ -1,5 +1,11 @@
 import { validateNodeMapStyle, type NodeMapStyle } from '../components/nodeMapStyle';
-import { toExpression, validateConfig, type Config, type KpiKey } from '../config';
+import {
+  toExpression,
+  validateConfig,
+  type Config,
+  type KpiKey,
+  type OperationsConfig,
+} from '../config';
 
 const STORAGE_KEY = 'bbui.config';
 
@@ -8,6 +14,7 @@ export type ConfigOverrides = {
   links?: Partial<Config['links']>;
   slurm?: Partial<Config['slurm']>;
   kpis?: Partial<Record<KpiKey, string>>;
+  operations?: Partial<OperationsConfig>;
   // The whole style the admin saved, preset and edits: it replaces the deployed one.
   nodeMapStyle?: NodeMapStyle;
 };
@@ -16,7 +23,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // The shape is checked field by field by `applyOverrides` (through `validateConfig`); here only
-// the four sections are kept, so a stray key does not travel.
+// the five sections are kept, so a stray key does not travel.
 export function loadOverrides(): ConfigOverrides {
   let stored: unknown;
   try {
@@ -32,6 +39,9 @@ export function loadOverrides(): ConfigOverrides {
   if (isRecord(stored.links)) out.links = stored.links as ConfigOverrides['links'];
   if (isRecord(stored.slurm)) out.slurm = stored.slurm as ConfigOverrides['slurm'];
   if (isRecord(stored.kpis)) out.kpis = stored.kpis as ConfigOverrides['kpis'];
+  if (isRecord(stored.operations)) {
+    out.operations = stored.operations as ConfigOverrides['operations'];
+  }
   if (isRecord(stored.nodeMapStyle)) {
     out.nodeMapStyle = stored.nodeMapStyle as ConfigOverrides['nodeMapStyle'];
   }
@@ -63,6 +73,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     links: { ...config.links, ...o.links },
     slurm: { ...config.slurm, ...o.slurm },
     kpis: { ...config.kpis, ...o.kpis },
+    operations: { ...config.operations, ...o.operations },
   };
   const { config: valid } = validateConfig(merged);
   const links = { ...valid.links };
@@ -72,6 +83,16 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   const kpis = { ...valid.kpis };
   for (const key of Object.keys(kpis) as KpiKey[]) {
     if (toExpression(merged.kpis[key]) === null) kpis[key] = config.kpis[key];
+  }
+  const operations = { ...valid.operations };
+  for (const key of Object.keys(operations) as (keyof OperationsConfig)[]) {
+    if (merged.operations[key] !== valid.operations[key]) operations[key] = config.operations[key];
+  }
+  // An amber age at or above the red one: validation took the defaults for both, the deployed
+  // pair is what stays.
+  if (operations.ageAmberMin >= operations.ageRedMin) {
+    operations.ageAmberMin = config.operations.ageAmberMin;
+    operations.ageRedMin = config.operations.ageRedMin;
   }
   return {
     clusterName: merged.clusterName === valid.clusterName ? valid.clusterName : config.clusterName,
@@ -87,6 +108,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
           : config.slurm.partitionsCardsMax,
     },
     kpis,
+    operations,
     // Not merged state by state: what the admin saved is what everyone sees. A part that is
     // wrong takes the preset's, as for a deployed style.
     nodeMapStyle: isRecord(o.nodeMapStyle)
@@ -106,6 +128,7 @@ export function configFile(config: Config): string {
         partitionsCardsMax: String(config.slurm.partitionsCardsMax),
       },
       kpis: config.kpis,
+      operations: config.operations,
       nodeMapStyle: config.nodeMapStyle,
     },
     null,

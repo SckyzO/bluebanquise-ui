@@ -1,0 +1,389 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { Role } from '../../app/role';
+import { DEFAULT_OPERATIONS } from '../../config';
+import type { Snapshot } from '../../data/model';
+import { expand } from '../../data/nodeset';
+import {
+  HOUR,
+  MINUTE,
+  NOW,
+  makeBoard,
+  makeHost,
+  makeItem,
+  makeSnapshot,
+  seededOps,
+} from './fixtures/ops';
+import { fakeSource, nowWrapper } from './fixtures/source';
+import {
+  TODAY,
+  maintenanceNode,
+  makeBack,
+  makeClaim,
+  makeEntry,
+  stagesInput,
+} from './fixtures/stages';
+import { backRowsOf, hostsInItems } from './backToday';
+import { itemsOf } from './issues';
+import { ItemsTable } from './ItemsTable';
+import { stagesOf, type Row, type StagesInput } from './stages';
+
+function renderTable(
+  rows: Row[],
+  { snapshot = makeSnapshot(), role = 'operator' }: { snapshot?: Snapshot; role?: Role } = {}
+) {
+  const onTake = vi.fn();
+  const onTakeOver = vi.fn();
+  const canAct = role !== 'viewer';
+  render(
+    <ItemsTable
+      rows={rows}
+      canAct={canAct}
+      canRead={canAct}
+      onTake={onTake}
+      onTakeOver={onTakeOver}
+      emptyTitle="Nothing to handle"
+    />,
+    { wrapper: nowWrapper(fakeSource(snapshot).source, role) }
+  );
+  // The table, not the cards DataTable draws for a phone beside it.
+  const table = screen.getByRole('table', { name: 'Items' });
+  const columns = within(table)
+    .getAllByRole('columnheader')
+    .map((th) => th.textContent ?? '');
+  /** The row of a node set, as the Nodes column writes it. */
+  const rowOf = (nodes: string) =>
+    within(table).getByText(nodes, { selector: '.font-mono' }).closest('tr')!;
+  /** A cell of that row, by its column's name. */
+  const cellOf = (nodes: string, column: string) => {
+    const index = columns.findIndex((c) => c.startsWith(column));
+    return rowOf(nodes).querySelectorAll('td')[index] as HTMLElement;
+  };
+  return { onTake, onTakeOver, table, rowOf, cellOf };
+}
+
+const rowsOf = (input: Partial<StagesInput>) => stagesOf(stagesInput(input)).rows;
+
+/**
+ * The px of a length DataTable writes for the table's floor: a sum of px, rem (16 px) and
+ * `n * max(…)` terms in `calc(…)`.
+ */
+function floorPx(css: string): number {
+  const length = (term: string): number => {
+    const max = /^max\((.*)\)$/.exec(term);
+    if (max) return Math.max(...max[1].split(', ').map(length));
+    const unit = /^(\d+(?:\.\d+)?)(px|rem)$/.exec(term);
+    if (!unit) throw new Error(`Not a length: ${term}`);
+    return Number(unit[1]) * (unit[2] === 'rem' ? 16 : 1);
+  };
+  const inner = /^calc\((.*)\)$/.exec(css)?.[1] ?? css;
+  return inner.split(' + ').reduce((sum, written) => {
+    // jsdom writes a product in parentheses.
+    const term = /^\((.*)\)$/.exec(written)?.[1] ?? written;
+    const times = /^(\d+) \* (.*)$/.exec(term);
+    return sum + (times ? Number(times[1]) * length(times[2]) : length(term));
+  }, 0);
+}
+
+/** The seeded world at NOW as Now reads it, for an operator or a viewer. */
+function seeded(canRead: boolean) {
+  const { snapshot, board, details } = seededOps();
+  const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+  const back = backRowsOf(board, snapshot, hostsInItems(items), TODAY);
+  return { snapshot, rows: rowsOf({ items, back, board, snapshot, details, canRead }) };
+}
+
+describe('ItemsTable', () => {
+  it('marks my rows "yours"', () => {
+    const { cellOf } = renderTable(
+      rowsOf({
+        items: [makeItem({ hosts: ['c001'] }), makeItem({ hosts: ['c002'] })],
+        board: makeBoard({
+          claims: [makeClaim('c-1', ['c001'], 'jdoe'), makeClaim('c-2', ['c002'], 'alice')],
+        }),
+      })
+    );
+    const mine = cellOf('c001', 'Stage');
+    expect(mine).toHaveTextContent('Taken, yours');
+    expect(mine.querySelector('.bg-brand-500')).not.toBeNull();
+    const theirs = cellOf('c002', 'Stage');
+    expect(theirs).toHaveTextContent(/^Taken$/);
+    expect(theirs.querySelector('.bg-brand-500')).toBeNull();
+  });
+
+  it('the age dot follows the thresholds and the text carries the value', () => {
+    const since = NOW - 2 * HOUR;
+    const { cellOf } = renderTable(
+      rowsOf({
+        items: [
+          makeItem({ hosts: ['c001'], start: NOW - 29 * MINUTE }),
+          makeItem({ hosts: ['c002'], start: NOW - 30 * MINUTE }),
+          makeItem({ hosts: ['c003'], start: NOW - 2 * HOUR }),
+          // Found just now, no first-seen time yet: no age to show.
+          makeItem({ hosts: ['c004'], start: NOW, startIsFallback: true }),
+          makeItem({
+            hosts: ['c020'],
+            kind: 'maintenance',
+            maintenance: { since, by: 'jdoe', reason: 'BIOS update' },
+            start: since,
+          }),
+        ],
+        back: [makeBack({ hosts: ['c088'], at: NOW - 40 * MINUTE })],
+      })
+    );
+    const age = (nodes: string) => {
+      const cell = cellOf(nodes, 'Age');
+      const dot = cell.querySelector('[aria-hidden="true"]');
+      return [cell.textContent, dot?.className.match(/bg-\w+-500/)?.[0] ?? null];
+    };
+    expect(age('c001')).toEqual(['29 min', 'bg-green-500']);
+    expect(age('c002')).toEqual(['30 min', 'bg-amber-500']);
+    expect(age('c003')).toEqual(['2 h', 'bg-red-500']);
+    expect(age('c004')).toEqual(['unknown', null]);
+    // Planned work and returns are not late: a time, no color.
+    expect(age('c020')).toEqual(['since 07:00 UTC', null]);
+    expect(age('c088')).toEqual(['back 08:20 UTC', null]);
+  });
+
+  it('Who reads "jdoe, on 21 of 32 nodes", "you", "nobody"', () => {
+    const { cellOf } = renderTable(
+      rowsOf({
+        items: [
+          makeItem({ hosts: expand('c[129-160]') }),
+          makeItem({ hosts: ['c001'] }),
+          makeItem({ hosts: ['c002'] }),
+          makeItem({
+            hosts: ['c020'],
+            kind: 'maintenance',
+            maintenance: { since: NOW - HOUR, by: 'alice', reason: 'BIOS update' },
+          }),
+        ],
+        // mlefevre reads the page.
+        board: makeBoard({
+          me: { user: 'mlefevre', lastVisit: null },
+          claims: [
+            makeClaim('c-1', expand('c[129-149]'), 'jdoe'),
+            makeClaim('c-2', ['c001'], 'mlefevre'),
+          ],
+        }),
+      })
+    );
+    expect(cellOf('c[129-160]', 'Who')).toHaveTextContent(/jdoe, on 21 of 32 nodes$/);
+    expect(cellOf('c001', 'Who')).toHaveTextContent(/you$/);
+    expect(cellOf('c002', 'Who')).toHaveTextContent(/^nobody$/);
+    expect(cellOf('c020', 'Who')).toHaveTextContent(/started by alice$/);
+  });
+
+  it('Last update reads 25 min ago: "Purging old scratch, 4 TB to go", and 25 min ago: note by jdoe for a viewer', () => {
+    const operator = seeded(true);
+    expect(
+      renderTable(operator.rows, { snapshot: operator.snapshot }).cellOf('io11', 'Last update')
+    ).toHaveTextContent(/^25 min ago: "Purging old scratch, 4 TB to go"$/);
+    cleanup();
+    const viewer = seeded(false);
+    expect(
+      renderTable(viewer.rows, { snapshot: viewer.snapshot, role: 'viewer' }).cellOf(
+        'io11',
+        'Last update'
+      )
+    ).toHaveTextContent(/^25 min ago: note by jdoe$/);
+  });
+
+  it('a viewer reads the public title in What, and no free text anywhere', () => {
+    const viewer = seeded(false);
+    const { cellOf } = renderTable(viewer.rows, { snapshot: viewer.snapshot, role: 'viewer' });
+    expect(cellOf('c098', 'What')).toHaveTextContent(/^DrainedSlurm: drained/);
+    expect(cellOf('c[211-212]', 'What')).toHaveTextContent(/^MaintenanceIn maintenance/);
+    expect(cellOf('c088', 'What')).toHaveTextContent(/^Back in production$/);
+    // No free text anywhere in the page: not in a cell, a label, an id or a tooltip.
+    for (const text of ['Purging', 'IB link', 'DIMM', 'Fan replaced', 'GPU firmware']) {
+      expect(document.body.innerHTML).not.toContain(text);
+    }
+  });
+
+  it("a viewer's drain and step read no free text, and What sorts on the public title", () => {
+    const since = NOW - 2 * HOUR;
+    const maintenance = { since, by: 'jdoe', reason: 'Zebra cable swap' };
+    const node = maintenanceNode('c211', maintenance);
+    const rows = rowsOf({
+      items: [
+        makeItem({ hosts: ['c001'], title: 'Kernel errors (dmesg)' }),
+        makeItem({
+          hosts: ['c098'],
+          chip: 'Drained',
+          title: 'Slurm: drained, IB link flapping',
+          publicTitle: 'Slurm: drained',
+          start: NOW - 3 * HOUR,
+        }),
+        makeItem({
+          hosts: ['c211'],
+          kind: 'maintenance',
+          chip: 'Maintenance',
+          title: 'Zebra cable swap',
+          publicTitle: 'In maintenance',
+          maintenance,
+          start: since,
+        }),
+      ],
+      board: makeBoard({
+        lastUpdates: { c001: makeEntry({ at: NOW - 25 * MINUTE, text: 'rebooting it' }) },
+      }),
+      snapshot: makeSnapshot({
+        hosts: [
+          makeHost('c001'),
+          makeHost('c098', {
+            slurm: 'drain',
+            slurmReason: '[mlefevre] IB link flapping',
+            slurmReasonAt: NOW - 20 * MINUTE,
+          }),
+          node.host,
+        ],
+      }),
+      details: new Map([['c211', node.detail]]),
+      canRead: false,
+    });
+    const { cellOf, table } = renderTable(rows, { role: 'viewer' });
+    expect(cellOf('c001', 'Last update')).toHaveTextContent(/^25 min ago: note by jdoe$/);
+    expect(cellOf('c098', 'Last update')).toHaveTextContent(/^20 min ago: Drain by mlefevre$/);
+    expect(cellOf('c211', 'Last update')).toHaveTextContent(
+      /^step 1 of 5: Write down what was done$/
+    );
+    for (const text of ['rebooting', 'IB link', 'Zebra']) {
+      expect(document.body.innerHTML).not.toContain(text);
+    }
+
+    const what = within(table).getAllByRole('columnheader')[1];
+    fireEvent.click(within(what).getByRole('button'));
+    const order = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((tr) => tr.querySelector('.font-mono')?.textContent);
+    // "In maintenance", "Kernel errors", "Slurm: drained": the hidden title would put c211 last.
+    expect(order).toEqual(['c211', 'c001', 'c098']);
+  });
+
+  it('c098 reads "No update for 2 h 40" in amber', () => {
+    const { rows, snapshot } = seeded(true);
+    const cell = renderTable(rows, { snapshot }).cellOf('c098', 'Last update');
+    expect(cell).toHaveTextContent(/^No update for 2 h 40$/);
+    expect(within(cell).getByText('No update for 2 h 40')).toHaveClass('text-amber-700');
+  });
+
+  it("Take it on Detected, Take over… when every node is someone else's, Finish on a one-node maintenance ready to finish", () => {
+    const since = NOW - 2 * HOUR;
+    const maintenance = { since, by: 'alice', reason: 'PSU swap' };
+    const ready = maintenanceNode('c301', maintenance, {
+      record: since + MINUTE,
+      probed: since + 2 * MINUTE,
+    });
+    const rows = rowsOf({
+      items: [
+        makeItem({ hosts: ['c001', 'c002'] }),
+        makeItem({ hosts: ['c010', 'c011'] }),
+        makeItem({ hosts: ['c020'] }),
+        makeItem({ hosts: ['c301'], kind: 'maintenance', maintenance, start: since }),
+      ],
+      board: makeBoard({
+        claims: [
+          makeClaim('c-1', ['c010', 'c011'], 'alice'),
+          makeClaim('c-2', ['c020'], 'jdoe'),
+          makeClaim('c-3', ['c301'], 'jdoe'),
+        ],
+      }),
+      snapshot: makeSnapshot({ hosts: [ready.host] }),
+      details: new Map([['c301', ready.detail]]),
+    });
+    const { rowOf, onTake, onTakeOver } = renderTable(rows);
+
+    fireEvent.click(
+      within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' })
+    );
+    expect(onTake).toHaveBeenCalledWith(['c001', 'c002']);
+
+    fireEvent.click(
+      within(rowOf('c[010-011]')).getByRole('button', { name: 'Take over… c[010-011]' })
+    );
+    expect(onTakeOver).toHaveBeenCalledWith(rows.find((r) => r.hosts[0] === 'c010'));
+
+    expect(within(rowOf('c301')).getByRole('link', { name: 'Finish c301' })).toHaveAttribute(
+      'href',
+      '/hosts/c301'
+    );
+    // Mine, and not ready: nothing to do from the table.
+    expect(within(rowOf('c020')).queryByRole('button')).toBeNull();
+    expect(within(rowOf('c020')).queryByRole('link')).toBeNull();
+  });
+
+  it('a viewer\'s Take it is disabled with "Operator role needed."', () => {
+    const { rowOf, onTake } = renderTable(rowsOf({ items: [makeItem({ hosts: ['c145'] })] }), {
+      role: 'viewer',
+    });
+    const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onTake).not.toHaveBeenCalled();
+    // The tooltip describes the focusable wrapper of the disabled button.
+    expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
+  });
+
+  it("fits the 933 px it has at 1280 px with the sidebar open and main's scrollbar shown", () => {
+    const { rows, snapshot } = seeded(true);
+    const { table } = renderTable(rows, { snapshot });
+    // DataTable never draws the table narrower than this floor; past the card's width, it scrolls.
+    // 950 px with no scrollbar, less the 15 to 17 px a Windows or Linux one takes.
+    expect(floorPx(table.style.minWidth)).toBeLessThanOrEqual(933);
+  });
+
+  it('draws compact rows; the second line, "New" then the facts, keeps to one line', () => {
+    const { rows, snapshot } = seeded(true);
+    const isNew = rows.map((r) => (r.hosts[0] === 'c330' ? { ...r, isNew: true } : r));
+    const { table, cellOf } = renderTable(isNew, { snapshot });
+    expect(table.closest('[data-density]')).toHaveAttribute('data-density', 'compact');
+    const what = cellOf('c330', 'What');
+    // The chip and the title share the first line.
+    expect(within(what).getByText('BMC answers (bmc)').parentElement).toHaveTextContent(
+      /^Error ?BMC answers \(bmc\)$/
+    );
+    // "New" first, whole; the facts cut to one line, the whole of each in its title.
+    const also = within(what).getByText(/^Also: /);
+    const second = also.parentElement!.parentElement!;
+    expect(second.firstElementChild).toHaveTextContent(/^New$/);
+    expect(also.parentElement).toHaveClass('truncate');
+    expect(also).toHaveAttribute('title', also.textContent);
+  });
+
+  it('a Back row recedes: all its text in the secondary color, not its Stage', () => {
+    const { rows, snapshot } = seeded(true);
+    const { cellOf } = renderTable(rows, { snapshot });
+    const secondary = 'text-(--color-text-secondary)';
+    expect(within(cellOf('c088', 'What')).getByText('Fan replaced')).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Nodes')).getByText('c088').parentElement).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Age')).getByText(/^back /)).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Who')).getByText('alice')).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Last update')).getByText(/^out /)).toHaveClass(secondary);
+    expect(within(cellOf('c088', 'Stage')).getByText('Back')).not.toHaveClass(secondary);
+    // An open row keeps the primary color.
+    expect(within(cellOf('c145', 'What')).getByText('Services running (services)')).not.toHaveClass(
+      secondary
+    );
+    expect(within(cellOf('c098', 'Who')).getByText('alice')).not.toHaveClass(secondary);
+    expect(within(cellOf('c145', 'Nodes')).getByText('c145').parentElement).not.toHaveClass(
+      secondary
+    );
+  });
+
+  it('an empty Last update reads a muted "—", and "none" to a screen reader', () => {
+    const { rows, snapshot } = seeded(true);
+    const cell = renderTable(rows, { snapshot }).cellOf('c145', 'Last update');
+    expect(cell).toHaveTextContent(/^—none$/);
+    expect(within(cell).getByText('—')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(cell).getByText('none')).toHaveClass('sr-only');
+  });
+
+  it('25 rows a page', () => {
+    const items = expand('c[001-030]').map((host) => makeItem({ hosts: [host] }));
+    const { table } = renderTable(rowsOf({ items }));
+    // The header, then the first page.
+    expect(within(table).getAllByRole('row')).toHaveLength(26);
+  });
+});

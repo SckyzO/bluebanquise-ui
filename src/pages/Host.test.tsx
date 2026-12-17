@@ -789,21 +789,25 @@ describe('the host page', () => {
     expect(claimButton()).toHaveAccessibleName('Take over');
     cleanup();
 
-    // An alert fires on login3, and nothing else: there is something to be on.
+    // An alert fires on login3, and nothing else: there is something to be on. svc4's is
+    // silenced, and holds a claim all the same.
     mount('/hosts/login3', { source });
     expect(screen.getByText('In production')).toBeInTheDocument();
     expect(claimButton()).toHaveAccessibleName("I'm on it");
     cleanup();
+    mount('/hosts/svc4', { source });
+    expect(claimButton()).toHaveAccessibleName("I'm on it");
+    cleanup();
 
-    // svc4's alert is silenced, c288's is pending, c001 has none: nothing to be on.
-    for (const name of ['svc4', 'c288', 'c001']) {
+    // c288's alert is pending, c001 has none: nothing to be on.
+    for (const name of ['c288', 'c001']) {
       mount(`/hosts/${name}`, { source });
       expect(screen.getByRole('heading', { name, level: 1 })).toBeInTheDocument();
       expect(claimButton(), name).toBeNull();
       cleanup();
     }
 
-    // The store's rule: an alert holds the claim unless someone silenced it. An alert that an
+    // The store's rule: a firing alert holds the claim, silenced or not. An alert that an
     // inhibition suppresses still fires: c001's BMC alert, under a NodeDown that is silenced.
     const world = createWorld(Date.now());
     const fires = { host: 'c001', since: world.now, state: 'firing', derived: false } as const;
@@ -848,7 +852,7 @@ describe('the host page', () => {
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
     );
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(store.claim).toHaveBeenCalledWith('c017', 'jdoe');
+    expect(store.claim).toHaveBeenCalledWith(['c017'], 'jdoe', true);
     expect(toast.success).toHaveBeenCalledWith('You are on c017');
     expect(screen.getByText(/^You are on it since /)).toBeInTheDocument();
     // The line's one button stays where it was, now "I'm done", and keeps the focus.
@@ -862,7 +866,7 @@ describe('the host page', () => {
     reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-    reactAct(() => source.store.release('c017', 'mlefevre'));
+    reactAct(() => source.store.release(['c017'], 'mlefevre'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).not.toHaveBeenCalled();
     // The line is still there, its one button now "I'm on it", and it keeps the focus.
@@ -880,7 +884,7 @@ describe('the host page', () => {
       within(screen.getByRole('alertdialog')).getByText(/^mlefevre is on c017 since /)
     ).toBeInTheDocument();
     // akim takes it over from another page: the question was about mlefevre.
-    reactAct(() => real.store.claim('c017', 'akim'));
+    reactAct(() => void real.store.claim(['c017'], 'akim', true));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).not.toHaveBeenCalled();
     expect(source.hostDetail('c017')!.store.claim?.by).toBe('akim');
@@ -893,7 +897,7 @@ describe('the host page', () => {
     try {
       // mlefevre is on c001, which has nothing to handle: the store ends the claim at its next tick.
       const real = createSimulatorSource();
-      real.store.claim('c001', 'mlefevre');
+      real.store.claim(['c001'], 'mlefevre', true);
       const { source, store } = spied(real);
       mount('/hosts/c001', { source });
       const takeOver = screen.getByRole('button', { name: 'Take over' });

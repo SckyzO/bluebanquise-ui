@@ -1,0 +1,310 @@
+// Plan a maintenance (spec §9): its kind, its nodes, a reason, its start and end in the Times zone,
+// when the drain starts, and who intervenes. The dialog runs the store's own checks before it
+// sends, so a plan the store would refuse sends nothing: the times (`planWindowError`), the reason
+// (`planReasonMax`, a guide: the store checks it with the plan's own id), who intervenes, and what
+// keeps a plan from its nodes (`planConflict`). Its pure parts are in `planForm.ts`.
+import { Button, DatePicker, Input, Modal, Select, TimePicker } from '@sckyzo/cosmos-react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { focusIfLost } from '../../app/focus';
+import { USER } from '../../app/role';
+import { formatWhen, useTimeZone } from '../../app/time';
+import { useStoreWrite } from '../../components/useStoreWrite';
+import { jobsOnHosts } from '../../data/jobsOnHosts';
+import type { Snapshot } from '../../data/model';
+import { fold } from '../../data/nodeset';
+import { drainFrom, planConflict, type PlanInput, type PlanKind } from '../../data/plans';
+import { useSnapshot, useSource } from '../../data/source';
+import {
+  DRAIN_LEADS_H,
+  HOUR,
+  PLAN_TOO_LONG,
+  assigneeError,
+  parseNodeset,
+  planReasonMax,
+  planWindowError,
+  validateReason,
+} from '../../data/validate';
+import { PLAN_KIND_LABELS } from './planned';
+import { conflictError, nodesLine, openingWhen, pickerDay, timeOf, whenOf } from './planForm';
+
+const selectHosts = (s: Snapshot) => s.hosts;
+const selectRunning = (s: Snapshot) => s.jobs.running;
+const selectPlans = (s: Snapshot) => s.board.plans;
+const selectNow = (s: Snapshot) => s.now;
+
+/** The drain's default lead, in hours, so running jobs can end (spec §9). */
+const DEFAULT_LEAD_H = 4;
+
+const KINDS = (Object.keys(PLAN_KIND_LABELS) as PlanKind[]).map((kind) => ({
+  value: kind,
+  label: PLAN_KIND_LABELS[kind],
+}));
+
+/** What each kind does, from spec §9. */
+const KIND_STEPS: Record<PlanKind, string> = {
+  maintenance: 'Drain, then maintenance, then back to production once the checks pass.',
+  drain: 'Drain, then resume at the end.',
+  update: 'As a maintenance, named an update.',
+};
+
+const LEADS = DRAIN_LEADS_H.map((h) => ({
+  value: String(h),
+  label: h === 0 ? 'At the start' : `${h} h before the start`,
+}));
+
+/**
+ * The room of a field's label, above a time field that has none, so it lines up with the date
+ * beside it. The classes are those of a Cosmos field label.
+ */
+function LabelSpace() {
+  return (
+    <span aria-hidden className="mb-1.5 block text-sm font-medium">
+      &nbsp;
+    </span>
+  );
+}
+
+/** A day DatePicker gives, at its midnight, as the dialog holds it. */
+const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+/** A day as the app writes it: "12 Dec 2026". */
+const formatDay = (d: Date) =>
+  d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/**
+ * The dialog that plans a maintenance, opened at `at` (a slot of the calendar), or with nothing
+ * (the header's button) tomorrow at 08:00. It closes once the store has the plan. `returnFocus`
+ * is where the focus goes back as it closes.
+ */
+export function PlanDialog({
+  at,
+  onClose,
+  returnFocus,
+}: {
+  at: number | null;
+  onClose(): void;
+  returnFocus?: RefObject<HTMLElement | null>;
+}) {
+  const { store } = useSource();
+  const storeWrite = useStoreWrite();
+  const hosts = useSnapshot(selectHosts);
+  const running = useSnapshot(selectRunning);
+  const plans = useSnapshot(selectPlans);
+  const now = useSnapshot(selectNow);
+  const timeZone = useTimeZone();
+  const first = useRef<HTMLInputElement>(null);
+  const timesId = useId();
+  // When the opener goes away with the write, the page heading takes the focus, as NoteDialog does.
+  useEffect(() => focusIfLost, []);
+
+  const [kind, setKind] = useState<PlanKind>('maintenance');
+  const [nodes, setNodes] = useState('');
+  const [reason, setReason] = useState('');
+  const [when, setWhen] = useState(() => openingWhen(at, now, timeZone));
+  const [lead, setLead] = useState(DEFAULT_LEAD_H);
+  const [assignee, setAssignee] = useState(USER);
+
+  const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
+  const parsed = useMemo(
+    () =>
+      parseNodeset(nodes, (name) => (byName.has(name) ? null : `Not in the inventory: ${name}`)),
+    [nodes, byName]
+  );
+  const set = 'hosts' in parsed ? parsed.hosts : null;
+  const isSlurm = (name: string) => (byName.get(name)?.slurm ?? null) !== null;
+  const slurm = set?.filter(isSlurm).length ?? 0;
+  const onSet = useMemo(() => (set === null ? null : jobsOnHosts(running, set)), [running, set]);
+
+  const startsAt = timeOf(when.startDay, when.startClock, timeZone);
+  const endsAt = timeOf(when.endDay, when.endClock, timeZone);
+  const drainAt = startsAt - lead * HOUR;
+  const timesError =
+    Number.isNaN(startsAt) || Number.isNaN(endsAt)
+      ? 'Enter a start time and an end time.'
+      : planWindowError({ drainAt, startsAt, endsAt }, now);
+
+  let nodesError: string | null = null;
+  if (nodes.trim() !== '' && 'error' in parsed) nodesError = parsed.error;
+  else if (set !== null && timesError === null) {
+    // The store's own rule, in its own order: after the times, a Drain only plan with no Slurm
+    // node, then a node another plan holds.
+    const conflict = planConflict(plans, { kind, hosts: set, drainAt, endsAt }, isSlurm, now);
+    if (conflict !== null) nodesError = conflictError(conflict, plans, now, timeZone);
+  }
+  const reasonMax = planReasonMax(USER);
+  const reasonError = validateReason(reason, reasonMax, { noLeadingDash: true });
+  const whoError = assigneeError(assignee);
+  const drainsAt = drainFrom(drainAt, now);
+  const drainSays =
+    lead === 0 || timesError !== null
+      ? undefined
+      : drainsAt === now
+        ? 'Drains the Slurm nodes at once: that time is past.'
+        : `Drains the Slurm nodes from ${formatWhen(drainsAt, now, timeZone)}.`;
+
+  const input: PlanInput | null =
+    set !== null &&
+    nodesError === null &&
+    reasonError === null &&
+    whoError === null &&
+    timesError === null
+      ? {
+          kind,
+          hosts: set,
+          reason: reason.trim(),
+          drainAt,
+          startsAt,
+          endsAt,
+          assignee: assignee.trim(),
+        }
+      : null;
+
+  // A new start keeps the plan's length: the end moves with it.
+  const moveStart = (day: Date, clock: string) =>
+    setWhen((w) => {
+      const start = timeOf(day, clock, timeZone);
+      const length =
+        timeOf(w.endDay, w.endClock, timeZone) - timeOf(w.startDay, w.startClock, timeZone);
+      if (Number.isNaN(start) || Number.isNaN(length)) {
+        return { ...w, startDay: day, startClock: clock };
+      }
+      return whenOf(start, start + length, timeZone);
+    });
+
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    if (input === null) return;
+    if (storeWrite(`Planned: ${fold(input.hosts)}`, () => store.plan(input, USER))) onClose();
+  };
+
+  const today = pickerDay(now, timeZone);
+  // The times' error is said once, under the four fields, and named by the two time fields, which
+  // take aria-invalid and aria-describedby. A plan too long is said by the End date instead, where
+  // it is fixed: DatePicker shows an error but takes neither attribute (Cosmos 0.14), so the line
+  // stays for assistive technology only.
+  const timesDescribed = timesError === null ? undefined : timesId;
+  const tooLong = timesError === PLAN_TOO_LONG;
+
+  return (
+    <Modal open onClose={onClose} size="md" initialFocus={first} returnFocus={returnFocus}>
+      <Modal.Header title="Plan a maintenance" onClose={onClose} />
+      <form onSubmit={send} noValidate>
+        <Modal.Body className="space-y-4">
+          <Select
+            label="Kind"
+            options={KINDS}
+            value={kind}
+            description={KIND_STEPS[kind]}
+            onChange={(e) => setKind(e.target.value as PlanKind)}
+          />
+          <Input
+            label="Nodes"
+            className="font-mono"
+            placeholder="c[001-004]"
+            value={nodes}
+            autoComplete="off"
+            spellCheck={false}
+            ref={first}
+            description={
+              set === null || onSet === null
+                ? undefined
+                : nodesLine(set.length, slurm, onSet.jobs.length, onSet.users)
+            }
+            error={nodesError ?? undefined}
+            onChange={(e) => setNodes(e.target.value)}
+          />
+          <Input
+            label="Reason"
+            labelTrailing={
+              <span className="font-mono text-xs text-(--color-text-secondary)">
+                {[...reason.trim()].length}/{reasonMax}
+              </span>
+            }
+            value={reason}
+            autoComplete="off"
+            // An empty field is not an error yet: the button is disabled, and the label says what
+            // is expected.
+            error={reason.trim() === '' ? undefined : (reasonError ?? undefined)}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <div>
+            {/* Lined up at the top: the End date's error goes under it, not under its time. */}
+            <div className="grid grid-cols-2 items-start gap-x-2 gap-y-4">
+              <DatePicker
+                label="Start"
+                fullWidth
+                value={when.startDay}
+                format={formatDay}
+                fromDate={today}
+                // A click on the day picked clears it: the day stays.
+                onChange={(d) => d && moveStart(dayOf(d), when.startClock)}
+              />
+              <div>
+                <LabelSpace />
+                <TimePicker
+                  aria-label="Start time"
+                  fullWidth
+                  value={when.startClock}
+                  aria-invalid={timesError !== null || undefined}
+                  aria-describedby={timesDescribed}
+                  onChange={(clock) => moveStart(when.startDay, clock)}
+                />
+              </div>
+              <DatePicker
+                label="End"
+                fullWidth
+                value={when.endDay}
+                format={formatDay}
+                fromDate={today}
+                error={tooLong ? PLAN_TOO_LONG : undefined}
+                onChange={(d) => d && setWhen((w) => ({ ...w, endDay: dayOf(d) }))}
+              />
+              <div>
+                <LabelSpace />
+                <TimePicker
+                  aria-label="End time"
+                  fullWidth
+                  value={when.endClock}
+                  aria-invalid={timesError !== null || undefined}
+                  aria-describedby={timesDescribed}
+                  onChange={(clock) => setWhen((w) => ({ ...w, endClock: clock }))}
+                />
+              </div>
+            </div>
+            <p
+              id={timesId}
+              aria-live="polite"
+              className={
+                tooLong ? 'sr-only' : 'mt-1 text-xs text-red-700 empty:hidden dark:text-red-400'
+              }
+            >
+              {timesError}
+            </p>
+          </div>
+          <Select
+            label="Drain from"
+            options={LEADS}
+            value={String(lead)}
+            description={drainSays}
+            onChange={(e) => setLead(Number(e.target.value))}
+          />
+          <Input
+            label="Who intervenes"
+            value={assignee}
+            autoComplete="off"
+            spellCheck={false}
+            error={whoError ?? undefined}
+            onChange={(e) => setAssignee(e.target.value)}
+          />
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={input === null}>
+            Plan maintenance
+          </Button>
+        </Modal.Footer>
+      </form>
+    </Modal>
+  );
+}

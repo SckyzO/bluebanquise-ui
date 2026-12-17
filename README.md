@@ -11,6 +11,7 @@ Screens:
 - **Overview**: the cluster map and the KPIs, the firing alerts, an event feed and one tile per source. Recent actions shows 5, 10 or 20 rows, 10 by default; the choice is kept with the preferences.
   - The CPU allocated, GPU allocated and Power state tiles follow the time range and the Pause of the page. The GPU tile is hidden on a cluster with no GPU.
   - A tile, the Cluster power chart or a Slurm tile whose expression in Settings is not the default says "Simulated", and its help shows the expression.
+  - Under the KPIs, one line gives the news since your last visit, in the words and with the links of the Operations band, and four tiles open Operations on what they count: the issues nobody is on, the maintenances, the nodes back in production today and the plans of the next 7 days. Each tile's number is the one Now or Planned shows. A viewer's Planned tile gives the nodes of the next plan, not its reason.
   - The firing alerts are listed most severe first, then newest. Each links to its detail on Alerts.
   - For an operator, each feed event links to its host.
   - Each source tile says, on a line under its title, whether its data still comes in: "Updated 12 seconds ago" while it is fresh, "Stale" with the age once it is older than three refresh intervals, "No data yet" when the source never answered. Hover or focus the time for the full time of the data. A pack's tile has an info mark after its title with its refresh period and version. A stale or silent source shows no state badge. None of it says anything about the state of the hosts.
@@ -20,7 +21,9 @@ Screens:
   - **Take out of production** (Actions menu) asks a reason, drains the node in Slurm, then starts maintenance.
   - **Back to production**: while the host is out of production, a card on Overview lists the steps back (write down what was done, probe, acknowledge the error, end maintenance, resume) with the facts of how it was taken out. Each step has its own button, or **Run the remaining steps** sends them in order, stops at the first one that fails, and can be stopped from the card or from the band, on any tab.
   - **Logbook** (Inventory tab): the repairs of the node, newest first, each with what was done, the part, its serial and its ticket or RMA, who wrote it and when. "Add entry" writes one, and so does "Logbook entry…" on the first step of Back to production, where an entry counts as the written record, as a note does.
-- **Operations**: what was done through BBUI. Its header holds Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab lists every note, maintenance, logbook entry and action sent through BBUI (Drain, Power reset, silences, claims), newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
+- **Operations**: what was done through BBUI. Its header holds Plan a maintenance and Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab, after Now (below), lists every note, maintenance, logbook entry and action sent through BBUI (Drain, Power reset, silences, claims), newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
+  - **Now**, the tab that opens first: what needs someone, by stage (Detected, Taken, In maintenance, Back today), the unclaimed and the worst first. The stage counters filter the table, Mine, Unclaimed and a search narrow it, and Group by splits it by cause, person or rack, all in the URL. **Take it** claims the free nodes of an item, Take over… takes someone else's after asking, and Finish opens the host. A band under the header says what changed since your last visit, until Mark as read.
+  - **Planned**: the planned maintenances in a calendar colored by kind (Maintenance, Drain only, Update), in the zone of Settings, Preferences, Time. It shows a week by default, kept in the URL, and a month or a day on demand; below `md`, a list of the next 7 days. A plan opens its panel: what it holds, its nodes and their state, its journal, and Cancel… while it is scheduled or End now… while it runs, each with a reason. **Plan a maintenance**, from the header or from an empty slot of the calendar, asks the kind, the nodes, a reason, the start and the end, when to drain and who intervenes, and refuses a node another plan holds at that time. At its times the plan drains the Slurm nodes and starts their maintenance, as `bbui`, then probes them at its end and brings back those whose checks pass, on its signed reason (a Drain only plan drains, then resumes). The others stay in maintenance and show in Now as "Plan ended: still fails" and the check. A viewer sees the kind and the nodes of each plan, not its reason, and cannot plan, cancel or end a plan.
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.
 - **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label.
 - **Logs**: Loki, with filters and a live view.
@@ -30,11 +33,7 @@ Screens:
 
 ## Quick start
 
-The image is on GHCR as `ghcr.io/sckyzo/bluebanquise-ui`, tagged with each release (`v0.1.0` is the first) and `latest`. For now the package is private, like the repository, so log in first with a classic personal access token that has the `read:packages` scope:
-
-```bash
-echo "$CR_PAT" | docker login ghcr.io -u USERNAME --password-stdin
-```
+The image is on GHCR as `ghcr.io/sckyzo/bluebanquise-ui`, tagged with each release (`v0.1.0` is the first) and `latest`.
 
 The image runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
 
@@ -54,7 +53,7 @@ make run     # builds bluebanquise-ui:latest, runs it read-only on http://localh
 
 ## Configuration
 
-One image for every environment. At start, `/config.json` is rendered from these variables:
+One image for every environment. It runs a small Node server that serves the app, `/healthz` and `/metrics` (request counts, Prometheus format; both outside the base path). It renders `/config.json` from these variables, in memory, so the root filesystem can stay read-only:
 
 | Variable                          | Meaning                                                                           | Default                          |
 | --------------------------------- | --------------------------------------------------------------------------------- | -------------------------------- |
@@ -67,6 +66,8 @@ One image for every environment. At start, `/config.json` is rendered from these
 | `BBUI_SLURM_PARTITIONS_LAYOUT`    | How the Slurm page shows partitions: `auto`, `cards` or `table`                   | `auto`                           |
 | `BBUI_SLURM_PARTITIONS_CARDS_MAX` | With `auto`, the most partitions shown as cards; more than that, a table          | `4`                              |
 | `BBUI_NODE_MAP_PRESET`            | The node map style's preset: `bluebanquise`, `colorblind`, `contrast` or `shapes` | `bluebanquise`                   |
+| `BBUI_BASE_PATH`                  | The path the UI is served under, for a reverse proxy that keeps the prefix        | `/`                              |
+| `BBUI_LISTEN`                     | Address and port the server listens on (`make run` maps 8080 itself)              | `0.0.0.0:8080`                   |
 
 ```bash
 docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
@@ -74,7 +75,7 @@ docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-
 
 In the demo, an admin can change these values in Settings, Configuration. The fields edit a draft: nothing is applied until Save, and a footer with "Unsaved changes", Discard and Save shows while the draft differs from what is applied. Leaving the tab, the page or the browser, or switching the role, with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use, and waits while a draft is open. The image does not read an edited file back, so copy the values of the other keys into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start. The `kpis` are the exception: the downloaded `config.json` is already a valid template, and you can mount it as one (see Tile expressions below). Two catches. A literal `${BBUI_...}` in an expression would be substituted. And the downloaded file holds `clusterName`, `links` and `slurm` as plain values, not as `${BBUI_...}`, so once you mount it the `BBUI_*` variables no longer apply to them: edit those back to `${BBUI_...}` in the template if you still want them. The same goes for `nodeMapStyle`: the file holds the preset as a plain value, so a mounted download ignores `BBUI_NODE_MAP_PRESET`.
 
-Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links`, `slurm` or `nodeMapStyle` shows the banner too, and is ignored.
+Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links`, `slurm`, `operations` or `nodeMapStyle` shows the banner too, and is ignored.
 
 ### Node map style
 
@@ -100,7 +101,7 @@ Every preset tells the states of a layer apart by more than color. `config.json`
 
 A bad value shows the banner and takes the preset's value for that part. Two states of a layer drawn the same cannot be refused in a deployed file: the banner names them ("nodeMapStyle draws Mixed and Allocated the same.") and the map draws them as written.
 
-There is no `BBUI_*` variable for the edits. Deploy them by mounting a template over `/etc/nginx/templates/config.json.template`, as for `kpis`, with the `nodeMapStyle` object written in it. In the demo, an admin's override replaces the deployed style whole, in that browser only.
+There is no `BBUI_*` variable for the edits. Deploy them by mounting a template at `/etc/bluebanquise-ui/config.json.template`, as for `kpis`, with the `nodeMapStyle` object written in it. In the demo, an admin's override replaces the deployed style whole, in that browser only.
 
 Each person can pick their own style in Settings, Preferences, Node map style. It is kept in this browser, and once saved the admin's changes to the site style no longer reach it; "Site style" goes back to following them.
 
@@ -114,7 +115,7 @@ Each person can pick their own style in Settings, Preferences, Node map style. I
 | `gpuAllocated` | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
 | `clusterPower` | `sum(ipmi_dcmi_power_consumption_watts)`        |
 
-There is no `BBUI_*` variable for them: a PromQL label matcher carries double quotes, and the image substitutes variables into the JSON as they are. A deployment sets `kpis` by mounting its own template over `/etc/nginx/templates/config.json.template`, with each quote written as `\"` and each backslash as `\\` (a PromQL regex such as `\\.` is `\\\\.` in the JSON). The start script renders it into `/tmp/config.json`, which nginx serves, and it still substitutes the `BBUI_*` variables you write in it:
+There is no `BBUI_*` variable for them: a PromQL label matcher carries double quotes, and the image substitutes variables into the JSON as they are. A deployment sets `kpis` by mounting its own template at `/etc/bluebanquise-ui/config.json.template`, with each quote written as `\"` and each backslash as `\\` (a PromQL regex such as `\\.` is `\\\\.` in the JSON). The server renders it in memory, and it still substitutes the `BBUI_*` variables you write in it. The old nginx path, `/etc/nginx/templates/config.json.template`, still works for two releases, with a warning line in the log:
 
 ```json
 { "clusterName": "${BBUI_CLUSTER_NAME}", "kpis": { "gpuAllocated": "avg(gpu_util{job=\"dcgm\"})" } }
@@ -122,11 +123,34 @@ There is no `BBUI_*` variable for them: a PromQL label matcher carries double qu
 
 ```bash
 docker run --read-only --tmpfs /tmp -p 8080:8080 \
-  -v "$PWD/config.json.template:/etc/nginx/templates/config.json.template:ro" \
+  -v "$PWD/config.json.template:/etc/bluebanquise-ui/config.json.template:ro" \
   ghcr.io/sckyzo/bluebanquise-ui
 ```
 
-Your template replaces the whole file, so copy the other keys from `docker/config.json.template` into it. Do not mount a file on `/tmp/config.json` itself: the start script renders to that path, so a read-only mount stops the container, and a writable one is overwritten. The demo answers the default expressions only; Settings shows them for an admin, and "Download config.json" writes them.
+Your template replaces the whole file, so copy the other keys from `docker/config.json.template` into it. The demo answers the default expressions only; Settings shows them for an admin, and "Download config.json" writes them.
+
+### Operations thresholds
+
+`config.json` also takes an `operations` object: the five thresholds of the Operations page. Each is a whole number, as a JSON number or as a string of digits (what a template writes with `"${VAR}"`). One outside its range, or not a number, shows the warning banner and falls back to the default for that key. An amber age that is not below the red one does the same for both ages.
+
+| Key                | Default | Range                        | What it sets                                                         |
+| ------------------ | ------- | ---------------------------- | -------------------------------------------------------------------- |
+| `stormWindowMin`   | `5`     | 1 to 60                      | Minutes within which nodes with the same cause are grouped           |
+| `stormRackPercent` | `75`    | 50 to 99                     | Share of a rack, in percent, past which a group is named by its rack |
+| `ageAmberMin`      | `30`    | 1 to 1440, below the red one | Age, in minutes, at which an item turns amber                        |
+| `ageRedMin`        | `120`   | 2 to 2880                    | Age, in minutes, at which an item turns red                          |
+| `noUpdateMin`      | `120`   | 10 to 2880                   | Minutes without an update after which an item is flagged             |
+
+There is no `BBUI_*` variable for them: a deployment sets `operations` in its own template, mounted as for `kpis` above, and an admin can change them in Settings, Configuration, then download the file.
+
+<!-- prettier-ignore -->
+```jsonc
+{
+  "clusterName": "${BBUI_CLUSTER_NAME}",
+  // The other keys of docker/config.json.template stay, as they are.
+  "operations": { "stormWindowMin": 10, "ageRedMin": "240" }
+}
+```
 
 ## Presenter keys and the Director
 
@@ -164,10 +188,11 @@ A notification for several alerts that share a rack, a group, a hardware group o
 | `s` / Shift+S     | Alerts: silence the focused alert, or its host, for 2 h (operator)      |
 | `x`               | Alerts: fold or unfold the group of the focused alert                   |
 
-Two scenarios, each run step by step or on autoplay:
+Three scenarios, each run step by step or on autoplay:
 
 1. GPU failure on g042: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, then the presenter acknowledges, starts maintenance, swaps the GPU and writes it in g042's logbook, power resets it, probes, ends maintenance and resumes it in Slurm.
 2. Rack r05 power loss: 32 compute nodes (`c[129-160]`) go dark at once, BMC errors and Slurm nodes down, Alertmanager groups the alerts, then power returns, the rack is probed, acknowledged and resumed.
+3. Planned maintenance on c[065-068]: jdoe plans an Update that drains at its start, 10 minutes ahead, for 10 minutes. The Director moves its start to now, then its end: the plan drains the four nodes, puts them in maintenance, probes them and brings them back on its own, and Back today lists them.
 
 The Director also has Follow (the UI follows each step to its page), Freeze Operation data, and Reset cluster, which returns to the baseline.
 
@@ -192,6 +217,8 @@ Roles (switcher in the user menu):
 | viewer   | Overview (summaries, map, firing alerts), Hosts and Alerts, read only. Host pages and actions are locked, and there is no link to Loki Explore. Slurm and Logs are not in the sidebar nor in the palette, and a direct link to either shows the page-level lock |
 | operator | Everything per host and per node, every action                                                                                                                                                                                                                  |
 | admin    | Same as operator, plus the Configuration tab of Settings (cluster name, links, Slurm layout, data sources) and an "Edit inventory" button that is disabled ("Coming next")                                                                                      |
+
+On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish, Plan a maintenance, Cancel…, End now… and Add a note are disabled ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it, and the admin also sets its thresholds in Settings, Configuration.
 
 ## Development
 
@@ -234,16 +261,19 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 
 - the packs' APIs (summary contract v1), Alertmanager v2, the Prometheus HTTP API and Loki;
 - the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
-- an nginx reverse proxy enabled by environment variables;
+- a relay in BBUI's own server (the store spec);
 - authentication with the user's own login, never a service secret in the browser;
-- BBUI's own store (notes, claims, logbook, journal), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
+- BBUI's own store (notes, claims, logbook, journal, plans), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
+- BBUI's backend runs the planned maintenances.
+- BBUI's backend ends the claims whose nodes are back in production.
 
 The simulator already speaks the wire formats of these sources, so phase 2 is a change of transport, not a rewrite of the screens.
 
 ## Known limitations
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
-- Notes, claims, the logbook and the journal live in the simulated BBUI store, which resets with the cluster. The journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
+- Notes, claims, the logbook, the journal and the plans live in the simulated BBUI store, which resets with the cluster. The journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
+- Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
 - `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs tab say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
 - On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 and 0.14.0 closed.
 

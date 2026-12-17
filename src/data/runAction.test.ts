@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { actionName } from './actionNames';
+import { createSimulatorSource } from '../sim';
+import { createWorld, host } from '../sim/world';
+import { leftProductionAt } from './production';
 import { runAction, runEnvOf, type ActionRecord, type RunActionEnv } from './runAction';
 import type { Actions, DataSource } from './source';
 
@@ -8,6 +11,7 @@ function stubEnv(record?: RunActionEnv['record']) {
   const recorded: Array<[ActionRecord, string]> = [];
   const env: RunActionEnv = {
     act,
+    outSince: () => null,
     record: record ?? ((entry, user) => void recorded.push([entry, user])),
   };
   return { env, recorded };
@@ -28,6 +32,42 @@ describe('runAction', () => {
     );
     expect(result).toEqual({ id: 'j-1', journalError: null });
     expect(recorded).toEqual([[{ hosts: ['n1', 'n2'], action: 'Drain', text: 'fan' }, 'tom']]);
+  });
+
+  it('gives End maintenance and Resume the time the hosts left production, read before sending', () => {
+    const order: string[] = [];
+    const { env, recorded } = stubEnv((entry) => void recorded.push([entry, 'tom']));
+    env.outSince = (hosts) => {
+      order.push(`read ${hosts.join()}`);
+      return 1_700_000_000_000;
+    };
+    for (const name of ['End maintenance', 'Resume', 'Drain']) {
+      runAction(
+        env,
+        {
+          name,
+          hosts: ['n1'],
+          reason: '',
+          send: () => {
+            order.push(`send ${name}`);
+            return 'j-6';
+          },
+        },
+        'tom'
+      );
+    }
+    expect(order).toEqual([
+      'read n1',
+      'send End maintenance',
+      'read n1',
+      'send Resume',
+      'send Drain',
+    ]);
+    expect(recorded.map(([entry]) => entry)).toEqual([
+      { hosts: ['n1'], action: 'End maintenance', text: '', outSince: 1_700_000_000_000 },
+      { hosts: ['n1'], action: 'Resume', text: '', outSince: 1_700_000_000_000 },
+      { hosts: ['n1'], action: 'Drain', text: '' },
+    ]);
   });
 
   it('records nothing when the pack refuses', () => {
@@ -106,5 +146,45 @@ describe('runEnvOf', () => {
       { hosts: ['n1'], action: 'Drain', text: 'fan' },
       'tom'
     );
+  });
+
+  it('reads when c211 left production from the source', () => {
+    const source = createSimulatorSource(createWorld(Date.UTC(2026, 11, 11, 10)));
+    const snap = source.getSnapshot();
+    const input = (name: string) => ({
+      detail: { ...source.hostDetail(name)!, host: snap.hosts.find((h) => h.name === name)! },
+      alerts: snap.alerts.filter((a) => a.host === name),
+      events: snap.events.filter((e) => e.host === name),
+      sources: snap.sources,
+    });
+    const c211 = leftProductionAt(input('c211'));
+    expect(c211).not.toBeNull();
+    const env = runEnvOf(source);
+    expect(env.outSince(['c211'])).toBe(c211);
+    // A host in production says nothing; the earliest of the rest wins.
+    expect(leftProductionAt(input('c001'))).toBeNull();
+    expect(env.outSince(['c001', 'c211'])).toBe(c211);
+    expect(env.outSince(['c001'])).toBeNull();
+    const c017 = leftProductionAt(input('c017'));
+    expect(env.outSince(['c211', 'c017'])).toBe(Math.min(c211!, c017!));
+  });
+
+  it('gives Resume after End maintenance the start of the maintenance, not the later drain', () => {
+    const HOUR = 3_600_000;
+    const now = Date.UTC(2026, 11, 11, 10);
+    const world = createWorld(now);
+    // c211 went into maintenance 5 h ago, and was drained 2 h ago.
+    host(world, 'c211').sup.maintenance!.since = now - 5 * HOUR;
+    const env = runEnvOf(createSimulatorSource(world));
+    const run = (name: string, send: (act: Actions) => string) =>
+      runAction(env, { name, hosts: ['c211'], reason: '', send }, 'jdoe');
+    run(actionName('supervision', 'maintenance stop'), (act) =>
+      act.maintStop(['c211'], 'DIMM B2 swapped', 'jdoe')
+    );
+    // Out of maintenance, c211 is still drained: the packs say only when the drain began.
+    run(actionName('slurm', 'resume'), (act) => act.resume(['c211'], 'jdoe'));
+    const [resume, end] = world.bbui.entries;
+    expect([end.action, end.outSince]).toEqual(['End maintenance', now - 5 * HOUR]);
+    expect([resume.action, resume.outSince]).toEqual(['Resume', now - 5 * HOUR]);
   });
 });

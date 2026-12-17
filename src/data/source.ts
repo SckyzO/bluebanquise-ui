@@ -18,6 +18,7 @@ import type {
   Series,
   Snapshot,
 } from './model';
+import type { PlanInput } from './plans';
 import type { RangeQuery } from './range';
 import type { ActionRecord } from './runAction';
 import type { BbuiLogbookPost } from './wire';
@@ -27,6 +28,7 @@ export type StoreRole = 'viewer' | 'operator' | 'admin';
 
 /** Who is logged in, as far as the store reads it. Phase 2's server reads it from the session. */
 export interface Identity {
+  user: string;
   role: StoreRole;
 }
 
@@ -87,10 +89,41 @@ export interface StoreActions {
   addNote(hosts: string[], text: string, user: string): string;
   /** Records an action sent through `act`, as a journal entry; gives the id of the entry. */
   recordAction(record: ActionRecord, user: string): string;
-  /** The user is on the host: takes a free claim, or takes over another user's. */
-  claim(host: string, user: string): void;
-  /** Ends the claim of its holder; throws when there is none or it is another user's. */
-  release(host: string, user: string): void;
+  /**
+   * The user takes the hosts nobody holds, and with `takeOver` the other users' too: one claim for
+   * them all. The user's own stay as they are. Gives the hosts taken; none writes nothing.
+   */
+  claim(hosts: string[], user: string, takeOver: boolean): string[];
+  /**
+   * The user lets go of their hosts among these; a claim left with no host ends. Throws when the
+   * user holds none of them: phase 2's server answers 409.
+   */
+  release(hosts: string[], user: string): void;
+  /** The user has read what is new: their last visit is now, which it gives. */
+  markRead(user: string): number;
+  /**
+   * The keys (`<host>|<cause>`) of the signals shown that have no time of their own, seen at `at`:
+   * the store keeps the first time of each. A viewer's report changes nothing (phase 2: 403).
+   */
+  reportFirstSeen(at: number, keys: string[]): void;
+  /**
+   * `POST /api/v1/plans`: plans a maintenance by `user`, its author; gives the id of the plan. Throws,
+   * and changes nothing, for no node, an unknown one, a text or a window the checks refuse (phase 2's
+   * server answers 400 or 404), or a node another plan holds in that window (409).
+   */
+  plan(input: PlanInput, user: string): string;
+  /**
+   * `POST /api/v1/plans/<id>/cancel`: cancels a scheduled plan, with the reason typed. Throws, and
+   * changes nothing, for an unknown plan (404), a reason the store refuses (400), or a plan that is
+   * not scheduled (409).
+   */
+  cancelPlan(id: string, reason: string, user: string): void;
+  /**
+   * `POST /api/v1/plans/<id>/end`: ends a running plan now, with the reason typed. Throws, and
+   * changes nothing, for an unknown plan (404), a reason the store refuses (400), or a plan that is
+   * not running or is already ending (409).
+   */
+  endPlan(id: string, reason: string, user: string): void;
   /** Adds a logbook entry to a host; gives the id of the entry. */
   addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): string;
 }
@@ -126,6 +159,11 @@ export interface DataSource {
    * who reads no free text (phase 2: 403).
    */
   queryJournal(q: JournalQuery): Promise<JournalPage>;
+  /**
+   * The zone of the Times preference (`undefined`: the browser's own). The board's `today` is
+   * midnight there, as phase 2's client sends `?today=`.
+   */
+  setTimeZone(timeZone: string | undefined): void;
   act: Actions;
   store: StoreActions;
 }

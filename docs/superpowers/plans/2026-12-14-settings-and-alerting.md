@@ -1,7 +1,5 @@
 # Settings and alerting Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Ship the six goals of the spec as six pull requests: a Settings page, browser notifications and sound, an alert detail with linked alerts, keyboard shortcuts, saved filters, and a global time range.
 
 **Architecture:**

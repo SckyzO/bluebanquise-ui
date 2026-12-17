@@ -97,6 +97,26 @@ export function formatWhen(t: number, now: number, timeZone: string | undefined)
   return when + zoneSuffix(timeZone);
 }
 
+/** The calendar day of `t` in `timeZone`, as a count of days, to tell how many days apart two are. */
+const dayNumber = (t: number, timeZone: string | undefined): number =>
+  Date.UTC(
+    Number(dayPart(t, 'year', timeZone)),
+    Number(dayPart(t, 'month', timeZone)) - 1,
+    Number(dayPart(t, 'day', timeZone))
+  ) / 86_400_000;
+
+/**
+ * A time within the week ahead of `now`, as a plan's start: `14:00` today, `Sat 08:00` on a day less
+ * than 7 calendar days on, `18 Dec 08:00` from 7 days on, when the weekday would be today's. The days
+ * are counted in `timeZone`, not in the browser's. UTC says so, through `zoneSuffix`.
+ */
+export function formatWithinWeek(t: number, now: number, timeZone: string | undefined): string {
+  const ahead = dayNumber(t, timeZone) - dayNumber(now, timeZone);
+  if (ahead <= 0) return formatWhen(t, now, timeZone);
+  if (ahead < 7) return formatAxis(t, 7 * 86_400_000, timeZone) + zoneSuffix(timeZone);
+  return formatWhen(t, now, timeZone);
+}
+
 /**
  * An absolute time in full, for a record kept for good (the logbook): `14 Dec 2026 09:12`, the
  * day and the year whatever the day, in `timeZone`. UTC says so, through `zoneSuffix`.

@@ -203,6 +203,7 @@ describe('the scheduler', () => {
     expect(w.pending.length).toBeLessThan(150);
   });
 
+  // Three hours of the whole cluster: 4.4 s on one capped core, past Vitest's 5 s under load.
   it('stays about 80% allocated for 3 hours, with a queue that is never empty and bounded', () => {
     const w = createWorld(NOW);
     const alloc: number[] = [];
@@ -220,7 +221,7 @@ describe('the scheduler', () => {
     // 30 jobs wait (24 CPU, 6 GPU); a tick in ten adds one more while both queues are full.
     expect(Math.max(...queue)).toBeLessThanOrEqual(60);
     expect(w.running.has(48107)).toBe(true);
-  });
+  }, 30_000);
 
   it('a node that is drained, down, off or in maintenance gets no new job', () => {
     const w = createWorld(NOW);
