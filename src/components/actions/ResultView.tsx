@@ -1,0 +1,186 @@
+import { Button, Modal, ProgressBar, Spinner } from '@sckyzo/cosmos-react';
+import { CircleCheck, CircleX } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router';
+import { formatClock, formatWhen, useTimeZone } from '../../app/time';
+import type { ActionJob, Snapshot } from '../../data/model';
+import { useSnapshot } from '../../data/source';
+import { ScrollRegion } from '../ScrollRegion';
+import { actionTitle, journalLead, type DialogKey } from './actionText';
+import type { SentAction } from './useBatches';
+
+/** An action the dialog sent: never Probe now, a button with no dialog. */
+export type DialogSent = SentAction & { key: DialogKey };
+
+type RowState = 'done' | 'failed' | 'pending';
+
+interface Row {
+  host: string;
+  state: RowState;
+  /** The pack's detail, a batch's refusal, or when the batch of a node not done yet goes. */
+  text: string | null;
+}
+
+// What the mark says to a screen reader, before the row's text.
+const STATE_WORD: Record<RowState, string> = {
+  done: 'Done',
+  failed: 'Failed',
+  pending: 'Not done yet',
+};
+
+const selectActions = (s: Snapshot) => s.actions;
+const selectNow = (s: Snapshot) => s.now;
+
+function rowOf(host: string, job: ActionJob | undefined, pending: string | null): Row {
+  const result = job?.results[host];
+  if (result === undefined) return { host, state: 'pending', text: pending };
+  return { host, state: result.ok ? 'done' : 'failed', text: result.detail };
+}
+
+/**
+ * Where each node of the action is, in the order sent: its job's result, else not done yet. A
+ * batched node says its batch and when it goes, or went; a batch left unsent fails with why.
+ */
+function rowsOf(
+  sent: DialogSent,
+  jobs: ReadonlyMap<string, ActionJob>,
+  timeZone: string | undefined
+): Row[] {
+  const { batches } = sent;
+  if (batches === null) return sent.hosts.map((host) => rowOf(host, jobs.get(sent.id), null));
+  return batches.flatMap((batch, i) => {
+    if (batch.refused !== null) {
+      return batch.hosts.map((host) => ({ host, state: 'failed' as const, text: batch.refused }));
+    }
+    const job = batch.job === null ? undefined : jobs.get(batch.job);
+    const when = `Batch ${i + 1} of ${batches.length}, at ${formatClock(batch.sentAt ?? batch.due, timeZone)}`;
+    return batch.hosts.map((host) => rowOf(host, job, when));
+  });
+}
+
+function Mark({ state }: { state: RowState }) {
+  if (state === 'done') {
+    return <CircleCheck aria-hidden className="size-4 text-green-600 dark:text-green-400" />;
+  }
+  if (state === 'failed') {
+    return <CircleX aria-hidden className="size-4 text-red-600 dark:text-red-400" />;
+  }
+  // The row says it: the spinner's own status would say "Loading" once per node.
+  return (
+    <div aria-hidden="true">
+      <Spinner size="xs" />
+    </div>
+  );
+}
+
+/**
+ * What an action sent from the dialog did, node by node, read from its pack jobs as they report:
+ * done with the pack's detail, failed with its Retry, or not done yet. The tally is read once, when
+ * no node is left to wait for. "Retry the N failed" and "Open c304" come then. Closing stops
+ * nothing: the jobs go on.
+ */
+export function ResultView({
+  sent,
+  onRetry,
+  onClose,
+}: {
+  sent: DialogSent;
+  /** Sends the action again on these nodes, with the same reason. */
+  onRetry(hosts: string[]): void;
+  onClose(): void;
+}) {
+  const actions = useSnapshot(selectActions);
+  const now = useSnapshot(selectNow);
+  const timeZone = useTimeZone();
+  const navigate = useNavigate();
+  const jobs = useMemo(() => new Map(actions.map((job) => [job.id, job])), [actions]);
+  const rows = rowsOf(sent, jobs, timeZone);
+  const done = rows.filter((row) => row.state === 'done').length;
+  const failed = rows.filter((row) => row.state === 'failed').map((row) => row.host);
+  const finished = done + failed.length === rows.length;
+  const tally = `${done} of ${rows.length} done`;
+  const close = useRef<HTMLButtonElement>(null);
+  // Confirm went with the form: the focus goes to Close, not to the page under the dialog.
+  useEffect(() => close.current?.focus(), []);
+
+  return (
+    <>
+      <Modal.Header
+        title={`${actionTitle(sent.key, sent.hosts)}: ${tally}`}
+        description={`Sent at ${formatWhen(sent.sentAt, now, timeZone)} by ${sent.by}`}
+        onClose={onClose}
+      />
+      <Modal.Body className="space-y-3">
+        <ProgressBar
+          value={done}
+          max={rows.length}
+          intent="success"
+          size="sm"
+          aria-label="Nodes done"
+        />
+        {/* Ninety-six rows scroll in the dialog, which does not scroll itself. */}
+        <div className="flex max-h-80 flex-col">
+          <ScrollRegion label="Nodes">
+            <ul className="divide-y divide-(--color-border)">
+              {rows.map((row) => (
+                <li
+                  key={row.host}
+                  className="grid grid-cols-[4rem_1rem_1fr_auto] items-center gap-2 py-1.5 text-sm"
+                >
+                  <span className="font-mono">{row.host}</span>
+                  <Mark state={row.state} />
+                  <span>
+                    <span className="sr-only">
+                      {STATE_WORD[row.state]}
+                      {row.text === null ? '' : ': '}
+                    </span>
+                    {row.text}
+                  </span>
+                  {row.state === 'failed' && (
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      aria-label={`Retry ${row.host}`}
+                      onClick={() => onRetry([row.host])}
+                    >
+                      Retry
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </ScrollRegion>
+        </div>
+        <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
+          Journal: <strong className="font-semibold">{journalLead(sent)}</strong>,{' '}
+          {`"${sent.reason}"`}
+        </p>
+        {/* Read once: empty while a node is left to wait for. */}
+        <p role="status" className="sr-only">
+          {finished ? tally : ''}
+        </p>
+      </Modal.Body>
+      <Modal.Footer>
+        {finished && failed.length > 1 && (
+          <Button variant="secondary" onClick={() => onRetry(failed)}>
+            Retry the {failed.length} failed
+          </Button>
+        )}
+        {finished && failed.length === 1 && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              onClose();
+              void navigate(`/hosts/${failed[0]}`);
+            }}
+          >
+            Open {failed[0]}
+          </Button>
+        )}
+        <Button ref={close} onClick={onClose}>
+          Close
+        </Button>
+      </Modal.Footer>
+    </>
+  );
+}

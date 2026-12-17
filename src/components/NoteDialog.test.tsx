@@ -1,9 +1,10 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext } from '../../app/role';
-import { DataSourceProvider, type DataSource } from '../../data/source';
-import { createSimulatorSource } from '../../sim';
+import { RoleContext } from '../app/role';
+import { DataSourceProvider, type DataSource } from '../data/source';
+import { createSimulatorSource } from '../sim';
 import { NoteDialog } from './NoteDialog';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -13,7 +14,7 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-function renderDialog() {
+function renderDialog(props: Partial<ComponentProps<typeof NoteDialog>> = {}) {
   const addNote = vi.fn(() => 'n-1');
   const onClose = vi.fn();
   const real = createSimulatorSource();
@@ -21,7 +22,7 @@ function renderDialog() {
   render(
     <DataSourceProvider source={source}>
       <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-        <NoteDialog onClose={onClose} />
+        <NoteDialog onClose={onClose} {...props} />
       </RoleContext>
     </DataSourceProvider>
   );
@@ -69,5 +70,44 @@ describe('NoteDialog', () => {
     expect(confirm()).toBeDisabled();
     fireEvent.click(confirm());
     expect(addNote).not.toHaveBeenCalled();
+  });
+
+  it('on fixed nodes, asks the note alone, with the focus in it, and adds it there', () => {
+    const { addNote, onClose } = renderDialog({ hosts: ['c301', 'c302'] });
+    expect(screen.getByRole('dialog', { name: 'Add a note to c[301-302]' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Nodes')).not.toBeInTheDocument();
+    expect(note()).toHaveFocus();
+    expect(confirm()).toBeDisabled();
+    fireEvent.change(note(), { target: { value: 'fan swap' } });
+    fireEvent.click(confirm());
+    expect(addNote).toHaveBeenCalledExactlyOnceWith(['c301', 'c302'], 'fan swap', 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('Note added to c[301-302]');
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('gives the focus back where it is told', () => {
+    function Opener() {
+      const [open, setOpen] = useState(true);
+      const back = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button ref={back}>Actions</button>
+          {open && (
+            <NoteDialog hosts={['c301']} returnFocus={back} onClose={() => setOpen(false)} />
+          )}
+        </>
+      );
+    }
+    render(
+      <DataSourceProvider source={createSimulatorSource()}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <Opener />
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    expect(note()).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Actions' })).toHaveFocus();
   });
 });

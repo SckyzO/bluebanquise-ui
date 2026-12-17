@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { drainReasonMax, STORE_TEXT_MAX, SUPERVISION_MAX } from '../../data/validate';
+import {
+  actionTitle,
+  confirmLabel,
+  journalLead,
+  leftOutText,
+  reasonHint,
+  reasonRuleOf,
+  systemsOf,
+  type DialogKey,
+} from './actionText';
+
+const four = ['c301', 'c302', 'c303', 'c304'];
+
+describe('actionText', () => {
+  it('one title rule: the ask\'s form, with "N nodes" past one', () => {
+    const titles: Record<DialogKey, [string, string]> = {
+      ack: ['Acknowledge error on c017', 'Acknowledge error on 4 nodes'],
+      maintStart: ['Start maintenance on c017', 'Start maintenance on 4 nodes'],
+      maintStop: ['End maintenance on c017', 'End maintenance on 4 nodes'],
+      drain: ['Drain c017', 'Drain 4 nodes'],
+      takeOut: ['Take c017 out of production', 'Take 4 nodes out of production'],
+      resume: ['Resume c017', 'Resume 4 nodes'],
+      powerOn: ['Power on c017', 'Power on 4 nodes'],
+      powerOff: ['Power off c017', 'Power off 4 nodes'],
+      powerReset: ['Power reset c017', 'Power reset 4 nodes'],
+      bootPxe: ['Next boot: network (PXE) on c017', 'Next boot: network (PXE) on 4 nodes'],
+      bootDisk: ['Next boot: disk on c017', 'Next boot: disk on 4 nodes'],
+      bootBios: ['Next boot: BIOS setup on c017', 'Next boot: BIOS setup on 4 nodes'],
+    };
+    for (const [key, [one, many]] of Object.entries(titles) as [DialogKey, [string, string]][]) {
+      expect(actionTitle(key, ['c017']), key).toBe(one);
+      expect(actionTitle(key, four), key).toBe(many);
+    }
+  });
+
+  it('Confirm reads like the title; Take out keeps its own word', () => {
+    expect(confirmLabel('drain', four)).toBe('Drain 4 nodes');
+    expect(confirmLabel('ack', ['c017'])).toBe('Acknowledge error on c017');
+    expect(confirmLabel('powerReset', four)).toBe('Power reset 4 nodes');
+    expect(confirmLabel('takeOut', ['c017'])).toBe('Take out c017');
+    expect(confirmLabel('takeOut', four)).toBe('Take out 4 nodes');
+  });
+
+  it("each action's limit, dash rule and danger, Take out with the drain's", () => {
+    expect(reasonRuleOf('drain')).toEqual({
+      max: drainReasonMax('jdoe'),
+      noLeadingDash: true,
+      danger: true,
+    });
+    expect(reasonRuleOf('takeOut')).toEqual(reasonRuleOf('drain'));
+    expect(reasonRuleOf('ack')).toEqual({
+      max: SUPERVISION_MAX,
+      noLeadingDash: false,
+      danger: false,
+    });
+    expect(reasonRuleOf('powerOff')).toEqual({
+      max: STORE_TEXT_MAX,
+      noLeadingDash: false,
+      danger: true,
+    });
+    expect(reasonRuleOf('powerReset').danger).toBe(true);
+    expect(reasonRuleOf('resume')).toEqual({
+      max: STORE_TEXT_MAX,
+      noLeadingDash: false,
+      danger: false,
+    });
+    expect(reasonRuleOf('bootPxe').danger).toBe(false);
+  });
+
+  it('names the system each action goes to', () => {
+    expect(systemsOf('drain')).toEqual(['Slurm']);
+    expect(systemsOf('maintStart')).toEqual(['Supervision']);
+    expect(systemsOf('powerReset')).toEqual(['Operation']);
+    expect(systemsOf('takeOut')).toEqual(['Slurm', 'Supervision']);
+  });
+
+  it('says where the reason goes', () => {
+    expect(reasonHint('drain')).toBe('Slurm shows it as the drain reason: [jdoe] …');
+    expect(reasonHint('takeOut')).toBe('Slurm shows it as the drain reason: [jdoe] …');
+    expect(reasonHint('maintStart')).toBe('Supervision keeps it with the maintenance.');
+    expect(reasonHint('maintStop')).toBe('Supervision keeps it with the maintenance.');
+    expect(reasonHint('ack')).toBe('Kept in the BBUI journal, signed jdoe.');
+    expect(reasonHint('powerOn')).toBe('Kept in the BBUI journal, signed jdoe.');
+  });
+
+  it('names the left-out nodes by their word, folded past 16', () => {
+    expect(leftOutText([])).toBeNull();
+    expect(
+      leftOutText([
+        { host: 'c301', why: 'already on' },
+        { host: 'c302', why: 'already on' },
+        { host: 'n001', why: 'not a Slurm node' },
+      ])
+    ).toBe('Left out: c301, c302 (already on); n001 (not a Slurm node)');
+    const many = Array.from({ length: 17 }, (_, i) => ({
+      host: `c${String(i + 1).padStart(3, '0')}`,
+      why: 'already drained',
+    }));
+    expect(leftOutText(many)).toBe('Left out: c[001-017] (already drained)');
+  });
+
+  it('says who did what in the journal, with every verb', () => {
+    const verbs: Record<DialogKey, string> = {
+      ack: 'acknowledged the error of',
+      maintStart: 'started maintenance on',
+      maintStop: 'ended maintenance on',
+      takeOut: 'took out of production',
+      drain: 'drained',
+      resume: 'resumed',
+      powerOn: 'powered on',
+      powerOff: 'powered off',
+      powerReset: 'reset',
+      bootPxe: 'set the next boot to network (PXE) on',
+      bootDisk: 'set the next boot to disk on',
+      bootBios: 'set the next boot to BIOS setup on',
+    };
+    for (const [key, verb] of Object.entries(verbs) as [DialogKey, string][]) {
+      expect(journalLead({ key, hosts: four, by: 'jdoe' }), key).toBe(`jdoe ${verb} c[301-304]`);
+    }
+  });
+});
