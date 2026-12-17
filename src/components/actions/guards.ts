@@ -1,6 +1,12 @@
 // The guards of an action on many nodes, fixed by the maintainer and not settings: the typed count,
 // the admin rule and the power batches. Pure: the dialog, the menus and the sender all read them.
+import type { StoreRole } from '../../data/source';
 import type { NodeActionKey } from '../actionAsks';
+
+/** A node action, or Probe now: every key a screen sends or shows. */
+type AnyKey = NodeActionKey | 'probe';
+/** The power changes: they go in batches, and on more than one node they are the admin's. */
+export type PowerChangeKey = 'powerOn' | 'powerOff' | 'powerReset';
 
 /** Above this many nodes, the dialog asks the count typed before it sends. */
 export const TYPED_COUNT_ABOVE = 16;
@@ -11,6 +17,8 @@ export const BATCH_GAP_MS = 10_000;
 
 /** Why an operator cannot change the power of several nodes. */
 export const ADMIN_ONLY = 'Admin only on more than one node.';
+/** Why a viewer cannot act. */
+export const OPERATOR_NEEDED = 'Operator role needed.';
 
 /**
  * Every action on a pack asks the count above 16 nodes. A note is a store write, not an action:
@@ -21,13 +29,23 @@ export function needsTypedCount(key: NodeActionKey, count: number): boolean {
 }
 
 /** Power on, off and reset. Next boot device draws no power: it is not one. */
-export function isPowerChange(key: NodeActionKey): boolean {
+export function isPowerChange(key: AnyKey): key is PowerChangeKey {
   return key === 'powerOn' || key === 'powerOff' || key === 'powerReset';
 }
 
 /** A power change on two nodes or more is the admin's; Next boot device stays the operator's. */
-export function adminOnly(key: NodeActionKey, count: number): boolean {
+export function adminOnly(key: AnyKey, count: number): boolean {
   return isPowerChange(key) && count > 1;
+}
+
+/**
+ * Why `role` cannot act with `key` on `count` checked nodes, the left-out ones included; null when
+ * it can. The menus draw it, and the sender reads it again when it sends: the role may have changed.
+ */
+export function roleRefusal(role: StoreRole, key: AnyKey, count: number): string | null {
+  if (role === 'viewer') return OPERATOR_NEEDED;
+  if (role !== 'admin' && adminOnly(key, count)) return ADMIN_ONLY;
+  return null;
 }
 
 /**

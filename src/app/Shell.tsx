@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
+import { BatchRunner } from '../components/actions/BatchRunner';
 import { useConfig, type Config } from '../config';
 import { useReportFirstSeen } from '../pages/operations/useReportFirstSeen';
 import { DEFAULT_APPEARANCE } from './appearance';
@@ -109,8 +110,9 @@ export function Shell() {
   const last = matches.at(-1);
   const title = (last?.handle as RouteHandle | undefined)?.title(last?.params ?? {});
 
+  // The batches of a power change wrap the pages and the palette: a page change stops none.
   return (
-    <>
+    <BatchRunner>
       <CosmosShell
         container={container}
         sidebarCollapsed={sidebar === 'collapsed' || sidebar === 'hover'}
@@ -232,6 +234,6 @@ export function Shell() {
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
       {director !== null && <DirectorHost director={director} />}
       <Toaster />
-    </>
+    </BatchRunner>
   );
 }

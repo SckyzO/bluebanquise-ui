@@ -8,6 +8,7 @@ import {
   REASON_ASKS,
   TAKE_OUT_ASK,
   actionToast,
+  askOf,
   PROBE_TOOLTIP,
   menuDescription,
   menuLabel,
@@ -34,6 +35,13 @@ describe('actionAsks', () => {
     expect(menuLabel('bootPxe')).toBe('Network (PXE)');
     expect(menuLabel('bootDisk')).toBe('Disk');
     expect(menuLabel('bootBios')).toBe('BIOS setup');
+  });
+
+  it('askOf finds the ask of each action sent on a pack', () => {
+    expect(askOf('drain')).toBe(REASON_ASKS.drain);
+    expect(askOf('powerReset')).toBe(CONFIRM_ASKS.powerReset);
+    expect(askOf('powerOn')).toBe(DIRECT_ASKS.powerOn);
+    expect(askOf('probe')).toBe(DIRECT_ASKS.probe);
   });
 
   it('actionToast folds the hosts', () => {
