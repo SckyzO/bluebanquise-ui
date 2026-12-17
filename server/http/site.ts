@@ -1,0 +1,82 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+export type Asset = { body: Buffer; gzip: Buffer | null; type: string; etag: string };
+export type Site = { files: Map<string, Asset>; index: Asset };
+
+export class SiteError extends Error {}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+export function contentType(file: string): string {
+  return TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
+}
+
+const compressible = (type: string) =>
+  type.startsWith('text/') || type === 'application/json' || type === 'image/svg+xml';
+
+// Compressed once at load: the handler only picks a copy.
+export function makeAsset(body: Buffer, type: string): Asset {
+  const digest = createHash('sha256').update(body).digest('base64url').slice(0, 27);
+  return {
+    body,
+    gzip: compressible(type) ? gzipSync(body) : null,
+    type,
+    etag: `W/"${digest}"`,
+  };
+}
+
+const META = /(<meta name="bbui-base-path" content=")[^"]*(")/;
+
+function rewriteIndex(html: string, basePath: string): string {
+  if (!META.test(html)) {
+    throw new SiteError(
+      'dist/index.html has no <meta name="bbui-base-path">: was it built from this repository?',
+    );
+  }
+  if (!/(?:src|href)="\.\/assets\//.test(html)) {
+    throw new SiteError('dist/index.html has no ./assets/ reference: build it with base "./"');
+  }
+  return html
+    .replace(META, (_, open: string, close: string) => `${open}${basePath}${close}`)
+    .replaceAll('src="./assets/', `src="${basePath}assets/`)
+    .replaceAll('href="./assets/', `href="${basePath}assets/`);
+}
+
+function walk(root: string, rel: string, into: Map<string, Asset>): void {
+  for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+    const path = `${rel}/${entry.name}`;
+    if (entry.isDirectory()) walk(root, path, into);
+    else if (path !== '/index.html') {
+      into.set(path, makeAsset(readFileSync(join(root, path)), contentType(entry.name)));
+    }
+  }
+}
+
+// The built app, read once. index.html is kept apart: it is rewritten for the base path.
+export function loadSite(distDir: string, basePath: string): Site {
+  const indexPath = join(distDir, 'index.html');
+  let html: string;
+  try {
+    html = readFileSync(indexPath, 'utf8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? 'unknown error';
+    throw new SiteError(`cannot read ${indexPath}: ${code}`);
+  }
+  const index = makeAsset(Buffer.from(rewriteIndex(html, basePath)), contentType('index.html'));
+  const files = new Map<string, Asset>();
+  walk(distDir, '', files);
+  return { files, index };
+}

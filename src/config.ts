@@ -83,8 +83,6 @@ export const DEFAULT_CONFIG: Config = {
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
 };
 
-const CONFIG_URL = '/config.json';
-
 export const ConfigContext = createContext<LoadedConfig>({
   config: DEFAULT_CONFIG,
   warning: null,
@@ -275,10 +273,10 @@ export function validateConfig(parsed: unknown): LoadedConfig {
 // A 404, or a page that is not JSON (the Vite dev server answers unknown paths with
 // index.html), means there is no config file: defaults, no warning. Anything else that
 // goes wrong is reported. Never throws.
-export async function loadConfig(): Promise<LoadedConfig> {
+export async function loadConfig(basePath = '/'): Promise<LoadedConfig> {
   let response: Response;
   try {
-    response = await fetch(CONFIG_URL);
+    response = await fetch(`${basePath}config.json`);
   } catch {
     return defaults('config.json could not be fetched: using the defaults.');
   }

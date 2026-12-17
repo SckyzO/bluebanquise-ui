@@ -16,6 +16,12 @@ const respond = (body: string, init: { status?: number; type?: string } = {}) =>
 describe('loadConfig', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('fetches config.json under the base path', async () => {
+    respond('{}');
+    await loadConfig('/webui/bbui/');
+    expect(fetch).toHaveBeenCalledWith('/webui/bbui/config.json');
+  });
+
   it('invalid JSON gives defaults and a warning', async () => {
     respond('{');
     const { config, warning } = await loadConfig();
