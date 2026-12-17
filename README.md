@@ -33,11 +33,7 @@ Screens:
 
 ## Quick start
 
-The image is on GHCR as `ghcr.io/sckyzo/bluebanquise-ui`, tagged with each release (`v0.1.0` is the first) and `latest`. For now the package is private, like the repository, so log in first with a classic personal access token that has the `read:packages` scope:
-
-```bash
-echo "$CR_PAT" | docker login ghcr.io -u USERNAME --password-stdin
-```
+The image is on GHCR as `ghcr.io/sckyzo/bluebanquise-ui`, tagged with each release (`v0.1.0` is the first) and `latest`.
 
 The image runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
 
