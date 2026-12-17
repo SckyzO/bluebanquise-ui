@@ -275,6 +275,30 @@ describe('the command palette', () => {
     expect(toast.success).toHaveBeenCalledWith('Probe now c[001-004]', expect.anything());
   });
 
+  it('keeps a disabled set action in its place, after the enabled ones', async () => {
+    open();
+    type('c[001-017]');
+    // cmdk sorts what is typed after a frame: let it.
+    await act(async () => {
+      await new Promise((done) => requestAnimationFrame(done));
+    });
+    // The options in the order drawn, each by the start of its text: its name.
+    const texts = screen.getAllByRole('option').map((el) => el.textContent ?? '');
+    const at = (name: string) => texts.findIndex((text) => text.startsWith(name));
+    const order = ['Show these hosts', 'Probe now', 'Drain…', 'Start maintenance…', 'Power reset…'];
+    expect(order.map(at)).toEqual(order.map((_, i) => at(order[0]!) + i));
+    expect(item(/^Power reset…/)).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it("captions the node set in its own case: '17 nodes', then c[001-017]", () => {
+    open();
+    type('c[001-017]');
+    const set = screen.getByText('c[001-017]');
+    // The caption is drawn in capitals: the set keeps its own case, in the mono font.
+    expect(set).toHaveClass('normal-case', 'font-mono');
+    expect(set.parentElement).toHaveTextContent(/^17 nodes: c\[001-017\]$/);
+  });
+
   it('asks a reason before it drains, then shows the result', () => {
     const { acts } = open();
     type('c[001-002]');

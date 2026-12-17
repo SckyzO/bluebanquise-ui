@@ -154,6 +154,25 @@ export function Palette({
   // The value is what cmdk filters on: the typed set stays in it, so the actions never vanish.
   const valueOf = (what: string) => `${query} ${what}`;
 
+  // cmdk moves the enabled items of a group to its end as it sorts what is typed, and leaves the
+  // disabled ones where they were, so in one group a disabled action would rise above the others.
+  // The disabled ones go in a group of their own, after the enabled ones.
+  const usable = offered.filter(({ item }) => item.disabled === null);
+  const unusable = offered.filter(({ item }) => item.disabled !== null);
+  const setItem = ({ item, icon, words }: (typeof offered)[number]) => (
+    <CommandPalette.Item
+      key={item.key}
+      icon={icon}
+      value={valueOf(words)}
+      // cmdk skips a disabled item on the arrow keys and never selects it.
+      disabled={item.disabled !== null}
+      description={item.disabled ?? undefined}
+      onSelect={() => choose(item)}
+    >
+      {item.label}
+    </CommandPalette.Item>
+  );
+
   return (
     <>
       <CommandPalette
@@ -189,7 +208,14 @@ export function Palette({
           )}
           {set !== null && (
             <CommandPalette.Group
-              heading={`${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`}
+              value="node set"
+              // The caption is drawn in capitals: the set keeps its own case.
+              heading={
+                <>
+                  {`${set.length} node${set.length > 1 ? 's' : ''}: `}
+                  <span className="font-mono normal-case">{fold(set)}</span>
+                </>
+              }
             >
               {/* The first match of a typed set: a bare Enter changes nothing, it shows the hosts. */}
               <CommandPalette.Item
@@ -209,19 +235,12 @@ export function Palette({
               >
                 {DIRECT_ASKS.probe.name}
               </CommandPalette.Item>
-              {offered.map(({ item, icon, words }) => (
-                <CommandPalette.Item
-                  key={item.key}
-                  icon={icon}
-                  value={valueOf(words)}
-                  // cmdk skips a disabled item on the arrow keys and never selects it.
-                  disabled={item.disabled !== null}
-                  description={item.disabled ?? undefined}
-                  onSelect={() => choose(item)}
-                >
-                  {item.label}
-                </CommandPalette.Item>
-              ))}
+              {usable.map(setItem)}
+            </CommandPalette.Group>
+          )}
+          {unusable.length > 0 && (
+            <CommandPalette.Group value="node set, disabled">
+              {unusable.map(setItem)}
             </CommandPalette.Group>
           )}
           {(pages.length > 0 || showSettings) && (
