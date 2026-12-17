@@ -42,7 +42,7 @@ const reason = () => screen.getByRole('textbox', { name: /^Reason/ });
 const count = () => screen.queryByRole('textbox', { name: /^Type \d+ to confirm/ });
 const button = (name: string) => screen.getByRole('button', { name });
 const tags = () =>
-  within(screen.getByRole('region', { name: 'Nodes' }))
+  within(screen.getByRole('list', { name: 'Nodes' }))
     .getAllByRole('listitem')
     .map((li) => li.textContent);
 
@@ -89,10 +89,14 @@ describe('ActionDialog', () => {
     expect(typed).toHaveAccessibleDescription('Asked above 16 nodes, for every action.');
     const confirm = button('Drain 17 nodes');
     expect(confirm).toBeDisabled();
+    // Empty is not wrong yet; a count that is not the set's is.
+    expect(typed).not.toHaveAttribute('aria-invalid');
     fireEvent.change(typed, { target: { value: '16' } });
     expect(confirm).toBeDisabled();
+    expect(typed).toHaveAttribute('aria-invalid', 'true');
     fireEvent.change(typed, { target: { value: '17' } });
     expect(confirm).toBeEnabled();
+    expect(typed).not.toHaveAttribute('aria-invalid');
     fireEvent.click(confirm);
     expect(packs.drain).toHaveBeenCalledExactlyOnceWith(names(17), 'cooling', 'jdoe');
     expect(recordAction).toHaveBeenCalledTimes(1);
@@ -167,6 +171,21 @@ describe('ActionDialog', () => {
     expect(screen.getByRole('dialog', { name: `Resume ${name}` })).toHaveTextContent('Slurm');
   });
 
+  it('a 17-node Power reset dialog has no alert until a refusal', () => {
+    // The operator default: Power reset on 17 nodes is the admin's, refused at send.
+    mount(itemOf('powerReset', names(17)), { prefill: 'cooling' });
+    expect(screen.getByText(batchText(3))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // Removing a tag changes the batches and the count, and is still not announced.
+    fireEvent.click(button('Show the 17'));
+    fireEvent.click(button('Remove c017'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(button('Remove c016'));
+    fireEvent.click(button('Power reset 15 nodes'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Admin only on more than one node.');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('Next boot on 20 nodes goes in one call: no batches', () => {
     mount(itemOf('bootPxe', names(20)), { prefill: 'reinstall' });
     expect(screen.queryByText(/^In \d+ batches/)).not.toBeInTheDocument();
@@ -183,10 +202,38 @@ describe('ActionDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Slurm refused: the node is in reservation maint_r04'
     );
+    // Said once, under Confirm, which it describes: no toast besides.
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(button('Drain c304')).toHaveAccessibleDescription(
+      'Slurm refused: the node is in reservation maint_r04'
+    );
     expect(recordAction).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-    // The form stays, to change the reason or the nodes and try again.
+    // The form stays, to change the reason or the nodes and try again: a change clears the line.
     expect(button('Drain c304')).toBeEnabled();
+    fireEvent.change(reason(), { target: { value: 'cooling, after the reservation' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(button('Drain c304')).not.toHaveAccessibleDescription();
+  });
+
+  it('removing a tag clears the refusal line', () => {
+    const { packs } = mount(itemOf('drain', ['c303', 'c304']), { prefill: 'cooling' });
+    vi.mocked(packs.drain).mockImplementation(() => {
+      throw new Error('Slurm refused: the node is in reservation maint_r04');
+    });
+    fireEvent.click(button('Drain 2 nodes'));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.click(button('Remove c304'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('Enter in the reason sends nothing', () => {
+    const { packs, recordAction } = mount();
+    fireEvent.keyDown(reason(), { key: 'Enter', code: 'Enter' });
+    fireEvent.submit(reason());
+    expect(packs.drain).not.toHaveBeenCalled();
+    expect(recordAction).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Drain 4 nodes' })).toBeInTheDocument();
   });
 
   it('the admin rule counts the nodes left out, as the menu did', () => {
@@ -197,6 +244,7 @@ describe('ActionDialog', () => {
     );
     fireEvent.click(button('Power on c303'));
     expect(screen.getByRole('alert')).toHaveTextContent('Admin only on more than one node.');
+    expect(toast.error).not.toHaveBeenCalled();
     expect(packs.power).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
   });
@@ -207,6 +255,10 @@ describe('ActionDialog', () => {
     fireEvent.change(reason(), { target: { value: '-x' } });
     expect(screen.getByText('A reason cannot start with "-".')).toBeInTheDocument();
     expect(button('Drain c304')).toBeDisabled();
+    // Where the reason goes stays said while it is refused.
+    const hint = 'Slurm shows it as the drain reason: [jdoe] …';
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    expect(reason()).toHaveAccessibleDescription(`A reason cannot start with "-". ${hint}`);
   });
 
   it('Take out: the caller sends, with the drain limits and its own word', () => {
@@ -256,6 +308,21 @@ describe('ActionDialog', () => {
       wrap(
         <NodeActionDialogs
           request={{ item: itemOf('editInventory', ['c301']) }}
+          context={CONTEXT}
+          prefill=""
+          onClose={() => {}}
+        />
+      )
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a Take out request opens nothing: the host page runs it, the panel comes in 10.4', () => {
+    const { wrap } = dialogSource();
+    render(
+      wrap(
+        <NodeActionDialogs
+          request={{ item: itemOf('takeOut', ['c301', 'c302']) }}
           context={CONTEXT}
           prefill=""
           onClose={() => {}}

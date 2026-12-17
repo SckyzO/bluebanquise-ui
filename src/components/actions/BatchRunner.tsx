@@ -134,6 +134,8 @@ export function BatchRunner({ children }: { children: ReactNode }) {
           update((batch, j) => (j === i ? { ...batch, sentAt, job } : batch), job);
         } else if (refusal.message !== undefined) {
           leaveUnsent(i, i + 1, refusal.message, refusal.message);
+          // The dialog that sent the action may be closed by now: the toast says which batch.
+          toast.error(`${title(i)}: refused`, { description: refusal.message });
         } else {
           // `useRunAction`'s own gate: the role can no longer act.
           return roleLost(i);

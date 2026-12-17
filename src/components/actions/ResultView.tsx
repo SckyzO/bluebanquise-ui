@@ -5,7 +5,6 @@ import { useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { ScrollRegion } from '../ScrollRegion';
 import { actionTitle, journalLead, type DialogKey } from './actionText';
 import type { SentAction } from './useBatches';
 
@@ -31,10 +30,18 @@ const STATE_WORD: Record<RowState, string> = {
 const selectActions = (s: Snapshot) => s.actions;
 const selectNow = (s: Snapshot) => s.now;
 
+/** What a node reads when its job ended with no result for it: failed, so the result can end. */
+const NO_RESULT = 'The job ended with no result for this node.';
+
 function rowOf(host: string, job: ActionJob | undefined, pending: string | null): Row {
   const result = job?.results[host];
-  if (result === undefined) return { host, state: 'pending', text: pending };
-  return { host, state: result.ok ? 'done' : 'failed', text: result.detail };
+  if (result !== undefined) {
+    return { host, state: result.ok ? 'done' : 'failed', text: result.detail };
+  }
+  if (job !== undefined && job.state !== 'running') {
+    return { host, state: 'failed', text: NO_RESULT };
+  }
+  return { host, state: 'pending', text: pending };
 }
 
 /**
@@ -110,7 +117,8 @@ export function ResultView({
         description={`Sent at ${formatWhen(sent.sentAt, now, timeZone)} by ${sent.by}`}
         onClose={onClose}
       />
-      <Modal.Body className="space-y-3">
+      {/* The rows scroll between the title and the buttons, as the form's body does. */}
+      <Modal.Body className="min-h-0 flex-1 space-y-3 overflow-y-auto">
         <ProgressBar
           value={done}
           max={rows.length}
@@ -118,39 +126,34 @@ export function ResultView({
           size="sm"
           aria-label="Nodes done"
         />
-        {/* Ninety-six rows scroll in the dialog, which does not scroll itself. */}
-        <div className="flex max-h-80 flex-col">
-          <ScrollRegion label="Nodes">
-            <ul className="divide-y divide-(--color-border)">
-              {rows.map((row) => (
-                <li
-                  key={row.host}
-                  className="grid grid-cols-[4rem_1rem_1fr_auto] items-center gap-2 py-1.5 text-sm"
+        <ul aria-label="Nodes" className="divide-y divide-(--color-border)">
+          {rows.map((row) => (
+            <li
+              key={row.host}
+              className="grid grid-cols-[4rem_1rem_1fr_auto] items-center gap-2 py-1.5 text-sm"
+            >
+              <span className="font-mono">{row.host}</span>
+              <Mark state={row.state} />
+              <span>
+                <span className="sr-only">
+                  {STATE_WORD[row.state]}
+                  {row.text === null ? '' : ': '}
+                </span>
+                {row.text}
+              </span>
+              {row.state === 'failed' && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  aria-label={`Retry ${row.host}`}
+                  onClick={() => onRetry([row.host])}
                 >
-                  <span className="font-mono">{row.host}</span>
-                  <Mark state={row.state} />
-                  <span>
-                    <span className="sr-only">
-                      {STATE_WORD[row.state]}
-                      {row.text === null ? '' : ': '}
-                    </span>
-                    {row.text}
-                  </span>
-                  {row.state === 'failed' && (
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      aria-label={`Retry ${row.host}`}
-                      onClick={() => onRetry([row.host])}
-                    >
-                      Retry
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </ScrollRegion>
-        </div>
+                  Retry
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
         <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
           Journal: <strong className="font-semibold">{journalLead(sent)}</strong>,{' '}
           {`"${sent.reason}"`}

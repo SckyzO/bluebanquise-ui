@@ -178,6 +178,11 @@ describe('useBatches', () => {
       },
       'jdoe'
     );
+    // The dialog that sent it may be closed by now: a toast says which batch.
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      'Power on c[009-016], batch 2 of 3: refused',
+      { description: 'Already in a running job, wait for its end: c010' }
+    );
     play(BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(3);
     expect(now(sent.id).batches![2]!.job).not.toBeNull();
@@ -193,13 +198,22 @@ describe('useBatches', () => {
     expect(onRefused).toHaveBeenCalledExactlyOnceWith(
       'Already in a running job, wait for its end: c001'
     );
-    // Nothing is sent: the toast names the whole action, not its first batch.
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Power reset c[001-017]: refused', {
-      description: 'Already in a running job, wait for its end: c001',
-    });
+    // The caller says it: no toast besides.
+    expect(toast.error).not.toHaveBeenCalled();
     play(3 * BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(1);
     expect(recordAction).not.toHaveBeenCalled();
+  });
+
+  it('a first batch refused with no caller to say it: the toast names the whole action', () => {
+    const { power, trySend } = mount('admin');
+    power.mockImplementationOnce(() => {
+      throw new Error('Already in a running job, wait for its end: c001');
+    });
+    expect(trySend('powerReset', names(17), 'cooling check')).toBeNull();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Power reset c[001-017]: refused', {
+      description: 'Already in a running job, wait for its end: c001',
+    });
   });
 
   it('the batches left stop when the runner goes', () => {

@@ -223,9 +223,8 @@ describe('useStepRun', () => {
       step: null,
       message: 'Stopped at Drain: Already in a running job, wait for its end: c001',
     });
-    expect(toast.error).toHaveBeenCalledWith('Drain c001: refused', {
-      description: 'Already in a running job, wait for its end: c001',
-    });
+    // The run's line says it: no toast besides.
+    expect(toast.error).not.toHaveBeenCalled();
     play(10_000);
     expect(acts.maintStart).not.toHaveBeenCalled();
   });

@@ -15,7 +15,10 @@ export const TAKE_OUT_ONE_BY_ONE =
   'Take out of production runs from the host page, one node at a time.';
 
 export interface SendOptions {
-  /** Gets why nothing was sent: the role's refusal or the pack's, for the dialog to show. */
+  /**
+   * Gets why nothing was sent: the role's refusal or the pack's, for the dialog to show. Without
+   * it, a toast says it.
+   */
   onRefused?: (message: string) => void;
   /**
    * How many nodes were checked, the left-out ones included: the admin rule counts them, as the
@@ -37,8 +40,8 @@ export type SendNodeAction = (
  * nothing, nor does an operator a power change on more than one node. Power on, off and reset on
  * more than 8 nodes go to the Shell's batches; anything else goes in one call through
  * `useRunAction`, which toasts the job and journals the action with its reason. Probe now asks no
- * reason and is not journaled. A refusal, the role's or the pack's, toasts why and hands it to
- * `onRefused`.
+ * reason and is not journaled. A refusal, the role's or the pack's, goes to `onRefused`, and only
+ * with no `onRefused` to a toast: the dialog says it once, under Confirm.
  */
 export function useNodeAction(): SendNodeAction {
   const source = useSource();
@@ -55,8 +58,8 @@ export function useNodeAction(): SendNodeAction {
     (key, hosts, reason, { onRefused, checked = hosts.length } = {}) => {
       const title = actionToast(key === 'takeOut' ? TAKE_OUT_ASK.name : askOf(key).name, hosts);
       const refuse = (message: string) => {
-        toast.error(`${title}: refused`, { description: message });
-        onRefused?.(message);
+        if (onRefused === undefined) toast.error(`${title}: refused`, { description: message });
+        else onRefused(message);
         return null;
       };
       // The checked nodes count, and never fewer than the nodes sent.

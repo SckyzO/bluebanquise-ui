@@ -1,12 +1,19 @@
 import { AlertBanner, Badge, Button, Input, Modal, Tag } from '@sckyzo/cosmos-react';
 import { TriangleAlert } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { focusIfLost } from '../../app/focus';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { validateReason } from '../../data/validate';
-import { ScrollRegion } from '../ScrollRegion';
 import {
   actionTitle,
   confirmLabel,
@@ -41,7 +48,9 @@ const COUNT_HINT = `Asked above ${TYPED_COUNT_ABOVE} nodes, for every action.`;
 
 /**
  * The nodes, the reason, the impact and the typed count of an action, until it is sent. The
- * count is checked against the nodes the form holds now: a tag removed clears it.
+ * count is checked against the nodes the form holds now: a tag removed clears it. Enter sends
+ * nothing: an action on many nodes goes from Confirm only. Changing the reason or the nodes clears
+ * the refusal of the last send.
  */
 function ActionForm({
   item,
@@ -50,6 +59,7 @@ function ActionForm({
   refused,
   reasonField,
   onSend,
+  onEdit,
   onClose,
 }: {
   item: ActionItem;
@@ -58,6 +68,8 @@ function ActionForm({
   refused: string | null;
   reasonField: RefObject<HTMLInputElement | null>;
   onSend(hosts: string[], checked: number, reason: string): void;
+  /** The reason or the nodes changed. */
+  onEdit(): void;
   onClose(): void;
 }) {
   const { key } = item;
@@ -68,6 +80,15 @@ function ActionForm({
   const inventory = useSnapshot(selectHosts);
   const jobs = useSnapshot(selectJobs);
   const countField = useRef<HTMLInputElement>(null);
+  const hintId = useId();
+  const refusedId = useId();
+  // The batch notice is said once with the dialog, not announced: the layout effect drops the
+  // `alert` role Cosmos gives every AlertBanner, as the node map style editor does. It holds while
+  // the role stays a constant prop (docs/cosmos-ports.md).
+  const notice = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    notice.current?.querySelectorAll('[role="alert"]').forEach((el) => el.removeAttribute('role'));
+  });
   // The remove button of each tag, to move the focus once one goes.
   const tags = useRef(new Map<string, HTMLElement>());
   // The place of the tag that went, or 0 once the folded set opens: the next render focuses there.
@@ -96,7 +117,8 @@ function ActionForm({
   const rule = reasonRuleOf(key);
   const error = validateReason(reason, rule.max, { noLeadingDash: rule.noLeadingDash });
   const asksCount = needsTypedCount(key, hosts.length);
-  const ready = error === null && (!asksCount || typed.trim() === String(hosts.length));
+  const countOk = typed.trim() === String(hosts.length);
+  const ready = error === null && (!asksCount || countOk);
   const batches = batchesOf(key, hosts, order).length;
   const lines = impactOf(key, hosts, { hosts: inventory, jobs });
   const leftOut = leftOutText(start.leftOut);
@@ -106,6 +128,7 @@ function ActionForm({
     setHosts((now) => now.filter((h) => h !== host));
     // The count typed was for the set before: it is asked again for this one.
     setTyped('');
+    onEdit();
     focusAt.current = at;
   };
 
@@ -125,7 +148,7 @@ function ActionForm({
         }
         onClose={onClose}
       />
-      <Modal.Body className="space-y-4">
+      <Modal.Body className="min-h-0 flex-1 space-y-4 overflow-y-auto">
         <div className="space-y-2">
           {folded ? (
             <p className="flex flex-wrap items-center gap-2 text-sm">
@@ -142,52 +165,60 @@ function ActionForm({
               </Button>
             </p>
           ) : (
-            // A set opened past 16 scrolls in the dialog, which does not scroll itself.
-            <div className="flex max-h-48 flex-col">
-              <ScrollRegion label="Nodes">
-                <ul className="flex flex-wrap gap-1.5 p-0.5">
-                  {hosts.map((host, i) => (
-                    <li key={host}>
-                      <Tag
-                        size="sm"
-                        className="font-mono"
-                        ref={(el) => {
-                          if (el === null) tags.current.delete(host);
-                          else tags.current.set(host, el);
-                        }}
-                        onRemove={hosts.length > 1 ? () => remove(host, i) : undefined}
-                      >
-                        {host}
-                      </Tag>
-                    </li>
-                  ))}
-                </ul>
-              </ScrollRegion>
-            </div>
+            <ul aria-label="Nodes" className="flex flex-wrap gap-1.5">
+              {hosts.map((host, i) => (
+                <li key={host}>
+                  <Tag
+                    size="sm"
+                    className="font-mono"
+                    ref={(el) => {
+                      if (el === null) tags.current.delete(host);
+                      else tags.current.set(host, el);
+                    }}
+                    onRemove={hosts.length > 1 ? () => remove(host, i) : undefined}
+                  >
+                    {host}
+                  </Tag>
+                </li>
+              ))}
+            </ul>
           )}
           {leftOut !== null && <p className="text-sm text-(--color-text-secondary)">{leftOut}</p>}
         </div>
         {batches > 1 && (
-          <AlertBanner intent={rule.danger ? 'danger' : 'warning'}>
-            {batchText(batches)}
-          </AlertBanner>
+          <div ref={notice}>
+            <AlertBanner intent={rule.danger ? 'danger' : 'warning'}>
+              {batchText(batches)}
+            </AlertBanner>
+          </div>
         )}
-        <Input
-          ref={reasonField}
-          label="Reason"
-          required
-          autoComplete="off"
-          labelTrailing={
-            <span className="font-mono text-xs text-(--color-text-secondary)">
-              {[...reason.trim()].length}/{rule.max}
-            </span>
-          }
-          value={reason}
-          // An empty field is not an error yet: Confirm is disabled, and the label says it is required.
-          error={reason.trim() === '' ? undefined : (error ?? undefined)}
-          description={reasonHint(key)}
-          onChange={(e) => setReason(e.target.value)}
-        />
+        <div>
+          <Input
+            ref={reasonField}
+            label="Reason"
+            required
+            autoComplete="off"
+            labelTrailing={
+              <span className="font-mono text-xs text-(--color-text-secondary)">
+                {[...reason.trim()].length}/{rule.max}
+              </span>
+            }
+            value={reason}
+            // An empty field is not an error yet: Confirm is disabled, and the label says it is
+            // required.
+            error={reason.trim() === '' ? undefined : (error ?? undefined)}
+            // Cosmos shows the error in place of its description: the hint is a line of its own,
+            // so where the reason goes stays said while it is refused.
+            aria-describedby={hintId}
+            onChange={(e) => {
+              setReason(e.target.value);
+              onEdit();
+            }}
+          />
+          <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
+            {reasonHint(key)}
+          </p>
+        </div>
         {lines.length > 0 && (
           <ul
             aria-label="Impact"
@@ -220,6 +251,7 @@ function ActionForm({
             description={COUNT_HINT}
             inputMode="numeric"
             autoComplete="off"
+            aria-invalid={typed.trim() !== '' && !countOk ? true : undefined}
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
           />
@@ -232,12 +264,17 @@ function ActionForm({
         <Button
           intent={rule.danger ? 'danger' : undefined}
           disabled={!ready}
+          aria-describedby={refused === null ? undefined : refusedId}
           onClick={() => onSend(hosts, hosts.length + start.leftOut.length, reason.trim())}
         >
           {confirmLabel(key, hosts)}
         </Button>
         {refused !== null && (
-          <p role="alert" className="basis-full text-end text-sm text-red-700 dark:text-red-400">
+          <p
+            id={refusedId}
+            role="alert"
+            className="basis-full text-end text-sm text-red-700 dark:text-red-400"
+          >
             {refused}
           </p>
         )}
@@ -319,7 +356,17 @@ export function ActionDialog({
   };
 
   return (
-    <Modal open onClose={onClose} size="lg" initialFocus={reasonField} returnFocus={returnFocus}>
+    // The Cosmos panel never scrolls, and 96 tags or 96 rows would push Confirm off the screen: the
+    // panel keeps to the screen, less the overlay's 1 rem around it, and its body scrolls between
+    // the title and the buttons.
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      className="flex max-h-[calc(100dvh-2rem)] flex-col"
+      initialFocus={reasonField}
+      returnFocus={returnFocus}
+    >
       {sent === null ? (
         <ActionForm
           key={start.n}
@@ -329,6 +376,7 @@ export function ActionDialog({
           refused={refused}
           reasonField={reasonField}
           onSend={sendNow}
+          onEdit={() => setRefused(null)}
           onClose={onClose}
         />
       ) : (

@@ -12,9 +12,14 @@ export interface NodeActionRequest {
 }
 
 /**
- * The dialog of a menu item, whoever opened it: the action dialog, the note dialog on the item's
- * nodes, or nothing for Edit inventory, which is not there yet. Any change of the role closes it
- * and sends nothing (spec §12): an admin who becomes an operator no longer powers several nodes.
+ * The dialog of a menu item, whoever opened it: the action dialog, or the note dialog on the
+ * item's nodes. Edit inventory, which is not there yet, opens nothing, and so does Take out of
+ * production: the host page runs it through `ActionDialog` with its own `onConfirm`, and the set's
+ * chain comes with the panel in 10.4. Any change of the role closes it and sends nothing (spec
+ * §12): an admin who becomes an operator no longer powers several nodes.
+ *
+ * Hold the request in state: a new request object, even for the same item, opens a new dialog and
+ * drops what was typed.
  */
 export function NodeActionDialogs({
   request,
@@ -46,7 +51,7 @@ export function NodeActionDialogs({
       <NoteDialog key={opened.n} hosts={item.hosts} returnFocus={returnFocus} onClose={onClose} />
     );
   }
-  if (!isActionItem(item)) return null;
+  if (item.key === 'takeOut' || !isActionItem(item)) return null;
   return (
     <ActionDialog
       key={opened.n}

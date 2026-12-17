@@ -1,4 +1,4 @@
-import { Modal } from '@sckyzo/cosmos-react';
+import { Modal, toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ActionDialog } from './ActionDialog';
@@ -47,7 +47,7 @@ function mountResult(sent = sentDrain()) {
   );
   const publish = (results: Parameters<typeof jobOf>[2]) =>
     act(() => harness.publish([jobOf('j-1', sent.hosts, results)]));
-  return { ...harness, onRetry, onClose, publish };
+  return { ...harness, onRetry, onClose, publish, publishJobs: harness.publish };
 }
 
 /** The dialog, sent with its prefill: the result it turns into, and the packs behind it. */
@@ -72,7 +72,7 @@ function mountSent(
 }
 
 const row = (host: string) =>
-  within(screen.getByRole('region', { name: 'Nodes' }))
+  within(screen.getByRole('list', { name: 'Nodes' }))
     .getAllByRole('listitem')
     .find((li) => li.firstChild?.textContent === host)!;
 
@@ -129,6 +129,7 @@ describe('ResultView', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Already in a running job, wait for its end: c303'
     );
+    expect(toast.error).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Drain 2 nodes' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /^Reason/ })).toHaveValue(REASON);
@@ -155,6 +156,30 @@ describe('ResultView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Drain 17 nodes' }));
     expect(packs.drain).toHaveBeenCalledTimes(2);
     expect(packs.drain).toHaveBeenLastCalledWith(names(17), REASON, 'jdoe');
+  });
+
+  it('a node the job ended without a result for reads failed, so the result finishes', () => {
+    const { onRetry, publishJobs } = mountResult();
+    act(() =>
+      publishJobs([
+        jobOf(
+          'j-1',
+          FOUR,
+          { c301: DRAINED, c302: DRAINED, c303: DRAINED },
+          {
+            state: 'failed',
+            ended: SENT_AT,
+          }
+        ),
+      ])
+    );
+    expect(row('c304')).toHaveTextContent(
+      'c304Failed: The job ended with no result for this node.'
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('3 of 4 done');
+    fireEvent.click(within(row('c304')).getByRole('button', { name: 'Retry c304' }));
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith(['c304']);
+    expect(screen.getByRole('button', { name: 'Open c304' })).toBeInTheDocument();
   });
 
   it('Open c304 when one failed', () => {

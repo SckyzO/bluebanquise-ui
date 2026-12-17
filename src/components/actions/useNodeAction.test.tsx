@@ -69,7 +69,10 @@ describe('useNodeAction', () => {
     expect(packs.power).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
     expect(onRefused).toHaveBeenCalledExactlyOnceWith('Admin only on more than one node.');
-    expect(toast.error).toHaveBeenCalledWith('Power on c[001-002]: refused', {
+    // The caller says it: no toast besides. With no caller to take it, a toast does.
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(send('powerOn', ['c001', 'c002'], 'rack back')).toBeNull();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Power on c[001-002]: refused', {
       description: 'Admin only on more than one node.',
     });
   });
@@ -165,6 +168,7 @@ describe('useNodeAction', () => {
     expect(onRefused).toHaveBeenCalledExactlyOnceWith(
       'Already in a running job, wait for its end: c001'
     );
+    expect(toast.error).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
   });
 
@@ -177,9 +181,12 @@ describe('useNodeAction', () => {
     expect(recordAction).not.toHaveBeenCalled();
     expect(onRefused).toHaveBeenCalledExactlyOnceWith(TAKE_OUT_ONE_BY_ONE);
     expect(TAKE_OUT_ONE_BY_ONE).not.toContain('\n');
-    expect(toast.error).toHaveBeenCalledWith('Take out of production c[001-004]: refused', {
-      description: TAKE_OUT_ONE_BY_ONE,
-    });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(send('takeOut', ['c001', 'c002', 'c003', 'c004'], 'cooling')).toBeNull();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      'Take out of production c[001-004]: refused',
+      { description: TAKE_OUT_ONE_BY_ONE }
+    );
   });
 
   it("Take out on one node is not sent here either: it is the host page's run", () => {

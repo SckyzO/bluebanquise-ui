@@ -56,8 +56,16 @@ export function itemOf<K extends MenuItem['key']>(
   };
 }
 
-/** A pack job on `hosts`: a result for the hosts `results` names, running until each has one. */
-export function jobOf(id: string, hosts: string[], results: ActionJob['results'] = {}): ActionJob {
+/**
+ * A pack job on `hosts`: a result for the hosts `results` names, running until each has one.
+ * `over` sets what a pack may report otherwise, such as a job ended with a host left out.
+ */
+export function jobOf(
+  id: string,
+  hosts: string[],
+  results: ActionJob['results'] = {},
+  over: Partial<ActionJob> = {}
+): ActionJob {
   const done = Object.keys(results).length;
   const finished = done === hosts.length;
   return {
@@ -72,6 +80,7 @@ export function jobOf(id: string, hosts: string[], results: ActionJob['results']
     ended: finished ? SENT_AT : null,
     done,
     results,
+    ...over,
   };
 }
 
