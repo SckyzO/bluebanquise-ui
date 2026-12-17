@@ -260,6 +260,37 @@ describe('NeedsAttention', () => {
     h1.remove();
   });
 
+  it('moves the focus on when a row goes while its action has it: the next row, else the h1', () => {
+    const { rows, now } = rowsOf('c017-mockup');
+    const h1 = document.createElement('h1');
+    document.body.append(h1);
+    const band = (list: AttentionRow[]) => (
+      <MemoryRouter>
+        <NeedsAttention rows={list} now={now} onAction={vi.fn()} />
+      </MemoryRouter>
+    );
+    const view = render(band(rows));
+    // A dialog closed before the pack showed the change gave the focus back to the row's button.
+    screen.getByRole('button', { name: 'Resume…' }).focus();
+    // The drain's row goes: the row that took its place has the focus, not <body>.
+    const left = rows.filter((r) => r.kind !== 'drained');
+    view.rerender(band(left));
+    expect(screen.getByRole('button', { name: /^End maintenance…/ })).toHaveFocus();
+    // A row that goes while the focus is elsewhere leaves it there.
+    const other = document.createElement('button');
+    document.body.append(other);
+    other.focus();
+    view.rerender(band(left.filter((r) => r.kind !== 'maintenance')));
+    expect(other).toHaveFocus();
+    other.remove();
+    // The last row with an action goes while its button has the focus: the h1.
+    const last = screen.getByRole('button', { name: /^Acknowledge error…/ });
+    last.focus();
+    view.rerender(band([]));
+    expect(h1).toHaveFocus();
+    h1.remove();
+  });
+
   it("reads the next row's action in the commit that removes the row, as a closing dialog does", () => {
     const { rows, now } = rowsOf('c017-mockup');
     const onAction = vi.fn();

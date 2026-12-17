@@ -268,16 +268,19 @@ test("the band's Acknowledge error on c017 moves the focus to the next row's act
   await expect(dialog).toBeHidden();
   await expect(band.getByRole('button', { name: 'Resume…' })).toBeFocused();
 
-  // c098 has one row, the drain: Resume asks its reason, prefilled with the row's title. Once the
+  // c098 has one row, the drain: Resume asks its reason, prefilled with the row's title. The
+  // result is closed before Slurm shows the node back: Resume… has the focus again, and once the
   // row is gone there is no action left, and the focus goes to the h1.
   await page.goto('/hosts/c098');
   await expect(band.getByRole('listitem')).toHaveCount(1);
-  await band.getByRole('button', { name: 'Resume…' }).click();
+  const resume = band.getByRole('button', { name: 'Resume…' });
+  await resume.click();
   await expect(dialog.getByLabel(/^Reason/)).toHaveValue(/^Slurm: drained by mlefevre, $/);
   await dialog.getByRole('button', { name: 'Resume c098', exact: true }).click();
-  await expect(rowAction('drained')).toHaveCount(0, { timeout: 40_000 });
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(band).toHaveCount(0);
+  await expect(dialog).toBeHidden();
+  await expect(resume).toBeFocused();
+  await expect(band).toHaveCount(0, { timeout: 40_000 });
   await expect(page.getByRole('heading', { name: 'c098', level: 1 })).toBeFocused();
 });
 

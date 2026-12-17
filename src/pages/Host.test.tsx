@@ -350,17 +350,19 @@ describe('the host page', () => {
   it("hands the focus to the next row's action once the band's Resume… takes its row away", () => {
     vi.useFakeTimers();
     try {
-      // Resumes from the band with the reason prefilled, then waits for Slurm to show the node
-      // back, at most one refresh later, before the result is closed.
+      // Resumes from the band with the reason prefilled, and closes the result at once, before
+      // Slurm shows the node back: the focus goes back to Resume…, whose row is still there.
       const resumeFromBand = (host: string) => {
         const resume = band().getByRole('button', { name: 'Resume…' });
         reactAct(() => resume.focus());
         fireEvent.click(resume);
         const dialog = within(screen.getByRole('dialog', { name: `Resume ${host}` }));
         fireEvent.click(dialog.getByRole('button', { name: `Resume ${host}` }));
-        reactAct(() => void vi.advanceTimersByTime(60_000));
         fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
         expect(screen.queryByRole('dialog')).toBeNull();
+        expect(band().getByRole('button', { name: 'Resume…' })).toHaveFocus();
+        // Slurm shows the node back at its next read, at most one refresh later.
+        reactAct(() => void vi.advanceTimersByTime(60_000));
       };
       mount('/hosts/c017');
       resumeFromBand('c017');
