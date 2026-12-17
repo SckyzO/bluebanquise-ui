@@ -1,7 +1,5 @@
 # Node map style Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Let the admin set how the maps draw each state of each layer (presets plus per-state edits), let each person replace it, and draw one style per state on the map, the partition bars and the node badges.
 
 **Architecture:** A pure module (`src/components/nodeMapStyle.ts`) holds the presets, the public ids, the rule and the validation. The site style is a `config.json` key with the admin's overrides on top. The personal style is a preferences field. A hook resolves the effective style from both. `ClusterMap`, `Partitions` and a new `NodeStateBadge` read the hook. One editor component serves Settings, Configuration and Settings, Preferences.
@@ -67,7 +65,7 @@
 
 - **Parallel:** Task 2 runs beside Task 3. Tasks 4 and 5 run side by side after Task 3. Task 8 (preview) runs beside Tasks 4 to 7.
 - **Stacked branches** merge their base with a merge commit whenever the base moves, and once it is merged on main they merge main. A PR targets `main` once its base has merged.
-- **Serialize the end-to-end runs:** `flock /tmp/claude-1000/s/910800352597/scratchpad/bbui-e2e.lock make test-e2e`, and the same for `make test-e2e-image`.
+- **Serialize the end-to-end runs:** one shared `flock` lock around `make test-e2e` and `make test-e2e-image`.
 - **Tell the other sessions.**
   - When 8.5.1 merges, message the "Bluebanquise UI" session: Cosmos 0.14.0 is on main, merge main.
   - When 8.5.2 merges, message "Bluebanquise UI" and "Plan page Operations": `NodeStateBadge` is on main.

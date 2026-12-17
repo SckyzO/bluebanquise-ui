@@ -1,7 +1,5 @@
 # BBUI server, S1: serve the UI from a Node server. Implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** nginx leaves the runtime image. A small Node server serves the same demo with the same headers and cache rules, renders `config.json` exactly as nginx's start script did, and can serve the UI under a base path.
 
 **Architecture:** A dependency-free `node:http` server in `server/`, bundled by a second Vite build (`vite.server.config.ts`, SSR mode) into `dist-server/bbui.js`. At start it reads `BBUI_LISTEN` and `BBUI_BASE_PATH`, renders `config.json` once, loads `dist/` into memory with gzip copies and ETags, and rewrites `index.html` for the base path. Then it answers every request from memory. The page carries its base path in a `<meta>` tag, which the app reads for its router and for `config.json`. The runtime image is the build stage's `node:26-bookworm-slim`, without npm. Demo mode only.

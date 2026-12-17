@@ -1,7 +1,5 @@
 # Design review Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Balanced pages at 1 600 px in the three roles, a viewer who sees only what the role may see, Slurm partitions from 2 to dozens with a site setting and a per-user switch, and a Logs page that asks for a time window and follows until paused.
 
 **Architecture:** Six pull requests in the spec's order. Layout work stays in the page components, with Cosmos components and tokens. Partitions and the Logs window go through the data layer (wire, `normalize/`, model, `DataSource`), so phase 2 changes the transport only. The mockups on the local branch `maquettes/design-review` show the target; they are not code to copy (no tests, CSS aimed at Cosmos internals).
