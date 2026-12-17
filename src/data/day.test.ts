@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startOfDay } from './day';
+import { fromWallClock, startOfDay, wallClock } from './day';
 
 const HOUR = 3_600_000;
 
@@ -30,5 +30,26 @@ describe('startOfDay', () => {
     const evening = Date.UTC(2026, 9, 25, 20);
     expect(startOfDay(evening, 'Europe/Paris')).toBe(Date.UTC(2026, 9, 24, 22));
     expect(startOfDay(evening, 'Europe/Paris') + 25 * HOUR).toBe(Date.UTC(2026, 9, 25, 23));
+  });
+});
+
+describe('fromWallClock', () => {
+  it('is the time a wall clock of the zone stands for, the inverse of wallClock', () => {
+    const wall = Date.UTC(2026, 11, 12, 8, 30);
+    expect(fromWallClock(wall, 'UTC')).toBe(wall);
+    // Tokyo is 9 hours ahead.
+    expect(fromWallClock(wall, 'Asia/Tokyo')).toBe(Date.UTC(2026, 11, 11, 23, 30));
+    const t = Date.UTC(2026, 6, 14, 13, 5);
+    expect(fromWallClock(wallClock(t, 'Europe/Paris'), 'Europe/Paris')).toBe(t);
+  });
+
+  it('keeps the offset of its own day across a change of daylight saving time', () => {
+    // Paris: UTC+1 before 28 March 2027 at 02:00, UTC+2 after.
+    expect(fromWallClock(Date.UTC(2027, 2, 28, 1, 30), 'Europe/Paris')).toBe(
+      Date.UTC(2027, 2, 28, 0, 30)
+    );
+    expect(fromWallClock(Date.UTC(2027, 2, 28, 4, 0), 'Europe/Paris')).toBe(
+      Date.UTC(2027, 2, 28, 2, 0)
+    );
   });
 });

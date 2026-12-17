@@ -147,6 +147,7 @@ The entry records what was sent; the result stays in the pack's job.
 - The panel's node table has no temperature column; its Cause column shows the alert summary.
 - A journal row opens the node's Events tab, not "the right date": the host page has no time travel.
 - The Planned tab follows the Times preference, not always UTC. Racks hold 32 compute nodes, as in the simulator, not 96.
+- The mockup's caption has the plan's detail list "the Slurm jobs that end before the window". The model has no job end times (Out of scope), so the panel shows the nodes and their state, and the dialog counts the running jobs.
 - The Overview's four Operations tiles share one row from about 1440 px, or with the sidebar collapsed. Below that they sit two by two, as the Cosmos `KpiGrid` steps its columns, the same as the KPI row above them.
 
 ## Design
@@ -521,7 +522,7 @@ Probe now is not written: it changes nothing (my call).
 | Drain from | At the start, or 1 h, 4 h, 12 h or 24 h before it. Default 4 h before, so running jobs can end (my call) |
 | Who intervenes | A user name, default me |
 | Author, created | From the store |
-| State | Scheduled, Running, Ended, Held (some nodes did not come back), Cancelled |
+| State | Scheduled, Running, Ended, Held (some nodes were not brought back, or a step failed on them), Cancelled |
 
 - **The dialog** shows the node count, the Slurm nodes, their running jobs now. It refuses a plan that overlaps another one on a node: "c065 is in "rack r02 firmware" on Tue 08:00 to 12:00." (my call).
 - **The panel** (`Drawer`, `?plan=<id>`): the fields, the nodes and their state, the plan's journal, "Cancel…" while scheduled and "End now…" while running, each with a reason.
@@ -638,7 +639,7 @@ export interface BbuiPlan {
   author: string;
   created_at: string;
   state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
-  /** The nodes that did not come back, as a node set; null otherwise. */
+  /** The nodes not brought back, or that a step failed on, as a node set; null otherwise. */
   held: string | null;
 }
 /** `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. The thread read answers `{ entries }`, oldest first. */

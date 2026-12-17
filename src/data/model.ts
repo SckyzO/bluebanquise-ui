@@ -177,7 +177,7 @@ export interface Plan {
   /** When it was made, in ms. */
   at: number;
   state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
-  /** The nodes that did not come back; empty otherwise. */
+  /** The nodes not brought back, or that a step failed on; empty otherwise. */
   held: string[];
 }
 
@@ -234,8 +234,6 @@ export interface JournalEntry {
   part: string | null;
   serial: string | null;
   ticket: string | null;
-  /** The plan it belongs to: a plan's entries only. */
-  plan: string | null;
   /** Who wrote it. */
   by: string;
   /** When, in ms. */

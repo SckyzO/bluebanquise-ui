@@ -957,14 +957,18 @@ describe('plans through the source', () => {
     const [first, second] = plans(source);
     const page = await source.queryJournal(query(first.id));
     expect(page.entries).toHaveLength(1);
-    expect(page.entries[0]).toMatchObject({ kind: 'plan', action: 'created', plan: first.id });
+    expect(page.entries[0]).toMatchObject({ kind: 'plan', action: 'created', by: first.by });
     expect(page.total).toBe(1);
+    const other = await source.queryJournal(query(second.id));
+    expect(other.total).toBe(1);
+    expect(other.entries[0].id).not.toBe(page.entries[0].id);
+    // No filter: both plans' entries, and the others.
     const all = await source.queryJournal(query(null));
     expect(all.total).toBeGreaterThan(3);
-    expect(all.entries.filter((e) => e.plan !== null).map((e) => e.plan)).toEqual(
-      expect.arrayContaining([first.id, second.id])
+    expect(all.entries.map((e) => e.id)).toEqual(
+      expect.arrayContaining([page.entries[0].id, other.entries[0].id])
     );
-    expect(all.entries.filter((e) => e.plan === null).length).toBeGreaterThan(0);
+    expect(all.entries.filter((e) => e.kind !== 'plan').length).toBeGreaterThan(0);
     const none = await source.queryJournal(query('p-0'));
     expect(none.total).toBe(0);
     // A new plan's cancel is in its thread, with the reason typed.

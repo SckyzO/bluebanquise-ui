@@ -67,10 +67,14 @@ export function planReasonMax(author: string): number {
 }
 
 /** The leads "Drain from" offers, in hours before the start; the longest is the limit. */
-export const DRAIN_LEADS_H = [0, 1, 4, 12, 24];
+export const DRAIN_LEADS_H = [0, 1, 4, 12, 24] as const;
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+/** An hour in ms: the unit of `DRAIN_LEADS_H`. */
+export const HOUR = 60 * MINUTE;
+
+/** Why a plan that runs longer than a week is refused: the End date says it. */
+export const PLAN_TOO_LONG = 'A plan lasts 7 days at most.';
 
 /**
  * The error message for a plan's times, or null when they are valid: a start at least 5 minutes
@@ -85,7 +89,7 @@ export function planWindowError(
   const { drainAt, startsAt, endsAt } = plan;
   if (!(startsAt >= now + 5 * MINUTE)) return 'Start at least 5 minutes from now.';
   if (!(endsAt > startsAt)) return 'End after the start.';
-  if (!(endsAt - startsAt <= 7 * 24 * HOUR)) return 'A plan lasts 7 days at most.';
+  if (!(endsAt - startsAt <= 7 * 24 * HOUR)) return PLAN_TOO_LONG;
   if (!(drainAt <= startsAt && startsAt - drainAt <= Math.max(...DRAIN_LEADS_H) * HOUR)) {
     return 'Drain from comes before the start, at most 24 hours before.';
   }
@@ -94,10 +98,28 @@ export function planWindowError(
 
 /** The longest name "Who intervenes" takes. */
 const ASSIGNEE_MAX = 64;
+// A user name's characters: ASCII letters and digits, ".", "_" and "-".
+const USER_NAME_CHARS = /^[A-Za-z0-9._-]+$/;
+const USER_NAME_START = /^[A-Za-z0-9]/;
 
-/** The error message for who intervenes on a plan, or null: one line of 1 to 64 characters. */
+/**
+ * The error message for who intervenes on a plan, or null: a user name of 1 to 64 ASCII letters,
+ * digits, ".", "_" and "-", that starts with a letter or a digit. A viewer sees it, so it is never
+ * free text. The name is checked without the spaces around it, as the store keeps it: send
+ * `name.trim()`. The store and the plan dialog both check it here.
+ */
 export function assigneeError(name: string): string | null {
-  return validateReason(name, ASSIGNEE_MAX, { noun: 'name' });
+  const value = name.trim();
+  if (value === '') return 'A user name is required.';
+  if (!USER_NAME_CHARS.test(value)) {
+    return 'Who intervenes is a user name: letters, digits, . _ or -.';
+  }
+  if (!USER_NAME_START.test(value)) return 'A user name starts with a letter or a digit.';
+  // ASCII only by now: a character is a UTF-16 unit.
+  if (value.length > ASSIGNEE_MAX) {
+    return `At most ${ASSIGNEE_MAX} characters: this name has ${value.length}.`;
+  }
+  return null;
 }
 
 /** The error message for a note, or null when it is valid: a reason's checks, naming it a note. */

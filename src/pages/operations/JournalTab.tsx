@@ -316,7 +316,9 @@ function Author({ by }: { by: string }) {
   );
 }
 
-// "09:12" today, "9 Dec 09:12" before: a plan's entries are days apart at most.
+// "09:12" today, "9 Dec 09:12" before, with no year, to fit the panel. A plan can be made weeks
+// ahead, so its entries can be weeks apart; they are all past, so a date reads as its latest
+// occurrence, and the panel's Created field gives the year.
 function ShortWhen({ at }: { at: number }) {
   const now = useSnapshot(selectMinute);
   const timeZone = useTimeZone();

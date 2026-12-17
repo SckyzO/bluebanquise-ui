@@ -221,7 +221,6 @@ describe('JournalTab', () => {
       part: null,
       serial: null,
       ticket: null,
-      plan: null,
       by: 'jdoe',
       at: Date.now(),
     });

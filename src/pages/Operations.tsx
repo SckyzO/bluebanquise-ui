@@ -1,6 +1,6 @@
-import { Button, PageHeader, Tabs, Tooltip } from '@sckyzo/cosmos-react';
-import { MessageSquare } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
+import { MessageSquare, Wrench } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { USER, useRole } from '../app/role';
 import { DemoBadge } from '../components/DemoBadge';
@@ -12,7 +12,9 @@ import { handoverOf } from './operations/handover';
 import { JournalTab } from './operations/JournalTab';
 import { NoteDialog } from './operations/NoteDialog';
 import { NowTab } from './operations/NowTab';
+import { OperatorButton } from './operations/OperatorButton';
 import { nowParams, tabOf, withTab, type OperationsTab } from './operations/params';
+import { PlanDialog } from './operations/PlanDialog';
 import { upcomingPlans } from './operations/planned';
 import { PlannedTab } from './operations/PlannedTab';
 import { useOperations } from './operations/useOperations';
@@ -43,9 +45,23 @@ export function Operations() {
     [setParams]
   );
   const [noting, setNoting] = useState(false);
+  const [planning, setPlanning] = useState(false);
   // A role that cannot write closes an open dialog and sends nothing. Set while rendering, so the
   // dialog does not come back if the role does.
   if (noting && !canAct) setNoting(false);
+  if (planning && !canAct) setPlanning(false);
+  // Where the plan dialog gives the focus back, read as it closes: its button, while it can take it.
+  const planButton = useRef<HTMLButtonElement>(null);
+  const planOpener = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        const button = planButton.current;
+        return button !== null && button.isConnected && !button.disabled ? button : null;
+      },
+      set current(_) {},
+    }),
+    []
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -55,19 +71,19 @@ export function Operations() {
         description={`${clusterName}, ${snapshot.hosts.length} hosts. You are ${USER} (${role}).`}
         meta={<DemoBadge what="claims, notes, the journal and the plans" />}
         actions={
-          canAct ? (
-            <Button variant="primary" icon={MessageSquare} onClick={() => setNoting(true)}>
+          <>
+            <OperatorButton
+              ref={planButton}
+              variant="secondary"
+              icon={Wrench}
+              onClick={() => setPlanning(true)}
+            >
+              Plan a maintenance
+            </OperatorButton>
+            <OperatorButton variant="primary" icon={MessageSquare} onClick={() => setNoting(true)}>
               Add a note
-            </Button>
-          ) : (
-            <Tooltip content="Operator role needed.">
-              <span tabIndex={0}>
-                <Button variant="primary" icon={MessageSquare} disabled>
-                  Add a note
-                </Button>
-              </span>
-            </Tooltip>
-          )
+            </OperatorButton>
+          </>
         }
       />
       <HandoverBand handover={handover} canRead={canAct} />
@@ -92,6 +108,9 @@ export function Operations() {
         </Tabs.Panel>
       </Tabs>
       {noting && canAct && <NoteDialog onClose={() => setNoting(false)} />}
+      {planning && canAct && (
+        <PlanDialog at={null} onClose={() => setPlanning(false)} returnFocus={planOpener} />
+      )}
     </div>
   );
 }

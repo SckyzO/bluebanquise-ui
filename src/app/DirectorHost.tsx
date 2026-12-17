@@ -6,6 +6,23 @@ import { Director } from './Director';
 import { useDirectorState } from './directorContext';
 import { useDirectorKeys } from './useDirectorKeys';
 
+/** A query's parameters in one order, so `?a=1&b=2` and `?b=2&a=1` read the same. */
+const paramsOf = (query: string) =>
+  [...new URLSearchParams(query)]
+    .map(([key, value]) => `${key}=${value}`)
+    .sort()
+    .join('&');
+
+/**
+ * Whether the app shows a step's view already. A bare path is its page, whatever the parameters,
+ * so a host page keeps its tab; a view that names parameters (a tab, a stage) is that URL.
+ */
+function onView(view: string, here: { pathname: string; search: string }): boolean {
+  const [path, query = ''] = view.split('#')[0].split('?');
+  if (path !== here.pathname) return false;
+  return query === '' || paramsOf(query) === paramsOf(here.search);
+}
+
 /**
  * The Director in the app: the card, hidden until Shift + D or `?director=1`, the keys that drive
  * it (they work with the card hidden), and the navigation to the page of each step while Follow is on.
@@ -26,17 +43,17 @@ export function DirectorHost({ director }: { director: DirectorModel }) {
   }, [error]);
 
   // Where the app is, for the step effect below: it must not run again when the user moves on.
-  const { pathname } = useLocation();
-  const here = useRef(pathname);
+  const { pathname, search } = useLocation();
+  const here = useRef({ pathname, search });
   useEffect(() => {
-    here.current = pathname;
-  }, [pathname]);
+    here.current = { pathname, search };
+  }, [pathname, search]);
 
   useEffect(() => {
-    // Only a new step navigates: switching Follow on does not. A step on the page already open
-    // leaves the URL as it is, so a host page keeps its tab.
+    // Only a new step navigates: switching Follow on does not. A step on its view already leaves
+    // the URL as it is.
     if (view === undefined || !director.getState().follow) return;
-    if (view.split(/[?#]/)[0] === here.current) return;
+    if (onView(view, here.current)) return;
     void navigate(view);
   }, [director, scenario, step, view, navigate]);
 

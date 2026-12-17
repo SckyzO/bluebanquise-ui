@@ -6,7 +6,13 @@
 import { actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
 import { fold } from '../data/nodeset';
-import { planOverlap, type PlanInput, type PlanKind } from '../data/plans';
+import {
+  NO_SLURM_NODE,
+  drainFrom,
+  planConflict,
+  type PlanInput,
+  type PlanKind,
+} from '../data/plans';
 import {
   STORE_TEXT_MAX,
   assigneeError,
@@ -45,7 +51,7 @@ export interface SimPlan {
   by: string;
   createdAt: number;
   state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
-  /** The nodes that did not come back, once it finished. */
+  /** The nodes not brought back, or that a step failed on, once it finished. */
   held: string[];
   /** When it was cancelled, null otherwise: its end stays as planned, so the calendar keeps its slot. */
   cancelledAt: number | null;
@@ -362,12 +368,13 @@ export function createPlan(w: World, input: PlanInput, user: string, at = w.now)
     assigneeError(input.assignee) ??
     reasonError(input.reason, id, user);
   if (refused !== null) throw new Error(refused);
-  if (input.kind === 'drain' && hosts.every((name) => host(w, name).slurm === null)) {
-    throw new Error('None of them is a Slurm node.');
+  const isSlurm = (name: string) => host(w, name).slurm !== null;
+  const conflict = planConflict(w.bbui.plans, { ...input, hosts }, isSlurm, w.now);
+  if (conflict?.type === 'no-slurm') throw new Error(NO_SLURM_NODE);
+  if (conflict?.type === 'overlap') {
+    throw new Error(overlapMessage(planOf(w, conflict.plan), conflict.host));
   }
-  const drainAt = Math.max(input.drainAt, w.now);
-  const overlap = planOverlap(w.bbui.plans, hosts, { drainAt, endsAt: input.endsAt });
-  if (overlap !== null) throw new Error(overlapMessage(planOf(w, overlap.plan), overlap.host));
+  const drainAt = drainFrom(input.drainAt, w.now);
 
   w.bbui.nextId++;
   const plan: SimPlan = {
@@ -435,8 +442,8 @@ export function cancelPlan(w: World, id: string, reason: string, user: string): 
 
 /**
  * End now: `end now` by the user, with the reason they typed, then the plan's end at once, and its
- * return once the plan's jobs have ended; its end time becomes now. Throws, and changes nothing, for an unknown plan, no user or reason, or a plan
- * that is not running or is ending already.
+ * return once the plan's jobs have ended; its end time becomes now. Throws, and changes nothing,
+ * for an unknown plan, no user or reason, or a plan that is not running or is ending already.
  */
 export function endPlan(w: World, id: string, reason: string, user: string): void {
   const plan = planOf(w, id);

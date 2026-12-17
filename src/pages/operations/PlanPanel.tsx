@@ -2,13 +2,11 @@
 // while it is scheduled or End now… while it runs, each with a reason. A viewer gets the states and
 // the names only (spec §12): no reason, no journal, and the buttons disabled.
 import {
-  Button,
   DataTable,
   DescriptionList,
   Drawer,
   EmptyState,
   Link,
-  Tooltip,
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
@@ -21,8 +19,9 @@ import { useStoreWrite } from '../../components/useStoreWrite';
 import type { Host, JournalQuery, Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
-import { STORE_TEXT_MAX } from '../../data/validate';
+import { HOUR, STORE_TEXT_MAX } from '../../data/validate';
 import { JournalTable } from './JournalTab';
+import { OperatorButton } from './OperatorButton';
 import { PLAN_KIND_LABELS, PLAN_STATE_LABELS, nodeCount, planName } from './planned';
 import { formatDuration } from './age';
 import { useJournal } from './useJournal';
@@ -35,7 +34,6 @@ const selectNow = (s: Snapshot) => s.now;
 const JOURNAL_LIMIT = 100;
 // The nodes a page: the journal comes under them.
 const NODES_PAGE = 10;
-const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 // The drawer's Close button, named here so the panel can find it to give it the focus.
 const CLOSE_LABEL = 'Close drawer';
@@ -209,7 +207,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
                 {PLAN_STATE_LABELS[plan.state]}
               </DescriptionList.Item>
               {plan.held.length > 0 && (
-                <DescriptionList.Item label="Did not come back" mono>
+                <DescriptionList.Item label="Not brought back, or a step failed on it" mono>
                   {fold(plan.held)}
                 </DescriptionList.Item>
               )}
@@ -220,19 +218,9 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
         </Drawer.Body>
         {offer !== null && (
           <Drawer.Footer>
-            {canAct ? (
-              <Button ref={opener} variant="secondary" onClick={() => setAsked(offer)}>
-                {OFFERS[offer].label}
-              </Button>
-            ) : (
-              <Tooltip content="Operator role needed.">
-                <span tabIndex={0}>
-                  <Button variant="secondary" disabled>
-                    {OFFERS[offer].label}
-                  </Button>
-                </span>
-              </Tooltip>
-            )}
+            <OperatorButton ref={opener} variant="secondary" onClick={() => setAsked(offer)}>
+              {OFFERS[offer].label}
+            </OperatorButton>
           </Drawer.Footer>
         )}
       </Drawer>
