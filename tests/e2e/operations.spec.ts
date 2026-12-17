@@ -483,17 +483,9 @@ test.describe('Overview tiles', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await expect(tile(page, 'Planned, next 7 days')).toBeVisible();
-    // The app scrolls inside the shell, so the document's width proves nothing: the document and
-    // every ancestor of main must hold 390 px.
-    const sideways = await page.evaluate(() => {
-      const out: string[] = [];
-      if (document.documentElement.scrollWidth > 390) out.push('html');
-      for (let el = document.querySelector('main'); el; el = el.parentElement) {
-        if (el.scrollWidth > 390) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
-      }
-      return out;
-    });
-    expect(sideways).toEqual([]);
+    // The app scrolls inside the shell, so the document's width proves nothing: the helper checks
+    // the document and every ancestor of main.
+    expect(await scrollWidths(page, 390)).toEqual([]);
   });
 
   test('a long plan reason keeps the four tiles at their height, with the full reason a hover away', async ({
