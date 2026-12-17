@@ -4,7 +4,7 @@ import type { Role } from '../../app/role';
 import type { Host } from '../../data/model';
 import { PROBE_TOOLTIP } from '../actionAsks';
 import { dialogSource, jobOf } from './fixtures/dialog';
-import { ADMIN_ONLY } from './guards';
+import { ADMIN_ONLY, OPERATOR_NEEDED } from './guards';
 import type { MenuItem } from './menuItems';
 import { NodeMenus } from './NodeMenus';
 
@@ -195,6 +195,18 @@ describe('NodeMenus', () => {
       expect(el).toHaveAccessibleDescription(ADMIN_ONLY);
     }
     expect(power.getByRole('menuitem', { name: 'Network (PXE)…' })).toBeEnabled();
+  });
+
+  it('a viewer gets Probe now disabled with its reason, as every item', () => {
+    const { packs } = mount((host) => [host('c017')], 'viewer');
+    const probe = screen.getByRole('button', { name: 'Probe now' });
+    expect(probe).toBeDisabled();
+    expect(probe).toHaveAccessibleDescription(OPERATOR_NEEDED);
+    fireEvent.click(probe);
+    expect(packs.probe).not.toHaveBeenCalled();
+    const resume = openActions().getByRole('menuitem', { name: /^Resume…/ });
+    expect(resume).toBeDisabled();
+    expect(resume).toHaveAccessibleDescription(OPERATOR_NEEDED);
   });
 
   it('Probe now sends at once, with no dialog, and reads Probing… while its job runs', () => {
