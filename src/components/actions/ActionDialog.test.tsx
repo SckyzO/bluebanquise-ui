@@ -57,6 +57,12 @@ describe('ActionDialog', () => {
     const field = reason() as HTMLInputElement;
     expect(field).toHaveValue(PREFILL);
     expect(field).toHaveFocus();
+    // The body scrolls in a region named after the dialog, which the keyboard can reach.
+    expect(
+      within(screen.getByRole('region', { name: 'Drain 4 nodes' })).getByRole('textbox', {
+        name: /^Reason/,
+      })
+    ).toBe(field);
     expect(field.selectionStart).toBe(PREFILL.length);
     expect(field.selectionEnd).toBe(PREFILL.length);
     expect(field).toHaveAccessibleDescription('Slurm shows it as the drain reason: [jdoe] …');
@@ -169,6 +175,16 @@ describe('ActionDialog', () => {
     );
     // No context: the system alone.
     expect(screen.getByRole('dialog', { name: `Resume ${name}` })).toHaveTextContent('Slurm');
+  });
+
+  it('editing the typed count clears the refusal line', () => {
+    // The operator default: Power reset on 17 nodes is the admin's, refused at send.
+    mount(itemOf('powerReset', names(17)), { prefill: 'cooling' });
+    fireEvent.change(count()!, { target: { value: '17' } });
+    fireEvent.click(button('Power reset 17 nodes'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Admin only on more than one node.');
+    fireEvent.change(count()!, { target: { value: '1' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('a 17-node Power reset dialog has no alert until a refusal', () => {

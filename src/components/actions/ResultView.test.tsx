@@ -1,6 +1,6 @@
 import { Modal, toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ActionDialog } from './ActionDialog';
 import type { ActionItem } from './actionText';
 import { dialogSource, itemOf, jobOf, names, SENT_AT } from './fixtures/dialog';
@@ -189,6 +189,33 @@ describe('ResultView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open c304' }));
     expect(onClose).toHaveBeenCalled();
     expect(screen.getByTestId('location')).toHaveTextContent('/hosts/c304');
+  });
+
+  it('96 done rows scroll in a labelled region, a tab stop while it scrolls', () => {
+    // jsdom lays nothing out: the region gets its height and its content theirs, as in
+    // ScrollRegion's own tests. 96 rows overflow it.
+    const isRegion = (el: Element | null) => el?.getAttribute('role') === 'region';
+    const content = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return isRegion(this.parentElement) ? 3000 : 0;
+      });
+    const client = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return isRegion(this) ? 600 : 0;
+      });
+    onTestFinished(() => {
+      content.mockRestore();
+      client.mockRestore();
+    });
+    const { publish } = mountResult(sentDrain(names(96)));
+    publish(Object.fromEntries(names(96).map((h) => [h, DRAINED])));
+    const region = screen.getByRole('region', { name: 'Drain 96 nodes' });
+    expect(within(region).getAllByRole('listitem')).toHaveLength(96);
+    // All done: no Retry among the rows, so the region itself takes the keyboard.
+    expect(within(region).queryByRole('button')).not.toBeInTheDocument();
+    expect(region).toHaveAttribute('tabindex', '0');
   });
 
   it('the journal line', () => {

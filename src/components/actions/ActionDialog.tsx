@@ -14,6 +14,7 @@ import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { validateReason } from '../../data/validate';
+import { ScrollRegion } from '../ScrollRegion';
 import {
   actionTitle,
   confirmLabel,
@@ -148,115 +149,122 @@ function ActionForm({
         }
         onClose={onClose}
       />
-      <Modal.Body className="min-h-0 flex-1 space-y-4 overflow-y-auto">
-        <div className="space-y-2">
-          {folded ? (
-            <p className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-mono">{fold(hosts)}</span>
-              <Button
-                variant="link"
-                size="sm"
-                onClick={() => {
-                  setExpanded(true);
-                  focusAt.current = 0;
-                }}
-              >
-                Show the {hosts.length}
-              </Button>
+      {/* The scroller between the title and the buttons: a tab stop while it scrolls, so the
+          keyboard reaches what no field or button in it can bring into view. */}
+      <ScrollRegion label={actionTitle(key, hosts)}>
+        <Modal.Body className="space-y-4">
+          <div className="space-y-2">
+            {folded ? (
+              <p className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-mono">{fold(hosts)}</span>
+                <Button
+                  variant="link"
+                  size="sm"
+                  onClick={() => {
+                    setExpanded(true);
+                    focusAt.current = 0;
+                  }}
+                >
+                  Show the {hosts.length}
+                </Button>
+              </p>
+            ) : (
+              <ul aria-label="Nodes" className="flex flex-wrap gap-1.5">
+                {hosts.map((host, i) => (
+                  <li key={host}>
+                    <Tag
+                      size="sm"
+                      className="font-mono"
+                      ref={(el) => {
+                        if (el === null) tags.current.delete(host);
+                        else tags.current.set(host, el);
+                      }}
+                      onRemove={hosts.length > 1 ? () => remove(host, i) : undefined}
+                    >
+                      {host}
+                    </Tag>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {leftOut !== null && <p className="text-sm text-(--color-text-secondary)">{leftOut}</p>}
+          </div>
+          {batches > 1 && (
+            <div ref={notice}>
+              <AlertBanner intent={rule.danger ? 'danger' : 'warning'}>
+                {batchText(batches)}
+              </AlertBanner>
+            </div>
+          )}
+          <div>
+            <Input
+              ref={reasonField}
+              label="Reason"
+              required
+              autoComplete="off"
+              labelTrailing={
+                <span className="font-mono text-xs text-(--color-text-secondary)">
+                  {[...reason.trim()].length}/{rule.max}
+                </span>
+              }
+              value={reason}
+              // An empty field is not an error yet: Confirm is disabled, and the label says it is
+              // required.
+              error={reason.trim() === '' ? undefined : (error ?? undefined)}
+              // Cosmos shows the error in place of its description: the hint is a line of its own,
+              // so where the reason goes stays said while it is refused.
+              aria-describedby={hintId}
+              onChange={(e) => {
+                setReason(e.target.value);
+                onEdit();
+              }}
+            />
+            <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
+              {reasonHint(key)}
             </p>
-          ) : (
-            <ul aria-label="Nodes" className="flex flex-wrap gap-1.5">
-              {hosts.map((host, i) => (
-                <li key={host}>
-                  <Tag
-                    size="sm"
-                    className="font-mono"
-                    ref={(el) => {
-                      if (el === null) tags.current.delete(host);
-                      else tags.current.set(host, el);
-                    }}
-                    onRemove={hosts.length > 1 ? () => remove(host, i) : undefined}
-                  >
-                    {host}
-                  </Tag>
+          </div>
+          {lines.length > 0 && (
+            <ul
+              aria-label="Impact"
+              className="space-y-1 rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm"
+            >
+              {lines.map((line) => (
+                <li
+                  key={line.text}
+                  className={
+                    line.warning
+                      ? 'flex items-start gap-1.5 text-amber-700 dark:text-amber-400'
+                      : undefined
+                  }
+                >
+                  {line.warning && (
+                    <>
+                      <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                      <span className="sr-only">Warning: </span>
+                    </>
+                  )}
+                  {line.text}
                 </li>
               ))}
             </ul>
           )}
-          {leftOut !== null && <p className="text-sm text-(--color-text-secondary)">{leftOut}</p>}
-        </div>
-        {batches > 1 && (
-          <div ref={notice}>
-            <AlertBanner intent={rule.danger ? 'danger' : 'warning'}>
-              {batchText(batches)}
-            </AlertBanner>
-          </div>
-        )}
-        <div>
-          <Input
-            ref={reasonField}
-            label="Reason"
-            required
-            autoComplete="off"
-            labelTrailing={
-              <span className="font-mono text-xs text-(--color-text-secondary)">
-                {[...reason.trim()].length}/{rule.max}
-              </span>
-            }
-            value={reason}
-            // An empty field is not an error yet: Confirm is disabled, and the label says it is
-            // required.
-            error={reason.trim() === '' ? undefined : (error ?? undefined)}
-            // Cosmos shows the error in place of its description: the hint is a line of its own,
-            // so where the reason goes stays said while it is refused.
-            aria-describedby={hintId}
-            onChange={(e) => {
-              setReason(e.target.value);
-              onEdit();
-            }}
-          />
-          <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
-            {reasonHint(key)}
-          </p>
-        </div>
-        {lines.length > 0 && (
-          <ul
-            aria-label="Impact"
-            className="space-y-1 rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm"
-          >
-            {lines.map((line) => (
-              <li
-                key={line.text}
-                className={
-                  line.warning
-                    ? 'flex items-start gap-1.5 text-amber-700 dark:text-amber-400'
-                    : undefined
-                }
-              >
-                {line.warning && (
-                  <>
-                    <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                    <span className="sr-only">Warning: </span>
-                  </>
-                )}
-                {line.text}
-              </li>
-            ))}
-          </ul>
-        )}
-        {asksCount && (
-          <Input
-            ref={countField}
-            label={`Type ${hosts.length} to confirm`}
-            description={COUNT_HINT}
-            inputMode="numeric"
-            autoComplete="off"
-            aria-invalid={typed.trim() !== '' && !countOk ? true : undefined}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-          />
-        )}
-      </Modal.Body>
+          {asksCount && (
+            <Input
+              ref={countField}
+              label={`Type ${hosts.length} to confirm`}
+              description={COUNT_HINT}
+              inputMode="numeric"
+              autoComplete="off"
+              aria-invalid={typed.trim() !== '' && !countOk ? true : undefined}
+              value={typed}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                onEdit();
+              }}
+            />
+          )}
+        </Modal.Body>
+      </ScrollRegion>
       <Modal.Footer className="flex-wrap">
         <Button variant="secondary" onClick={onClose}>
           Cancel
@@ -357,8 +365,8 @@ export function ActionDialog({
 
   return (
     // The Cosmos panel never scrolls, and 96 tags or 96 rows would push Confirm off the screen: the
-    // panel keeps to the screen, less the overlay's 1 rem around it, and its body scrolls between
-    // the title and the buttons.
+    // panel keeps to the screen, less the overlay's 1 rem around it, and a ScrollRegion around its
+    // body scrolls between the title and the buttons.
     <Modal
       open
       onClose={onClose}

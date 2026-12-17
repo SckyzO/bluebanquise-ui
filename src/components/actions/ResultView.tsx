@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { ScrollRegion } from '../ScrollRegion';
 import { actionTitle, journalLead, type DialogKey } from './actionText';
 import type { SentAction } from './useBatches';
 
@@ -117,52 +118,55 @@ export function ResultView({
         description={`Sent at ${formatWhen(sent.sentAt, now, timeZone)} by ${sent.by}`}
         onClose={onClose}
       />
-      {/* The rows scroll between the title and the buttons, as the form's body does. */}
-      <Modal.Body className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-        <ProgressBar
-          value={done}
-          max={rows.length}
-          intent="success"
-          size="sm"
-          aria-label="Nodes done"
-        />
-        <ul aria-label="Nodes" className="divide-y divide-(--color-border)">
-          {rows.map((row) => (
-            <li
-              key={row.host}
-              className="grid grid-cols-[4rem_1rem_1fr_auto] items-center gap-2 py-1.5 text-sm"
-            >
-              <span className="font-mono">{row.host}</span>
-              <Mark state={row.state} />
-              <span>
-                <span className="sr-only">
-                  {STATE_WORD[row.state]}
-                  {row.text === null ? '' : ': '}
+      {/* The rows scroll between the title and the buttons, as the form's body does. With every
+          node done no Retry is left among them: the region itself is the tab stop. */}
+      <ScrollRegion label={actionTitle(sent.key, sent.hosts)}>
+        <Modal.Body className="space-y-3">
+          <ProgressBar
+            value={done}
+            max={rows.length}
+            intent="success"
+            size="sm"
+            aria-label="Nodes done"
+          />
+          <ul aria-label="Nodes" className="divide-y divide-(--color-border)">
+            {rows.map((row) => (
+              <li
+                key={row.host}
+                className="grid grid-cols-[4rem_1rem_1fr_auto] items-center gap-2 py-1.5 text-sm"
+              >
+                <span className="font-mono">{row.host}</span>
+                <Mark state={row.state} />
+                <span>
+                  <span className="sr-only">
+                    {STATE_WORD[row.state]}
+                    {row.text === null ? '' : ': '}
+                  </span>
+                  {row.text}
                 </span>
-                {row.text}
-              </span>
-              {row.state === 'failed' && (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  aria-label={`Retry ${row.host}`}
-                  onClick={() => onRetry([row.host])}
-                >
-                  Retry
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
-          Journal: <strong className="font-semibold">{journalLead(sent)}</strong>,{' '}
-          {`"${sent.reason}"`}
-        </p>
-        {/* Read once: empty while a node is left to wait for. */}
-        <p role="status" className="sr-only">
-          {finished ? tally : ''}
-        </p>
-      </Modal.Body>
+                {row.state === 'failed' && (
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    aria-label={`Retry ${row.host}`}
+                    onClick={() => onRetry([row.host])}
+                  >
+                    Retry
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
+            Journal: <strong className="font-semibold">{journalLead(sent)}</strong>,{' '}
+            {`"${sent.reason}"`}
+          </p>
+          {/* Read once: empty while a node is left to wait for. */}
+          <p role="status" className="sr-only">
+            {finished ? tally : ''}
+          </p>
+        </Modal.Body>
+      </ScrollRegion>
       <Modal.Footer>
         {finished && failed.length > 1 && (
           <Button variant="secondary" onClick={() => onRetry(failed)}>
