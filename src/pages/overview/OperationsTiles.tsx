@@ -2,7 +2,7 @@ import { KpiCard, KpiGrid, Link } from '@sckyzo/cosmos-react';
 import { Bell, CirclePlay, Layers, Wrench } from 'lucide-react';
 import { useMemo } from 'react';
 import { useRole } from '../../app/role';
-import { formatAxis, formatWhen, useTimeZone, zoneSuffix } from '../../app/time';
+import { formatWhen, formatWithinWeek, useTimeZone } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
@@ -12,8 +12,6 @@ import { nodeCount, upcomingPlans } from '../operations/planned';
 import { nodesOf, oldestAge, oldestOf } from '../operations/stages';
 import type { Stage } from '../operations/types';
 import { useOperations } from '../operations/useOperations';
-
-const WEEK = 7 * 86_400_000;
 
 const selectSnapshot = (s: Snapshot) => s;
 
@@ -25,16 +23,21 @@ const stageHref = (stage: Stage) => `/operations?stage=${stage}`;
 
 /**
  * The next plan of the 7 days, or the one running: "next: Sat 08:00 UTC, rack r02 firmware (32
- * nodes)". Within a week the weekday names the day, as a chart over 7 days writes it. A viewer gets
+ * nodes)". Today gives the time alone, a day within the week its weekday, 7 days on its date. A viewer gets
  * no plan reason, "next: Sat 08:00 UTC, 32 nodes": the board leaves it null, and so does the tile.
  */
-function nextPlan(plans: readonly Plan[], canRead: boolean, timeZone: string | undefined): string {
+function nextPlan(
+  plans: readonly Plan[],
+  canRead: boolean,
+  now: number,
+  timeZone: string | undefined
+): string {
   const next = plans[0];
   if (next === undefined) return 'nothing planned';
   const nodes = nodeCount(next.hosts.length);
   const what = canRead && next.reason !== null ? `${next.reason} (${nodes})` : nodes;
   if (next.state === 'running') return `running: ${what}`;
-  return `next: ${formatAxis(next.startsAt, WEEK, timeZone)}${zoneSuffix(timeZone)}, ${what}`;
+  return `next: ${formatWithinWeek(next.startsAt, now, timeZone)}, ${what}`;
 }
 
 /**
@@ -107,7 +110,7 @@ export function OperationsTiles() {
           icon={Layers}
           href="/operations?tab=planned"
           value={plans.length}
-          sub={nextPlan(plans, canRead, timeZone)}
+          sub={nextPlan(plans, canRead, now, timeZone)}
         />
       </KpiGrid>
     </div>

@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatAxis, formatClock, formatFull, formatWhen, timeZoneOf, zoneSuffix } from './time';
+import {
+  formatAxis,
+  formatClock,
+  formatFull,
+  formatWhen,
+  formatWithinWeek,
+  timeZoneOf,
+  zoneSuffix,
+} from './time';
 
 describe('the time zone preference', () => {
   it('formats a clock time in UTC', () => {
@@ -94,5 +102,32 @@ describe('formatFull', () => {
     // Two digits for the day, as `formatWhen` writes it.
     expect(formatFull(Date.UTC(2025, 8, 4, 9, 12), 'UTC')).toBe('04 Sep 2025 09:12 UTC');
     expect(formatFull(Date.UTC(2026, 11, 31, 23, 50), 'Asia/Tokyo')).toBe('01 Jan 2027 08:50');
+  });
+});
+
+describe('formatWithinWeek', () => {
+  const now = Date.UTC(2026, 11, 11, 9, 0); // Friday 11 December, 09:00 UTC
+
+  it('gives the time alone for a time today, even later in the day', () => {
+    expect(formatWithinWeek(Date.UTC(2026, 11, 11, 14, 0), now, 'UTC')).toBe('14:00 UTC');
+  });
+
+  it('gives the weekday and the time for another day within 6 days', () => {
+    expect(formatWithinWeek(Date.UTC(2026, 11, 12, 8, 0), now, 'UTC')).toBe('Sat 08:00 UTC');
+    expect(formatWithinWeek(Date.UTC(2026, 11, 17, 23, 30), now, 'UTC')).toBe('Thu 23:30 UTC');
+  });
+
+  it('gives the day and month and the time 7 days ahead, on the same weekday', () => {
+    expect(formatWithinWeek(Date.UTC(2026, 11, 18, 8, 0), now, 'UTC')).toBe('18 Dec 08:00 UTC');
+  });
+
+  it('counts the days in the zone asked for, not in the browser zone', () => {
+    // 23:30 UTC on Friday is 08:30 on Saturday in Tokyo: with "now" at 09:00 UTC (18:00 Friday
+    // there), it is tomorrow, not today.
+    const t = Date.UTC(2026, 11, 11, 23, 30);
+    expect(formatWithinWeek(t, now, 'Asia/Tokyo')).toBe('Sat 08:30');
+    expect(formatWithinWeek(t, now, 'UTC')).toBe('23:30 UTC');
+    // 7 calendar days on there, the same weekday as now: the date.
+    expect(formatWithinWeek(Date.UTC(2026, 11, 18, 8, 0), now, 'Asia/Tokyo')).toBe('18 Dec 17:00');
   });
 });
