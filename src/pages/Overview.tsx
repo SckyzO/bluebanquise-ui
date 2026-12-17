@@ -10,6 +10,7 @@ import { useConfig } from '../config';
 import { FiringAlerts } from './overview/FiringAlerts';
 import { Kpis } from './overview/Kpis';
 import { MapCard } from './overview/MapCard';
+import { OperationsTiles } from './overview/OperationsTiles';
 import { PowerChart } from './overview/PowerChart';
 import { useTile } from './overview/useTile';
 import { RecentActions } from './overview/RecentActions';
@@ -38,6 +39,7 @@ export function Overview() {
         actions={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       />
       <Kpis paused={paused} power={power} />
+      <OperationsTiles />
       <SourceTiles />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-6">

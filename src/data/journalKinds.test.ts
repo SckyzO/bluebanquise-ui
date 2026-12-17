@@ -41,6 +41,18 @@ describe('journal kinds', () => {
       ['note', null, null],
       ['logbook', null, null],
       ['future', 'x', null],
+      ['plan', 'created', 'Planned'],
+      ['plan', 'drained', 'Drained'],
+      ['plan', 'end now', 'Ended early'],
+      ['plan', 'ended', 'Ended'],
+      ['plan', 'held', 'Held'],
+      ['plan', 'cancelled', 'Cancelled'],
+      // A pack action's name reads as it does for an action; an unknown event reads its text alone.
+      ['plan', 'Start maintenance', 'Start maintenance'],
+      ['plan', 'End maintenance', 'End maintenance'],
+      ['plan', 'Resume', 'Resume'],
+      ['plan', 'rescheduled', null],
+      ['plan', null, null],
     ];
     for (const [kind, action, label] of cases) {
       expect(eventLabel(kind, action), `${kind} ${action}`).toBe(label);

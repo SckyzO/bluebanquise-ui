@@ -17,11 +17,14 @@ import {
 } from '../../components/nodeMapStyle';
 import {
   KPI_EXPRESSION_MAX_LENGTH,
+  OPERATIONS_RANGES,
   isHttpUrl,
   toExpression,
+  toIntInRange,
   useConfig,
   type Config,
   type KpiKey,
+  type OperationsConfig,
   type PartitionsLayoutSetting,
 } from '../../config';
 
@@ -31,6 +34,7 @@ export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const linkField = (key: keyof Config['links']) => `links.${key}`;
 export const kpiField = (key: KpiKey) => `kpis.${key}`;
+export const operationsField = (key: keyof OperationsConfig) => `operations.${key}`;
 export const sourceField = (key: SourceKey) => `sources.${key}`;
 
 export const STYLE_PRESET = 'nodeMapStyle.preset';
@@ -40,6 +44,9 @@ export const styleField = (layer: Layer, state: string) =>
 const LINK_PREFIX = 'links.';
 const SOURCE_PREFIX = 'sources.';
 const KPI_PREFIX = 'kpis.';
+const OPERATIONS_PREFIX = 'operations.';
+const AMBER_AGE = operationsField('ageAmberMin');
+const RED_AGE = operationsField('ageRedMin');
 const STYLE_PREFIX = 'nodeMapStyle.';
 
 export const isStyleField = (field: string) => field.startsWith(STYLE_PREFIX);
@@ -101,11 +108,15 @@ function styleErrors(style: NodeMapStyle, styleChanged: boolean): Record<string,
 const isUrlField = (field: string) =>
   field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
 
+// The range of an Operations field, from its name.
+const operationsRange = (field: string) =>
+  OPERATIONS_RANGES[field.slice(OPERATIONS_PREFIX.length) as keyof OperationsConfig];
+
 // A URL or an expression is trimmed when it is applied. A limit is read as a number.
 const normalize = (field: string, text: string) =>
   isUrlField(field) || field.startsWith(KPI_PREFIX)
     ? text.trim()
-    : field === CARDS_MAX && check(field, text) === null
+    : (field === CARDS_MAX || field.startsWith(OPERATIONS_PREFIX)) && check(field, text) === null
       ? String(Number(text))
       : text;
 
@@ -123,6 +134,12 @@ function check(field: string, text: string): string | null {
       ? null
       : 'Enter a whole number from 1 to 999';
   }
+  if (field.startsWith(OPERATIONS_PREFIX)) {
+    const { min, max } = operationsRange(field);
+    return toIntInRange(text, min, max) === null
+      ? `Enter a whole number from ${min} to ${max}`
+      : null;
+  }
   return null;
 }
 
@@ -138,12 +155,15 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
   for (const key of Object.keys(config.kpis) as KpiKey[]) {
     values[kpiField(key)] = config.kpis[key];
   }
+  for (const key of Object.keys(config.operations) as (keyof OperationsConfig)[]) {
+    values[operationsField(key)] = String(config.operations[key]);
+  }
   for (const { key } of SOURCES) values[sourceField(key)] = sources[key];
   return { ...values, ...draftFromStyle(config.nodeMapStyle) };
 }
 
 /**
- * The admin configuration as a draft: the cluster, Slurm, link and tile expression overrides of
+ * The admin configuration as a draft: the cluster, Slurm, link, tile expression and Operations threshold overrides of
  * `bbui.config` and the data sources of `bbui.sources`, edited as text and applied together by `save`. A field the
  * admin has not touched follows what is applied, also when another tab saves; one typed in
  * keeps its text.
@@ -180,8 +200,20 @@ export function useConfigDraft() {
       const message = check(field, text);
       if (message !== null) out[field] = message;
     }
+    // The amber age must stay below the red one, whichever of the two was typed. Both are read
+    // from the draft: the one not edited is what is applied.
+    const amber = toIntInRange(draft[AMBER_AGE], 1, Infinity);
+    const red = toIntInRange(draft[RED_AGE], 1, Infinity);
+    if (amber !== null && red !== null && amber >= red) {
+      if (AMBER_AGE in edits && out[AMBER_AGE] === undefined) {
+        out[AMBER_AGE] = 'Enter a number below the red age';
+      }
+      if (RED_AGE in edits && out[RED_AGE] === undefined) {
+        out[RED_AGE] = 'Enter a number above the amber age';
+      }
+    }
     return { ...out, ...styleErrors(style, styleChanged) };
-  }, [edits, style, styleChanged]);
+  }, [edits, draft, style, styleChanged]);
 
   const dirty = changed.length > 0;
   const valid = Object.keys(errors).length === 0;
@@ -220,6 +252,14 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           slurm: { ...nextOverrides.slurm, partitionsCardsMax: Number(value) },
+        };
+      } else if (field.startsWith(OPERATIONS_PREFIX)) {
+        nextOverrides = {
+          ...nextOverrides,
+          operations: {
+            ...nextOverrides.operations,
+            [field.slice(OPERATIONS_PREFIX.length)]: Number(value),
+          },
         };
       } else if (field.startsWith(KPI_PREFIX)) {
         nextOverrides = {

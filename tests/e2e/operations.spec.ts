@@ -1,9 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { scrollWidths } from './helpers';
 
 test('the journal finds a logbook entry, the Notes chip filters it out, and a viewer sees the lock', async ({
   page,
 }) => {
-  await page.goto('/operations');
+  await page.goto('/operations?tab=journal');
   const journal = page.getByRole('table', { name: 'Journal' });
 
   await page.getByRole('textbox', { name: 'Search the journal' }).fill('NVMe');
@@ -29,4 +30,504 @@ test('the journal finds a logbook entry, the Notes chip filters it out, and a vi
   await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
   await expect(page.getByText('The journal is locked')).toBeVisible();
   await expect(page.getByText('NVMe swapped')).toHaveCount(0);
+});
+
+// Now on the seeded world (spec section 3). A load builds the world again, so each test starts
+// from it; Back today is left aside, as it depends on the time of day.
+test.describe('the Now tab', () => {
+  const COLUMNS = ['Stage', 'What', 'Nodes', 'Age', 'Who', 'Last update', 'Action'];
+
+  // The table, not the cards DataTable draws for a phone.
+  const table = (page: Page) => page.getByRole('table', { name: 'Items' });
+  /** The row of a node set, as the Nodes column writes it. */
+  const rowOf = (page: Page, nodes: string) =>
+    table(page)
+      .getByRole('row')
+      .filter({ has: page.getByText(nodes, { exact: true }) });
+  const cellOf = (page: Page, nodes: string, column: string) =>
+    rowOf(page, nodes).getByRole('cell').nth(COLUMNS.indexOf(column));
+  /** Each row as "Stage nodes", in order, Back today's left out. */
+  const rows = (page: Page) =>
+    table(page)
+      .locator('tbody tr')
+      .evaluateAll((trs) =>
+        trs
+          .map((tr) => {
+            const [stage, , nodes] = [...tr.querySelectorAll('td')].map(
+              (td) => td.innerText.split('\n')[0]
+            );
+            return `${stage} ${nodes}`;
+          })
+          .filter((row) => !row.startsWith('Back '))
+      );
+
+  // The role lives in memory and is operator on every load: switch it from the user menu.
+  async function beViewer(page: Page) {
+    await page.getByRole('button', { name: 'jdoe' }).click();
+    await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
+  }
+
+  test('the sidebar opens it on Now, with the seeded counters and rows', async ({ page }) => {
+    await page.goto('/');
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Operations', exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/operations$/);
+    await expect(page.getByRole('tab', { name: /^Now/ })).toHaveAttribute('aria-selected', 'true');
+
+    for (const [label, count, line] of [
+      ['Detected', 5, '5 nodes, oldest 3 h (svc4)'],
+      ['Taken', 3, '1 without news for 2 h'],
+      ['In maintenance', 2, '3 nodes, 2 ready to finish'],
+    ] as const) {
+      await expect(page.getByRole('radio', { name: new RegExp(`^${label}`) })).toHaveText(
+        `${label} ${count} ${line}`,
+        { useInnerText: true }
+      );
+    }
+    await expect(page.getByRole('radio', { name: /^Back today/ })).toBeVisible();
+
+    await expect
+      .poll(() => rows(page))
+      .toEqual([
+        'Detected c330',
+        'Detected io07',
+        'Detected c145',
+        'Detected svc4',
+        'Detected login3',
+        'Taken c017',
+        'Taken io11',
+        'Taken c098',
+        'Maintenance g013',
+        'Maintenance c[211-212] (2)',
+      ]);
+    for (const [nodes, title] of [
+      ['c330', 'BMC answers (bmc)'],
+      ['io07', 'Disk health (SMART) (disk_smart)'],
+      ['c145', 'Services running (services)'],
+      ['svc4', 'NodeClockSkew'],
+      ['login3', 'NodeHighLoad'],
+      ['c017', 'Kernel errors (dmesg)'],
+      ['io11', 'LustreOSTSpaceLow'],
+      ['c098', 'Slurm: drained, IB link flapping, investigating'],
+      ['g013', 'GPU firmware update'],
+      ['c[211-212]', 'DIMM B2 swap'],
+    ]) {
+      await expect(cellOf(page, nodes, 'What')).toContainText(title);
+    }
+  });
+
+  test('Mine shows io11 and c[211-212]; c098 reads "No update for 2 h 40"', async ({ page }) => {
+    await page.goto('/operations');
+    // alice took it 2 h 40 ago and wrote nothing since.
+    await expect(cellOf(page, 'c098', 'Last update')).toHaveText('No update for 2 h 40');
+
+    await page.getByRole('radio', { name: /^Mine/ }).click();
+    await expect(page).toHaveURL(/[?&]who=mine/);
+    await expect.poll(() => rows(page)).toEqual(['Taken io11', 'Maintenance c[211-212] (2)']);
+  });
+
+  test('Take it on c145 moves it to Taken with "you", until a reload', async ({ page }) => {
+    await page.goto('/operations');
+    await expect(
+      cellOf(page, 'c145', 'Stage').getByText('Detected', { exact: true })
+    ).toBeVisible();
+
+    await rowOf(page, 'c145').getByRole('button', { name: 'Take it c145' }).click();
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: 'You are on c145' })
+    ).toBeVisible();
+    await expect(cellOf(page, 'c145', 'Stage').getByText('Taken', { exact: true })).toBeVisible();
+    await expect(cellOf(page, 'c145', 'Who').getByText('you', { exact: true })).toBeVisible();
+
+    // The claim lives in the simulated store, which a load builds again.
+    await page.reload();
+    await expect(
+      cellOf(page, 'c145', 'Stage').getByText('Detected', { exact: true })
+    ).toBeVisible();
+    await expect(cellOf(page, 'c145', 'Who')).toHaveText('nobody');
+    await expect(rowOf(page, 'c145').getByRole('button', { name: 'Take it c145' })).toBeEnabled();
+  });
+
+  test("the rack scenario's first step gives one row, Rack r05 is down, on 32 nodes", async ({
+    page,
+  }) => {
+    await page.goto('/operations?director=1');
+    await expect(rowOf(page, 'c145')).toBeVisible();
+    const director = page.getByRole('region', { name: 'Director' });
+    await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
+    // The steps open their own views: stay on Now. Follow is on with every new world.
+    const follow = director.getByRole('switch', { name: /^Follow/ });
+    if (await follow.isChecked()) await follow.click();
+    await expect(follow).not.toBeChecked();
+    const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+    await director.getByRole('button', { name: 'Start' }).click();
+    await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
+
+    // Step 1 takes the 32 nodes down 90 ms apart, on the world clock. Next step runs what is left of
+    // it at once, as the Director does before any step, and step 2 only opens the Alerts page: once
+    // step 2 is current, the rack is down in the world, and the default timeout is the page's own.
+    await director.getByRole('button', { name: 'Next step' }).click();
+    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+    const storm = table(page).getByRole('row').filter({ hasText: 'Rack r05 is down' });
+    await expect(storm).toHaveCount(1);
+    await expect(storm.getByRole('cell').nth(COLUMNS.indexOf('Nodes'))).toHaveText(
+      'c[129-160] (r05, 32)'
+    );
+    // c145 was in error already: its BMC check joins the rack's item, and it has no row of its own.
+    await expect(storm).toContainText('BMC answers (32)');
+    await expect(rowOf(page, 'c145')).toHaveCount(0);
+  });
+
+  test('a viewer reads who, when and the kind of an update, never a text', async ({ page }) => {
+    await page.goto('/operations');
+    await expect(rowOf(page, 'io11')).toBeVisible();
+    await beViewer(page);
+
+    // Who, when and the kind of entry: io11's note has a text, which the viewer does not get.
+    await expect(cellOf(page, 'io11', 'Last update')).toHaveText('25 min ago: note by jdoe');
+    await expect(cellOf(page, 'c017', 'Last update')).toHaveText('20 min ago: Took it by mlefevre');
+    // A step is named by the app, not written by anyone: a viewer reads its name.
+    await expect(cellOf(page, 'g013', 'Last update')).toHaveText('step 4 of 5: End maintenance');
+    await expect(cellOf(page, 'c098', 'What')).toContainText('Slurm: drained');
+    // Not in a cell, a label, an id or a tooltip either.
+    const html = await page.locator('body').innerHTML();
+    for (const text of ['Purging', 'IB link', 'DIMM', 'GPU firmware', 'Fan replaced']) {
+      expect(html, text).not.toContain(text);
+    }
+
+    const take = rowOf(page, 'c145').getByRole('button', { name: 'Take it c145' });
+    await expect(take).toBeDisabled();
+    // The tooltip describes the focusable wrapper of the disabled button.
+    await expect(take.locator('xpath=..')).toHaveAccessibleDescription('Operator role needed.');
+
+    await page.getByRole('tab', { name: 'Journal' }).click();
+    await expect(page.getByText('The journal is locked')).toBeVisible();
+  });
+
+  test('at 390 px, Now and the Journal do not scroll sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.goto('/operations');
+    // The cards DataTable draws for a phone.
+    await expect(page.getByText('c330', { exact: true }).first()).toBeVisible();
+    expect(await scrollWidths(page, 390)).toEqual([]);
+
+    await page.getByRole('tab', { name: 'Journal' }).click();
+    await expect(
+      page.getByRole('table', { name: 'Journal' }).getByRole('link').first()
+    ).toBeVisible();
+    expect(await scrollWidths(page, 390)).toEqual([]);
+  });
+
+  for (const width of [1280, 1440]) {
+    test(`at ${width} px with the sidebar open, the table shows its seven columns whole`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/operations');
+      // Open: a collapsed sidebar draws no label.
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Main navigation' })
+          .getByText('Operations', { exact: true })
+      ).toBeVisible();
+      await expect(rowOf(page, 'c330')).toBeVisible();
+      await expect(table(page).getByRole('columnheader')).toHaveText(COLUMNS);
+      // The table's scroll box, the nearest ancestor that scrolls sideways, has nothing to scroll.
+      const box = await table(page).evaluate((el) => {
+        let b = el.parentElement;
+        while (b && !/(auto|scroll)/.test(getComputedStyle(b).overflowX)) b = b.parentElement;
+        return b ? { scroll: b.scrollWidth, client: b.clientWidth } : null;
+      });
+      expect(box).not.toBeNull();
+      expect(box!.client).toBeGreaterThan(0);
+      expect(box!.scroll).toBeLessThanOrEqual(box!.client);
+    });
+  }
+});
+
+// Planned on the seeded world, its clock set to Friday 11 December 2026 09:00 UTC before the load:
+// the world starts then, so its three plans fall on Saturday 12, Sunday 13 and Monday 14, the next
+// week. The clock runs on from there. The browser is in UTC, so the local Times zone is UTC too.
+test.describe('Planned', () => {
+  test.use({ timezoneId: 'UTC' });
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+  });
+
+  const calendar = (page: Page) => page.getByRole('group', { name: /^Schedule for/ });
+  /** A day of the week shown, by its accessible name: "Saturday 12 December 2026". */
+  const day = (page: Page, name: RegExp) => calendar(page).getByRole('group', { name });
+
+  test('the three seeded plans sit in their weeks, and an Update planned on c[065-068] from the dialog joins them', async ({
+    page,
+  }) => {
+    await page.goto('/operations?tab=planned');
+    await expect(
+      day(page, /^Saturday,? 12 December 2026$/).getByRole('button', {
+        name: /^rack r02 firmware, 32 nodes, mlefevre/,
+      })
+    ).toBeVisible();
+    await expect(
+      day(page, /^Sunday,? 13 December 2026$/).getByRole('button', {
+        name: /^Drain c\[353-368\], Storage move/,
+      })
+    ).toBeVisible();
+    await expect(calendar(page).getByRole('button', { name: /Slurm 24\.05\.5/ })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Next week' }).click();
+    await expect(page).toHaveURL(/[?&]week=2026-12-14/);
+    await expect(
+      day(page, /^Monday,? 14 December 2026$/).getByRole('button', {
+        name: /^Slurm 24\.05\.5 on partition gpu, 32 nodes, jdoe/,
+      })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Previous week' }).click();
+    await expect(page).not.toHaveURL(/[?&]week=/);
+
+    // The header's button opens the dialog on tomorrow, 08:00 to 12:00.
+    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
+    await dialog.getByLabel('Kind').selectOption('update');
+    await dialog.getByLabel('Nodes').fill('c[065-068]');
+    // The nodes' line counts them, their Slurm nodes and the jobs running on them now.
+    await expect(dialog.getByText(/^4 nodes, 4 Slurm nodes, /)).toBeVisible();
+    await dialog.getByLabel(/^Reason/).fill('BIOS 2.4');
+    await dialog.getByRole('button', { name: 'Plan maintenance' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: 'Planned: c[065-068]' })
+    ).toBeVisible();
+
+    // On Saturday, beside rack r02 firmware.
+    const saturday = day(page, /^Saturday,? 12 December 2026$/);
+    await expect(saturday.getByRole('button', { name: /^BIOS 2\.4, 4 nodes, jdoe/ })).toBeVisible();
+    await expect(saturday.getByRole('button', { name: /^rack r02 firmware/ })).toBeVisible();
+  });
+
+  test('the Director plays its planned maintenance: Follow opens each view, and c[065-068] end in Back today', async ({
+    page,
+  }) => {
+    // On Operations already: each step is a view of it, which Follow opens all the same.
+    await page.goto('/operations?director=1');
+    const director = page.getByRole('region', { name: 'Director' });
+    const pick = director.getByRole('button', { name: 'Planned maintenance on c[065-068]' });
+    await expect(pick).toBeVisible();
+    // The three titles wrap in the card, which clips what runs past its edge: the last one ends
+    // inside it.
+    const card = (await director.boundingBox())!;
+    const button = (await pick.boundingBox())!;
+    expect(button.x + button.width).toBeLessThanOrEqual(card.x + card.width);
+    await pick.click();
+    const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+    const next = director.getByRole('button', { name: /^(Start|Next step)$/ });
+
+    await next.click();
+    await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
+    await expect(page).toHaveURL(/\/operations\?tab=planned$/);
+    await expect(
+      day(page, /^Friday,? 11 December 2026$/).getByRole('button', {
+        name: /^BIOS 2\.19 update, 4 nodes, jdoe/,
+      })
+    ).toBeVisible();
+
+    // The table, not the cards DataTable draws for a phone.
+    const rowOf = (nodes: string) =>
+      page
+        .getByRole('table', { name: 'Items' })
+        .getByRole('row')
+        .filter({ has: page.getByText(nodes, { exact: true }) });
+    await next.click();
+    await expect(page).toHaveURL(/\/operations\?stage=maintenance$/);
+    // The plan drained them and started their maintenance, signed with its id.
+    await expect(rowOf('c[065-068]')).toContainText(/BIOS 2\.19 update \(plan p-\d+, jdoe\)/);
+
+    await next.click();
+    await expect(page).toHaveURL(/\/operations\?tab=journal$/);
+    await next.click();
+    await expect(page).toHaveURL(/\/operations\?stage=back$/);
+    await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
+    // Every probe passed: the plan brought the four back, on its record.
+    await expect(rowOf('c[065-068]')).toBeVisible();
+  });
+
+  test('at 390 px, Planned lists the next 7 days and does not scroll sideways', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.goto('/operations?tab=planned');
+    const list = page.getByRole('list', { name: 'Next 7 days' });
+    await expect(list.getByRole('listitem')).toHaveCount(3);
+    await expect(list.getByRole('button')).toHaveText([
+      'rack r02 firmware',
+      'Storage move',
+      'Slurm 24.05.5 on partition gpu',
+    ]);
+    // The week's calendar gives way to the list.
+    await expect(calendar(page)).toBeHidden();
+    expect(await scrollWidths(page, 390)).toEqual([]);
+  });
+});
+
+// What Operations adds to the Overview (spec section 10), on the seeded world. A load builds the
+// world again at the time of the run, so the times read here are the run's own.
+test.describe('Overview tiles', () => {
+  /** A tile: the one link its label is in. */
+  const tile = (page: Page, label: string) =>
+    page.locator('a').filter({ has: page.getByText(label, { exact: true }) });
+  /** A tile's value, the one number its card shows. */
+  const valueOf = async (page: Page, label: string) =>
+    Number(await tile(page, label).getByText(/^\d+$/).innerText());
+  /** The Stage badge of each row of Now's table; an empty state, one cell wide, is no row. */
+  const badges = (page: Page) =>
+    page
+      .getByRole('table', { name: 'Items' })
+      .locator('tbody tr')
+      .evaluateAll((trs) =>
+        trs
+          .filter((tr) => tr.querySelectorAll('td').length > 1)
+          .map((tr) => tr.querySelector('td')!.innerText.split('\n')[0])
+      );
+
+  test('the handover line and the four tiles', async ({ page }) => {
+    await page.goto('/');
+    const line = page.getByRole('region', { name: 'Since your visit' });
+    await expect(line).toContainText('7 new issues, 2 returned to production, 1 note');
+    await expect(line.getByRole('link', { name: 'Operations' })).toHaveAttribute(
+      'href',
+      '/operations'
+    );
+    // The band's own controls stay on Operations.
+    await expect(line.getByRole('button', { name: 'Mark as read' })).toHaveCount(0);
+
+    for (const [label, value, sub] of [
+      ['Issues, nobody on it', '5', /^of 8 issues, oldest 3 h \(svc4\)$/],
+      ['In maintenance', '2', /^3 nodes, oldest since .+ \(g013\)$/],
+      // The returns since midnight depend on the time of the run.
+      ['Back in production today', /^\d+$/, /^(median time out .+|\d+ nodes?)$/],
+      [
+        'Planned, next 7 days',
+        '3',
+        /^next: \w{3} \d\d:\d\d( UTC)?, rack r02 firmware \(32 nodes\)$/,
+      ],
+    ] as const) {
+      await expect(tile(page, label).getByText(value, { exact: true })).toBeVisible();
+      await expect(tile(page, label).getByText(sub)).toBeVisible();
+    }
+  });
+
+  for (const [label, stage, counter, badge] of [
+    ['Issues, nobody on it', 'detected', 'Detected', 'Detected'],
+    ['In maintenance', 'maintenance', 'In maintenance', 'Maintenance'],
+    ['Back in production today', 'back', 'Back today', 'Back'],
+  ] as const) {
+    test(`"${label}" opens Now on its stage, with as many rows as it says`, async ({ page }) => {
+      await page.goto('/');
+      const count = await valueOf(page, label);
+      await tile(page, label).click();
+      await expect(page).toHaveURL(new RegExp(`/operations\\?stage=${stage}$`));
+      // Now is drawn, on that stage, and its counter says what the tile said: so no row below is
+      // no rows yet, even at 0.
+      const picked = page.getByRole('radio', { name: new RegExp(`^${counter}`) });
+      await expect(picked).toBeChecked();
+      await expect(picked).toHaveText(new RegExp(`^${counter}\\s+${count}(\\s|$)`), {
+        useInnerText: true,
+      });
+      // That stage only, as many rows as the tile said.
+      await expect.poll(() => badges(page)).toEqual(Array.from({ length: count }, () => badge));
+    });
+  }
+
+  test('"Planned, next 7 days" opens Planned, whose badge says as many', async ({ page }) => {
+    await page.goto('/');
+    const count = await valueOf(page, 'Planned, next 7 days');
+    await tile(page, 'Planned, next 7 days').click();
+    await expect(page).toHaveURL(/\/operations\?tab=planned$/);
+    await expect(
+      page.getByRole('tab', { name: new RegExp(`^Planned\\s?${count}$`) })
+    ).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('"Operations →" leads to the band: "See what changed" opens Now since the visit, "Mark as read" clears it', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page
+      .getByRole('region', { name: 'Since your visit' })
+      .getByRole('link', { name: 'Operations' })
+      .click();
+    await expect(page).toHaveURL(/\/operations$/);
+    const band = page.getByRole('region', { name: 'Since your visit' });
+    await expect(band).toContainText('7 new issues, 2 returned to production, 1 note');
+
+    await band.getByRole('link', { name: 'See what changed' }).click();
+    await expect(page).toHaveURL(/\/operations\?since=visit$/);
+    await expect(page.getByRole('button', { name: /^Remove Since your visit, / })).toBeVisible();
+
+    await band.getByRole('button', { name: 'Mark as read' }).click();
+    await expect(band).toContainText('Nothing new since your visit');
+    // The Overview line reads the same visit.
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Overview', exact: true })
+      .click();
+    await expect(page.getByRole('region', { name: 'Since your visit' })).toContainText(
+      'Nothing new since your visit'
+    );
+  });
+
+  test('at 390 px, the Overview does not scroll sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(tile(page, 'Planned, next 7 days')).toBeVisible();
+    // The app scrolls inside the shell, so the document's width proves nothing: the helper checks
+    // the document and every ancestor of main.
+    expect(await scrollWidths(page, 390)).toEqual([]);
+  });
+
+  test('a long plan reason keeps the four tiles at their height, with the full reason a hover away', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+    const labels = [
+      'Issues, nobody on it',
+      'In maintenance',
+      'Back in production today',
+      'Planned, next 7 days',
+    ];
+    await expect(tile(page, labels[3]!)).toBeVisible();
+    const heights = async () =>
+      Promise.all(labels.map(async (l) => (await tile(page, l).boundingBox())!.height));
+    const [before] = await heights();
+
+    // Planned on Saturday 06:00, ahead of the seeded rack r02 firmware at 08:00: the next plan.
+    const reason = `Replace the spine switch firmware ${'and verify every uplink '.repeat(5)}end`; // 157 characters: under the dialog's cap of 173
+    await page.goto('/operations?tab=planned');
+    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
+    await dialog.getByLabel('Kind').selectOption('update');
+    await dialog.getByLabel('Nodes').fill('c[065-068]');
+    await dialog.getByLabel(/^Reason/).fill(reason);
+    await dialog.getByLabel('Start time').fill('06:00');
+    await dialog.getByRole('button', { name: 'Plan maintenance' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Overview', exact: true })
+      .click();
+
+    const planned = tile(page, 'Planned, next 7 days');
+    await expect(planned.getByText(/^next: .*Replace the spine/)).toBeVisible();
+    expect(await heights()).toEqual([before, before, before, before]);
+    expect(await scrollWidths(page, 1280)).toEqual([]);
+    // The full reason stays reachable.
+    await expect(
+      planned.locator('[title]').filter({ hasText: 'Replace the spine' })
+    ).toHaveAttribute('title', new RegExp(`^next: .*${reason}`));
+  });
 });

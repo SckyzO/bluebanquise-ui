@@ -136,6 +136,47 @@ describe('config overrides', () => {
     expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
   });
 
+  it('a stored operations value overrides the deployed one, and the others stay', () => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      operations: { ...DEFAULT_CONFIG.operations, noUpdateMin: 300 },
+    };
+    saveOverrides({ operations: { stormWindowMin: 12 } });
+    expect(applyOverrides(deployed, loadOverrides()).operations).toEqual({
+      ...DEFAULT_CONFIG.operations,
+      stormWindowMin: 12,
+      noUpdateMin: 300,
+    });
+  });
+
+  it('an invalid operations override keeps the deployed value', () => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      operations: { ...DEFAULT_CONFIG.operations, stormRackPercent: 80 },
+    };
+    const merged = applyOverrides(deployed, {
+      operations: { stormRackPercent: 100, stormWindowMin: 0, noUpdateMin: 45 },
+    });
+    expect(merged.operations).toEqual({ ...deployed.operations, noUpdateMin: 45 });
+  });
+
+  it('an amber age at or above the deployed red one keeps the deployed pair', () => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      operations: { ...DEFAULT_CONFIG.operations, ageAmberMin: 20, ageRedMin: 90 },
+    };
+    const merged = applyOverrides(deployed, { operations: { ageAmberMin: 200 } });
+    expect(merged.operations.ageAmberMin).toBe(20);
+    expect(merged.operations.ageRedMin).toBe(90);
+  });
+
+  it('configFile writes operations, and round-trips with no warning', () => {
+    const config = applyOverrides(DEFAULT_CONFIG, { operations: { ageRedMin: 240 } });
+    const text = configFile(config);
+    expect(JSON.parse(text).operations).toEqual(config.operations);
+    expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
+  });
+
   it('an override replaces the deployed nodeMapStyle whole', () => {
     const deployed = {
       ...DEFAULT_CONFIG,

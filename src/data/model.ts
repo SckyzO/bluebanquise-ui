@@ -1,6 +1,7 @@
 // The domain model the screens read. Every time is in milliseconds since 1970; refresh periods
 // stay in seconds, as the packs give them.
 import type { JournalChip } from './journalKinds';
+import type { PlanKind } from './plans';
 import type { PackState } from './wire';
 
 /** Power as Operation reads it from the BMC; `bmc` is a BMC that does not answer. */
@@ -38,6 +39,8 @@ export interface Host {
   hiddenError: boolean;
   /** A Supervision error not acknowledged yet. */
   latched: boolean;
+  /** The checks that failed at Supervision's last pass, in the pack's order, by their id. */
+  failed: string[];
   power: PowerState;
   /** null when the host is not a Slurm node. */
   slurm: SlurmState | null;
@@ -149,10 +152,72 @@ export interface HostStore {
   logbook: LogbookEntry[];
 }
 
-/** What the board of BBUI's store gives. */
+/** A claim of BBUI's store: the nodes one user took together, by one "Take it". */
+export interface Claim {
+  id: string;
+  hosts: string[];
+  by: string;
+  /** Since when, in ms. */
+  since: number;
+}
+
+/** A planned maintenance. Times in ms, node sets expanded. */
+export interface Plan {
+  id: string;
+  kind: PlanKind;
+  hosts: string[];
+  /** null for a viewer. */
+  reason: string | null;
+  drainAt: number;
+  startsAt: number;
+  endsAt: number;
+  assignee: string;
+  /** Its author. */
+  by: string;
+  /** When it was made, in ms. */
+  at: number;
+  state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
+  /** The nodes not brought back, or that a step failed on; empty otherwise. */
+  held: string[];
+}
+
+/** A journal entry as the board gives it. */
+export interface BoardEntry {
+  id: string;
+  /** `note`, `logbook`, `action`, `claim` or `plan` today; a kind the client does not know is kept. */
+  kind: string;
+  hosts: string[];
+  /** The action's name, or the claim's event; null for a note or a logbook entry. */
+  action: string | null;
+  by: string;
+  /** When, in ms. */
+  at: number;
+  /** End maintenance and Resume: when the nodes left production, in ms; null when unknown. */
+  outSince: number | null;
+  /** null for a viewer. */
+  text: string | null;
+}
+
+/** What the board of BBUI's store gives the user: what Now, the band and the Overview tiles read. */
 export interface Board {
   /** Goes up with every write to the store, the store's own included. */
   revision: number;
+  /** Mirrors the wire's claims (Operations spec, section 11): the screens read `claimByHost`. */
+  claims: Claim[];
+  /** The claim that holds each host held. */
+  claimByHost: ReadonlyMap<string, Claim>;
+  /** Scheduled and running plans, and those that ended, were held or cancelled in the last 7 days. */
+  plans: Plan[];
+  /** `lastVisit`: the user's last "Mark as read", in ms; null when there is none. */
+  me: { user: string; lastVisit: number | null };
+  /** By host: the newest entry on it in the last 7 days. */
+  lastUpdates: ReadonlyMap<string, BoardEntry>;
+  /** The returns to production since the earlier of today and the last visit, newest first. */
+  back: (BoardEntry & { title: string | null })[];
+  /** What others wrote since the last visit, or in the last 24 hours with none. */
+  sinceLastVisit: { notes: number; maintenances: number };
+  /** By `<host>|<cause>`: when a UI first saw a signal that has no time of its own, in ms. */
+  firstSeen: ReadonlyMap<string, number>;
 }
 
 /** What was done through BBUI: an entry of the journal. */
@@ -192,6 +257,8 @@ export interface JournalQuery {
   /** An entry whose set holds one of them; none filters nothing. A group sends its hosts. */
   hosts: string[];
   by: string | null;
+  /** The entries of that plan only; null filters nothing. */
+  plan: string | null;
   /** The window opens at this time, in ms: since <= at. */
   since: number;
   offset: number;
@@ -226,6 +293,11 @@ export interface Alert {
   summary: string;
   since: number;
   state: 'firing' | 'pending' | 'silenced' | 'inhibited';
+  /**
+   * The ids of the silences Alertmanager says hold it. The normalizer always sets it, empty when
+   * none does; an alert a test builds by hand may leave it out.
+   */
+  silencedBy?: string[];
 }
 
 /** An Alertmanager silence. */
@@ -344,6 +416,6 @@ export interface Snapshot {
     /** GPUs allocated over GPUs of the Slurm nodes, 0 to 1. Empty on a cluster with no GPU. */
     gpuAllocRatio: Series;
   };
-  /** BBUI's own store: what changed in it. */
+  /** BBUI's own store, as its board gives it to the user: the same object until it changes. */
   board: Board;
 }

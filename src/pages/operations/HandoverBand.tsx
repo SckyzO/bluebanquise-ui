@@ -1,0 +1,91 @@
+import { Button, Link } from '@sckyzo/cosmos-react';
+import type { ReactNode } from 'react';
+import { USER } from '../../app/role';
+import { useTimeZone } from '../../app/time';
+import { useSnapshot, useSource } from '../../data/source';
+import type { Snapshot } from '../../data/model';
+import { handoverText, type Handover, type HandoverCount } from './handover';
+
+const selectNow = (s: Snapshot) => s.now;
+
+/**
+ * The news since the last "Mark as read", or of the last 24 hours with none, in the band's words
+ * (`handoverText`), and what ends it on the right: the band's controls on Operations, a link to
+ * Operations on the Overview (spec §10). `only` picks the counts it shows, all of them by default:
+ * the Overview's line has the mockup's three. When those are 0 but another count is not, it shows
+ * the band's counts: "Nothing new" only when the band has nothing either. A count of 0 is left out;
+ * the number of each count is in bold, in its link, or plain text where it leads nowhere (a
+ * viewer's notes and maintenances).
+ */
+export function HandoverLine({
+  handover,
+  canRead,
+  only,
+  children,
+}: {
+  handover: Handover;
+  canRead: boolean;
+  only?: readonly HandoverCount['key'][];
+  children: ReactNode;
+}) {
+  const now = useSnapshot(selectNow);
+  const timeZone = useTimeZone();
+  const text = handoverText(handover, canRead, now, timeZone);
+  const { name, since, nothing } = text;
+  const picked = only === undefined ? text.counts : text.counts.filter((c) => only.includes(c.key));
+  const counts = picked.length > 0 ? picked : text.counts;
+
+  return (
+    <section
+      // Named by its window, as its text: with no visit, the last 24 hours.
+      aria-label={name}
+      // Filled, with a subtle border and a muted lead: BB UI's neutral band.
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-(--color-border) bg-(--color-bg-panel) px-4 py-2 text-sm"
+    >
+      {counts.length > 0 && (
+        <span className="text-xs text-(--color-text-secondary)">{`${since}:`}</span>
+      )}
+      <div className="flex flex-wrap gap-x-1">
+        {counts.length === 0 ? (
+          <span>{nothing}</span>
+        ) : (
+          // Commas between the counts, no " · ", each on the count it follows: the row's gap
+          // spaces them.
+          counts.map((c, i) => {
+            const label = (
+              <>
+                <strong>{c.count}</strong> {c.words}
+              </>
+            );
+            return (
+              <span key={c.key}>
+                {c.href === null ? <span>{label}</span> : <Link href={c.href}>{label}</Link>}
+                {i < counts.length - 1 && ', '}
+              </span>
+            );
+          })
+        )}
+      </div>
+      <div className="ml-auto flex items-center gap-3">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * The band "Since your visit", under the header on every tab (spec §2), with "See what changed"
+ * and "Mark as read". "Mark as read" is a personal marker, not an action on the cluster, so a
+ * viewer may use it and it does not go through `useStoreWrite`.
+ */
+export function HandoverBand({ handover, canRead }: { handover: Handover; canRead: boolean }) {
+  const { store } = useSource();
+  return (
+    <HandoverLine handover={handover} canRead={canRead}>
+      <Link href="/operations?since=visit">
+        See what changed <span aria-hidden="true">→</span>
+      </Link>
+      <Button size="sm" variant="secondary" onClick={() => store.markRead(USER)}>
+        Mark as read
+      </Button>
+    </HandoverLine>
+  );
+}

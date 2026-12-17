@@ -1,5 +1,6 @@
 // Test helper: the hosts the host page's tests read, taken from the seeded simulator and bent
 // where a case needs it: through the world and the wire formats, never by patching the model.
+import type { Snapshot } from '../../../data/model';
 import { fromWire } from '../../../data/normalize';
 import { createSimulatorSource } from '../../../sim';
 import { INVENTORY } from '../../../sim/inventory';
@@ -54,7 +55,7 @@ export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): Ho
   const source = createSimulatorSource(world);
   if (name === 'c017-mockup') source.act.maintStart([host], 'disk swap', 'mlefevre');
   if (name === 'io01') source.act.maintStart([host], 'RAID rebuild', 'jdoe');
-  let snap = source.getSnapshot();
+  let snap: Omit<Snapshot, 'board'> = source.getSnapshot();
   const silent = name === 'never-operation'
       ? 'operation'
       : name === 'never-supervision'

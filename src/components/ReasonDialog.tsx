@@ -14,6 +14,8 @@ type Props = {
   /** What a refusal calls the text: "A note is required.". Default `reason`. */
   noun?: string;
   confirmLabel: string;
+  /** The button that closes it and sends nothing. Default `Cancel`. */
+  cancelLabel?: string;
   intent?: ButtonProps['intent'];
   /** A Slurm reason cannot start with "-": scontrol would read it as an option. */
   noLeadingDash?: boolean;
@@ -39,6 +41,7 @@ export function ReasonDialog({
   label = 'Reason',
   noun,
   confirmLabel,
+  cancelLabel = 'Cancel',
   intent,
   noLeadingDash,
   initialValue = '',
@@ -83,7 +86,7 @@ export function ReasonDialog({
       </Modal.Body>
       <Modal.Footer>
         <Button variant="secondary" onClick={onClose}>
-          Cancel
+          {cancelLabel}
         </Button>
         <Button intent={intent} disabled={error !== null} onClick={() => onConfirm(value.trim())}>
           {confirmLabel}

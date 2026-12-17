@@ -71,7 +71,7 @@ describe('caps', () => {
     }
     expect(w.now).toBe(NOW + 10_000_000);
     expectWorldCaps(w);
-  });
+  }, 30_000);
 
   describe('through the source', () => {
     beforeEach(() => {

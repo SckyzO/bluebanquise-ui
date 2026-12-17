@@ -28,6 +28,7 @@ import {
 } from '../../config';
 import { SAME_LOOK_REASON } from '../../components/nodeMapStyle';
 import { LeaveGuard } from './LeaveGuard';
+import { OperationsSection } from './OperationsSection';
 import { NodeMapStyleEditor } from './nodeMapStyle/NodeMapStyleEditor';
 import { SettingsLayout } from './SettingsLayout';
 import { defineSections } from './sections';
@@ -48,6 +49,7 @@ const SECTIONS = defineSections({
   cluster: 'Cluster',
   slurm: 'Slurm',
   'node-map-style': 'Node map style',
+  operations: 'Operations',
   links: 'Links',
   'tile-expressions': 'Tile expressions',
   'data-sources': 'Data sources',
@@ -223,6 +225,12 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
               }
             }}
           />
+        </SettingsSection>
+        <SettingsSection
+          {...SECTIONS.of('operations')}
+          description="The thresholds of the Operations page. A deployment sets them in its config.json template (see the README)."
+        >
+          <OperationsSection text={text} />
         </SettingsSection>
         <SettingsSection
           {...SECTIONS.of('links')}

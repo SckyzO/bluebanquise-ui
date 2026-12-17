@@ -1,9 +1,11 @@
 // The POC's DataSource: the simulated world, driven by the real clock, read through the real
 // wire formats and normalizers.
+import { startOfDay } from '../data/day';
 import { createFeed } from '../data/feed';
 import { compileLogQuery } from '../data/logQuery';
-import type { LogLine, Snapshot } from '../data/model';
+import type { Board, LogLine, Snapshot } from '../data/model';
 import {
+  fromBbuiBoard,
   fromBbuiHost,
   fromBbuiJournal,
   fromPromRange,
@@ -13,13 +15,22 @@ import {
 import { runAction, runEnvOf } from '../data/runAction';
 import type { DataSource, Identity } from '../data/source';
 import { expireSilence, silence } from './alerts';
-import { addLogbookEntry, addNote, claim, recordAction, release } from './bbui';
+import {
+  addLogbookEntry,
+  addNote,
+  claimHosts,
+  markRead,
+  recordAction,
+  releaseHosts,
+  reportFirstSeen,
+} from './bbui';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { bbuiHost, journalPage } from './serialize/bbui';
+import { bbuiHost, boardOf, journalPage } from './serialize/bbui';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
+import { cancelPlan, createPlan, endPlan } from './planner';
 import { queryLines, tailLines } from './query';
 import { createDirector, type Director } from './director';
 import { drain, resume } from './slurm-actions';
@@ -28,6 +39,9 @@ import { ack, maintStart, maintStop, probe } from './supervision';
 import { advance, createWorld, nextDue, tick, type SimLog, type World } from './world';
 
 const TICK_MS = 1000;
+// The board's windows (Back today, since the last visit) slide with the clock: with no write, it is
+// read again once a minute.
+const BOARD_EVERY_MS = 60_000;
 // Ticks replayed at most after a sleep: a background tab runs its timers about once a minute, so a
 // minute is replayed tick by tick. A longer gap (no listener, a laptop asleep) jumps the clock.
 const MAX_CATCH_UP = 60;
@@ -43,13 +57,32 @@ type SimulatorSource = DataSource & { director: Director };
  */
 export function createSimulatorSource(first: World = createWorld(Date.now())): SimulatorSource {
   let world = first;
-  // Who is logged in, as the Director's setIdentity says: the world is replaced by a reset, this is not.
-  let identity: Identity = { role: 'operator' };
+  // Who is logged in, as the Director's setIdentity says: the world is replaced by a reset, this is
+  // not. The demo's user until the Shell says who.
+  let identity: Identity = { user: 'jdoe', role: 'operator' };
+  // The zone of the Times preference, as setTimeZone says: undefined is the browser's own.
+  let timeZone: string | undefined;
   const listeners = new Set<() => void>();
   // The alert events and the notifications are made from the snapshots, not by the world.
   let feed = createFeed(world.caps);
+  // The board as a client keeps it behind the store's ETag (wire.ts, BbuiBoard): the revision,
+  // today, the user, the role and the minute. Read again when one of them moves, the same object
+  // until then.
+  let kept: { world: World; key: string; board: Board } | null = null;
+  function boardFor(w: World): Board {
+    const today = startOfDay(w.now, timeZone);
+    const { user, role } = identity;
+    const key = `${w.bbui.revision}-${today}-${user}-${role}-${Math.floor(w.now / BOARD_EVERY_MS)}`;
+    if (kept === null || kept.world !== w || kept.key !== key) {
+      kept = { world: w, key, board: fromBbuiBoard(boardOf(w, identity, today)) };
+    }
+    return kept.board;
+  }
   const snapshotOf = (w: World): Snapshot =>
-    feed.observe(fromWire(serialize(w, w.now), INVENTORY, w.now, TICK_MS / 1000));
+    feed.observe({
+      ...fromWire(serialize(w, w.now), INVENTORY, w.now, TICK_MS / 1000),
+      board: boardFor(w),
+    });
   let snapshot = snapshotOf(world);
   let interval: ReturnType<typeof setInterval> | undefined;
   let pump: ReturnType<typeof setTimeout> | undefined;
@@ -165,15 +198,39 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
 
   const store: DataSource['store'] = {
     addNote: (hosts, text, user) => done(addNote(world, hosts, text, user).id),
-    claim(host, user) {
-      claim(world, host, user);
+    claim(hosts, user, takeOver) {
+      const taken = claimHosts(world, hosts, user, takeOver);
+      // Nothing taken wrote nothing.
+      if (taken.length > 0) publish();
+      return taken;
+    },
+    release(hosts, user) {
+      releaseHosts(world, hosts, user);
       publish();
     },
-    release(host, user) {
-      release(world, host, user);
+    markRead(user) {
+      const at = markRead(world, user);
       publish();
+      return at;
+    },
+    reportFirstSeen(at, keys) {
+      // The store answers a viewer 403, as for the journal: the keys carry Slurm reasons.
+      if (identity.role === 'viewer') return;
+      const revision = world.bbui.revision;
+      reportFirstSeen(world, at, keys);
+      // A key kept as it was changes nothing the board shows.
+      if (world.bbui.revision !== revision) publish();
     },
     recordAction: (record, user) => done(recordAction(world, record, user).id),
+    plan: (input, user) => done(createPlan(world, input, user).id),
+    cancelPlan(id, reason, user) {
+      cancelPlan(world, id, reason, user);
+      publish();
+    },
+    endPlan(id, reason, user) {
+      endPlan(world, id, reason, user);
+      publish();
+    },
     addLogbookEntry: (host, entry, user) => done(addLogbookEntry(world, host, entry, user).id),
   };
 
@@ -191,7 +248,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       for (const tail of tails) tail.last = world.logs.at(-1);
     },
     identify(who) {
-      if (who.role === identity.role) return;
+      if (who.user === identity.user && who.role === identity.role) return;
       identity = who;
       publish();
     },
@@ -242,6 +299,11 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       identity.role === 'viewer'
         ? Promise.reject(new Error('The journal holds notes and reasons: operators only.'))
         : Promise.resolve(fromBbuiJournal(journalPage(world.bbui.entries, q))),
+    setTimeZone(zone) {
+      if (zone === timeZone) return;
+      timeZone = zone;
+      publish();
+    },
     // An action changes the world at once: the snapshot follows without waiting for the tick.
     act,
     store,

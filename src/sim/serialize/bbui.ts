@@ -1,20 +1,30 @@
-// BBUI's store in its wire format: `GET /api/v1/hosts/<host>` and `GET /api/v1/journal`.
-import { chipOf } from '../../data/journalKinds';
+// BBUI's store in its wire format: `GET /api/v1/hosts/<host>`, `GET /api/v1/board` and
+// `GET /api/v1/journal`.
+import { chipOf, isReturn, isStart } from '../../data/journalKinds';
 import type { JournalQuery } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import type { BbuiBoard, BbuiHostRecord, BbuiJournalEntry, BbuiJournalPage } from '../../data/wire';
-import type { SimEntry } from '../bbui';
+import type { Identity } from '../../data/source';
+import type {
+  BbuiBoard,
+  BbuiBoardEntry,
+  BbuiHostRecord,
+  BbuiJournalEntry,
+  BbuiJournalPage,
+  BbuiPlan,
+} from '../../data/wire';
+import { claimOf, type SimEntry } from '../bbui';
+import type { SimPlan } from '../planner';
 import { host, type World } from '../world';
 
 const iso = (at: number) => new Date(at).toISOString();
 
 /**
  * What the store keeps about a host, newest first: the notes whose set holds it, its logbook and
- * its claim. Throws for a host the inventory lacks.
+ * the claim that holds it. Throws for a host the inventory lacks.
  */
 export function bbuiHost(w: World, name: string): BbuiHostRecord {
   host(w, name);
-  const claim = w.bbui.claims.get(name);
+  const claim = claimOf(w, name);
   const on = (kind: SimEntry['kind']) =>
     w.bbui.entries.filter((e) => e.kind === kind && e.hosts.includes(name));
   return {
@@ -39,8 +49,119 @@ export function bbuiHost(w: World, name: string): BbuiHostRecord {
   };
 }
 
-/** The store's board: its revision. */
-export const bbuiBoard = (w: World): BbuiBoard => ({ revision: w.bbui.revision });
+const DAY = 86_400_000;
+// The board's horizon: an item's last update, and the oldest return it lists.
+const WEEK = 7 * DAY;
+
+// Whether some host of `a` is in `b`.
+const meets = (a: readonly string[], b: ReadonlySet<string>) => a.some((name) => b.has(name));
+
+/**
+ * What a return is titled: the newest logbook entry on its nodes written while they were out,
+ * else the newest note of that time, else its own text. With no time out known, nothing is known to
+ * have been written while they were out: its own text.
+ */
+function titleOf(entries: readonly SimEntry[], back: SimEntry): string {
+  const { outSince } = back;
+  if (outSince === undefined || outSince === null) return back.text;
+  const hosts = new Set(back.hosts);
+  const meanwhile = (kind: SimEntry['kind']) =>
+    // Newest first: the first one found is the newest.
+    entries.find(
+      (e) => e.kind === kind && outSince <= e.at && e.at <= back.at && meets(e.hosts, hosts)
+    );
+  return (meanwhile('logbook') ?? meanwhile('note') ?? back).text;
+}
+
+// A plan as the board gives it. The worker's own state (its jobs, the nodes it drained) stays in
+// the world.
+function planToWire(p: SimPlan, canRead: boolean): BbuiPlan {
+  return {
+    id: p.id,
+    kind: p.kind,
+    hosts: fold(p.hosts),
+    reason: canRead ? p.reason : null,
+    drain_at: iso(p.drainAt),
+    starts_at: iso(p.startsAt),
+    ends_at: iso(p.endsAt),
+    assignee: p.assignee,
+    author: p.by,
+    created_at: iso(p.createdAt),
+    state: p.state,
+    held: p.held.length === 0 ? null : fold(p.held),
+  };
+}
+
+/**
+ * `GET /api/v1/board?today=<ISO>` for `who`, `today` being midnight in their zone. A viewer gets no
+ * text, no title and no first-seen key (Operations spec, section 11).
+ */
+export function boardOf(w: World, who: Identity, today: number): BbuiBoard {
+  const { entries, claims, lastVisit, firstSeen } = w.bbui;
+  const canRead = who.role !== 'viewer';
+  const visit = lastVisit.get(who.user) ?? null;
+  const toEntry = (e: SimEntry): BbuiBoardEntry => ({
+    id: e.id,
+    kind: e.kind,
+    hosts: fold(e.hosts),
+    action: e.action,
+    author: e.by,
+    created_at: iso(e.at),
+    out_since: e.outSince === undefined || e.outSince === null ? null : iso(e.outSince),
+    text: canRead ? e.text : null,
+  });
+
+  // The entries are newest first: the first one on a host is its last update. One wire entry
+  // however many hosts it is the last update of: a note on a group holds 400.
+  const lastUpdates = new Map<string, BbuiBoardEntry>();
+  for (const e of entries) {
+    if (e.at < w.now - WEEK) break;
+    const fresh = e.hosts.filter((name) => !lastUpdates.has(name));
+    if (fresh.length === 0) continue;
+    const wire = toEntry(e);
+    for (const name of fresh) lastUpdates.set(name, wire);
+  }
+
+  const backFrom = Math.max(Math.min(today, visit ?? w.now - DAY), w.now - WEEK);
+  const back = entries
+    .filter((e) => e.at >= backFrom && isReturn(e.action))
+    .map((e) => ({ ...toEntry(e), title: canRead ? titleOf(entries, e) : null }));
+
+  // News is what others wrote after the visit: my own writes are not news to me.
+  const newsFrom = visit ?? w.now - DAY;
+  const news = entries.filter((e) => e.at > newsFrom && e.by !== who.user);
+
+  return {
+    revision: w.bbui.revision,
+    claims: claims.map((c) => ({
+      id: c.id,
+      hosts: fold(c.hosts),
+      user: c.by,
+      since: iso(c.since),
+    })),
+    // The scheduled and running plans, and those that ended or were held in the last 7 days, or
+    // were cancelled in them (a cancelled plan keeps its planned end).
+    plans: w.bbui.plans
+      .filter(
+        (p) =>
+          p.state === 'scheduled' ||
+          p.state === 'running' ||
+          (p.state === 'cancelled' ? (p.cancelledAt ?? p.endsAt) : p.endsAt) >= w.now - WEEK
+      )
+      .map((p) => planToWire(p, canRead)),
+    me: { user: who.user, last_visit: visit === null ? null : iso(visit) },
+    last_updates: Object.fromEntries(lastUpdates),
+    back,
+    since_last_visit: {
+      notes: news.filter((e) => e.kind === 'note').length,
+      maintenances: news.filter((e) => isStart(e.action)).length,
+    },
+    // Its keys carry Slurm reasons: free text.
+    first_seen: canRead
+      ? Object.fromEntries([...firstSeen].map(([key, seen]) => [key, iso(seen.at)]))
+      : {},
+  };
+}
 
 const toWire = (e: SimEntry): BbuiJournalEntry => ({
   id: e.id,
@@ -51,6 +172,7 @@ const toWire = (e: SimEntry): BbuiJournalEntry => ({
   part: e.part,
   serial: e.serial,
   ticket: e.ticket,
+  plan: e.plan ?? null,
   author: e.by,
   created_at: iso(e.at),
 });
@@ -74,6 +196,7 @@ export function journalPage(entries: readonly SimEntry[], q: JournalQuery): Bbui
     (e) =>
       (q.chip === null || chipOf(e.kind, e.action) === q.chip) &&
       (q.by === null || e.by === q.by) &&
+      (q.plan === null || e.plan === q.plan) &&
       (wanted.size === 0 || e.hosts.some((h) => wanted.has(h))) &&
       (text === '' || said(e))
   );

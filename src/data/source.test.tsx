@@ -8,7 +8,7 @@ const snap = (now: number, hosts: number) =>
   ({ now, hosts: Array.from({ length: hosts }, () => ({})) }) as unknown as Snapshot;
 
 // These tests run no action.
-const unused = (): string => {
+const unused = (): never => {
   throw new Error('No action in this test');
 };
 
@@ -38,12 +38,18 @@ function fakeSource(first: Snapshot) {
       expireSilence: unused,
     },
     queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
+    setTimeZone: () => {},
     store: {
       addNote: unused,
       recordAction: unused,
       claim: unused,
       release: unused,
+      markRead: unused,
+      reportFirstSeen: unused,
       addLogbookEntry: unused,
+      plan: unused,
+      cancelPlan: unused,
+      endPlan: unused,
     },
   };
   const publish = (next: Snapshot) => {

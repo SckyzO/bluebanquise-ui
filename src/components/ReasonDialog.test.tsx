@@ -106,6 +106,13 @@ describe('ReasonDialog', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('names its dismiss button Cancel, unless the caller names it otherwise', () => {
+    const { onClose } = renderDialog({ cancelLabel: 'Keep the plan' });
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep the plan' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
   describe('focus', () => {
     function Opener({
       removeOpener = false,

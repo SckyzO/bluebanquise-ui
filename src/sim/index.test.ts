@@ -2,10 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LogQuery } from '../data/logQuery';
 import type { JournalQuery, LogLine } from '../data/model';
 import { expand } from '../data/nodeset';
+import type { PlanInput } from '../data/plans';
+import { recordAction } from './bbui';
 import { createSimulatorSource } from './index';
-import { after, createWorld } from './world';
+import { cancelPlan, createPlan, startPlanNow } from './planner';
+import { boardOf } from './serialize/bbui';
+import { STEPS } from './steps';
+import { after, createWorld, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+// A new world's first store id: the seeds take those before it.
+const FIRST = createWorld(NOW).bbui.nextId;
 
 // The world time of every tick the source runs.
 const { ticks } = vi.hoisted(() => ({ ticks: [] as number[] }));
@@ -247,7 +254,7 @@ describe('createSimulatorSource actions', () => {
     const unsubscribe = source.subscribe(listener);
     const before = source.getSnapshot();
     const id = source.store.addNote(['c017'], '  Swapped the DIMM ', 'jdoe');
-    expect(id).toBe('n-10'); // after the nine seeds
+    expect(id).toBe(`n-${FIRST}`); // after the seeds' ids
     expect(source.getSnapshot()).not.toBe(before);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(source.hostDetail('c017')?.store.notes).toEqual([
@@ -311,6 +318,7 @@ describe('createSimulatorSource actions', () => {
       chip: null,
       hosts: [],
       by: null,
+      plan: null,
       since: NOW - 90 * 86_400_000,
       offset: 0,
       limit: 25,
@@ -335,11 +343,11 @@ describe('createSimulatorSource actions', () => {
     it('refuses the journal to a viewer once the Director says so', async () => {
       const source = createSimulatorSource();
       await expect(source.queryJournal(query())).resolves.toMatchObject({});
-      source.director.setIdentity({ role: 'viewer' });
+      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
       await expect(source.queryJournal(query())).rejects.toThrow(
         'The journal holds notes and reasons: operators only.'
       );
-      source.director.setIdentity({ role: 'admin' });
+      source.director.setIdentity({ user: 'jdoe', role: 'admin' });
       await expect(source.queryJournal(query())).resolves.toMatchObject({});
     });
 
@@ -347,16 +355,19 @@ describe('createSimulatorSource actions', () => {
       const source = createSimulatorSource();
       const listener = vi.fn();
       const unsubscribe = source.subscribe(listener);
-      source.director.setIdentity({ role: 'operator' });
+      source.director.setIdentity({ user: 'jdoe', role: 'operator' });
       expect(listener).not.toHaveBeenCalled();
-      source.director.setIdentity({ role: 'viewer' });
+      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
       expect(listener).toHaveBeenCalledTimes(1);
+      // Another user with the same role is another identity too.
+      source.director.setIdentity({ user: 'alice', role: 'viewer' });
+      expect(listener).toHaveBeenCalledTimes(2);
       unsubscribe();
     });
 
     it('the identity survives Reset cluster', async () => {
       const source = createSimulatorSource();
-      source.director.setIdentity({ role: 'viewer' });
+      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
       source.director.reset();
       await expect(source.queryJournal(query())).rejects.toThrow('operators only');
     });
@@ -368,7 +379,7 @@ describe('createSimulatorSource actions', () => {
     const unsubscribe = source.subscribe(listener);
     const post = { text: ' Swapped the DIMM ', part: 'DIMM A3', serial: '  ', ticket: null };
     let before = source.getSnapshot();
-    source.store.claim('c017', 'jdoe');
+    expect(source.store.claim(['c017'], 'jdoe', true)).toEqual(['c017']);
     expect(source.getSnapshot()).not.toBe(before);
     expect(source.hostDetail('c017')?.store.claim).toEqual({ by: 'jdoe', since: NOW });
     before = source.getSnapshot();
@@ -386,7 +397,7 @@ describe('createSimulatorSource actions', () => {
       },
     ]);
     before = source.getSnapshot();
-    source.store.release('c017', 'jdoe');
+    source.store.release(['c017'], 'jdoe');
     expect(source.getSnapshot()).not.toBe(before);
     expect(source.hostDetail('c017')?.store.claim).toBeNull();
     expect(listener).toHaveBeenCalledTimes(3);
@@ -395,11 +406,11 @@ describe('createSimulatorSource actions', () => {
 
   it("a release of another's claim throws and publishes nothing", () => {
     const source = createSimulatorSource();
-    source.store.claim('c017', 'mlefevre');
+    source.store.claim(['c017'], 'mlefevre', true);
     const before = source.getSnapshot();
-    expect(() => source.store.release('c017', 'jdoe')).toThrow('mlefevre');
-    expect(() => source.store.release('c018', 'jdoe')).toThrow(/no claim/i);
-    expect(() => source.store.claim('nope', 'jdoe')).toThrow('nope');
+    expect(() => source.store.release(['c017'], 'jdoe')).toThrow('mlefevre');
+    expect(() => source.store.release(['c018'], 'jdoe')).toThrow(/no claim/i);
+    expect(() => source.store.claim(['nope'], 'jdoe', true)).toThrow('nope');
     expect(() =>
       source.store.addLogbookEntry(
         'c017',
@@ -673,5 +684,394 @@ describe('createSimulatorSource actions', () => {
       stopTail();
       expect(vi.getTimerCount()).toBe(0);
     });
+  });
+});
+
+describe('the board', () => {
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  const board = (source: ReturnType<typeof createSimulatorSource>) => source.getSnapshot().board;
+
+  it('the board is the same object while the revision and the day hold', () => {
+    const source = createSimulatorSource();
+    const unsubscribe = source.subscribe(() => {});
+    source.setTimeZone('UTC');
+    const first = board(source);
+    const snapshot = source.getSnapshot();
+    vi.advanceTimersByTime(30_000);
+    expect(source.getSnapshot()).not.toBe(snapshot);
+    expect(board(source)).toBe(first);
+    // Another zone with the same midnight keeps it; another day is a new board.
+    source.setTimeZone('Europe/London');
+    expect(board(source)).toBe(first);
+    source.setTimeZone('Asia/Tokyo');
+    const tokyo = board(source);
+    expect(tokyo).not.toBe(first);
+    // A write moves the revision.
+    source.store.addNote(['c001'], 'PDU checked', 'alice');
+    expect(board(source)).not.toBe(tokyo);
+    expect(board(source).revision).toBe(tokyo.revision + 1);
+    // With no write, the windows still slide, a minute at a time.
+    const written = board(source);
+    vi.advanceTimersByTime(29_000);
+    expect(board(source)).toBe(written);
+    vi.advanceTimersByTime(1000);
+    expect(board(source)).not.toBe(written);
+    unsubscribe();
+  });
+
+  it("a viewer's board has no text and no title", () => {
+    const source = createSimulatorSource();
+    source.setTimeZone('UTC');
+    source.store.reportFirstSeen(NOW, ['c018|slurm:drain:bad fan']);
+    expect(board(source).firstSeen).toEqual(new Map([['c018|slurm:drain:bad fan', NOW]]));
+    expect(board(source).lastUpdates.get('io11')?.text).toBe('Purging old scratch, 4 TB to go');
+
+    source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+    const seen = board(source);
+    // Who, when, node and kind stay.
+    expect(seen.lastUpdates.get('io11')).toMatchObject({ kind: 'note', by: 'jdoe', text: null });
+    expect([...seen.lastUpdates.values()].every((e) => e.text === null)).toBe(true);
+    expect(seen.back).toHaveLength(3);
+    expect(seen.back.every((e) => e.text === null && e.title === null)).toBe(true);
+    expect(seen.claimByHost.get('c017')?.by).toBe('mlefevre');
+    // The keys carry Slurm reasons.
+    expect(seen.firstSeen.size).toBe(0);
+    expect(seen.me.user).toBe('jdoe');
+
+    // A viewer's report changes nothing and publishes nothing: phase 2's store answers it 403.
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    source.store.reportFirstSeen(NOW, ['c019|check:ssh']);
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
+    source.director.setIdentity({ user: 'jdoe', role: 'operator' });
+    expect([...board(source).firstSeen.keys()]).toEqual(['c018|slurm:drain:bad fan']);
+  });
+
+  it('claim and release on a list publish', () => {
+    const source = createSimulatorSource();
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    const before = source.getSnapshot();
+    // mlefevre's c017 stays hers without a take-over.
+    expect(source.store.claim(['c017', 'c018', 'c019'], 'jdoe', false)).toEqual(['c018', 'c019']);
+    expect(source.getSnapshot()).not.toBe(before);
+    expect(listener).toHaveBeenCalledTimes(1);
+    const { claimByHost } = board(source);
+    expect(claimByHost.get('c018')).toMatchObject({
+      hosts: ['c018', 'c019'],
+      by: 'jdoe',
+      since: NOW,
+    });
+    expect(claimByHost.get('c019')).toBe(claimByHost.get('c018'));
+    expect(claimByHost.get('c017')?.by).toBe('mlefevre');
+
+    // Nothing left to take: nothing written, nothing published.
+    const taken = source.getSnapshot();
+    expect(source.store.claim(['c018'], 'jdoe', false)).toEqual([]);
+    expect(source.getSnapshot()).toBe(taken);
+
+    expect(source.store.claim(['c017'], 'jdoe', true)).toEqual(['c017']);
+    expect(board(source).claimByHost.get('c017')?.by).toBe('jdoe');
+    source.store.release(['c017', 'c018', 'c019'], 'jdoe');
+    expect(listener).toHaveBeenCalledTimes(3);
+    expect(['c017', 'c018', 'c019'].some((h) => board(source).claimByHost.has(h))).toBe(false);
+    unsubscribe();
+  });
+
+  it('back holds c088 and c122 today, titled "Fan replaced" and "DIMM A1 swapped"', () => {
+    const source = createSimulatorSource();
+    source.setTimeZone('UTC');
+    const back = () => board(source).back.map((e) => [e.hosts.join(), e.action, e.by, e.title]);
+    // Since jdoe's visit, 16 h ago, earlier than midnight; newest first.
+    expect(back()).toEqual([
+      ['c088', 'Resume', 'alice', 'Fan replaced'],
+      ['c122', 'Resume', 'mlefevre', 'DIMM A1 swapped'],
+      ['c122', 'End maintenance', 'mlefevre', 'DIMM A1 swapped'],
+    ]);
+    expect(board(source).back[0]).toMatchObject({ at: NOW - 40 * MIN, outSince: NOW - 232 * MIN });
+    // Read now: since midnight.
+    expect(source.store.markRead('jdoe')).toBe(NOW);
+    expect(board(source).me).toEqual({ user: 'jdoe', lastVisit: NOW });
+    expect(back()).toHaveLength(3);
+    // In Chicago (UTC-6), today started at 06:00 UTC: c122 came back yesterday there.
+    source.setTimeZone('America/Chicago');
+    expect(back()).toEqual([['c088', 'Resume', 'alice', 'Fan replaced']]);
+  });
+
+  it('back with no last visit covers the last 24 hours, before midnight too', () => {
+    const world = createWorld(NOW);
+    const resume = (name: string, ago: number) =>
+      recordAction(
+        world,
+        { hosts: [name], action: 'Resume', text: '', outSince: null },
+        'mlefevre',
+        NOW - ago
+      );
+    // 20 h ago is yesterday in UTC but within the last 24 hours; 25 h ago is not.
+    resume('c050', 20 * HOUR);
+    resume('c051', 25 * HOUR);
+    const source = createSimulatorSource(world);
+    source.setTimeZone('UTC');
+    const hosts = () => board(source).back.map((e) => e.hosts.join());
+    // jdoe's visit, 16 h ago, comes after the return of c050.
+    expect(hosts()).toEqual(['c088', 'c122', 'c122']);
+    // alice has no visit: the last 24 hours, which start before midnight.
+    source.director.setIdentity({ user: 'alice', role: 'operator' });
+    expect(board(source).me.lastVisit).toBeNull();
+    expect(hosts()).toEqual(['c088', 'c122', 'c122', 'c050']);
+  });
+
+  it('since_last_visit counts only what others wrote since the visit', () => {
+    const source = createSimulatorSource();
+    const unsubscribe = source.subscribe(() => {});
+    const count = () => board(source).sinceLastVisit;
+    // jdoe's visit was 16 h ago: mlefevre's note on g013 since; io11's is jdoe's own.
+    expect(count()).toEqual({ notes: 1, maintenances: 0 });
+    const record = (action: string, user: string) =>
+      source.store.recordAction({ hosts: ['c001'], action, text: '' }, user);
+    source.store.addNote(['c001'], 'PDU checked', 'alice');
+    source.store.addNote(['c001'], 'my own', 'jdoe');
+    record('Start maintenance', 'alice');
+    record('Take out of production', 'mlefevre');
+    record('Start maintenance', 'jdoe');
+    // A return is not a maintenance started.
+    record('End maintenance', 'alice');
+    expect(count()).toEqual({ notes: 2, maintenances: 2 });
+
+    source.store.markRead('jdoe');
+    expect(count()).toEqual({ notes: 0, maintenances: 0 });
+    vi.advanceTimersByTime(1000);
+    source.store.addNote(['c002'], 'after the visit', 'alice');
+    expect(count()).toEqual({ notes: 1, maintenances: 0 });
+
+    // alice has no visit: the last 24 hours, mlefevre's note on c098 of 20 h ago included, and
+    // none of her own.
+    source.director.setIdentity({ user: 'alice', role: 'operator' });
+    expect(board(source).me).toEqual({ user: 'alice', lastVisit: null });
+    expect(count()).toEqual({ notes: 4, maintenances: 2 });
+    unsubscribe();
+  });
+});
+
+describe('plans through the source', () => {
+  const HOUR = 3_600_000;
+  const input = (change: Partial<PlanInput> = {}): PlanInput => ({
+    kind: 'maintenance',
+    hosts: ['c001', 'c002'],
+    reason: 'PDU swap',
+    drainAt: NOW + HOUR,
+    startsAt: NOW + 2 * HOUR,
+    endsAt: NOW + 3 * HOUR,
+    assignee: 'jdoe',
+    ...change,
+  });
+  // A plan starts at least 5 minutes ahead.
+  const SOON = 5 * 60_000;
+  // Runs the world to `at`, in steps of 10 s: the timers due, then one tick of every step.
+  const to = (w: World, at: number, step = 10_000) => {
+    for (let t = w.now + step; t <= at; t += step) tick(w, t, STEPS);
+  };
+  const plans = (source: ReturnType<typeof createSimulatorSource>) =>
+    source.getSnapshot().board.plans;
+
+  it('plan and cancelPlan publish, and the board lists the new plan', () => {
+    const source = createSimulatorSource();
+    source.setTimeZone('UTC');
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    const seeded = plans(source).length;
+    const id = source.store.plan(input(), 'alice');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(plans(source)).toHaveLength(seeded + 1);
+    expect(plans(source).find((p) => p.id === id)).toMatchObject({
+      state: 'scheduled',
+      hosts: ['c001', 'c002'],
+      reason: 'PDU swap',
+      by: 'alice',
+      startsAt: NOW + 2 * HOUR,
+    });
+
+    source.store.cancelPlan(id, 'Postponed', 'alice');
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(plans(source).find((p) => p.id === id)?.state).toBe('cancelled');
+
+    unsubscribe();
+  });
+
+  it('endPlan publishes, and the board shows when the plan ended', () => {
+    const w = createWorld(NOW);
+    const plan = createPlan(
+      w,
+      input({ hosts: ['c003'], drainAt: NOW, startsAt: NOW + SOON, endsAt: NOW + HOUR }),
+      'alice'
+    );
+    to(w, NOW + SOON + 10_000);
+    expect(plan.state).toBe('running');
+    const source = createSimulatorSource(w);
+    source.setTimeZone('UTC');
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    expect(plans(source).find((p) => p.id === plan.id)).toMatchObject({
+      state: 'running',
+      endsAt: NOW + HOUR,
+    });
+    source.store.endPlan(plan.id, 'Done early', 'alice');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(plans(source).find((p) => p.id === plan.id)?.endsAt).toBe(w.now);
+    unsubscribe();
+  });
+
+  it('an overlap is refused and publishes nothing', () => {
+    const source = createSimulatorSource();
+    const id = source.store.plan(input(), 'alice');
+    const listener = vi.fn();
+    const unsubscribe = source.subscribe(listener);
+    const before = source.getSnapshot();
+    expect(() => source.store.plan(input({ hosts: ['c002', 'c009'] }), 'bob')).toThrow(
+      /c002 is in "PDU swap"/
+    );
+    expect(() => source.store.plan(input({ reason: '' }), 'bob')).toThrow();
+    expect(() => source.store.plan(input({ hosts: ['nope'] }), 'bob')).toThrow('nope');
+    expect(() => source.store.cancelPlan('p-0', 'why', 'bob')).toThrow('p-0');
+    expect(() => source.store.endPlan(id, 'why', 'bob')).toThrow(/only a running plan/);
+    expect(source.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it('queryJournal filters by plan', async () => {
+    const source = createSimulatorSource();
+    source.setTimeZone('UTC');
+    const query = (plan: string | null): JournalQuery => ({
+      text: '',
+      chip: null,
+      hosts: [],
+      by: null,
+      plan,
+      since: NOW - 90 * 86_400_000,
+      offset: 0,
+      limit: 25,
+    });
+    const [first, second] = plans(source);
+    const page = await source.queryJournal(query(first.id));
+    expect(page.entries).toHaveLength(1);
+    expect(page.entries[0]).toMatchObject({ kind: 'plan', action: 'created', by: first.by });
+    expect(page.total).toBe(1);
+    const other = await source.queryJournal(query(second.id));
+    expect(other.total).toBe(1);
+    expect(other.entries[0].id).not.toBe(page.entries[0].id);
+    // No filter: both plans' entries, and the others.
+    const all = await source.queryJournal(query(null));
+    expect(all.total).toBeGreaterThan(3);
+    expect(all.entries.map((e) => e.id)).toEqual(
+      expect.arrayContaining([page.entries[0].id, other.entries[0].id])
+    );
+    expect(all.entries.filter((e) => e.kind !== 'plan').length).toBeGreaterThan(0);
+    const none = await source.queryJournal(query('p-0'));
+    expect(none.total).toBe(0);
+    // A new plan's cancel is in its thread, with the reason typed.
+    const id = source.store.plan(input(), 'alice');
+    source.store.cancelPlan(id, 'Postponed', 'alice');
+    const thread = await source.queryJournal(query(id));
+    expect(thread.entries.map((e) => [e.action, e.by, e.text])).toEqual([
+      ['cancelled', 'alice', 'Postponed'],
+      ['created', 'alice', 'PDU swap'],
+    ]);
+  });
+
+  it("a viewer's board has no plan reason", () => {
+    const source = createSimulatorSource();
+    source.setTimeZone('UTC');
+    expect(plans(source).every((p) => typeof p.reason === 'string')).toBe(true);
+    source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+    const seen = plans(source);
+    expect(seen).toHaveLength(3);
+    expect(seen.every((p) => p.reason === null)).toBe(true);
+    // Who, when, nodes and state stay.
+    expect(seen[0]).toMatchObject({ by: 'mlefevre', state: 'scheduled' });
+    expect(seen[0].hosts).toHaveLength(32);
+  });
+
+  it('keeps a plan on the board for 7 days after it ended or was cancelled', () => {
+    const DAY = 24 * HOUR;
+    const w = createWorld(NOW);
+    const who = { user: 'jdoe', role: 'operator' } as const;
+    const onBoard = () => boardOf(w, who, NOW).plans.map((p) => p.id);
+    // Cancelled now, though it was due 20 days ahead; one ended at 10:00; one held.
+    const far = createPlan(
+      w,
+      input({
+        hosts: ['c010'],
+        drainAt: NOW + 20 * DAY,
+        startsAt: NOW + 20 * DAY,
+        endsAt: NOW + 20 * DAY + HOUR,
+      }),
+      'alice'
+    );
+    cancelPlan(w, far.id, 'Postponed', 'alice');
+    expect(far.endsAt).toBe(NOW + 20 * DAY + HOUR);
+    const done = createPlan(
+      w,
+      input({ hosts: ['c011'], drainAt: NOW, startsAt: NOW + SOON, endsAt: NOW + 2 * SOON }),
+      'alice'
+    );
+    to(w, NOW + HOUR, 60_000);
+    expect(done.state).toBe('ended');
+    expect(onBoard()).toContain(done.id);
+    expect(onBoard()).toContain(far.id);
+    // Run the clock on by an hour at a time.
+    to(w, NOW + 6 * DAY, HOUR);
+    expect(onBoard()).toContain(far.id);
+    expect(onBoard()).toContain(done.id);
+    // Exactly 7 days after the cancel, it is still there; a second later it is gone.
+    to(w, NOW + 7 * DAY, HOUR);
+    expect(w.now).toBe(NOW + 7 * DAY);
+    expect(onBoard()).toContain(far.id);
+    tick(w, w.now + 1000, STEPS);
+    expect(onBoard()).not.toContain(far.id);
+    // The ended plan stays until 7 days after its end, to the second.
+    expect(done.endsAt).toBe(NOW + 2 * SOON);
+    tick(w, done.endsAt + 7 * DAY, STEPS);
+    expect(onBoard()).toContain(done.id);
+    tick(w, w.now + 1000, STEPS);
+    expect(onBoard()).not.toContain(done.id);
+  }, 60_000);
+
+  it('a plan change publishes a board with the new times', () => {
+    const w = createWorld(NOW);
+    const source = createSimulatorSource(w);
+    source.setTimeZone('UTC');
+    const unsubscribe = source.subscribe(() => {});
+    const seeded = plans(source)[0];
+    const board = source.getSnapshot().board;
+    startPlanNow(w, seeded.id);
+    vi.advanceTimersByTime(1000);
+    const moved = plans(source).find((p) => p.id === seeded.id)!;
+    expect(source.getSnapshot().board).not.toBe(board);
+    expect(moved.startsAt).toBe(NOW);
+    expect(moved.startsAt).not.toBe(seeded.startsAt);
+    unsubscribe();
+  });
+
+  it("a plan's ending is in the board's back, with its out_since", () => {
+    const w = createWorld(NOW);
+    const plan = createPlan(
+      w,
+      input({ hosts: ['c040'], drainAt: NOW, startsAt: NOW + SOON, endsAt: NOW + SOON + 120_000 }),
+      'alice'
+    );
+    to(w, NOW + 900_000);
+    expect(plan.state).toBe('ended');
+    const source = createSimulatorSource(w);
+    source.setTimeZone('UTC');
+    const back = source.getSnapshot().board.back.filter((e) => e.kind === 'plan');
+    expect(back.map((e) => [e.action, e.hosts, e.by])).toEqual(
+      expect.arrayContaining([['End maintenance', ['c040'], 'bbui']])
+    );
+    const ending = back.find((e) => e.action === 'End maintenance')!;
+    // The nodes left production when the plan drained them.
+    expect(ending.outSince).toBe(NOW);
   });
 });

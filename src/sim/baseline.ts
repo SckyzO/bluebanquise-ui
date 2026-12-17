@@ -2,10 +2,12 @@
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
 import type { ActionJob, ClusterEvent } from '../data/model';
 import { expand } from '../data/nodeset';
+import type { PlanKind } from '../data/plans';
 import { computeAlerts } from './alerts';
-import { addLogbookEntry, addNote, claim, recordAction } from './bbui';
+import { addLogbookEntry, addNote, claimHosts, markRead, recordAction } from './bbui';
 import { genLogs } from './logs';
 import { initialConsole } from './operation';
+import { createPlan } from './planner';
 import { hex, uuid } from './rng';
 import { fillCluster } from './slurm';
 import { host, pushEvent, type SimAlert, type World } from './world';
@@ -76,6 +78,88 @@ function storeHistory(w: World, now: number): void {
     'jdoe',
     now - 12 * DAY
   );
+}
+
+// What the store holds from the last day, written oldest first as the history is: the claims Now
+// shows as Taken, the notes on them, the two returns of Back today after their logbook entries, and
+// jdoe's last visit. Each claim is on a node that is not clear, so the worker keeps it; no note on
+// c017 or c211. The store only.
+function storeRecent(w: World, now: number): void {
+  addNote(w, ['c098'], 'IB port 1 errors climb, cable to check', 'mlefevre', now - 20 * HOUR);
+  markRead(w, 'jdoe', now - 16 * HOUR);
+  claimHosts(w, ['g013'], 'mlefevre', false, now - 5 * HOUR);
+  addNote(
+    w,
+    ['g013'],
+    'Firmware 96.00.AF staged, waiting for vendor ack',
+    'mlefevre',
+    now - 4 * HOUR
+  );
+  const dimm = 'DIMM A1 swapped';
+  addLogbookEntry(
+    w,
+    'c122',
+    { text: dimm, part: null, serial: null, ticket: null },
+    'mlefevre',
+    now - 4 * HOUR
+  );
+  const c122 = { hosts: ['c122'], outSince: now - 27 * HOUR };
+  const back = now - 3 * HOUR - 15 * MINUTE;
+  recordAction(w, { ...c122, action: 'End maintenance', text: dimm }, 'mlefevre', back);
+  recordAction(w, { ...c122, action: 'Resume', text: '' }, 'mlefevre', back);
+  claimHosts(w, ['c098'], 'alice', false, now - 2 * HOUR - 40 * MINUTE);
+  claimHosts(w, ['c211', 'c212'], 'jdoe', false, now - HOUR - 50 * MINUTE);
+  addLogbookEntry(
+    w,
+    'c211',
+    {
+      text: 'DIMM B2 replaced',
+      part: '32 GB DDR5 RDIMM',
+      serial: 'S2B2C211',
+      ticket: 'RMA 88217',
+    },
+    'jdoe',
+    now - 90 * MINUTE
+  );
+  addLogbookEntry(
+    w,
+    'c088',
+    { text: 'Fan replaced', part: null, serial: null, ticket: null },
+    'alice',
+    now - HOUR
+  );
+  recordAction(
+    w,
+    { hosts: ['c088'], action: 'Resume', text: '', outSince: now - 3 * HOUR - 52 * MINUTE },
+    'alice',
+    now - 40 * MINUTE
+  );
+  claimHosts(w, ['io11'], 'jdoe', false, now - 30 * MINUTE);
+  addNote(w, ['io11'], 'Purging old scratch, 4 TB to go', 'jdoe', now - 25 * MINUTE);
+  claimHosts(w, ['c017'], 'mlefevre', false, now - 20 * MINUTE);
+}
+
+// The plans of the Operations spec (section 9), made after the other store seeds (they draw
+// nothing), their created entries two days back: older than jdoe's last visit and the last day,
+// newer than the history. Day 1 starts at the next UTC midnight, so no step comes within 8 hours;
+// each plan drains at its start, and its author intervenes. The store only: their steps are timers.
+function storePlans(w: World, now: number): void {
+  const today = Math.floor(now / DAY) * DAY;
+  const plan = (
+    kind: PlanKind,
+    set: string,
+    reason: string,
+    by: string,
+    [day, from, to]: [number, number, number]
+  ) => {
+    const startsAt = today + day * DAY + from * HOUR;
+    const endsAt = today + day * DAY + to * HOUR;
+    const input = { kind, hosts: expand(set), reason, drainAt: startsAt, startsAt, endsAt };
+    createPlan(w, { ...input, assignee: by }, by, now - 2 * DAY);
+  };
+  plan('maintenance', 'c[033-064]', 'rack r02 firmware', 'mlefevre', [1, 8, 12]);
+  plan('drain', 'c[353-368]', 'Storage move', 'alice', [2, 12, 16]);
+  plan('update', 'g[001-032]', 'Slurm 24.05.5 on partition gpu', 'jdoe', [3, 8, 14]);
 }
 
 function doneJob(
@@ -253,26 +337,8 @@ export function baseline(w: World, now: number): void {
   maintenance(w, 'g013', 'GPU firmware update', 'mlefevre', now - 5 * HOUR);
   drain(w, 'g013', '[mlefevre] GPU firmware update', now - 5 * HOUR);
   storeHistory(w, now);
-  addNote(
-    w,
-    ['g013'],
-    'Firmware 96.00.AF staged, waiting for vendor ack',
-    'mlefevre',
-    now - 4 * HOUR
-  );
-  addLogbookEntry(
-    w,
-    'c211',
-    {
-      text: 'DIMM B2 replaced',
-      part: '32 GB DDR5 RDIMM',
-      serial: 'S2B2C211',
-      ticket: 'RMA 88217',
-    },
-    'jdoe',
-    now - 90 * MINUTE
-  );
-  claim(w, 'c017', 'mlefevre', now - 20 * MINUTE);
+  storeRecent(w, now);
+  storePlans(w, now);
 
   drain(w, 'c098', '[mlefevre] IB link flapping, investigating', now - 26 * HOUR);
 

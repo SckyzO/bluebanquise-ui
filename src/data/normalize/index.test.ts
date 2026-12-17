@@ -78,6 +78,15 @@ describe('fromWire', () => {
     supervisionHosts: {
       hosts: [
         {
+          host: 'a',
+          group: 'fn_compute',
+          state: 'error',
+          latched: false,
+          maintenance: false,
+          last_probe: '2026-11-15T09:26:00Z',
+          failed: ['ssh', 'dmesg'],
+        },
+        {
           host: 'c',
           group: 'fn_compute',
           state: 'maintenance',
@@ -101,14 +110,16 @@ describe('fromWire', () => {
     audit: { status: 'success', data: { resultType: 'streams', result: [] } },
     supervisionEvents: {},
     packJobs: { supervision: [], operation: [], slurm: [] },
-    board: { revision: 7 },
   };
   const inventory = ['a', 'b', 'c', 'd'].map(inventoryHost);
   const snapshot = fromWire(wire, inventory, T * 1000, 1);
   const at = (name: string) => snapshot.hosts.find((h) => h.name === name)!;
 
-  it('the snapshot carries the board', () => {
-    expect(snapshot.board).toEqual({ revision: 7 });
+  it('keeps the failed checks of a host', () => {
+    // In the pack's order, as the wire gives them; none for a host Supervision does not list.
+    expect(at('a').failed).toEqual(['ssh', 'dmesg']);
+    expect(at('c').failed).toEqual([]);
+    expect(at('d').failed).toEqual([]);
   });
 
   it('reads the power state from the Operation text', () => {

@@ -13,6 +13,7 @@ const host = (name: string, fed: PackState): Host => ({
   fed,
   hiddenError: false,
   latched: false,
+  failed: [],
   power: 'on',
   slurm: null,
   slurmReason: '',
