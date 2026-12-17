@@ -19,7 +19,7 @@ import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { StepMark, type StepMarkTone } from '../../components/StepMark';
-import { menuLabel, type DirectKey } from '../../components/actionAsks';
+import { menuLabel } from '../../components/actionAsks';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import type { HostDialog } from './HostActionDialogs';
@@ -56,9 +56,8 @@ const WHILE_RUNNING: Record<Exclude<StepId, 'record'>, string> = {
   resume: 'Resuming…',
 };
 
-type StepButton = { label: string; icon: LucideIcon } & (
-  { dialog: HostDialog } | { direct: DirectKey }
-);
+// Probe now is the one step that asks nothing: it changes nothing. Every other opens its dialog.
+type StepButton = { label: string; icon: LucideIcon } & ({ dialog: HostDialog } | { probe: true });
 
 // Each button has the icon of its action in the header and the Actions menu. Step 1 has two: a
 // note or a logbook entry is a record.
@@ -67,15 +66,14 @@ const BUTTONS: Record<StepId, StepButton[]> = {
     { label: menuLabel('note'), icon: MessageSquare, dialog: 'note' },
     { label: 'Logbook entry…', icon: NotebookPen, dialog: 'logbook' },
   ],
-  probe: [{ label: menuLabel('probe'), icon: RefreshCw, direct: 'probe' }],
+  probe: [{ label: menuLabel('probe'), icon: RefreshCw, probe: true }],
   ack: [{ label: menuLabel('ack'), icon: Check, dialog: 'ack' }],
   endMaint: [{ label: menuLabel('maintStop'), icon: Wrench, dialog: 'maintStop' }],
-  resume: [{ label: menuLabel('resume'), icon: CirclePlay, direct: 'resume' }],
+  resume: [{ label: menuLabel('resume'), icon: CirclePlay, dialog: 'resume' }],
 };
 
 // What a step's button does, to tell step 1's two apart.
-const actionOf = (button: StepButton): string =>
-  'dialog' in button ? button.dialog : button.direct;
+const actionOf = (button: StepButton): string => ('dialog' in button ? button.dialog : 'probe');
 
 // What a screen reader hears of a step's state, in its title: the mark only draws it.
 const STATE_WORDS: Record<ProductionStep['state'], string> = {
@@ -156,7 +154,7 @@ const LIST = 'divide-y divide-gray-100 dark:divide-white/5';
 
 /**
  * The card, shown while the host is out of production. `onOpen` asks the page for a dialog with
- * the clicked button as the place the focus goes back to; `onDirect` sends an action that asks
+ * the clicked button as the place the focus goes back to; `onProbe` sends Probe now, which asks
  * nothing. `running` is the run the page holds: while a Back to production run goes, Run turns
  * into Stop, and the step in flight shows its spinner.
  */
@@ -167,7 +165,7 @@ export function BackToProduction({
   suggestions,
   running,
   onOpen,
-  onDirect,
+  onProbe,
   onRun,
   onStop,
   headingRef,
@@ -178,7 +176,7 @@ export function BackToProduction({
   suggestions: ('drain' | 'maintStart')[];
   running: CardRun;
   onOpen: (kind: HostDialog, returnFocus: RefObject<HTMLElement | null>) => void;
-  onDirect: (key: DirectKey) => void;
+  onProbe: () => void;
   onRun: () => void;
   onStop: () => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -226,8 +224,8 @@ export function BackToProduction({
     set current(_) {},
   });
 
-  // An action that asks nothing has no dialog to give the focus back: when its step is done and
-  // its button goes, the focus would fall to the page, so it moves on.
+  // Probe now asks nothing, so no dialog gives the focus back: when its step is done and its button
+  // goes, the focus would fall to the page, so it moves on.
   useEffect(() => {
     const id = pending.current;
     if (id === null) return;
@@ -532,7 +530,7 @@ export function BackToProduction({
                                 } else {
                                   pending.current = step.id;
                                   stateAtClick.current = step.state;
-                                  onDirect(button.direct);
+                                  onProbe();
                                 }
                               }}
                             >

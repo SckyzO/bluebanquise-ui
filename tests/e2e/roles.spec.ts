@@ -62,7 +62,7 @@ test('switching to viewer with the Drain dialog open closes it and sends nothing
   await page.getByRole('menuitem', { name: /^Drain/ }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Reason').fill('disk swap');
-  await expect(dialog.getByRole('button', { name: 'Drain' })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Drain c001' })).toBeEnabled();
 
   await setRole(page, 'Viewer', { behindDialog: true });
   await expect(dialog).toBeHidden();

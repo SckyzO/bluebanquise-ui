@@ -2,12 +2,15 @@ import { EmptyState, Link, Tabs } from '@sckyzo/cosmos-react';
 import { ArrowDown, CircleHelp } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { focusHeading, focusIsLost } from '../app/focus';
+import { focusHeading } from '../app/focus';
+import { useRole } from '../app/role';
 import { formatWhen, useTimeZone } from '../app/time';
 import { Console } from '../components/Console';
+import { menuItems, type MenuItem } from '../components/actions/menuItems';
+import { useNodeAction } from '../components/actions/useNodeAction';
 import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot } from '../data/source';
-import { attentionRows } from './host/attention';
+import { attentionRows, attentionText } from './host/attention';
 import { BackToProduction } from './host/BackToProduction';
 import { EventsTab } from './host/EventsTab';
 import { HostActionDialogs, type DialogRequest, type OpenDialog } from './host/HostActionDialogs';
@@ -17,7 +20,7 @@ import { InventoryTab } from './host/InventoryTab';
 import { JobsTab } from './host/JobsTab';
 import { createJobsOn } from './host/jobsOn';
 import { Metrics } from './host/Metrics';
-import { NeedsAttention, type BandAction } from './host/NeedsAttention';
+import { NeedsAttention } from './host/NeedsAttention';
 import { OverviewTab } from './host/OverviewTab';
 import { Probes } from './host/Probes';
 import {
@@ -30,7 +33,6 @@ import {
 import { RunLine } from './host/RunLine';
 import { TabLink } from './host/TabLink';
 import { hostTabOf, withTab, type HostTab } from './host/tabs';
-import { useDirectAction } from './host/useDirectAction';
 import { useStepRun } from './host/useStepRun';
 
 const selectNow = (s: Snapshot) => s.now;
@@ -68,6 +70,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   );
   const input = { detail, alerts, events, sources };
   const timeZone = useTimeZone();
+  const { role } = useRole();
 
   // The way back to production, computed from the state, and the page's one run: it goes on
   // whatever the tab, and the band and the card read it.
@@ -83,39 +86,25 @@ function HostPage({ detail }: { detail: HostDetail }) {
   // The pause belongs to this page: the range is the only thing that carries to another.
   const [paused, setPaused] = useState(false);
 
-  // The page's one open dialog, whoever asks for it: the header's menus or the band.
+  // The page's one open dialog, whoever asks for it: the header's menus, the band or the card. An
+  // action on the host opens the dialog of its menu item, as the Actions menu would.
   const [request, setRequest] = useState<DialogRequest | null>(null);
-  const open = useCallback<OpenDialog>(
-    (kind, returnFocus) => setRequest({ kind, returnFocus }),
+  const openItem = useCallback(
+    (item: MenuItem, returnFocus?: RefObject<HTMLElement | null>) =>
+      setRequest({ kind: 'item', item, returnFocus }),
     []
   );
-  const close = useCallback(() => setRequest(null), []);
-  const direct = useDirectAction(name);
-  // The band's Resume asks nothing, so no dialog gives the focus back: when Slurm shows the node
-  // back, its row goes with the button that had the focus, and the focus goes where the band says.
-  const resumed = useRef<{ opener: Element; returnFocus: RefObject<HTMLElement | null> } | null>(
-    null
-  );
-  const onBand = (action: BandAction, returnFocus: RefObject<HTMLElement | null>) => {
-    if (action !== 'resume') return open(action, returnFocus);
-    const opener = document.activeElement;
-    resumed.current = opener === null ? null : { opener, returnFocus };
-    direct('resume');
-  };
-  useEffect(() => {
-    const pending = resumed.current;
-    if (pending === null) return;
-    if (pending.opener.isConnected) {
-      // Its row is still there: wait for it to go, unless the focus has moved on.
-      if (document.activeElement !== pending.opener) resumed.current = null;
-      return;
+  const open: OpenDialog = (kind, returnFocus) => {
+    if (kind === 'run' || kind === 'logbook' || kind === 'takeOver') {
+      return setRequest({ kind, returnFocus });
     }
-    resumed.current = null;
-    if (!focusIsLost()) return;
-    const target = pending.returnFocus.current;
-    if (target?.matches('h1')) focusHeading(target);
-    else target?.focus();
-  });
+    // The band and the card show a button only while its action applies, as the menu does.
+    const item = menuItems([detail.host], { role, sources }).find((i) => i.key === kind);
+    if (item !== undefined && item.disabled === null) openItem(item, returnFocus);
+  };
+  const close = useCallback(() => setRequest(null), []);
+  const send = useNodeAction();
+  const probe = () => send('probe', [name], '');
 
   // The tab lives in the URL. A change replaces the entry and keeps the other parameters (range).
   const [params, setParams] = useSearchParams();
@@ -169,6 +158,9 @@ function HostPage({ detail }: { detail: HostDetail }) {
       </div>
     ) : undefined;
   const { facts, suggestions } = productionFacts(input, steps);
+  // An action's reason opens with the title of the first row, and a comma to go on from.
+  const prefill =
+    rows.length === 0 ? '' : `${attentionText(rows[0]!, (t) => formatWhen(t, now, timeZone))}, `;
 
   return (
     <div className="flex flex-col gap-4">
@@ -178,13 +170,13 @@ function HostPage({ detail }: { detail: HostDetail }) {
         paused={paused}
         onPaused={setPaused}
         onOpen={open}
-        onDirect={direct}
+        onAction={openItem}
         running={going?.kind ?? null}
       />
       <NeedsAttention
         rows={rows}
         now={now}
-        onAction={onBand}
+        onAction={open}
         status={status}
         tone={
           run.view === null
@@ -242,7 +234,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
                     suggestions={suggestions}
                     running={going === null ? null : { kind: going.kind, step: going.step }}
                     onOpen={open}
-                    onDirect={direct}
+                    onProbe={probe}
                     onRun={() => open('run')}
                     onStop={run.stop}
                     headingRef={cardHeading}
@@ -280,6 +272,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
         production={production}
         record={steps[0]?.record ?? null}
         request={request}
+        prefill={prefill}
         onClose={close}
         onRun={run.start}
       />

@@ -21,6 +21,7 @@ import {
   POWER_KEYS,
   REASON_ASKS,
   actionToast,
+  directName,
   menuLabel,
   requestOf,
   type ConfirmKey,
@@ -89,7 +90,7 @@ export function HostActions({ detail }: { detail: HostDetail }) {
         {host.slurm !== null &&
           (outOfProduction ? (
             <Button variant="secondary" icon={CirclePlay} onClick={() => runDirect('resume')}>
-              {menuLabel('resume')}
+              {directName('resume')}
             </Button>
           ) : (
             <Button

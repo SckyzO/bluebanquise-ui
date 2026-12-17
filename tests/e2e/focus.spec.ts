@@ -17,19 +17,26 @@ test('the palette gives the focus back to what had it, on Escape', async ({ page
   await expect(save).toBeFocused();
 });
 
-test('a reason dialog opens on its field and gives the focus back to the Actions button', async ({
+test('the dialogs of the Actions menu open on their field and give the focus back to the Actions button', async ({
   page,
 }) => {
   await page.goto('/hosts/c017');
   const actions = page.getByRole('button', { name: /^Actions/ });
-  await actions.click();
-  await page.getByRole('menuitem', { name: /^Add note…/ }).click();
-  await expect(page.getByRole('dialog').getByLabel(/^Note/)).toBeFocused();
-  await expect(async () => {
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toBeHidden({ timeout: 500 });
-  }).toPass();
-  await expect(actions).toBeFocused();
+  // The note's dialog, then the shared action dialog: Resume asks a reason too.
+  for (const [item, field] of [
+    [/^Add note…/, /^Note/],
+    [/^Acknowledge error…/, /^Reason/],
+    [/^Resume…/, /^Reason/],
+  ] as const) {
+    await actions.click();
+    await page.getByRole('menuitem', { name: item }).click();
+    await expect(page.getByRole('dialog').getByLabel(field)).toBeFocused();
+    await expect(async () => {
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toBeHidden({ timeout: 500 });
+    }).toPass();
+    await expect(actions).toBeFocused();
+  }
 });
 
 test('the page has one "Skip to content" link, the first tab stop, and it moves the focus to main', async ({
