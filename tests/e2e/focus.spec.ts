@@ -94,12 +94,20 @@ test('Power reset from the palette and the help give the focus back to the opene
   const customize = page.getByRole('button', { name: 'Customize' });
   await customize.focus();
   await page.keyboard.press('Control+k');
+  // On two nodes it is the admin's: the operator of every load sees it disabled, with why.
   await page.getByRole('combobox').fill('c[001-002]');
+  const onTwo = page.getByRole('option', { name: /^Power reset…/ });
+  await expect(onTwo).toHaveAttribute('aria-disabled', 'true');
+  await expect(onTwo).toContainText('Admin only on more than one node.');
+  // On one node it is the operator's, and opens the action dialog, not an alert.
+  await page.getByRole('combobox').fill('c001');
   await page.getByRole('option', { name: 'Power reset…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Power reset c001' });
   // The opener must not take the focus back from the dialog the palette opened.
-  await expect(page.getByRole('alertdialog').locator(':focus')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('alertdialog')).toBeHidden();
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
   await expect(customize).toBeFocused();
 
   await page.keyboard.press('Control+k');
