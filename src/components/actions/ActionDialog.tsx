@@ -228,13 +228,17 @@ function ActionForm({
               aria-label="Impact"
               className="space-y-1 rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm"
             >
-              {lines.map((line) => (
+              {lines.map((line, i) => (
                 <li
                   key={line.text}
+                  // The first line is the main consequence: it leads, as the mockup sets it in bold.
                   className={
-                    line.warning
-                      ? 'flex items-start gap-1.5 text-amber-700 dark:text-amber-400'
-                      : undefined
+                    [
+                      i === 0 && 'font-medium',
+                      line.warning && 'flex items-start gap-1.5 text-amber-700 dark:text-amber-400',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
                   }
                 >
                   {line.warning && (
@@ -251,7 +255,16 @@ function ActionForm({
           {asksCount && (
             <Input
               ref={countField}
-              label={`Type ${hosts.length} to confirm`}
+              // "Type 96 to confirm", the count in bold, as the mockup has it: Cosmos's `label` is
+              // a string, so the count and the rest of the sentence follow it in `labelTrailing`,
+              // inside the label. The label's space keeps the words apart in the field's name.
+              label="Type "
+              labelTrailing={
+                <span>
+                  <strong>{hosts.length}</strong> to confirm
+                </span>
+              }
+              placeholder={String(hosts.length)}
               description={COUNT_HINT}
               inputMode="numeric"
               autoComplete="off"

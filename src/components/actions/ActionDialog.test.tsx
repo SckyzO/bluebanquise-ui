@@ -108,6 +108,15 @@ describe('ActionDialog', () => {
     expect(recordAction).toHaveBeenCalledTimes(1);
   });
 
+  it('asks the count with the number in bold, and gives it as the placeholder', () => {
+    mount(itemOf('drain', names(17)), { prefill: 'cooling' });
+    const typed = count()!;
+    expect(typed).toHaveAccessibleName('Type 17 to confirm');
+    expect(typed).toHaveAttribute('placeholder', '17');
+    const label = document.querySelector<HTMLElement>(`label[for="${typed.id}"]`)!;
+    expect(within(label).getByText('17').tagName).toBe('STRONG');
+  });
+
   it('removing a tag clears the typed count and asks the new one; at 16 nodes the field goes', () => {
     const { packs } = mount(itemOf('drain', names(18)), { prefill: 'cooling' });
     fireEvent.click(button('Show the 18'));
@@ -175,6 +184,29 @@ describe('ActionDialog', () => {
     );
     // No context: the system alone.
     expect(screen.getByRole('dialog', { name: `Resume ${name}` })).toHaveTextContent('Slurm');
+  });
+
+  it('the first impact line leads, in a heavier weight; a warning keeps its amber', () => {
+    const { source, wrap } = dialogSource();
+    const name = source.getSnapshot().hosts.find((h) => h.latched)!.name;
+    render(
+      wrap(
+        <ActionDialog
+          item={itemOf('resume', [name])}
+          context={null}
+          prefill="back"
+          onClose={() => {}}
+        />
+      )
+    );
+    const [lead, ...rest] = within(screen.getByRole('list', { name: 'Impact' })).getAllByRole(
+      'listitem'
+    );
+    expect(lead).toHaveTextContent('1 node takes jobs again.');
+    expect(lead).toHaveClass('font-medium');
+    const warning = rest.find((li) => li.textContent?.includes('still has a latched error'))!;
+    expect(warning).not.toHaveClass('font-medium');
+    expect(warning).toHaveClass('text-amber-700');
   });
 
   it('editing the typed count clears the refusal line', () => {
