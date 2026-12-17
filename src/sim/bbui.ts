@@ -37,6 +37,8 @@ export interface SimEntry {
   at: number;
   /** End maintenance and Resume: when the hosts left production, as the client saw it. */
   outSince?: number | null;
+  /** A power change sent in batches: how many. */
+  batches?: number;
   /** The plan it belongs to: a plan's entries only. */
   plan?: string;
 }
@@ -165,6 +167,7 @@ export function recordAction(w: World, record: ActionRecord, user: string, at = 
     at,
     // Only the records that carry it: the others' entries keep their shape.
     ...(record.outSince === undefined ? {} : { outSince: record.outSince }),
+    ...(record.batches === undefined ? {} : { batches: record.batches }),
   });
 }
 

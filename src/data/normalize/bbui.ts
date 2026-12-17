@@ -78,6 +78,7 @@ export function fromBbuiJournal(wire: BbuiJournalPage): JournalPage {
       part: e.part,
       serial: e.serial,
       ticket: e.ticket,
+      batches: e.batches ?? null,
       by: e.author,
       at,
     });

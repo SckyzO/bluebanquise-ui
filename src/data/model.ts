@@ -234,6 +234,8 @@ export interface JournalEntry {
   part: string | null;
   serial: string | null;
   ticket: string | null;
+  /** A power change sent in batches: how many; null for an entry that was not. */
+  batches: number | null;
   /** Who wrote it. */
   by: string;
   /** When, in ms. */
