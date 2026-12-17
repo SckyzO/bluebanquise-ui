@@ -219,6 +219,13 @@ export function menuLabel(key: ActionKey | NodeActionKey): string {
   return ask.item ?? ask.name;
 }
 
+/** The ask of an action sent on a pack in one call. Take out of production has none: it is two. */
+export function askOf(key: ReasonKey | ConfirmKey | DirectKey): ReasonAsk | ConfirmAsk | DirectAsk {
+  if (key in REASON_ASKS) return REASON_ASKS[key as ReasonKey];
+  if (key in CONFIRM_ASKS) return CONFIRM_ASKS[key as ConfirmKey];
+  return DIRECT_ASKS[key as DirectKey];
+}
+
 /**
  * What `useRunAction` sends for an ask on `hosts`. `reason` is what the user typed: the journal
  * keeps it whatever the ask, and only an ask with a reason field sends it to its pack too.

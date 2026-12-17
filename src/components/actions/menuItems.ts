@@ -12,7 +12,7 @@ import {
 } from '../../data/production';
 import type { StoreRole } from '../../data/source';
 import { INVENTORY_ASK, menuDescription, menuLabel, type NodeActionKey } from '../actionAsks';
-import { ADMIN_ONLY, adminOnly } from './guards';
+import { roleRefusal } from './guards';
 
 export type MenuGroup = 'power' | 'boot' | 'production' | 'supervision' | 'slurm' | 'inventory';
 
@@ -46,8 +46,6 @@ export interface MenuContext {
    */
   running?: string | null;
 }
-
-const OPERATOR_NEEDED = 'Operator role needed.';
 
 /** A node as the rules read it. */
 interface NodeView {
@@ -167,8 +165,8 @@ const RULES: Rule[] = [
  * then the host page's run, then no node to act on.
  */
 function disabledOf(rule: Rule, nodes: NodeView[], acted: number, ctx: MenuContext): string | null {
-  if (ctx.role === 'viewer') return OPERATOR_NEEDED;
-  if (ctx.role !== 'admin' && adminOnly(rule.key, nodes.length)) return ADMIN_ONLY;
+  const refusal = roleRefusal(ctx.role, rule.key, nodes.length);
+  if (refusal !== null) return refusal;
   if (rule.key === 'takeOut' && ctx.running) return ctx.running;
   if (acted > 0) return null;
   // A rule with no `why` acts on every node: only a rule that leaves nodes out, and so says why

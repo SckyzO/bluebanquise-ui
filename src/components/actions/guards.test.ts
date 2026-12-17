@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ADMIN_ONLY,
   BATCH_GAP_MS,
   BATCH_SIZE,
   TYPED_COUNT_ABOVE,
@@ -8,6 +9,8 @@ import {
   batchesOf,
   isPowerChange,
   needsTypedCount,
+  OPERATOR_NEEDED,
+  roleRefusal,
 } from './guards';
 
 const names = (n: number) =>
@@ -42,6 +45,18 @@ describe('guards', () => {
     // Next boot device stays open to operators on any number of nodes.
     expect(adminOnly('bootDisk', 96)).toBe(false);
     expect(adminOnly('drain', 96)).toBe(false);
+  });
+
+  it('the role at send: a viewer sends nothing, an operator no power change on two nodes', () => {
+    expect(OPERATOR_NEEDED).toBe('Operator role needed.');
+    expect(roleRefusal('viewer', 'probe', 1)).toBe(OPERATOR_NEEDED);
+    expect(roleRefusal('viewer', 'note', 1)).toBe(OPERATOR_NEEDED);
+    expect(roleRefusal('operator', 'powerOn', 1)).toBeNull();
+    expect(roleRefusal('operator', 'powerOn', 2)).toBe(ADMIN_ONLY);
+    expect(roleRefusal('operator', 'powerReset', 96)).toBe(ADMIN_ONLY);
+    expect(roleRefusal('operator', 'bootPxe', 96)).toBeNull();
+    expect(roleRefusal('operator', 'probe', 96)).toBeNull();
+    expect(roleRefusal('admin', 'powerReset', 96)).toBeNull();
   });
 
   it('8 nodes are one batch, 9 two, 96 twelve, in inventory order', () => {
