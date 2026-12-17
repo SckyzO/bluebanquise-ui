@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import type { Host, SlurmJob } from '../../data/model';
+import { createSimulatorSource } from '../../sim';
+import type { NodeActionKey } from '../actionAsks';
+import { impactOf } from './impact';
+
+function node(name: string, over: Partial<Host> = {}): Host {
+  return {
+    name,
+    group: 'fn_compute',
+    rack: 'r01',
+    hw: 'hw_x',
+    os: 'os_y',
+    packs: { supervision: 'ok', operation: 'ok', slurm: 'ok' },
+    fed: 'ok',
+    hiddenError: false,
+    latched: false,
+    failed: [],
+    power: 'on',
+    slurm: 'alloc',
+    slurmReason: '',
+    slurmReasonAt: null,
+    partitions: ['batch'],
+    ...over,
+  };
+}
+
+const job = (id: number, user: string, nodes: string): SlurmJob => ({
+  id,
+  name: `job${id}`,
+  user,
+  account: 'proj',
+  partition: 'batch',
+  nodes,
+  cpus: 32,
+  start: 0,
+  submit: 0,
+  reason: 'None',
+});
+
+// 6 running jobs of 4 users on c001-c004; c303 is idle and has none.
+const hosts = [
+  node('c001'),
+  node('c002'),
+  node('c003'),
+  node('c004'),
+  node('c303', { slurm: 'idle' }),
+  node('c017', { latched: true, failed: ['dmesg'] }),
+  node('c211', { failed: ['dmesg'] }),
+  node('c212', { failed: ['dmesg', 'disk_smart'] }),
+  node('c145', { latched: true, failed: ['ipmi_sel'] }),
+  node('c146', { latched: true }),
+];
+const jobs = [
+  job(1, 'alice', 'c001'),
+  job(2, 'alice', 'c002'),
+  job(3, 'bob', 'c[001-002]'),
+  job(4, 'carol', 'c003'),
+  job(5, 'dave', 'c004'),
+  job(6, 'dave', 'c[003-004]'),
+  job(7, 'erin', 'c900'),
+];
+const snapshot = { hosts, jobs: { running: jobs, pending: [] } };
+const four = ['c001', 'c002', 'c003', 'c004'];
+const info = (text: string) => ({ text, warning: false });
+
+describe('impactOf', () => {
+  it.each<[NodeActionKey, string[], { text: string; warning: boolean }[]]>([
+    [
+      'drain',
+      [...four, 'c303'],
+      [
+        info('6 running jobs of 4 users keep running. No new job starts on these nodes.'),
+        info('c303 is idle: it is drained at once.'),
+      ],
+    ],
+    [
+      'takeOut',
+      [...four, 'c303'],
+      [
+        info('6 running jobs of 4 users keep running. No new job starts on these nodes.'),
+        info('c303 is idle: it is drained at once.'),
+        info('Then maintenance starts: the probe loop skips them.'),
+      ],
+    ],
+    [
+      'maintStart',
+      ['c001', 'c017'],
+      [
+        info('The probe loop skips them: no event and no action until it ends.'),
+        info('c017 keeps its latched error.'),
+      ],
+    ],
+    [
+      'maintStop',
+      ['c001', 'c211'],
+      [
+        info('The probe loop takes them back at once.'),
+        info(
+          'c211 failed Kernel errors (dmesg) at its last pass: the next pass will latch an error.'
+        ),
+      ],
+    ],
+    [
+      'maintStop',
+      ['c211', 'c212'],
+      [
+        info('The probe loop takes them back at once.'),
+        info(
+          'c211 failed Kernel errors (dmesg) at its last pass: the next pass will latch an error.'
+        ),
+        info(
+          'c212 failed Kernel errors (dmesg) and Disk health (SMART) at its last pass: the next pass will latch an error.'
+        ),
+      ],
+    ],
+    [
+      'ack',
+      ['c017', 'c145', 'c146'],
+      [
+        info('Clears the latched error on 3 nodes.'),
+        info('c[017,145] still fail: the next pass writes a new error.'),
+      ],
+    ],
+    [
+      'resume',
+      ['c001', 'c002', 'c003', 'c017'],
+      [
+        info('4 nodes take jobs again.'),
+        { text: 'c017 still has a latched error.', warning: true },
+      ],
+    ],
+    ['powerOff', four, [info('Kills 6 running jobs of 4 users.')]],
+    ['powerReset', ['c003', 'c004'], [info('Kills 3 running jobs of 2 users.')]],
+    ['powerReset', ['c303'], [info('No job runs on these nodes.')]],
+    ['powerOn', ['c001', 'c002', 'c003'], [info('Powers on 3 nodes.')]],
+    ['powerOn', ['c001'], [info('Powers on 1 node.')]],
+    ['bootPxe', four, [info('Sets the next boot of 4 nodes to the network (PXE).')]],
+    ['bootDisk', ['c001'], [info('Sets the next boot of 1 node to the disk.')]],
+    ['bootBios', four, [info('Sets the next boot of 4 nodes to the BIOS setup.')]],
+    ['note', four, []],
+    ['editInventory', ['c001'], []],
+  ])('%s on %j', (key, names, lines) => {
+    expect(impactOf(key, names, snapshot)).toEqual(lines);
+  });
+
+  it('says it is the one job, for one job of one user', () => {
+    expect(
+      impactOf('drain', ['c004', 'c900'], {
+        ...snapshot,
+        jobs: { running: [jobs[4]], pending: [] },
+      })[0].text
+    ).toBe('1 running job of 1 user keeps running. No new job starts on these nodes.');
+  });
+
+  it('folds the idle nodes into one line', () => {
+    const idle = [node('c301', { slurm: 'idle' }), node('c302', { slurm: 'idle' })];
+    const lines = impactOf('drain', ['c301', 'c302'], {
+      hosts: idle,
+      jobs: { running: [], pending: [] },
+    });
+    expect(lines.map((l) => l.text)).toEqual([
+      'No job runs on these nodes. No new job starts on these nodes.',
+      'c[301-302] are idle: they are drained at once.',
+    ]);
+  });
+
+  it('counts the seeded cluster’s running jobs for every host', () => {
+    const s = createSimulatorSource().getSnapshot();
+    const names = s.hosts.map((h) => h.name);
+    const text = impactOf('powerOff', names, s)[0].text;
+    expect(s.jobs.running.length).toBeGreaterThan(0);
+    expect(text).toMatch(
+      new RegExp(`^Kills ${s.jobs.running.length} running jobs? of \\d+ users?\\.$`)
+    );
+  });
+});
