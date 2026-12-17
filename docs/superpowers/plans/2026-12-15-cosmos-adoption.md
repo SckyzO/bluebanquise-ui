@@ -1,7 +1,5 @@
 # The open points and Cosmos 0.13 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Ship PRs 8.1 to 8.4 of the 2026-12-14 open points: the behavior fixes, the display fixes, readable check names, and the move to Cosmos 0.13.0 with the workarounds it replaces.
 
 **Architecture:**
