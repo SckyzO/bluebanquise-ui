@@ -161,6 +161,16 @@ const entry = (change: Partial<BbuiJournalEntry>): BbuiJournalEntry => ({
 });
 
 describe('fromBbuiJournal', () => {
+  it('reads a batch count only when it is a whole number above zero', () => {
+    const bad = [0, -1, 2.5, '3'] as unknown as number[];
+    const page = fromBbuiJournal({
+      entries: bad.map((batches, i) => entry({ id: `j-${i}`, batches })),
+      total: 4,
+      authors: ['jdoe'],
+    });
+    expect(page.entries.map((e) => e.batches)).toEqual([null, null, null, null]);
+  });
+
   it('reads the batches of an entry, and a missing value as null', () => {
     const page = fromBbuiJournal({
       entries: [entry({ id: 'j-1', batches: 3 }), entry({ id: 'j-2' })],

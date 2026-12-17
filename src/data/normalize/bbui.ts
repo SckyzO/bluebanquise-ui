@@ -78,7 +78,7 @@ export function fromBbuiJournal(wire: BbuiJournalPage): JournalPage {
       part: e.part,
       serial: e.serial,
       ticket: e.ticket,
-      batches: e.batches ?? null,
+      batches: Number.isInteger(e.batches) && e.batches! > 0 ? e.batches! : null,
       by: e.author,
       at,
     });
