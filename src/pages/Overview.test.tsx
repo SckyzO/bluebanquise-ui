@@ -314,6 +314,38 @@ describe('Overview', () => {
     expect(screen.getByRole('list', { name: 'Data sources' })).toBeInTheDocument();
   });
 
+  it('puts the handover line and the Operations tiles under the KPI row, before the source tiles', () => {
+    renderOverview();
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const kpis = screen.getAllByText('Power state')[0]!;
+    const line = screen.getByRole('region', { name: 'Since your visit' });
+    const issues = screen.getByText('Issues, nobody on it');
+    const planned = screen.getByText('Planned, next 7 days');
+    const sources = screen.getByRole('list', { name: 'Data sources' });
+    expect([follows(kpis, line), follows(line, issues), follows(planned, sources)]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it('gives a viewer the handover line and the four Operations tiles too', () => {
+    renderOverview('viewer');
+    expect(screen.getByRole('region', { name: 'Since your visit' })).toBeInTheDocument();
+    for (const label of [
+      'Issues, nobody on it',
+      'In maintenance',
+      'Back in production today',
+      'Planned, next 7 days',
+    ]) {
+      expect(screen.getByText(label).closest('a')).toHaveAttribute(
+        'href',
+        expect.stringMatching(/^\/operations\?/)
+      );
+    }
+  });
+
   it('brings Activity back at once when the role goes back to operator', () => {
     const switchRole = renderSwitchable('viewer');
     expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
@@ -449,7 +481,9 @@ describe('Overview', () => {
     const real = createSimulatorSource();
     const asked = vi.fn(real.queryRange);
     renderTiles({ source: { ...real, queryRange: asked } });
-    await waitFor(() => expect(within(tile('Power state', 'Cluster power')).getByText('now')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(tile('Power state', 'Cluster power')).getByText('now')).toBeInTheDocument()
+    );
     await screen.findByLabelText(/Cluster power over the/);
     const power = asked.mock.calls.filter(([q]) => q.metric === 'clusterPowerW');
     expect(power).toHaveLength(2);
