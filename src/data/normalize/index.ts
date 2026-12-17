@@ -14,10 +14,11 @@ import { fromSlurmHosts } from './slurmNodes';
 import { fromSummaries, packTile, powerOf, slurmOf } from './summaries';
 import { byNewest, fromSupervisionEvents, fromSupervisionHost } from './supervision';
 
-export { fromBbuiHost, fromBbuiJournal, fromPromRange, fromSupervisionHost };
+export { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromPromRange, fromSupervisionHost };
 
 /**
- * Everything the screens read, from one read of every source.
+ * Everything the screens read, from one read of every source, but the board: the source reads it
+ * apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change.
  * `inventory` gives the hosts, their group and rack; `poll` is the seconds between two reads of
  * Alertmanager, Prometheus and Loki, which give no refresh period of their own.
  */
@@ -26,13 +27,14 @@ export function fromWire(
   inventory: readonly InventoryHost[],
   now: number,
   poll: number
-): Snapshot {
+): Omit<Snapshot, 'board'> {
   const states = fromSummaries(wire.summaries, now);
   const summary = (pack: string) => wire.summaries.find((s) => s.pack === pack);
   const operation = summary('operation');
   const slurm = summary('slurm');
   const slurmNodes = fromSlurmHosts(wire.slurmHosts);
   const latched = new Set(wire.supervisionHosts.hosts.filter((h) => h.latched).map((h) => h.host));
+  const failed = new Map(wire.supervisionHosts.hosts.map((h) => [h.host, h.failed]));
 
   const hosts = inventory.map((h) => {
     const packs = states.get(h.name) ?? {};
@@ -49,6 +51,7 @@ export function fromWire(
       fed,
       hiddenError: hasHiddenError(fed, values, latched.has(h.name)),
       latched: latched.has(h.name),
+      failed: failed.get(h.name) ?? [],
       power: powerOf(operation?.hosts[h.name]?.text),
       slurm: slurmText === undefined ? null : slurmOf(slurmText),
       slurmReason: slurmNodes.get(h.name)?.reason ?? '',
@@ -87,7 +90,6 @@ export function fromWire(
     ),
     actions: fromPackJobs(wire.packJobs),
     metrics: fromClusterMetrics(wire.metrics),
-    board: fromBbuiBoard(wire.board),
     // Client-side: the feed adds them (data/feed.ts).
     notifications: [],
   };

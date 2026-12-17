@@ -1,11 +1,17 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { createWorld } from '../sim/world';
 import { Operations } from './Operations';
+import { NOW } from './operations/fixtures/ops';
+import { nowWrapper } from './operations/fixtures/source';
+
+// jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
+Element.prototype.scrollIntoView = () => {};
 
 function renderPage(role: Role) {
   render(
@@ -33,12 +39,13 @@ describe('Operations', () => {
     ).toBeInTheDocument();
   });
 
-  it('Add a note is disabled for a viewer, with "Operator role needed."', async () => {
+  it('Add a note is disabled for a viewer, with "Operator role needed."', () => {
     renderPage('viewer');
     const button = screen.getByRole('button', { name: 'Add a note' });
     expect(button).toBeDisabled();
-    fireEvent.focus(button.parentElement as HTMLElement);
-    expect(await screen.findByText('Operator role needed.')).toBeInTheDocument();
+    // The tooltip describes the focusable wrapper of the disabled button: Now's disabled Take it
+    // buttons carry the same words.
+    expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
   });
 
   it('opens the note dialog for an operator', () => {
@@ -74,5 +81,60 @@ describe('Operations', () => {
     fireEvent.click(screen.getByText('Be an operator'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(addNote).not.toHaveBeenCalled();
+  });
+});
+
+describe('Operations, Now and the band', () => {
+  // The seeded world at NOW, held there: only Date is faked, so the source finds no tick due.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const renderAt = (url: string, role: Role) =>
+    render(<Operations />, {
+      wrapper: nowWrapper(createSimulatorSource(createWorld(NOW)), role, url),
+    });
+  const band = (name = 'Since your visit') => screen.getByRole('region', { name });
+
+  it('opens Now, its badge counting the Detected and Taken items, and keeps the band on every tab', () => {
+    renderAt('/operations', 'operator');
+    // jsdom names the tab and its badge with no space between them.
+    const now = screen.getByRole('tab', { name: /^Now\s?8$/ });
+    expect(now).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('table', { name: 'Items' })).toBeInTheDocument();
+    expect(band()).toHaveTextContent('Since your visit, 10 Dec 17:00 UTC:');
+    expect(band()).toHaveTextContent('7 new issues, 2 returned to production, 1 note');
+    fireEvent.click(screen.getByRole('tab', { name: 'Journal' }));
+    expect(screen.getByRole('tab', { name: 'Journal' })).toHaveAttribute('aria-selected', 'true');
+    expect(band()).toBeInTheDocument();
+    expect(now).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('the Now badge counts every issue, whatever the window the counters count', () => {
+    renderAt('/operations?since=visit', 'operator');
+    expect(screen.getByRole('tab', { name: /^Now\s?8$/ })).toBeInTheDocument();
+  });
+
+  it('Add a note is the primary action, with its icon', () => {
+    renderAt('/operations', 'operator');
+    const button = screen.getByRole('button', { name: 'Add a note' });
+    expect(button.querySelector('svg')).not.toBeNull();
+  });
+
+  it('Mark as read clears the band', () => {
+    renderAt('/operations', 'operator');
+    fireEvent.click(within(band()).getByRole('button', { name: 'Mark as read' }));
+    expect(band()).toHaveTextContent(/^Nothing new since your visit/);
+  });
+
+  it('a viewer marks as read too, and finds the Journal locked', () => {
+    renderAt('/operations?tab=journal', 'viewer');
+    expect(screen.getByText('The journal is locked')).toBeInTheDocument();
+    fireEvent.click(within(band()).getByRole('button', { name: 'Mark as read' }));
+    expect(band()).toHaveTextContent(/^Nothing new since your visit/);
   });
 });

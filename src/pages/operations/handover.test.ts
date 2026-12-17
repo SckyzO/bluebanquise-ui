@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_OPERATIONS } from '../../config';
+import { makeReturn } from './fixtures/back';
+import {
+  HOUR,
+  MINUTE,
+  NOW,
+  makeBoard,
+  makeHosts,
+  makeItem,
+  makeSnapshot,
+  seededOps,
+} from './fixtures/ops';
+import { handoverOf, isNewSince } from './handover';
+import { itemsOf } from './issues';
+
+const VISIT = NOW - 16 * HOUR;
+
+describe('handoverOf', () => {
+  it('counts the four from a board built by hand', () => {
+    const snapshot = makeSnapshot({ hosts: makeHosts('c[001-012]') });
+    const items = [
+      makeItem({ hosts: ['c010'], start: VISIT + 2 * HOUR }),
+      // Started before the visit, or at it: the visit has read it.
+      makeItem({ hosts: ['c011'], start: VISIT - HOUR }),
+      makeItem({ hosts: ['c012'], start: VISIT }),
+      // A maintenance is not an issue.
+      makeItem({
+        hosts: ['c009'],
+        kind: 'maintenance',
+        start: VISIT + HOUR,
+      }),
+    ];
+    const board = makeBoard({
+      me: { user: 'jdoe', lastVisit: VISIT },
+      back: [
+        // c010 is in an item: it is not back.
+        makeReturn({ id: 'j-9', hosts: ['c010'], at: NOW - 30 * MINUTE }),
+        makeReturn({ id: 'j-8', hosts: ['c001', 'c002'], at: NOW - HOUR }),
+        // Before the visit: the board holds it, as it is today, but it is not news.
+        makeReturn({ id: 'j-7', hosts: ['c003'], at: VISIT - MINUTE }),
+      ],
+      sinceLastVisit: { notes: 3, maintenances: 1 },
+    });
+    expect(handoverOf(items, board, snapshot)).toEqual({
+      since: VISIT,
+      fromVisit: true,
+      newIssues: 1,
+      returned: 1,
+      notes: 3,
+      maintenances: 1,
+    });
+  });
+
+  it('with no record, counts the last 24 hours', () => {
+    const snapshot = makeSnapshot({ hosts: makeHosts('c[001-012]') });
+    const items = [
+      makeItem({ hosts: ['c010'], start: NOW - 23 * HOUR }),
+      makeItem({ hosts: ['c011'], start: NOW - 25 * HOUR }),
+    ];
+    const board = makeBoard({
+      me: { user: 'jdoe', lastVisit: null },
+      back: [
+        // Yesterday, before midnight: in the last 24 hours all the same.
+        makeReturn({ id: 'j-8', hosts: ['c001'], at: NOW - 23 * HOUR }),
+        makeReturn({ id: 'j-7', hosts: ['c002'], at: NOW - 25 * HOUR }),
+      ],
+      sinceLastVisit: { notes: 2, maintenances: 0 },
+    });
+    expect(handoverOf(items, board, snapshot)).toEqual({
+      since: NOW - 24 * HOUR,
+      fromVisit: false,
+      newIssues: 1,
+      returned: 1,
+      notes: 2,
+      maintenances: 0,
+    });
+  });
+
+  it('an issue with no time of its own yet is not counted new', () => {
+    const snapshot = makeSnapshot({ hosts: makeHosts('c[001-002]') });
+    // Its start is the snapshot's time, not when it started: a viewer's board keeps no first-seen
+    // time, so for a viewer it would be new at every visit.
+    const items = [makeItem({ hosts: ['c001'], start: NOW, startIsFallback: true })];
+    const board = makeBoard({ me: { user: 'jdoe', lastVisit: VISIT } });
+    expect(handoverOf(items, board, snapshot).newIssues).toBe(0);
+  });
+
+  it('the seeded world, for jdoe: 7 new issues, 2 returned, 1 note, no maintenance started', () => {
+    const { snapshot, board, details } = seededOps();
+    const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+    // mlefevre's End maintenance on c122 is no maintenance started; jdoe's own note on io11 is not
+    // news to jdoe, and mlefevre's on c098 is older than the visit.
+    expect(handoverOf(items, board, snapshot)).toEqual({
+      since: VISIT,
+      fromVisit: true,
+      newIssues: 7,
+      returned: 2,
+      notes: 1,
+      maintenances: 0,
+    });
+  });
+});
+
+describe('isNewSince', () => {
+  it('an issue is new when it started after the window opens, with a start of its own', () => {
+    expect(isNewSince(makeItem({ start: VISIT + MINUTE }), VISIT)).toBe(true);
+    // A visit at T has read what started at T.
+    expect(isNewSince(makeItem({ start: VISIT }), VISIT)).toBe(false);
+    expect(isNewSince(makeItem({ start: VISIT - MINUTE }), VISIT)).toBe(false);
+    // A start that is the snapshot's time, for want of one, says nothing of when it started.
+    expect(isNewSince(makeItem({ start: NOW, startIsFallback: true }), VISIT)).toBe(false);
+    // A maintenance is planned work, not news.
+    expect(isNewSince(makeItem({ kind: 'maintenance', start: VISIT + MINUTE }), VISIT)).toBe(false);
+  });
+});

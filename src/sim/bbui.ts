@@ -1,6 +1,10 @@
 // BBUI's own store, as the world plays its backend: one list of entries (the notes, the logbook,
-// the records of actions and the claim events: the journal), and the claim of each host. Times come
-// from the world clock, ids from one counter.
+// the records of actions and the claim events: the journal), the claims, the last visits and the
+// first-seen times, and the worker that ends claims. Times come from the world clock, ids from one
+// counter.
+import { fold } from '../data/nodeset';
+import { holdsClaim } from '../data/production';
+import { isStale } from '../data/rules';
 import type { ActionRecord } from '../data/runAction';
 import {
   STORE_TEXT_MAX,
@@ -9,8 +13,8 @@ import {
   validateOptionalLine,
 } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
-import { suppressions } from './alerts';
-import { host, type World } from './world';
+import { supervisionState } from './supervision';
+import { host, type SimHost, type Step, type World } from './world';
 
 /** An entry of the store: a note (`n-`), a logbook entry (`l-`), an action or a claim event (`j-`). */
 export interface SimEntry {
@@ -28,6 +32,17 @@ export interface SimEntry {
   by: string;
   /** World clock, ms. */
   at: number;
+  /** End maintenance and Resume: when the hosts left production, as the client saw it. */
+  outSince?: number | null;
+}
+
+/** A claim (`c-`): the nodes one user took together. */
+export interface SimClaim {
+  id: string;
+  hosts: string[];
+  by: string;
+  /** World clock, ms. */
+  since: number;
 }
 
 const PREFIX: Record<SimEntry['kind'], string> = {
@@ -141,12 +156,14 @@ export function recordAction(w: World, record: ActionRecord, user: string, at = 
     ...NO_FIELDS,
     by: user,
     at,
+    // Only the records that carry it: the others' entries keep their shape.
+    ...(record.outSince === undefined ? {} : { outSince: record.outSince }),
   });
 }
 
-const claimEvent = (name: string, action: string, text: string, by: string, at: number) => ({
+const claimEvent = (hosts: string[], action: string, text: string, by: string, at: number) => ({
   kind: 'claim' as const,
-  hosts: [name],
+  hosts: [...hosts],
   action,
   text,
   ...NO_FIELDS,
@@ -154,51 +171,155 @@ const claimEvent = (name: string, action: string, text: string, by: string, at: 
   at,
 });
 
+/** The claim that holds the host, if any: a host is in one claim at most. */
+export function claimOf(w: World, name: string): SimClaim | undefined {
+  return w.bbui.claims.find((c) => c.hosts.includes(name));
+}
+
+// The claim of each host held, in one pass over the claims rather than one per host.
+function holders(w: World): Map<string, SimClaim> {
+  const by = new Map<string, SimClaim>();
+  for (const c of w.bbui.claims) for (const name of c.hosts) by.set(name, c);
+  return by;
+}
+
+// Takes the hosts out of their claims. A claim left with no host ends with no entry of its own: the
+// take over or the release that emptied it says so.
+function leave(w: World, hosts: readonly string[]): void {
+  const gone = new Set(hosts);
+  for (const c of w.bbui.claims) c.hosts = c.hosts.filter((name) => !gone.has(name));
+  w.bbui.claims = w.bbui.claims.filter((c) => c.hosts.length > 0);
+}
+
 /**
- * The user is on the host: takes a free claim, or takes over another user's, and writes `take` or
- * `take over`. Their own keeps its `since` and writes nothing.
+ * The user takes the hosts nobody holds, and with `takeOver` the other users' too, out of their
+ * claims: one new claim, and one entry, `take`, or `take over` when it took a host from someone.
+ * The user's own hosts stay in their claim, so with nothing to take it writes nothing. Gives the
+ * hosts taken. Throws, and changes nothing, for an unknown host or an empty user.
  */
-export function claim(w: World, name: string, user: string, at = w.now): void {
-  host(w, name);
+export function claimHosts(
+  w: World,
+  hosts: string[],
+  user: string,
+  takeOver: boolean,
+  at = w.now
+): string[] {
+  for (const name of hosts) host(w, name);
   needUser(user, 'A claim');
-  const held = w.bbui.claims.get(name);
-  // The holder again changes nothing, so a repeated PUT is idempotent.
-  if (held?.by === user) return;
-  w.bbui.claims.set(name, { by: user, since: at });
-  write(w, claimEvent(name, held === undefined ? 'take' : 'take over', '', user, at));
-}
-
-/** Ends the claim of its holder and writes `release`. Throws for another user's claim, or for no claim. */
-export function release(w: World, name: string, user: string): void {
-  host(w, name);
-  const held = w.bbui.claims.get(name);
-  if (held === undefined) throw new Error(`There is no claim on ${name}.`);
-  if (held.by !== user) throw new Error(`${held.by} is on ${name}, not ${user}.`);
-  w.bbui.claims.delete(name);
-  write(w, claimEvent(name, 'release', '', user, w.now));
+  const held = holders(w);
+  const taken = [...new Set(hosts)].filter((name) => {
+    const claim = held.get(name);
+    return claim === undefined || (takeOver && claim.by !== user);
+  });
+  if (taken.length === 0) return [];
+  leave(w, taken);
+  w.bbui.claims.push({ id: `c-${w.bbui.nextId++}`, hosts: taken, by: user, since: at });
+  const over = taken.some((name) => held.has(name));
+  write(w, claimEvent(taken, over ? 'take over' : 'take', '', user, at));
+  return [...taken];
 }
 
 /**
- * A claim ends on its own once its host has nothing to handle: no latched error, maintenance,
- * Slurm drain or down, and no firing alert (a silenced one is not firing). A new problem on the host then starts with no claim.
- * The store writes the end, `ended` by `bbui`. Draws no random number.
+ * The user lets go of their hosts among these, and writes `release`; the other hosts stay as they
+ * are. Throws, and changes nothing, for an unknown host, or when the user holds none of them: the
+ * store's 409.
  */
-export const endClaims = (w: World): void => {
-  if (w.bbui.claims.size === 0) return;
-  const held = suppressions(w, w.now);
-  const firing = (name: string) =>
-    w.alerts.some(
-      (a) => a.host === name && a.state === 'firing' && held.get(a)?.silencedBy.length === 0
+export function releaseHosts(w: World, hosts: string[], user: string): void {
+  if (hosts.length === 0) throw new Error('A release needs a node.');
+  for (const name of hosts) host(w, name);
+  needUser(user, 'A release');
+  const held = holders(w);
+  const names = [...new Set(hosts)];
+  const mine = names.filter((name) => held.get(name)?.by === user);
+  if (mine.length === 0) {
+    const others = names.filter((name) => held.has(name));
+    if (others.length === 0) throw new Error(`There is no claim on ${fold(names)}.`);
+    const by = [...new Set(others.map((name) => held.get(name)!.by))];
+    throw new Error(
+      `${by.join(', ')} ${by.length === 1 ? 'is' : 'are'} on ${fold(others)}, not ${user}.`
     );
-  for (const name of w.bbui.claims.keys()) {
-    const { sup, slurm } = host(w, name);
-    const toHandle =
-      sup.latched ||
-      sup.maintenance !== null ||
-      (slurm !== null && (slurm.drain || slurm.down)) ||
-      firing(name);
-    if (toHandle) continue;
-    w.bbui.claims.delete(name);
-    write(w, claimEvent(name, 'ended', 'Back in production', 'bbui', w.now));
+  }
+  leave(w, mine);
+  write(w, claimEvent(mine, 'release', '', user, w.now));
+}
+
+/**
+ * A host is clear when the packs that judge it vouch for it, fresh: Supervision probed it, its last
+ * pass is not stale, and it is not in error or maintenance; a Slurm node is idle, mixed or allocated,
+ * from a Slurm read that is not stale; and no alert fires on it, silenced, inhibited or neither: a
+ * silence mutes the alert, not the problem, and Now keeps its item. A pending alert does not fire
+ * yet. A stale Slurm holds its own nodes only. Operation does not count, as for the
+ * host page's production state: a host powered off fails its SSH check, so Supervision says it.
+ * The worker's rule of the store design, section 7.
+ */
+function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
+  const { supervision, slurm } = w.packs;
+  // A host Supervision never probed is one no pack vouches for.
+  if (supervisionState(h) !== 'ok' || isStale(h.sup.last, supervision.refresh, w.now)) return false;
+  if (h.slurm !== null) {
+    if (isStale(slurm.asOf, slurm.refresh, w.now) || h.slurm.drain || h.slurm.down) return false;
+  }
+  return !alerting.has(h.inv.name);
+}
+
+/**
+ * The store's worker, the last step of a tick: a claim ends once every host it holds is clear, and
+ * the store writes the end, `ended` by `bbui`. One host clear is not enough: the claim holds the
+ * nodes taken together. A new problem on a host then starts with no claim. Draws no random number.
+ */
+export const bbuiWorker: Step = (w) => {
+  if (w.bbui.claims.length === 0) return;
+  const alerting = new Set<string>();
+  for (const alert of w.alerts) {
+    if (holdsClaim(alert) && alert.host !== null) alerting.add(alert.host);
+  }
+  const ended = new Set(
+    w.bbui.claims.filter((c) => c.hosts.every((name) => clear(w, host(w, name), alerting)))
+  );
+  if (ended.size === 0) return;
+  w.bbui.claims = w.bbui.claims.filter((c) => !ended.has(c));
+  for (const c of ended) {
+    write(w, claimEvent(c.hosts, 'ended', 'Back in production', 'bbui', w.now));
   }
 };
+
+/**
+ * The user has read what is new: their last visit is `at`, which it gives back. It writes no entry,
+ * but moves the revision: the board's windows start from the visit.
+ */
+export function markRead(w: World, user: string, at = w.now): number {
+  needUser(user, 'A visit');
+  w.bbui.lastVisit.set(user, at);
+  w.bbui.revision++;
+  return at;
+}
+
+// A first-seen key not sent for this long goes (store design, section 10).
+const FIRST_SEEN_KEPT = 86_400_000;
+
+/**
+ * A UI reports the signals it shows that have no time of their own, `<host>|<cause>`: a key the
+ * store holds keeps its time, a new one takes `at`. A key goes a day after it was last sent, not at
+ * once: a UI whose pack went stale sends none, and the times must not start over when the pack comes
+ * back. The revision moves only when a key comes or goes, as the board shows the times alone. Who
+ * may report is the source's to check, as for the journal: phase 2's store answers a viewer 403.
+ */
+export function reportFirstSeen(w: World, at: number, keys: string[]): void {
+  const { firstSeen } = w.bbui;
+  let changed = false;
+  for (const [key, seen] of firstSeen) {
+    if (w.now - seen.lastSent < FIRST_SEEN_KEPT) continue;
+    firstSeen.delete(key);
+    changed = true;
+  }
+  for (const key of keys) {
+    const seen = firstSeen.get(key);
+    if (seen !== undefined) {
+      seen.lastSent = w.now;
+    } else {
+      firstSeen.set(key, { at, lastSent: w.now });
+      changed = true;
+    }
+  }
+  if (changed) w.bbui.revision++;
+}

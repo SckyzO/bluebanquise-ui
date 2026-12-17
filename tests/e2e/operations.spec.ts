@@ -1,9 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test('the journal finds a logbook entry, the Notes chip filters it out, and a viewer sees the lock', async ({
   page,
 }) => {
-  await page.goto('/operations');
+  await page.goto('/operations?tab=journal');
   const journal = page.getByRole('table', { name: 'Journal' });
 
   await page.getByRole('textbox', { name: 'Search the journal' }).fill('NVMe');
@@ -29,4 +29,231 @@ test('the journal finds a logbook entry, the Notes chip filters it out, and a vi
   await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
   await expect(page.getByText('The journal is locked')).toBeVisible();
   await expect(page.getByText('NVMe swapped')).toHaveCount(0);
+});
+
+// Now on the seeded world (spec section 3). A load builds the world again, so each test starts
+// from it; Back today is left aside, as it depends on the time of day.
+test.describe('the Now tab', () => {
+  const COLUMNS = ['Stage', 'What', 'Nodes', 'Age', 'Who', 'Last update', 'Action'];
+
+  // The table, not the cards DataTable draws for a phone.
+  const table = (page: Page) => page.getByRole('table', { name: 'Items' });
+  /** The row of a node set, as the Nodes column writes it. */
+  const rowOf = (page: Page, nodes: string) =>
+    table(page)
+      .getByRole('row')
+      .filter({ has: page.getByText(nodes, { exact: true }) });
+  const cellOf = (page: Page, nodes: string, column: string) =>
+    rowOf(page, nodes).getByRole('cell').nth(COLUMNS.indexOf(column));
+  /** Each row as "Stage nodes", in order, Back today's left out. */
+  const rows = (page: Page) =>
+    table(page)
+      .locator('tbody tr')
+      .evaluateAll((trs) =>
+        trs
+          .map((tr) => {
+            const [stage, , nodes] = [...tr.querySelectorAll('td')].map(
+              (td) => td.innerText.split('\n')[0]
+            );
+            return `${stage} ${nodes}`;
+          })
+          .filter((row) => !row.startsWith('Back '))
+      );
+
+  // The role lives in memory and is operator on every load: switch it from the user menu.
+  async function beViewer(page: Page) {
+    await page.getByRole('button', { name: 'jdoe' }).click();
+    await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
+  }
+
+  test('the sidebar opens it on Now, with the seeded counters and rows', async ({ page }) => {
+    await page.goto('/');
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Operations', exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/operations$/);
+    await expect(page.getByRole('tab', { name: /^Now/ })).toHaveAttribute('aria-selected', 'true');
+
+    for (const [label, count, line] of [
+      ['Detected', 5, '5 nodes, oldest 3 h (svc4)'],
+      ['Taken', 3, '1 without news for 2 h'],
+      ['In maintenance', 2, '3 nodes, 2 ready to finish'],
+    ] as const) {
+      await expect(page.getByRole('radio', { name: new RegExp(`^${label}`) })).toHaveText(
+        `${label} ${count} ${line}`,
+        { useInnerText: true }
+      );
+    }
+    await expect(page.getByRole('radio', { name: /^Back today/ })).toBeVisible();
+
+    await expect
+      .poll(() => rows(page))
+      .toEqual([
+        'Detected c330',
+        'Detected io07',
+        'Detected c145',
+        'Detected svc4',
+        'Detected login3',
+        'Taken c017',
+        'Taken io11',
+        'Taken c098',
+        'Maintenance g013',
+        'Maintenance c[211-212] (2)',
+      ]);
+    for (const [nodes, title] of [
+      ['c330', 'BMC answers (bmc)'],
+      ['io07', 'Disk health (SMART) (disk_smart)'],
+      ['c145', 'Services running (services)'],
+      ['svc4', 'NodeClockSkew'],
+      ['login3', 'NodeHighLoad'],
+      ['c017', 'Kernel errors (dmesg)'],
+      ['io11', 'LustreOSTSpaceLow'],
+      ['c098', 'Slurm: drained, IB link flapping, investigating'],
+      ['g013', 'GPU firmware update'],
+      ['c[211-212]', 'DIMM B2 swap'],
+    ]) {
+      await expect(cellOf(page, nodes, 'What')).toContainText(title);
+    }
+  });
+
+  test('Mine shows io11 and c[211-212]; c098 reads "No update for 2 h 40"', async ({ page }) => {
+    await page.goto('/operations');
+    // alice took it 2 h 40 ago and wrote nothing since.
+    await expect(cellOf(page, 'c098', 'Last update')).toHaveText('No update for 2 h 40');
+
+    await page.getByRole('radio', { name: /^Mine/ }).click();
+    await expect(page).toHaveURL(/[?&]who=mine/);
+    await expect.poll(() => rows(page)).toEqual(['Taken io11', 'Maintenance c[211-212] (2)']);
+  });
+
+  test('Take it on c145 moves it to Taken with "you", until a reload', async ({ page }) => {
+    await page.goto('/operations');
+    await expect(
+      cellOf(page, 'c145', 'Stage').getByText('Detected', { exact: true })
+    ).toBeVisible();
+
+    await rowOf(page, 'c145').getByRole('button', { name: 'Take it c145' }).click();
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: 'You are on c145' })
+    ).toBeVisible();
+    await expect(cellOf(page, 'c145', 'Stage').getByText('Taken', { exact: true })).toBeVisible();
+    await expect(cellOf(page, 'c145', 'Who').getByText('you', { exact: true })).toBeVisible();
+
+    // The claim lives in the simulated store, which a load builds again.
+    await page.reload();
+    await expect(
+      cellOf(page, 'c145', 'Stage').getByText('Detected', { exact: true })
+    ).toBeVisible();
+    await expect(cellOf(page, 'c145', 'Who')).toHaveText('nobody');
+    await expect(rowOf(page, 'c145').getByRole('button', { name: 'Take it c145' })).toBeEnabled();
+  });
+
+  test("the rack scenario's first step gives one row, Rack r05 is down, on 32 nodes", async ({
+    page,
+  }) => {
+    await page.goto('/operations?director=1');
+    await expect(rowOf(page, 'c145')).toBeVisible();
+    const director = page.getByRole('region', { name: 'Director' });
+    await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
+    // The steps open their own views: stay on Now. Follow is on with every new world.
+    const follow = director.getByRole('switch', { name: /^Follow/ });
+    if (await follow.isChecked()) await follow.click();
+    await expect(follow).not.toBeChecked();
+    const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+    await director.getByRole('button', { name: 'Start' }).click();
+    await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
+
+    // Step 1 takes the 32 nodes down 90 ms apart, on the world clock. Next step runs what is left of
+    // it at once, as the Director does before any step, and step 2 only opens the Alerts page: once
+    // step 2 is current, the rack is down in the world, and the default timeout is the page's own.
+    await director.getByRole('button', { name: 'Next step' }).click();
+    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+    const storm = table(page).getByRole('row').filter({ hasText: 'Rack r05 is down' });
+    await expect(storm).toHaveCount(1);
+    await expect(storm.getByRole('cell').nth(COLUMNS.indexOf('Nodes'))).toHaveText(
+      'c[129-160] (r05, 32)'
+    );
+    // c145 was in error already: its BMC check joins the rack's item, and it has no row of its own.
+    await expect(storm).toContainText('BMC answers (32)');
+    await expect(rowOf(page, 'c145')).toHaveCount(0);
+  });
+
+  test('a viewer reads who, when and the kind of an update, never a text', async ({ page }) => {
+    await page.goto('/operations');
+    await expect(rowOf(page, 'io11')).toBeVisible();
+    await beViewer(page);
+
+    // Who, when and the kind of entry: io11's note has a text, which the viewer does not get.
+    await expect(cellOf(page, 'io11', 'Last update')).toHaveText('25 min ago: note by jdoe');
+    await expect(cellOf(page, 'c017', 'Last update')).toHaveText('20 min ago: Took it by mlefevre');
+    // A step is named by the app, not written by anyone: a viewer reads its name.
+    await expect(cellOf(page, 'g013', 'Last update')).toHaveText('step 4 of 5: End maintenance');
+    await expect(cellOf(page, 'c098', 'What')).toContainText('Slurm: drained');
+    // Not in a cell, a label, an id or a tooltip either.
+    const html = await page.locator('body').innerHTML();
+    for (const text of ['Purging', 'IB link', 'DIMM', 'GPU firmware', 'Fan replaced']) {
+      expect(html, text).not.toContain(text);
+    }
+
+    const take = rowOf(page, 'c145').getByRole('button', { name: 'Take it c145' });
+    await expect(take).toBeDisabled();
+    // The tooltip describes the focusable wrapper of the disabled button.
+    await expect(take.locator('xpath=..')).toHaveAccessibleDescription('Operator role needed.');
+
+    await page.getByRole('tab', { name: 'Journal' }).click();
+    await expect(page.getByText('The journal is locked')).toBeVisible();
+  });
+
+  test('at 390 px, Now and the Journal do not scroll sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The app scrolls inside the shell, so the document's width proves nothing: the document and
+    // every ancestor of main must hold 390 px.
+    const sideways = () =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        if (document.documentElement.scrollWidth > 390) out.push('html');
+        for (let el = document.querySelector('main'); el; el = el.parentElement) {
+          if (el.scrollWidth > 390) out.push(`${el.tagName.toLowerCase()} (${el.scrollWidth})`);
+        }
+        return out;
+      });
+
+    await page.goto('/operations');
+    // The cards DataTable draws for a phone.
+    await expect(page.getByText('c330', { exact: true }).first()).toBeVisible();
+    expect(await sideways()).toEqual([]);
+
+    await page.getByRole('tab', { name: 'Journal' }).click();
+    await expect(
+      page.getByRole('table', { name: 'Journal' }).getByRole('link').first()
+    ).toBeVisible();
+    expect(await sideways()).toEqual([]);
+  });
+
+  for (const width of [1280, 1440]) {
+    test(`at ${width} px with the sidebar open, the table shows its seven columns whole`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/operations');
+      // Open: a collapsed sidebar draws no label.
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Main navigation' })
+          .getByText('Operations', { exact: true })
+      ).toBeVisible();
+      await expect(rowOf(page, 'c330')).toBeVisible();
+      await expect(table(page).getByRole('columnheader')).toHaveText(COLUMNS);
+      // The table's scroll box, the nearest ancestor that scrolls sideways, has nothing to scroll.
+      const box = await table(page).evaluate((el) => {
+        let b = el.parentElement;
+        while (b && !/(auto|scroll)/.test(getComputedStyle(b).overflowX)) b = b.parentElement;
+        return b ? { scroll: b.scrollWidth, client: b.clientWidth } : null;
+      });
+      expect(box).not.toBeNull();
+      expect(box!.client).toBeGreaterThan(0);
+      expect(box!.scroll).toBeLessThanOrEqual(box!.client);
+    });
+  }
 });

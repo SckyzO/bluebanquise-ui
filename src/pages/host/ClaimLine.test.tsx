@@ -54,7 +54,7 @@ describe('ClaimLine', () => {
     );
     expect(screen.queryByText(/is on it|are on it/)).toBeNull();
     fireEvent.click(button);
-    expect(store.claim).toHaveBeenCalledWith('c017', 'jdoe');
+    expect(store.claim).toHaveBeenCalledWith(['c017'], 'jdoe', true);
     expect(toast.success).toHaveBeenCalledWith('You are on c017');
   });
 
@@ -65,7 +65,7 @@ describe('ClaimLine', () => {
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.getByText(`You are on it since ${since}`)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "I'm done" }));
-    expect(store.release).toHaveBeenCalledWith('c017', 'jdoe');
+    expect(store.release).toHaveBeenCalledWith(['c017'], 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('You are no longer on c017');
     expect(store.claim).not.toHaveBeenCalled();
   });

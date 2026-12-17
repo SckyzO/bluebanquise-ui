@@ -20,7 +20,8 @@ Screens:
   - **Take out of production** (Actions menu) asks a reason, drains the node in Slurm, then starts maintenance.
   - **Back to production**: while the host is out of production, a card on Overview lists the steps back (write down what was done, probe, acknowledge the error, end maintenance, resume) with the facts of how it was taken out. Each step has its own button, or **Run the remaining steps** sends them in order, stops at the first one that fails, and can be stopped from the card or from the band, on any tab.
   - **Logbook** (Inventory tab): the repairs of the node, newest first, each with what was done, the part, its serial and its ticket or RMA, who wrote it and when. "Add entry" writes one, and so does "Logbook entry…" on the first step of Back to production, where an entry counts as the written record, as a note does.
-- **Operations**: what was done through BBUI. Its header holds Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab lists every note, maintenance, logbook entry and action sent through BBUI (Drain, Power reset, silences, claims), newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
+- **Operations**: what was done through BBUI. Its header holds Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab, after Now (below), lists every note, maintenance, logbook entry and action sent through BBUI (Drain, Power reset, silences, claims), newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
+  - **Now**, the tab that opens first: what needs someone, by stage (Detected, Taken, In maintenance, Back today), the unclaimed and the worst first. The stage counters filter the table, Mine, Unclaimed and a search narrow it, and Group by splits it by cause, person or rack, all in the URL. **Take it** claims the free nodes of an item, Take over… takes someone else's after asking, and Finish opens the host. A band under the header says what changed since your last visit, until Mark as read.
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.
 - **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label.
 - **Logs**: Loki, with filters and a live view.
@@ -74,7 +75,7 @@ docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-
 
 In the demo, an admin can change these values in Settings, Configuration. The fields edit a draft: nothing is applied until Save, and a footer with "Unsaved changes", Discard and Save shows while the draft differs from what is applied. Leaving the tab, the page or the browser, or switching the role, with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use, and waits while a draft is open. The image does not read an edited file back, so copy the values of the other keys into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start. The `kpis` are the exception: the downloaded `config.json` is already a valid template, and you can mount it as one (see Tile expressions below). Two catches. A literal `${BBUI_...}` in an expression would be substituted. And the downloaded file holds `clusterName`, `links` and `slurm` as plain values, not as `${BBUI_...}`, so once you mount it the `BBUI_*` variables no longer apply to them: edit those back to `${BBUI_...}` in the template if you still want them. The same goes for `nodeMapStyle`: the file holds the preset as a plain value, so a mounted download ignores `BBUI_NODE_MAP_PRESET`.
 
-Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links`, `slurm` or `nodeMapStyle` shows the banner too, and is ignored.
+Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links`, `slurm`, `operations` or `nodeMapStyle` shows the banner too, and is ignored.
 
 ### Node map style
 
@@ -127,6 +128,29 @@ docker run --read-only --tmpfs /tmp -p 8080:8080 \
 ```
 
 Your template replaces the whole file, so copy the other keys from `docker/config.json.template` into it. Do not mount a file on `/tmp/config.json` itself: the start script renders to that path, so a read-only mount stops the container, and a writable one is overwritten. The demo answers the default expressions only; Settings shows them for an admin, and "Download config.json" writes them.
+
+### Operations thresholds
+
+`config.json` also takes an `operations` object: the five thresholds of the Operations page. Each is a whole number, as a JSON number or as a string of digits (what a template writes with `"${VAR}"`). One outside its range, or not a number, shows the warning banner and falls back to the default for that key. An amber age that is not below the red one does the same for both ages.
+
+| Key                | Default | Range                        | What it sets                                                         |
+| ------------------ | ------- | ---------------------------- | -------------------------------------------------------------------- |
+| `stormWindowMin`   | `5`     | 1 to 60                      | Minutes within which nodes with the same cause are grouped           |
+| `stormRackPercent` | `75`    | 50 to 99                     | Share of a rack, in percent, past which a group is named by its rack |
+| `ageAmberMin`      | `30`    | 1 to 1440, below the red one | Age, in minutes, at which an item turns amber                        |
+| `ageRedMin`        | `120`   | 2 to 2880                    | Age, in minutes, at which an item turns red                          |
+| `noUpdateMin`      | `120`   | 10 to 2880                   | Minutes without an update after which an item is flagged             |
+
+There is no `BBUI_*` variable for them: a deployment sets `operations` in its own template, mounted as for `kpis` above, and an admin can change them in Settings, Configuration, then download the file.
+
+<!-- prettier-ignore -->
+```jsonc
+{
+  "clusterName": "${BBUI_CLUSTER_NAME}",
+  // The other keys of docker/config.json.template stay, as they are.
+  "operations": { "stormWindowMin": 10, "ageRedMin": "240" }
+}
+```
 
 ## Presenter keys and the Director
 
@@ -193,6 +217,8 @@ Roles (switcher in the user menu):
 | operator | Everything per host and per node, every action                                                                                                                                                                                                                  |
 | admin    | Same as operator, plus the Configuration tab of Settings (cluster name, links, Slurm layout, data sources) and an "Edit inventory" button that is disabled ("Coming next")                                                                                      |
 
+On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish and Add a note are disabled ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it, and the admin also sets its thresholds in Settings, Configuration.
+
 ## Development
 
 Container-first: the host needs `docker`, `make` and `git`. Nothing else is installed on it. Every target runs in a container as your UID/GID.
@@ -237,6 +263,7 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 - an nginx reverse proxy enabled by environment variables;
 - authentication with the user's own login, never a service secret in the browser;
 - BBUI's own store (notes, claims, logbook, journal), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
+- BBUI's backend ends the claims whose nodes are back in production.
 
 The simulator already speaks the wire formats of these sources, so phase 2 is a change of transport, not a rewrite of the screens.
 
@@ -244,6 +271,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
 - Notes, claims, the logbook and the journal live in the simulated BBUI store, which resets with the cluster. The journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
+- Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
 - `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs tab say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
 - On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 and 0.14.0 closed.
 

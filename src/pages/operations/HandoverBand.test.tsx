@@ -1,0 +1,105 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { USER } from '../../app/role';
+import { DataSourceProvider, type DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { HandoverBand } from './HandoverBand';
+import type { Handover } from './handover';
+
+function renderBand(handover: Handover, canRead = true) {
+  const real = createSimulatorSource();
+  const markRead = vi.fn(() => 0);
+  const source = { ...real, store: { ...real.store, markRead } } as DataSource;
+  render(
+    <DataSourceProvider source={source}>
+      <MemoryRouter>
+        <HandoverBand handover={handover} canRead={canRead} />
+      </MemoryRouter>
+    </DataSourceProvider>
+  );
+  return { markRead };
+}
+
+const VISIT = Date.parse('2026-12-14T18:04:00Z');
+const base: Handover = {
+  since: VISIT,
+  fromVisit: true,
+  newIssues: 4,
+  returned: 2,
+  notes: 3,
+  maintenances: 1,
+};
+const hrefOf = (name: RegExp | string) => screen.getByRole('link', { name }).getAttribute('href');
+
+describe('HandoverBand', () => {
+  it('counts, links and Mark as read', () => {
+    const { markRead } = renderBand(base);
+    expect(screen.getByText(/Since your visit/)).toBeInTheDocument();
+    expect(hrefOf('4 new issues')).toBe('/operations?since=visit');
+    expect(hrefOf('2 returned to production')).toBe('/operations?since=visit&stage=back');
+    // The Journal from the visit + 1 ms: since_last_visit counts what comes strictly after it.
+    const since = encodeURIComponent(new Date(VISIT + 1).toISOString());
+    expect(hrefOf('3 notes')).toBe(`/operations?tab=journal&kind=notes&since=${since}`);
+    expect(hrefOf('1 maintenance started')).toBe(
+      `/operations?tab=journal&kind=maintenances&since=${since}`
+    );
+    expect(hrefOf('See what changed')).toBe('/operations?since=visit');
+    // Commas between the counts, no " · ".
+    const band = screen.getByRole('region', { name: 'Since your visit' });
+    expect(band).toHaveTextContent(
+      '4 new issues, 2 returned to production, 3 notes, 1 maintenance started'
+    );
+    // Each number in bold, inside its link; the arrow is drawn, not read.
+    expect(
+      ['4 new issues', '2 returned to production', '3 notes', '1 maintenance started'].map(
+        (name) => screen.getByRole('link', { name }).querySelector('strong')?.textContent
+      )
+    ).toEqual(['4', '2', '3', '1']);
+    expect(screen.getByRole('link', { name: 'See what changed' })).toHaveTextContent(
+      'See what changed →'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
+    expect(markRead).toHaveBeenCalledExactlyOnceWith(USER);
+  });
+
+  it('a viewer gets plain text for notes and maintenances, and can mark as read', () => {
+    const { markRead } = renderBand(base, false);
+    expect(screen.getByRole('region', { name: 'Since your visit' })).toHaveTextContent(
+      '4 new issues, 2 returned to production, 3 notes, 1 maintenance started'
+    );
+    expect(screen.queryByRole('link', { name: '3 notes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '1 maintenance started' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '4 new issues' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
+    expect(markRead).toHaveBeenCalledExactlyOnceWith(USER);
+  });
+
+  it('says "Nothing new since your visit" and leaves out the 0 counts', () => {
+    renderBand({ ...base, newIssues: 0, returned: 0, notes: 0, maintenances: 0 });
+    expect(screen.getByText('Nothing new since your visit')).toBeInTheDocument();
+    expect(screen.queryByText(/new issues|returned|notes/)).not.toBeInTheDocument();
+    renderBand({ ...base, newIssues: 1, returned: 0, notes: 0, maintenances: 2 });
+    expect(screen.getByRole('link', { name: '1 new issue' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '2 maintenances started' })).toBeInTheDocument();
+    expect(screen.queryByText(/returned/)).not.toBeInTheDocument();
+  });
+
+  it('reads "In the last 24 hours" with no record', () => {
+    renderBand({ ...base, fromVisit: false });
+    expect(screen.getByText(/In the last 24 hours/)).toBeInTheDocument();
+    expect(screen.queryByText(/Since your visit/)).not.toBeInTheDocument();
+    // The region says the same window as its text.
+    expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Since your visit' })).not.toBeInTheDocument();
+  });
+
+  it('with no record, the Journal links open its last 24 hours, not a "since your visit"', () => {
+    renderBand({ ...base, since: VISIT, fromVisit: false });
+    // The Journal tags a `?since` "Since your visit": with no visit, its own period says the window.
+    expect(hrefOf('3 notes')).toBe('/operations?tab=journal&kind=notes&period=24h');
+    expect(hrefOf('1 maintenance started')).toBe(
+      '/operations?tab=journal&kind=maintenances&period=24h'
+    );
+  });
+});

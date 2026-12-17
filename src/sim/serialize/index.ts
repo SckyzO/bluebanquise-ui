@@ -3,7 +3,6 @@
 // roles/bluebanquise_<pack>/files): the summaries go through the same normalizers as real ones.
 import type { WireBundle } from '../../data/wire';
 import type { World } from '../world';
-import { bbuiBoard } from './bbui';
 import { amAlerts, amSilences, promAlerts } from './alerts';
 import { lokiLogs } from './loki';
 import { packJobs } from './jobs';
@@ -14,7 +13,7 @@ import { slurmHosts, slurmSummary } from './slurm';
 import { slurmrestdJobs } from './slurmrestd';
 import { supervisionEvents, supervisionHosts, supervisionSummary } from './supervision';
 
-/** What every source would answer at `now`. */
+/** What every source would answer at `now`, but the board, whose answer depends on who asks (`boardOf`). */
 export function serialize(w: World, now: number): WireBundle {
   const supervisionList = supervisionHosts(w);
   return {
@@ -34,6 +33,5 @@ export function serialize(w: World, now: number): WireBundle {
     audit: audit(w),
     supervisionEvents: supervisionEvents(w),
     packJobs: packJobs(w),
-    board: bbuiBoard(w),
   };
 }

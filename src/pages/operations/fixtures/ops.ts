@@ -1,0 +1,253 @@
+// Test helper of the Now tab: what its pure functions read. `seededOps` takes the seeded simulator
+// through the source, as the screens get it; `playScenario` plays a Director scenario on it; the
+// builders make a snapshot, a board or an item by hand, for the cases the seeds do not hold.
+import { vi } from 'vitest';
+import { expand } from '../../../data/nodeset';
+import type {
+  Alert,
+  Board,
+  BoardEntry,
+  Claim,
+  ClusterEvent,
+  Host,
+  HostDetail,
+  Snapshot,
+  SourceId,
+  SourceTile,
+} from '../../../data/model';
+import { inMaintenance } from '../../../data/production';
+import type { DataSource } from '../../../data/source';
+import { createSimulatorSource } from '../../../sim';
+import { createWorld, type World } from '../../../sim/world';
+import { untimedKeys } from '../issues';
+import type { Item } from '../types';
+
+export const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
+
+/** What `itemsOf` reads: the snapshot, its board, and the details of the nodes in maintenance. */
+export interface Ops {
+  snapshot: Snapshot;
+  board: Board;
+  details: ReadonlyMap<string, HostDetail>;
+}
+
+/** What a source gives the Now tab now. */
+export function opsOf(source: Pick<DataSource, 'getSnapshot' | 'hostDetail'>): Ops {
+  const snapshot = source.getSnapshot();
+  const details = new Map<string, HostDetail>();
+  for (const h of snapshot.hosts) {
+    if (inMaintenance(h)) details.set(h.name, source.hostDetail(h.name)!);
+  }
+  return { snapshot, board: snapshot.board, details };
+}
+
+/** The seeded world at NOW, or a world a test prepared, through the simulator source. */
+export function seededOps(world: World = createWorld(NOW)): Ops {
+  return opsOf(createSimulatorSource(world));
+}
+
+/**
+ * A Director scenario on the seeded world at NOW, as the presenter plays it, with the UI reporting
+ * the untimed keys. Under fake timers set at NOW, by the caller's `beforeEach`: the source's clock
+ * is the real one.
+ */
+export function playScenario(id: 'gpu' | 'rack') {
+  const source = createSimulatorSource(createWorld(NOW));
+  // A source nobody listens to does not tick.
+  const unsubscribe = source.subscribe(() => {});
+  source.director.select(id);
+  // As the Shell does: the keys go to the store as soon as a snapshot shows them.
+  const report = () => {
+    const snapshot = source.getSnapshot();
+    source.store.reportFirstSeen(snapshot.now, untimedKeys(snapshot));
+  };
+  return {
+    source,
+    /** The next `n` steps, each followed by `seconds` of the clock, tick by tick. */
+    step(n = 1, seconds = 20) {
+      for (let i = 0; i < n; i++) {
+        source.director.next();
+        report();
+        for (let s = 0; s < seconds; s++) {
+          vi.advanceTimersByTime(1000);
+          report();
+        }
+      }
+    },
+    ops: () => opsOf(source),
+    unsubscribe,
+  };
+}
+
+// ─── By hand ─────────────────────────────────────────────────────────────────────
+
+/**
+ * A compute node in production, every pack fresh and happy with it; `over` bends it. In no rack:
+ * a snapshot by hand holds a few hosts, so each would be most of its rack, which names its item.
+ */
+export function makeHost(name: string, over: Partial<Host> = {}): Host {
+  return {
+    name,
+    group: 'fn_compute',
+    rack: '',
+    hw: 'hw_test',
+    os: 'os_test',
+    packs: { supervision: 'ok', operation: 'ok', slurm: 'ok' },
+    fed: 'ok',
+    hiddenError: false,
+    latched: false,
+    failed: [],
+    power: 'on',
+    slurm: 'idle',
+    slurmReason: '',
+    slurmReasonAt: null,
+    partitions: ['cpu'],
+    ...over,
+  };
+}
+
+/** `makeHost` for every node of a set: `makeHosts('c[129-160]', { rack: 'r05' })`. */
+export function makeHosts(nodeset: string, over: Partial<Host> = {}): Host[] {
+  return expand(nodeset).map((name) => makeHost(name, over));
+}
+
+export function makeAlert(over: Partial<Alert> & Pick<Alert, 'name'>): Alert {
+  return {
+    fp: `${over.name}|${over.host ?? ''}`,
+    severity: 'warning',
+    host: null,
+    summary: '',
+    since: NOW,
+    state: 'firing',
+    silencedBy: [],
+    ...over,
+  };
+}
+
+/** The Error event Supervision writes when a host latches: "Failed: dmesg, drift". */
+export function errorEvent(host: string, ts: number, checks: string[]): ClusterEvent {
+  return {
+    id: `supervision/${host}/${ts}`,
+    ts,
+    host,
+    src: 'supervision',
+    kind: 'Error',
+    text: `Failed: ${checks.join(', ')}`,
+    user: 'supervision',
+  };
+}
+
+/** The detail of a node in maintenance, as `itemsOf` reads it: its maintenance only. */
+export function maintenanceDetail(
+  host: Host,
+  maintenance: { since: number; by: string; reason: string }
+): HostDetail {
+  return {
+    host,
+    inventory: {
+      name: host.name,
+      group: host.group,
+      hw: host.hw,
+      os: host.os,
+      rack: host.rack,
+      ip: '10.0.0.1',
+      ibIp: null,
+      bmcIp: '10.1.0.1',
+      probes: [],
+    },
+    supervision: { lastProbe: maintenance.since, probes: [], maintenance },
+    console: [],
+    store: { notes: [], claim: null, logbook: [] },
+  };
+}
+
+const SOURCES: readonly SourceId[] = [
+  'supervision',
+  'operation',
+  'slurm',
+  'alertmanager',
+  'prometheus',
+  'loki',
+];
+
+/** A source that answered at `asOf`, every 30 s. */
+const freshTile = (asOf: number): SourceTile => ({
+  state: 'ok',
+  text: '',
+  version: null,
+  asOf,
+  refresh: 30,
+});
+
+/** A snapshot at NOW of the hosts `over` gives, every source fresh, nothing else in it. */
+export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
+  const now = over.now ?? NOW;
+  return {
+    now,
+    hosts: [],
+    sources: Object.fromEntries(SOURCES.map((id) => [id, freshTile(now)])) as Record<
+      SourceId,
+      SourceTile
+    >,
+    alerts: [],
+    silences: [],
+    logs: [],
+    jobs: { running: [], pending: [] },
+    events: [],
+    actions: [],
+    notifications: [],
+    metrics: { cpuAllocRatio: { name: '', points: [] }, gpuAllocRatio: { name: '', points: [] } },
+    board: makeBoard(),
+    ...over,
+  };
+}
+
+/** What a board holds, with records where the model has maps. */
+interface BoardParts {
+  revision?: number;
+  claims?: Claim[];
+  me?: Board['me'];
+  lastUpdates?: Record<string, BoardEntry>;
+  back?: Board['back'];
+  sinceLastVisit?: Board['sinceLastVisit'];
+  firstSeen?: Record<string, number>;
+}
+
+/** A board by hand, its claims indexed by host as the normalizer does. jdoe, with no visit. */
+export function makeBoard(parts: BoardParts = {}): Board {
+  const claims = parts.claims ?? [];
+  const claimByHost = new Map<string, Claim>();
+  for (const c of claims) for (const name of c.hosts) claimByHost.set(name, c);
+  return {
+    revision: parts.revision ?? 1,
+    claims,
+    claimByHost,
+    me: parts.me ?? { user: 'jdoe', lastVisit: null },
+    lastUpdates: new Map(Object.entries(parts.lastUpdates ?? {})),
+    back: parts.back ?? [],
+    sinceLastVisit: parts.sinceLastVisit ?? { notes: 0, maintenances: 0 },
+    firstSeen: new Map(Object.entries(parts.firstSeen ?? {})),
+  };
+}
+
+/** An item by hand: by default c001's Kernel errors, detected an hour before NOW. */
+export function makeItem(over: Partial<Item> = {}): Item {
+  return {
+    kind: 'issue',
+    title: 'Kernel errors (dmesg)',
+    publicTitle: 'Kernel errors (dmesg)',
+    chip: 'Error',
+    rank: 1,
+    hosts: ['c001'],
+    racks: [],
+    outside: 0,
+    start: NOW - HOUR,
+    startIsFallback: false,
+    also: [],
+    silencedUntil: null,
+    maintenance: null,
+    ...over,
+  };
+}

@@ -1,0 +1,380 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RoleContext, type Role } from '../../app/role';
+import type { DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { createWorld } from '../../sim/world';
+import { Operations } from '../Operations';
+import {
+  MINUTE,
+  NOW,
+  errorEvent,
+  makeAlert,
+  makeBoard,
+  makeHost,
+  makeSnapshot,
+} from './fixtures/ops';
+import { fakeSource, nowWrapper } from './fixtures/source';
+import { makeClaim } from './fixtures/stages';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+// The seeded world at NOW, held there: only Date is faked, so the source's timers run, find no
+// tick due, and the waits of the tests still time out.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+function Where() {
+  return <output aria-label="where">{useLocation().search}</output>;
+}
+
+const seededSource = () => createSimulatorSource(createWorld(NOW));
+
+/** The Operations page at `url`, which opens Now unless it names another tab. */
+function renderNow(
+  url = '/operations',
+  { role = 'operator', source = seededSource() }: { role?: Role; source?: DataSource } = {},
+  page: ReactNode = <Operations />
+) {
+  render(
+    <>
+      {page}
+      <Where />
+    </>,
+    { wrapper: nowWrapper(source, role, url) }
+  );
+  return source;
+}
+
+const where = () => screen.getByLabelText('where').textContent;
+// A who choice by its label and its count, which jsdom names with no space between them.
+const who = (label: string, count: number) =>
+  screen.getByRole('radio', { name: new RegExp(`^${label}\\s?${count}$`) });
+// The table, not the cards DataTable draws for a phone beside it.
+const table = () => screen.getByRole('table', { name: 'Items' });
+/** The node sets of the rows, in order, as the Nodes column writes them. */
+const shown = () =>
+  within(table())
+    .queryAllByText(/./, { selector: '.font-mono' })
+    .map((n) => n.textContent);
+const rowOf = (nodes: string) =>
+  within(table()).getByText(nodes, { selector: '.font-mono' }).closest('tr') as HTMLElement;
+
+describe('NowTab', () => {
+  it('?stage=taken filters, and a filter change keeps the other parameters', () => {
+    renderNow('/operations?stage=taken&groupby=person');
+    expect(shown()).toEqual(['c017', 'io11', 'c098']);
+    // The who counts are those of the stage picked.
+    expect(who('All', 3)).toBeChecked();
+    expect(who('Unclaimed', 0)).toBeInTheDocument();
+
+    fireEvent.click(who('Mine', 1));
+    expect(where()).toBe('?stage=taken&groupby=person&who=mine');
+    expect(shown()).toEqual(['io11']);
+
+    fireEvent.change(screen.getByLabelText('Filter nodes, causes, people'), {
+      target: { value: 'io' },
+    });
+    expect(where()).toBe('?stage=taken&groupby=person&who=mine&q=io');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all stages' }));
+    expect(where()).toBe('?groupby=person&who=mine&q=io');
+
+    // Group by is one menu at every width; back on Cause, its default, it leaves the URL.
+    expect(screen.queryByRole('radiogroup', { name: 'Group by' })).not.toBeInTheDocument();
+    const group = screen.getByRole('combobox', { name: 'Group by' });
+    fireEvent.change(group, { target: { value: 'rack' } });
+    expect(where()).toBe('?groupby=rack&who=mine&q=io');
+    expect(group).toHaveDisplayValue('Group by rack');
+    fireEvent.change(group, { target: { value: 'cause' } });
+    expect(where()).toBe('?who=mine&q=io');
+  });
+
+  it('?who=mine shows io11 and c[211-212]', () => {
+    renderNow('/operations?who=mine');
+    expect(shown()).toEqual(['io11', 'c[211-212]']);
+    expect(who('Mine', 2)).toBeChecked();
+    expect(who('All', 12)).not.toBeChecked();
+    expect(who('Unclaimed', 5)).not.toBeChecked();
+    // The menu a phone shows says the same.
+    const menu = screen.getByRole('combobox', { name: 'Who' });
+    expect(menu).toHaveValue('mine');
+    fireEvent.change(menu, { target: { value: 'all' } });
+    expect(where()).toBe('');
+  });
+
+  it('?since=visit marks the new items "New" and counts "Returned since your visit"', () => {
+    renderNow('/operations?since=visit');
+    const news = shown().filter((nodes) => within(rowOf(nodes!)).queryByText('New') !== null);
+    // c098 started before the visit, the maintenances and the returns are no issue.
+    expect(news).toEqual(['c330', 'io07', 'c145', 'svc4', 'login3', 'c017', 'io11']);
+    expect(screen.getByRole('radio', { name: /^Returned since your visit/ })).toHaveTextContent(
+      /^Returned since your visit2/
+    );
+    // A counter counts the rows it filters to; its line says how many are new. The band's 7 new
+    // issues are Detected's 5 and Taken's 2: c098 was Taken before the visit.
+    expect(screen.getByRole('link', { name: '7 new issues' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Detected/ })).toHaveTextContent(
+      /^Detected55 new since your visit$/
+    );
+    const taken = screen.getByRole('radio', { name: /^Taken/ });
+    expect(taken).toHaveTextContent(/^Taken32 new since your visit$/);
+    // Picking Taken shows as many rows as it says.
+    fireEvent.click(taken);
+    expect(shown()).toEqual(['c017', 'io11', 'c098']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all stages' }));
+
+    // Its tag takes it away: the day again.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove Since your visit, 10 Dec 17:00 UTC' })
+    );
+    expect(where()).toBe('');
+    expect(screen.getByRole('radio', { name: /^Back today/ })).toBeInTheDocument();
+    expect(within(table()).queryByText('New')).not.toBeInTheDocument();
+  });
+
+  it('?since=visit with no visit reads "In the last 24 hours"', () => {
+    const world = createWorld(NOW);
+    world.bbui.lastVisit.delete('jdoe');
+    renderNow('/operations?since=visit', { source: createSimulatorSource(world) });
+    expect(screen.getByRole('button', { name: 'Remove In the last 24 hours' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^In the last 24 hours/ })).toBeInTheDocument();
+    // The issue counters name the same window: c098 started more than 24 hours ago.
+    expect(screen.getByRole('radio', { name: /^Detected/ })).toHaveTextContent(
+      /^Detected55 new in the last 24 hours$/
+    );
+    expect(screen.getByRole('radio', { name: /^Taken/ })).toHaveTextContent(
+      /^Taken32 new in the last 24 hours$/
+    );
+  });
+
+  it('Take it on c145 claims it and toasts "You are on c145"', () => {
+    const source = seededSource();
+    const claim = vi.spyOn(source.store, 'claim');
+    renderNow('/operations', { source });
+    fireEvent.click(within(rowOf('c145')).getByRole('button', { name: 'Take it c145' }));
+    expect(claim).toHaveBeenCalledExactlyOnceWith(['c145'], 'jdoe', false);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c145');
+    // Taken now, and mine.
+    expect(within(rowOf('c145')).getByText('Taken')).toBeInTheDocument();
+    expect(rowOf('c145')).toHaveTextContent(/, yours/);
+  });
+
+  it('after Take it, the focus goes to the page heading, as the button goes with the row', () => {
+    renderNow();
+    const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
+    button.focus();
+    fireEvent.click(button);
+    expect(screen.queryByRole('button', { name: 'Take it c145' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Operations' })).toHaveFocus();
+  });
+
+  it('after Take over…, the focus goes to the page heading too', async () => {
+    renderNow();
+    const button = within(rowOf('c017')).getByRole('button', { name: 'Take over… c017' });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { level: 1, name: 'Operations' })).toHaveFocus();
+  });
+
+  it('Take it on the part of an item nobody holds takes those nodes and names them', () => {
+    // c001 and c002 fail the same check at the same time: one item; alice is on c001.
+    const hosts = ['c001', 'c002'].map((name) =>
+      makeHost(name, {
+        packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+        failed: ['dmesg'],
+      })
+    );
+    const fake = fakeSource(
+      makeSnapshot({
+        hosts,
+        events: hosts.map((h) => errorEvent(h.name, NOW - 10 * MINUTE, ['dmesg'])),
+        board: makeBoard({ claims: [makeClaim('c-1', ['c001'], 'alice')] }),
+      })
+    );
+    const claim = vi.fn((taken: string[]) => taken);
+    const source = { ...fake.source, store: { ...fake.source.store, claim } } as DataSource;
+    renderNow('/operations?groupby=person', { source });
+    expect(shown()).toEqual(['c001', 'c002']);
+    fireEvent.click(within(rowOf('c002')).getByRole('button', { name: 'Take it c002' }));
+    expect(claim).toHaveBeenCalledExactlyOnceWith(['c002'], 'jdoe', false);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
+  });
+
+  it('Take it toasts the nodes the store took: a race left one to someone else', () => {
+    const hosts = ['c001', 'c002'].map((name) =>
+      makeHost(name, {
+        packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+        failed: ['dmesg'],
+      })
+    );
+    const fake = fakeSource(
+      makeSnapshot({
+        hosts,
+        events: hosts.map((h) => errorEvent(h.name, NOW - 10 * MINUTE, ['dmesg'])),
+      })
+    );
+    // The board says both are free; alice took c001 before the write reached the store.
+    const claim = vi.fn(() => ['c002']);
+    const source = { ...fake.source, store: { ...fake.source.store, claim } } as DataSource;
+    renderNow('/operations', { source });
+    fireEvent.click(
+      within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' })
+    );
+    expect(claim).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'jdoe', false);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
+
+    // Nothing left to take: the toast does not say "You are on", and it warns, it does not succeed.
+    claim.mockReturnValueOnce([]);
+    fireEvent.click(
+      within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' })
+    );
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already taken: c[001-002]');
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('Take over… asks first, then takes every node', async () => {
+    const source = seededSource();
+    const claim = vi.spyOn(source.store, 'claim');
+    renderNow('/operations', { source });
+    fireEvent.click(within(rowOf('c017')).getByRole('button', { name: 'Take over… c017' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('mlefevre is on c017 since 08:40 UTC. Take over?');
+    expect(claim).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Take over' }));
+    expect(claim).toHaveBeenCalledExactlyOnceWith(['c017'], 'jdoe', true);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c017');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(rowOf('c017')).toHaveTextContent(/, yours/);
+  });
+
+  it('Take over… names every holder, and Cancel sends nothing', async () => {
+    const source = seededSource();
+    source.store.claim(['c211'], 'alice', true);
+    source.store.claim(['c212'], 'mlefevre', true);
+    const claim = vi.spyOn(source.store, 'claim');
+    renderNow('/operations', { source });
+    fireEvent.click(
+      within(rowOf('c[211-212]')).getByRole('button', { name: 'Take over… c[211-212]' })
+    );
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('alice and mlefevre are on these nodes. Take over?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  it('a role change closes Take over… and sends nothing', async () => {
+    const source = seededSource();
+    const claim = vi.spyOn(source.store, 'claim');
+    function Harness() {
+      const [role, set] = useState<Role>('operator');
+      return (
+        <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+          <Operations />
+          <button onClick={() => set('viewer')}>Be a viewer</button>
+          <button onClick={() => set('operator')}>Be an operator</button>
+        </RoleContext>
+      );
+    }
+    renderNow('/operations', { source }, <Harness />);
+    fireEvent.click(within(rowOf('c017')).getByRole('button', { name: 'Take over… c017' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Be a viewer'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByText('Be an operator'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  it('a viewer reads no free text, and their Take it is disabled', () => {
+    renderNow('/operations', { role: 'viewer' });
+    expect(rowOf('c098')).toHaveTextContent('Slurm: drained');
+    expect(rowOf('c098')).not.toHaveTextContent(/IB link flapping/);
+    expect(within(rowOf('c145')).getByRole('button', { name: 'Take it c145' })).toBeDisabled();
+    // A search for the hidden reason finds nothing.
+    fireEvent.change(screen.getByLabelText('Filter nodes, causes, people'), {
+      target: { value: 'flapping' },
+    });
+    expect(shown()).toEqual([]);
+  });
+
+  it('a stale Slurm shows its notice, and no drain row', () => {
+    // The Slurm worker stuck 10 minutes ago: the packs' data says so, through the normalizer.
+    const world = createWorld(NOW);
+    world.packs.slurm.asOf = NOW - 10 * MINUTE;
+    world.packs.slurm.frozen = true;
+    renderNow('/operations', { source: createSimulatorSource(world) });
+    const notice = screen.getByText(
+      'Slurm has no fresh data since 08:50 UTC: drains and downs are left out until it answers.'
+    );
+    expect(notice.closest('li')).toHaveTextContent('Stale, updated 10 minutes ago');
+    // c098 is in the list as drained: Slurm says nothing fresh about it.
+    expect(shown()).not.toContain('c098');
+    expect(shown()).toContain('c017');
+  });
+
+  it('the host-less line links to /alerts, under the table', () => {
+    renderNow();
+    const link = screen.getByRole('link', { name: 'Alerts' });
+    expect(link).toHaveAttribute('href', '/alerts');
+    expect(link.parentElement).toHaveTextContent(/^1 firing alert is not about a host: Alerts$/);
+    expect(table().compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('counts the host-less alerts that fire, and says nothing with none', () => {
+    const alerts = ['Watchdog', 'TargetDown', 'InfoInhibitor'].map((name) =>
+      makeAlert({ name, host: null })
+    );
+    const pending = makeAlert({ name: 'PrometheusDown', host: null, state: 'pending' });
+    renderNow('/operations', {
+      source: fakeSource(makeSnapshot({ alerts: [...alerts, pending] })).source,
+    });
+    expect(screen.getByRole('link', { name: 'Alerts' }).parentElement).toHaveTextContent(
+      /^3 firing alerts are not about a host: Alerts$/
+    );
+  });
+
+  it('says nothing about host-less alerts when none fires', () => {
+    const pending = makeAlert({ name: 'PrometheusDown', host: null, state: 'pending' });
+    renderNow('/operations', { source: fakeSource(makeSnapshot({ alerts: [pending] })).source });
+    expect(screen.queryByText(/not about a host/)).not.toBeInTheDocument();
+  });
+
+  it('says "Nothing to handle" with its sentence', () => {
+    renderNow('/operations', { source: fakeSource(makeSnapshot()).source });
+    expect(within(table()).getByText('Nothing to handle')).toBeInTheDocument();
+    expect(
+      within(table()).getByText(
+        'No node is in error, drained, down or in maintenance, and no alert fires on a host.'
+      )
+    ).toBeInTheDocument();
+    expect(within(table()).queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
+
+  it('filters that hide every row offer Clear filters, which keeps the grouping and the window', () => {
+    renderNow('/operations?since=visit&groupby=rack&who=mine&stage=detected&q=io');
+    expect(shown()).toEqual([]);
+    expect(within(table()).queryByText('Nothing to handle')).toBeNull();
+    fireEvent.click(within(table()).getByRole('button', { name: 'Clear filters' }));
+    expect(where()).toBe('?since=visit&groupby=rack');
+    expect(shown()).toHaveLength(12);
+  });
+});

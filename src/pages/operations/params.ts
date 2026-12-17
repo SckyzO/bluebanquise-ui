@@ -1,18 +1,26 @@
 import { JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
+import type { Stage } from './types';
 
 /** The tabs of the page, in order. The first is the default and has no parameter. */
-export const OPERATIONS_TABS = ['journal'] as const;
+export const OPERATIONS_TABS = ['now', 'journal'] as const;
 
 export type OperationsTab = (typeof OPERATIONS_TABS)[number];
 
-/** The tab of the `tab` parameter: anything unknown, or missing, is the first. */
-export function tabOf(params: URLSearchParams): OperationsTab {
-  return OPERATIONS_TABS.find((tab) => tab === params.get('tab')) ?? OPERATIONS_TABS[0];
+/** The tab a `tab` parameter, or a tab change, names: anything unknown, or none, is the first. */
+export function tabOf(tab: string | null): OperationsTab {
+  return OPERATIONS_TABS.find((t) => t === tab) ?? OPERATIONS_TABS[0];
 }
 
-/** The parameters with this tab chosen; the other parameters stay. */
+/**
+ * The parameters a tab change drops, as their meaning is one tab's: `since` is the visit on Now
+ * (`?since=visit`) and a time on the Journal.
+ */
+const DROPPED_ON_TAB_CHANGE = ['since'] as const;
+
+/** The parameters with this tab chosen; the others stay, but those a tab change drops. */
 export function withTab(params: URLSearchParams, tab: OperationsTab): URLSearchParams {
   const next = new URLSearchParams(params);
+  for (const key of DROPPED_ON_TAB_CHANGE) next.delete(key);
   if (tab === OPERATIONS_TABS[0]) next.delete('tab');
   else next.set('tab', tab);
   return next;
@@ -64,5 +72,34 @@ export function journalParams(params: URLSearchParams): JournalFilters {
     group: params.get('group') || null,
     by: params.get('by') || null,
     since: Number.isNaN(since) ? null : since,
+  };
+}
+
+// The stages the URL accepts, each a `Stage` (types.ts).
+const NOW_STAGES = ['detected', 'taken', 'maintenance', 'back'] as const satisfies readonly Stage[];
+const NOW_WHO = ['all', 'mine', 'unclaimed'] as const;
+const NOW_GROUPS = ['cause', 'person', 'rack'] as const;
+
+export interface NowFilters {
+  stage: Stage | null;
+  who: (typeof NOW_WHO)[number];
+  /** Now's "Group by", from `?groupby=`: `?group=` is the Journal's function-group filter. */
+  groupby: (typeof NOW_GROUPS)[number];
+  q: string;
+  /** `?since=visit`: the window opens at the last visit. */
+  sinceVisit: boolean;
+}
+
+/** The Now tab's filters: a value this does not read is the filter's default, never an error. */
+export function nowParams(params: URLSearchParams): NowFilters {
+  const stage = params.get('stage');
+  const who = params.get('who');
+  const groupby = params.get('groupby');
+  return {
+    stage: NOW_STAGES.find((s) => s === stage) ?? null,
+    who: NOW_WHO.find((w) => w === who) ?? NOW_WHO[0],
+    groupby: NOW_GROUPS.find((g) => g === groupby) ?? NOW_GROUPS[0],
+    q: params.get('q') ?? '',
+    sinceVisit: params.get('since') === 'visit',
   };
 }

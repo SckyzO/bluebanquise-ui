@@ -160,8 +160,16 @@ describe('useStepRun', () => {
       expect(result.current.view?.done).toBe(true);
       // Probe now is never written, and c211 has no error to acknowledge.
       expect(recordAction.mock.calls).toEqual([
-        [{ hosts: ['c211'], action: 'End maintenance', text: 'DIMM B2 replaced' }, 'jdoe'],
-        [{ hosts: ['c211'], action: 'Resume', text: '' }, 'jdoe'],
+        [
+          {
+            hosts: ['c211'],
+            action: 'End maintenance',
+            text: 'DIMM B2 replaced',
+            outSince: expect.any(Number),
+          },
+          'jdoe',
+        ],
+        [{ hosts: ['c211'], action: 'Resume', text: '', outSince: expect.any(Number) }, 'jdoe'],
       ]);
     },
     RUN_TIMEOUT

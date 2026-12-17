@@ -40,7 +40,7 @@ export function ClaimLine({
           label: "I'm on it",
           icon: Hand,
           tooltip: 'Tells the team you handle this host. Kept by BBUI.',
-          press: () => storeWrite(`You are on ${host}`, () => store.claim(host, USER)),
+          press: () => storeWrite(`You are on ${host}`, () => store.claim([host], USER, true)),
         }
       : mine
         ? {
@@ -48,7 +48,7 @@ export function ClaimLine({
             icon: Check,
             tooltip: 'Tells the team you no longer handle this host.',
             press: () =>
-              storeWrite(`You are no longer on ${host}`, () => store.release(host, USER)),
+              storeWrite(`You are no longer on ${host}`, () => store.release([host], USER)),
           }
         : {
             label: 'Take over',

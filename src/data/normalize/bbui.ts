@@ -1,7 +1,7 @@
 // BBUI's own store: the wire records of a host, the journal and the board, as the model reads them.
-import type { Board, HostStore, JournalEntry, JournalPage } from '../model';
+import type { Board, BoardEntry, Claim, HostStore, JournalEntry, JournalPage } from '../model';
 import { expand, NodesetError } from '../nodeset';
-import type { BbuiBoard, BbuiHostRecord, BbuiJournalPage } from '../wire';
+import type { BbuiBoard, BbuiBoardEntry, BbuiHostRecord, BbuiJournalPage } from '../wire';
 
 // The nodes of a wire node set: none for an empty one (an action on no host), null for a set that
 // does not expand.
@@ -81,7 +81,81 @@ export function fromBbuiJournal(wire: BbuiJournalPage): JournalPage {
   };
 }
 
-/** The board of the store. */
+// A time of the wire in ms, null when it does not parse.
+function msOf(iso: string): number | null {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? null : at;
+}
+
+// A board entry, null when its time does not parse or its node set does not expand. A time out
+// that does not parse is unknown: null, never 0.
+function boardEntryOf(e: BbuiBoardEntry): BoardEntry | null {
+  const at = msOf(e.created_at);
+  const hosts = nodesOf(e.hosts);
+  if (at === null || hosts === null) return null;
+  return {
+    id: e.id,
+    kind: e.kind,
+    hosts,
+    action: e.action,
+    by: e.author,
+    at,
+    outSince: e.out_since === null ? null : msOf(e.out_since),
+    text: e.text,
+  };
+}
+
+/**
+ * The board of the store, times in ms, node sets expanded, the claims also by host. A claim or an
+ * entry whose time does not parse, or whose node set does not expand, is dropped, and so is a
+ * first-seen time that does not parse; a last visit that does not parse is none. `back` is newest
+ * first.
+ */
 export function fromBbuiBoard(wire: BbuiBoard): Board {
-  return { revision: wire.revision };
+  const claims: Claim[] = [];
+  for (const c of wire.claims) {
+    const since = msOf(c.since);
+    const hosts = nodesOf(c.hosts);
+    if (since === null || hosts === null) continue;
+    claims.push({ id: c.id, hosts, by: c.user, since });
+  }
+  const claimByHost = new Map<string, Claim>();
+  for (const c of claims) for (const name of c.hosts) claimByHost.set(name, c);
+  // One entry is the last update of every host of its set: read it once, by its id.
+  const read = new Map<string, BoardEntry | null>();
+  const lastUpdates = new Map<string, BoardEntry>();
+  for (const [name, e] of Object.entries(wire.last_updates)) {
+    let entry = read.get(e.id);
+    if (entry === undefined) {
+      entry = boardEntryOf(e);
+      read.set(e.id, entry);
+    }
+    if (entry !== null) lastUpdates.set(name, entry);
+  }
+  const back: Board['back'] = [];
+  for (const e of wire.back) {
+    const entry = boardEntryOf(e);
+    if (entry !== null) back.push({ ...entry, title: e.title });
+  }
+  const firstSeen = new Map<string, number>();
+  for (const [key, iso] of Object.entries(wire.first_seen)) {
+    const at = msOf(iso);
+    if (at !== null) firstSeen.set(key, at);
+  }
+  return {
+    revision: wire.revision,
+    claims,
+    claimByHost,
+    me: {
+      user: wire.me.user,
+      lastVisit: wire.me.last_visit === null ? null : msOf(wire.me.last_visit),
+    },
+    lastUpdates,
+    back: back.sort((a, b) => b.at - a.at),
+    sinceLastVisit: {
+      notes: wire.since_last_visit.notes,
+      maintenances: wire.since_last_visit.maintenances,
+    },
+    firstSeen,
+  };
 }

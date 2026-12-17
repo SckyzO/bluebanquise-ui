@@ -9,7 +9,7 @@ const alerts = amAlerts as AmAlertV2[];
 const prometheus = promAlerts as PromAlertsResponse;
 
 describe('fromAmAlerts', () => {
-  it('a suppressed alert is silenced', () => {
+  it('a suppressed alert is silenced, and names the silences that hold it', () => {
     const [clockSkew] = fromAmAlerts(alerts);
     expect(clockSkew).toEqual({
       fp: '8d3a1f0c2b7e4a96',
@@ -19,7 +19,9 @@ describe('fromAmAlerts', () => {
       summary: 'Clock of svc4 is 2.4 s off',
       since: Date.parse('2026-11-15T09:30:00.000Z'),
       state: 'silenced',
+      silencedBy: ['3f6e8a52-1c4d-4b7a-9e0f-2a5b6c7d8e9f'],
     });
+    expect(fromAmAlerts(alerts)[1].silencedBy).toEqual([]);
   });
 
   it('an active alert is firing and keeps its rack label', () => {
@@ -101,6 +103,8 @@ describe('fromPromAlerts', () => {
       summary: 'Memory available below 5% on c288',
       since: Date.parse('2026-11-15T12:29:20.123Z'),
       state: 'pending',
+      // No silence holds an alert Alertmanager does not have yet.
+      silencedBy: [],
     });
   });
 });

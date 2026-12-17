@@ -157,7 +157,10 @@ const gpu: Scenario = {
     {
       label: 'Operator acknowledges and starts maintenance',
       view: `/hosts/${GPU_HOST}`,
-      run: ({ w, run }) => {
+      // jdoe takes it first: the item walks Detected, Taken, In maintenance, then Back today, and
+      // the store ends the claim once g042 is back.
+      run: ({ w, run, store }) => {
+        store.claim([GPU_HOST], PRESENTER, false);
         const h = host(w, GPU_HOST);
         if (h.sup.latched) {
           const reason = 'GPU 2 off the bus, RMA #4471 opened';

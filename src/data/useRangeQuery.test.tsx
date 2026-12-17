@@ -9,7 +9,7 @@ import { DataSourceProvider, type DataSource } from './source';
 import { useRangeQuery } from './useRangeQuery';
 
 const HOUR = 3_600_000;
-const unused = (): string => {
+const unused = (): never => {
   throw new Error('No action in this test');
 };
 
@@ -36,11 +36,14 @@ function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
       expireSilence: () => {},
     },
     queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
+    setTimeZone: () => {},
     store: {
       addNote: unused,
       recordAction: unused,
       claim: unused,
       release: unused,
+      markRead: unused,
+      reportFirstSeen: unused,
       addLogbookEntry: unused,
     },
   };
