@@ -274,7 +274,7 @@ describe('the host page', () => {
         'data-host-section',
         section
       );
-      expect(screen.queryByRole('region', { name: 'Systems' }), section).toBeNull();
+      expect(screen.getByRole('region', { name: 'Systems' }), section).toBeInTheDocument();
       cleanup();
     }
     mount('/hosts/c017');
@@ -496,7 +496,7 @@ describe('the host page', () => {
     }
   );
 
-  it("the controls come in the spec's tab order: claim button, Open in, time range, Pause, Probe now, Power, Actions, the row of section links, then the next line's link", () => {
+  it("the controls come in the spec's tab order: claim button, Open in, time range, Pause, Probe now, Power, Actions, the Alerts tile, the row of section links, then the next line's link", () => {
     mount('/hosts/c017/logs');
     // mlefevre is on c017: the claim button is Take over, the first stop of the header.
     const claim = screen.getByRole('button', { name: 'Take over' });
@@ -512,6 +512,8 @@ describe('the host page', () => {
       screen.getAllByRole('button', { name: 'Probe now' })[0]!,
       screen.getByRole('button', { name: 'Power' }),
       screen.getByRole('button', { name: /^Actions/ }),
+      // The Alerts tile links to the host's alerts: the tiles come before the row.
+      within(screen.getByRole('region', { name: 'Systems' })).getByRole('link'),
       selected(),
       // The link, or while a run goes its Stop, comes under the row.
       nextLine().getByRole('link', { name: 'Back to production on Overview' }),
@@ -526,16 +528,15 @@ describe('the host page', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 
-  it("the Overview puts the system tiles first, then the left column's cards, then the right column's", () => {
+  it("the Overview starts with the to-do card, then the left column's cards, then the right column's", () => {
     mount('/hosts/c017');
     const panel = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
     const regions = within(panel)
       .getAllByRole('region')
       .map((r) => r.getAttribute('aria-labelledby'))
       .map((id) => document.getElementById(id!)!.textContent);
-    // c017 is out of production: the card, full width, follows the tiles.
+    // c017 is out of production: the card opens the section; the tiles are above, on every section.
     expect(regions).toEqual([
-      'Systems',
       'Back to production',
       'Probes',
       'Metrics',
@@ -686,32 +687,37 @@ describe('the host page', () => {
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-    it('on the Overview of a host out of production it comes after the tiles and the card, before the cards', () => {
+    for (const path of [
+      '/hosts/c017',
+      '/hosts/c004',
+      '/hosts/c017/probes',
+      '/hosts/c017/metrics',
+      '/hosts/c017/logs',
+    ]) {
+      it(`on ${path}: the header, the tiles, the links row, then the section, none of them inside it`, () => {
+        mount(path);
+        const heading = screen.getByRole('heading', { level: 1 });
+        const tiles = screen.getByRole('region', { name: 'Systems' });
+        const nav = screen.getByRole('navigation', { name: 'Host sections' });
+        const section = document.querySelector<HTMLElement>('[data-host-section]')!;
+        expect(follows(heading, tiles)).toBe(true);
+        expect(follows(tiles, nav)).toBe(true);
+        expect(follows(nav, section)).toBe(true);
+        for (const top of [heading, tiles, nav]) expect(section).not.toContainElement(top);
+      });
+    }
+
+    it('out of production, the to-do card is the first block of the Overview, under the links row', () => {
       mount('/hosts/c017');
       const nav = screen.getByRole('navigation', { name: 'Host sections' });
+      const card = screen.getByRole('region', { name: 'Back to production' });
       const overview = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
-      expect(overview).toContainElement(nav);
-      expect(follows(screen.getByRole('region', { name: 'Systems' }), nav)).toBe(true);
-      expect(follows(screen.getByRole('region', { name: 'Back to production' }), nav)).toBe(true);
-      expect(follows(nav, screen.getByRole('region', { name: 'Probes' }))).toBe(true);
+      expect(follows(nav, card)).toBe(true);
+      expect(within(overview).getAllByRole('region')[0]).toBe(card);
+      expect(follows(card, screen.getByRole('region', { name: 'Probes' }))).toBe(true);
     });
 
-    it('on the Overview of a host in production it comes after the tiles, before the cards', () => {
-      mount('/hosts/c004');
-      const nav = screen.getByRole('navigation', { name: 'Host sections' });
-      expect(follows(screen.getByRole('region', { name: 'Systems' }), nav)).toBe(true);
-      expect(follows(nav, screen.getByRole('region', { name: 'Probes' }))).toBe(true);
-    });
-
-    it('on a sub-page it stays before the section, outside it', () => {
-      mount('/hosts/c017/logs');
-      const nav = screen.getByRole('navigation', { name: 'Host sections' });
-      const section = document.querySelector<HTMLElement>('[data-host-section="logs"]')!;
-      expect(section).not.toContainElement(nav);
-      expect(follows(nav, section)).toBe(true);
-    });
-
-    it('Overview from a scrolled sub-page focuses its link in the moved row, at the top; Back focuses Logs', async () => {
+    it('Overview from a scrolled sub-page focuses its link in the row, at the top; Back focuses Logs', async () => {
       const frames = async () => {
         await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
         await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
@@ -727,8 +733,7 @@ describe('the host page', () => {
       });
       fireEvent.click(tab('Overview'));
       await frames();
-      const overview = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
-      const link = within(overview)
+      const link = screen
         .getByRole('navigation', { name: 'Host sections' })
         .querySelector<HTMLElement>('[aria-current="page"]')!;
       expect(link).toHaveTextContent('Overview');
@@ -1029,6 +1034,12 @@ describe('the host page', () => {
         /^Taking out of production: Drain…$/
       );
       expect(nextLine().getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+      // On the Overview too, it comes under the links row, before the cards.
+      const line = document.querySelector<HTMLElement>('[data-next-line]')!;
+      const after = (a: Element, b: Element) =>
+        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(after(screen.getByRole('navigation', { name: 'Host sections' }), line)).toBe(true);
+      expect(after(line, document.querySelector('[data-host-section="overview"]')!)).toBe(true);
 
       // The drain job ends in 160 ms: Start maintenance goes on it, before Slurm shows it.
       play(1_000);

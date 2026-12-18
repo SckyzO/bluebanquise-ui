@@ -26,6 +26,7 @@ import { NextLine } from './host/NextLine';
 import { TodoCard } from './host/TodoCard';
 import { productionOf, productionSteps, runStepsOf } from './host/production';
 import { SectionLinks } from './host/SectionLinks';
+import { SystemTiles } from './host/SystemTiles';
 import { redirectOf, sectionOf, type HostSection } from './host/sections';
 import type { HostOutlet } from './host/SectionPage';
 import { useStepRun } from './host/useStepRun';
@@ -160,18 +161,6 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const prefill =
     rows.length === 0 ? '' : `${attentionText(rows[0]!, (t) => formatWhen(t, now, timeZone))}, `;
 
-  // The row sits under the header on a sub-page, and on the Overview after the tiles and the card.
-  const links = (
-    <SectionLinks
-      ref={row}
-      current={section}
-      failed={failed}
-      total={probes.length}
-      running={running.length}
-      journal={journal}
-    />
-  );
-
   // The next step, under the links row: the card holds the run's line on the Overview while it
   // shows, one live region per screen.
   const next =
@@ -190,7 +179,23 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         onAction={openItem}
         running={going?.kind ?? null}
       />
-      {section !== 'overview' && links}
+      {/* The top stays the same on every section: the header, the tiles and the links row. The
+          tiles read the page's width (rem is 16 px): one column on a phone, whose tiles are too
+          narrow for a label, two from 30 rem, four from 48 rem. */}
+      <div className="@container/top">
+        <SystemTiles
+          input={input}
+          className="grid-cols-1 @min-[30rem]/top:grid-cols-2 @min-[48rem]/top:grid-cols-4"
+        />
+      </div>
+      <SectionLinks
+        ref={row}
+        current={section}
+        failed={failed}
+        total={probes.length}
+        running={running.length}
+        journal={journal}
+      />
       {next}
       <div data-host-section={section}>
         <Outlet
@@ -216,7 +221,6 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
                   headingRef={cardHeading}
                 />
               ) : undefined,
-              links: section === 'overview' ? links : undefined,
             } satisfies HostOutlet
           }
         />
