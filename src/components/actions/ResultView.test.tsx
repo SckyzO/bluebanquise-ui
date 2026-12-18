@@ -34,6 +34,7 @@ const sentDrain = (hosts = FOUR): DialogSent => ({
   jobs: ['j-1'],
   batches: null,
   maintenance: null,
+  answered: null,
 });
 
 /** The result alone, in its dialog, for a drain sent as job j-1. */
@@ -98,6 +99,28 @@ describe('ResultView', () => {
     expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}Retry`);
     fireEvent.click(within(row('c302')).getByRole('button', { name: 'Retry c302' }));
     expect(onRetry).toHaveBeenCalledExactlyOnceWith(['c302']);
+  });
+
+  it('an action with no pack job is done on every node at once, with what Alertmanager answered', () => {
+    mountResult({
+      ...sentDrain(['c301', 'c302']),
+      id: '3f2a1b2c-0000',
+      key: 'expireSilence',
+      jobs: [],
+      answered: {
+        c301: 'Silence 3f2a1b2c… expired',
+        c302: 'Silences 3f2a1b2c…, 9b1c0000… expired',
+      },
+    });
+    expect(
+      screen.getByRole('dialog', { name: 'Expire silence on 2 nodes: 2 of 2 done' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    expect(row('c301')).toHaveTextContent('c301Done: Silence 3f2a1b2c… expired');
+    expect(row('c302')).toHaveTextContent('c302Done: Silences 3f2a1b2c…, 9b1c0000… expired');
+    expect(screen.getByRole('status')).toHaveTextContent('2 of 2 done');
+    expect(screen.getByText('jdoe expired the silences on c[301-302]')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Retry/ })).not.toBeInTheDocument();
   });
 
   it('a batched power change offers no Retry while a batch is left to go', () => {

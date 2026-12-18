@@ -21,8 +21,8 @@ export const ADMIN_ONLY = 'Admin only on more than one node.';
 export const OPERATOR_NEEDED = 'Operator role needed.';
 
 /**
- * Every action on a pack asks the count above 16 nodes. A note is a store write, not an action:
- * it is not guarded.
+ * Every action on a pack or on Alertmanager asks the count above 16 nodes. A note is a store write,
+ * not an action: it is not guarded.
  */
 export function needsTypedCount(key: NodeActionKey, count: number): boolean {
   return key !== 'note' && count > TYPED_COUNT_ABOVE;

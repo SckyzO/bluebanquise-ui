@@ -23,7 +23,9 @@ test('the dialogs of the Actions menu open on their field, and one Escape gives 
   await page.goto('/hosts/c017');
   const actions = page.getByRole('button', { name: /^Actions/ });
   // The trigger's tooltip, drawn transparent while it is shut.
-  const tooltip = page.locator('[role="tooltip"]').filter({ hasText: /^Supervision, Slurm/ });
+  const tooltip = page
+    .locator('[role="tooltip"]')
+    .filter({ hasText: /^Alertmanager, Supervision, Slurm/ });
   const dialog = page.getByRole('dialog');
   // The tooltip stays shut over the dialog, so a single Escape closes the dialog.
   const escape = async (field: RegExp) => {
@@ -43,9 +45,10 @@ test('the dialogs of the Actions menu open on their field, and one Escape gives 
     await page.getByRole('menuitem', { name: item }).click();
     await escape(field);
   }
-  // From the keyboard: Enter opens the menu on its first item, End reaches Resume….
+  // From the keyboard: Enter opens the menu on its first item, Alertmanager's Silence…, and End
+  // reaches Resume….
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: /^Acknowledge error…/ })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: /^Silence…/ })).toBeFocused();
   await page.keyboard.press('End');
   await expect(page.getByRole('menuitem', { name: /^Resume…/ })).toBeFocused();
   await page.keyboard.press('Enter');

@@ -62,17 +62,26 @@ describe('NodeMenus', () => {
     );
     const trigger = screen.getByRole('button', { name: 'Actions, 2 to handle' });
     expect(trigger).toHaveAccessibleDescription(
-      'Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
+      'Alertmanager, Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
     );
     expect(within(trigger).getByText('2')).toBeInTheDocument();
 
-    // c017 is latched and drained: Supervision, then Slurm with Resume, a dot on each to handle.
+    // c017 is latched and drained: Alertmanager, Supervision, then Slurm with Resume, a dot on
+    // each to handle.
     const menu = openActions();
-    expect(menu.getAllByRole('group')).toHaveLength(2);
+    expect(menu.getAllByRole('group')).toHaveLength(3);
+    expect(menu.getByRole('group', { name: 'Alertmanager' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Slurm' })).toBeInTheDocument();
-    expect(menu.getAllByRole('separator')).toHaveLength(1);
-    expectItems(menu, ['Acknowledge error…', 'Start maintenance…', 'Add note…', 'Resume…']);
+    expect(menu.getAllByRole('separator')).toHaveLength(2);
+    expectItems(menu, [
+      'Silence…',
+      'Expire silence…',
+      'Acknowledge error…',
+      'Start maintenance…',
+      'Add note…',
+      'Resume…',
+    ]);
     expect(menu.getAllByRole('img', { name: 'to handle' })).toHaveLength(2);
     expect(menu.getByRole('menuitem', { name: /^Acknowledge error….*to handle/ })).toBeEnabled();
     const resume = menu.getByRole('menuitem', { name: /^Resume….*to handle/ });
@@ -144,7 +153,7 @@ describe('NodeMenus', () => {
     mount(four, 'admin');
     const trigger = screen.getByRole('button', { name: 'Actions, 2 to handle' });
     expect(trigger).toHaveAccessibleDescription(
-      'Supervision and Slurm actions on these 4 nodes. 2 to handle: their items carry a dot.'
+      'Alertmanager, Supervision and Slurm actions on these 4 nodes. 2 to handle: their items carry a dot.'
     );
     expect(screen.getByRole('button', { name: 'Probe now' })).toHaveAccessibleDescription(
       'Runs the probes of these 4 nodes now, outside the regular loop.'
@@ -183,6 +192,38 @@ describe('NodeMenus', () => {
     );
     expect(power.getByRole('menuitem', { name: 'Network (PXE)…' })).toHaveAccessibleDescription(
       'Reinstalls the node at its next boot.'
+    );
+  });
+
+  it("the host page's menu has the Alertmanager group, and its N does not change", () => {
+    // c017 has no silence: Silence… is there, Expire silence… says why it is not.
+    const { onOpen } = mount((host) => [host('c017')]);
+    expect(screen.getByRole('button', { name: 'Actions, 2 to handle' })).toBeInTheDocument();
+    const group = within(openActions().getByRole('group', { name: 'Alertmanager' }));
+    expectItems(group as ReturnType<typeof openActions>, ['Silence…', 'Expire silence…']);
+    const silence = group.getByRole('menuitem', { name: 'Silence…' });
+    expect(silence).toBeEnabled();
+    expect(silence).toHaveAccessibleDescription(
+      'Mutes an alert, or every alert, for a while or until the maintenance ends.'
+    );
+    const expire = group.getByRole('menuitem', { name: 'Expire silence…' });
+    expect(expire).toBeDisabled();
+    expect(expire).toHaveAccessibleDescription('No silence on this node.');
+    // Neither carries a dot.
+    expect(group.queryByRole('img', { name: 'to handle' })).toBeNull();
+    fireEvent.click(silence);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ key: 'silence', hosts: ['c017'], disabled: null }),
+      expect.anything()
+    );
+  });
+
+  it("reads the snapshot's silences: svc4's seeded one can be expired", () => {
+    mount((host) => [host('svc4')]);
+    const expire = openActions().getByRole('menuitem', { name: 'Expire silence…' });
+    expect(expire).toBeEnabled();
+    expect(expire).toHaveAccessibleDescription(
+      'Ends the silences on it: their alerts notify again.'
     );
   });
 

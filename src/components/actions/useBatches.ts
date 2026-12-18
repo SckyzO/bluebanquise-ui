@@ -2,11 +2,14 @@
 // they outlive the page that sent them: what `useNodeAction` hands over, and what a result reads
 // while they go.
 import { createContext, useContext } from 'react';
-import type { ConfirmKey, DirectKey, ReasonKey } from '../actionAsks';
+import type { AlertmanagerKey, ConfirmKey, DirectKey, ReasonKey } from '../actionAsks';
 import type { PowerChangeKey } from './guards';
 
-/** What `useNodeAction` sends: an action on a pack, Take out of production, or Probe now. */
-export type SendKey = ReasonKey | ConfirmKey | DirectKey | 'takeOut';
+/**
+ * What `useNodeAction` sends: an action on a pack, Take out of production, Probe now, or an action
+ * on Alertmanager.
+ */
+export type SendKey = ReasonKey | ConfirmKey | DirectKey | 'takeOut' | AlertmanagerKey;
 
 /** One batch of a power change. Times are on the world clock (`Snapshot.now`), as the jobs'. */
 export interface BatchState {
@@ -31,7 +34,10 @@ export interface MaintenanceStep {
 
 /** An action sent on nodes, as its result follows it. */
 export interface SentAction {
-  /** Its first job's id: the one the result asks `useBatches().get` by. */
+  /**
+   * Its first job's id: the one the result asks `useBatches().get` by. An action on Alertmanager
+   * starts no job: the id of its first silence.
+   */
   id: string;
   key: SendKey;
   /** Every host it acts on, the batches' together. */
@@ -41,7 +47,7 @@ export interface SentAction {
   by: string;
   /** When its first call went, on the world clock. */
   sentAt: number;
-  /** The jobs started so far, in the order sent. */
+  /** The jobs started so far, in the order sent: none for an action on Alertmanager. */
   jobs: string[];
   /** The batches of a power change on more than 8 nodes; null for an action sent in one call. */
   batches: BatchState[] | null;
@@ -50,6 +56,11 @@ export interface SentAction {
    * action.
    */
   maintenance: MaintenanceStep | null;
+  /**
+   * An action on Alertmanager, which starts no job: what it answered for each host, every host done
+   * once it answered. null for an action on a pack, whose jobs say how each host went.
+   */
+  answered: Record<string, string> | null;
 }
 
 /** What a batch says when the role lost the right to send it. */

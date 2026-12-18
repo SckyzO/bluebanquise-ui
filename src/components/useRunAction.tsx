@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { USER, useRole } from '../app/role';
 import { runAction, runEnvOf, type ActionRequest } from '../data/runAction';
 import { useSource } from '../data/source';
@@ -9,19 +9,28 @@ import { JobId } from './JobId';
 export const warnNotJournaled = (description: string) =>
   toast.warning('Not written to the journal', { description });
 
+/** "Job 3f2a… started": what the toast of an action on a pack says. */
+const jobStarted = (id: string) => (
+  <>
+    Job <JobId id={id} /> started
+  </>
+);
+
 /**
  * Runs an action of the data source through one gate: a role that lost the right to act sends
  * nothing, even from a handler made before the role changed. `request.send` starts the job, and
- * the action is written in the journal once the pack took it; the toast says the job's id and the
- * id is given back. An action the source refuses (invalid input, a busy host) changes nothing, not
- * even the journal, and its message goes to `onRefused`, for the screen to say where it asked; with
- * no `onRefused`, a toast says it. A journal that refuses after the pack accepted keeps the action
- * and warns. null when no job started.
+ * the action is written in the journal once the pack took it; the toast says `said` of the id that
+ * `send` gave, by default that the job started, and the id is given back. Alertmanager starts no
+ * job: a silence says its own words. An action the source refuses (invalid input, a busy host)
+ * changes nothing, not even the journal, and its message goes to `onRefused`, for the screen to say
+ * where it asked; with no `onRefused`, a toast says it. A journal that refuses after the pack
+ * accepted keeps the action and warns. null when nothing went.
  */
 export function useRunAction(): (
   title: string,
   request: ActionRequest,
-  onRefused?: (message: string) => void
+  onRefused?: (message: string) => void,
+  said?: (id: string) => ReactNode
 ) => string | null {
   const { canAct } = useRole();
   const source = useSource();
@@ -32,7 +41,7 @@ export function useRunAction(): (
   }, [canAct]);
 
   return useCallback(
-    (title, request, onRefused) => {
+    (title, request, onRefused, said = jobStarted) => {
       if (!canActNow.current) return null;
       let result: ReturnType<typeof runAction>;
       try {
@@ -43,13 +52,7 @@ export function useRunAction(): (
         else onRefused(e.message);
         return null;
       }
-      toast.success(title, {
-        description: (
-          <>
-            Job <JobId id={result.id} /> started
-          </>
-        ),
-      });
+      toast.success(title, { description: said(result.id) });
       if (result.journalError !== null) warnNotJournaled(result.journalError);
       return result.id;
     },

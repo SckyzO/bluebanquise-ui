@@ -4,6 +4,7 @@ import { NoteDialog } from '../NoteDialog';
 import { ActionDialog } from './ActionDialog';
 import { isActionItem } from './actionText';
 import type { MenuItem } from './menuItems';
+import { SilenceDialog } from './SilenceDialog';
 import type { SentAction } from './useBatches';
 
 /** A menu item picked, and where the focus goes back to when its dialog closes. */
@@ -13,8 +14,8 @@ export interface NodeActionRequest {
 }
 
 /**
- * The dialog of a menu item, whoever opened it: the action dialog, or the note dialog on the
- * item's nodes. Edit inventory, which is not there yet, opens nothing. `onConfirm`, when given,
+ * The dialog of a menu item, whoever opened it: the action dialog, the silence dialog, or the
+ * note dialog on the item's nodes. Edit inventory, which is not there yet, opens nothing. `onConfirm`, when given,
  * takes the reason in place of sending: the host page runs Take out of production as its own run.
  * Without it, the dialog sends the take-out's drain, and the Shell's runner chains Start
  * maintenance. Any change of the role closes the dialog and sends nothing (spec §12): an admin who
@@ -25,6 +26,7 @@ export interface NodeActionRequest {
  */
 export function NodeActionDialogs({
   request,
+  alertname = null,
   context,
   prefill,
   onClose,
@@ -33,9 +35,14 @@ export function NodeActionDialogs({
   resultNote,
 }: {
   request: NodeActionRequest | null;
+  /**
+   * The alert of the item the dialog comes from, the silence dialog's first scope; none on the host
+   * page or in the palette, which come from no alert.
+   */
+  alertname?: string | null;
   /** Where the dialog comes from, after the system: "HostHighTemperature in rack r10". */
   context: string | null;
-  /** The reason the action dialog opens with. */
+  /** The reason the action dialog opens with, and the silence's comment. */
   prefill: string;
   onClose(): void;
   /** Takes the reason, trimmed, in place of sending. */
@@ -60,6 +67,20 @@ export function NodeActionDialogs({
   if (item.key === 'note') {
     return (
       <NoteDialog key={opened.n} hosts={item.hosts} returnFocus={returnFocus} onClose={onClose} />
+    );
+  }
+  // A silence is not the team's problem taken: it hears of no send, and claims nothing.
+  if (item.key === 'silence') {
+    return (
+      <SilenceDialog
+        key={opened.n}
+        item={{ ...item, key: item.key }}
+        alertname={alertname}
+        context={context}
+        prefill={prefill}
+        returnFocus={returnFocus}
+        onClose={onClose}
+      />
     );
   }
   if (!isActionItem(item)) return null;
