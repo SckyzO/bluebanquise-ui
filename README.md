@@ -274,7 +274,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 ## Known limitations
 
 - Simulated data only and no authentication. The browser keeps, in `localStorage`, the appearance, the preferences of the Settings page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources. Nothing else survives a reload.
-- Notes, claims, the logbook, the journal and the plans live in the simulated BBUI store, which resets with the cluster. The journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
+- Notes, claims, the logbook, Operations' journal and the plans live in the simulated BBUI store, which resets with the cluster. Operations' journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
 - Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
 - A power change on more than 8 nodes goes in batches from the browser, so its tab must stay open and in front: a browser slows the timers of a hidden tab (Chrome, once it has been hidden five minutes, to about one a minute), and the batches go late. Closing the tab stops the batches not sent yet, and the journal entry, written with the first batch, still names every host.
 - The Slurm page's Drain or resume form and its Out of production list do not go through the action dialog: they ask no typed count above 16 nodes, and their Resume asks no reason.
