@@ -67,6 +67,11 @@ const NONE_CHECKED: ReadonlySet<string> = new Set();
 
 const MUTED = 'text-(--color-text-muted)';
 
+// O3's width (R-F1): Cosmos stops at `lg`, 28rem (docs/cosmos-ports.md). The class comes after the
+// size's in the stylesheet, and the drawer's `max-w-full` keeps it within the screen: at 390 px it
+// takes the whole width. The end-to-end test measures it.
+const PANEL_WIDTH = 'w-[45rem]';
+
 const nodeCount = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`;
 
 /**
@@ -543,6 +548,7 @@ export function IssuePanel({
         onClose={onClose}
         side="end"
         size="lg"
+        className={PANEL_WIDTH}
         withBackdrop={false}
         returnFocus={backToRow}
       >

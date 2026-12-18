@@ -612,6 +612,20 @@ test.describe('The issue panel', () => {
     return storm;
   }
 
+  test('the panel is 45rem wide, as O3 draws it, and takes the whole width at 390 px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1340, height: 900 });
+    await page.goto('/operations?issue=c330');
+    const drawer = panel(page, /BMC answers/);
+    await expect(drawer).toBeVisible();
+    await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(720);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+    await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(viewport);
+  });
+
   test('a click on c330 opens its panel; Drain… takes the node for you and the thread says so', async ({
     page,
   }) => {

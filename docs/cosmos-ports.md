@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.14.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0 and 0.14.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Fifty-three gaps and two candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Fifty-four gaps and two candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -102,6 +102,7 @@ Every entry was checked against the code: the workaround it names is gone, or it
 - A `Drawer` with `withBackdrop={false}` still traps Tab: `useFocusTrap` runs whatever the backdrop, so the page beside a non-modal drawer leaves the Tab order while it is open. The issue panel (`src/pages/operations/IssuePanel.tsx`) is such a drawer. From the keyboard, triage goes Escape, which gives the focus back to the row, then the next row and Enter; the pointer reaches the rows beside it, and a click on one moves the panel. From its heading, which takes the focus but is no Tab stop, Shift+Tab does leave it, as the trap's row above says. The proposal is no trap on a drawer with no backdrop.
 - `DataTable` gives no handle on a row: no ref, and no attribute with its key. The Now tab gives the focus back to a row when the issue panel closes, and to the row of the first node a claim took (R-F3): the Nodes cell carries `data-row-nodes`, the row's nodes, and `src/pages/operations/rowFocus.ts` finds the row as that cell's nearest tab stop, the table's row or the phone's card, whichever is drawn. A change of that markup in Cosmos breaks it; `IssuePanel.test.tsx` and `NowTab.test.tsx` pin where the focus goes. The proposal is a `data-row-key` attribute on each row and card, or a handle that focuses the row of a key.
 - `Drawer.Header` gives no handle on its title, and cuts the title and the description to one line. The issue panel's heading takes the focus as the panel opens (spec section 14): `src/pages/operations/IssuePanel.tsx` finds it through the drawer's `aria-labelledby` and gives it `tabindex="-1"`. A title longer than the panel is cut with an ellipsis: the panel puts it whole in a `title` for the pointer, and keeps the lines under the title in its body, where they wrap. The proposal is a ref on the title, or a heading that `initialFocus` can name, and a header that wraps.
+- `Drawer` has no size past `lg` (28rem). The issue panel takes the width of the approved O3 panel, 45rem (`src/pages/operations/IssuePanel.tsx`), through the drawer's `className`: `w-[45rem]` comes after `w-[28rem]` in the stylesheet, so it wins, and the drawer's `max-w-full` keeps it within the screen, the whole width at 390 px. The end-to-end test measures it, since a change in the order of the two classes would bring back 28rem. The proposal is an `xl` size, or a `width` prop.
 
 ## Not gaps
 

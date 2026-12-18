@@ -318,7 +318,7 @@ A node is "ready to finish" when steps 1 and 2 of its Back to production are don
 
 ### 6. The detail panel
 
-A Cosmos `Drawer`, side `end`, size `lg`, non-modal. It opens on a row click and its node is in the URL (`?issue=c301`). Escape or Close removes the parameter and gives the focus back to the row.
+A Cosmos `Drawer`, side `end`, non-modal, 45rem wide (720 px) as O3 draws it, past Cosmos' largest size, `lg` (28rem), and never wider than the screen. It opens on a row click and its node is in the URL (`?issue=c301`). Escape or Close removes the parameter and gives the focus back to the row.
 
 **Header:**
 
@@ -785,7 +785,7 @@ The guards are fixed by the maintainer and are not settings: the count above 16,
 ### 14. Narrow screens, keyboard, times
 
 - **390 px:** the counters stack (`PipelineStages` does it below `sm`), the filters wrap, the table uses `DataTable`'s cards, the panel and the dialogs take the full width, Planned shows its list. No horizontal scroll.
-- **1280 to 1440 px**, sidebar open: the table has its seven columns. The panel, `lg`, covers its right part, and Who and Last update stay readable once it closes.
+- **1280 to 1440 px**, sidebar open: the table has its seven columns. The panel, 45rem wide, covers its right part, and Who and Last update stay readable once it closes.
 - **Keyboard:** Enter opens a row. The panel takes the focus on its heading, and Escape gives it back to the row. Menus and dialogs follow the host spec's section 13. When an action resolves the item, the panel says "This issue is over" and keeps the focus on its heading. No single-key shortcut (maintainer).
 - **Live regions:** the result's "3 of 4 done" is a `role="status"`, read once at the end, not at every node.
 - **Times:** the host spec's section 15, with `formatWhen`.
