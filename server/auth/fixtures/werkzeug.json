@@ -1,0 +1,30 @@
+{
+  "made_with": "docker run --rm -i python:3.13-slim sh -c 'pip install --quiet --no-cache-dir werkzeug==3.1.9 && python -' (werkzeug.security.generate_password_hash over the cases of the task brief)",
+  "hashes": [
+    {
+      "password": "correct horse battery",
+      "method": "scrypt",
+      "hash": "scrypt:32768:8:1$bY0GwT2iMymX5t9R$b2998741b586c9acec47e3963b2ed03e06c82794da188b5f76e4f2276cd98ff2f0b51ee6ea624b1140d8fbb129614d42a56ff9fad8b5e3e28b89ba59c01099e2"
+    },
+    {
+      "password": "pâté de foie",
+      "method": "scrypt:16384:8:1",
+      "hash": "scrypt:16384:8:1$KhEzhfmZUVCKKfiZ$cfff854979bede76397001f74cfa6f5a6ed53b2e7066e1cf62ee6af2dc63629fdf6bd1fa5f2d8d28e26ccf9f140fa71f0a2324d4282ecfdfb041cd771da6532c"
+    },
+    {
+      "password": "correct horse battery",
+      "method": "pbkdf2:sha256:1000",
+      "hash": "pbkdf2:sha256:1000$8ajpp8Uy4iy3yPy2$67ceb61685df83a5c208565942d183a8d96dc61e3cd6ce8ff9d0af30f4fd714d"
+    },
+    {
+      "password": "pâté de foie",
+      "method": "pbkdf2:sha512:1000",
+      "hash": "pbkdf2:sha512:1000$55PQCz8cXoZ6582D$bc7d2cf6e0c993f6e38b899ca0a254f6b74965fd618b50ee2566fde3d85f2c3b70930dc18e1602ec6ba285a0f0bfd1c36af51a4d35ebd165afe739e9cdb5a9ab"
+    },
+    {
+      "password": "",
+      "method": "pbkdf2:sha256:1000",
+      "hash": "pbkdf2:sha256:1000$SKcNHnrw1yCf1437$5c9a27cd8f60803235e1142888f95a2713a2cc02d886c2ead161f923533c0160"
+    }
+  ]
+}
