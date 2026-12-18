@@ -10,6 +10,8 @@ export interface HostInput {
   alerts: Alert[];
   events: ClusterEvent[];
   sources: Snapshot['sources'];
+  /** The snapshot's time, ms: how old a record is reads against it, never the wall clock. */
+  now: number;
 }
 
 /**
@@ -122,7 +124,7 @@ export function dataAt({ detail, sources }: HostDetailInput, pack: Pack): number
 }
 
 /**
- * What a stale pack leaves of the host, in the words the pill's tooltip and the State card share:
+ * What a stale pack leaves of the host, in the words the verdict's why line and the host tiles share:
  * "Never probed", "No data yet from Slurm", "No fresh data from Slurm since 10:02 UTC", "No fresh
  * data from Supervision, last pass at 09:40 UTC". The band's titles put the pack first (`title`):
  * "Supervision: never probed", "Slurm: no data yet", "Slurm: no fresh data since 10:02 UTC".
@@ -168,16 +170,19 @@ export interface ProductionStep {
   hint?: string;
 }
 
-const NO_START_TIME = 'No start time is known: any note or logbook entry counts.';
+/** With no start time known, how old a record may be and still do step 1: 7 days. */
+export const RECORD_WINDOW_MS = 7 * 24 * 3600 * 1000;
+const NO_START_TIME = 'No start time is known: a note or logbook entry from the last 7 days counts.';
 /** The Slurm states of a node that takes jobs. */
 export const SLURM_UP = ['idle', 'mix', 'alloc'];
 
 /**
- * The newest record, note or logbook entry, at or after `leftProductionAt`; any record when it is
- * null. A note and an entry written in the same ms: the note.
+ * The newest record, note or logbook entry, at or after `leftProductionAt`. When it is null, one
+ * from the last `RECORD_WINDOW_MS`: an old note left from another repair must not do step 1. A note
+ * and an entry written in the same ms: the note.
  */
 export function productionRecord(input: HostInput): ProductionRecord | null {
-  const left = leftProductionAt(input);
+  const left = leftProductionAt(input) ?? input.now - RECORD_WINDOW_MS;
   const { notes, logbook } = input.detail.store;
   const records: ProductionRecord[] = [
     ...notes.map(({ text, by, at }) => ({ kind: 'note' as const, text, by, at })),
@@ -185,7 +190,7 @@ export function productionRecord(input: HostInput): ProductionRecord | null {
   ];
   let newest: ProductionRecord | null = null;
   for (const record of records) {
-    if (left !== null && record.at < left) continue;
+    if (record.at < left) continue;
     if (newest === null || record.at > newest.at) newest = record;
   }
   return newest;

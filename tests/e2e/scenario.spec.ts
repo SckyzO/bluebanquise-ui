@@ -32,12 +32,18 @@ test('the GPU scenario runs to the end and g042 is back to OK', async ({ page })
   await expect(next).toBeDisabled();
 
   await expect(page.getByRole('heading', { name: 'g042', level: 1 })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Federated state' })).toContainText('OK', {
+  // Supervision's value is the only "OK" among the four tiles (Slurm says Idle, Power On, Alerts
+  // None firing), so this reads that tile's word.
+  await expect(
+    page.getByRole('region', { name: 'Systems' }).getByText('OK', { exact: true })
+  ).toBeVisible({
     timeout: 40_000,
   });
 
-  // The host is back in production: the card is gone and the pill says so.
-  await expect(page.getByRole('region', { name: 'Back to production', exact: true })).toHaveCount(0);
+  // The host is back in production: the card is gone and the verdict says so.
+  await expect(page.getByRole('region', { name: 'Back to production', exact: true })).toHaveCount(
+    0
+  );
   await expect(page.getByText('In production', { exact: true }).first()).toBeVisible({
     timeout: 40_000,
   });

@@ -88,8 +88,8 @@ test('the Drift findings draw no frame of their own', async ({ page }) => {
 });
 
 test('the Actions of a host draw no frame of their own', async ({ page }) => {
-  // The host's Actions table is on the Events tab; an action puts a job in it.
-  await page.goto('/hosts/c001?tab=events');
+  // The host's Actions table is on the Journal tab; an action puts a job in it.
+  await page.goto('/hosts/c001?tab=journal');
   await page.getByRole('button', { name: /^Actions/ }).click();
   await page.getByRole('menuitem', { name: 'Drain…' }).click();
   const dialog = page.getByRole('dialog');
