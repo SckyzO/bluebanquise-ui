@@ -747,6 +747,23 @@ describe('the Settings page', () => {
     }
   });
 
+  it('gives each card its icon, hidden from assistive technology', () => {
+    for (const path of ['/settings', '/settings?tab=configuration']) {
+      const view = show('admin', path);
+      const headings = screen.getAllByRole('heading', { level: 2 });
+      expect(headings.length).toBeGreaterThan(5);
+      for (const h of headings) {
+        const card = h.closest('section')!;
+        // One hidden icon sits before the title in the card.
+        const before = [...card.querySelectorAll('svg[aria-hidden="true"]')].filter(
+          (svg) => svg.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING
+        );
+        expect(before, h.textContent ?? '').toHaveLength(1);
+      }
+      view.unmount();
+    }
+  });
+
   it('Time says how times are shown and which range charts open with', () => {
     show('admin', '/settings');
     expect(
