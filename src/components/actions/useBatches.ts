@@ -1,5 +1,6 @@
-// The power changes sent in batches, held by the Shell's `BatchRunner` so that they outlive the
-// page that sent them: what `useNodeAction` hands over, and what a result reads while they go.
+// The power changes sent in batches and the take-outs, held by the Shell's `BatchRunner` so that
+// they outlive the page that sent them: what `useNodeAction` hands over, and what a result reads
+// while they go.
 import { createContext, useContext } from 'react';
 import type { ConfirmKey, DirectKey, ReasonKey } from '../actionAsks';
 import type { PowerChangeKey } from './guards';
@@ -15,6 +16,14 @@ export interface BatchState {
   /** When it was sent; null until then, and for a batch left unsent. */
   sentAt: number | null;
   /** Its pack job; null until it is sent, and for a batch left unsent. */
+  job: string | null;
+  /** Why it was not sent: the pack's refusal, or `NOT_SENT_ROLE`; null otherwise. */
+  refused: string | null;
+}
+
+/** A take-out's second step: Start maintenance on the nodes the drain took, once its job ended. */
+export interface MaintenanceStep {
+  /** Its pack job; null until it is sent, and when it was not or had no node to go to. */
   job: string | null;
   /** Why it was not sent: the pack's refusal, or `NOT_SENT_ROLE`; null otherwise. */
   refused: string | null;
@@ -36,6 +45,11 @@ export interface SentAction {
   jobs: string[];
   /** The batches of a power change on more than 8 nodes; null for an action sent in one call. */
   batches: BatchState[] | null;
+  /**
+   * Take out of production's Start maintenance, which follows its drain (`id`); null for any other
+   * action.
+   */
+  maintenance: MaintenanceStep | null;
 }
 
 /** What a batch says when the role lost the right to send it. */
@@ -59,7 +73,12 @@ export interface Batches {
     reason: string,
     onRefused?: (message: string) => void
   ): SentAction | null;
-  /** The action as it stands now; undefined for an id this tab did not send in batches. */
+  /**
+   * Follows a take-out whose drain `useNodeAction` sent: once the drain job ends, Start maintenance
+   * goes to the nodes it took, through the role gate as it is sent, and writes no entry of its own.
+   */
+  follow(takeOut: SentAction): void;
+  /** The action as it stands now; undefined for an id this tab did not send in batches or follow. */
   get(id: string): SentAction | undefined;
 }
 

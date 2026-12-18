@@ -1,36 +1,71 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { USER, useRole } from '../../app/role';
-import { useSource } from '../../data/source';
-import { actionToast, askOf, requestOf } from '../actionAsks';
+import type { ActionJob, Snapshot } from '../../data/model';
+import type { ActionRequest } from '../../data/runAction';
+import { useSnapshot, useSource } from '../../data/source';
+import { REASON_ASKS, actionToast, askOf, requestOf } from '../actionAsks';
 import { useRunAction, warnNotJournaled } from '../useRunAction';
 import { BATCH_GAP_MS, roleRefusal } from './guards';
+import { takeOutNext } from './takeOut';
 import {
   BatchContext,
   NOT_SENT_ROLE,
   notSentName,
   type BatchState,
   type Batches,
+  type SendKey,
   type SentAction,
 } from './useBatches';
 
 // What the journal says of the hosts a role change left unsent.
 const ROLE_CHANGED = 'the role changed';
 
+const selectActions = (s: Snapshot) => s.actions;
+
+/** The toast of the hosts a role change left unsent: the dialog that sent them may be closed. */
+function toastRoleLost(name: string, hosts: string[]) {
+  toast.error(`${actionToast(name, hosts)}: not sent`, { description: 'Your role changed.' });
+}
+
 /**
- * Sends the power changes on more than 8 nodes, from the Shell, so that a page change stops none of
- * them. The first batch goes at once and writes the one journal entry, with every host and the
- * number of batches; each next one goes `BATCH_GAP_MS` later, through the role gate as it is sent,
- * and writes nothing. A role that lost the right leaves the rest unsent: the batches say so, a toast
- * too, and an entry "Power reset not sent" names their hosts. A batch the pack refuses is left
- * unsent the same way, and the next ones go on. The tab closing stops what is left: the dialog
- * says to keep it open.
+ * Hands the jobs over on each new snapshot. The runner mounts it only while a take-out's drain
+ * runs: it does not read every snapshot for nothing.
+ */
+function DrainWatch({ onJobs }: { onJobs(jobs: ActionJob[]): void }) {
+  const actions = useSnapshot(selectActions);
+  useEffect(() => {
+    onJobs(actions);
+  }, [actions, onJobs]);
+  return null;
+}
+
+/**
+ * A step sent after the action's first call: its job, else why it did not go, the pack's message,
+ * or null when the role lost the right to send it.
+ */
+type Step = { job: string } | { refused: string | null };
+
+/**
+ * Sends what an action does after its first call, from the Shell, so that a page change stops none
+ * of it: the power changes on more than 8 nodes, and the take-outs' Start maintenance.
+ *
+ * A power change's first batch goes at once and writes the one journal entry, with every host and
+ * the number of batches; each next one goes `BATCH_GAP_MS` later, through the role gate as it is
+ * sent, and writes nothing. A role that lost the right leaves the rest unsent: the batches say so, a
+ * toast too, and an entry "Power reset not sent" names their hosts. A batch the pack refuses is left
+ * unsent the same way, and the next ones go on. The tab closing stops what is left: the dialog says
+ * to keep it open.
+ *
+ * A take-out's drain, sent by `useNodeAction`, wrote its one entry. Once the drain job ends, Start
+ * maintenance goes to the nodes it took, through the role gate, and writes nothing; not sent, it is
+ * said as a batch is, "Start maintenance not sent".
  */
 export function BatchRunner({ children }: { children: ReactNode }) {
   const source = useSource();
   const run = useRunAction();
   const { role } = useRole();
-  // The role as of now, for a batch sent long after the render that started it.
+  // The role as of now, for a step sent long after the render that started its action.
   const roleNow = useRef(role);
   useEffect(() => {
     roleNow.current = role;
@@ -45,6 +80,36 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       pending.clear();
     };
   }, []);
+
+  // Sends a step that comes after the action's first call, through the role gate as it goes, `key`
+  // on `count` nodes, and with no entry of its own: the first call wrote the action's.
+  const sendStep = useCallback(
+    (key: SendKey, count: number, title: string, request: ActionRequest): Step => {
+      if (roleRefusal(roleNow.current, key, count) !== null) return { refused: null };
+      const refusal: { message?: string } = {};
+      const job = run(title, { ...request, journalAs: null }, (message) => {
+        refusal.message = message;
+      });
+      if (job !== null) return { job };
+      // No message: `useRunAction`'s own gate, the role can no longer act.
+      return { refused: refusal.message ?? null };
+    },
+    [run]
+  );
+
+  // Writes that these hosts of an action were never sent, and why: its entry, written with its first
+  // call, named them.
+  const recordNotSent = useCallback(
+    (name: string, hosts: string[], why: string) => {
+      try {
+        source.store.recordAction({ hosts, action: notSentName(name), text: why }, USER);
+      } catch (e) {
+        if (!(e instanceof Error)) throw e;
+        warnNotJournaled(e.message);
+      }
+    },
+    [source]
+  );
 
   const start = useCallback<Batches['start']>(
     (key, batches, reason, onRefused) => {
@@ -80,6 +145,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
           job: i === 0 ? first : null,
           refused: null,
         })),
+        maintenance: null,
       };
 
       const update = (change: (batch: BatchState, i: number) => BatchState, job?: string) =>
@@ -98,47 +164,27 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       const leaveUnsent = (from: number, to: number, refused: string, why: string) => {
         update((batch, i) => (i >= from && i < to ? { ...batch, refused } : batch));
         const unsent = batches.slice(from, to).flat();
-        try {
-          source.store.recordAction(
-            { hosts: unsent, action: notSentName(ask.name), text: why },
-            USER
-          );
-        } catch (e) {
-          if (!(e instanceof Error)) throw e;
-          warnNotJournaled(e.message);
-        }
+        recordNotSent(ask.name, unsent, why);
         return unsent;
       };
 
       const roleLost = (from: number) => {
-        const unsent = leaveUnsent(from, count, NOT_SENT_ROLE, ROLE_CHANGED);
-        toast.error(`${actionToast(ask.name, unsent)}: not sent`, {
-          description: 'Your role changed.',
-        });
+        toastRoleLost(ask.name, leaveUnsent(from, count, NOT_SENT_ROLE, ROLE_CHANGED));
       };
 
       const send = (i: number) => {
         // The admin rule counts every node of the action, not this batch's: a last batch of one
         // node is still part of a power change on many.
-        if (roleRefusal(roleNow.current, key, hosts.length) !== null) return roleLost(i);
-        const refusal: { message?: string } = {};
-        const job = run(
-          title(i),
-          { ...requestOf(ask, batches[i]!, reason), journalAs: null },
-          (message) => {
-            refusal.message = message;
-          }
-        );
-        if (job !== null) {
+        const step = sendStep(key, hosts.length, title(i), requestOf(ask, batches[i]!, reason));
+        if ('job' in step) {
           const sentAt = source.getSnapshot().now;
-          update((batch, j) => (j === i ? { ...batch, sentAt, job } : batch), job);
-        } else if (refusal.message !== undefined) {
-          leaveUnsent(i, i + 1, refusal.message, refusal.message);
-          // The dialog that sent the action may be closed by now: the toast says which batch.
-          toast.error(`${title(i)}: refused`, { description: refusal.message });
-        } else {
-          // `useRunAction`'s own gate: the role can no longer act.
+          update((batch, j) => (j === i ? { ...batch, sentAt, job: step.job } : batch), step.job);
+        } else if (step.refused === null) {
           return roleLost(i);
+        } else {
+          leaveUnsent(i, i + 1, step.refused, step.refused);
+          // The dialog that sent the action may be closed by now: the toast says which batch.
+          toast.error(`${title(i)}: refused`, { description: step.refused });
         }
         if (i + 1 < count) later(i + 1);
       };
@@ -155,9 +201,82 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       if (count > 1) later(1);
       return action;
     },
-    [run, source]
+    [run, source, sendStep, recordNotSent]
   );
 
-  const value = useMemo<Batches>(() => ({ start, get: (id) => sent.get(id) }), [start, sent]);
-  return <BatchContext value={value}>{children}</BatchContext>;
+  // The take-outs whose drain job has not ended yet, by the drain's id: a ref, so that each is
+  // followed up once. The jobs are watched while there is one.
+  const draining = useRef(new Map<string, SentAction>());
+  const [watching, setWatching] = useState(false);
+
+  const follow = useCallback<Batches['follow']>((takeOut) => {
+    draining.current.set(takeOut.id, takeOut);
+    setSent((all) => new Map(all).set(takeOut.id, takeOut));
+    setWatching(true);
+  }, []);
+
+  // A take-out's second step, on the nodes its drain took. Not sent, they stay drained: the result
+  // fails them with why, a toast says it, and an entry "Start maintenance not sent" names them.
+  const startMaintenance = useCallback(
+    (takeOut: SentAction, hosts: string[]) => {
+      const ask = REASON_ASKS.maintStart;
+      const title = actionToast(ask.name, hosts);
+      const step = sendStep(
+        'maintStart',
+        hosts.length,
+        title,
+        requestOf(ask, hosts, takeOut.reason)
+      );
+      const job = 'job' in step ? step.job : null;
+      const refused = 'job' in step ? null : (step.refused ?? NOT_SENT_ROLE);
+      setSent((all) => {
+        const now = all.get(takeOut.id);
+        if (now === undefined) return all;
+        return new Map(all).set(takeOut.id, {
+          ...now,
+          jobs: job === null ? now.jobs : [...now.jobs, job],
+          maintenance: { job, refused },
+        });
+      });
+      if ('job' in step) return;
+      if (step.refused === null) {
+        recordNotSent(ask.name, hosts, ROLE_CHANGED);
+        toastRoleLost(ask.name, hosts);
+      } else {
+        recordNotSent(ask.name, hosts, step.refused);
+        toast.error(`${title}: refused`, { description: step.refused });
+      }
+    },
+    [sendStep, recordNotSent]
+  );
+
+  // Each new list of jobs: a take-out whose drain ended sends Start maintenance on the nodes it took,
+  // whatever page is open. A drain that took none ends the take-out there. The drain is its id as a
+  // Slurm drain: ids can repeat after the Director's Reset cluster.
+  const drainsSeen = useCallback(
+    (jobs: ActionJob[]) => {
+      for (const [id, takeOut] of draining.current) {
+        const drain = jobs.find(
+          (job) => job.id === id && job.pack === 'slurm' && job.action === 'drain'
+        );
+        const hosts = drain === undefined ? null : takeOutNext(drain, takeOut.hosts);
+        if (hosts === null) continue;
+        draining.current.delete(id);
+        if (hosts.length > 0) startMaintenance(takeOut, hosts);
+      }
+      if (draining.current.size === 0) setWatching(false);
+    },
+    [startMaintenance]
+  );
+
+  const value = useMemo<Batches>(
+    () => ({ start, follow, get: (id) => sent.get(id) }),
+    [start, follow, sent]
+  );
+  return (
+    <BatchContext value={value}>
+      {children}
+      {watching && <DrainWatch onJobs={drainsSeen} />}
+    </BatchContext>
+  );
 }
