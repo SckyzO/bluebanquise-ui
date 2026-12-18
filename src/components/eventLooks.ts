@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import type { ClusterEvent } from '../data/model';
 
+export { kindLabel } from '../data/eventKinds';
+
 type Look = {
   icon: LucideIcon;
   intent: Extract<Intent, 'neutral' | 'info' | 'success' | 'warning' | 'danger'>;
@@ -25,8 +27,3 @@ export const EVENT_LOOKS: Record<ClusterEvent['kind'], Look> = {
   Resolved: { icon: CircleCheck, intent: 'success' },
   AUDIT: { icon: ShieldCheck, intent: 'neutral' },
 };
-
-/** A kind in words: "Maintenance Start", and "Audit line" for the audit trail. */
-export function kindLabel(kind: ClusterEvent['kind']): string {
-  return kind === 'AUDIT' ? 'Audit line' : kind.replace(/([a-z])([A-Z])/g, '$1 $2');
-}

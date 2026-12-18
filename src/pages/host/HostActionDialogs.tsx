@@ -35,12 +35,25 @@ export type HostDialog =
 /** Asks for a dialog; `returnFocus` is where the focus goes back to when it closes. */
 export type OpenDialog = (kind: HostDialog, returnFocus?: RefObject<HTMLElement | null>) => void;
 
+/** Opens the logbook dialog with `text` as What was done; `onAdded` runs once the store has the entry. */
+export type OpenLogbook = (
+  text: string,
+  onAdded: () => void,
+  returnFocus?: RefObject<HTMLElement | null>
+) => void;
+
 /**
  * The page's one open dialog: one of its own, or a menu item's on the host, which the shared
  * dialogs serve. Hold it in state: `NodeActionDialogs` opens a new dialog for a new request.
  */
 export type DialogRequest =
-  | { kind: PageDialog; returnFocus?: RefObject<HTMLElement | null> }
+  | { kind: Exclude<PageDialog, 'logbook'>; returnFocus?: RefObject<HTMLElement | null> }
+  | {
+      kind: 'logbook';
+      returnFocus?: RefObject<HTMLElement | null>;
+      text?: string;
+      onAdded?: () => void;
+    }
   | ({ kind: 'item' } & NodeActionRequest);
 
 const selectNow = (s: Snapshot) => s.now;
@@ -159,8 +172,20 @@ export function HostActionDialogs({
     );
   }
 
-  const { kind, returnFocus } = request;
-  if (kind === 'run') {
+  const { returnFocus } = request;
+  if (request.kind === 'logbook') {
+    return (
+      <LogbookDialog
+        host={name}
+        returnFocus={returnFocus}
+        initialText={request.text}
+        onAdded={request.onAdded}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (request.kind === 'run') {
     return (
       <ReasonDialog
         title={`Back to production: ${name}`}
@@ -186,26 +211,22 @@ export function HostActionDialogs({
     );
   }
 
-  if (kind === 'takeOver') {
-    // Not stale: the holder asked about still holds the claim, and it is not the user.
-    const { by, since } = claim!;
-    return (
-      <GoneOpenerConfirm
-        open
-        intent="warning"
-        layout="horizontal"
-        title={`Take over ${name}`}
-        message={`${by} is on ${name} since ${formatWhen(since, now, timeZone)}. Take over?`}
-        cancelLabel="Cancel"
-        labels={{ confirm: 'Take over' }}
-        onClose={onClose}
-        onConfirm={() => {
-          onClose();
-          storeWrite(`You are on ${name}`, () => store.claim([name], USER, true));
-        }}
-      />
-    );
-  }
-
-  return <LogbookDialog host={name} returnFocus={returnFocus} onClose={onClose} />;
+  // Takeover is the last kind. Not stale: the holder asked about still holds the claim, and it is not the user.
+  const { by, since } = claim!;
+  return (
+    <GoneOpenerConfirm
+      open
+      intent="warning"
+      layout="horizontal"
+      title={`Take over ${name}`}
+      message={`${by} is on ${name} since ${formatWhen(since, now, timeZone)}. Take over?`}
+      cancelLabel="Cancel"
+      labels={{ confirm: 'Take over' }}
+      onClose={onClose}
+      onConfirm={() => {
+        onClose();
+        storeWrite(`You are on ${name}`, () => store.claim([name], USER, true));
+      }}
+    />
+  );
 }

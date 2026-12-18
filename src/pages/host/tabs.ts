@@ -3,7 +3,7 @@ export const HOST_TABS = [
   'probes',
   'metrics',
   'jobs',
-  'events',
+  'journal',
   'logs',
   'console',
   'inventory',
@@ -11,9 +11,13 @@ export const HOST_TABS = [
 
 export type HostTab = (typeof HOST_TABS)[number];
 
-/** The tab of the `tab` parameter: anything unknown, or missing, is the Overview. */
+/**
+ * The tab of the `tab` parameter: anything unknown, or missing, is the Overview. The Journal
+ * took the Events tab's place, so an old `?tab=events` link opens it.
+ */
 export function hostTabOf(param: string | null): HostTab {
-  return HOST_TABS.find((tab) => tab === param) ?? 'overview';
+  const wanted = param === 'events' ? 'journal' : param;
+  return HOST_TABS.find((tab) => tab === wanted) ?? 'overview';
 }
 
 /** The parameters with this tab chosen. The Overview is the default, so it has no parameter. */
