@@ -18,6 +18,8 @@ export type FixtureName =
   | 'c145'
   | 'c330'
   | 'io01'
+  | 'svc4'
+  | 'c288'
   | 'c001'
   | 'stale-slurm'
   | 'never-probed'
@@ -35,6 +37,8 @@ const HOST_OF: Record<FixtureName, string> = {
   c145: 'c145',
   c330: 'c330',
   io01: 'io01',
+  svc4: 'svc4',
+  c288: 'c288',
   c001: 'c001',
   'stale-slurm': 'c098',
   'never-probed': 'c301',
@@ -58,7 +62,8 @@ export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): Ho
   if (name === 'c017-mockup') source.act.maintStart([host], 'disk swap', 'mlefevre');
   if (name === 'io01') source.act.maintStart([host], 'RAID rebuild', 'jdoe');
   let snap: Omit<Snapshot, 'board'> = source.getSnapshot();
-  const silent = name === 'never-operation'
+  const silent =
+    name === 'never-operation'
       ? 'operation'
       : name === 'never-supervision'
         ? 'supervision'

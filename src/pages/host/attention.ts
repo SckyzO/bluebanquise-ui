@@ -28,13 +28,8 @@ export type RowAction = 'ack' | 'maintStop' | 'resume' | 'alertmanager' | 'alert
 
 export const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
 
-/** How long an alert has fired: "3 h", "12 min". */
-export function firingFor(since: number, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - since) / 60_000));
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
-}
+/** How long an alert has fired: "3 h", "12 min". One rule with the tiles' (`data/age.ts`). */
+export { durationText as firingFor } from '../../data/age';
 
 export function attentionRows(input: HostInput): AttentionRow[] {
   const { detail, alerts, events } = input;
@@ -80,7 +75,8 @@ export function attentionRows(input: HostInput): AttentionRow[] {
     .filter((a) => a.state === 'firing')
     .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.since - a.since);
   for (const alert of firing.slice(0, ALERT_ROWS)) rows.push({ kind: 'alert', alert });
-  if (firing.length > ALERT_ROWS) rows.push({ kind: 'moreAlerts', count: firing.length - ALERT_ROWS });
+  if (firing.length > ALERT_ROWS)
+    rows.push({ kind: 'moreAlerts', count: firing.length - ALERT_ROWS });
   return rows;
 }
 
@@ -158,8 +154,5 @@ export function focusAfterRowGone(before: string[], gone: string, now: string[])
   const i = before.indexOf(gone);
   if (i === -1) return null;
   const still = (id: string) => now.includes(id);
-  return (
-    before.slice(i + 1).find(still) ?? before.slice(0, i).reverse().find(still) ?? null
-  );
+  return before.slice(i + 1).find(still) ?? before.slice(0, i).reverse().find(still) ?? null;
 }
-
