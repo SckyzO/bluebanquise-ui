@@ -24,3 +24,10 @@
 main[tabindex='-1']:focus {
   outline: none;
 }
+
+/* A host page keeps its header, tiles and links row in place from one section to another. A long
+   section scrolls and a short one does not: the page keeps the scrollbar's room either way, so the
+   top keeps its width. */
+main:has([data-host-section]) {
+  scrollbar-gutter: stable;
+}
