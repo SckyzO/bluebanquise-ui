@@ -144,7 +144,9 @@ The entry records what was sent; the result stays in the pack's job.
 - The silence durations and the power dialog without Stop are the maintainer's later answers.
 - "Take out of production" keeps the host spec's behavior and text: maintenance starts once the drain job succeeds, not "once its jobs end".
 - The journal line of the result names the nodes it was sent to, not only those that succeeded. A Retry writes its own line.
-- The panel's node table has no temperature column; its Cause column shows the alert summary.
+- The panel's node table has no temperature column. Its Cause column shows the cause's label on one line, the alert's name for an alert, and the alert's summary is the cell's title, which an operator reads on hover (section 6).
+- The panel names the checked nodes in a line under its controls, "On the 4 checked nodes: c[301-304].", not in the first line of the Actions menu as A2 draws it (section 6).
+- The Actions menu keeps the host page's group order: Production, Alertmanager, Supervision, Slurm. A2 puts Alertmanager first, then Slurm and Supervision (section 7).
 - A journal row opens the node's Events tab, not "the right date": the host page has no time travel.
 - The Planned tab follows the Times preference, not always UTC. Racks hold 32 compute nodes, as in the simulator, not 96.
 - The mockup's caption has the plan's detail list "the Slurm jobs that end before the window". The model has no job end times (Out of scope), so the panel shows the nodes and their state, and the dialog counts the running jobs.
