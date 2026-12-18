@@ -24,8 +24,8 @@ Every entry was checked against the code: the workaround it names is gone, or it
 | Gap | Status | In BB UI |
 | --- | --- | --- |
 | `SectionCard` takes no `id` | Closed in 0.13.0 | `SectionCard` takes `id`. The wrapper `div` in `src/pages/settings/SettingsSection.tsx` is gone. |
-| No scroll-spy list down the side | Closed in 0.13.0 | `StickyScrollNav` takes `orientation="vertical"`. `src/pages/settings/SettingsLayout.tsx` uses it, and the home-built scroll is gone. |
-| `FormFooter` is not sticky and its submit button takes no `aria-describedby` | Closed in 0.13.0 | `FormFooter` takes `sticky` and `submitDescribedBy`. `ConfigurationTab.tsx` passes both, and the children and the sticky classes are gone. |
+| No scroll-spy list down the side | Closed in 0.13.0 | `StickyScrollNav` takes `orientation="vertical"`. Settings used it for its list of sections until it moved to tabs: `SettingsLayout.tsx` is gone, nothing uses it now, and the home-built scroll stays gone. |
+| `FormFooter` is not sticky and its submit button takes no `aria-describedby` | Closed in 0.13.0 | `FormFooter` takes `sticky` and `submitDescribedBy`. The own node map style editor, in `NodeMapStyleSection.tsx`, passes `submitDescribedBy`. Settings has Save and Discard in its page header now, so `ConfigurationTab.tsx`, its sticky footer and the classes it used are gone. |
 | `FormRow` links its description only to Cosmos controls | Closed in 0.13.0 | `FormRow` links its description to the field it wraps. The repeated hidden text and the `aria-describedby` on the plain `Input` in `ConfigurationTab.tsx` are gone. |
 | `Modal.Alert` does not link its message with `aria-describedby` | Closed in 0.13.0 | `Modal.Alert` links its message. There was nothing to remove. |
 | `Modal` has no `initialFocus` and its trap overrides `autoFocus` | Closed in 0.13.0 | `Modal` takes `initialFocus` and `returnFocus`. `ReasonDialog.tsx` passes `initialFocus` only, and `SavedFilters.tsx` passes both. The effects that moved the focus, and the old `restoreFocus` in `src/app/focus.ts`, are gone. `focusIfLost` stays as a last resort, for an opener that a confirmed action disables. |
