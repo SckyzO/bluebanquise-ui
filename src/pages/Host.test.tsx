@@ -193,16 +193,22 @@ describe('the host page', () => {
     expect(tab('Probes')).toHaveAccessibleName('Probes');
   });
 
+  it('the Overview has the four system tiles and no "Federated state"', () => {
+    mount('/hosts/c017');
+    expect(screen.getByRole('region', { name: 'Systems' })).toBeInTheDocument();
+    expect(screen.queryByText('Federated state')).toBeNull();
+  });
+
   it('?tab=probes opens Probes; ?tab=nope opens the Overview', () => {
     mount('/hosts/c017?tab=probes');
     expect(selected()).toHaveAccessibleName(/^Probes/);
     expect(screen.getByRole('group', { name: 'Probes' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'State' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Systems' })).toBeNull();
     cleanup();
 
     mount('/hosts/c017?tab=nope');
     expect(selected()).toHaveAccessibleName('Overview');
-    expect(screen.getByRole('region', { name: 'State' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Systems' })).toBeInTheDocument();
   });
 
   it('?tab=events opens the Journal tab and keeps the range', () => {
@@ -461,7 +467,7 @@ describe('the host page', () => {
     ).toEqual(expect.arrayContaining(['Acknowledge error…', 'Resume…']));
   });
 
-  it("the Overview puts the left column's cards first, then the right column's", () => {
+  it("the Overview puts the system tiles first, then the left column's cards, then the right column's", () => {
     mount('/hosts/c017');
     const panel = screen.getByRole('tabpanel');
     const regions = within(panel)
@@ -470,12 +476,12 @@ describe('the host page', () => {
       .map((id) => document.getElementById(id!)!.textContent);
     // c017 is out of production: the card heads the left column.
     expect(regions).toEqual([
+      'Systems',
       'Back to production',
       'Probes',
       'Metrics',
       'Jobs',
       'Latest logs',
-      'State',
       'Journal',
       'Identity',
       'Open in',

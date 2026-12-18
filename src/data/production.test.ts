@@ -95,7 +95,7 @@ describe('slurmReasonParts', () => {
 describe('noFreshData', () => {
   const when = () => '10:02 UTC';
 
-  it('says it as a sentence, for the pill and the State card', () => {
+  it('says it as a sentence, for the pill and the tiles', () => {
     expect(noFreshData('supervision', null, when)).toBe('Never probed');
     expect(noFreshData('supervision', 1, when)).toBe(
       'No fresh data from Supervision, last pass at 10:02 UTC'
