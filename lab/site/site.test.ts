@@ -18,6 +18,7 @@ const ANY_PORTS: SitePorts = {
   ipmi: 0,
   slurmExporter: 0,
   supervisionExporter: 0,
+  control: 0,
 };
 const LOGIN = { user: 'slurm', token: 'site-test-token' };
 const users = createUsersReader(join(__dirname, '../../server/auth/fixtures/users'), () => {});
@@ -47,6 +48,7 @@ async function start(ports: SitePorts = ANY_PORTS): Promise<Site> {
     world: () => w,
     users,
     slurmrestd: LOGIN,
+    control: (_req, res) => res.end('control'),
     host: HOST,
     ports,
     log: (line) => logged.push(line),
@@ -103,11 +105,11 @@ describe('the site', () => {
     expect(res.status).toBe(200);
   });
 
-  it('opens nine listeners, and answers on them all', async () => {
+  it('opens ten listeners, and answers on them all', async () => {
     const { ports } = await start();
     const open = Object.values(ports);
-    expect(open).toHaveLength(9);
-    expect(new Set(open).size).toBe(9);
+    expect(open).toHaveLength(10);
+    expect(new Set(open).size).toBe(10);
     expect(open.every((p) => p > 0)).toBe(true);
     expect(await siteAnswers(HOST, ports)).toBe(true);
   });
@@ -171,8 +173,8 @@ describe('the site', () => {
     const holder = createServer();
     const taken = await listen(holder, 0);
     try {
-      const [supervision, operation, slurmrestd, ...exporters] = await freePorts(8);
-      const [node, dcgm, ipmi, slurmExporter, supervisionExporter] = exporters;
+      const [supervision, operation, slurmrestd, ...exporters] = await freePorts(9);
+      const [node, dcgm, ipmi, slurmExporter, supervisionExporter, control] = exporters;
       const error: unknown = await start({
         supervision,
         operation,
@@ -183,6 +185,7 @@ describe('the site', () => {
         ipmi,
         slurmExporter,
         supervisionExporter,
+        control,
       }).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(SiteError);
       expect((error as Error).message).toBe(`port ${taken} is already taken`);
@@ -204,6 +207,7 @@ describe('the site', () => {
       world: () => w,
       users,
       slurmrestd: LOGIN,
+      control: () => {},
       host: '192.0.2.1',
       ports: ANY_PORTS,
       log: () => {},

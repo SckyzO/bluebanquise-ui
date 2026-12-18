@@ -23,8 +23,8 @@ RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build --chown=root:root /app/dist-lab /app/dist-lab
 
 USER node
-# Supervision, Operation, Slurm, slurmrestd, then node, dcgm, ipmi, slurm and Supervision exporters.
-EXPOSE 8091 8092 8095 6820 9100 9400 9290 9341 9810
+# Supervision, Operation, Slurm, slurmrestd, then node, dcgm, ipmi, slurm and Supervision exporters, then the control API.
+EXPOSE 8091 8092 8095 6820 9100 9400 9290 9341 9810 8081
 # Every check starts a Node process in the site's memory cgroup. During the start period the checks
 # run every --start-interval (1 s, so that up is quick), after it every --interval (30 s, so that
 # the steady cost is small). Needs Docker 25 or later.
