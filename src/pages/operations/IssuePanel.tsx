@@ -166,11 +166,18 @@ function stepsOn(
   return steps;
 }
 
+/** A node's cause: the words of its cell, and the whole of it in the cell's title. */
+interface Cause {
+  text: string;
+  title: string;
+}
+
 /**
- * A node's own signal in words: in maintenance, its first step back not done, named by its id
- * (rework PR 4 adds a step: no count is assumed); a latched check with how long ago; an alert's
- * summary; a Slurm reason. A viewer reads the public label, and the step and the time, which are
- * no free text.
+ * A node's own signal in words, short enough for one line (R-F2): in maintenance, its first step
+ * back not done, named by its id (rework PR 4 adds a step: no count is assumed); a latched check
+ * with how long ago; the signal's label, an alert's name or a Slurm state and reason. An alert's
+ * summary, which names the node again, is in the title. A viewer reads the public label, and the
+ * step and the time, which are no free text.
  */
 function causeOf(
   host: Host,
@@ -178,17 +185,20 @@ function causeOf(
   steps: ReadonlyMap<string, ProductionStep[]> | null,
   now: number,
   canRead: boolean
-): string | null {
+): Cause | null {
+  const said = (text: string, title = text): Cause => ({ text, title });
   const list = steps?.get(host.name);
   const next = list?.findIndex((s) => s.state !== 'done') ?? -1;
-  if (list !== undefined && next >= 0) return `Step ${next + 1}: ${STEP_NAMES[list[next].id]}`;
+  if (list !== undefined && next >= 0)
+    return said(`Step ${next + 1}: ${STEP_NAMES[list[next].id]}`);
   const signal = item.signals.get(host.name);
   if (signal === undefined) return null;
   if (signal.cause.startsWith('check:') && host.latched && !signal.atIsFallback) {
-    return `${signal.publicLabel} latched ${formatDuration(now - signal.at)} ago`;
+    return said(`${signal.publicLabel} latched ${formatDuration(now - signal.at)} ago`);
   }
-  if (!canRead) return signal.publicLabel;
-  return signal.summary || signal.label;
+  if (!canRead) return said(signal.publicLabel);
+  const { label, summary } = signal;
+  return said(label, summary ? `${label}: ${summary}` : label);
 }
 
 /** A dash, which a screen reader reads as a word. */
@@ -234,11 +244,16 @@ function IssueNodes({
     () => jobsPerHost(snapshot.jobs.running, hosts),
     [snapshot.jobs.running, hosts]
   );
+  // One line per node (R-F2), each column as wide as what it shows: "Not a Slurm node", "BMC error".
+  // Cause takes the rest, 12rem at least, which most causes fill whole; in the 45rem panel the table
+  // then scrolls sideways to Who, and Node stays in view. A Back row's nodes have no signal: no Cause.
   const columns = useMemo<ColumnDef<Host>[]>(
     () => [
       {
         key: 'node',
         label: 'Node',
+        width: '5rem',
+        pin: 'start',
         mobile: 'title',
         // Host pages are operators' (spec §12): a viewer reads the name.
         render: (h) =>
@@ -250,17 +265,28 @@ function IssueNodes({
             <span className="font-mono">{h.name}</span>
           ),
       },
-      {
-        key: 'cause',
-        label: 'Cause',
-        render: (h) => {
-          const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
-          return cause === null ? <Nothing word="none" /> : cause;
-        },
-      },
+      ...(item === null
+        ? []
+        : [
+            {
+              key: 'cause',
+              label: 'Cause',
+              minWidth: '12rem',
+              render: (h: Host) => {
+                const cause = causeOf(h, item, steps, now, canRead);
+                if (cause === null) return <Nothing word="none" />;
+                return (
+                  <span className="block truncate" title={cause.title}>
+                    {cause.text}
+                  </span>
+                );
+              },
+            },
+          ]),
       {
         key: 'slurm',
         label: 'Slurm',
+        width: '9rem',
         render: (h) => {
           const state = slurmCellState(h);
           return state === 'none' ? (
@@ -270,22 +296,34 @@ function IssueNodes({
           );
         },
       },
-      { key: 'jobs', label: 'Jobs', align: 'end', render: (h) => jobs.get(h.name) ?? 0 },
+      {
+        key: 'jobs',
+        label: 'Jobs',
+        width: '4rem',
+        align: 'end',
+        render: (h) => jobs.get(h.name) ?? 0,
+      },
       {
         key: 'power',
         label: 'Power',
+        width: '8rem',
         render: (h) => <NodeStateBadge layer="power" state={cellState(h, 'power', snapshot)} />,
       },
       {
         key: 'who',
         label: 'Who',
+        width: '7.5rem',
         render: (h) => {
           const by = board.claimByHost.get(h.name)?.by;
           if (by === undefined) return <span className={MUTED}>nobody</span>;
+          const name = by === board.me.user ? 'you' : by;
+          // A long name holds on its line: hovered, it reads whole.
           return (
-            <span className="inline-flex items-center gap-2">
+            <span className="flex min-w-0 items-center gap-2">
               <Avatar name={by} size="xs" />
-              {by === board.me.user ? 'you' : by}
+              <span className="truncate" title={name}>
+                {name}
+              </span>
             </span>
           );
         },
@@ -312,6 +350,8 @@ function IssueNodes({
         card={false}
         density="compact"
         mobileLayout="cards"
+        // An item is a rack or a storm group at most: every node is on one page.
+        pagination={false}
       />
     </section>
   );

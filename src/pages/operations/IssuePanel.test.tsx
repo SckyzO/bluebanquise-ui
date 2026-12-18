@@ -88,6 +88,9 @@ const rowOf = (nodes: string) =>
     .getByText(nodes, { selector: '.font-mono' })
     .closest('tr') as HTMLElement;
 const nodesTable = (dialog: HTMLElement) => within(dialog).getByRole('table', { name: 'Nodes' });
+/** The Cause cell of `host`'s row: the third, after the checkbox and the node. */
+const causeCell = (table: HTMLElement, host: string) =>
+  within(within(table).getByText(host).closest('tr')!).getAllByRole('cell')[2]!;
 const openActions = (dialog: HTMLElement) => {
   fireEvent.click(within(dialog).getByRole('button', { name: /^Actions/ }));
   return within(screen.getByRole('menu', { name: 'Host actions' }));
@@ -220,9 +223,7 @@ describe('IssuePanel', () => {
       expect(within(table).getByRole('checkbox', { name: `Select row ${host}` })).toBeChecked();
     }
     expect(dialog).toHaveTextContent('On the 4 checked nodes: c[301-304].');
-    // Each node by its own signal: the alert's summary.
     const c301 = within(table).getByText('c301').closest('tr')!;
-    expect(c301).toHaveTextContent('CPU temperature 91 °C');
     expect(within(c301).getByRole('link', { name: 'c301' })).toHaveAttribute('href', '/hosts/c301');
 
     fireEvent.click(within(table).getByRole('checkbox', { name: 'Select row c302' }));
@@ -242,6 +243,26 @@ describe('IssuePanel', () => {
       expect(control).toBeDisabled();
       expect(control.parentElement).toHaveAccessibleDescription('Check a node to act on it.');
     }
+  });
+
+  it("one line per node: the cause's label, its summary a hover away, and no pages", () => {
+    renderAt('/operations?issue=c301');
+    const table = nodesTable(panel());
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent)
+    ).toEqual([expect.anything(), 'Node', 'Cause', 'Slurm', 'Jobs', 'Power', 'Who']);
+    // Not the summary, which names the node again: it is in the title, for an operator.
+    const cause = causeCell(table, 'c301');
+    expect(cause).toHaveTextContent(/^HostHighTemperature$/);
+    expect(cause.firstElementChild).toHaveAttribute(
+      'title',
+      'HostHighTemperature: CPU temperature 91 °C'
+    );
+    // An item is a rack at most: every node on one page, and no footer to page it.
+    expect(within(panel()).queryByText(/^Showing/)).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: 'Next page' })).toBeNull();
   });
 
   it('a node that leaves the item leaves the selection; one that joins starts checked', () => {
@@ -483,6 +504,10 @@ describe('IssuePanel', () => {
     expect(queryThread).not.toHaveBeenCalled();
     // Host pages are operators': the node is text.
     expect(within(nodesTable(dialog)).queryByRole('link')).toBeNull();
+    // The public label, and no reason in its title either.
+    const cause = causeCell(nodesTable(dialog), 'c098');
+    expect(cause).toHaveTextContent(/^Slurm: drained$/);
+    expect(cause.firstElementChild).toHaveAttribute('title', 'Slurm: drained');
     for (const name of ['Take over…', 'Probe now']) {
       const button = within(dialog).getByRole('button', { name });
       expect(button).toBeDisabled();
@@ -500,6 +525,12 @@ describe('IssuePanel', () => {
     expect(dialog).toHaveTextContent('Back in production at 08:20 UTC by alice, out 3 h 12');
     // Nobody claims a node back in production.
     expect(within(dialog).queryByRole('button', { name: 'Take it' })).toBeNull();
+    // Its nodes have no signal: no Cause column.
+    expect(
+      within(nodesTable(dialog))
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent)
+    ).not.toContain('Cause');
     // Its thread covers the time out: the fan, then the return.
     const thread = await within(dialog).findByRole('list', { name: 'Thread' });
     expect(

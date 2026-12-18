@@ -328,12 +328,12 @@ A Cosmos `Drawer`, side `end`, non-modal, 45rem wide (720 px) as O3 draws it, pa
 - Then the host page's three controls for the checked nodes: "Probe now", "Power ▾", "Actions ▾ (N)" (section 7).
 - Under them: "On the 4 checked nodes: c[301-304]."
 
-**Nodes.** A `DataTable`, `selectable`, every node checked when the panel opens. The check state is not in the URL (my call).
+**Nodes.** A `DataTable`, `selectable`, every node checked when the panel opens. The check state is not in the URL (my call). One line per node, every node on one page: an item is a rack or a storm group at most. Each column is as wide as what it shows, Cause takes the rest, and Node stays in view when the table scrolls sideways.
 
 | Column | Content |
 |---|---|
 | Node | Link to `/hosts/<node>` |
-| Cause | The node's own signal: the alert summary, "Kernel errors (`dmesg`) latched 15 min ago", the Slurm reason. In maintenance: the Back to production step |
+| Cause | The node's own signal, on one line: the alert's name, "Kernel errors (`dmesg`) latched 15 min ago", the Slurm state and reason. An operator reads the alert's summary on hover. In maintenance: the Back to production step. A Back today row has no Cause column |
 | Slurm | The `SLURM_LOOKS` badge, or "Not a Slurm node" |
 | Jobs | Running Slurm jobs on the node |
 | Power | The Operation look |
