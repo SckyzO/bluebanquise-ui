@@ -225,7 +225,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
                   <TodoCard
                     input={input}
                     steps={steps}
-                    intent="warning"
+                    intent={verdict.intent}
                     view={run.view}
                     onOpen={open}
                     onProbe={probe}

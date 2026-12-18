@@ -200,6 +200,18 @@ describe('the host page', () => {
     expect(screen.getByText(/^Out of production/)).toHaveAttribute('data-intent', 'warning');
   });
 
+  it("gives the to-do card the verdict's colour: c330 danger, c017 warning, c330 warning under amber", () => {
+    const band = () => document.querySelector('#back-to-production [data-accent-band]');
+    mount('/hosts/c330');
+    expect(band()).toHaveClass('bg-red-600');
+    cleanup();
+    mount('/hosts/c017');
+    expect(band()).toHaveClass('bg-amber-600');
+    cleanup();
+    mount('/hosts/c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
+    expect(band()).toHaveClass('bg-amber-600');
+  });
+
   it('the tabs come in order, Probes with "1/9" when a check fails and Jobs with the running jobs', () => {
     const source = createSimulatorSource();
     mount('/hosts/c017', { source });
