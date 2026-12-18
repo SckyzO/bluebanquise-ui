@@ -1,7 +1,9 @@
 // BBUI's own store, as the world plays its backend: one list of entries (the notes, the logbook,
 // the records of actions, the claim events and the plans' steps: the journal), the claims, the last
-// visits and the first-seen times, and the worker that ends claims. Times come from the world clock,
-// ids from one counter. The plans and their worker are planner.ts's, which writes through `write`.
+// visits, the first-seen times and the silence links, and the worker that ends claims and linked
+// silences. Times come from the world clock, ids from one counter. The plans and their worker are
+// planner.ts's, which writes through `write`.
+import { EXPIRE_SILENCE } from '../data/actionNames';
 import { fold } from '../data/nodeset';
 import { holdsClaim } from '../data/production';
 import { isStale } from '../data/rules';
@@ -13,6 +15,7 @@ import {
   validateOptionalLine,
 } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
+import { expireSilence, silenceState } from './alerts';
 import { supervisionState } from './supervision';
 import { host, type SimHost, type Step, type World } from './world';
 
@@ -50,6 +53,12 @@ export interface SimClaim {
   by: string;
   /** World clock, ms. */
   since: number;
+}
+
+/** A silence set until the maintenance of its nodes ends: the worker expires it then. */
+export interface SimSilenceLink {
+  silence: string;
+  hosts: string[];
 }
 
 const PREFIX: Record<SimEntry['kind'], string> = {
@@ -273,11 +282,55 @@ function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
 }
 
 /**
- * The store's worker, the last step of a tick: a claim ends once every host it holds is clear, and
- * the store writes the end, `ended` by `bbui`. One host clear is not enough: the claim holds the
- * nodes taken together. A new problem on a host then starts with no claim. Draws no random number.
+ * `POST /api/v1/silence-links`: the store expires the silence once none of these hosts is in
+ * maintenance. Throws, and changes nothing, for no host, an unknown host or an unknown silence. It
+ * moves no revision: the board shows no link.
+ */
+export function linkSilence(w: World, silenceId: string, hosts: string[]): void {
+  if (hosts.length === 0) throw new Error('A silence link needs a node.');
+  for (const name of hosts) host(w, name);
+  if (!w.silences.some((s) => s.id === silenceId)) {
+    throw new Error(`No silence has the id ${silenceId}`);
+  }
+  w.bbui.silenceLinks.push({ silence: silenceId, hosts: [...new Set(hosts)] });
+}
+
+// The worker's part for the links: a linked silence that has not ended is expired once none of its
+// hosts is in maintenance, with an `Expire silence` entry by `bbui`, and its link goes. A link whose
+// silence ended (by hand, or at its 7-day end) or that Alertmanager no longer keeps goes with no
+// entry: nothing is left to expire.
+function endLinkedSilences(w: World): void {
+  if (w.bbui.silenceLinks.length === 0) return;
+  const kept: SimSilenceLink[] = [];
+  for (const link of w.bbui.silenceLinks) {
+    const s = w.silences.find((x) => x.id === link.silence);
+    if (s === undefined || silenceState(s, w.now) === 'expired') continue;
+    if (link.hosts.some((name) => host(w, name).sup.maintenance !== null)) {
+      kept.push(link);
+      continue;
+    }
+    expireSilence(w, s.id);
+    write(w, {
+      kind: 'action',
+      hosts: [...link.hosts],
+      action: EXPIRE_SILENCE,
+      text: `Silence expired: the maintenance of ${fold(link.hosts)} ended`,
+      ...NO_FIELDS,
+      by: 'bbui',
+      at: w.now,
+    });
+  }
+  w.bbui.silenceLinks = kept;
+}
+
+/**
+ * The store's worker, the last step of a tick. A linked silence ends once none of its hosts is in
+ * maintenance, claims or not. A claim ends once every host it holds is clear, and the store writes
+ * the end, `ended` by `bbui`. One host clear is not enough: the claim holds the nodes taken
+ * together. A new problem on a host then starts with no claim. Draws no random number.
  */
 export const bbuiWorker: Step = (w) => {
+  endLinkedSilences(w);
   if (w.bbui.claims.length === 0) return;
   const alerting = new Set<string>();
   for (const alert of w.alerts) {

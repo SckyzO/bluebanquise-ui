@@ -346,11 +346,14 @@ export interface BbuiLogbookPost {
  * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | 201, `BbuiPlan`                                                                                        |
  * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless scheduled                                                                  |
  * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless running and not already ending                                             |
+ * | `POST /api/v1/silence-links`        | `{ silence_id, hosts }`                                           | 201: the store expires it once none of these nodes is in maintenance; 404 for an unknown silence       |
  *
  * Notes, logbook entries, claims and plans write their own journal entries in the store; the client
  * writes only the actions'. A claim emptied by a take-over or a release ends with that entry; the
  * store's worker ends a claim once all its nodes are clear, with `ended` by `bbui`. A firing alert
- * on a node holds its claim, silenced or not: only a pending or resolved one does not.
+ * on a node holds its claim, silenced or not: only a pending or resolved one does not. The worker
+ * also expires a linked silence once none of its nodes is in maintenance, with `Expire silence` by
+ * `bbui`. The board shows no link, so a link moves no revision.
  */
 export interface BbuiHostRecord {
   host: string;

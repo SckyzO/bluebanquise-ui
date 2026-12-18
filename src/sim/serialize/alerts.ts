@@ -1,4 +1,5 @@
 // Alertmanager and Prometheus: the alerts, the silences of the world.
+import { hostMatcher } from '../../data/silences';
 import type { AmAlertV2, AmSilenceV2, PromAlertsResponse } from '../../data/wire';
 import { fingerprint, labelsOf, silenceState, suppressions } from '../alerts';
 import type { SimAlert, World } from '../world';
@@ -40,12 +41,12 @@ export function amSilences(w: World, now: number): AmSilenceV2[] {
     id: s.id,
     status: { state: silenceState(s, now) },
     updatedAt: iso(s.updatedAt),
-    matchers: Object.entries(s.matchers).map(([name, value]) => ({
-      name,
-      value,
-      isRegex: false,
-      isEqual: true,
-    })),
+    matchers: [
+      ...(s.matchers.alertname === undefined
+        ? []
+        : [{ name: 'alertname', value: s.matchers.alertname, isRegex: false, isEqual: true }]),
+      ...(s.matchers.hosts === undefined ? [] : [hostMatcher(s.matchers.hosts)]),
+    ],
     startsAt: iso(s.startsAt),
     endsAt: iso(s.endsAt),
     createdBy: s.createdBy,
