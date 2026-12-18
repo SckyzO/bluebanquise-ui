@@ -4,7 +4,7 @@ import type { Role } from '../../app/role';
 import type { Host } from '../../data/model';
 import { PROBE_TOOLTIP } from '../actionAsks';
 import { dialogSource, jobOf } from './fixtures/dialog';
-import { ADMIN_ONLY, OPERATOR_NEEDED } from './guards';
+import { ADMIN_ONLY, NO_NODE_CHECKED, OPERATOR_NEEDED } from './guards';
 import type { MenuItem } from './menuItems';
 import { NodeMenus } from './NodeMenus';
 
@@ -269,16 +269,38 @@ describe('NodeMenus', () => {
     }
   });
 
-  it('a viewer gets Probe now disabled with its reason, as every item', () => {
+  it('a viewer gets Probe now disabled with its reason, as every item, its wrapper a tab stop', () => {
     const { packs } = mount((host) => [host('c017')], 'viewer');
     const probe = screen.getByRole('button', { name: 'Probe now' });
     expect(probe).toBeDisabled();
-    expect(probe).toHaveAccessibleDescription(OPERATOR_NEEDED);
+    // A disabled button takes no focus: its wrapper does, and the tooltip describes it.
+    const wrapper = probe.parentElement!;
+    expect(wrapper).toHaveAttribute('tabindex', '0');
+    expect(wrapper).toHaveAccessibleDescription(OPERATOR_NEEDED);
+    reactAct(() => wrapper.focus());
+    expect(wrapper).toHaveFocus();
     fireEvent.click(probe);
     expect(packs.probe).not.toHaveBeenCalled();
     const resume = openActions().getByRole('menuitem', { name: /^Resume…/ });
     expect(resume).toBeDisabled();
     expect(resume).toHaveAccessibleDescription(OPERATOR_NEEDED);
+  });
+
+  it('with no node checked, Probe now and both menus are disabled with "Check a node to act on it."', () => {
+    const { packs } = mount(() => []);
+    const controls = [
+      screen.getByRole('button', { name: 'Probe now' }),
+      screen.getByRole('button', { name: 'Power' }),
+      screen.getByRole('button', { name: 'Actions' }),
+    ];
+    for (const control of controls) {
+      expect(control).toBeDisabled();
+      expect(control.parentElement).toHaveAttribute('tabindex', '0');
+      expect(control.parentElement).toHaveAccessibleDescription(NO_NODE_CHECKED);
+      fireEvent.click(control);
+    }
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(packs.probe).not.toHaveBeenCalled();
   });
 
   it('Probe now sends at once, with no dialog, and reads Probing… while its job runs', () => {

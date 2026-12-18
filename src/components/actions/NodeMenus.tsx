@@ -1,7 +1,7 @@
 // The node menus: Probe now, Power ▾ and Actions ▾ (N), for one node or many (spec §7). The host
 // page passes its one host and gets its own menu; more nodes get every item, each said for the
 // nodes it acts on.
-import { Badge, Button, HealthDot, Menu, Tooltip } from '@sckyzo/cosmos-react';
+import { Badge, HealthDot, Menu, Tooltip } from '@sckyzo/cosmos-react';
 import {
   Bell,
   BellOff,
@@ -22,14 +22,15 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import type { Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { PROBE_TOOLTIP, menuLabel, type NodeActionKey } from '../actionAsks';
 import { MenuLabel } from '../MenuLabel';
-import { roleRefusal } from './guards';
+import { OperatorButton } from '../OperatorButton';
+import { NO_NODE_CHECKED } from './guards';
 import { handleCount, menuItems, type MenuGroup, type MenuItem } from './menuItems';
 import { useNodeAction } from './useNodeAction';
 
@@ -95,6 +96,34 @@ function descriptionOf(item: MenuItem, total: number): string {
   return `${item.description} On ${item.hosts.length} of the ${total}.`;
 }
 
+/**
+ * The tooltip of a menu's trigger, after a delay. With no node to act on, the trigger is disabled
+ * and takes no focus: its wrapper does, so the tooltip that says why can be reached, as
+ * `OperatorButton` does.
+ */
+function TriggerTooltip({
+  none,
+  content,
+  children,
+}: {
+  none: boolean;
+  content: string;
+  children: ReactNode;
+}) {
+  if (none) {
+    return (
+      <Tooltip content={NO_NODE_CHECKED}>
+        <span tabIndex={0}>{children}</span>
+      </Tooltip>
+    );
+  }
+  return (
+    <Tooltip content={content} delay={TRIGGER_TOOLTIP_DELAY_MS}>
+      {children}
+    </Tooltip>
+  );
+}
+
 /** The groups of a menu, in this order, that have an item, with a line between two of them. */
 function MenuGroups({
   items,
@@ -147,8 +176,9 @@ function MenuGroups({
  * Probe now, Power ▾ and Actions ▾ (N) for `hosts`, as the host page draws them: the items of
  * `menuItems`, a dot on each state to handle, N their count. Probe now sends at once, with no
  * dialog: it changes nothing, and reads "Probing…" while a probe job holds one of the nodes. A
- * viewer gets it disabled with why, as every item. Any
- * other item goes to `onOpen` with the trigger of its menu, where its dialog gives the focus back.
+ * viewer gets it disabled with why, as every item. Any other item goes to `onOpen` with the trigger
+ * of its menu, where its dialog gives the focus back. With no host, as the issue panel's nodes are
+ * all unchecked, the three are disabled and say why.
  */
 export function NodeMenus({
   hosts,
@@ -190,38 +220,34 @@ export function NodeMenus({
   }, [probing]);
 
   const items = menuItems(hosts, { role, sources, running, silences });
-  // Probe now changes nothing, yet a viewer cannot send it: disabled with why, as every item.
-  const probeRefused = roleRefusal(role, 'probe', hosts.length);
   const n = handleCount(items);
   const total = hosts.length;
+  const none = total === 0;
   const one = total === 1;
   const toHandle = n > 0 ? ` ${n} to handle: their items carry a dot.` : '';
 
   return (
     <>
-      <Tooltip
-        content={
-          probeRefused ??
-          (one
+      {/* Probe now changes nothing, yet a viewer cannot send it: disabled with why, as every item. */}
+      <OperatorButton
+        icon={RefreshCw}
+        loading={probing}
+        why={none ? NO_NODE_CHECKED : null}
+        tooltip={
+          one
             ? PROBE_TOOLTIP
-            : `Runs the probes of these ${total} nodes now, outside the regular loop.`)
+            : `Runs the probes of these ${total} nodes now, outside the regular loop.`
         }
+        onClick={() => send('probe', names, '')}
       >
-        <Button
-          icon={RefreshCw}
-          loading={probing}
-          disabled={probeRefused !== null}
-          onClick={() => send('probe', names, '')}
-        >
-          {probing ? 'Probing…' : menuLabel('probe')}
-        </Button>
-      </Tooltip>
+        {probing ? 'Probing…' : menuLabel('probe')}
+      </OperatorButton>
       <Menu>
-        <Tooltip content={POWER_TOOLTIP} delay={TRIGGER_TOOLTIP_DELAY_MS}>
-          <Menu.Trigger ref={powerTrigger} variant="secondary" icon={Power}>
+        <TriggerTooltip none={none} content={POWER_TOOLTIP}>
+          <Menu.Trigger ref={powerTrigger} variant="secondary" icon={Power} disabled={none}>
             Power
           </Menu.Trigger>
-        </Tooltip>
+        </TriggerTooltip>
         {/* The width of the Actions menu: each description holds on one line. */}
         <Menu.Content
           aria-label="Power actions"
@@ -237,8 +263,8 @@ export function NodeMenus({
         </Menu.Content>
       </Menu>
       <Menu>
-        <Tooltip
-          delay={TRIGGER_TOOLTIP_DELAY_MS}
+        <TriggerTooltip
+          none={none}
           content={
             (one
               ? 'Alertmanager, Supervision, Slurm and inventory actions on this host.'
@@ -249,6 +275,7 @@ export function NodeMenus({
             ref={actionsTrigger}
             variant="secondary"
             icon={Ellipsis}
+            disabled={none}
             aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
           >
             Actions
@@ -259,7 +286,7 @@ export function NodeMenus({
               </Badge>
             )}
           </Menu.Trigger>
-        </Tooltip>
+        </TriggerTooltip>
         {/* The mockup's width, so that each description holds on one line; never past a phone's. */}
         <Menu.Content
           aria-label="Host actions"

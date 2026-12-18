@@ -34,6 +34,7 @@ function renderTable(
 ) {
   const onTake = vi.fn();
   const onTakeOver = vi.fn();
+  const onOpen = vi.fn();
   const canAct = role !== 'viewer';
   render(
     <ItemsTable
@@ -42,6 +43,7 @@ function renderTable(
       canRead={canAct}
       onTake={onTake}
       onTakeOver={onTakeOver}
+      onOpen={onOpen}
       emptyTitle="Nothing to handle"
     />,
     { wrapper: nowWrapper(fakeSource(snapshot).source, role) }
@@ -59,7 +61,7 @@ function renderTable(
     const index = columns.findIndex((c) => c.startsWith(column));
     return rowOf(nodes).querySelectorAll('td')[index] as HTMLElement;
   };
-  return { onTake, onTakeOver, table, rowOf, cellOf };
+  return { onTake, onTakeOver, onOpen, table, rowOf, cellOf };
 }
 
 const rowsOf = (input: Partial<StagesInput>) => stagesOf(stagesInput(input)).rows;
@@ -312,6 +314,23 @@ describe('ItemsTable', () => {
     // Mine, and not ready: nothing to do from the table.
     expect(within(rowOf('c020')).queryByRole('button')).toBeNull();
     expect(within(rowOf('c020')).queryByRole('link')).toBeNull();
+  });
+
+  it('a click or Enter on a row opens it, a click on its button does not; its Nodes cell names its nodes', () => {
+    const rows = rowsOf({ items: [makeItem({ hosts: ['c001', 'c002'] })] });
+    const { rowOf, onOpen, onTake } = renderTable(rows);
+    const row = rowOf('c[001-002]');
+    // A tab stop of its own, so Escape on the panel can give it the focus back.
+    expect(row).toHaveAttribute('tabindex', '0');
+    fireEvent.click(within(row).getByText('Kernel errors (dmesg)'));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(rows[0]);
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    fireEvent.click(within(row).getByRole('button', { name: 'Take it c[001-002]' }));
+    expect(onTake).toHaveBeenCalledOnce();
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    // The marker the focus finds the row by: node names, never a cause.
+    expect(row.querySelector('[data-row-nodes]')).toHaveAttribute('data-row-nodes', 'c001 c002');
   });
 
   it('a viewer\'s Take it is disabled with "Operator role needed."', () => {

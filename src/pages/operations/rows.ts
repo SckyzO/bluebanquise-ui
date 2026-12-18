@@ -14,7 +14,7 @@ export const STAGE_ORDER: Record<Stage, number> = {
 };
 
 /** What a viewer reads in What for a return, whose title is free text. */
-const BACK_TITLE = 'Back in production';
+export const BACK_TITLE = 'Back in production';
 
 /** Most nodes first, then by name. */
 export function byHolders(a: Holder, b: Holder): number {

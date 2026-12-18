@@ -1,0 +1,443 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Role } from '../../app/role';
+import { BatchRunner } from '../../components/actions/BatchRunner';
+import { jobOf } from '../../components/actions/fixtures/dialog';
+import type { DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { silence } from '../../sim/alerts';
+import { addNote, claimHosts } from '../../sim/bbui';
+import { createWorld, type World } from '../../sim/world';
+import { Operations } from '../Operations';
+import { HOUR, MINUTE, NOW } from './fixtures/ops';
+import { nowWrapper } from './fixtures/source';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+// Only Date is faked, at the world's time: the source's timers run, find no tick due, and the world
+// stays as the test made it.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+/** 11:20 UTC. */
+const AT = Date.UTC(2026, 11, 11, 11, 20);
+const RACK = ['c301', 'c302', 'c303', 'c304'];
+const TITLE = 'HostHighTemperature';
+
+/** The seeded world at 11:20, with HostHighTemperature firing on c[301-304] since 11:08. */
+function rackWorld(): World {
+  const world = createWorld(AT);
+  RACK.forEach((host, i) =>
+    world.alerts.push({
+      name: TITLE,
+      severity: 'critical',
+      host,
+      summary: `CPU temperature ${91 - i} °C`,
+      since: AT - 12 * MINUTE,
+      state: 'firing',
+      derived: false,
+    })
+  );
+  return world;
+}
+
+function Where() {
+  return <output aria-label="where">{useLocation().search}</output>;
+}
+
+/**
+ * The Operations page at `url`, on `world` held at its time, with the Shell's batches. `wrap`
+ * bends the simulator's source, to spy on it or to stub a pack.
+ */
+function renderAt(
+  url: string,
+  {
+    world = rackWorld(),
+    role = 'operator',
+    wrap = (source) => source,
+  }: { world?: World; role?: Role; wrap?: (source: DataSource) => DataSource } = {}
+) {
+  vi.setSystemTime(world.now);
+  const source = wrap(createSimulatorSource(world));
+  render(
+    <BatchRunner>
+      <Operations />
+      <Where />
+    </BatchRunner>,
+    { wrapper: nowWrapper(source, role, url) }
+  );
+  return source;
+}
+
+const where = () => screen.getByLabelText('where').textContent;
+const panel = (name = TITLE) => screen.getByRole('dialog', { name });
+const headingOf = (dialog: HTMLElement) => within(dialog).getByRole('heading', { level: 2 });
+// Now's table, not the cards DataTable draws for a phone beside it.
+const rowOf = (nodes: string) =>
+  within(screen.getByRole('table', { name: 'Items' }))
+    .getByText(nodes, { selector: '.font-mono' })
+    .closest('tr') as HTMLElement;
+const nodesTable = (dialog: HTMLElement) => within(dialog).getByRole('table', { name: 'Nodes' });
+const openActions = (dialog: HTMLElement) => {
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Actions/ }));
+  return within(screen.getByRole('menu', { name: 'Host actions' }));
+};
+const claimsOf = (source: DataSource) =>
+  RACK.map((host) => source.getSnapshot().board.claimByHost.get(host)?.by ?? null);
+
+describe('IssuePanel', () => {
+  it('a row click opens it with ?issue=c330; Escape closes it and focuses the row', () => {
+    renderAt('/operations', { world: createWorld(NOW) });
+    fireEvent.click(rowOf('c330'));
+    expect(where()).toBe('?issue=c330');
+    const dialog = screen.getByRole('dialog');
+    // Non-modal: the table stays in reach beside it.
+    expect(dialog).not.toHaveAttribute('aria-modal');
+    expect(headingOf(dialog)).toHaveFocus();
+    expect(within(dialog).getByText('On the checked node: c330.')).toBeInTheDocument();
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(where()).toBe('');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(rowOf('c330')).toHaveFocus();
+
+    // Enter on the row opens it again.
+    fireEvent.keyDown(rowOf('c330'), { key: 'Enter' });
+    expect(where()).toBe('?issue=c330');
+  });
+
+  it('a click on another row switches it; Close gives the focus to that row', () => {
+    renderAt('/operations?issue=c330', { world: createWorld(NOW) });
+    const first = screen.getByRole('dialog').getAttribute('aria-labelledby');
+    fireEvent.click(rowOf('c145'));
+    expect(where()).toBe('?issue=c145');
+    const dialogs = screen.getAllByRole('dialog');
+    expect(dialogs).toHaveLength(1);
+    // The same panel, on c145's item now, its heading with the focus.
+    expect(dialogs[0]).toHaveAttribute('aria-labelledby', first);
+    expect(within(dialogs[0]).getByText('On the checked node: c145.')).toBeInTheDocument();
+    expect(headingOf(dialogs[0])).toHaveFocus();
+
+    fireEvent.click(within(dialogs[0]).getByRole('button', { name: 'Close drawer' }));
+    expect(where()).toBe('');
+    expect(rowOf('c145')).toHaveFocus();
+  });
+
+  it('a part of an item, grouped by person, opens the whole item, and gets the focus back', () => {
+    const world = rackWorld();
+    claimHosts(world, ['c301'], 'mlefevre', false, AT - 5 * MINUTE);
+    renderAt('/operations?groupby=person', { world });
+    fireEvent.click(rowOf('c[302-304]'));
+    expect(where()).toBe('?groupby=person&issue=c302');
+    expect(panel()).toHaveTextContent('On the 4 checked nodes: c[301-304].');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(rowOf('c[302-304]')).toHaveFocus();
+  });
+
+  it('the header reads "4 nodes, since 11:08 (12 min), nobody on it", or "mlefevre is on 3 of 4 nodes since 09:10"', () => {
+    renderAt('/operations?issue=c302');
+    expect(headingOf(panel())).toHaveTextContent(TITLE);
+    expect(panel()).toHaveTextContent('Critical');
+    expect(panel()).toHaveTextContent('4 nodes, since 11:08 UTC (12 min), nobody on it');
+    cleanup();
+
+    const world = rackWorld();
+    claimHosts(world, ['c301', 'c302', 'c303'], 'mlefevre', false, Date.UTC(2026, 11, 11, 9, 10));
+    renderAt('/operations?issue=c302', { world });
+    expect(panel()).toHaveTextContent('mlefevre is on 3 of 4 nodes since 09:10 UTC');
+  });
+
+  it("Take it, Take over… and I'm done", async () => {
+    // mlefevre is on three of the four: Take it takes the fourth.
+    let world = rackWorld();
+    claimHosts(world, ['c301', 'c302', 'c303'], 'mlefevre', false, AT - HOUR);
+    let source = renderAt('/operations?issue=c301', { world });
+    expect(within(panel()).queryByRole('button', { name: "I'm done" })).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: 'Take over…' })).toBeNull();
+    const take = within(panel()).getByRole('button', { name: 'Take it' });
+    act(() => take.focus());
+    fireEvent.click(take);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c304');
+    expect(claimsOf(source)).toEqual(['mlefevre', 'mlefevre', 'mlefevre', 'jdoe']);
+    // Mine now: I'm done takes the place of Take it, and the focus.
+    expect(within(panel()).queryByRole('button', { name: 'Take it' })).toBeNull();
+    const done = within(panel()).getByRole('button', { name: "I'm done" });
+    expect(done).toHaveFocus();
+    expect(panel()).toHaveTextContent('mlefevre and you are on 4 nodes since');
+
+    // I'm done lets go of mine only.
+    fireEvent.click(done);
+    expect(toast.success).toHaveBeenLastCalledWith('You are no longer on c304');
+    expect(claimsOf(source)).toEqual(['mlefevre', 'mlefevre', 'mlefevre', null]);
+    expect(within(panel()).getByRole('button', { name: 'Take it' })).toHaveFocus();
+    cleanup();
+
+    // Every node someone else's: Take over… asks first.
+    world = rackWorld();
+    claimHosts(world, RACK, 'mlefevre', false, Date.UTC(2026, 11, 11, 9, 10));
+    source = renderAt('/operations?issue=c301', { world });
+    expect(within(panel()).queryByRole('button', { name: 'Take it' })).toBeNull();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Take over…' }));
+    const ask = screen.getByRole('alertdialog');
+    expect(ask).toHaveTextContent('mlefevre is on c[301-304] since 09:10 UTC. Take over?');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Take over' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(claimsOf(source)).toEqual(['jdoe', 'jdoe', 'jdoe', 'jdoe']);
+    expect(within(panel()).getByRole('button', { name: "I'm done" })).toHaveFocus();
+  });
+
+  it('every node starts checked; the menus apply to the checked ones', () => {
+    renderAt('/operations?issue=c301');
+    const dialog = panel();
+    const table = nodesTable(dialog);
+    for (const host of RACK) {
+      expect(within(table).getByRole('checkbox', { name: `Select row ${host}` })).toBeChecked();
+    }
+    expect(dialog).toHaveTextContent('On the 4 checked nodes: c[301-304].');
+    // Each node by its own signal: the alert's summary.
+    const c301 = within(table).getByText('c301').closest('tr')!;
+    expect(c301).toHaveTextContent('CPU temperature 91 °C');
+    expect(within(c301).getByRole('link', { name: 'c301' })).toHaveAttribute('href', '/hosts/c301');
+
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Select row c302' }));
+    expect(dialog).toHaveTextContent('On the 3 checked nodes: c[301,303-304].');
+    fireEvent.click(openActions(dialog).getByRole('menuitem', { name: /^Drain…/ }));
+    const drain = screen.getByRole('dialog', { name: 'Drain 3 nodes' });
+    expect(
+      within(within(drain).getByRole('list', { name: 'Nodes' })).getAllByRole('listitem')
+    ).toHaveLength(3);
+    fireEvent.click(within(drain).getByRole('button', { name: 'Cancel' }));
+
+    // None checked: the controls say why they are disabled.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }));
+    expect(dialog).toHaveTextContent('No node checked.');
+    for (const name of ['Probe now', 'Power', 'Actions']) {
+      const control = within(dialog).getByRole('button', { name });
+      expect(control).toBeDisabled();
+      expect(control.parentElement).toHaveAccessibleDescription('Check a node to act on it.');
+    }
+  });
+
+  it('a node that leaves the item leaves the selection; one that joins starts checked', () => {
+    const world = rackWorld();
+    const source = renderAt('/operations?issue=c301', { world });
+    const table = nodesTable(panel());
+    for (const host of ['c302', 'c304']) {
+      fireEvent.click(within(table).getByRole('checkbox', { name: `Select row ${host}` }));
+    }
+    expect(panel()).toHaveTextContent('On the 2 checked nodes: c[301,303].');
+    // c304 cools down, then heats up again: back in the item, checked.
+    const c304 = world.alerts.find((a) => a.host === 'c304')!;
+    world.alerts = world.alerts.filter((a) => a !== c304);
+    act(() => void source.store.markRead('alice'));
+    expect(within(nodesTable(panel())).queryByText('c304')).toBeNull();
+    world.alerts.push(c304);
+    act(() => void source.store.markRead('alice'));
+    expect(panel()).toHaveTextContent('On the 3 checked nodes: c[301,303-304].');
+  });
+
+  it("in maintenance, a node's Cause is its first step back not done, by its name", () => {
+    renderAt('/operations?issue=c212', { world: createWorld(NOW) });
+    const table = nodesTable(screen.getByRole('dialog'));
+    const cause = (host: string) => within(table).getByText(host).closest('tr')!;
+    // By its place and its name, never against a count of steps: the host rework adds one.
+    expect(cause('c211')).toHaveTextContent(/Step \d: End maintenance/);
+    expect(cause('c212')).toHaveTextContent(/Step \d: Write down what was done/);
+  });
+
+  it("Drain… opens prefilled with the item's title and a comma", () => {
+    renderAt('/operations?issue=c301');
+    fireEvent.click(openActions(panel()).getByRole('menuitem', { name: /^Drain…/ }));
+    const drain = screen.getByRole('dialog', { name: 'Drain 4 nodes' });
+    expect(within(drain).getByRole('textbox', { name: /^Reason/ })).toHaveValue(`${TITLE}, `);
+    // Where it comes from, after the system.
+    expect(within(drain).getByText(TITLE)).toBeInTheDocument();
+    expect(within(drain).getByText('Slurm')).toBeInTheDocument();
+  });
+
+  it('an action claims the free nodes and says "c[301-304] are now yours."; Silence does not claim', async () => {
+    // Drain fails on every node: the result offers Retry, and the note stays after it.
+    const world = rackWorld();
+    let n = 0;
+    const drain = vi.fn((hosts: string[]) => {
+      const id = `j-drain-${++n}`;
+      const failed = Object.fromEntries(
+        hosts.map((host) => [host, { ok: false, detail: 'Slurm refused' }])
+      );
+      world.actions.unshift(jobOf(id, hosts, failed, { started: AT, ended: AT, by: 'jdoe' }));
+      return id;
+    });
+    let source = renderAt('/operations?issue=c301', {
+      world,
+      wrap: (real) => ({ ...real, act: { ...real.act, drain } }),
+    });
+    fireEvent.click(openActions(panel()).getByRole('menuitem', { name: /^Drain…/ }));
+    let dialog = screen.getByRole('dialog', { name: 'Drain 4 nodes' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: `${TITLE}, checking the cooling` },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain 4 nodes' }));
+    dialog = await screen.findByRole('dialog', { name: 'Drain 4 nodes: 0 of 4 done' });
+    expect(dialog).toHaveTextContent('c[301-304] are now yours.');
+    expect(claimsOf(source)).toEqual(['jdoe', 'jdoe', 'jdoe', 'jdoe']);
+    // A Retry is a new action: nothing is left to take, and the result still says it.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry the 4 failed' }));
+    expect(drain).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('c[301-304] are now yours.')).toBeInTheDocument();
+    cleanup();
+
+    source = renderAt('/operations?issue=c301');
+    fireEvent.click(openActions(panel()).getByRole('menuitem', { name: /^Silence…/ }));
+    dialog = screen.getByRole('dialog', { name: `Silence ${TITLE} on 4 nodes` });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create silence' }));
+    await screen.findByText(/^Silence .* created/);
+    expect(claimsOf(source)).toEqual([null, null, null, null]);
+    expect(screen.queryByText(/are now yours/)).toBeNull();
+  });
+
+  it('Expire silence… from the panel claims nothing', async () => {
+    const world = rackWorld();
+    silence(world, { hosts: RACK, endsAt: AT + HOUR, comment: 'cooling work' }, 'akim');
+    const source = renderAt('/operations?issue=c301', { world });
+    // The fact names it, with Expire… for an operator: the menu's dialog, on the item's nodes.
+    expect(panel()).toHaveTextContent('Silenced until 12:20 UTC by akim: cooling work');
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Expire…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Expire silence on 4 nodes' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Expire silence on 4 nodes' }));
+    await screen.findByRole('dialog', { name: 'Expire silence on 4 nodes: 4 of 4 done' });
+    expect(claimsOf(source)).toEqual([null, null, null, null]);
+    expect(screen.queryByText(/are now yours/)).toBeNull();
+  });
+
+  it('the thread, oldest first; a comment is a note on every node of the item', async () => {
+    const world = rackWorld();
+    // Before the item started: not in its thread.
+    addNote(world, ['c301'], 'firmware checked', 'bob', AT - 30 * MINUTE);
+    addNote(world, ['c301'], 'fans at full speed', 'alice', AT - 10 * MINUTE);
+    addNote(world, ['c302', 'c303'], 'CRAC unit 2 restarted', 'bob', AT - 5 * MINUTE);
+    const source = renderAt('/operations?issue=c301', { world });
+    const added = vi.spyOn(source.store, 'addNote');
+    const dialog = panel();
+    const thread = await within(dialog).findByRole('list', { name: 'Thread' });
+    const said = () =>
+      within(thread)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent);
+    // Each by its author, when, its nodes and what it says.
+    expect(said()).toEqual([
+      expect.stringMatching(/alice11:10 UTCc301 fans at full speed$/),
+      expect.stringMatching(/bob11:15 UTCc\[302-303\] CRAC unit 2 restarted$/),
+    ]);
+
+    // One line: a line break folds into a space.
+    const field = within(dialog).getByRole('textbox', { name: 'Add a comment' });
+    expect(field).toHaveAttribute('placeholder', 'Add a comment… (signed jdoe)');
+    fireEvent.change(field, { target: { value: 'cooling back\nat 11:25' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Comment' }));
+    expect(added).toHaveBeenCalledExactlyOnceWith(RACK, 'cooling back at 11:25', 'jdoe');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c[301-304]');
+    expect(field).toHaveValue('');
+    await waitFor(() => expect(said()).toHaveLength(3));
+    expect(said()[2]).toMatch(/jdoe11:20 UTCc\[301-304\] cooling back at 11:25$/);
+
+    // Past 1000 characters the store refuses: the text stays, and the toast says why.
+    const long = 'x'.repeat(1001);
+    fireEvent.change(field, { target: { value: long } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Comment' }));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
+      description: 'At most 1000 characters: this note has 1001.',
+    });
+    expect(field).toHaveValue(long);
+  });
+
+  it('past 200 entries, the thread says the older ones are in the Journal', async () => {
+    renderAt('/operations?issue=c301', {
+      wrap: (real) => ({
+        ...real,
+        queryThread: vi.fn(() => Promise.resolve({ entries: [], more: true })),
+      }),
+    });
+    const link = await within(panel()).findByRole('link', {
+      name: 'Older entries are in the Journal',
+    });
+    const params = new URLSearchParams(link.getAttribute('href')!.split('?')[1]);
+    expect(link.getAttribute('href')).toMatch(/^\/operations\?/);
+    expect(Object.fromEntries(params)).toEqual({
+      tab: 'journal',
+      node: 'c[301-304]',
+      since: '2026-12-11T11:08:00.000Z',
+    });
+  });
+
+  it('?issue=nope says "This issue is over"; an issue that ends keeps its last title', () => {
+    renderAt('/operations?issue=nope');
+    let dialog = panel('nope');
+    expect(dialog).toHaveTextContent('This issue is over');
+    expect(headingOf(dialog)).toHaveFocus();
+    cleanup();
+
+    const world = rackWorld();
+    const source = renderAt('/operations?issue=c301', { world });
+    dialog = panel();
+    const take = within(dialog).getByRole('button', { name: 'Take it' });
+    act(() => take.focus());
+    // The alert stops on the four nodes: the item ends.
+    world.alerts = world.alerts.filter((a) => a.name !== TITLE);
+    act(() => void source.store.markRead('alice'));
+    dialog = panel();
+    expect(dialog).toHaveTextContent('This issue is over');
+    expect(within(dialog).queryByRole('table', { name: 'Nodes' })).toBeNull();
+    expect(headingOf(dialog)).toHaveFocus();
+  });
+
+  it('a viewer has no thread, and the actions are disabled with "Operator role needed."', () => {
+    const queryThread = vi.fn(() => new Promise<never>(() => {}));
+    renderAt('/operations?issue=c098', {
+      world: createWorld(NOW),
+      role: 'viewer',
+      wrap: (real) => ({ ...real, queryThread }),
+    });
+    // The public title, and no reason anywhere.
+    const dialog = panel('Slurm: drained');
+    expect(dialog).not.toHaveTextContent(/IB link flapping/);
+    expect(within(dialog).queryByRole('list', { name: 'Thread' })).toBeNull();
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(queryThread).not.toHaveBeenCalled();
+    // Host pages are operators': the node is text.
+    expect(within(nodesTable(dialog)).queryByRole('link')).toBeNull();
+    for (const name of ['Take over…', 'Probe now']) {
+      const button = within(dialog).getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
+    }
+    const resume = openActions(dialog).getByRole('menuitem', { name: /^Resume…/ });
+    expect(resume).toBeDisabled();
+    expect(resume).toHaveAccessibleDescription('Operator role needed.');
+  });
+
+  it("a Back today row's header", async () => {
+    renderAt('/operations?issue=c088', { world: createWorld(NOW) });
+    // Titled by what brought it back, as its row.
+    const dialog = panel('Fan replaced');
+    expect(dialog).toHaveTextContent('Back in production at 08:20 UTC by alice, out 3 h 12');
+    // Nobody claims a node back in production.
+    expect(within(dialog).queryByRole('button', { name: 'Take it' })).toBeNull();
+    // Its thread covers the time out: the fan, then the return.
+    const thread = await within(dialog).findByRole('list', { name: 'Thread' });
+    expect(
+      within(thread)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual([expect.stringMatching(/Fan replaced$/), expect.stringMatching(/Resume$/)]);
+  });
+});

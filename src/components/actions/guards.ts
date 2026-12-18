@@ -19,6 +19,8 @@ export const BATCH_GAP_MS = 10_000;
 export const ADMIN_ONLY = 'Admin only on more than one node.';
 /** Why a viewer cannot act. */
 export const OPERATOR_NEEDED = 'Operator role needed.';
+/** Why the controls of a node list do nothing while none of its nodes is checked. */
+export const NO_NODE_CHECKED = 'Check a node to act on it.';
 
 /**
  * Every action on a pack or on Alertmanager asks the count above 16 nodes. A note is a store write,

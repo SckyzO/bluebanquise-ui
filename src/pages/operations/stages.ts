@@ -140,7 +140,7 @@ export interface StagesInput {
 }
 
 // Step 1 has no action of its own; the others go by their action's one name.
-const STEP_NAMES: Record<StepId, string> = {
+export const STEP_NAMES: Record<StepId, string> = {
   record: 'Write down what was done',
   probe: actionName('supervision', 'probe'),
   ack: actionName('supervision', 'acknowledge'),
