@@ -164,7 +164,7 @@ const openActions = () => {
   return within(screen.getByRole('menu', { name: 'Host actions' }));
 };
 
-const TABS = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Events', 'Logs', 'Console', 'Inventory'];
+const TABS = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Journal', 'Logs', 'Console', 'Inventory'];
 
 describe('the host page', () => {
   it('the tabs come in order, Probes with "1/9" when a check fails and Jobs with the running jobs', () => {
@@ -175,7 +175,7 @@ describe('the host page', () => {
     // The count is read out as a sentence, not as "1/9".
     expect(within(tab(/^Probes/)).getByText('1/9')).toBeInTheDocument();
     expect(tab(/^Probes/)).toHaveAccessibleName('Probes: 1 of 9 failed');
-    for (const other of ['Overview', 'Metrics', 'Events', 'Logs', 'Console', 'Inventory']) {
+    for (const other of ['Overview', 'Metrics', 'Journal', 'Logs', 'Console', 'Inventory']) {
       expect(tab(other)).toHaveAccessibleName(other);
     }
     cleanup();
@@ -211,6 +211,13 @@ describe('the host page', () => {
     expect(screen.getByRole('region', { name: 'Systems' })).toBeInTheDocument();
   });
 
+  it('?tab=events opens the Journal tab and keeps the range', () => {
+    mount('/hosts/c001?tab=events&range=6h');
+    expect(selected()).toHaveAccessibleName('Journal');
+    expect(screen.getByRole('region', { name: 'Journal' })).toBeInTheDocument();
+    expect(at()).toContain('range=6h');
+  });
+
   it('a tab change replaces the URL entry and keeps range; the Overview leaves tab out', () => {
     mount('/hosts/c017?range=6h');
     fireEvent.click(tab(/^Probes/));
@@ -223,13 +230,13 @@ describe('the host page', () => {
     expect(at()).toBe('/hosts');
   });
 
-  it('All 9, Metrics tab, Jobs tab, Logs tab, All events and the drift row open their tab and focus its trigger', () => {
+  it('All 9, Metrics tab, Jobs tab, Logs tab, All journal lines and the drift row open their tab and focus its trigger', () => {
     const links = [
       ['All 9', /^Probes/, '?tab=probes'],
       ['Metrics tab', 'Metrics', '?tab=metrics'],
       ['Jobs tab', /^Jobs/, '?tab=jobs'],
       ['Logs tab', 'Logs', '?tab=logs'],
-      ['All events', 'Events', '?tab=events'],
+      ['All journal lines', 'Journal', '?tab=journal'],
     ] as const;
     for (const [name, target, search] of links) {
       mount('/hosts/c017');
@@ -259,11 +266,16 @@ describe('the host page', () => {
     c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
     probePass(world, c001, world.now);
     mount('/hosts/c001?range=6h', { source: createSimulatorSource(world) });
-    const hrefs = ['All 9', 'Metrics tab', 'Jobs tab', 'Logs tab', 'All events', /^Differs/].map(
-      (name) => screen.getByRole('link', { name }).getAttribute('href')
-    );
+    const hrefs = [
+      'All 9',
+      'Metrics tab',
+      'Jobs tab',
+      'Logs tab',
+      'All journal lines',
+      /^Differs/,
+    ].map((name) => screen.getByRole('link', { name }).getAttribute('href'));
     expect(hrefs).toEqual(
-      ['probes', 'metrics', 'jobs', 'logs', 'events', 'inventory'].map(
+      ['probes', 'metrics', 'jobs', 'logs', 'journal', 'inventory'].map(
         (t) => `/hosts/c001?range=6h&tab=${t}`
       )
     );
@@ -470,10 +482,9 @@ describe('the host page', () => {
       'Metrics',
       'Jobs',
       'Latest logs',
+      'Journal',
       'Identity',
       'Open in',
-      'Notes',
-      'Timeline',
     ]);
   });
 
@@ -515,11 +526,11 @@ describe('the host page', () => {
     () => {
       vi.useFakeTimers();
       try {
-        // Stop, from the band on the Events tab: the probe in flight ends, nothing follows it.
+        // Stop, from the band on the Journal tab: the probe in flight ends, nothing follows it.
         let { source, acts } = c211Repaired();
         mount('/hosts/c211', { source });
         runSteps('Run 3 steps');
-        fireEvent.click(tab('Events'));
+        fireEvent.click(tab('Journal'));
         fireEvent.click(band().getByRole('button', { name: 'Stop' }));
         play(5_000);
         expect(band().getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
@@ -1010,33 +1021,16 @@ describe('the host page', () => {
     expect(source.hostDetail('c017')!.store.claim?.by).toBe('mlefevre');
   });
 
-  it('the Inventory tab lists the logbook, and Add entry writes one as jdoe', () => {
-    const { source, store } = spied();
-    mount('/hosts/c211?tab=inventory', { source });
-    const logbook = within(screen.getByRole('region', { name: 'Logbook' }));
-    const rows = () => logbook.getAllByRole('row').slice(1);
-    expect(rows()).toHaveLength(1);
-    expect(rows()[0]).toHaveTextContent(/DIMM B2 replaced32 GB DDR5 RDIMMS2B2C211RMA 88217jdoe$/);
-
-    const add = logbook.getByRole('button', { name: 'Add entry' });
-    reactAct(() => add.focus());
-    fireEvent.click(add);
-    const dialog = within(screen.getByRole('dialog', { name: 'Add a logbook entry for c211' }));
-    fireEvent.change(dialog.getByRole('textbox', { name: /^What was done/ }), {
-      target: { value: 'Memtest clean after 3 passes' },
-    });
-    fireEvent.click(dialog.getByRole('button', { name: 'Add entry' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(store.addLogbookEntry).toHaveBeenCalledExactlyOnceWith(
-      'c211',
-      { text: 'Memtest clean after 3 passes', part: null, serial: null, ticket: null },
-      'jdoe'
-    );
-    expect(toast.success).toHaveBeenCalledWith('Logbook entry added to c211');
-    // Newest first, and the focus is back on the button.
-    expect(rows()).toHaveLength(2);
-    expect(rows()[0]).toHaveTextContent(/Memtest clean after 3 passes—+jdoe$/);
-    expect(add).toHaveFocus();
+  it('the Overview has no Notes and no Timeline card, and Inventory no logbook', () => {
+    mount('/hosts/c211');
+    expect(screen.getByRole('region', { name: 'Journal' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Timeline' })).toBeNull();
+    cleanup();
+    mount('/hosts/c211?tab=inventory');
+    expect(screen.getByRole('region', { name: 'Inventory' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Logbook' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Logbook of c211' })).toBeNull();
   });
 
   it("step 1's Logbook entry… opens the same dialog, and the entry ticks the step", () => {
@@ -1059,6 +1053,39 @@ describe('the host page', () => {
     expect(step(1)).toHaveTextContent(/by jdoe: NVMe drive swapped logbook entry$/);
     // Step 1's buttons went with it: the focus goes to the next step's.
     expect(card().getByRole('button', { name: 'Probe now' })).toHaveFocus();
+  });
+
+  it("the Journal's field hands its text to the logbook dialog, keeps it on Cancel, clears it once written", () => {
+    const { source, store } = spied();
+    mount('/hosts/c017', { source });
+    const journal = within(screen.getByRole('region', { name: 'Journal' }));
+    fireEvent.change(journal.getByRole('combobox', { name: 'Kind of line' }), {
+      target: { value: 'logbook' },
+    });
+    const field = journal.getByRole('textbox', { name: 'What was done' });
+    fireEvent.change(field, { target: { value: 'PSU swapped' } });
+    fireEvent.click(journal.getByRole('button', { name: 'Add' }));
+    const open = () => within(screen.getByRole('dialog', { name: 'Add a logbook entry for c017' }));
+    expect(open().getByRole('textbox', { name: /^What was done/ })).toHaveValue('PSU swapped');
+
+    // Cancel keeps the text, and the focus goes back to the field.
+    fireEvent.click(open().getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(field).toHaveValue('PSU swapped');
+    expect(field).toHaveFocus();
+    expect(store.addLogbookEntry).not.toHaveBeenCalled();
+
+    // Add again, and write it: the field empties and has the focus.
+    fireEvent.click(journal.getByRole('button', { name: 'Add' }));
+    fireEvent.click(open().getByRole('button', { name: 'Add entry' }));
+    expect(store.addLogbookEntry).toHaveBeenCalledWith(
+      'c017',
+      { text: 'PSU swapped', part: null, serial: null, ticket: null },
+      'jdoe'
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(field).toHaveValue('');
+    expect(field).toHaveFocus();
   });
 
   it('a downgrade with the logbook dialog open closes it and writes nothing', () => {

@@ -35,15 +35,21 @@ export function LogbookDialog({
   host,
   onClose,
   returnFocus,
+  initialText,
+  onAdded,
 }: {
   host: string;
   onClose: () => void;
   /** Where the focus goes back to when it closes; by default, what had it when it opened. */
   returnFocus?: RefObject<HTMLElement | null>;
+  /** What was done, filled in when it opens: the text of the Journal's field. */
+  initialText?: string;
+  /** Runs once the store has the entry, before the dialog closes. */
+  onAdded?: () => void;
 }) {
   const { store } = useSource();
   const storeWrite = useStoreWrite();
-  const [values, setValues] = useState(EMPTY);
+  const [values, setValues] = useState({ ...EMPTY, text: initialText ?? '' });
   const first = useRef<HTMLInputElement>(null);
   // When the opener went with the write (step 1's buttons, once the entry ticks it) and nothing
   // took the focus, the page heading takes it, as `ReasonDialog` does.
@@ -66,6 +72,7 @@ export function LogbookDialog({
     if (
       storeWrite(`Logbook entry added to ${host}`, () => store.addLogbookEntry(host, entry, USER))
     ) {
+      onAdded?.();
       onClose();
     }
   };
@@ -93,7 +100,8 @@ export function LogbookDialog({
               // An empty field is not an error yet: Add entry is disabled, and the label says
               // what is expected.
               error={values[field].trim() === '' ? undefined : (errors[field] ?? undefined)}
-              ref={field === 'text' ? first : undefined}
+              // Text already in: the first thing left to ask is the part.
+              ref={field === (initialText ? 'part' : 'text') ? first : undefined}
               onChange={(e) => {
                 const { value } = e.target;
                 setValues((v) => ({ ...v, [field]: value }));

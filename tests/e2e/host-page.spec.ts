@@ -8,17 +8,44 @@ const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegE
 test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
-  const notes = page.getByRole('region', { name: 'Notes', exact: true });
-  await notes.getByLabel('Add a note for the team').fill('swapped the fan, watching it');
-  await notes.getByRole('button', { name: 'Add', exact: true }).click();
-  const note = notes.getByRole('listitem').filter({ hasText: 'swapped the fan, watching it' });
+  const journal = page.getByRole('region', { name: 'Journal', exact: true });
+  await journal.getByLabel('Add a note for the team').fill('swapped the fan, watching it');
+  await journal.getByRole('button', { name: 'Add', exact: true }).click();
+  const note = journal.getByRole('listitem').filter({ hasText: 'swapped the fan, watching it' });
   await expect(note).toBeVisible();
+  await expect(note).toContainText('NOTE');
   await expect(note).toContainText('jdoe');
 
   // The store lives in the tab: a reload is a fresh simulated store.
   await page.reload();
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   await expect(page.getByText('swapped the fan, watching it')).toHaveCount(0);
+});
+
+test('a logbook entry written from the Journal shows its part and ticket', async ({ page }) => {
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  const journal = page.getByRole('region', { name: 'Journal', exact: true });
+  await journal.getByLabel('Kind of line').selectOption({ label: 'Logbook entry' });
+  const field = journal.getByLabel('What was done');
+  await field.fill('PSU swapped');
+  await journal.getByRole('button', { name: 'Add', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a logbook entry for c017' });
+  await expect(dialog.getByLabel('What was done')).toHaveValue('PSU swapped');
+  await dialog.getByLabel('Part').fill('PSU');
+  await dialog.getByLabel('Ticket or RMA').fill('RMA-1');
+  await dialog.getByRole('button', { name: 'Add entry', exact: true }).click();
+  const line = journal.getByRole('listitem').filter({ hasText: 'PSU swapped' });
+  await expect(line).toBeVisible();
+  await expect(line).toContainText('LOGBOOK');
+  await expect(line).toContainText('part PSU · ticket RMA-1');
+  await expect(field).toHaveValue('');
+});
+
+test('?tab=events opens the Journal', async ({ page }) => {
+  await page.goto('/hosts/c001?tab=events');
+  await expect(tab(page, 'Journal')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: 'Actions', exact: true })).toBeVisible();
 });
 
 test(`on c017, take over mlefevre's claim (it asks first), then "I'm done", then "I'm on it"`, async ({
@@ -79,7 +106,7 @@ test.describe('at 390 px', () => {
       'Probes',
       'Metrics',
       'Jobs',
-      'Events',
+      'Journal',
       'Logs',
       'Console',
       'Inventory',
@@ -455,7 +482,7 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
   await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
 });
 
-test('Stop from the band: start on c211, open Events, press Stop, then read the last step', async ({
+test('Stop from the band: start on c211, open Journal, press Stop, then read the last step', async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -470,7 +497,7 @@ test('Stop from the band: start on c211, open Events, press Stop, then read the 
     .getByRole('button', { name: /^Run \d+ steps?$/ })
     .click();
 
-  await tab(page, 'Events').click();
+  await tab(page, 'Journal').click();
   const band = page.getByRole('region', { name: 'Needs attention' });
   await band.getByRole('button', { name: 'Stop' }).click();
   // The step in flight when Stop lands is a probe, an end of maintenance or a resume.

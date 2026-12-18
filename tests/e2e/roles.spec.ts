@@ -44,7 +44,7 @@ test('viewer sees the lock on /hosts/c017, /hosts_oldpage/c017, /slurm and /logs
 test('switching to viewer with the Drain dialog open closes it and sends nothing', async ({
   page,
 }) => {
-  await page.goto('/hosts/c001?tab=events');
+  await page.goto('/hosts/c001?tab=journal');
   // The jobs of the host, newest first: a job sent would take the first row, whatever the cap.
   const jobIds = () =>
     page

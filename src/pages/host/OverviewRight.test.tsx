@@ -7,11 +7,14 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import type { ClusterEvent, HostDetail } from '../../data/model';
+import type { HostInput } from '../../data/production';
+import { RoleContext } from '../../app/role';
+import { createSimulatorSource } from '../../sim';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { IdentityCard } from './IdentityCard';
+import { JournalCard } from './JournalCard';
 import { OpenIn } from './OpenIn';
-import { ShortTimeline } from './ShortTimeline';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -20,12 +23,17 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-/** Identity and Timeline link to a tab with the page's parameters: they render under a router. */
+/** Identity and the Journal link to a tab with the page's parameters: they render under a router. */
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
+
+// One simulated cluster for the file: the store the Journal's add field writes to.
+const simulator = createSimulatorSource();
 
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
 function InUtc({ now, children }: { now: number; children: ReactNode }) {
+  // That source, at a fixed time.
   const source = {
+    ...simulator,
     subscribe: () => () => {},
     getSnapshot: () => ({ now }),
   } as unknown as DataSource;
@@ -38,7 +46,11 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
         setAppearance: () => {},
       }}
     >
-      <DataSourceProvider source={source}>{children}</DataSourceProvider>
+      <DataSourceProvider source={source}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          {children}
+        </RoleContext>
+      </DataSourceProvider>
     </PreferencesContext>
   );
 }
@@ -168,56 +180,98 @@ describe('OpenIn', () => {
   });
 });
 
-const event = (n: number): ClusterEvent => ({
-  id: `e${n}`,
-  ts: 1_000_000 - n * 60_000,
-  host: 'c017',
-  src: 'supervision',
-  kind: 'Error',
-  user: 'supervision',
-  text: `event number ${n}`,
-});
-
-describe('ShortTimeline', () => {
-  it('shows the three newest events, newest first, and All events opens the Events tab', () => {
+describe('JournalCard', () => {
+  const NOW = 100 * 3_600_000;
+  const AGO = (h: number) => NOW - h * 3_600_000;
+  const lines = (n: number): ClusterEvent[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `e${i + 1}`,
+      ts: AGO(1) - i * 60_000,
+      host: 'c017',
+      src: 'supervision',
+      kind: 'Error',
+      user: 'supervision',
+      text: `event number ${i + 1}`,
+    }));
+  const card = (events: ClusterEvent[], over: (i: HostInput) => HostInput = (i) => i) => {
+    const input = over({ ...hostFixture('c017'), events, now: NOW });
     const onTab = vi.fn();
-    render(<ShortTimeline events={[1, 2, 3, 4, 5].map(event)} now={1_000_000} onTab={onTab} />);
-    const text = screen.getByRole('region', { name: 'Timeline' }).textContent!;
-    expect(text).toContain('event number 1');
-    expect(text.indexOf('event number 1')).toBeLessThan(text.indexOf('event number 2'));
-    expect(text.indexOf('event number 2')).toBeLessThan(text.indexOf('event number 3'));
-    expect(text).not.toContain('event number 4');
-    fireEvent.click(screen.getByRole('link', { name: 'All events' }));
-    expect(onTab).toHaveBeenCalledWith('events');
-  });
-
-  it("writes an event as its pack, then its title and the pack's own words, the time under it", () => {
-    const text =
-      'on_fail: scontrol update nodename=c017 state=drain reason="[supervision] dmesg" → exit 0';
     render(
-      <ShortTimeline
-        events={[{ ...event(1), kind: 'Action', text }]}
-        now={1_000_000}
-        onTab={() => {}}
-      />
+      <InUtc now={NOW}>
+        <JournalCard input={input} onTab={onTab} onLogbook={() => {}} />
+      </InUtc>
     );
-    // Cut to two lines by CSS: the full text stays in the DOM, and the title gives it to the mouse.
-    const line = screen.getByTitle(`Action: ${text}`);
-    expect(line.textContent).toBe(`supervision Action: ${text}`);
-    const item = line.closest('li')!;
-    expect(item.textContent).toBe(`${line.textContent}1 minute ago`);
+    return { onTab, region: within(screen.getByRole('region', { name: 'Journal' })) };
+  };
+  const noStore = (i: HostInput): HostInput => ({
+    ...i,
+    detail: { ...i.detail, store: { ...i.detail.store, notes: [], logbook: [] } },
   });
 
-  it('writes an audit line as "Audit line", as the feed does', () => {
-    render(
-      <ShortTimeline events={[{ ...event(1), kind: 'AUDIT' }]} now={1_000_000} onTab={() => {}} />
-    );
-    expect(screen.getByText('Audit line')).toBeInTheDocument();
+  it('says what it holds, with the Demo badge', () => {
+    const { region } = card(lines(1), noStore);
+    expect(region.getByRole('heading', { level: 2, name: 'Journal' })).toBeInTheDocument();
+    expect(region.getByText('notes, logbook, events · 24 h')).toBeInTheDocument();
+    expect(region.getByText('Demo')).toBeInTheDocument();
+    expect(region.getByRole('textbox', { name: 'Add a note for the team' })).toBeInTheDocument();
   });
 
-  it('says "Nothing happened on this host yet."', () => {
-    render(<ShortTimeline events={[]} now={0} onTab={() => {}} />);
-    expect(screen.getByText('Nothing happened on this host yet.')).toBeInTheDocument();
+  it('writes an event as its source in capitals, then its words', () => {
+    const { region } = card(lines(1), noStore);
+    const item = region.getByRole('listitem');
+    expect(within(item).getByText('SUPERVISION')).toBeInTheDocument();
+    expect(within(item).getByText('Error: event number 1')).toBeInTheDocument();
+  });
+
+  it('lists 8 of 10 lines of the last 24 h', () => {
+    const { region } = card(lines(10), noStore);
+    expect(region.getAllByRole('listitem')).toHaveLength(8);
+  });
+
+  it('writes a logbook entry with its fields and its author', () => {
+    const { region } = card([], (i) => ({
+      ...i,
+      detail: {
+        ...i.detail,
+        store: {
+          ...i.detail.store,
+          notes: [],
+          logbook: [
+            {
+              id: 'l1',
+              at: AGO(2),
+              text: 'PSU swapped',
+              part: 'PSU 800 W',
+              serial: 'S1',
+              ticket: 'RMA-1',
+              by: 'jdoe',
+            },
+          ],
+        },
+      },
+    }));
+    const item = region.getByRole('listitem');
+    expect(item).toHaveTextContent('LOGBOOKPSU swapped');
+    expect(
+      within(item).getByText('jdoe · part PSU 800 W · serial S1 · ticket RMA-1')
+    ).toBeInTheDocument();
+    expect(within(item).getByText('2 hours ago')).toBeInTheDocument();
+  });
+
+  it('says "Nothing happened in 24 h" when 24 h hold no line', () => {
+    const old = lines(2).map((e) => ({ ...e, ts: AGO(30) }));
+    const { region } = card(old, noStore);
+    expect(region.getByText('Nothing happened in 24 h')).toBeInTheDocument();
+    expect(region.queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('All journal lines hands the Journal tab to the page', () => {
+    const { onTab, region } = card(lines(1), noStore);
+    const link = region.getByRole('link', { name: 'All journal lines' });
+    expect(link).toHaveAttribute('href', expect.stringContaining('tab=journal'));
+    expect(link).toHaveTextContent(/^All/);
+    fireEvent.click(link);
+    expect(onTab).toHaveBeenCalledWith('journal');
   });
 });
 
@@ -232,10 +286,10 @@ describe('the right column', () => {
           onTab={() => {}}
         />
         <OpenIn host="c098" />
-        <ShortTimeline events={[]} now={0} onTab={() => {}} />
+        <JournalCard input={hostFixture('c098')} onTab={() => {}} onLogbook={() => {}} />
       </InUtc>
     );
-    for (const name of ['Identity', 'Open in', 'Timeline']) {
+    for (const name of ['Identity', 'Open in', 'Journal']) {
       const heading = screen.getByRole('heading', { level: 2, name });
       expect(heading).toHaveTextContent(new RegExp(`^${name}$`));
       expect(screen.getByRole('region', { name })).toContainElement(heading);

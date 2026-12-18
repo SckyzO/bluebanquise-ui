@@ -14,7 +14,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 afterEach(() => vi.clearAllMocks());
 
 /** The dialog for c017, the store's logbook write spied on, or replaced by `write`. */
-function renderDialog(write?: DataSource['store']['addLogbookEntry']) {
+function renderDialog(
+  write?: DataSource['store']['addLogbookEntry'],
+  extra: { initialText?: string; onAdded?: () => void } = {}
+) {
   const real = createSimulatorSource();
   const addLogbookEntry = vi.fn(write ?? real.store.addLogbookEntry);
   const source = { ...real, store: { ...real.store, addLogbookEntry } } as DataSource;
@@ -22,7 +25,7 @@ function renderDialog(write?: DataSource['store']['addLogbookEntry']) {
   render(
     <DataSourceProvider source={source}>
       <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-        <LogbookDialog host="c017" onClose={onClose} />
+        <LogbookDialog host="c017" onClose={onClose} {...extra} />
       </RoleContext>
     </DataSourceProvider>
   );
@@ -114,13 +117,18 @@ describe('LogbookDialog', () => {
   });
 
   it('stays open when the store refuses the entry: the toast says why', () => {
-    const { onClose, type, add } = renderDialog(() => {
-      throw new Error('Unknown host c017.');
-    });
+    const onAdded = vi.fn();
+    const { onClose, type, add } = renderDialog(
+      () => {
+        throw new Error('Unknown host c017.');
+      },
+      { onAdded }
+    );
     type(/^What was done/, 'DIMM B2 replaced');
     fireEvent.click(add());
     expect(toast.error).toHaveBeenCalledWith('Not saved', { description: 'Unknown host c017.' });
     expect(onClose).not.toHaveBeenCalled();
+    expect(onAdded).not.toHaveBeenCalled();
   });
 
   it('Cancel closes it and sends nothing', () => {
@@ -129,5 +137,25 @@ describe('LogbookDialog', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalled();
     expect(addLogbookEntry).not.toHaveBeenCalled();
+  });
+
+  it('fills What was done with initialText', () => {
+    const { field, add } = renderDialog(undefined, { initialText: 'PSU swapped' });
+    expect(field(/^What was done/)).toHaveValue('PSU swapped');
+    expect(add()).toBeEnabled();
+  });
+
+  it('puts the first focus on Part when What was done is already filled in', () => {
+    const { field } = renderDialog(undefined, { initialText: 'PSU swapped' });
+    expect(field(/^Part/)).toHaveFocus();
+  });
+
+  it('calls onAdded once the store has the entry, and not on Cancel', () => {
+    const onAdded = vi.fn();
+    const first = renderDialog(undefined, { initialText: 'PSU swapped', onAdded });
+    fireEvent.click(first.dialog.getByRole('button', { name: 'Cancel' }));
+    expect(onAdded).not.toHaveBeenCalled();
+    fireEvent.click(first.add());
+    expect(onAdded).toHaveBeenCalledTimes(1);
   });
 });

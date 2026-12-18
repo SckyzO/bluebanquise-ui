@@ -12,12 +12,17 @@ import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot } from '../data/source';
 import { attentionRows, attentionText } from './host/attention';
 import { BackToProduction } from './host/BackToProduction';
-import { EventsTab } from './host/EventsTab';
-import { HostActionDialogs, type DialogRequest, type OpenDialog } from './host/HostActionDialogs';
+import {
+  HostActionDialogs,
+  type DialogRequest,
+  type OpenDialog,
+  type OpenLogbook,
+} from './host/HostActionDialogs';
 import { HostLogs } from './host/HostLogs';
 import { HostPageHeader } from './host/HostPageHeader';
 import { InventoryTab } from './host/InventoryTab';
 import { JobsTab } from './host/JobsTab';
+import { JournalPage } from './host/JournalPage';
 import { createJobsOn } from './host/jobsOn';
 import { Metrics } from './host/Metrics';
 import { NeedsAttention } from './host/NeedsAttention';
@@ -103,6 +108,10 @@ function HostPage({ detail }: { detail: HostDetail }) {
     const item = menuItems([detail.host], { role, sources }).find((i) => i.key === kind);
     if (item !== undefined && item.disabled === null) openItem(item, returnFocus);
   };
+  const openLogbook: OpenLogbook = useCallback(
+    (text, onAdded, returnFocus) => setRequest({ kind: 'logbook', text, onAdded, returnFocus }),
+    []
+  );
   const close = useCallback(() => setRequest(null), []);
   const send = useNodeAction();
   const probe = () => send('probe', [name], '');
@@ -213,7 +222,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
             >
               Jobs
             </Tabs.Trigger>
-            <Tabs.Trigger value="events">Events</Tabs.Trigger>
+            <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
             <Tabs.Trigger value="logs">Logs</Tabs.Trigger>
             <Tabs.Trigger value="console">Console</Tabs.Trigger>
             <Tabs.Trigger value="inventory">Inventory</Tabs.Trigger>
@@ -226,6 +235,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
               jobs={running}
               paused={paused}
               onTab={onTab}
+              onLogbook={openLogbook}
               backToProduction={
                 out ? (
                   <BackToProduction
@@ -253,8 +263,8 @@ function HostPage({ detail }: { detail: HostDetail }) {
           <Tabs.Panel value="jobs">
             <JobsTab input={input} jobs={running} />
           </Tabs.Panel>
-          <Tabs.Panel value="events">
-            <EventsTab events={events} jobs={actions} now={now} />
+          <Tabs.Panel value="journal">
+            <JournalPage input={input} actions={actions} onLogbook={openLogbook} />
           </Tabs.Panel>
           <Tabs.Panel value="logs">
             <HostLogs host={name} logs={logs} />
@@ -263,7 +273,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
             <Console host={name} lines={detail.console} />
           </Tabs.Panel>
           <Tabs.Panel value="inventory">
-            <InventoryTab detail={detail} onLogbook={() => open('logbook')} />
+            <InventoryTab detail={detail} />
           </Tabs.Panel>
         </Tabs>
       </div>
