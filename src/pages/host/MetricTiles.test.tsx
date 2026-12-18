@@ -5,6 +5,7 @@ import { MetricTiles } from './MetricTiles';
 
 const intents = vi.hoisted(() => new Map<string, string | undefined>());
 const lines = vi.hoisted(() => new Map<string, unknown>());
+const scales = vi.hoisted(() => new Map<string, { min?: number; max?: number }>());
 
 vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sckyzo/cosmos-charts')>();
@@ -12,6 +13,7 @@ vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
     ...actual,
     Sparkline: (props: React.ComponentProps<typeof actual.Sparkline>) => {
       lines.set(props.label ?? '', props.referenceLines);
+      scales.set(props.label ?? '', { min: props.min, max: props.max });
       return <actual.Sparkline {...props} />;
     },
   };
@@ -70,5 +72,16 @@ describe('MetricTiles threshold lines', () => {
     expect(lines.get('Load (1 min)')).toBeUndefined();
     expect(lines.has('Power (BMC)')).toBe(true);
     expect(lines.get('Power (BMC)')).toBeUndefined();
+  });
+
+  it("reads each tile on its tile's scale, which holds its threshold", () => {
+    render(
+      <MemoryRouter initialEntries={['/hosts/c001']}>
+        <MetricTiles host="c001" paused={false} />
+      </MemoryRouter>
+    );
+    expect(scales.get('Memory used')).toEqual({ min: 0, max: 100 });
+    expect(scales.get('Temperature')).toEqual({ min: 20, max: 90 });
+    expect(scales.get('Load (1 min)')).toEqual({});
   });
 });

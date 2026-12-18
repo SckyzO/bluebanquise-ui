@@ -57,7 +57,7 @@ export function overThreshold(metric: Metric, value: number | undefined): boolea
 }
 
 /** The scale of a metric's Overview tile: its own `tileScale`, or the metric's `min` and `max`. */
-export function tileScale(metric: Metric): { min?: number; max?: number } {
+export function tileScaleOf(metric: Metric): { min?: number; max?: number } {
   return metric.tileScale ?? { min: metric.min, max: metric.max };
 }
 
