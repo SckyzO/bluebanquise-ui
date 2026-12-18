@@ -5,6 +5,7 @@ import {
   confirmLabel,
   journalLead,
   leftOutText,
+  nodesText,
   reasonHint,
   reasonRuleOf,
   systemsOf,
@@ -14,6 +15,11 @@ import {
 const four = ['c301', 'c302', 'c303', 'c304'];
 
 describe('actionText', () => {
+  it('names one node, and counts more: what the action and silence titles say', () => {
+    expect(nodesText(['c017'])).toBe('c017');
+    expect(nodesText(four)).toBe('4 nodes');
+  });
+
   it('one title rule: the ask\'s form, with "N nodes" past one', () => {
     const titles: Record<DialogKey, [string, string]> = {
       ack: ['Acknowledge error on c017', 'Acknowledge error on 4 nodes'],

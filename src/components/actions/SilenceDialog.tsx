@@ -33,7 +33,7 @@ import { SILENCE_ASK } from '../actionAsks';
 import { ScrollRegion } from '../ScrollRegion';
 import { useStoreWrite } from '../useStoreWrite';
 import { DialogContext, ImpactList, NodeTags, Refusal, TypedCount } from './ActionDialog';
-import { ALERTMANAGER, shortId } from './actionText';
+import { ALERTMANAGER, nodesText, shortId } from './actionText';
 import { needsTypedCount } from './guards';
 import { impactOf } from './impact';
 import type { MenuItem } from './menuItems';
@@ -59,10 +59,6 @@ const selectJobs = (s: Snapshot) => s.jobs;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectSilences = (s: Snapshot) => s.silences;
 const selectNow = (s: Snapshot) => s.now;
-
-/** "c301", or "4 nodes" past one. */
-const nodesText = (hosts: readonly string[]) =>
-  hosts.length === 1 ? hosts[0]! : `${hosts.length} nodes`;
 
 /** "Silence HostHighTemperature on 4 nodes", "Silence every alert of c145". */
 const titleOf = (alertname: string | null, hosts: readonly string[]) =>

@@ -37,8 +37,8 @@ export const ALERTMANAGER = 'Alertmanager';
 /** A silence's id as the dialogs say it: its first 8 characters, as a job's in the Job column. */
 export const shortId = (id: string) => (id.length > 8 ? `${id.slice(0, 8)}…` : id);
 
-/** "c017", or "4 nodes" past one. */
-const nodesText = (hosts: readonly string[]) =>
+/** "c017", or "4 nodes" past one: the action dialog's and the silence dialog's titles. */
+export const nodesText = (hosts: readonly string[]) =>
   hosts.length === 1 ? hosts[0]! : `${hosts.length} nodes`;
 
 /** The actions whose name takes its nodes after "on", as the asks' titles do. */
