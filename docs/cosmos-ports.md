@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.16.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0, 0.14.0 and 0.16.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Sixty gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Sixty-two gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -112,6 +112,8 @@ Every entry was checked against the code: the workaround it names is gone, or it
 - `Badge` forwards no `data-*` attributes, so a test cannot mark one and find it by that mark. The tests of the host header (`src/pages/host/HostPageHeader.test.tsx`) read its classes to check its intent instead, which a Cosmos restyle can break.
 - A disabled primary `Button` keeps its fill: it reads as enabled. Cosmos greys a disabled primary button with `disabled:bg-brand-500/50`, a half-strength blue that still looks pressable beside a secondary one, which takes `disabled:opacity-50` and reads as greyed. `OperatorButton` (`src/components/OperatorButton.tsx`) draws a refused primary button as `variant="secondary"`, so Take it on the Now tab and in the issue panel looks as disabled as Probe now does.
 - `StatefulSaveButton` takes no `aria-describedby` and no `type`. The Settings page's Save, in its header (`src/pages/settings/SaveControls.tsx`), is described by the reason it does not save: a layout effect sets `aria-describedby="save-reason"` on the button through its `ref` while there is a reason, and removes it once there is none. The button is a plain `type="button"`, so Enter in a field does not reach it: the form's `onKeyDown` (`src/pages/settings/SettingsForm.tsx`) saves on Enter in a one-line field, and leaves a text area its new line. The proposal is a `StatefulSaveButton` that hands `aria-describedby` and `type` on to its button.
+- `NumberInput` commits and canonicalises its text only on blur, and has no integer option. Typing "12" and pressing Enter would save the draft before the field has taken the value, and a decimal typed into a whole-number field stays on screen. The form's Enter handler (`src/pages/settings/SettingsForm.tsx`) blurs the field with `flushSync` and gives it the focus back before a queued Save, and the Operations tab (`src/pages/settings/tabs/OperationsTab.tsx`) redraws a field that holds a decimal with a `key` change. The proposal is a commit on Enter and an `integer` prop.
+- `PageContainer` cannot nest inside another without its padding. The Settings page (`src/pages/Settings.tsx`) sits in the shell's container and passes `className="max-lg:p-0!"` to its own, so the two paddings do not add up on a narrow screen. The proposal is a `nested` prop, or a container that takes no padding when it has a `PageContainer` above it.
 
 ## Not gaps
 
