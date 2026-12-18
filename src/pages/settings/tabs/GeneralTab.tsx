@@ -71,11 +71,12 @@ export function GeneralTab({
           }}
         >
           {(link, { index, label, update }) => (
-            <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2 border-b border-gray-100 pb-3 sm:border-b-0 sm:pb-0 dark:border-white/5">
               <div className="w-full sm:w-40">
                 <Input
                   id={`config-${CUSTOM_LINKS}-${index}-name`}
                   aria-label={`Name, ${label}`}
+                  placeholder="Name"
                   value={link.name}
                   error={errors[`${CUSTOM_LINKS}.${index}.name`]}
                   onChange={(e) => edit(index, 'name', e.target.value)}
@@ -90,13 +91,15 @@ export function GeneralTab({
                   onChange={(e) => edit(index, 'url', e.target.value)}
                 />
               </div>
-              <Toggle
-                size="sm"
-                label="Operators only"
-                aria-label={`Operators only, ${label}`}
-                checked={link.operatorsOnly ?? false}
-                onChange={(operatorsOnly) => update({ ...link, operatorsOnly })}
-              />
+              <div className="flex h-9 items-center">
+                <Toggle
+                  size="sm"
+                  label="Operators only"
+                  aria-label={`Operators only, ${label}`}
+                  checked={link.operatorsOnly ?? false}
+                  onChange={(operatorsOnly) => update({ ...link, operatorsOnly })}
+                />
+              </div>
             </div>
           )}
         </Repeater>
