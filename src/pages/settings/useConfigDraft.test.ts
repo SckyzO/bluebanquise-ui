@@ -146,22 +146,36 @@ describe('useConfigDraft', () => {
       expect(result.current.draft['operations.ageRedMin']).toBe('120');
     });
 
-    it('refuses a value out of range, and a text that is not a whole number', () => {
+    it('changed lists the fields that differ from what is applied, in the draft field order', () => {
       const { result } = draft();
+      expect(result.current.changed).toEqual([]);
       act(() => {
-        result.current.set('operations.stormWindowMin', '61');
-        result.current.set('operations.stormRackPercent', '75.5');
-        result.current.set('operations.noUpdateMin', '9');
+        result.current.set('operations.ageRedMin', '300');
+        result.current.set('links.grafana', ' https://grafana.example.org ');
+        result.current.set('clusterName', 'Lab');
       });
-      expect(result.current.errors['operations.stormWindowMin']).toBe(
-        'Enter a whole number from 1 to 60'
-      );
-      expect(result.current.errors['operations.stormRackPercent']).toBe(
-        'Enter a whole number from 50 to 99'
-      );
-      expect(result.current.errors['operations.noUpdateMin']).toBe(
-        'Enter a whole number from 10 to 2880'
-      );
+      expect(result.current.changed).toEqual([
+        'clusterName',
+        'links.grafana',
+        'operations.ageRedMin',
+      ]);
+      expect(result.current.dirty).toBe(true);
+    });
+
+    it('a field edited back to its applied value is not in changed', () => {
+      const { result } = draft();
+      const applied = result.current.draft['operations.ageRedMin'];
+      act(() => result.current.set('operations.ageRedMin', '300'));
+      expect(result.current.changed).toEqual(['operations.ageRedMin']);
+      act(() => result.current.set('operations.ageRedMin', applied));
+      expect(result.current.changed).toEqual([]);
+      expect(result.current.dirty).toBe(false);
+    });
+
+    it('leaves the range of an Operations value to its input', () => {
+      const { result } = draft();
+      act(() => result.current.set('operations.stormWindowMin', '61'));
+      expect(result.current.errors['operations.stormWindowMin']).toBeUndefined();
     });
 
     it.each([

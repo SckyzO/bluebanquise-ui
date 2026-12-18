@@ -72,7 +72,7 @@ const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [
   {
     role: 'admin',
     label: 'Admin',
-    hint: 'Operator, plus the Configuration tab of Settings',
+    hint: 'Operator, plus Settings',
     icon: ShieldCheck,
   },
 ];
@@ -168,9 +168,6 @@ export function Shell() {
                       <UserMenu.Item icon={UserRound} onClick={() => void navigate('/profile')}>
                         Profile
                       </UserMenu.Item>
-                      <UserMenu.Item icon={Settings} onClick={() => void navigate('/settings')}>
-                        Settings
-                      </UserMenu.Item>
                     </UserMenu.Items>
                   </UserMenu.Content>
                 </UserMenu>
@@ -182,6 +179,16 @@ export function Shell() {
           <Sidebar
             variant={sidebar === 'compact' ? 'compact' : 'default'}
             expandOnHover={sidebar === 'hover' ? 'overlay' : false}
+            footer={
+              role === 'admin' ? (
+                <Sidebar.Item
+                  icon={Settings}
+                  label="Settings"
+                  href="/settings"
+                  active={isActive('/settings', pathname)}
+                />
+              ) : undefined
+            }
           >
             <Sidebar.Brand
               logo={<span className="text-base font-bold">B</span>}

@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import {
   MemoryRouter,
@@ -199,8 +199,12 @@ describe('the command palette', () => {
     }
   );
 
-  it('lists Settings, and opens /settings with it', () => {
-    open();
+  it('lists Settings for an admin only, and opens /settings with it', () => {
+    open('operator');
+    type('settings');
+    expect(screen.queryByRole('option', { name: /Settings/ })).toBeNull();
+    cleanup();
+    open('admin');
     type('settings');
     fireEvent.click(item(/Settings/));
     expect(screen.getByTestId('path')).toHaveTextContent('/settings');

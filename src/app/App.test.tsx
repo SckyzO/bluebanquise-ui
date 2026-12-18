@@ -47,7 +47,7 @@ describe('App', () => {
       'Overview, Hosts and Alerts, read only'
     );
     expect(screen.getByRole('menuitem', { name: /Admin/ })).toHaveTextContent(
-      'Operator, plus the Configuration tab of Settings'
+      'Operator, plus Settings'
     );
   });
 
@@ -97,10 +97,18 @@ describe('App', () => {
     expect(screen.getByText('Slurm pages need the operator level')).toBeInTheDocument();
   });
 
-  it('opens Settings from the user menu', () => {
+  it('shows Settings at the bottom of the sidebar for an admin only, and no Settings item in the user menu', () => {
     renderAt('/');
+    const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    expect(sidebar().queryByRole('link', { name: 'Settings' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Settings/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Admin/ }));
+    const link = sidebar().getByRole('link', { name: 'Settings' });
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    expect(screen.getByRole('menuitem', { name: /Admin/ })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: /^Settings/ })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    fireEvent.click(link);
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
   });
 

@@ -35,7 +35,10 @@ export function Profile() {
   // The draft lives here, above the tabs, so that a tab switch keeps it.
   const own = useOwnStyleDraft();
   return (
-    <PageContainer>
+    // The Shell already pads the page, and Cosmos PageContainer has no flush option: below `lg`
+    // this one drops its own padding (important, since its classes are joined without merging),
+    // and from `lg` it keeps its `lg:p-8`, as the approved layout has it.
+    <PageContainer className="max-lg:p-0!">
       <div>
         <PageHeader
           as="h1"

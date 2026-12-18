@@ -24,7 +24,7 @@ export function ShortcutsHelp({
       open={open}
       onOpenChange={onOpenChange}
       hotkey={null}
-      description="Single-key shortcuts can be turned off in Settings."
+      description="Single-key shortcuts can be turned off in Profile."
     >
       {groups.map(({ title, items }) => (
         <HelpOverlay.Section key={title} title={title}>
