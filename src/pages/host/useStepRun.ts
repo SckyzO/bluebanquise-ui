@@ -79,7 +79,12 @@ interface Seen {
   steps: readonly RunStep[];
   mark: Mark;
   /** The step's job id; the pack's message when it refused; null when nothing was sent. */
-  send(host: string, step: RunStepId, reason: string): { job: string } | { refused: string } | null;
+  send(
+    host: string,
+    step: RunStepId,
+    reason: string,
+    kind: Run['kind']
+  ): { job: string } | { refused: string } | null;
 }
 
 interface RunState {
@@ -162,7 +167,7 @@ function createRunner() {
           going.run = { ...run, index: run.index + 1, job: null };
           continue;
         case 'send': {
-          const sentNow = s.send(going.host, move.step, going.reason);
+          const sentNow = s.send(going.host, move.step, going.reason, going.run.kind);
           // The role can no longer act: nothing more goes, and the page lock takes the page.
           if (sentNow === null) return end(s, null);
           if ('refused' in sentNow) {
@@ -257,12 +262,16 @@ export function useStepRun(input: PackInput, backSteps: readonly RunStep[]): Ste
       host,
       steps: backSteps,
       mark,
-      send(on, step, reason) {
+      send(on, step, reason, kind) {
         const hosts = [on];
         const refusal: { message?: string } = {};
         const job = runAction(
           actionToast(STEP_ASKS[step].name, hosts),
-          { ...requestOf(STEP_ASKS[step], hosts, reason), journalAs: JOURNAL_AS[step] },
+          {
+            ...requestOf(STEP_ASKS[step], hosts, reason),
+            // Only a take-out is one entry: a back run's Drain is journaled as itself.
+            ...(kind === 'takeOut' ? { journalAs: JOURNAL_AS[step] } : {}),
+          },
           (message) => {
             refusal.message = message;
           }

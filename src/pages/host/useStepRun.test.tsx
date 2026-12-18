@@ -208,6 +208,17 @@ describe('useStepRun', () => {
     ]);
   });
 
+  it("a back run's Drain is journaled under its own name, not the take-out's", () => {
+    const { source, recordAction, acts } = spied();
+    const { result } = mount(source, 'c330');
+    act(() => result.current.start('back', 'fan swapped'));
+    play(1_000);
+    expect(acts.drain).toHaveBeenCalledOnce();
+    const actions = recordAction.mock.calls.map(([entry]) => entry.action);
+    expect(actions[0]).toBe('Drain');
+    expect(actions).not.toContain('Take out of production');
+  });
+
   it("a refusal stops the run with the pack's message", () => {
     const { real, source, acts } = spied();
     // A Resume job holds c001 for 160 ms: the Slurm pack refuses a drain until it ends.
