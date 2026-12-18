@@ -17,6 +17,7 @@ import {
   Database,
   Eye,
   Flame,
+  Link,
   Search,
   ShieldCheck,
   Settings,
@@ -217,6 +218,16 @@ export function Shell() {
                   onClick={() => toast(label, { description: `Would open ${config.links[link]}` })}
                 />
               ))}
+              {config.customLinks
+                .filter((custom) => canAct || !custom.operatorsOnly)
+                .map((custom, index) => (
+                  <Sidebar.Item
+                    key={`custom-${index}`}
+                    icon={Link}
+                    label={custom.name}
+                    onClick={() => toast(custom.name, { description: `Would open ${custom.url}` })}
+                  />
+                ))}
             </Sidebar.Section>
           </Sidebar>
         }

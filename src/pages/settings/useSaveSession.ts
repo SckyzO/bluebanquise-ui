@@ -1,5 +1,6 @@
 import { toast, type SaveState } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { SAME_LOOK_REASON } from '../../components/nodeMapStyle';
 import { SETTINGS_TAB_LABELS, firstErrorTab, type SettingsTab } from './settingsTabs';
 import { isStyleField, type useConfigDraft } from './useConfigDraft';
@@ -60,9 +61,12 @@ export function useSaveSession(
   };
 
   const onDiscard = () => {
+    // The focus settles once the draft is back: a row Discard removes cannot take it.
+    flushSync(() => {
+      discard();
+      setOutcome(null);
+    });
     settleFocus();
-    discard();
-    setOutcome(null);
   };
 
   const failedOn = outcome !== null && 'failedOn' in outcome ? outcome.failedOn : null;
