@@ -227,6 +227,8 @@ On Operations, a viewer reads Now's states and names: who, when and the kind of 
 
 Container-first: the host needs `docker`, `make` and `git`. Nothing else is installed on it. Every target runs in a container as your UID/GID.
 
+One more tool, `flock` (util-linux, which Linux has): `make test-e2e`, `make test-e2e-image` and `make lab-test` take it (`make lab-up`, `lab-down` and `lab-clean` do not), and so does `make check`, through `make test-make`, which checks the lock itself. Two e2e runs on one machine take turns, the second printing a line to say it waits. The lock file is `/tmp/bbui-e2e.lock`; `E2E_LOCK=<path>` moves it, for example `make test-e2e E2E_LOCK=$HOME/.bbui-e2e.lock`.
+
 ```bash
 make help        # list the targets
 make build-image # build the dev image (once)
@@ -234,20 +236,24 @@ make install     # pnpm install
 make dev         # Vite dev server on http://localhost:5173
 ```
 
-| Target                | What it does                                                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `make lint`           | ESLint                                                                                                                                                             |
-| `make format`         | Prettier, writes                                                                                                                                                   |
-| `make typecheck`      | `tsc --noEmit`                                                                                                                                                     |
-| `make test`           | Vitest                                                                                                                                                             |
-| `make test-make`      | Checks that `make run` passes only the `BBUI_*` variables set in your shell (dry run, no docker)                                                                   |
-| `make build`          | Production build into `dist/`                                                                                                                                      |
-| `make test-build`     | Checks that no JavaScript chunk in `dist/` passes 500 kB, the size above which Vite only warns                                                                     |
-| `make check`          | lint, typecheck, test, test-make, build and test-build                                                                                                             |
-| `make test-e2e`       | Playwright against the dev server (compose network, no host port needed)                                                                                           |
-| `make image`          | Runtime image `bluebanquise-ui:latest`                                                                                                                             |
-| `make run`            | Run that image read-only on http://localhost:8080                                                                                                                  |
-| `make test-e2e-image` | Playwright against the runtime image, on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner |
+| Target                | What it does                                                                                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make lint`           | ESLint                                                                                                                                                                        |
+| `make format`         | Prettier, writes                                                                                                                                                              |
+| `make typecheck`      | `tsc --noEmit`                                                                                                                                                                |
+| `make test`           | Vitest                                                                                                                                                                        |
+| `make test-make`      | Checks that `make run` passes only the `BBUI_*` variables set in your shell, that the e2e lock makes runs take turns, and the lab-test teardown and lab-up guard (no docker)  |
+| `make build`          | Production build into `dist/`                                                                                                                                                 |
+| `make test-build`     | Checks that no JavaScript chunk in `dist/` passes 500 kB, the size above which Vite only warns                                                                                |
+| `make check`          | lint, typecheck, test, test-make, build and test-build                                                                                                                        |
+| `make lab-test`       | The lab tests: the site's packs through Apache, on a compose project of their own that publishes no port. Takes the e2e lock, and tears the project down on every exit        |
+| `make lab-up`         | The lab on `127.0.0.1:18080` (`LAB_HTTP_PORT` moves it, never to 8080): one per machine, a second worktree's `make lab-up` is refused until `make lab-down` runs in the first |
+| `make lab-down`       | Stops the lab, its data kept                                                                                                                                                  |
+| `make lab-clean`      | Stops the lab and drops its data                                                                                                                                              |
+| `make test-e2e`       | Playwright against the dev server (compose network, no host port needed)                                                                                                      |
+| `make image`          | Runtime image `bluebanquise-ui:latest`                                                                                                                                        |
+| `make run`            | Run that image read-only on http://localhost:8080                                                                                                                             |
+| `make test-e2e-image` | Playwright against the runtime image, on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner            |
 
 ## CI and release
 

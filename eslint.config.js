@@ -15,6 +15,7 @@ export default tseslint.config(
       'docs/**',
       '.superpowers/**',
       '**/dist-server/**',
+      '**/dist-lab/**',
     ],
   },
   js.configs.recommended,
