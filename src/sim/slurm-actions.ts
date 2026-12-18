@@ -45,7 +45,6 @@ function launch(
     action,
     hosts: list,
     result: 'ok',
-    job: job.id,
     message: `Job ${job.id}${reason === undefined ? '' : `, reason: ${reason}`}`,
   });
   return job;

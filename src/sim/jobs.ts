@@ -2,7 +2,7 @@
 // AUDIT line is the one every write action prints to the journal of its pack.
 import type { ActionJob } from '../data/model';
 import { fold } from '../data/nodeset';
-import { hex, uuid } from './rng';
+import { uuid, uuidFromSix } from './rng';
 import { after, host, pushJournal, type SimHost, type World } from './world';
 
 interface JobSpec {
@@ -31,8 +31,9 @@ export function startJob(w: World, spec: JobSpec): ActionJob {
     throw new RangeError('A job needs a host, and a batch of at least one host');
   }
   const job: ActionJob = {
-    // The Operation pack names its jobs with a uuid.
-    id: spec.pack === 'operation' ? uuid(w.rand) : hex(w.rand, 6),
+    // Every pack names its jobs with uuid.uuid4. The id of an Operation job draws 33 numbers of the
+    // world, the others 6: the scenarios are written against what the world draws next.
+    id: spec.pack === 'operation' ? uuid(w.rand) : uuidFromSix(w.rand),
     pack: spec.pack,
     action: spec.action,
     hosts: [...spec.hosts],
@@ -81,12 +82,13 @@ interface AuditEntry {
   hosts: string[];
   /** `ok` (done) or `failed` (refused by the pack: not in maintenance…). */
   result: 'ok' | 'failed';
-  /** The job the action started. */
-  job: string;
   message: string;
 }
 
-/** Writes the AUDIT line of a write action to the journal: webui_auth.audit of the packs. */
+/**
+ * Writes the AUDIT line of a write action to the journal: webui_auth.audit of the packs. Its `job`
+ * is the X-BlueBanquise-Job header of the request, which Automation sends and BBUI does not: empty.
+ */
 export function audit(w: World, e: AuditEntry): void {
   const line = [
     `user=${quote(e.user)}`,
@@ -94,7 +96,7 @@ export function audit(w: World, e: AuditEntry): void {
     `action=${quote(e.action)}`,
     `hosts=${quote(fold(e.hosts))}`,
     `result=${quote(e.result)}`,
-    `job=${quote(e.job)}`,
+    'job=""',
     `message=${quote(e.message)}`,
   ].join(' ');
   pushJournal(w, e.pack, `AUDIT ${line}`);
@@ -121,6 +123,6 @@ export function refuseIfBusy(
   const busy = busyHosts(w, pack, hosts);
   if (busy.length === 0) return;
   const message = `Already in a running job, wait for its end: ${fold(busy)}`;
-  audit(w, { user, pack, action, hosts, result: 'failed', job: '', message });
+  audit(w, { user, pack, action, hosts, result: 'failed', message });
   throw new Error(message);
 }

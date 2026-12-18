@@ -8,7 +8,7 @@ import { addLogbookEntry, addNote, claimHosts, markRead, recordAction } from './
 import { genLogs } from './logs';
 import { initialConsole } from './operation';
 import { createPlan } from './planner';
-import { hex, uuid } from './rng';
+import { uuid, uuidFromSix } from './rng';
 import { fillCluster } from './slurm';
 import { host, pushEvent, type SimAlert, type World } from './world';
 
@@ -172,9 +172,8 @@ function doneJob(
   reason = ''
 ): ActionJob {
   const results = Object.fromEntries(hosts.map((h) => [h, { ok: true, detail: action }]));
-  const id = hex(w.rand, 6);
   return {
-    id,
+    id: uuidFromSix(w.rand),
     pack,
     action,
     hosts,

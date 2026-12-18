@@ -173,7 +173,6 @@ export function power(w: World, hosts: string[], action: PowerAction, user: stri
     action: auditAction,
     hosts: list,
     result: 'ok',
-    job: '',
     message: `Job ${job.id}`,
   });
   return job;
