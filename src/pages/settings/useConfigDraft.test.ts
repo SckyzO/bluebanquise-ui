@@ -146,7 +146,7 @@ describe('useConfigDraft', () => {
       expect(result.current.draft['operations.ageRedMin']).toBe('120');
     });
 
-    it('changed lists the fields that differ from what is applied, in the order of the draft's fields', () => {
+    it('changed lists the fields that differ from what is applied, in the draft field order', () => {
       const { result } = draft();
       expect(result.current.changed).toEqual([]);
       act(() => {
