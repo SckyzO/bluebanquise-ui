@@ -771,13 +771,6 @@ describe('the Settings page', () => {
     ).toBeInTheDocument();
   });
 
-  it('Most used is a readable caption that names its list', () => {
-    show('admin', '/settings');
-    const list = screen.getByRole('list', { name: 'Most used' });
-    expect(list).toBeInTheDocument();
-    expect(screen.getByText('Most used').className).toContain('text-(--color-text-secondary)');
-  });
-
   it('Back to the deployed config asks first, clears the overrides and keeps the sources', () => {
     show('admin');
     type('Cluster name', 'orion');

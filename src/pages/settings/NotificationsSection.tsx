@@ -76,6 +76,11 @@ export function NotificationsSection(identity: SectionIdentity) {
     <SettingsSection
       {...identity}
       description="For new firing alerts. Both are off until you turn them on."
+      action={
+        <Button variant="secondary" onClick={sendTest}>
+          Send a test
+        </Button>
+      }
     >
       <FormRow label="Browser notifications" description={BROWSER_ROW[support]}>
         <Toggle
@@ -107,11 +112,6 @@ export function NotificationsSection(identity: SectionIdentity) {
         description="One notification and one sound for the alerts of 10 seconds"
       >
         <Toggle checked={notifications.group} onChange={(group) => change({ group })} />
-      </FormRow>
-      <FormRow label="Try it" description="Sends a test notification and plays the sound">
-        <Button variant="secondary" onClick={sendTest}>
-          Send a test
-        </Button>
       </FormRow>
     </SettingsSection>
   );
