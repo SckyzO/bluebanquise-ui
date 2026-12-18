@@ -7,7 +7,7 @@ import { SectionLink } from './SectionLink';
 
 const SHOWN = 3;
 
-/** The three newest Loki lines of the host, newest first, with the link to the Logs tab. */
+/** The three newest Loki lines of the host, newest first, with the link to the Logs section. */
 export function LatestLogs({
   host,
   logs,

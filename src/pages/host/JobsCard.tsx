@@ -21,7 +21,7 @@ function whyNoJob(input: PackInput, when: (t: number) => string): string | undef
   return undefined;
 }
 
-/** The empty state of the Jobs tab: no job runs on the host, and why. */
+/** The empty state of the Jobs section: no job runs on the host, and why. */
 export function NoJobs({ input, now }: { input: PackInput; now: number }) {
   const timeZone = useTimeZone();
   return (
@@ -36,7 +36,7 @@ export function NoJobs({ input, now }: { input: PackInput; now: number }) {
 
 /**
  * The same in the Jobs card, as one line of text, as the mockup has it: "No job: c017 is drained.",
- * else the Jobs tab's words.
+ * else the Jobs section's words.
  */
 function NoJobLine({ input, now }: { input: PackInput; now: number }) {
   const timeZone = useTimeZone();
@@ -51,7 +51,7 @@ function NoJobLine({ input, now }: { input: PackInput; now: number }) {
   return <p className="text-sm text-(--color-text-secondary)">{text}</p>;
 }
 
-/** The running Slurm jobs of the node, the three newest, with the link to the Jobs tab. */
+/** The running Slurm jobs of the node, the three newest, with the link to the Jobs section. */
 export function JobsCard({
   input,
   jobs,

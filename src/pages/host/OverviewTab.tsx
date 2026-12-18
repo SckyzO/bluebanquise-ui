@@ -28,9 +28,9 @@ export function OverviewTab({
   todo,
 }: {
   input: HostInput;
-  /** The host's lines, as the page holds them for the Logs tab. */
+  /** The host's lines, as the page holds them for the Logs section. */
   logs: LogLine[];
-  /** The running jobs on the host, newest start first, as the page holds them for the Jobs tab. */
+  /** The running jobs on the host, newest start first, as the page holds them for the Jobs section. */
   jobs: SlurmJob[];
   paused: boolean;
   /** Opens the logbook dialog for the Journal's add field. */

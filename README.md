@@ -279,7 +279,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 - Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
 - A power change on more than 8 nodes goes in batches from the browser, so its tab must stay open and in front: a browser slows the timers of a hidden tab (Chrome, once it has been hidden five minutes, to about one a minute), and the batches go late. Closing the tab stops the batches not sent yet, and the journal entry, written with the first batch, still names every host.
 - The Slurm page's Drain or resume form and its Out of production list do not go through the action dialog: they ask no typed count above 16 nodes, and their Resume asks no reason.
-- `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs tab say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
+- `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs section say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
 - On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what 0.13.0 and 0.14.0 closed.
 
 ## Documentation

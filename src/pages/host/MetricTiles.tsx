@@ -21,7 +21,7 @@ function Tile({
   paused: boolean;
   phrase: string;
 }) {
-  // The value is the newest sample, whatever the range, as in the Metrics tab.
+  // The value is the newest sample, whatever the range, as in the Metrics section.
   const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
   // The line is the trend: the series averaged, the value stays raw.
   const data = smooth((chart.series?.points ?? []).map((p) => p.v));
@@ -57,7 +57,7 @@ function Tile({
   );
 }
 
-/** The Overview's four metric tiles: the Metrics tab's queries, a sparkline with no axis each. */
+/** The Overview's four metric tiles: the Metrics section's queries, a sparkline with no axis each. */
 export function MetricTiles({ host, paused }: { host: string; paused: boolean }) {
   const { range, rangeMs } = useTimeRange();
   // One query per series: a fixed set, so the hooks are written out.

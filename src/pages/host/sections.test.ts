@@ -84,6 +84,21 @@ describe('the host sections', () => {
     expect(redirectOf('c017', undefined, P('range=6h'))).toBeNull();
   });
 
+  it('redirectOf drops a trailing slash, keeping the section and the search', () => {
+    expect(redirectOf('c017', 'logs/', P('range=6h'))).toEqual({
+      pathname: '/hosts/c017/logs',
+      search: '?range=6h',
+    });
+    expect(redirectOf('c017', '/', P(''))).toEqual({ pathname: '/hosts/c017', search: '' });
+    expect(redirectOf('c017', 'nope/', P(''))).toEqual({ pathname: '/hosts/c017', search: '' });
+    expect(sectionOf('logs/')).toBe('logs');
+  });
+
+  it('sectionHref drops a stray tab', () => {
+    expect(sectionHref('c017', 'overview', P('tab=probes&range=6h'))).toBe('/hosts/c017?range=6h');
+    expect(sectionHref('c017', 'logs', P('tab=probes'))).toBe('/hosts/c017/logs');
+  });
+
   it('sectionHref ends with the search, then the hash', () => {
     expect(sectionHref('c017', 'logs', P('range=6h'))).toBe('/hosts/c017/logs?range=6h');
     expect(sectionHref('c017', 'overview', P('range=6h'), 'back-to-production')).toBe(

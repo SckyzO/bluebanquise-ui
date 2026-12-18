@@ -4,7 +4,7 @@ import { useId, type ReactNode } from 'react';
 /**
  * A card of the Overview's left column, drawn as the mockup's panels: a tight padding, the title in
  * semibold with what qualifies it on the same line (a badge, the range, a help mark), the link to
- * its tab at the end of that line, and no rule under it. What qualifies the title goes under it
+ * its section at the end of that line, and no rule under it. What qualifies the title goes under it
  * when the card is too narrow. A region named by its title, as a `Panel` is. `fill`: as tall as its
  * cell.
  */

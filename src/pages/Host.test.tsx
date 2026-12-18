@@ -27,7 +27,6 @@ import { silence } from '../sim/alerts';
 import { addNote } from '../sim/bbui';
 import { probePass } from '../sim/supervision';
 import { createWorld } from '../sim/world';
-import { journalOf, lastDay } from '../data/hostJournal';
 import { createJobsOn } from './host/jobsOn';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -215,15 +214,8 @@ describe('the host page', () => {
     // The count is read out as a sentence, not as "1/9".
     expect(within(tab(/^Probes/)).getByText('1/9')).toBeInTheDocument();
     expect(tab(/^Probes/)).toHaveAccessibleName('Probes: 1 of 9 failed');
-    const input = {
-      detail: source.hostDetail('c017')!,
-      events: source.getSnapshot().events.filter((e) => e.host === 'c017'),
-      now: source.getSnapshot().now,
-    };
-    const lines = lastDay(journalOf(input), input.now).length;
-    expect(tab(/^Journal/)).toHaveAccessibleName(
-      lines > 0 ? `Journal: ${lines} in 24 h` : 'Journal'
-    );
+    // The simulator is deterministic: c017 has 2 lines in the last 24 h, c001 none.
+    expect(tab(/^Journal/)).toHaveAccessibleName('Journal: 2 in 24 h');
     for (const other of ['Overview', 'Metrics', 'Logs', 'Console', 'Inventory']) {
       expect(tab(other)).toHaveAccessibleName(other);
     }
@@ -240,6 +232,7 @@ describe('the host page', () => {
     // Every check passes on c001: Probes has no count.
     mount('/hosts/c001', { source });
     expect(tab('Probes')).toHaveAccessibleName('Probes');
+    expect(tab(/^Journal/)).toHaveAccessibleName('Journal');
   });
 
   it('the Overview has the four system tiles and no "Federated state"', () => {
@@ -1433,9 +1426,28 @@ describe('the host page', () => {
     fireEvent.click(tab('Logs'));
     fireEvent.click(openActions().getByRole('menuitem', { name: /^Drain…/ }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const field = within(screen.getByRole('dialog')).getByRole('textbox');
+    expect(field).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(at()).toBe('/hosts/c330');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // The section effect leaves the focus where the dialog holds it.
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('a section address with a trailing slash shows the section, at the address without it', () => {
+    mount('/hosts/c017/logs/?range=6h');
+    expect(at()).toBe('/hosts/c017/logs?range=6h');
+    expect(tab('Logs')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('a stray tab on a sub-page is not carried by the row: Overview stays on the Overview', () => {
+    mount('/hosts/c017/logs?tab=probes&range=6h');
+    expect(at()).toBe('/hosts/c017/logs?tab=probes&range=6h');
+    expect(tab('Overview')).toHaveAttribute('href', '/hosts/c017?range=6h');
+    fireEvent.click(tab('Overview'));
+    expect(at()).toBe('/hosts/c017?range=6h');
+    expect(tab('Overview')).toHaveAttribute('aria-current', 'page');
   });
 
   it('the Actions menu lists the same items on a sub-page as on the Overview', () => {
