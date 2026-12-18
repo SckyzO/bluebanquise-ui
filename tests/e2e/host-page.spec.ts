@@ -22,6 +22,15 @@ test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page
   await expect(page.getByText('swapped the fan, watching it')).toHaveCount(0);
 });
 
+test('the header says the verdict and why', async ({ page }) => {
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  await expect(page.getByText('Out of production: 2 to fix')).toBeVisible();
+  await expect(page.getByText(/Kernel errors \(dmesg\) failed/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Open in Loki' }).click();
+  await expect(page.getByText(/^Would open /)).toBeVisible();
+});
+
 test('a logbook entry written from the Journal shows its part and ticket', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
@@ -96,11 +105,18 @@ test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', a
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('every tab has no horizontal scroll, and the three header buttons are visible', async ({
+  test('every tab has no horizontal scroll, and the verdict and the header buttons are visible', async ({
     page,
   }) => {
     await page.goto('/hosts/c017');
     await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+    // The verdict and Open in are in the page, and below 56 rem the divider between the name and
+    // the verdict is not drawn.
+    await expect(page.getByText('Out of production: 2 to fix')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Open in Loki' })).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole('heading', { name: 'c017', level: 1 }).locator('xpath=..').locator('.w-px')
+    ).toBeHidden();
     const tabs = [
       'Overview',
       'Probes',
@@ -140,12 +156,39 @@ test.describe('at 390 px', () => {
   });
 });
 
-// The width of the approved mockup's render: its header holds the name and its pill, the meta and
-// the claim line on three lines, with the controls at the end of the first.
+/**
+ * The header's columns: the tile in a column of its own, before the name; the breadcrumb, the
+ * name, the why line and the meta all start at the name's x; Open in ends where the controls do.
+ */
+async function expectColumns(page: Page) {
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const name = await box(page.getByRole('heading', { name: 'c017', level: 1 }));
+  const tile = await box(page.getByTestId('verdict-tile'));
+  const crumb = await box(
+    page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Hosts' })
+  );
+  const why = await box(
+    page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)
+  );
+  const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
+  expect(tile.x + tile.width, 'the tile before the name').toBeLessThan(name.x);
+  expect(Math.abs(crumb.x - name.x), 'the breadcrumb at the name').toBeLessThan(2);
+  expect(Math.abs(why.x - name.x), 'the why at the name').toBeLessThan(2);
+  expect(Math.abs(meta.x - name.x), 'the meta at the name').toBeLessThan(2);
+  const openIn = await box(page.getByRole('button', { name: 'Open in Alertmanager' }));
+  const actions = await box(page.getByRole('button', { name: /^Actions/ }).first());
+  expect(
+    Math.abs(openIn.x + openIn.width - (actions.x + actions.width)),
+    'Open in at the far right, under the actions'
+  ).toBeLessThan(2);
+}
+
+// The approved mockup's width: the verdict on the name's line, the claim line on the next one (the
+// row wraps), then the why line, and the meta with Open in at its end.
 test.describe('at 1340 px', () => {
   test.use({ viewport: { width: 1340, height: 1000 } });
 
-  test("the header has the mockup's lines: the name and its pill, the meta, the claim line", async ({
+  test("the header has the mockup's rows: the name and its verdict, the claim, why, the meta", async ({
     page,
   }) => {
     await page.goto('/hosts/c017');
@@ -157,77 +200,82 @@ test.describe('at 1340 px', () => {
     const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
 
     const name = await box(h1);
-    const pill = await box(
-      page.getByText(/^(In production|Out of production|State unknown)/).first()
+    const verdict = await box(page.getByText('Out of production: 2 to fix', { exact: true }));
+    expect(Math.abs(middle(verdict) - middle(name)), 'the verdict on the name line').toBeLessThan(
+      4
     );
-    expect(Math.abs(middle(pill) - middle(name)), 'the pill on the name line').toBeLessThan(4);
-
-    const meta = await box(page.getByText(/^fn_compute, .*, rack r01$/));
-    expect(meta.height, 'the meta on one line').toBeLessThan(24);
-    expect(meta.y, 'the meta under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
 
     const holder = await box(page.getByText(/ on it since /).first());
     const button = await box(claim);
     expect(Math.abs(middle(button) - middle(holder)), 'the claim line on one line').toBeLessThan(4);
-    expect(holder.y, 'the claim line under the meta').toBeGreaterThanOrEqual(meta.y + meta.height);
+
+    const why = await box(
+      page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)
+    );
+    expect(holder.y, 'the claim line before the why').toBeLessThan(why.y);
+    expect(why.y, 'the why under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+
+    const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
+    expect(meta.height, 'the meta on one line').toBeLessThan(24);
+    expect(meta.y, 'the meta under the why').toBeGreaterThanOrEqual(why.y + why.height - 1);
+
+    const openIn = await box(page.getByRole('button', { name: 'Open in Alertmanager' }));
+    expect(Math.abs(middle(openIn) - middle(meta)), 'Open in on the meta line').toBeLessThan(12);
+    expect(openIn.x, 'Open in at the end of the row').toBeGreaterThan(meta.x + meta.width);
+
+    const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
+    expect(probe.y, 'the controls on the first line').toBeLessThan(name.y);
+    expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
+    await expectColumns(page);
+  });
+});
+
+// A wide page, where the header holds the name, the verdict and the claim line on one row, the why
+// line under it, then the meta with Open in at its end, and the controls at the end of the first
+// line, with the tile in a column of its own. The verdict stays on the name's line at 1340 px too;
+// only 1920 px pins the claim line there.
+test.describe('at 1920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1000 } });
+
+  test("the header has the mockup's rows: the name and its verdict, why, the meta", async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    const h1 = page.getByRole('heading', { name: 'c017', level: 1 });
+    await expect(h1).toBeVisible();
+    const claim = page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
+    await expect(claim).toBeVisible();
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+
+    const name = await box(h1);
+    const verdict = await box(page.getByText('Out of production: 2 to fix', { exact: true }));
+    expect(Math.abs(middle(verdict) - middle(name)), 'the verdict on the name line').toBeLessThan(
+      4
+    );
+
+    const holder = await box(page.getByText(/ on it since /).first());
+    const button = await box(claim);
+    expect(Math.abs(middle(button) - middle(holder)), 'the claim line on one line').toBeLessThan(4);
+    expect(Math.abs(middle(button) - middle(name)), 'the claim on the name line').toBeLessThan(4);
+
+    const why = await box(
+      page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)
+    );
+    expect(why.y, 'the why under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+
+    const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
+    expect(meta.height, 'the meta on one line').toBeLessThan(24);
+    expect(meta.y, 'the meta under the why').toBeGreaterThanOrEqual(why.y + why.height - 1);
+
+    const openIn = await box(page.getByRole('button', { name: 'Open in Grafana' }));
+    expect(Math.abs(middle(openIn) - middle(meta)), 'Open in on the meta line').toBeLessThan(12);
+    expect(openIn.x, 'Open in at its end').toBeGreaterThan(meta.x + meta.width);
 
     const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
     expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
-    expect(probe.x, 'the controls at its end').toBeGreaterThan(pill.x + pill.width);
-  });
-});
-
-// The band's rows, as boxes: the chip, the title and reason, the action.
-async function bandRows(page: Page) {
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  await expect(band.getByRole('listitem').first()).toBeVisible();
-  return band.getByRole('listitem').evaluateAll((items) =>
-    items.map((li) => {
-      const [chip, what, action] = [...li.children].map((el) => el.getBoundingClientRect());
-      const row = li.getBoundingClientRect();
-      // A row with nothing to do here (no fresh data, BMC error) has no action.
-      const button = li.querySelector('button')?.getBoundingClientRect() ?? null;
-      return { row, chip: chip!, what: what!, action: action ?? null, button };
-    })
-  );
-}
-
-test.describe('the band at 390 px', () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test('each row stacks its chip, its title and reason, then its action at full width (spec section 12)', async ({
-    page,
-  }) => {
-    await page.goto('/hosts/c017');
-    const rows = await bandRows(page);
-    expect(rows.length).toBeGreaterThan(1);
-    for (const { row, chip, what, button } of rows) {
-      expect(chip.bottom).toBeLessThanOrEqual(what.top + 1);
-      if (button === null) continue;
-      expect(what.bottom).toBeLessThanOrEqual(button.top + 1);
-      // The row's width, its padding aside.
-      expect(button.width).toBeGreaterThan(row.width - 40);
-    }
-  });
-});
-
-test.describe('the band at 1340 px', () => {
-  test.use({ viewport: { width: 1340, height: 1000 } });
-
-  test('its chips make one column, the text and the actions beside them on one line', async ({
-    page,
-  }) => {
-    await page.goto('/hosts/c017');
-    const rows = await bandRows(page);
-    expect(rows.length).toBeGreaterThan(1);
-    const [first] = rows;
-    for (const { chip, what, action } of rows) {
-      expect(Math.round(chip.left)).toBe(Math.round(first!.chip.left));
-      expect(Math.round(chip.width)).toBe(Math.round(first!.chip.width));
-      expect(Math.round(what.left)).toBe(Math.round(first!.what.left));
-      expect(what.left).toBeGreaterThanOrEqual(chip.right);
-      if (action !== null) expect(action.left).toBeGreaterThanOrEqual(what.right);
-    }
+    expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
+    await expectColumns(page);
   });
 });
 
@@ -326,47 +374,43 @@ for (const width of [1280, 1440]) {
   });
 }
 
-test("the band's Acknowledge error on c017 moves the focus to the next row's action; on a host with one row, to the h1", async ({
+test('Resume… from the card on c098 prefills the reason; once the card is gone, the h1 has the focus', async ({
   page,
 }) => {
   // Resume waits for Slurm to show the node back, which takes up to one refresh (30 s).
   test.setTimeout(60_000);
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  // A row's action, by the row it acts on: the band sits behind the open dialog, where a role
-  // query does not reach.
-  const rowAction = (row: string) => page.locator(`[data-row-action="${row}"]`);
-
-  // c017: the error, the drain and an alert. The row after the error is the drain's Resume.
-  await page.goto('/hosts/c017');
-  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
-  await band.getByRole('button', { name: 'Acknowledge error…' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel(/^Reason/).fill('fixed');
-  await dialog.getByRole('button', { name: 'Acknowledge error on c017', exact: true }).click();
-  // The dialog shows the result: once the row is gone, Close gives the focus to the next row's.
-  await expect(rowAction('latched')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(band.getByRole('button', { name: 'Resume…' })).toBeFocused();
-
-  // c098 has one row, the drain: Resume asks its reason, prefilled with the row's title. The
-  // result is closed at once, most often before Slurm shows the node back (Resume… then has the
-  // focus again). Once the row is gone there is no action left, and the focus goes to the h1.
+  // c098 has one problem, the drain. Its card's Resume asks its reason, prefilled with the title
+  // of that row. The result is closed at once, most often before Slurm shows the node back
+  // (Resume… then has the focus again). Once the node is back the card goes, and the focus with it
+  // goes to the h1.
   await page.goto('/hosts/c098');
-  await expect(band.getByRole('listitem')).toHaveCount(1);
-  await band.getByRole('button', { name: 'Resume…' }).click();
+  await expect(page.getByRole('heading', { name: 'c098', level: 1 })).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await page
+    .getByRole('region', { name: 'Back to production', exact: true })
+    .getByRole('button', { name: 'Resume…' })
+    .click();
   await expect(dialog.getByLabel(/^Reason/)).toHaveValue(/^Slurm: drained by mlefevre, $/);
   await dialog.getByRole('button', { name: 'Resume c098', exact: true }).click();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(band).toHaveCount(0, { timeout: 40_000 });
+  await expect(page.getByRole('region', { name: 'Back to production', exact: true })).toHaveCount(
+    0,
+    { timeout: 40_000 }
+  );
   await expect(page.getByRole('heading', { name: 'c098', level: 1 })).toBeFocused();
 });
 
 // Back to production and Take out of production. The card's list and the Director's list are both
 // named "Steps": the card is scoped by its heading.
 const card = (page: Page) => page.getByRole('region', { name: 'Back to production', exact: true });
-const cardSteps = (page: Page) => card(page).getByRole('list', { name: 'Steps' });
+// The steps done are one folded line of facts, the steps left a list: each is read by its words.
+// The next line, above the tabs: on every tab but the Overview while the card shows.
+const nextLine = (page: Page) => page.locator('[data-next-line]');
+const cardDone = (page: Page) =>
+  card(page)
+    .getByText(/^Done:/)
+    .locator('xpath=ancestor::p[1]');
 
 /** Writes a note from step 1's button, or from the Actions menu once step 1 has no button left. */
 async function writeNote(page: Page, text: string, from: 'card' | 'menu' = 'card') {
@@ -387,12 +431,11 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   test.setTimeout(60_000);
   await page.goto('/hosts/c211');
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
-  // The seeded logbook entry already ticks step 1. The test still writes its note, the newer
+  // The seeded logbook entry already ticks the record. The test still writes its note, the newer
   // record, which the run's reason then takes.
-  const record = cardSteps(page).getByRole('listitem').first();
-  await expect(record).toContainText('by jdoe: DIMM B2 replaced logbook entry');
+  await expect(cardDone(page)).toContainText('by jdoe: DIMM B2 replaced');
   await writeNote(page, 'replaced the DIMM, memtest clean', 'menu');
-  await expect(record).toContainText('by jdoe: replaced the DIMM, memtest clean note');
+  await expect(cardDone(page)).toContainText('by jdoe: replaced the DIMM, memtest clean');
 
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
   const dialog = page.getByRole('dialog');
@@ -401,12 +444,17 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   await dialog.getByRole('button', { name: /^Run \d+ steps?$/ }).click();
   await expect(dialog).toBeHidden();
 
-  // The band's line follows the run from any tab.
+  // On the Overview the card holds the run's line, and the next line stays out.
+  await expect(card(page).getByRole('status')).toContainText(
+    /Back to production: step \d+ of \d+|c211 is back in production/
+  );
+  await expect(nextLine(page)).toHaveCount(0);
+
+  // On another tab the next line follows the run.
   await tab(page, 'Logs').click();
   await expect(tab(page, 'Logs')).toHaveAttribute('aria-selected', 'true');
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  // The run may already be over: its last line stays in the band's status until the state moves.
-  await expect(band.getByRole('status')).toContainText(
+  // The run may already be over: its last line stays in the status until the state moves.
+  await expect(nextLine(page).getByRole('status')).toContainText(
     /Back to production: step \d+ of \d+|c211 is back in production/
   );
 
@@ -419,17 +467,18 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   await expect(card(page)).toHaveCount(0);
 });
 
-test('c017: Run is disabled until a note is written, step 1 then shows "by jdoe", and the run stops at step 2 naming Kernel errors (dmesg)', async ({
+test('c017: Run is disabled until a note is written, the record then shows "by jdoe", and the run stops at step 3 naming Kernel errors (dmesg)', async ({
   page,
 }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   const run = card(page).getByRole('button', { name: 'Run the remaining steps' });
   await expect(run).toBeDisabled();
-  await expect(card(page)).toContainText('Write down what was done first (step 1).');
+  await expect(card(page)).toContainText('Write down what was done first (step 2).');
 
   await writeNote(page, 'cleaned the fan filter');
-  await expect(cardSteps(page).getByRole('listitem').first()).toContainText('by jdoe');
+  // The record is done: its fact joins the folded line of the steps done.
+  await expect(cardDone(page)).toContainText('by jdoe');
   await expect(run).toBeEnabled();
 
   await run.click();
@@ -439,11 +488,10 @@ test('c017: Run is disabled until a note is written, step 1 then shows "by jdoe"
   await expect(dialog).toBeHidden();
 
   // Probe now finds the kernel errors still there: the run stops and says which check.
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  await expect(band.getByRole('status')).toContainText('Kernel errors (dmesg) still fails', {
+  await expect(card(page).getByRole('status')).toContainText('Kernel errors (dmesg) still fails', {
     timeout: 20_000,
   });
-  await expect(band.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  await expect(card(page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
 });
 
 test('c001 taken out of production, then brought back', async ({ page }) => {
@@ -463,10 +511,10 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
 
   // Maintenance and the end toast come at once; Slurm shows the drain at its next refresh.
   await expect(page.getByText('c001 is out of production').first()).toBeVisible();
-  await expect(card(page)).toContainText('In maintenance since');
+  await expect(card(page).getByRole('list', { name: 'Steps' })).toContainText('End maintenance');
   await expect(page.getByText(/^Out of production/).first()).toBeVisible();
-  await expect(card(page)).toContainText('Drained in Slurm', { timeout: 40_000 });
-  await expect(page.getByText('Out of production: 2 to handle')).toBeVisible({ timeout: 40_000 });
+  await expect(cardDone(page)).toContainText('Drained', { timeout: 40_000 });
+  await expect(page.getByText('Out of production: 2 to fix')).toBeVisible({ timeout: 40_000 });
 
   // And back: write the record, run the steps.
   await writeNote(page, 'PSU swapped');
@@ -482,7 +530,7 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
   await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
 });
 
-test('Stop from the band: start on c211, open Journal, press Stop, then read the last step', async ({
+test('Stop from the next line: start on c211, open Journal, press Stop, then read the last step', async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -498,10 +546,9 @@ test('Stop from the band: start on c211, open Journal, press Stop, then read the
     .click();
 
   await tab(page, 'Journal').click();
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  await band.getByRole('button', { name: 'Stop' }).click();
+  await nextLine(page).getByRole('button', { name: 'Stop' }).click();
   // The step in flight when Stop lands is a probe, an end of maintenance or a resume.
-  await expect(band.getByRole('status')).toHaveText(
+  await expect(nextLine(page).getByRole('status')).toHaveText(
     /^Stopped by you after (Probe now|End maintenance|Resume)\.$/,
     { timeout: 30_000 }
   );

@@ -1,8 +1,7 @@
-import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
@@ -14,14 +13,6 @@ import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { IdentityCard } from './IdentityCard';
 import { JournalCard } from './JournalCard';
-import { OpenIn } from './OpenIn';
-
-vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
-}));
-
-afterEach(() => vi.clearAllMocks());
 
 /** Identity and the Journal link to a tab with the page's parameters: they render under a router. */
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
@@ -139,47 +130,6 @@ describe('IdentityCard', () => {
   });
 });
 
-describe('OpenIn', () => {
-  it('has four buttons in a group "Open in", each toasting its target', () => {
-    render(<OpenIn host="c017" />);
-    const group = screen.getByRole('group', { name: 'Open in' });
-    const buttons = within(group).getAllByRole('button');
-    expect(buttons.map((b) => b.textContent)).toEqual([
-      'Grafana',
-      'Loki',
-      'Prometheus',
-      'Alertmanager',
-    ]);
-    fireEvent.click(within(group).getByRole('button', { name: 'Grafana' }));
-    expect(toast).toHaveBeenLastCalledWith('Grafana', {
-      description: expect.stringContaining('var-host=c017'),
-    });
-    fireEvent.click(within(group).getByRole('button', { name: 'Alertmanager' }));
-    expect(toast).toHaveBeenLastCalledWith('Alertmanager', {
-      description: expect.stringContaining('c017'),
-    });
-    fireEvent.click(within(group).getByRole('button', { name: 'Prometheus' }));
-    expect(toast).toHaveBeenCalledWith('Prometheus', {
-      description: expect.stringContaining('/query?g0.expr='),
-    });
-    fireEvent.click(within(group).getByRole('button', { name: 'Loki' }));
-    expect(toast).toHaveBeenLastCalledWith('Loki', {
-      description: expect.stringContaining('/explore?panes='),
-    });
-  });
-
-  it("Loki's tooltip names Grafana Explore", async () => {
-    render(<OpenIn host="c017" />);
-    await act(async () => screen.getByRole('button', { name: 'Loki' }).focus());
-    const tip = await screen.findByRole('tooltip');
-    expect(tip).toHaveTextContent(/Grafana Explore/);
-    expect(screen.getByRole('button', { name: 'Loki' })).toHaveAttribute(
-      'aria-describedby',
-      tip.id
-    );
-  });
-});
-
 describe('JournalCard', () => {
   const NOW = 100 * 3_600_000;
   const AGO = (h: number) => NOW - h * 3_600_000;
@@ -285,11 +235,10 @@ describe('the right column', () => {
           supervision={detail.supervision}
           onTab={() => {}}
         />
-        <OpenIn host="c098" />
         <JournalCard input={hostFixture('c098')} onTab={() => {}} onLogbook={() => {}} />
       </InUtc>
     );
-    for (const name of ['Identity', 'Open in', 'Journal']) {
+    for (const name of ['Identity', 'Journal']) {
       const heading = screen.getByRole('heading', { level: 2, name });
       expect(heading).toHaveTextContent(new RegExp(`^${name}$`));
       expect(screen.getByRole('region', { name })).toContainElement(heading);

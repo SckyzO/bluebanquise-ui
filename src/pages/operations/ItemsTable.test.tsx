@@ -246,7 +246,7 @@ describe('ItemsTable', () => {
     expect(cellOf('c001', 'Last update')).toHaveTextContent(/^25 min ago: note by jdoe$/);
     expect(cellOf('c098', 'Last update')).toHaveTextContent(/^20 min ago: Drain by mlefevre$/);
     expect(cellOf('c211', 'Last update')).toHaveTextContent(
-      /^step 1 of 5: Write down what was done$/
+      /^step 2 of 6: Write down what was done$/
     );
     for (const text of ['rebooting', 'IB link', 'Zebra']) {
       expect(document.body.innerHTML).not.toContain(text);

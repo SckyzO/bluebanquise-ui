@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect, useRef } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { useRouteFocus } from './routeFocus';
@@ -12,6 +13,7 @@ function Frame() {
       <button onClick={() => void navigate('/hosts?state=down')}>Filter</button>
       <button onClick={() => void navigate('/bare')}>Go to bare</button>
       <button onClick={() => void navigate('#top')}>Jump to the hash</button>
+      <button onClick={() => void navigate('/anchored#target')}>Go to the anchor</button>
       <button onClick={() => void navigate(-1)}>Back</button>
       <button onClick={() => void navigate(1)}>Forward</button>
       <dialog open role="dialog" aria-label="Open dialog">
@@ -25,9 +27,28 @@ function Frame() {
           <Route path="/" element={<h1>Overview</h1>} />
           <Route path="/hosts" element={<h1>Hosts</h1>} />
           <Route path="/bare" element={<p>No heading</p>} />
+          <Route path="/anchored" element={<Anchored />} />
         </Routes>
       </main>
       <Where />
+    </>
+  );
+}
+// A page that takes the focus to the element its hash names, as the host page does for its card.
+function Anchored() {
+  const { hash } = useLocation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (hash === '#target') heading.current?.focus();
+  }, [hash]);
+  return (
+    <>
+      <h1>Anchored</h1>
+      <section id="target">
+        <h2 ref={heading} tabIndex={-1}>
+          Target
+        </h2>
+      </section>
     </>
   );
 }
@@ -107,6 +128,18 @@ describe('useRouteFocus', () => {
     await frame();
     await frame();
     expect(kept).toHaveFocus();
+  });
+
+  it('leaves the focus where the page put it, in the element the hash names, and the scroll too', async () => {
+    setup();
+    screen.getByTestId('main').scrollTop = 300;
+    const go = screen.getByRole('button', { name: 'Go to the anchor' });
+    go.focus();
+    fireEvent.click(go);
+    await frame();
+    await frame();
+    expect(screen.getByRole('heading', { name: 'Target' })).toHaveFocus();
+    expect(screen.getByTestId('main').scrollTop).toBe(300);
   });
 
   it('does nothing on the first render', async () => {

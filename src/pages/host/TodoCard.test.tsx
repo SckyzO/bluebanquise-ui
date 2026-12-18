@@ -1,18 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { createRef, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { BackToProduction, type CardRun } from './BackToProduction';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
-import {
-  productionFacts,
-  productionSteps,
-  type HostInput,
-  type ProductionStep,
-} from './production';
+import { productionSteps, type HostInput, type ProductionStep } from './production';
+import { TodoCard } from './TodoCard';
+import type { RunView } from './useStepRun';
 
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
 function InUtc({ now, children }: { now: number; children: ReactNode }) {
@@ -36,14 +32,28 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
 
 const MIN = 60_000;
 
+/** A run going, as the page's view of it. */
+type CardRun = { kind: 'back' | 'takeOut'; step: RunView['step'] } | null;
+const viewOf = (run: CardRun): RunView | null =>
+  run === null
+    ? null
+    : { kind: run.kind, going: true, done: false, step: run.step, message: `${run.kind} runs` };
+
 function show(
   name: FixtureName,
-  opts: { steps?: ProductionStep[]; running?: CardRun; now?: number; input?: HostInput } = {}
+  opts: {
+    steps?: ProductionStep[];
+    running?: CardRun;
+    /** A run that has ended: its last status. */
+    ended?: RunView;
+    now?: number;
+    input?: HostInput;
+  } = {}
 ) {
   const input: HostInput = opts.input ?? hostFixture(name);
   const steps = opts.steps ?? productionSteps(input);
-  const { facts, suggestions } = productionFacts(input, steps);
   const now = opts.now ?? input.sources.slurm.asOf + 23_000;
+  const headingRef = createRef<HTMLHeadingElement>();
   const handlers = {
     onOpen: vi.fn(),
     onProbe: vi.fn(),
@@ -54,12 +64,12 @@ function show(
     <InUtc now={now}>
       <h1>{input.detail.host.name}</h1>
       {shown && (
-        <BackToProduction
+        <TodoCard
           input={input}
           steps={list}
-          facts={facts}
-          suggestions={suggestions}
-          running={running}
+          view={opts.ended ?? viewOf(running)}
+          intent="warning"
+          headingRef={headingRef}
           {...handlers}
         />
       )}
@@ -67,6 +77,7 @@ function show(
   );
   const { rerender } = render(card(steps, opts.running ?? null));
   return {
+    headingRef,
     input,
     steps,
     now,
@@ -78,52 +89,96 @@ function show(
   };
 }
 
-const row = (n: number) =>
-  within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem')[n - 1]!;
+// A row of the steps left, by its number among all the steps: a step done has no row. The number
+// is read in the title, for a screen reader, as the mark of a step in flight holds a spinner.
+const rows = () => within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem');
+const numberOf = (li: HTMLElement) =>
+  /^Step (\d+),/.exec(li.querySelector('.sr-only')?.textContent ?? '')?.[1];
+const row = (n: number) => {
+  const found = rows().find((li) => numberOf(li) === String(n));
+  if (found === undefined) throw new Error(`no row numbered ${n}`);
+  return found;
+};
+const hasRow = (n: number) => rows().some((li) => numberOf(li) === String(n));
+// The folded line of the steps done.
+const doneLine = () => screen.getByText(/^Done:/).closest('p')!;
+const isPrimary = (b: HTMLElement) => b.className.includes('shadow-sm');
 
-describe('BackToProduction', () => {
-  it('heads with "Back to production", "0 of 5 done", a ProgressBar of the same value, and "Run the remaining steps"', () => {
-    show('c017-mockup');
-    expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveAttribute(
-      'tabindex',
-      '-1'
-    );
-    expect(screen.getByText('0 of 5 done')).toBeInTheDocument();
+describe('TodoCard', () => {
+  it('heads with "Back to production", "2 of 6 done", a segmented progress, and "Run the remaining steps"', () => {
+    const { headingRef } = show('c017');
+    const heading = screen.getByRole('heading', { name: 'Back to production', level: 2 });
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    expect(heading).toBe(headingRef.current);
+    // The section has the id the page's hash points at.
+    expect(heading.closest('section')).toHaveAttribute('id', 'back-to-production');
+    expect(screen.getByText('2 of 6 done')).toBeInTheDocument();
     const bar = screen.getByRole('progressbar', { name: 'Steps done' });
-    expect(bar).toHaveAttribute('aria-valuenow', '0');
+    expect(bar).toHaveAttribute('aria-valuenow', '2');
+    expect(bar).toHaveAttribute('aria-valuemax', '6');
+    expect(bar).toHaveAttribute('aria-valuetext', '2 of 6');
     expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeInTheDocument();
   });
-
-  it('ticks the facts above the steps, a red mark for Down', () => {
-    show('c211');
-    const facts = within(screen.getByRole('list', { name: 'How it was taken out' }));
-    const [drained, maintenance] = facts.getAllByRole('listitem');
-    expect(drained).toHaveTextContent(/^Drained in Slurm .* ago by jdoe: DIMM B2 swap$/);
-    expect(maintenance).toHaveTextContent(/^In maintenance since .* UTC by \S+: /);
-    expect(facts.getAllByLabelText('Done')).toHaveLength(2);
-    // The spec's words in two lines: what was done, then when, by whom and why.
-    expect(within(drained!).getByText('Drained in Slurm')).toBeInTheDocument();
-    expect(within(maintenance!).getByText('In maintenance')).toBeInTheDocument();
-  });
-
-  it('says Down in Slurm since the time, with a red mark', () => {
-    show('c145');
-    const facts = within(screen.getByRole('list', { name: 'How it was taken out' }));
-    expect(facts.getAllByRole('listitem')[0]).toHaveTextContent(
-      /^Down in Slurm since .* UTC: Not responding$/
-    );
-    expect(facts.getByLabelText('Down')).toBeInTheDocument();
-  });
-
-  it('offers the suggestions until step 1 is done', () => {
+  it('c017: folds the two steps done in one line, and numbers the rows left 2, 3, 4 and 6', () => {
     const { onOpen } = show('c017');
-    expect(
-      screen.getByText(/Not in maintenance. Starting it keeps the probe loop away/)
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Start maintenance…' }));
+    expect(screen.getByText('2 of 6 done')).toBeInTheDocument();
+    expect(doneLine()).toHaveTextContent(
+      /^Done: Drained .* ago by supervision: .* · Not in maintenance$/
+    );
+    // It ends with the optional maintenance: the word, then a quiet button.
+    const line = doneLine().parentElement!;
+    expect(line).toHaveTextContent(/optional\s*Start maintenance…$/);
+    const start = within(line).getByRole('button', { name: 'Start maintenance…' });
+    expect(start.className).not.toMatch(/shadow-sm|border /);
+    fireEvent.click(start);
     expect(onOpen).toHaveBeenCalledWith('maintStart', expect.anything());
+    expect(rows().map((li) => li.querySelector('[aria-hidden="true"]')?.textContent)).toEqual([
+      '2',
+      '3',
+      '4',
+      '6',
+    ]);
+    // The facts are said once: the steps done have no row.
+    expect(screen.queryByRole('list', { name: 'How it was taken out' })).toBeNull();
+    expect(screen.getAllByText(/Drained/)).toHaveLength(1);
+  });
+  it('c211 and c145: the folded line says Drained, or Down since, with the maintenance not offered', () => {
+    show('c211');
+    expect(doneLine()).toHaveTextContent(/^Done: Drained .* ago by jdoe: DIMM B2 swap/);
+    // c211 is in maintenance: its End maintenance is a step to do, and Start is not offered.
+    expect(screen.queryByRole('button', { name: 'Start maintenance…' })).toBeNull();
+    expect(screen.queryByText('optional')).toBeNull();
+    cleanup();
+    show('c145');
+    expect(doneLine()).toHaveTextContent(/^Done: Down since .* UTC: Not responding/);
+  });
+  it('c330: Drain is row 1, to do with its words, and the badge reads "1 of 6 done"', () => {
+    const { onOpen } = show('c330');
+    expect(screen.getByText('1 of 6 done')).toBeInTheDocument();
+    expect(row(1)).toHaveTextContent('Drain it in Slurm');
+    expect(row(1)).toHaveTextContent('Still takes jobs: drain it before you touch the BMC');
+    const drain = within(row(1)).getByRole('button', { name: 'Drain…' });
+    // The next step is the primary button; Drain left to do has the danger look.
+    expect(isPrimary(drain)).toBe(true);
+    expect(drain.className).toMatch(/red/);
+    expect(row(1).querySelector('[aria-hidden="true"]')!.className).toMatch(/red/);
+    fireEvent.click(drain);
+    expect(onOpen).toHaveBeenCalledWith('drain', expect.anything());
+    // The other buttons are secondary.
+    for (const button of screen.getAllByRole('button', { name: /^(Add note…|Probe now)$/ })) {
+      expect(isPrimary(button)).toBe(false);
+    }
   });
 
+  it('offers no optional maintenance while Supervision has no fresh data', () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
+    ];
+    show('never-supervision', { steps });
+    expect(screen.queryByRole('button', { name: 'Start maintenance…' })).toBeNull();
+    expect(screen.queryByText('optional')).toBeNull();
+  });
   it("shows each step's state, reason and button", () => {
     const input = hostFixture('c017-mockup');
     const failing = input.detail.supervision.probes.filter((p) => p.ok === false);
@@ -141,7 +196,9 @@ describe('BackToProduction', () => {
     const { onOpen, onProbe } = show('c017-mockup', { steps });
     // The state is in the title, for a screen reader: the mark only draws it.
     expect(row(1)).toHaveTextContent(/^1Step 1, next: Repair it, then write down what was done/);
-    expect(row(1)).toHaveTextContent('No start time is known: a note or logbook entry from the last 7 days counts.');
+    expect(row(1)).toHaveTextContent(
+      'No start time is known: a note or logbook entry from the last 7 days counts.'
+    );
     fireEvent.click(within(row(1)).getByRole('button', { name: 'Add note…' }));
     expect(onOpen).toHaveBeenCalledWith('note', expect.anything());
 
@@ -181,7 +238,7 @@ describe('BackToProduction', () => {
     expect(onProbe).not.toHaveBeenCalled();
   });
 
-  it('says what made a step done, and offers no button on it', () => {
+  it('says what made a step done in the folded line, and draws no row or button for it', () => {
     const base = hostFixture('c017');
     const input: HostInput = {
       ...base,
@@ -196,19 +253,17 @@ describe('BackToProduction', () => {
     ];
     show('c017', { steps, input });
     // What made it so: the last pass, and when. The title already says what the step wants.
-    expect(row(2)).toHaveTextContent(/Last pass .* ago: every check passed$/);
-    expect(row(3)).toHaveTextContent('No latched error');
-    expect(row(4)).toHaveTextContent('Not in maintenance');
-    expect(row(5).querySelector('span[id$="-resume"]')?.textContent).toBe('Idle in Slurm');
-    expect(within(row(2)).queryByRole('button')).toBeNull();
+    expect(doneLine()).toHaveTextContent(
+      /Last pass .* ago: every check passed · No latched error · Not in maintenance · Idle in Slurm/
+    );
+    for (const n of [2, 3, 4, 5]) expect(hasRow(n)).toBe(false);
     expect(screen.getByText('4 of 5 done')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Steps done' })).toHaveAttribute(
       'aria-valuenow',
-      '80'
+      '4'
     );
   });
-
-  it('step 1 done says "Written … ago by jdoe: DIMM B2 replaced" with "note"', () => {
+  it('step 1 done says "Written … ago by jdoe: DIMM B2 replaced" in the folded line', () => {
     const now = Date.UTC(2026, 11, 15, 10, 0, 0);
     const steps: ProductionStep[] = [
       {
@@ -219,15 +274,31 @@ describe('BackToProduction', () => {
       { id: 'probe', state: 'todo' },
     ];
     show('c017', { steps, now });
-    expect(row(1)).toHaveTextContent('Written 20 minutes ago by jdoe: DIMM B2 replaced note');
-    expect(within(row(1)).queryByRole('button')).toBeNull();
+    expect(doneLine()).toHaveTextContent('Written 20 minutes ago by jdoe: DIMM B2 replaced');
+    expect(hasRow(1)).toBe(false);
   });
-
-  it('Run is disabled with "Write down what was done first (step 1)."', () => {
+  it('Run is disabled with "Write down what was done first (step 2)."', () => {
     show('c017');
     const run = screen.getByRole('button', { name: 'Run the remaining steps' });
     expect(run).toBeDisabled();
-    expect(run).toHaveAccessibleDescription('Write down what was done first (step 1).');
+    expect(run).toHaveAccessibleDescription('Write down what was done first (step 2).');
+  });
+
+  it('Run keeps its reason and its description once a run has ended, and only a run going hides them', () => {
+    const ended: RunView = {
+      kind: 'takeOut',
+      going: false,
+      done: true,
+      step: null,
+      message: 'c017 is out of production',
+    };
+    show('c017', { ended });
+    const run = screen.getByRole('button', { name: 'Run the remaining steps' });
+    expect(run).toBeDisabled();
+    expect(run).toHaveAccessibleDescription('Write down what was done first (step 2).');
+    expect(screen.getByRole('status')).toHaveTextContent('c017 is out of production');
+    // The reason is stated once, in the card.
+    expect(screen.getAllByText('Write down what was done first (step 2).')).toHaveLength(1);
   });
 
   it('Run says the other reasons of runBlockedReason, and runs when there is none', () => {
@@ -258,7 +329,59 @@ describe('BackToProduction', () => {
     const steps: ProductionStep[] = [record, { id: 'probe', state: 'todo' }];
     show('c017', { steps, running: { kind: 'takeOut', step: 'drain' } });
     expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
-    expect(screen.getByText('Taking out of production is still running.')).toBeInTheDocument();
+    // The run's line takes the place of the reason, and holds Stop.
+    expect(screen.queryByText('Taking out of production is still running.')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('takeOut runs');
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+  });
+
+  it("holds the run's one live region, empty before a run, in the tone of how it goes", () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      { id: 'probe', state: 'todo' },
+    ];
+    const first = show('c017', { steps });
+    const status = screen.getByRole('status');
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(status).toBeEmptyDOMElement();
+    first.again(steps, { kind: 'back', step: 'probe' });
+    // The same region now holds the message.
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent('back runs');
+    expect(status.parentElement!.className).toMatch(/text-blue-/);
+  });
+
+  it("keeps Run, with the run's last status in place of its reason, once the run has ended", () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      { id: 'probe', state: 'todo' },
+    ];
+    const stopped: RunView = {
+      kind: 'back',
+      going: false,
+      done: false,
+      step: null,
+      message: 'Stopped by you after Probe now.',
+    };
+    const input = hostFixture('c017');
+    render(
+      <InUtc now={input.sources.slurm.asOf}>
+        <TodoCard
+          input={input}
+          steps={steps}
+          view={stopped}
+          intent="warning"
+          onOpen={() => {}}
+          onProbe={() => {}}
+          onRun={() => {}}
+          onStop={() => {}}
+        />
+      </InUtc>
+    );
+    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
+    expect(screen.getByRole('status').parentElement!.className).toMatch(/text-red-/);
   });
 
   it('runs the remaining steps when it is enabled', () => {
@@ -271,6 +394,54 @@ describe('BackToProduction', () => {
     expect(onRun).toHaveBeenCalledOnce();
   });
 
+  it('Drain: its words while to do and while it runs, its fact once done', () => {
+    const taking = hostFixture('c017');
+    const input: HostInput = {
+      ...taking,
+      detail: {
+        ...taking.detail,
+        host: { ...taking.detail.host, slurm: 'idle', slurmReason: '', slurmReasonAt: null },
+        // c017's BMC check fails: the case without it is the plain one.
+        supervision: {
+          ...taking.detail.supervision,
+          probes: taking.detail.supervision.probes.filter((p) => p.id !== 'bmc'),
+        },
+      },
+    };
+    const { onOpen } = show('c017', { input });
+    expect(row(1)).toHaveTextContent('Drain it in Slurm');
+    expect(row(1)).toHaveTextContent('Still takes jobs: drain it before the repair');
+    fireEvent.click(within(row(1)).getByRole('button', { name: 'Drain…' }));
+    expect(onOpen).toHaveBeenCalledWith('drain', expect.anything());
+    cleanup();
+
+    // A failing BMC check: the BMC is what the repair touches.
+    const bmc: HostInput = {
+      ...input,
+      detail: {
+        ...input.detail,
+        supervision: {
+          ...input.detail.supervision,
+          probes: [{ id: 'bmc', label: 'BMC', args: '', ok: false, output: '' }],
+        },
+      },
+    };
+    show('c017', { input: bmc });
+    expect(row(1)).toHaveTextContent('Still takes jobs: drain it before you touch the BMC');
+    cleanup();
+
+    show('c017', { input: bmc, running: { kind: 'back', step: 'drain' } });
+    expect(row(1)).toHaveTextContent('Draining…');
+    cleanup();
+
+    show('c211');
+    expect(hasRow(1)).toBe(false);
+    expect(doneLine()).toHaveTextContent(/^Done: Drained .* ago by jdoe: DIMM B2 swap/);
+    cleanup();
+    show('c145');
+    expect(doneLine()).toHaveTextContent(/^Done: Down since .*: Not responding/);
+  });
+
   it('while a run goes, Run turns into Stop and the step in flight shows its spinner', () => {
     const steps: ProductionStep[] = [
       { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
@@ -281,8 +452,8 @@ describe('BackToProduction', () => {
     expect(screen.queryByRole('button', { name: 'Run the remaining steps' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(onStop).toHaveBeenCalledOnce();
-    // The band's run line is the one live region: the card has none.
-    expect(screen.queryByRole('status')).toBeNull();
+    // The card holds the run's one live region.
+    expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(row(2)).toHaveTextContent('Probing…');
   });
 
@@ -302,20 +473,13 @@ describe('BackToProduction', () => {
     expect(within(row(3)).getByRole('button', { name: 'Acknowledge error…' })).toBeEnabled();
   });
 
-  it('puts the facts above the steps', () => {
-    show('c211');
-    const facts = screen.getByRole('list', { name: 'How it was taken out' });
+  it('puts the folded line above the steps left', () => {
+    show('c017');
     const steps = screen.getByRole('list', { name: 'Steps' });
-    expect(facts.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      doneLine().compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
-
-  it('draws Down in red, and a drain or a maintenance not', () => {
-    show('c145');
-    const down = screen.getByLabelText('Down').closest('span.inline-flex, span')!;
-    const badge = down.closest('[class*="red"], [class*="danger"]');
-    expect(badge, 'the Down mark has no danger color').not.toBeNull();
-  });
-
   it('says why Run is disabled when Supervision has no fresh data', () => {
     const steps: ProductionStep[] = [
       { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
@@ -340,6 +504,36 @@ describe('BackToProduction', () => {
       'Probes still fail: acknowledge once they pass.'
     );
     expect(within(row(2)).getByRole('button')).toHaveAccessibleDescription('Never probed');
+  });
+
+  it('puts a lock, hidden from a screen reader, before the reason of a blocked step only', () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'todo' },
+      { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
+      { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
+    ];
+    show('c017', { steps });
+    const lock = row(3).querySelector('svg.lucide-lock');
+    expect(lock).not.toBeNull();
+    expect(lock).toHaveAttribute('aria-hidden', 'true');
+    // The lock sits in the reason's line, before its text.
+    expect(lock!.parentElement).toHaveTextContent('Probes still fail: acknowledge once they pass.');
+    expect(row(2).querySelector('svg.lucide-lock')).toBeNull();
+  });
+
+  it('on an out node with stale Slurm, the first step to do is next, not the Drain nobody can act on', () => {
+    const c017 = hostFixture('c017');
+    const input: HostInput = {
+      ...c017,
+      sources: { ...c017.sources, slurm: { ...c017.sources.slurm, asOf: 0 } },
+    };
+    const steps = productionSteps(input);
+    expect(steps[0]).toMatchObject({ id: 'drain', state: 'unknown' });
+    show('c017', { input, steps, now: Date.now() });
+    expect(within(row(1)).getByRole('button', { name: 'Drain…' })).toBeDisabled();
+    expect(row(1)).not.toHaveTextContent('Step 1, next');
+    expect(row(2)).toHaveTextContent('Step 2, next: ');
+    expect(isPrimary(within(row(2)).getByRole('button', { name: 'Add note…' }))).toBe(true);
   });
 
   it('keeps danger on a failed step, even when it is the next one', () => {
@@ -402,37 +596,38 @@ describe('BackToProduction', () => {
     );
   });
 
-  it('step 1 offers Logbook entry… beside Add note…', () => {
+  it('the record step offers Logbook entry… beside Add note…', () => {
     const { onOpen, again, steps } = show('c017');
     // The mockup's line under the step: what counts as the record.
-    expect(row(1)).toHaveTextContent(
+    expect(row(2)).toHaveTextContent(
       'Repair it, then write down what was done A note, or a logbook entry (part, serial, ticket)'
     );
     expect(
-      within(row(1))
+      within(row(2))
         .getAllByRole('button')
         .map((b) => b.textContent)
     ).toEqual(['Add note…', 'Logbook entry…']);
-    const entry = within(row(1)).getByRole('button', { name: 'Logbook entry…' });
+    const entry = within(row(2)).getByRole('button', { name: 'Logbook entry…' });
     fireEvent.click(entry);
     expect(onOpen).toHaveBeenCalledWith('logbook', expect.anything());
-    // Its dialog gives the focus back to it, not to Add note…; once the entry ticks step 1 and
+    // Its dialog gives the focus back to it, not to Add note…; once the entry ticks the record and
     // both buttons go, to the next step's button.
     const [, returnFocus] = onOpen.mock.calls[0]!;
     expect(returnFocus.current).toBe(entry);
-    fireEvent.click(within(row(1)).getByRole('button', { name: 'Add note…' }));
+    fireEvent.click(within(row(2)).getByRole('button', { name: 'Add note…' }));
     expect(onOpen).toHaveBeenLastCalledWith('note', expect.anything());
     expect(onOpen.mock.calls[1]![1].current).toBe(
-      within(row(1)).getByRole('button', { name: 'Add note…' })
+      within(row(2)).getByRole('button', { name: 'Add note…' })
     );
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
       record: { kind: 'logbook', text: 'Fan replaced', by: 'jdoe', at: 1 },
     };
-    again([record, ...steps.slice(1)]);
-    expect(within(row(1)).queryByRole('button')).toBeNull();
-    expect(returnFocus.current).toBe(within(row(2)).getByRole('button', { name: 'Probe now' }));
+    again(steps.map((step) => (step.id === 'record' ? record : step)));
+    expect(hasRow(2)).toBe(false);
+    expect(doneLine()).toHaveTextContent(/Written .* by jdoe: Fan replaced/);
+    expect(returnFocus.current).toBe(within(row(3)).getByRole('button', { name: 'Probe now' }));
   });
 
   it('moves the focus on when a direct step is done and its button goes', () => {
@@ -457,7 +652,7 @@ describe('BackToProduction', () => {
     );
   });
 
-  it('leaves the focus to the band once a failed direct action is behind: no steal', () => {
+  it("moves no focus a step's button did not hold as it went", () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
@@ -474,13 +669,13 @@ describe('BackToProduction', () => {
     fireEvent.click(probe);
     // The action fails: the step and its button stay.
     again([...todo]);
-    // The band's Resume takes the focus, then goes with its row, and the page focus is lost.
-    const band = document.createElement('button');
-    document.body.append(band);
-    band.focus();
+    // The focus moves on to a control outside the card, which then goes, and the page has none.
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
     again([...todo]);
-    band.remove();
-    // Someone else did the step: the card's button goes. The band decides where the focus goes.
+    outside.remove();
+    // Someone else did the step: Probe now goes without the focus. It takes none.
     again([record, { id: 'probe', state: 'done' }, { id: 'ack', state: 'todo' }]);
     expect(document.activeElement).toBe(document.body);
   });
@@ -550,14 +745,15 @@ describe('BackToProduction', () => {
     });
     // An ordered list: a screen reader says the position of each step.
     expect(screen.getByRole('list', { name: 'Steps' }).tagName).toBe('OL');
-    expect(row(1)).toHaveTextContent(/^Step 1, done: Repair it/);
+    // A step done has no row: its tick is in the folded line, green, with no number.
+    expect(hasRow(1)).toBe(false);
+    expect(doneLine().previousElementSibling).toHaveClass('border-green-600');
+    expect(doneLine().previousElementSibling).not.toHaveTextContent('1');
     expect(row(2)).toHaveTextContent(/^2Step 2, next: Probe now: every probe passes/);
     expect(row(3)).toHaveTextContent(/^3Step 3, to do: Acknowledge the error/);
     expect(row(2).querySelector('[aria-hidden="true"]')).toHaveTextContent('2');
-    // The next step is filled with the accent; a step done has a green tick and no number.
+    // The next step is filled with the accent.
     expect(row(2).querySelector('[aria-hidden="true"]')).toHaveClass('bg-brand-500');
-    expect(row(1).querySelector('[aria-hidden="true"]')!.className).toMatch(/green/);
-    expect(row(1).querySelector('[aria-hidden="true"]')).not.toHaveTextContent('1');
   });
 
   it('says the state of the step in flight as running', () => {

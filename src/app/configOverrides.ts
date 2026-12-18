@@ -13,6 +13,7 @@ export type ConfigOverrides = {
   clusterName?: string;
   links?: Partial<Config['links']>;
   slurm?: Partial<Config['slurm']>;
+  hosts?: Partial<Config['hosts']>;
   kpis?: Partial<Record<KpiKey, string>>;
   operations?: Partial<OperationsConfig>;
   // The whole style the admin saved, preset and edits: it replaces the deployed one.
@@ -38,6 +39,7 @@ export function loadOverrides(): ConfigOverrides {
   if (typeof stored.clusterName === 'string') out.clusterName = stored.clusterName;
   if (isRecord(stored.links)) out.links = stored.links as ConfigOverrides['links'];
   if (isRecord(stored.slurm)) out.slurm = stored.slurm as ConfigOverrides['slurm'];
+  if (isRecord(stored.hosts)) out.hosts = stored.hosts as ConfigOverrides['hosts'];
   if (isRecord(stored.kpis)) out.kpis = stored.kpis as ConfigOverrides['kpis'];
   if (isRecord(stored.operations)) {
     out.operations = stored.operations as ConfigOverrides['operations'];
@@ -72,6 +74,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     clusterName: o.clusterName ?? config.clusterName,
     links: { ...config.links, ...o.links },
     slurm: { ...config.slurm, ...o.slurm },
+    hosts: { ...config.hosts, ...o.hosts },
     kpis: { ...config.kpis, ...o.kpis },
     operations: { ...config.operations, ...o.operations },
   };
@@ -107,6 +110,12 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
           ? valid.slurm.partitionsCardsMax
           : config.slurm.partitionsCardsMax,
     },
+    hosts: {
+      verdictColor:
+        merged.hosts.verdictColor === valid.hosts.verdictColor
+          ? valid.hosts.verdictColor
+          : config.hosts.verdictColor,
+    },
     kpis,
     operations,
     // Not merged state by state: what the admin saved is what everyone sees. A part that is
@@ -127,6 +136,7 @@ export function configFile(config: Config): string {
         partitionsLayout: config.slurm.partitionsLayout,
         partitionsCardsMax: String(config.slurm.partitionsCardsMax),
       },
+      hosts: { verdictColor: config.hosts.verdictColor },
       kpis: config.kpis,
       operations: config.operations,
       nodeMapStyle: config.nodeMapStyle,

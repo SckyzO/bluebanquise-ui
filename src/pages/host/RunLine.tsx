@@ -1,50 +1,36 @@
-// The run's line, at the end of the Needs attention band's heading line (spec sections 4 and 13):
-// its progress, then its last status, in the band's one live region, with Stop while it goes. The
-// region stays on the page, empty, while the band shows with no run: a screen reader reads a
+// The run's line (spec sections 3, 4 and 13): its last status in a live region, with Stop while it
+// goes. The page holds one on a screen: the to-do card's on the Overview while it shows, else the
+// next line's. The region stays on the page, empty, while there is no run: a screen reader reads a
 // message put in a region it already knows, and may skip one that comes with its region.
 import { Button, Spinner } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
-import { focusHeading, focusIsLost, focusPageHeading } from '../../app/focus';
+import { focusIsLost, focusPageHeading } from '../../app/focus';
 import type { RunView } from './useStepRun';
 
-/**
- * The band's link, what else its status holds, else the band's heading. A band reduced to its line
- * has its heading for a screen reader only, which would show no focus ring: the page's `h1` takes
- * the focus then, as when no row is left (spec section 13).
- */
-function focusBand(line: HTMLElement) {
-  const status = line.closest<HTMLElement>('[data-band-status]');
-  const link = [
-    ...(status?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)') ?? []),
-  ].find((el) => !line.contains(el));
-  if (link !== undefined) link.focus();
-  else if (line.closest('[data-band-alone]') !== null) focusPageHeading();
-  else focusHeading(line.closest('section')?.querySelector<HTMLElement>('h2'));
-}
-
-// The text of the band alone, in the color its tint has: an AlertBanner's text, by intent.
-const ALONE_TEXT = {
+// The text of the line, in the color its tint has: an AlertBanner's text, by intent.
+const TONE_TEXT = {
   going: 'text-blue-700 dark:text-blue-400',
   done: 'text-green-700 dark:text-green-400',
   stopped: 'text-red-700 dark:text-red-400',
 };
 
 /**
- * `alone` says the band has no row: the line is then the band, and reads in 14 px and in the color
- * of how the run goes, as the tint around it.
+ * With no `view` the line is empty and takes no room. It has the height of its Stop from the start:
+ * what holds it does not move when a run starts or ends. How the run ended is drawn beside the
+ * words, which say it. When the run ends while Stop has the focus, `afterStop` moves it: by
+ * default to the page's `h1`.
  */
 export function RunLine({
   view,
   onStop,
-  alone = false,
+  afterStop = focusPageHeading,
 }: {
   view: RunView | null;
   onStop(): void;
-  alone?: boolean;
+  afterStop?(): void;
 }) {
   const going = view?.going === true;
-  const line = useRef<HTMLDivElement>(null);
   // Set when Stop leaves the page with the focus: the run ended under it.
   const stopHadFocus = useRef(false);
   const stopRef = useCallback((stop: HTMLButtonElement | null) => {
@@ -57,21 +43,15 @@ export function RunLine({
   useEffect(() => {
     if (!stopHadFocus.current) return;
     stopHadFocus.current = false;
-    if (focusIsLost() && line.current !== null) focusBand(line.current);
+    if (focusIsLost()) afterStop();
   });
 
-  // Beside the rows, the line has the look of the band's link, whose place it takes. It has the
-  // height of its Stop from the start: the band does not move when a run starts or ends. How it
-  // ended is drawn beside the words, which say it.
   const look =
-    alone && view !== null
-      ? `text-sm ${ALONE_TEXT[view.going ? 'going' : view.done ? 'done' : 'stopped']}`
-      : 'text-xs text-(--color-text-secondary)';
+    view === null
+      ? 'sr-only'
+      : `min-h-ctrl-28 flex flex-wrap items-center gap-2 text-sm font-medium ${TONE_TEXT[view.going ? 'going' : view.done ? 'done' : 'stopped']}`;
   return (
-    <div
-      ref={line}
-      className={`min-h-ctrl-28 flex flex-wrap items-center gap-2 font-medium ${look}`}
-    >
+    <div className={look}>
       {going && (
         // The line says it: the spinner's own status would say "Loading" a second time.
         <div aria-hidden="true">

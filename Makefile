@@ -1,7 +1,8 @@
 # bluebanquise-ui — Makefile (docker-driven, host-clean).
 #
 # Every target runs in a container as the host UID/GID, so bind-mounted files
-# keep the right owner. The host needs only: docker, make, git.
+# keep the right owner. The host needs docker, make and git, and flock (util-linux) for the e2e and lab
+# targets and for test-make.
 
 .DEFAULT_GOAL := help
 
@@ -19,7 +20,11 @@ DOCKER_RUN := docker run --rm -v $(PWD):$(WORKSPACE) -v $(PWD)/.git:$(WORKSPACE)
 export UID := $(HOST_UID)
 export GID := $(HOST_GID)
 
-.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image
+# The e2e and lab test runs take turns under this lock (tests/e2e-lock.sh). A session that cannot
+# write /tmp passes its own: make test-e2e E2E_LOCK=...
+export E2E_LOCK ?= /tmp/bbui-e2e.lock
+
+.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image lab-image lab-test lab-up lab-down lab-clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -45,14 +50,16 @@ typecheck: ## tsc --noEmit
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set (dry run, no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, and that make lab-test tears its lab down (no docker)
 	tests/make/run-env.sh
+	tests/make/e2e-lock.sh
+	tests/make/lab.sh
 
 # The dev server is started by compose for the run; its host port is left to Docker (DEV_PORT=0),
 # so a port 5173 taken by another project does not matter: Playwright reaches it as http://bluebanquise-ui:5173.
 test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed)
-	DEV_PORT=0 docker compose run --rm playwright node_modules/.bin/playwright test; \
-	status=$$?; docker compose --profile e2e down; exit $$status
+	tests/e2e-lock.sh sh -c 'DEV_PORT=0 docker compose run --rm playwright node_modules/.bin/playwright test; \
+		status=$$?; docker compose --profile e2e down; exit $$status'
 
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
@@ -67,11 +74,28 @@ image: ## Build the runtime image (bluebanquise-ui:latest)
 
 # A bare `-e VAR` for a VAR the caller has not set removes VAR from the container, image default
 # included: only the BBUI_* variables set in the environment or on the make command line are passed.
-BBUI_VARS := BBUI_CLUSTER_NAME BBUI_GRAFANA_URL BBUI_EXPLORE_URL BBUI_ALERTMANAGER_URL BBUI_PROMETHEUS_URL BBUI_THANOS_URL BBUI_SLURM_PARTITIONS_LAYOUT BBUI_SLURM_PARTITIONS_CARDS_MAX BBUI_NODE_MAP_PRESET BBUI_BASE_PATH
+BBUI_VARS := BBUI_CLUSTER_NAME BBUI_GRAFANA_URL BBUI_EXPLORE_URL BBUI_ALERTMANAGER_URL BBUI_PROMETHEUS_URL BBUI_THANOS_URL BBUI_SLURM_PARTITIONS_LAYOUT BBUI_SLURM_PARTITIONS_CARDS_MAX BBUI_HOST_VERDICT_COLOR BBUI_NODE_MAP_PRESET BBUI_BASE_PATH
 BBUI_ENV = $(foreach v,$(BBUI_VARS),$(if $(filter-out undefined,$(origin $(v))),-e $(v)))
 
 run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables passed through)
 	docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 $(BBUI_ENV) $(IMAGE)
 
 test-e2e-image: image ## Playwright e2e against the runtime image (private docker network, no host port)
-	docker/e2e-image.sh $(IMAGE)
+	tests/e2e-lock.sh docker/e2e-image.sh $(IMAGE)
+
+# The tag is per worktree, from lab/lab.sh (LAB_SITE_IMAGE=name overrides it).
+lab-image: ## Build the lab's site image (never published)
+	lab/lab.sh image
+
+# lab/lab.sh holds the logic, so tests/make/lab.sh can check the teardown with a stand-in docker.
+lab-test: lab-image ## The lab tests: the packs through Apache (no host port, under the e2e lock)
+	tests/e2e-lock.sh lab/lab.sh test
+
+lab-up: lab-image ## The lab on 127.0.0.1:18080 (LAB_HTTP_PORT moves it), one per machine
+	lab/lab.sh up
+
+lab-down: ## Stop the lab, its data kept
+	lab/lab.sh down
+
+lab-clean: ## Stop the lab and drop its data
+	lab/lab.sh clean

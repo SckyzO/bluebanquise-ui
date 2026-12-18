@@ -1,5 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Flame } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ExternalLinkButton } from './ExternalLinkButton';
 
@@ -48,5 +49,25 @@ describe('ExternalLinkButton', () => {
     );
     const button = screen.getByRole('button', { name: 'Alertmanager: NodeDown' });
     expect(button).toHaveAttribute('data-row-action', 'alert:fp1');
+  });
+
+  it('as an icon, is an outline icon button named by its label, with a tooltip', async () => {
+    render(<ExternalLinkButton icon={Flame} label="Prometheus" url="https://prom" />);
+    const button = screen.getByRole('button', { name: 'Prometheus' });
+    expect(button.querySelector('svg')).not.toBeNull();
+    expect(button).not.toHaveTextContent('Prometheus');
+    await act(async () => button.focus());
+    expect(button).toHaveAccessibleDescription('Prometheus');
+    fireEvent.click(button);
+    expect(toast).toHaveBeenCalledWith('Prometheus', { description: 'Would open https://prom' });
+  });
+
+  it('as an icon, says its tooltip in place of its name', async () => {
+    render(
+      <ExternalLinkButton icon={Flame} label="Loki" tooltip="Opens the logs." url="https://l" />
+    );
+    const button = screen.getByRole('button', { name: 'Loki' });
+    await act(async () => button.focus());
+    expect(button).toHaveAccessibleDescription('Opens the logs.');
   });
 });

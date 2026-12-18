@@ -27,11 +27,13 @@ import {
   type OperationsConfig,
   type PartitionsLayoutSetting,
 } from '../../config';
+import type { VerdictColor } from '../../data/verdict';
 
 // The draft is a flat record of the text of each field, under these names.
 export const CLUSTER_NAME = 'clusterName';
 export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
+export const VERDICT_COLOR = 'hosts.verdictColor';
 export const linkField = (key: keyof Config['links']) => `links.${key}`;
 export const kpiField = (key: KpiKey) => `kpis.${key}`;
 export const operationsField = (key: keyof OperationsConfig) => `operations.${key}`;
@@ -149,6 +151,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     [PARTITIONS_LAYOUT]: config.slurm.partitionsLayout,
     [CARDS_MAX]: String(config.slurm.partitionsCardsMax),
   };
+  values[VERDICT_COLOR] = config.hosts.verdictColor;
   for (const key of Object.keys(config.links) as (keyof Config['links'])[]) {
     values[linkField(key)] = config.links[key];
   }
@@ -252,6 +255,11 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           slurm: { ...nextOverrides.slurm, partitionsCardsMax: Number(value) },
+        };
+      } else if (field === VERDICT_COLOR) {
+        nextOverrides = {
+          ...nextOverrides,
+          hosts: { ...nextOverrides.hosts, verdictColor: value as VerdictColor },
         };
       } else if (field.startsWith(OPERATIONS_PREFIX)) {
         nextOverrides = {
