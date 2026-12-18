@@ -28,7 +28,7 @@ export GID := $(HOST_GID)
 # write /tmp passes its own: make test-e2e E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-render lab-test lab-up lab-down lab-clean
+.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-render lab-check lab-test lab-up lab-down lab-clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -99,15 +99,19 @@ lab-image: ## Build the lab's site image (never published)
 lab-render: ## Render lab/reference/ and the simulator's inventory into lab/.render/ (dev image)
 	$(DOCKER_RUN) $(DEV_IMAGE) sh -c 'pnpm exec vite build --config vite.lab.config.ts --ssr lab/render/main.ts --outDir dist-lab/render && node dist-lab/render/main.js'
 
+lab-check: lab-render lab-image ## Check the rendered configuration with promtool and amtool, the pinned versions and the floors
+	lab/lab.sh check
+
 # lab/lab.sh holds the logic, so tests/make/lab.sh can check the teardown with a stand-in docker.
-lab-test: lab-image ## The lab tests: the packs through Apache (no host port, under the e2e lock)
+lab-test: lab-image lab-render ## The lab tests: the packs through Apache (no host port, under the e2e lock)
 	tests/e2e-lock.sh lab/lab.sh test
 
-lab-up: lab-image ## The lab on 127.0.0.1:18080 (LAB_HTTP_PORT moves it), one per machine
+lab-up: lab-image lab-render ## The lab on 127.0.0.1:18080 (LAB_HTTP_PORT moves it), one per machine
 	lab/lab.sh up
 
 lab-down: ## Stop the lab, its data kept
 	lab/lab.sh down
 
-lab-clean: ## Stop the lab and drop its data
+lab-clean: ## Stop the lab and drop its data and its render
 	lab/lab.sh clean
+	rm -rf lab/.render

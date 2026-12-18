@@ -9,7 +9,10 @@ cd "$(dirname "$0")/../.."
 . tests/make/wait-for.sh
 
 project="bbui-lab-test-$(printf '%s' "$(pwd -P)" | git hash-object --stdin | cut -c1-8)"
-compose="compose -p $project -f lab/compose.yml -f lab/compose.test.yml"
+# Up, run, exec and kill read the render too, down only the base files, so that lab-down and lab-clean
+# work with no render.
+render="-f lab/.render/compose.yml"
+compose="compose -p $project -f lab/compose.yml $render -f lab/compose.test.yml"
 
 dir=$(mktemp -d)
 pids=()
@@ -28,6 +31,7 @@ cat > "$dir/bin/docker" << 'EOF'
 # (it removes the runner's container), and an up that had created nothing yet goes on and starts
 # the lab after that down. A blocked command also ends once the check's files are gone, so that it
 # never outlives the check.
+# `exec` answers FAKE_EXEC_STATUS (0 by default) and `kill` 0.
 # `ps` is the guard of lab-up: it answers FAKE_PS, the worktrees whose lab runs, and is not logged.
 if [ "${1:-}" = ps ]; then
   printf '%s' "${FAKE_PS:-}"
@@ -46,6 +50,8 @@ for arg in "$@"; do
       exit "${FAKE_RUN_STATUS:-0}"
       ;;
     build) exit 0 ;;
+    exec) exit "${FAKE_EXEC_STATUS:-0}" ;;
+    kill) exit 0 ;;
     down)
       if [ -n "${FAKE_RELEASE:-}" ]; then : > "$FAKE_RELEASE"; fi
       exit "${FAKE_DOWN_STATUS:-0}"
@@ -74,8 +80,10 @@ fail() {
 }
 
 up="$compose up -d --wait --wait-timeout 60"
+wait_healthy="exec -T site node /app/dist-lab/main.js wait-healthy 60"
+exec="$compose $wait_healthy"
 run="$compose run --rm runner"
-down="$compose --profile runner down --volumes --remove-orphans"
+down="compose -p $project -f lab/compose.yml -f lab/compose.test.yml --profile runner down --volumes --remove-orphans"
 
 # expect_calls <failure> <line...>: the stand-in's log is exactly these lines.
 expect_calls() {
@@ -102,7 +110,7 @@ term_during() {
 code=0
 FAKE_RUN_STATUS=3 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 3 ] || fail "the tests exit 3, lab.sh exits $code"
-expect_calls "the tests exit 3: up, run, then down, under -p $project" "$up" "$run" "$down"
+expect_calls "the tests exit 3: up, the health wait, run, then down, under -p $project" "$up" "$exec" "$run" "$down"
 
 # 2. The lab does not come up: no tests, the lab is torn down, and the exit status says so.
 : > "$FAKE_LOG"
@@ -111,12 +119,19 @@ FAKE_UP_STATUS=1 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 1 ] || fail "up exits 1, lab.sh exits $code"
 expect_calls "up fails: down without run" "$up" "$down"
 
+# 2b. The lab is up but never healthy: no tests, the lab is torn down, and the exit status says so.
+: > "$FAKE_LOG"
+code=0
+FAKE_EXEC_STATUS=1 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "the health wait fails: lab.sh exits 1, not $code"
+expect_calls "the health wait fails: down without run" "$up" "$exec" "$down"
+
 # 3. Interrupted (TERM) while the tests run: down at once, which ends the run, and a non-zero exit
 #    status. Down comes once more after the run has returned (see 5).
 if term_during run "$run"; then
   [ "$code" -ne 0 ] || fail "TERM during run: lab.sh exits 0"
   expect_calls "TERM during run: down, then down again once the run returned" \
-    "$up" "$run" "$down" "run returned" "$down"
+    "$up" "$exec" "$run" "$down" "run returned" "$down"
 else
   fail "TERM during run: lab.sh did not end"
 fi
@@ -140,7 +155,8 @@ fi
 
 # The demo: project bbui-lab, one per machine (Review Focus 4). The stand-in answers `docker ps` with
 # FAKE_PS, the worktrees whose lab runs.
-demo="compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml"
+demo="compose -p bbui-lab -f lab/compose.yml $render -f lab/compose.demo.yml"
+demo_base="compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml"
 here=$(pwd -P)
 no_compose() { [ ! -s "$FAKE_LOG" ]; }
 
@@ -158,7 +174,10 @@ for ps in "" "$here" "$(printf '%s\n%s' "$here" "$here")"; do
   code=0
   FAKE_PS="$ps" lab/lab.sh up > "$dir/out" 2>&1 || code=$?
   [ "$code" -eq 0 ] || fail "FAKE_PS='$ps': up exits 0, lab.sh exits $code"
-  expect_calls "FAKE_PS='$ps': up under -p bbui-lab" "$demo up -d --wait --wait-timeout 60"
+  # Up, then a reload of what the render rewrote, then the health wait (Review Focus 4).
+  expect_calls "FAKE_PS='$ps': up, SIGHUP, health wait under -p bbui-lab" \
+    "$demo up -d --wait --wait-timeout 60" "$demo kill -s SIGHUP prometheus alertmanager" "$demo $wait_healthy"
+  grep -qF "http://127.0.0.1:18080/lab/api/health" "$dir/out" || fail "FAKE_PS='$ps': no health URL"
   grep -qF "http://127.0.0.1:18080/webui/supervision/" "$dir/out" || fail "FAKE_PS='$ps': no supervision URL"
   grep -qF "Logins: lab/users/users.yml" "$dir/out" || fail "FAKE_PS='$ps': no logins line"
 done
@@ -177,10 +196,10 @@ grep -qF "http://127.0.0.1:18090/webui/slurm/" "$dir/out" || fail "port 18090: n
 # 9. down keeps the volumes, clean drops them.
 : > "$FAKE_LOG"
 lab/lab.sh down > "$dir/out" 2>&1 || fail "down fails"
-expect_calls "down: down without --volumes" "$demo down"
+expect_calls "down: down without --volumes, on the base files" "$demo_base down"
 : > "$FAKE_LOG"
 lab/lab.sh clean > "$dir/out" 2>&1 || fail "clean fails"
-expect_calls "clean: down --volumes --remove-orphans" "$demo down --volumes --remove-orphans"
+expect_calls "clean: down --volumes --remove-orphans, on the base files" "$demo_base down --volumes --remove-orphans"
 
 # 10. The site image is tagged per worktree, from the same 8 hex as the project, and the tag compose
 #     runs is the one lab-image builds (lab/lab.sh image). An override is honored end to end.
@@ -203,6 +222,54 @@ expect_calls "image: builds the per-worktree tag" "build -t $tag -f lab/site/Doc
 : > "$FAKE_LOG"
 LAB_SITE_IMAGE=custom:x lab/lab.sh image > "$dir/out" 2>&1 || fail "image override: fails"
 expect_calls "image: builds the override" "build -t custom:x -f lab/site/Dockerfile ."
+
+# 11. check: promtool and amtool on the render, at the pinned versions and at the floors. Every check
+#     runs, and one failure fails the lot.
+prom=prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+prom_floor=prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
+am=prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+am_floor=prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+mkdir -p "$dir/render/prometheus/rules/prod" "$dir/render/alertmanager"
+: > "$dir/render/prometheus/prometheus.yml"
+: > "$dir/render/prometheus/rules/prod/up.yml"
+: > "$dir/render/prometheus/rules/demo.yml"
+: > "$dir/render/alertmanager/alertmanager.yml"
+render_dir=$(cd "$dir/render" && pwd -P)
+rules="/etc/prometheus/rules/demo.yml /etc/prometheus/rules/prod/up.yml"
+p="run --rm -v $render_dir/prometheus:/etc/prometheus:ro --entrypoint promtool"
+a="run --rm -v $render_dir/alertmanager:/etc/alertmanager:ro --entrypoint amtool"
+expected_checks=(
+  "$p $prom check config /etc/prometheus/prometheus.yml"
+  "$p $prom_floor check config /etc/prometheus/prometheus.yml"
+  "$p $prom check rules $rules"
+  "$p $prom_floor check rules $rules"
+  "$a $am check-config /etc/alertmanager/alertmanager.yml"
+  "$a $am_floor check-config /etc/alertmanager/alertmanager.yml"
+)
+: > "$FAKE_LOG"
+code=0
+LAB_RENDER="$dir/render" lab/lab.sh check > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 0 ] || fail "check: exits 0, lab.sh exits $code"
+expect_calls "check: six runs, current then floor, config, rules, then amtool" "${expected_checks[@]}"
+for line in "promtool v3.17.0 check config" "promtool v2.55.1 check rules" "amtool v0.35.1 check-config" "amtool v0.28.1 check-config"; do
+  grep -qF "lab-check: $line" "$dir/out" || fail "check: no line 'lab-check: $line'"
+done
+: > "$FAKE_LOG"
+code=0
+FAKE_RUN_STATUS=1 LAB_RENDER="$dir/render" lab/lab.sh check > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "check fails: exits 1, lab.sh exits $code"
+expect_calls "check fails: all six still run" "${expected_checks[@]}"
+mkdir "$dir/empty"
+: > "$FAKE_LOG"
+code=0
+LAB_RENDER="$dir/empty" lab/lab.sh check > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "no render: check exits 1, lab.sh exits $code"
+grep -qF "lab-check: run make lab-render first" "$dir/out" || fail "no render: no message"
+no_compose || fail "no render: check called docker"
+
+# 12. The tools' images are the ones compose reads, from lab.sh.
+grep -qF '${LAB_PROMETHEUS_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_PROMETHEUS_IMAGE"
+grep -qF '${LAB_ALERTMANAGER_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_ALERTMANAGER_IMAGE"
 
 [ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine"
 exit "$status"

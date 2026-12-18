@@ -21,10 +21,53 @@ services:
     # The directory, not the files: an edited users file is read again, as the packs do.
     volumes:
       - ./users:/etc/bluebanquise/webui:ro
-    # The management host of the packs and slurmrestd. The 488 host names come with L2's render.
-    networks:
-      default:
-        aliases: [mg1]
+    # Where the site asks for the tools' state. Its aliases (mg1 and the 488 host names, the
+    # exporters' targets) come from the render's compose file (make lab-render).
+    environment:
+      LAB_PROMETHEUS_URL: http://prometheus:9090
+      LAB_ALERTMANAGER_URL: http://alertmanager:9093
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
+
+  # Prometheus on the render: it scrapes the site's exporters. The data directory is the image's
+  # anonymous volume until L4 names the volumes (compose.test.yml puts it in memory).
+  prometheus:
+    image: ${LAB_PROMETHEUS_IMAGE:?}
+    read_only: true
+    # Provisional, until the lab is measured.
+    mem_limit: 1024m
+    volumes:
+      - ./.render/prometheus:/etc/prometheus:ro
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2d
+    # The first scrape finds the site.
+    depends_on:
+      site:
+        condition: service_healthy
+    # The image is busybox, with wget.
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9090/-/ready']
+      interval: 2s
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
+
+  # Alertmanager on the render, alone: no gossip. It notifies the site, which keeps what it gets.
+  alertmanager:
+    image: ${LAB_ALERTMANAGER_IMAGE:?}
+    read_only: true
+    # Provisional, until the lab is measured.
+    mem_limit: 128m
+    volumes:
+      - ./.render/alertmanager:/etc/alertmanager:ro
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9093/-/ready']
+      interval: 2s
     labels:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
