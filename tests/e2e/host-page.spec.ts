@@ -22,6 +22,15 @@ test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page
   await expect(page.getByText('swapped the fan, watching it')).toHaveCount(0);
 });
 
+test('the header says the verdict and why', async ({ page }) => {
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  await expect(page.getByText('Out of production: 2 to fix')).toBeVisible();
+  await expect(page.getByText(/Kernel errors \(dmesg\) failed/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Open in Loki' }).click();
+  await expect(page.getByText(/^Would open /)).toBeVisible();
+});
+
 test('a logbook entry written from the Journal shows its part and ticket', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
@@ -96,11 +105,18 @@ test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', a
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('every tab has no horizontal scroll, and the three header buttons are visible', async ({
+  test('every tab has no horizontal scroll, and the verdict and the header buttons are visible', async ({
     page,
   }) => {
     await page.goto('/hosts/c017');
     await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+    // The verdict and Open in are in the page, and below 56 rem the divider between the name and
+    // the verdict is not drawn.
+    await expect(page.getByText('Out of production: 2 to fix')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Open in Loki' })).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole('heading', { name: 'c017', level: 1 }).locator('xpath=..').locator('.w-px')
+    ).toBeHidden();
     const tabs = [
       'Overview',
       'Probes',
@@ -140,12 +156,39 @@ test.describe('at 390 px', () => {
   });
 });
 
-// The width of the approved mockup's render: its header holds the name and its pill, the meta and
-// the claim line on three lines, with the controls at the end of the first.
+/**
+ * The header's columns: the tile in a column of its own, before the name; the breadcrumb, the
+ * name, the why line and the meta all start at the name's x; Open in ends where the controls do.
+ */
+async function expectColumns(page: Page) {
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const name = await box(page.getByRole('heading', { name: 'c017', level: 1 }));
+  const tile = await box(page.getByTestId('verdict-tile'));
+  const crumb = await box(
+    page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Hosts' })
+  );
+  const why = await box(
+    page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)
+  );
+  const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
+  expect(tile.x + tile.width, 'the tile before the name').toBeLessThan(name.x);
+  expect(Math.abs(crumb.x - name.x), 'the breadcrumb at the name').toBeLessThan(2);
+  expect(Math.abs(why.x - name.x), 'the why at the name').toBeLessThan(2);
+  expect(Math.abs(meta.x - name.x), 'the meta at the name').toBeLessThan(2);
+  const openIn = await box(page.getByRole('button', { name: 'Open in Alertmanager' }));
+  const actions = await box(page.getByRole('button', { name: /^Actions/ }).first());
+  expect(
+    Math.abs(openIn.x + openIn.width - (actions.x + actions.width)),
+    'Open in at the far right, under the actions'
+  ).toBeLessThan(2);
+}
+
+// The approved mockup's width: the verdict on the name's line, the claim line on the next one (the
+// row wraps), then the why line, and the meta with Open in at its end.
 test.describe('at 1340 px', () => {
   test.use({ viewport: { width: 1340, height: 1000 } });
 
-  test("the header has the mockup's lines: the name and its pill, the meta, the claim line", async ({
+  test("the header has the mockup's rows: the name and its verdict, the claim, why, the meta", async ({
     page,
   }) => {
     await page.goto('/hosts/c017');
@@ -157,23 +200,82 @@ test.describe('at 1340 px', () => {
     const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
 
     const name = await box(h1);
-    const pill = await box(
-      page.getByText(/^(In production|Out of production|State unknown)/).first()
+    const verdict = await box(page.getByText('Out of production: 2 to fix', { exact: true }));
+    expect(Math.abs(middle(verdict) - middle(name)), 'the verdict on the name line').toBeLessThan(
+      4
     );
-    expect(Math.abs(middle(pill) - middle(name)), 'the pill on the name line').toBeLessThan(4);
-
-    const meta = await box(page.getByText(/^fn_compute, .*, rack r01$/));
-    expect(meta.height, 'the meta on one line').toBeLessThan(24);
-    expect(meta.y, 'the meta under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
 
     const holder = await box(page.getByText(/ on it since /).first());
     const button = await box(claim);
     expect(Math.abs(middle(button) - middle(holder)), 'the claim line on one line').toBeLessThan(4);
-    expect(holder.y, 'the claim line under the meta').toBeGreaterThanOrEqual(meta.y + meta.height);
+
+    const why = await box(
+      page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)
+    );
+    expect(holder.y, 'the claim line before the why').toBeLessThan(why.y);
+    expect(why.y, 'the why under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+
+    const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
+    expect(meta.height, 'the meta on one line').toBeLessThan(24);
+    expect(meta.y, 'the meta under the why').toBeGreaterThanOrEqual(why.y + why.height - 1);
+
+    const openIn = await box(page.getByRole('button', { name: 'Open in Alertmanager' }));
+    expect(Math.abs(middle(openIn) - middle(meta)), 'Open in on the meta line').toBeLessThan(12);
+    expect(openIn.x, 'Open in at the end of the row').toBeGreaterThan(meta.x + meta.width);
+
+    const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
+    expect(probe.y, 'the controls on the first line').toBeLessThan(name.y);
+    expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
+    await expectColumns(page);
+  });
+});
+
+// A wide page, where the header holds the name, the verdict and the claim line on one row, the why
+// line under it, then the meta with Open in at its end, and the controls at the end of the first
+// line, with the tile in a column of its own. The verdict stays on the name's line at 1340 px too;
+// only 1920 px pins the claim line there.
+test.describe('at 1920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1000 } });
+
+  test("the header has the mockup's rows: the name and its verdict, why, the meta", async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    const h1 = page.getByRole('heading', { name: 'c017', level: 1 });
+    await expect(h1).toBeVisible();
+    const claim = page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
+    await expect(claim).toBeVisible();
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+
+    const name = await box(h1);
+    const verdict = await box(page.getByText('Out of production: 2 to fix', { exact: true }));
+    expect(Math.abs(middle(verdict) - middle(name)), 'the verdict on the name line').toBeLessThan(
+      4
+    );
+
+    const holder = await box(page.getByText(/ on it since /).first());
+    const button = await box(claim);
+    expect(Math.abs(middle(button) - middle(holder)), 'the claim line on one line').toBeLessThan(4);
+    expect(Math.abs(middle(button) - middle(name)), 'the claim on the name line').toBeLessThan(4);
+
+    const why = await box(
+      page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)
+    );
+    expect(why.y, 'the why under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+
+    const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
+    expect(meta.height, 'the meta on one line').toBeLessThan(24);
+    expect(meta.y, 'the meta under the why').toBeGreaterThanOrEqual(why.y + why.height - 1);
+
+    const openIn = await box(page.getByRole('button', { name: 'Open in Grafana' }));
+    expect(Math.abs(middle(openIn) - middle(meta)), 'Open in on the meta line').toBeLessThan(12);
+    expect(openIn.x, 'Open in at its end').toBeGreaterThan(meta.x + meta.width);
 
     const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
     expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
-    expect(probe.x, 'the controls at its end').toBeGreaterThan(pill.x + pill.width);
+    expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
+    await expectColumns(page);
   });
 });
 
@@ -466,7 +568,7 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
   await expect(card(page)).toContainText('In maintenance since');
   await expect(page.getByText(/^Out of production/).first()).toBeVisible();
   await expect(card(page)).toContainText('Drained in Slurm', { timeout: 40_000 });
-  await expect(page.getByText('Out of production: 2 to handle')).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText('Out of production: 2 to fix')).toBeVisible({ timeout: 40_000 });
 
   // And back: write the record, run the steps.
   await writeNote(page, 'PSU swapped');

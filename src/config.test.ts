@@ -253,6 +253,36 @@ describe('loadConfig', () => {
     });
   });
 
+  describe('hosts', () => {
+    it('defaults to risk, with no warning when the section is absent', async () => {
+      expect(DEFAULT_CONFIG.hosts).toEqual({ verdictColor: 'risk' });
+      respond(JSON.stringify({ clusterName: 'hpc' }));
+      expect((await loadConfig()).warning).toBeNull();
+    });
+
+    it.each(['amber', 'worst'])('reads the verdict colour %s', async (value) => {
+      respond(JSON.stringify({ hosts: { verdictColor: value } }));
+      const { config, warning } = await loadConfig();
+      expect(config.hosts).toEqual({ verdictColor: value });
+      expect(warning).toBeNull();
+    });
+
+    it('a colour that is not one of the three keeps risk, warns, and keeps the rest of the file', async () => {
+      respond(JSON.stringify({ clusterName: 'hpc', hosts: { verdictColor: 'red' } }));
+      const { config, warning } = await loadConfig();
+      expect(config.hosts).toEqual({ verdictColor: 'risk' });
+      expect(config.clusterName).toBe('hpc');
+      expect(warning).toMatch(/hosts\.verdictColor must be risk, amber or worst/);
+    });
+
+    it('warns on an unknown key under hosts', async () => {
+      respond(JSON.stringify({ hosts: { verdictColor: 'worst', colour: 'x' } }));
+      const { config, warning } = await loadConfig();
+      expect(config.hosts.verdictColor).toBe('worst');
+      expect(warning).toBe('config.json has unknown keys (hosts.colour): they are ignored.');
+    });
+  });
+
   describe('unknown keys', () => {
     it('warns on an unknown key under links, slurm or kpis, and keeps the known values', async () => {
       respond(

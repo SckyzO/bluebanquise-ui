@@ -26,6 +26,7 @@ import {
   type KpiKey,
   type PartitionsLayoutSetting,
 } from '../../config';
+import type { VerdictColor } from '../../data/verdict';
 import { SAME_LOOK_REASON } from '../../components/nodeMapStyle';
 import { LeaveGuard } from './LeaveGuard';
 import { OperationsSection } from './OperationsSection';
@@ -37,6 +38,7 @@ import {
   CARDS_MAX,
   CLUSTER_NAME,
   PARTITIONS_LAYOUT,
+  VERDICT_COLOR,
   kpiField,
   draftFromStyle,
   isStyleField,
@@ -48,6 +50,7 @@ import {
 const SECTIONS = defineSections({
   cluster: 'Cluster',
   slurm: 'Slurm',
+  'host-page': 'Host page',
   'node-map-style': 'Node map style',
   operations: 'Operations',
   links: 'Links',
@@ -75,6 +78,15 @@ const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
   { value: 'cards', label: 'Cards' },
   { value: 'table', label: 'Table' },
 ];
+
+const VERDICT_COLOR_OPTIONS: { value: VerdictColor; label: string }[] = [
+  { value: 'risk', label: 'By risk' },
+  { value: 'amber', label: 'Always amber' },
+  { value: 'worst', label: 'Worst system' },
+];
+
+const VERDICT_COLOR_DESCRIPTION =
+  'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise';
 
 const CLUSTER_DESCRIPTION = 'Shown in the sidebar';
 const CARDS_DESCRIPTION = 'With Auto, the most partitions shown as cards. More than that, a table.';
@@ -202,6 +214,21 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           </FormRow>
           <FormRow label="Cards limit" description={CARDS_DESCRIPTION}>
             {text(CARDS_MAX)}
+          </FormRow>
+        </SettingsSection>
+        <SettingsSection
+          {...SECTIONS.of('host-page')}
+          description="How the host page says whether a host is in production"
+        >
+          <FormRow label="Verdict colour out of production" description={VERDICT_COLOR_DESCRIPTION}>
+            <SegmentedControl
+              options={VERDICT_COLOR_OPTIONS}
+              value={draft[VERDICT_COLOR] as VerdictColor}
+              onChange={(color) => {
+                lastEdited.current = null;
+                set(VERDICT_COLOR, color);
+              }}
+            />
           </FormRow>
         </SettingsSection>
         <SettingsSection
