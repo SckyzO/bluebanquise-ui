@@ -183,8 +183,9 @@ export function useConfigDraft() {
   // Only what was typed: a value from config.json is the deployer's choice, and the form's own
   // limits (999 cards, say) do not block saving the rest.
   const style = useMemo(() => styleFromDraft(draft), [draft]);
-  const changed = Object.keys(edits).filter(
-    (field) => normalize(field, edits[field]) !== applied[field]
+  // In the order of the draft's fields, so that the list does not depend on the order of the edits.
+  const changed = Object.keys(applied).filter(
+    (field) => field in edits && normalize(field, edits[field]) !== applied[field]
   );
   const styleChanged = changed.some((field) => field.startsWith(STYLE_PREFIX));
   const errors = useMemo(() => {

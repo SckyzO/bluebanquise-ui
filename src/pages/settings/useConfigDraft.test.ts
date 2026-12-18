@@ -146,7 +146,7 @@ describe('useConfigDraft', () => {
       expect(result.current.draft['operations.ageRedMin']).toBe('120');
     });
 
-    it('changed lists the fields that differ from what is applied, in the draft order', () => {
+    it('changed lists the fields that differ from what is applied, in the order of the draft's fields', () => {
       const { result } = draft();
       expect(result.current.changed).toEqual([]);
       act(() => {
@@ -155,9 +155,9 @@ describe('useConfigDraft', () => {
         result.current.set('clusterName', 'Lab');
       });
       expect(result.current.changed).toEqual([
-        'operations.ageRedMin',
-        'links.grafana',
         'clusterName',
+        'links.grafana',
+        'operations.ageRedMin',
       ]);
       expect(result.current.dirty).toBe(true);
     });
