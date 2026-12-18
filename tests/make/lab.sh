@@ -286,5 +286,13 @@ for tool in prometheus alertmanager; do
   grep -qE "tmpfs: \[/$tool:mode=1777\]" lab/compose.test.yml || fail "compose.test.yml: the $tool tmpfs is not mode=1777"
 done
 
-[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine"
+# 14. The tools get a start period before their health counts: three early /-/ready failures must
+# not mark a normal start unhealthy, which would stop `up --wait`.
+for tool in prometheus alertmanager; do
+  block=$(awk -v t="  $tool:" '$0 == t {f=1; next} f && /^  [a-z]/ {f=0} f' lab/compose.yml)
+  printf '%s\n' "$block" | grep -qE '^      start_period: 60s$' || fail "compose.yml: the $tool healthcheck has no start_period: 60s"
+  printf '%s\n' "$block" | grep -qE '^      start_interval: 1s$' || fail "compose.yml: the $tool healthcheck has no start_interval: 1s"
+done
+
+[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the SIGHUP order, lab-check, the tmpfs modes and the tools' healthchecks are checked"
 exit "$status"

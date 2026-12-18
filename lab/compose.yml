@@ -52,6 +52,9 @@ services:
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9090/-/ready']
       interval: 2s
+      # Prometheus replays its data before it answers; failures in the first minute do not count.
+      start_period: 60s
+      start_interval: 1s
     labels:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
@@ -69,6 +72,9 @@ services:
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9093/-/ready']
       interval: 2s
+      # The tool is slow to start under load: failures in the first minute do not count.
+      start_period: 60s
+      start_interval: 1s
     labels:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
