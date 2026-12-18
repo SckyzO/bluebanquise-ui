@@ -189,6 +189,16 @@ describe('the command palette', () => {
     expect(screen.queryByRole('option', { name: /Boot errors/ })).toBeNull();
   });
 
+  it.each<Role>(['viewer', 'operator', 'admin'])(
+    'lists Profile for every role, and opens /profile (%s)',
+    (role) => {
+      open(role);
+      type('profile');
+      fireEvent.click(item(/Profile/));
+      expect(screen.getByTestId('path')).toHaveTextContent('/profile');
+    }
+  );
+
   it('lists Settings, and opens /settings with it', () => {
     open();
     type('settings');

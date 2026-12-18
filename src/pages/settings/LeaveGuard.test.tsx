@@ -11,6 +11,7 @@ import { DEFAULT_CONFIG } from '../../config';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { defineTabs } from '../tabParam';
+import { PROFILE_TABS } from '../profile/profileTabs';
 import { Settings } from '../Settings';
 import { LeaveGuard } from './LeaveGuard';
 
@@ -222,6 +223,45 @@ describe('the tabs the guard knows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'go to c' }));
     expect(asked()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'go elsewhere' }));
+    expect(asked()).toBeInTheDocument();
+  });
+});
+
+describe('the guard on /profile', () => {
+  function ProfileHarness() {
+    const router = useState(() =>
+      createMemoryRouter(
+        [
+          {
+            path: '/profile',
+            element: (
+              <>
+                <LeaveGuard dirty onDiscard={() => {}} tabs={PROFILE_TABS} />
+                <button
+                  type="button"
+                  onClick={() => void router.navigate('/profile?tab=browser-data')}
+                >
+                  go to Browser data
+                </button>
+                <button type="button" onClick={() => void router.navigate('/alerts')}>
+                  go to alerts
+                </button>
+              </>
+            ),
+          },
+          { path: '*', element: null },
+        ],
+        { initialEntries: ['/profile?tab=node-map'] }
+      )
+    )[0];
+    return <RouterProvider router={router} useTransitions={false} />;
+  }
+
+  it('on /profile, a tab switch asks nothing and leaving asks', () => {
+    render(<ProfileHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'go to Browser data' }));
+    expect(asked()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'go to alerts' }));
     expect(asked()).toBeInTheDocument();
   });
 });

@@ -1,0 +1,590 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryRouter,
+  useLocation,
+  useNavigationType,
+} from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
+import { playAlertSound, soundState, unlockSound } from '../app/notify/sound';
+import { PreferencesProvider } from '../app/PreferencesProvider';
+import { usePreferences } from '../app/preferencesContext';
+import { RoleContext, type Role } from '../app/role';
+import { DEFAULT_CONFIG } from '../config';
+import { DataSourceProvider } from '../data/source';
+import { createSimulatorSource } from '../sim';
+import { Profile } from './Profile';
+
+// The real sound, as spies: the page's calls are asserted, and a test picks the state it needs.
+vi.mock('../app/notify/sound', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../app/notify/sound')>();
+  return {
+    ...real,
+    soundState: vi.fn(),
+    unlockSound: vi.fn(),
+    playAlertSound: vi.fn(),
+  };
+});
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  applyAppearance: vi.fn(),
+  toast: Object.assign(vi.fn(), { success: vi.fn() }),
+}));
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.mocked(soundState).mockReset().mockReturnValue('running');
+  vi.mocked(unlockSound).mockReset().mockResolvedValue();
+  vi.mocked(playAlertSound).mockReset();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+// What the rest of the UI sees of the preferences, next to the page.
+function Probe() {
+  const { preferences } = usePreferences();
+  const { pathname, search } = useLocation();
+  const navigationType = useNavigationType();
+  return (
+    <>
+      <p data-testid="navtype">{navigationType}</p>
+      <p data-testid="where">{pathname + search}</p>
+      <p data-testid="saved">{JSON.stringify(preferences.savedFilters.map((f) => f.name))}</p>
+      <p data-testid="notif">{JSON.stringify(preferences.notifications)}</p>
+      <p data-testid="charts">{JSON.stringify(preferences.charts)}</p>
+      <p data-testid="keyboard">{JSON.stringify(preferences.keyboard)}</p>
+      <p data-testid="times">{preferences.times}</p>
+    </>
+  );
+}
+
+function Harness({ initial, path }: { initial: Role; path: string }) {
+  const source = useState(() => createSimulatorSource())[0];
+  // `useBlocker`, which the leave guard uses, needs a data router.
+  const router = useState(() =>
+    createMemoryRouter(
+      [
+        {
+          path: '/',
+          element: (
+            <>
+              <button type="button" onClick={() => void router.navigate('/alerts')}>
+                go to alerts
+              </button>
+              <Outlet />
+              <Probe />
+            </>
+          ),
+          children: [
+            { path: 'profile', element: <Profile /> },
+            { path: '*', element: null },
+          ],
+        },
+      ],
+      { initialEntries: [path] }
+    )
+  )[0];
+  return (
+    <RoleContext value={{ role: initial, setRole: () => {}, canAct: initial !== 'viewer' }}>
+      <PreferencesProvider>
+        <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
+          <DataSourceProvider source={source}>
+            <RouterProvider router={router} useTransitions={false} />
+          </DataSourceProvider>
+        </ConfigOverridesProvider>
+      </PreferencesProvider>
+    </RoleContext>
+  );
+}
+
+function show(role: Role = 'admin', path = '/profile') {
+  return render(<Harness initial={role} path={path} />);
+}
+
+const selected = (name: string) =>
+  screen.getByRole('tab', { name }).getAttribute('aria-selected') === 'true';
+const asked = () => screen.queryByRole('alertdialog', { name: 'Discard unsaved changes?' });
+
+describe('the Profile page', () => {
+  it('opens on Account, and each tab from its ?tab=', () => {
+    const tabs = [
+      ['account', 'Account'],
+      ['appearance', 'Appearance'],
+      ['preferences', 'Preferences'],
+      ['node-map', 'Node map'],
+      ['saved-filters', 'Saved filters'],
+      ['browser-data', 'Browser data'],
+    ];
+    const first = show('admin', '/profile');
+    expect(selected('Account')).toBe(true);
+    first.unmount();
+    for (const [param, name] of tabs) {
+      const view = show('admin', `/profile?tab=${param}`);
+      expect(selected(name), name).toBe(true);
+      view.unmount();
+    }
+  });
+
+  it('falls back to Account for ?tab=nope', () => {
+    show('admin', '/profile?tab=nope');
+    expect(selected('Account')).toBe(true);
+  });
+
+  it('switching tabs replaces the history entry and keeps the other parameters', () => {
+    // The tab list scrolls the picked tab into view; jsdom has no such method.
+    Element.prototype.scrollIntoView = vi.fn();
+    show('admin', '/profile?alert=a1&range=6h');
+    fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
+    const where = screen.getByTestId('where').textContent ?? '';
+    expect(where).toContain('tab=preferences');
+    expect(where).toContain('alert=a1');
+    expect(where).toContain('range=6h');
+    expect(screen.getByTestId('navtype')).toHaveTextContent('REPLACE');
+  });
+
+  it('the Preferences tab holds Time, Notifications and Keyboard, in that order', () => {
+    show('admin', '/profile?tab=preferences');
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(['Time', 'Notifications', 'Keyboard']);
+  });
+
+  it('writes a description of two sentences with its periods, and a phrase without', () => {
+    const rule = (text: string) => {
+      const sentences = text.split(/(?<=\.) /);
+      if (sentences.length > 1) expect(text.endsWith('.'), text).toBe(true);
+      else expect(text.endsWith('.'), text).toBe(false);
+    };
+    let seen = 0;
+    for (const tab of [
+      'account',
+      'appearance',
+      'preferences',
+      'node-map',
+      'saved-filters',
+      'browser-data',
+    ]) {
+      const view = show('admin', `/profile?tab=${tab}`);
+      const sections = screen
+        .queryAllByRole('heading', { level: 2 })
+        .map((h) => h.closest('section')!);
+      const descriptions = sections.flatMap((section) => [
+        section.querySelector('h2')!.parentElement!.nextElementSibling?.textContent,
+        ...[...section.querySelectorAll('[id$="-desc"]')].map((p) => p.textContent),
+      ]);
+      for (const d of descriptions)
+        if (d) {
+          rule(d);
+          seen += 1;
+        }
+      view.unmount();
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+
+  it('leaving Profile with an unsaved own style asks first', () => {
+    show('admin', '/profile?tab=node-map');
+    fireEvent.click(screen.getByRole('radio', { name: /^My own style/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'go to alerts' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/profile?tab=node-map');
+    expect(screen.getByRole('radio', { name: /^My own style/ })).toBeChecked();
+  });
+
+  it('with nothing unsaved, leaving Profile asks nothing', () => {
+    show('admin', '/profile?tab=node-map');
+    fireEvent.click(screen.getByRole('button', { name: 'go to alerts' }));
+    expect(asked()).toBeNull();
+    expect(screen.getByTestId('where')).toHaveTextContent('/alerts');
+  });
+
+  it('switching Profile tabs keeps the own style draft, dots Node map, and asks nothing', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    show('admin', '/profile?tab=node-map');
+    fireEvent.click(screen.getByRole('radio', { name: /^My own style/ }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
+    expect(asked()).toBeNull();
+    expect(selected('Preferences')).toBe(true);
+    const dotted = screen.getByRole('tab', { name: /^Node map\s?Unsaved changes$/ });
+    fireEvent.click(dotted);
+    expect(asked()).toBeNull();
+    expect(screen.getByRole('radio', { name: /^My own style/ })).toBeChecked();
+  });
+
+  it('Time holds the times and the default chart range', () => {
+    show('admin', '/profile?tab=preferences');
+    const card = screen.getByRole('heading', { name: 'Time' }).closest('section')!;
+    expect(within(card).getByRole('radio', { name: 'UTC' })).toBeInTheDocument();
+    expect(within(card).getByRole('combobox', { name: /Default chart range/ })).toBeInTheDocument();
+  });
+
+  it('Times switches the zone', () => {
+    show('admin', '/profile?tab=preferences');
+    expect(screen.getByTestId('times')).toHaveTextContent('local');
+    fireEvent.click(screen.getByRole('radio', { name: 'UTC' }));
+    expect(screen.getByTestId('times')).toHaveTextContent('utc');
+    fireEvent.click(screen.getByRole('radio', { name: 'Local' }));
+    expect(screen.getByTestId('times')).toHaveTextContent('local');
+  });
+
+  it('Charts sets the default range', () => {
+    show('admin', '/profile?tab=preferences');
+    expect(screen.getByTestId('charts')).toHaveTextContent('{"defaultRange":"30m"}');
+    fireEvent.change(screen.getByRole('combobox', { name: /Default chart range/ }), {
+      target: { value: '6h' },
+    });
+    expect(screen.getByTestId('charts')).toHaveTextContent('{"defaultRange":"6h"}');
+    expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}')).toMatchObject({
+      charts: { defaultRange: '6h' },
+    });
+  });
+
+  it('Keyboard switches the single-key shortcuts, and Show all opens the list', () => {
+    show('admin', '/profile?tab=preferences');
+    expect(screen.getByTestId('keyboard')).toHaveTextContent('{"single":true}');
+    const toggle = screen.getByRole('switch', { name: /^Single-key shortcuts/ });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('keyboard')).toHaveTextContent('{"single":false}');
+    expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}')).toMatchObject({
+      keyboard: { single: false },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
+  });
+
+  it('Time says how times are shown and which range charts open with', () => {
+    show('admin', '/profile?tab=preferences');
+    expect(
+      screen.getByText('How times are shown, and the range charts open with')
+    ).toBeInTheDocument();
+  });
+});
+
+// A fake Notification, and whether the page counts as a secure context.
+function stubNotification(permission: NotificationPermission, answer: NotificationPermission) {
+  // As in a browser, the answer becomes the page's permission.
+  const requestPermission = vi.fn(() => {
+    FakeNotification.permission = answer;
+    return Promise.resolve(answer);
+  });
+  const made: { title: string; options?: NotificationOptions }[] = [];
+  class FakeNotification {
+    static permission = permission;
+    static requestPermission = requestPermission;
+    onclick: unknown = null;
+    constructor(title: string, options?: NotificationOptions) {
+      made.push({ title, options });
+    }
+    close() {}
+  }
+  vi.stubGlobal('Notification', FakeNotification);
+  return { requestPermission, made };
+}
+const secure = (value: boolean) => vi.stubGlobal('isSecureContext', value);
+const saved = () =>
+  JSON.parse(screen.getByTestId('notif').textContent ?? '{}') as Record<string, unknown>;
+const browserSwitch = () => screen.getByRole('switch', { name: /^Browser notifications/ });
+
+describe('the Notifications section', () => {
+  it('turning browser notifications on asks permission in the click', async () => {
+    secure(true);
+    const { requestPermission } = stubNotification('default', 'granted');
+    show('admin', '/profile?tab=preferences');
+    expect(browserSwitch()).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(browserSwitch());
+    // Called by the click itself, not after an await: the browser wants a gesture.
+    expect(requestPermission).toHaveBeenCalledOnce();
+    await waitFor(() => expect(saved().browser).toBe(true));
+    expect(browserSwitch()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Allowed')).toBeInTheDocument();
+  });
+
+  it('keeps the switch off when the browser answers no', async () => {
+    secure(true);
+    stubNotification('default', 'denied');
+    show('admin', '/profile?tab=preferences');
+    fireEvent.click(browserSwitch());
+    await screen.findByText(/Blocked by the browser/);
+    expect(saved().browser).toBe(false);
+    // Left focusable, off: a disabled switch under the keyboard focus drops the focus to the page.
+    expect(browserSwitch()).not.toBeDisabled();
+    expect(browserSwitch()).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('a blocked browser leaves the switch off when it is clicked', () => {
+    secure(true);
+    const { requestPermission } = stubNotification('denied', 'denied');
+    show('admin', '/profile?tab=preferences');
+    fireEvent.click(browserSwitch());
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(saved().browser).toBe(false);
+  });
+
+  it('a Group change made while the permission prompt is open is kept', async () => {
+    secure(true);
+    const { requestPermission } = stubNotification('default', 'granted');
+    let answer!: (value: NotificationPermission) => void;
+    requestPermission.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    show('admin', '/profile?tab=preferences');
+    fireEvent.click(browserSwitch());
+    fireEvent.click(screen.getByRole('switch', { name: /^Group bursts/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Warning and up' }));
+    answer('granted');
+    await waitFor(() => expect(saved().browser).toBe(true));
+    expect(saved()).toMatchObject({ group: false, from: 'warning' });
+  });
+
+  it('a browser that cannot build a notification is said so after Send a test', async () => {
+    secure(true);
+    vi.stubGlobal(
+      'Notification',
+      class {
+        static permission = 'granted';
+        constructor() {
+          throw new TypeError('Illegal constructor');
+        }
+      }
+    );
+    show('admin', '/profile?tab=preferences');
+    expect(screen.getByText('Allowed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
+    expect(await screen.findByText('Not supported by this browser')).toBeInTheDocument();
+  });
+
+  it('each Send a test has a tag of its own, so the second one shows', () => {
+    secure(true);
+    const { made } = stubNotification('granted', 'granted');
+    show('admin', '/profile?tab=preferences');
+    const send = screen.getByRole('button', { name: 'Send a test' });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    expect(made).toHaveLength(2);
+    expect(made[0].options?.tag).not.toBe(made[1].options?.tag);
+  });
+
+  it('the row says blocked, needs HTTPS or not supported', () => {
+    secure(true);
+    stubNotification('denied', 'denied');
+    const blocked = show('admin', '/profile?tab=preferences');
+    expect(screen.getByText(/Blocked by the browser/)).toBeInTheDocument();
+    blocked.unmount();
+
+    secure(false);
+    const http = show('admin', '/profile?tab=preferences');
+    expect(screen.getByText(/Needs HTTPS/)).toBeInTheDocument();
+    expect(browserSwitch()).toBeDisabled();
+    http.unmount();
+
+    secure(true);
+    vi.stubGlobal('Notification', undefined);
+    show('admin', '/profile?tab=preferences');
+    expect(screen.getByText(/not supported/i)).toBeInTheDocument();
+    expect(browserSwitch()).toBeDisabled();
+  });
+
+  it('turning sound on unlocks the sound', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    show('admin', '/profile?tab=preferences');
+    fireEvent.click(screen.getByRole('switch', { name: /^Sound/ }));
+    expect(unlockSound).toHaveBeenCalledOnce();
+    expect(saved().sound).toBe(true);
+  });
+
+  it('the Sound switch is named "Sound" and described by its sentence', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    show('admin', '/profile?tab=preferences');
+    const sound = screen.getByRole('switch', { name: 'Sound' });
+    expect(sound).toHaveAccessibleDescription(
+      'Two short tones for a critical alert, one for a warning'
+    );
+  });
+
+  it('a suspended sound says "Sound starts after your first click on the page"', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({ version: 1, times: 'local', notifications: { sound: true } })
+    );
+    vi.mocked(soundState).mockReturnValue('suspended');
+    show('admin', '/profile?tab=preferences');
+    expect(screen.getByText('Sound starts after your first click on the page')).toBeInTheDocument();
+  });
+
+  it('switches away from that line once the sound runs', async () => {
+    secure(true);
+    stubNotification('default', 'default');
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({ version: 1, times: 'local', notifications: { sound: true } })
+    );
+    const real = await vi.importActual<typeof import('../app/notify/sound')>('../app/notify/sound');
+    let state: 'running' | 'suspended' = 'suspended';
+    class FakeAudio {
+      get state() {
+        return state;
+      }
+      resume() {
+        state = 'running';
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeAudio);
+    vi.mocked(soundState).mockImplementation(() => state);
+    show('admin', '/profile?tab=preferences');
+    expect(screen.getByText('Sound starts after your first click on the page')).toBeInTheDocument();
+    // What a click anywhere on the page does after a reload: the real unlock.
+    act(() => void real.unlockSound());
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Sound starts after your first click on the page')
+      ).not.toBeInTheDocument()
+    );
+  });
+
+  it('From and Group bursts save', () => {
+    secure(true);
+    stubNotification('default', 'default');
+    show('admin', '/profile?tab=preferences');
+    expect(saved()).toMatchObject({ from: 'critical', group: true });
+    fireEvent.click(screen.getByRole('radio', { name: 'Warning and up' }));
+    fireEvent.click(screen.getByRole('switch', { name: /^Group bursts/ }));
+    expect(saved()).toMatchObject({ from: 'warning', group: false });
+    expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}')).toMatchObject({
+      notifications: { from: 'warning', group: false },
+    });
+  });
+
+  it('Send a test sends a notification and plays the sound', async () => {
+    secure(true);
+    const { made } = stubNotification('granted', 'granted');
+    show('admin', '/profile?tab=preferences');
+    // Whatever the switches say: both are off.
+    expect(saved()).toMatchObject({ browser: false, sound: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
+    expect(made).toHaveLength(1);
+    expect(unlockSound).toHaveBeenCalledOnce();
+    await waitFor(() => expect(playAlertSound).toHaveBeenCalledWith('critical'));
+  });
+
+  it('Send a test plays the sound only once the audio has started', async () => {
+    secure(true);
+    stubNotification('default', 'default');
+    let start!: () => void;
+    vi.mocked(unlockSound).mockReturnValue(new Promise((resolve) => (start = resolve)));
+    show('admin', '/profile?tab=preferences');
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
+    await Promise.resolve();
+    expect(playAlertSound).not.toHaveBeenCalled();
+    start();
+    await waitFor(() => expect(playAlertSound).toHaveBeenCalledWith('critical'));
+  });
+
+  it('Send a test sends no notification without the permission', async () => {
+    secure(true);
+    const { made } = stubNotification('default', 'default');
+    show('admin', '/profile?tab=preferences');
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test' }));
+    expect(made).toHaveLength(0);
+    await waitFor(() => expect(playAlertSound).toHaveBeenCalledOnce());
+  });
+});
+
+describe('the Saved filters section', () => {
+  const seed = () =>
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({
+        version: 1,
+        savedFilters: [
+          { id: '1', page: 'alerts', name: 'Disk', search: 'state=firing&q=disk', createdAt: 1 },
+          {
+            id: '2',
+            page: 'logs',
+            name: 'Boot errors',
+            search: 'level=error&range=1h',
+            createdAt: 2,
+          },
+        ],
+      })
+    );
+  // A row is found by its visible name.
+  const row = (name: string) => screen.getByText(name).closest('li')!;
+
+  it.each([
+    [
+      'Saved filters',
+      'Nothing saved yet',
+      'Set filters on Alerts, Hosts or Logs, then use Save filter.',
+    ],
+  ])('says why %s is empty', (name, title, sentence) => {
+    show('admin', '/profile?tab=saved-filters');
+    const card = screen.getByRole('heading', { name }).closest('section')!;
+    expect(within(card).getByText(title)).toBeInTheDocument();
+    expect(within(card).getByText(sentence)).toBeInTheDocument();
+  });
+
+  it('lists every saved filter with its page, and Open goes to it', () => {
+    seed();
+    show('operator', '/profile?tab=saved-filters');
+    expect(within(row('Disk')).getByText('Alerts')).toBeInTheDocument();
+    expect(within(row('Boot errors')).getByText('Logs')).toBeInTheDocument();
+    fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Open/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/logs?level=error&range=1h');
+  });
+
+  it('Delete removes the filter and the storage forgets it', () => {
+    seed();
+    show('operator', '/profile?tab=saved-filters');
+    fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
+    expect(screen.queryByText('Disk')).not.toBeInTheDocument();
+    expect(screen.getByTestId('saved')).toHaveTextContent('["Boot errors"]');
+    expect(JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}').savedFilters).toHaveLength(
+      1
+    );
+  });
+
+  it('Delete moves the focus to the next row, else the previous one, else the empty text', () => {
+    seed();
+    show('operator', '/profile?tab=saved-filters');
+    fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
+    expect(within(row('Boot errors')).getByRole('button', { name: /^Open/ })).toHaveFocus();
+    fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
+    expect(screen.getByRole('group', { name: 'Nothing saved yet' })).toHaveFocus();
+  });
+
+  it('Delete of the last row focuses the previous one', () => {
+    seed();
+    show('operator', '/profile?tab=saved-filters');
+    fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
+    expect(within(row('Disk')).getByRole('button', { name: /^Open/ })).toHaveFocus();
+  });
+
+  it('Delete focuses Delete of the next row when its Open is disabled', () => {
+    seed();
+    show('viewer', '/profile?tab=saved-filters');
+    fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
+    expect(within(row('Boot errors')).getByRole('button', { name: /^Delete/ })).toHaveFocus();
+  });
+
+  it('a viewer sees a Logs filter, cannot open it, and can delete it', () => {
+    seed();
+    show('viewer', '/profile?tab=saved-filters');
+    expect(within(row('Boot errors')).getByRole('button', { name: /^Open/ })).toBeDisabled();
+    expect(within(row('Disk')).getByRole('button', { name: /^Open/ })).toBeEnabled();
+    // The disabled Open says why; an enabled one does not.
+    expect(within(row('Boot errors')).getByText('Needs the operator level')).toBeInTheDocument();
+    expect(within(row('Disk')).queryByText('Needs the operator level')).not.toBeInTheDocument();
+    fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
+    expect(screen.getByTestId('saved')).toHaveTextContent('["Disk"]');
+  });
+});
