@@ -129,7 +129,21 @@ describe('systemStates', () => {
 
   it('never-probed: the Supervision tile says Never probed', () => {
     const { s } = states('never-probed');
-    expect(s.supervision.reason).toBe('Never probed');
+    expect(s.supervision).toMatchObject({
+      value: 'Unknown',
+      intent: 'neutral',
+      reason: 'Never probed',
+    });
+  });
+
+  it('never-slurm: Unknown, not None, with the no-data sentence', () => {
+    const { input, when, s } = states('never-slurm');
+    expect(s.slurm).toMatchObject({
+      value: 'Unknown',
+      intent: 'neutral',
+      reason: noFreshData('slurm', dataAt(input, 'slurm'), when),
+    });
+    expect(s.slurm.reason).toBe('No data yet from Slurm');
   });
 
   it('never-supervision: Unknown with the no-fresh-data sentence, never a stale OK', () => {
@@ -194,6 +208,71 @@ describe('systemStates', () => {
       detail: { ...input.detail, supervision: { ...input.detail.supervision, ...sup } },
     });
     const run = (input: HostInput) => systemStates(input, whenOf(input));
+
+    it('a host Supervision does not list is Unknown, not OK', () => {
+      const input = base();
+      const packs = { ...input.detail.host.packs };
+      delete packs.supervision;
+      const out = run({
+        ...input,
+        detail: { ...input.detail, host: { ...input.detail.host, packs } },
+      });
+      expect(out.supervision).toMatchObject({
+        value: 'Unknown',
+        intent: 'neutral',
+        mark: 'unknown',
+      });
+    });
+
+    it('maintenance with no record says In maintenance', () => {
+      const input = withSup(
+        withHost(base(), { packs: { ...base().detail.host.packs, supervision: 'maintenance' } }),
+        { maintenance: null }
+      );
+      expect(run(input).supervision).toMatchObject({
+        value: 'Maintenance',
+        intent: 'warning',
+        reason: 'In maintenance',
+      });
+    });
+
+    it('some probe not run yet: the reason counts the passed ones honestly', () => {
+      const input = base();
+      const [first, second, ...rest] = input.detail.supervision.probes;
+      const probes = [first!, { ...second!, ok: null }, ...rest];
+      const out = run(withSup(input, { probes }));
+      expect(out.supervision).toMatchObject({
+        value: 'OK',
+        reason: `${probes.length - 1} of ${probes.length} passed`,
+      });
+      const all = run(withSup(input, { probes: probes.map((p) => ({ ...p, ok: true })) }));
+      expect(all.supervision.reason).toBe(
+        `Every probe passed (${probes.length} of ${probes.length})`
+      );
+    });
+
+    it('slurm drain and down with an empty reason leave no trailing colon', () => {
+      const input = base();
+      const drain = run(
+        withHost(input, { slurm: 'drain', slurmReason: '', slurmReasonAt: input.now - 7_200_000 })
+      );
+      expect(drain.slurm.reason).toBe('Drained 2 h ago');
+      const at = input.now - 3_600_000;
+      const down = run(withHost(input, { slurm: 'down', slurmReason: '', slurmReasonAt: at }));
+      expect(down.slurm.reason).toBe(`Down since ${whenOf(input)(at)}`);
+    });
+
+    it('alerts: at equal severity the newest alert is the worst', () => {
+      const input = base();
+      const out = run({
+        ...input,
+        alerts: [
+          alert('Older', 'firing', 'critical', input.now - 3_600_000),
+          alert('Newer', 'firing', 'critical', input.now - 60_000),
+        ],
+      });
+      expect(out.alerts.reason).toBe('Newer, critical, for 1 min');
+    });
 
     it('ok but never probed', () => {
       const input = withSup(base(), { lastProbe: null });

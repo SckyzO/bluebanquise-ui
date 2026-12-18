@@ -1,12 +1,10 @@
 // The four tiles of the host page: what each system says of the host, as one intent, one word, one
 // sentence of reason. Pure rules over what the page already holds; the tiles only draw them.
-import { POWER_LOOKS } from '../components/powerLooks';
-import { SLURM_LOOKS } from '../components/slurmLooks';
 import { durationText } from './age';
 import type { Alert } from './model';
+import { POWER_LOOKS } from './powerLooks';
 import {
   dataAt,
-  inMaintenance,
   isStale,
   latchedAt,
   noFreshData,
@@ -15,6 +13,7 @@ import {
   SLURM_UP,
   type HostInput,
 } from './production';
+import { SLURM_LOOKS } from './slurmLooks';
 
 export type SystemId = 'supervision' | 'slurm' | 'power' | 'alerts';
 
@@ -55,67 +54,65 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
   const { host, supervision } = detail;
   const at = dataAt(input, 'supervision');
   const ago = (t: number) => `${durationText(t, now)} ago`;
-  const mark = host.packs.supervision ?? 'unknown';
-  if (isStale(input, 'supervision')) {
-    return {
-      intent: 'neutral',
-      value: 'Unknown',
-      reason: noFreshData('supervision', at, when),
-      detail: null,
-      at,
-      mark: 'unknown',
-    };
+  const listed = isStale(input, 'supervision') ? 'unknown' : (host.packs.supervision ?? 'unknown');
+  const say = (
+    intent: SystemIntent,
+    value: string,
+    reason: string,
+    hidden: string | null = null
+  ) => ({
+    intent,
+    value,
+    reason,
+    detail: hidden,
+    at,
+    mark: listed,
+  });
+  if (listed === 'unknown') {
+    return say('neutral', 'Unknown', noFreshData('supervision', at, when));
   }
-  if (inMaintenance(host) && supervision.maintenance !== null) {
-    const { since, by, reason } = supervision.maintenance;
-    return {
-      intent: 'warning',
-      value: 'Maintenance',
-      reason: `In maintenance since ${when(since)} by ${by}: ${reason}`,
-      detail: host.hiddenError ? 'Error under maintenance' : null,
-      at,
-      mark,
-    };
+  if (listed === 'maintenance') {
+    const record = supervision.maintenance;
+    return say(
+      'warning',
+      'Maintenance',
+      record === null
+        ? 'In maintenance'
+        : `In maintenance since ${when(record.since)} by ${record.by}: ${record.reason}`,
+      host.hiddenError ? 'Error under maintenance' : null
+    );
   }
-  if (host.packs.supervision === 'error' || host.latched) {
+  if (listed === 'error' || host.latched) {
     const failed = supervision.probes.filter((p) => p.ok === false);
     const latched = latchedAt(events);
     if (failed.length > 0) {
       const first = failed[0]!;
       const since = latched ?? supervision.lastProbe;
       const others = failed.length - 1;
-      return {
-        intent: 'danger',
-        value: 'Error',
-        reason:
-          `${first.label} (${first.id}) failed${since === null ? '' : ` ${ago(since)}`}` +
-          (others > 0 ? ` and ${others} more` : ''),
-        detail: null,
-        at,
-        mark,
-      };
+      return say(
+        'danger',
+        'Error',
+        `${first.label} (${first.id}) failed${since === null ? '' : ` ${ago(since)}`}` +
+          (others > 0 ? ` and ${others} more` : '')
+      );
     }
-    return {
-      intent: 'danger',
-      value: 'Error',
-      reason: latched === null ? 'Error latched' : `Error latched ${ago(latched)}`,
-      detail: null,
-      at,
-      mark,
-    };
+    return say(
+      'danger',
+      'Error',
+      latched === null ? 'Error latched' : `Error latched ${ago(latched)}`
+    );
   }
-  const passed = supervision.probes.length;
-  return {
-    intent: 'success',
-    value: 'OK',
-    reason:
-      supervision.lastProbe === null
-        ? 'Never probed'
-        : `Every probe passed (${passed} of ${passed})`,
-    detail: null,
-    at,
-    mark,
-  };
+  const total = supervision.probes.length;
+  const passed = supervision.probes.filter((p) => p.ok === true).length;
+  return say(
+    'success',
+    'OK',
+    supervision.lastProbe === null
+      ? 'Never probed'
+      : passed === total
+        ? `Every probe passed (${passed} of ${total})`
+        : `${passed} of ${total} passed`
+  );
 }
 
 function slurmState(input: HostInput, when: (t: number) => string): SystemState {
@@ -136,18 +133,15 @@ function slurmState(input: HostInput, when: (t: number) => string): SystemState 
   }
   if (host.slurm === null) return say('neutral', 'None', 'Not a Slurm node');
   const { by, reason } = slurmReasonParts(host.slurmReason);
+  const because = reason === '' ? '' : `: ${reason}`;
   if (host.slurm === 'drain') {
-    const tail = `${host.slurmReasonAt === null ? '' : `${ago(host.slurmReasonAt)}`}`;
+    const tail = host.slurmReasonAt === null ? '' : ` ${ago(host.slurmReasonAt)}`;
     const lead = by === null ? 'Drained' : `By ${by}`;
-    return say(
-      'warning',
-      SLURM_LOOKS.drain.label,
-      `${lead}${tail === '' ? '' : ` ${tail}`}: ${reason}`
-    );
+    return say('warning', SLURM_LOOKS.drain.label, `${lead}${tail}${because}`);
   }
   if (host.slurm === 'down') {
     const since = host.slurmReasonAt === null ? '' : ` since ${when(host.slurmReasonAt)}`;
-    return say('danger', SLURM_LOOKS.down.label, `Down${since}: ${reason}`);
+    return say('danger', SLURM_LOOKS.down.label, `Down${since}${because}`);
   }
   const look = SLURM_LOOKS[host.slurm];
   if (SLURM_UP.includes(host.slurm) && productionOf(input).state === 'out') {
@@ -216,7 +210,7 @@ function alertsState({ alerts, sources, now }: HostInput): SystemState {
   });
   if (firing.length > 0) {
     const worst = [...firing].sort(
-      (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
+      (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.since - a.since
     )[0]!;
     const intent: SystemIntent = firing.some((a) => a.severity === 'critical')
       ? 'danger'
