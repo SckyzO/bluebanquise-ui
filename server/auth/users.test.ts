@@ -1,0 +1,174 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createUsersReader } from './users';
+
+const FIXTURE = join(__dirname, 'fixtures', 'users');
+const dirs: string[] = [];
+
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+function tmp(files: Record<string, string> = {}): string {
+  const dir = mkdtempSync(join(tmpdir(), 'bbui-users-'));
+  dirs.push(dir);
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(join(dir, name, '..'), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+  return dir;
+}
+
+function read(dir: string) {
+  const log: string[] = [];
+  const reader = createUsersReader(dir, (line) => log.push(line));
+  return { reader, log, users: reader() };
+}
+
+const entry = (name: string, role = 'viewer') =>
+  `users:\n  ${name}:\n    password_hash: h-${name}\n    role: ${role}\n`;
+const needs = (path: string, name: string) =>
+  `WebUI users file ${path}: user ${name} needs a password_hash and a role (viewer, operator, admin), ignored`;
+
+describe('createUsersReader', () => {
+  it('reads the file the roles render', () => {
+    const { users, log } = read(FIXTURE);
+    expect([...users.keys()]).toEqual(['alice', 'jdoe', 'akim']);
+    expect(users.get('alice')?.role).toBe('admin');
+    expect(users.get('jdoe')?.role).toBe('operator');
+    expect(users.get('akim')?.role).toBe('viewer');
+    expect(users.get('alice')?.passwordHash).toMatch(/^pbkdf2:sha256:1000\$/);
+    expect(log).toEqual([]);
+  });
+
+  it('reads the block style', () => {
+    const { users } = read(tmp({ 'users.yml': entry('bob') }));
+    expect(users.get('bob')).toEqual({ passwordHash: 'h-bob', role: 'viewer' });
+  });
+
+  it('lets the first file define a name', () => {
+    const both = (name: string, role: string) =>
+      `  ${name}:\n    password_hash: h-${name}\n    role: ${role}\n`;
+    const dir = tmp({
+      'users.yml': `users:\n${both('dave', 'admin')}`,
+      'users.d/a.yml': `users:\n${both('dave', 'viewer')}${both('carol', 'admin')}`,
+      'users.d/b.yml': `users:\n${both('carol', 'viewer')}`,
+    });
+    const { users, log } = read(dir);
+    expect(users.get('dave')?.role).toBe('admin');
+    expect(users.get('carol')?.role).toBe('admin');
+    expect(log).toEqual([
+      `WebUI users file ${join(dir, 'users.d/a.yml')}: user dave already defined, ignored`,
+      `WebUI users file ${join(dir, 'users.d/b.yml')}: user carol already defined, ignored`,
+    ]);
+  });
+
+  it('gives an invalid entry no name', () => {
+    const dir = tmp({
+      'users.yml': 'users:\n  jdoe:\n    password_hash: x\n',
+      'users.d/a.yml': entry('jdoe', 'operator'),
+    });
+    const { users, log } = read(dir);
+    expect(users.get('jdoe')).toEqual({ passwordHash: 'h-jdoe', role: 'operator' });
+    expect(log).toEqual([needs(join(dir, 'users.yml'), 'jdoe')]);
+  });
+
+  it.each([
+    ['no password_hash', 'users:\n  x:\n    role: viewer\n'],
+    ['an empty password_hash', 'users:\n  x:\n    password_hash: ""\n    role: viewer\n'],
+    ['role root', 'users:\n  x:\n    password_hash: h\n    role: root\n'],
+    ['an entry that is not a mapping', 'users:\n  x: 3\n'],
+  ])('ignores %s', (_, text) => {
+    const dir = tmp({ 'users.yml': text });
+    const { users, log } = read(dir);
+    expect(users.size).toBe(0);
+    expect(log).toEqual([needs(join(dir, 'users.yml'), 'x')]);
+  });
+
+  it('refuses a users value that is not a mapping', () => {
+    const dir = tmp({ 'users.yml': 'users:\n  - alice\n  - bob\n' });
+    const { users, log } = read(dir);
+    expect(users.size).toBe(0);
+    expect(log).toEqual([`WebUI users file ${join(dir, 'users.yml')}: "users" must be a mapping of user names`]);
+  });
+
+  it.each([
+    ['an empty file', ''],
+    ['users: alone', 'users:\n'],
+    ['a top-level list', '- a\n- b\n'],
+  ])('is silent for %s', (_, text) => {
+    const { users, log } = read(tmp({ 'users.yml': text }));
+    expect(users.size).toBe(0);
+    expect(log).toEqual([]);
+  });
+
+  it('logs a YAML error and still reads the other files', () => {
+    const dir = tmp({ 'users.yml': 'users: [\n', 'users.d/a.yml': entry('bob') });
+    const { users, log } = read(dir);
+    expect([...users.keys()]).toEqual(['bob']);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatch(new RegExp(`^Can not read WebUI users file ${join(dir, 'users.yml')}: .+`));
+    expect(log[0]).not.toContain('\n');
+  });
+
+  it('logs a directory as EISDIR', () => {
+    const dir = tmp({ 'users.yml': entry('bob') });
+    mkdirSync(join(dir, 'users.d/x.yml'), { recursive: true });
+    const { users, log } = read(dir);
+    expect(users.has('bob')).toBe(true);
+    expect(log).toEqual([`Can not read WebUI users file ${join(dir, 'users.d/x.yml')}: EISDIR`]);
+  });
+
+  it('logs a missing users.yml as ENOENT and reads users.d', () => {
+    const dir = tmp({ 'users.d/a.yml': entry('bob') });
+    const { users, log } = read(dir);
+    expect(users.has('bob')).toBe(true);
+    expect(log).toEqual([`Can not read WebUI users file ${join(dir, 'users.yml')}: ENOENT`]);
+  });
+
+  it('skips hidden files and other extensions in users.d', () => {
+    const dir = tmp({
+      'users.yml': entry('bob'),
+      'users.d/.hidden.yml': entry('h'),
+      'users.d/x.yaml': entry('y'),
+    });
+    const { users } = read(dir);
+    expect([...users.keys()]).toEqual(['bob']);
+  });
+
+  it('keeps the last of two equal keys, as PyYAML does', () => {
+    const text =
+      'users:\n  bob:\n    password_hash: first\n    role: viewer\n  bob:\n    password_hash: last\n    role: admin\n';
+    const dir = tmp({ 'users.yml': text });
+    const { users, log } = read(dir);
+    expect(users.get('bob')).toEqual({ passwordHash: 'last', role: 'admin' });
+    expect(log).toEqual([]);
+  });
+
+  describe('re-reading', () => {
+    it('sees a rewritten file', () => {
+      const dir = tmp({ 'users.yml': entry('akim', 'viewer') });
+      const { reader } = read(dir);
+      writeFileSync(join(dir, 'users.yml'), entry('akim', 'admin') + '# longer\n');
+      expect(reader().get('akim')?.role).toBe('admin');
+    });
+
+    it('sees a new file in users.d', () => {
+      const dir = tmp({ 'users.yml': entry('bob') });
+      const { reader } = read(dir);
+      mkdirSync(join(dir, 'users.d'));
+      writeFileSync(join(dir, 'users.d/c.yml'), entry('carl'));
+      expect(reader().has('carl')).toBe(true);
+    });
+
+    it('logs a broken file once while nothing changes', () => {
+      const dir = tmp({ 'users.yml': 'users: [\n' });
+      const { reader, log } = read(dir);
+      reader();
+      reader();
+      expect(log).toHaveLength(1);
+    });
+  });
+});

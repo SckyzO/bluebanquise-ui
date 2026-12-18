@@ -1,0 +1,6 @@
+# make lab-up, on top of compose.yml: what the host reaches. L4 adds Grafana, the other ports and the
+# named volumes here. Never 8080, the demo's: lab/lab.sh refuses it.
+services:
+  apache:
+    ports:
+      - 127.0.0.1:${LAB_HTTP_PORT:-18080}:80

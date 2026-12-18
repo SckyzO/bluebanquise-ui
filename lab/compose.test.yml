@@ -1,0 +1,22 @@
+# make lab-test, on top of compose.yml: the runner of the lab tests, on the lab's network. It is
+# run by lab/lab.sh once the lab is up, never by `up` (profile runner).
+services:
+  runner:
+    image: bluebanquise-ui-dev:latest
+    # Built by make build-image, never pulled.
+    pull_policy: never
+    profiles: [runner]
+    # Twice its 196 MiB, measured on make lab-test (2026-12-18), rounded up to 64 MiB.
+    mem_limit: 448m
+    user: '${LAB_UID}:${LAB_GID}'
+    working_dir: /workspace
+    # The worktree with its node_modules. .git is read-only, as in the Makefile: code running here
+    # could otherwise write .git/hooks or .git/config, which git runs on the host.
+    volumes:
+      - ${LAB_WORKTREE}:/workspace
+      - ${LAB_WORKTREE}/.git:/workspace/.git:ro
+    environment:
+      HOME: /home/node
+      LAB_HTTP: http://apache
+      LAB_SITE: mg1
+    command: [pnpm, vitest, run, --config, lab/tests/vitest.config.ts]
