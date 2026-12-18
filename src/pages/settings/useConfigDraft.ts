@@ -17,7 +17,6 @@ import {
 } from '../../components/nodeMapStyle';
 import {
   KPI_EXPRESSION_MAX_LENGTH,
-  OPERATIONS_RANGES,
   isHttpUrl,
   toExpression,
   toIntInRange,
@@ -110,15 +109,12 @@ function styleErrors(style: NodeMapStyle, styleChanged: boolean): Record<string,
 const isUrlField = (field: string) =>
   field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
 
-// The range of an Operations field, from its name.
-const operationsRange = (field: string) =>
-  OPERATIONS_RANGES[field.slice(OPERATIONS_PREFIX.length) as keyof OperationsConfig];
-
-// A URL or an expression is trimmed when it is applied. A limit is read as a number.
+// A URL or an expression is trimmed when it is applied. A limit is read as a number; the range of an
+// Operations threshold is the input's, only the amber-below-red rule is checked here.
 const normalize = (field: string, text: string) =>
   isUrlField(field) || field.startsWith(KPI_PREFIX)
     ? text.trim()
-    : (field === CARDS_MAX || field.startsWith(OPERATIONS_PREFIX)) && check(field, text) === null
+    : (field === CARDS_MAX && check(field, text) === null) || field.startsWith(OPERATIONS_PREFIX)
       ? String(Number(text))
       : text;
 
@@ -135,12 +131,6 @@ function check(field: string, text: string): string | null {
     return /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 999
       ? null
       : 'Enter a whole number from 1 to 999';
-  }
-  if (field.startsWith(OPERATIONS_PREFIX)) {
-    const { min, max } = operationsRange(field);
-    return toIntInRange(text, min, max) === null
-      ? `Enter a whole number from ${min} to ${max}`
-      : null;
   }
   return null;
 }
@@ -308,5 +298,5 @@ export function useConfigDraft() {
     );
   };
 
-  return { draft, style, set, errors, dirty, save, discard, backToDeployed };
+  return { draft, style, set, errors, changed, dirty, save, discard, backToDeployed };
 }
