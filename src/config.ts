@@ -53,6 +53,9 @@ export type CustomLink = { name: string; url: string; icon?: string; operatorsOn
 export const CUSTOM_LINKS_MAX = 20;
 export const CUSTOM_LINK_NAME_MAX = 40;
 
+// The only keys a custom link takes.
+const CUSTOM_LINK_KEYS = ['name', 'url', 'icon', 'operatorsOnly'];
+
 // A sidebar label: 1 to 40 characters once trimmed.
 export const isCustomLinkName = (name: string): boolean => {
   const length = name.trim().length;
@@ -192,7 +195,12 @@ export function validateConfig(parsed: unknown): LoadedConfig {
           return;
         }
         const { name, url, icon, operatorsOnly } = item;
-        if (typeof name !== 'string' || !isCustomLinkName(name)) {
+        // A key no field reads (a typo such as `operatorOnly`) drops the link: kept, it could show
+        // to viewers a link meant for operators.
+        const strangers = Object.keys(item).filter((key) => !CUSTOM_LINK_KEYS.includes(key));
+        if (strangers.length > 0) {
+          problems.push(`${at} has an unknown key: ${strangers.join(', ')}`);
+        } else if (typeof name !== 'string' || !isCustomLinkName(name)) {
           problems.push(`${at}.name must be 1 to ${CUSTOM_LINK_NAME_MAX} characters`);
         } else if (!isHttpUrl(url)) {
           problems.push(`${at}.url must be an http(s) URL`);
