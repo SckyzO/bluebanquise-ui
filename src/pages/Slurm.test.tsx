@@ -531,7 +531,7 @@ describe('the partitions panel', () => {
     const bar = screen
       .getAllByRole('img')
       .find((b) => /Down 1(,|$)/.test(b.getAttribute('aria-label') ?? ''));
-    const down = bar?.querySelector('[data-state]:last-child');
+    const down = bar?.querySelector('[data-state="down"]');
     expect(down?.classList.contains('min-w-1')).toBe(true);
   });
 
