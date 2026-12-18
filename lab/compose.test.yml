@@ -6,6 +6,8 @@ services:
     # Built by make build-image, never pulled.
     pull_policy: never
     profiles: [runner]
+    # Twice its 196 MiB, measured on make lab-test (2026-12-18), rounded up to 64 MiB.
+    mem_limit: 448m
     user: '${LAB_UID}:${LAB_GID}'
     working_dir: /workspace
     # The worktree with its node_modules. .git is read-only, as in the Makefile: code running here

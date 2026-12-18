@@ -34,6 +34,7 @@ if [ "${1:-}" = ps ]; then
   exit 0
 fi
 printf '%s\n' "$*" >> "$FAKE_LOG"
+printf '%s\n' "${LAB_SITE_IMAGE-unset}" >> "$FAKE_ENV"
 for arg in "$@"; do
   case "$arg" in
     up | run)
@@ -44,6 +45,7 @@ for arg in "$@"; do
       if [ "$arg" = up ]; then exit "${FAKE_UP_STATUS:-0}"; fi
       exit "${FAKE_RUN_STATUS:-0}"
       ;;
+    build) exit 0 ;;
     down)
       if [ -n "${FAKE_RELEASE:-}" ]; then : > "$FAKE_RELEASE"; fi
       exit "${FAKE_DOWN_STATUS:-0}"
@@ -56,6 +58,8 @@ EOF
 chmod +x "$dir/bin/docker"
 export PATH="$dir/bin:$PATH"
 export FAKE_LOG="$dir/log"
+export FAKE_ENV="$dir/env"
+: > "$FAKE_ENV"
 
 status=0
 fail() {
@@ -177,6 +181,28 @@ expect_calls "down: down without --volumes" "$demo down"
 : > "$FAKE_LOG"
 lab/lab.sh clean > "$dir/out" 2>&1 || fail "clean fails"
 expect_calls "clean: down --volumes --remove-orphans" "$demo down --volumes --remove-orphans"
+
+# 10. The site image is tagged per worktree, from the same 8 hex as the project, and the tag compose
+#     runs is the one lab-image builds (lab/lab.sh image). An override is honored end to end.
+tag="bluebanquise-ui-lab-site:$(printf '%s' "$(pwd -P)" | git hash-object --stdin | cut -c1-8)"
+: > "$FAKE_LOG"
+: > "$FAKE_ENV"
+lab/lab.sh test > "$dir/out" 2>&1 || fail "the image tag: test fails"
+[ "$(sort -u "$FAKE_ENV")" = "$tag" ] || fail "test: compose runs with LAB_SITE_IMAGE=$(sort -u "$FAKE_ENV" | tr '\n' ' '), not $tag"
+: > "$FAKE_LOG"
+: > "$FAKE_ENV"
+lab/lab.sh up > "$dir/out" 2>&1 || fail "the image tag: up fails"
+[ "$(sort -u "$FAKE_ENV")" = "$tag" ] || fail "up: compose runs with LAB_SITE_IMAGE=$(sort -u "$FAKE_ENV" | tr '\n' ' '), not $tag"
+: > "$FAKE_LOG"
+: > "$FAKE_ENV"
+LAB_SITE_IMAGE=custom:x lab/lab.sh test > "$dir/out" 2>&1 || fail "the image override: test fails"
+[ "$(sort -u "$FAKE_ENV")" = "custom:x" ] || fail "override: compose runs with LAB_SITE_IMAGE=$(sort -u "$FAKE_ENV" | tr '\n' ' '), not custom:x"
+: > "$FAKE_LOG"
+lab/lab.sh image > "$dir/out" 2>&1 || fail "image: fails"
+expect_calls "image: builds the per-worktree tag" "build -t $tag -f lab/site/Dockerfile ."
+: > "$FAKE_LOG"
+LAB_SITE_IMAGE=custom:x lab/lab.sh image > "$dir/out" 2>&1 || fail "image override: fails"
+expect_calls "image: builds the override" "build -t custom:x -f lab/site/Dockerfile ."
 
 [ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine"
 exit "$status"

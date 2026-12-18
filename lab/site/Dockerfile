@@ -25,7 +25,10 @@ COPY --from=build --chown=root:root /app/dist-lab /app/dist-lab
 USER node
 # Supervision, Operation, Slurm, slurmrestd.
 EXPOSE 8091 8092 8095 6820
-HEALTHCHECK --interval=2s --timeout=3s --start-period=10s --retries=15 \
+# Every check starts a Node process in the site's memory cgroup. During the start period the checks
+# run every --start-interval (1 s, so that up is quick), after it every --interval (30 s, so that
+# the steady cost is small). Needs Docker 25 or later.
+HEALTHCHECK --start-period=30s --start-interval=1s --interval=30s --timeout=3s --retries=3 \
   CMD ["node", "/app/dist-lab/main.js", "healthcheck"]
 ENTRYPOINT ["node", "/app/dist-lab/main.js"]
 CMD ["serve"]

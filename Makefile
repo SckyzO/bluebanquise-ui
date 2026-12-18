@@ -8,7 +8,6 @@
 
 DEV_IMAGE := bluebanquise-ui-dev:latest
 IMAGE := bluebanquise-ui:latest
-LAB_SITE_IMAGE := bluebanquise-ui-lab-site:latest
 WORKSPACE := /workspace
 HOST_UID := $(shell id -u)
 HOST_GID := $(shell id -g)
@@ -84,8 +83,9 @@ run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables
 test-e2e-image: image ## Playwright e2e against the runtime image (private docker network, no host port)
 	tests/e2e-lock.sh docker/e2e-image.sh $(IMAGE)
 
+# The tag is per worktree, from lab/lab.sh (LAB_SITE_IMAGE=name overrides it).
 lab-image: ## Build the lab's site image (never published)
-	docker build -t $(LAB_SITE_IMAGE) -f lab/site/Dockerfile .
+	lab/lab.sh image
 
 # lab/lab.sh holds the logic, so tests/make/lab.sh can check the teardown with a stand-in docker.
 lab-test: lab-image ## The lab tests: the packs through Apache (no host port, under the e2e lock)

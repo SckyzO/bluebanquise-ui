@@ -1,18 +1,23 @@
 # The lab: a simulated BlueBanquise site behind Apache. lab/lab.sh drives it, through make; the base
 # publishes no port. The site and Apache carry the path of the worktree that started them.
 #
-# mem_limit is about twice the highest reading of `docker stats --no-stream`, rounded up to 64 MiB.
-# Read with make lab-up five minutes old and a make lab-test running under another project
-# (2026-12-18): site 95 MiB (77 idle), Apache 15 MiB. Measure again after a change to the site.
+# mem_limit of the site: about twice the peak of a burst, rounded up to 64 MiB. One login check
+# (Werkzeug's scrypt, N=32768 r=8) allocates about 32 MiB outside the JS heap, Node's thread pool runs
+# up to 4 at once, and the healthcheck starts a Node process of its own: 77 MiB idle + 4 x 32 MiB +
+# the check is about 230 MiB at worst. Measured (2026-12-18) with make lab-up, the limit lifted
+# (docker update -m 1g, then a restart), 8 parallel `curl -u akim:akim-lab` on the three
+# /webui/<pack>/api/summary, rounds repeated for 30 s: memory.peak 206 MiB (docker exec <site> cat
+# /sys/fs/cgroup/memory.peak), 2432 answers, all 200. 2 x 206 rounds up to 448m. Apache: 15 MiB at
+# rest, 64m. The runner's limit is in compose.test.yml. Measure again after a change to the site.
 services:
   # The site: the simulator on the real clock, answering as the packs and slurmrestd on mg1.
   site:
-    image: bluebanquise-ui-lab-site:latest
-    # Built by make lab-image, never pulled.
+    image: ${LAB_SITE_IMAGE:?}
+    # Built by make lab-image under a tag of this worktree's own, never pulled.
     pull_policy: never
     read_only: true
     tmpfs: [/tmp]
-    mem_limit: 192m
+    mem_limit: 448m
     # The directory, not the files: an edited users file is read again, as the packs do.
     volumes:
       - ./users:/etc/bluebanquise/webui:ro

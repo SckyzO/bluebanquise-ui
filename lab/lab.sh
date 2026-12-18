@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The lab's compose projects, driven by make. Usage: lab/lab.sh test | up | down | clean
+# The lab's compose projects, driven by make. Usage: lab/lab.sh image | test | up | down | clean
 #
+#   image The site image built (make lab-image), under the tag compose runs.
 #   test  The lab tests (make lab-test): the lab under a project of this worktree's own, the tests
 #         from the runner on its network, then the project down, whatever happened. The exit
 #         status is the tests', or up's when the lab does not come up.
@@ -16,7 +17,12 @@ cd "$(dirname "$0")/.."
 LAB_WORKTREE=$(pwd -P)
 LAB_UID=$(id -u)
 LAB_GID=$(id -g)
-export LAB_WORKTREE LAB_UID LAB_GID
+# One tag per worktree (the 8 hex of its path, as the test project's name has), so that another
+# worktree's build never replaces the site this one runs. LAB_SITE_IMAGE overrides it. Git is a host
+# requirement, sha256sum is not.
+worktree_hash=$(printf '%s' "$LAB_WORKTREE" | git hash-object --stdin | cut -c1-8)
+LAB_SITE_IMAGE=${LAB_SITE_IMAGE:-bluebanquise-ui-lab-site:$worktree_hash}
+export LAB_WORKTREE LAB_UID LAB_GID LAB_SITE_IMAGE
 
 # The compose client still running, if a signal cut its wait short.
 child=
@@ -36,8 +42,7 @@ spawn() {
 demo=(docker compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml)
 
 lab_test() {
-  # Git is a host requirement, sha256sum is not.
-  project="bbui-lab-test-$(printf '%s' "$LAB_WORKTREE" | git hash-object --stdin | cut -c1-8)"
+  project="bbui-lab-test-$worktree_hash"
   compose=(docker compose -p "$project" -f lab/compose.yml -f lab/compose.test.yml)
   trap test_down EXIT
   trap 'exit 130' INT
@@ -94,12 +99,13 @@ lab_up() {
 }
 
 case "${1:-}" in
+  image) docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile . ;;
   test) lab_test ;;
   up) lab_up ;;
   down) "${demo[@]}" down ;;
   clean) "${demo[@]}" down --volumes --remove-orphans ;;
   *)
-    echo "usage: lab/lab.sh test | up | down | clean" >&2
+    echo "usage: lab/lab.sh image | test | up | down | clean" >&2
     exit 2
     ;;
 esac
