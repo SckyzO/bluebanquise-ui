@@ -1,7 +1,7 @@
 import { EmptyState, Link, Tabs } from '@sckyzo/cosmos-react';
 import { ArrowDown, CircleHelp } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { useLocation, useParams, useSearchParams } from 'react-router';
 import { focusHeading } from '../app/focus';
 import { useRole } from '../app/role';
 import { formatWhen, useTimeZone } from '../app/time';
@@ -11,7 +11,6 @@ import { useNodeAction } from '../components/actions/useNodeAction';
 import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot } from '../data/source';
 import { attentionRows, attentionText } from './host/attention';
-import { BackToProduction } from './host/BackToProduction';
 import {
   HostActionDialogs,
   type DialogRequest,
@@ -28,13 +27,8 @@ import { Metrics } from './host/Metrics';
 import { NeedsAttention } from './host/NeedsAttention';
 import { OverviewTab } from './host/OverviewTab';
 import { Probes } from './host/Probes';
-import {
-  productionFacts,
-  productionOf,
-  productionSteps,
-  runStepsOf,
-  stepsDone,
-} from './host/production';
+import { TodoCard } from './host/TodoCard';
+import { productionOf, productionSteps, runStepsOf, stepsDone } from './host/production';
 import { RunLine } from './host/RunLine';
 import { TabLink } from './host/TabLink';
 import { hostTabOf, withTab, type HostTab } from './host/tabs';
@@ -147,6 +141,17 @@ function HostPage({ detail }: { detail: HostDetail }) {
     else tabList.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   });
 
+  // A link to #back-to-production, on the Overview and out of production: once the card has
+  // rendered, its heading takes the focus, which brings it into view. Once only: the card going and
+  // coming back does not call the focus again.
+  const { hash } = useLocation();
+  const hashFocused = useRef(false);
+  useEffect(() => {
+    if (hashFocused.current || hash !== '#back-to-production' || tab !== 'overview' || !out) return;
+    hashFocused.current = true;
+    focusHeading(cardHeading.current);
+  }, [hash, tab, out]);
+
   const { probes } = detail.supervision;
   const failed = probes.filter((p) => p.ok === false).length;
 
@@ -167,7 +172,6 @@ function HostPage({ detail }: { detail: HostDetail }) {
         )}
       </div>
     ) : undefined;
-  const { facts, suggestions } = productionFacts(input, steps);
   // An action's reason opens with the title of the first row, and a comma to go on from.
   const prefill =
     rows.length === 0 ? '' : `${attentionText(rows[0]!, (t) => formatWhen(t, now, timeZone))}, `;
@@ -236,13 +240,12 @@ function HostPage({ detail }: { detail: HostDetail }) {
               paused={paused}
               onTab={onTab}
               onLogbook={openLogbook}
-              backToProduction={
+              todo={
                 out ? (
-                  <BackToProduction
+                  <TodoCard
                     input={input}
                     steps={steps}
-                    facts={facts}
-                    suggestions={suggestions}
+                    intent="warning"
                     running={going === null ? null : { kind: going.kind, step: going.step }}
                     onOpen={open}
                     onProbe={probe}

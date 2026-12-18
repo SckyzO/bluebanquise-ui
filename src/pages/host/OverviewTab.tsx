@@ -18,8 +18,8 @@ const selectNow = (s: Snapshot) => s.now;
 /**
  * The Overview tab: from `xl` two columns, the left one two thirds wide and the right one never
  * under 18rem; below, one column in DOM order, the left column's cards then the right one's.
- * `backToProduction` heads the left column: the page gives the card while the host is out. The
- * four system tiles sit in a row above both columns.
+ * The four system tiles sit in a row above both columns, and `todo`, the to-do card the page gives
+ * while the host is out of production, in a full-width row right after them.
  */
 export function OverviewTab({
   input,
@@ -28,7 +28,7 @@ export function OverviewTab({
   paused,
   onTab,
   onLogbook,
-  backToProduction,
+  todo,
 }: {
   input: HostInput;
   /** The host's lines, as the page holds them for the Logs tab. */
@@ -39,7 +39,7 @@ export function OverviewTab({
   onTab: (tab: HostTab) => void;
   /** Opens the logbook dialog for the Journal's add field. */
   onLogbook: OpenLogbook;
-  backToProduction?: ReactNode;
+  todo?: ReactNode;
 }) {
   const { detail } = input;
   const { name } = detail.host;
@@ -47,9 +47,9 @@ export function OverviewTab({
   return (
     <div className="flex flex-col gap-4">
       <SystemTiles input={input} />
+      {todo}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
-          {backToProduction}
           <ProbesSummary supervision={detail.supervision} now={now} onTab={onTab} />
           <MetricTiles host={name} paused={paused} onTab={onTab} />
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

@@ -1,18 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { createRef, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { BackToProduction, type CardRun } from './BackToProduction';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
-import {
-  productionFacts,
-  productionSteps,
-  type HostInput,
-  type ProductionStep,
-} from './production';
+import { productionSteps, type HostInput, type ProductionStep } from './production';
+import { TodoCard, type CardRun } from './TodoCard';
 
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
 function InUtc({ now, children }: { now: number; children: ReactNode }) {
@@ -42,8 +37,8 @@ function show(
 ) {
   const input: HostInput = opts.input ?? hostFixture(name);
   const steps = opts.steps ?? productionSteps(input);
-  const { facts, suggestions } = productionFacts(input, steps);
   const now = opts.now ?? input.sources.slurm.asOf + 23_000;
+  const headingRef = createRef<HTMLHeadingElement>();
   const handlers = {
     onOpen: vi.fn(),
     onProbe: vi.fn(),
@@ -54,12 +49,12 @@ function show(
     <InUtc now={now}>
       <h1>{input.detail.host.name}</h1>
       {shown && (
-        <BackToProduction
+        <TodoCard
           input={input}
           steps={list}
-          facts={facts}
-          suggestions={suggestions}
           running={running}
+          intent="warning"
+          headingRef={headingRef}
           {...handlers}
         />
       )}
@@ -67,6 +62,7 @@ function show(
   );
   const { rerender } = render(card(steps, opts.running ?? null));
   return {
+    headingRef,
     input,
     steps,
     now,
@@ -78,52 +74,96 @@ function show(
   };
 }
 
-const row = (n: number) =>
-  within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem')[n - 1]!;
+// A row of the steps left, by its number among all the steps: a step done has no row. The number
+// is read in the title, for a screen reader, as the mark of a step in flight holds a spinner.
+const rows = () => within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem');
+const numberOf = (li: HTMLElement) =>
+  /^Step (\d+),/.exec(li.querySelector('.sr-only')?.textContent ?? '')?.[1];
+const row = (n: number) => {
+  const found = rows().find((li) => numberOf(li) === String(n));
+  if (found === undefined) throw new Error(`no row numbered ${n}`);
+  return found;
+};
+const hasRow = (n: number) => rows().some((li) => numberOf(li) === String(n));
+// The folded line of the steps done.
+const doneLine = () => screen.getByText(/^Done:/).closest('p')!;
+const isPrimary = (b: HTMLElement) => b.className.includes('shadow-sm');
 
-describe('BackToProduction', () => {
-  it('heads with "Back to production", "1 of 6 done", a ProgressBar of the same value, and "Run the remaining steps"', () => {
-    show('c017-mockup');
-    expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveAttribute(
-      'tabindex',
-      '-1'
-    );
-    expect(screen.getByText('1 of 6 done')).toBeInTheDocument();
+describe('TodoCard', () => {
+  it('heads with "Back to production", "2 of 6 done", a segmented progress, and "Run the remaining steps"', () => {
+    const { headingRef } = show('c017');
+    const heading = screen.getByRole('heading', { name: 'Back to production', level: 2 });
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    expect(heading).toBe(headingRef.current);
+    // The section has the id the page's hash points at.
+    expect(heading.closest('section')).toHaveAttribute('id', 'back-to-production');
+    expect(screen.getByText('2 of 6 done')).toBeInTheDocument();
     const bar = screen.getByRole('progressbar', { name: 'Steps done' });
-    expect(bar).toHaveAttribute('aria-valuenow', '17');
+    expect(bar).toHaveAttribute('aria-valuenow', '2');
+    expect(bar).toHaveAttribute('aria-valuemax', '6');
+    expect(bar).toHaveAttribute('aria-valuetext', '2 of 6');
     expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeInTheDocument();
   });
-
-  it('ticks the facts above the steps, a red mark for Down', () => {
-    show('c211');
-    const facts = within(screen.getByRole('list', { name: 'How it was taken out' }));
-    const [drained, maintenance] = facts.getAllByRole('listitem');
-    expect(drained).toHaveTextContent(/^Drained in Slurm .* ago by jdoe: DIMM B2 swap$/);
-    expect(maintenance).toHaveTextContent(/^In maintenance since .* UTC by \S+: /);
-    expect(facts.getAllByLabelText('Done')).toHaveLength(2);
-    // The spec's words in two lines: what was done, then when, by whom and why.
-    expect(within(drained!).getByText('Drained in Slurm')).toBeInTheDocument();
-    expect(within(maintenance!).getByText('In maintenance')).toBeInTheDocument();
-  });
-
-  it('says Down in Slurm since the time, with a red mark', () => {
-    show('c145');
-    const facts = within(screen.getByRole('list', { name: 'How it was taken out' }));
-    expect(facts.getAllByRole('listitem')[0]).toHaveTextContent(
-      /^Down in Slurm since .* UTC: Not responding$/
-    );
-    expect(facts.getByLabelText('Down')).toBeInTheDocument();
-  });
-
-  it('offers the suggestions until step 1 is done', () => {
+  it('c017: folds the two steps done in one line, and numbers the rows left 2, 3, 4 and 6', () => {
     const { onOpen } = show('c017');
-    expect(
-      screen.getByText(/Not in maintenance. Starting it keeps the probe loop away/)
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Start maintenance…' }));
+    expect(screen.getByText('2 of 6 done')).toBeInTheDocument();
+    expect(doneLine()).toHaveTextContent(
+      /^Done: Drained .* ago by supervision: .* · Not in maintenance$/
+    );
+    // It ends with the optional maintenance: the word, then a quiet button.
+    const line = doneLine().parentElement!;
+    expect(line).toHaveTextContent(/optional\s*Start maintenance…$/);
+    const start = within(line).getByRole('button', { name: 'Start maintenance…' });
+    expect(start.className).not.toMatch(/shadow-sm|border /);
+    fireEvent.click(start);
     expect(onOpen).toHaveBeenCalledWith('maintStart', expect.anything());
+    expect(rows().map((li) => li.querySelector('[aria-hidden="true"]')?.textContent)).toEqual([
+      '2',
+      '3',
+      '4',
+      '6',
+    ]);
+    // The facts are said once: the steps done have no row.
+    expect(screen.queryByRole('list', { name: 'How it was taken out' })).toBeNull();
+    expect(screen.getAllByText(/Drained/)).toHaveLength(1);
+  });
+  it('c211 and c145: the folded line says Drained, or Down since, with the maintenance not offered', () => {
+    show('c211');
+    expect(doneLine()).toHaveTextContent(/^Done: Drained .* ago by jdoe: DIMM B2 swap/);
+    // c211 is in maintenance: its End maintenance is a step to do, and Start is not offered.
+    expect(screen.queryByRole('button', { name: 'Start maintenance…' })).toBeNull();
+    expect(screen.queryByText('optional')).toBeNull();
+    cleanup();
+    show('c145');
+    expect(doneLine()).toHaveTextContent(/^Done: Down since .* UTC: Not responding/);
+  });
+  it('c330: Drain is row 1, to do with its words, and the badge reads "1 of 6 done"', () => {
+    const { onOpen } = show('c330');
+    expect(screen.getByText('1 of 6 done')).toBeInTheDocument();
+    expect(row(1)).toHaveTextContent('Drain it in Slurm');
+    expect(row(1)).toHaveTextContent('Still takes jobs: drain it before you touch the BMC');
+    const drain = within(row(1)).getByRole('button', { name: 'Drain…' });
+    // The next step is the primary button; Drain left to do has the danger look.
+    expect(isPrimary(drain)).toBe(true);
+    expect(drain.className).toMatch(/red/);
+    expect(row(1).querySelector('[aria-hidden="true"]')!.className).toMatch(/red/);
+    fireEvent.click(drain);
+    expect(onOpen).toHaveBeenCalledWith('drain', expect.anything());
+    // The other buttons are secondary.
+    for (const button of screen.getAllByRole('button', { name: /^(Add note…|Probe now)$/ })) {
+      expect(isPrimary(button)).toBe(false);
+    }
   });
 
+  it('offers no optional maintenance while Supervision has no fresh data', () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
+    ];
+    show('never-supervision', { steps });
+    expect(screen.queryByRole('button', { name: 'Start maintenance…' })).toBeNull();
+    expect(screen.queryByText('optional')).toBeNull();
+  });
   it("shows each step's state, reason and button", () => {
     const input = hostFixture('c017-mockup');
     const failing = input.detail.supervision.probes.filter((p) => p.ok === false);
@@ -141,7 +181,9 @@ describe('BackToProduction', () => {
     const { onOpen, onProbe } = show('c017-mockup', { steps });
     // The state is in the title, for a screen reader: the mark only draws it.
     expect(row(1)).toHaveTextContent(/^1Step 1, next: Repair it, then write down what was done/);
-    expect(row(1)).toHaveTextContent('No start time is known: a note or logbook entry from the last 7 days counts.');
+    expect(row(1)).toHaveTextContent(
+      'No start time is known: a note or logbook entry from the last 7 days counts.'
+    );
     fireEvent.click(within(row(1)).getByRole('button', { name: 'Add note…' }));
     expect(onOpen).toHaveBeenCalledWith('note', expect.anything());
 
@@ -181,7 +223,7 @@ describe('BackToProduction', () => {
     expect(onProbe).not.toHaveBeenCalled();
   });
 
-  it('says what made a step done, and offers no button on it', () => {
+  it('says what made a step done in the folded line, and draws no row or button for it', () => {
     const base = hostFixture('c017');
     const input: HostInput = {
       ...base,
@@ -196,19 +238,17 @@ describe('BackToProduction', () => {
     ];
     show('c017', { steps, input });
     // What made it so: the last pass, and when. The title already says what the step wants.
-    expect(row(2)).toHaveTextContent(/Last pass .* ago: every check passed$/);
-    expect(row(3)).toHaveTextContent('No latched error');
-    expect(row(4)).toHaveTextContent('Not in maintenance');
-    expect(row(5).querySelector('span[id$="-resume"]')?.textContent).toBe('Idle in Slurm');
-    expect(within(row(2)).queryByRole('button')).toBeNull();
+    expect(doneLine()).toHaveTextContent(
+      /Last pass .* ago: every check passed · No latched error · Not in maintenance · Idle in Slurm/
+    );
+    for (const n of [2, 3, 4, 5]) expect(hasRow(n)).toBe(false);
     expect(screen.getByText('4 of 5 done')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Steps done' })).toHaveAttribute(
       'aria-valuenow',
-      '80'
+      '4'
     );
   });
-
-  it('step 1 done says "Written … ago by jdoe: DIMM B2 replaced" with "note"', () => {
+  it('step 1 done says "Written … ago by jdoe: DIMM B2 replaced" in the folded line', () => {
     const now = Date.UTC(2026, 11, 15, 10, 0, 0);
     const steps: ProductionStep[] = [
       {
@@ -219,10 +259,9 @@ describe('BackToProduction', () => {
       { id: 'probe', state: 'todo' },
     ];
     show('c017', { steps, now });
-    expect(row(1)).toHaveTextContent('Written 20 minutes ago by jdoe: DIMM B2 replaced note');
-    expect(within(row(1)).queryByRole('button')).toBeNull();
+    expect(doneLine()).toHaveTextContent('Written 20 minutes ago by jdoe: DIMM B2 replaced');
+    expect(hasRow(1)).toBe(false);
   });
-
   it('Run is disabled with "Write down what was done first (step 2)."', () => {
     show('c017');
     const run = screen.getByRole('button', { name: 'Run the remaining steps' });
@@ -271,7 +310,7 @@ describe('BackToProduction', () => {
     expect(onRun).toHaveBeenCalledOnce();
   });
 
-  it('Drain is the first row: its words while to do, while it runs, and once done', () => {
+  it('Drain: its words while to do and while it runs, its fact once done', () => {
     const taking = hostFixture('c017');
     const input: HostInput = {
       ...taking,
@@ -312,13 +351,11 @@ describe('BackToProduction', () => {
     cleanup();
 
     show('c211');
-    expect(row(1)).toHaveTextContent(
-      /^Step 1, done: Drain it in Slurm Drained .* ago by jdoe: DIMM B2 swap$/
-    );
+    expect(hasRow(1)).toBe(false);
+    expect(doneLine()).toHaveTextContent(/^Done: Drained .* ago by jdoe: DIMM B2 swap/);
     cleanup();
-    const down = hostFixture('c145');
-    show('c145', { input: down });
-    expect(row(1)).toHaveTextContent(/Down since .*: Not responding$/);
+    show('c145');
+    expect(doneLine()).toHaveTextContent(/^Done: Down since .*: Not responding/);
   });
 
   it('while a run goes, Run turns into Stop and the step in flight shows its spinner', () => {
@@ -352,20 +389,13 @@ describe('BackToProduction', () => {
     expect(within(row(3)).getByRole('button', { name: 'Acknowledge error…' })).toBeEnabled();
   });
 
-  it('puts the facts above the steps', () => {
-    show('c211');
-    const facts = screen.getByRole('list', { name: 'How it was taken out' });
+  it('puts the folded line above the steps left', () => {
+    show('c017');
     const steps = screen.getByRole('list', { name: 'Steps' });
-    expect(facts.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      doneLine().compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
-
-  it('draws Down in red, and a drain or a maintenance not', () => {
-    show('c145');
-    const down = screen.getByLabelText('Down').closest('span.inline-flex, span')!;
-    const badge = down.closest('[class*="red"], [class*="danger"]');
-    expect(badge, 'the Down mark has no danger color').not.toBeNull();
-  });
-
   it('says why Run is disabled when Supervision has no fresh data', () => {
     const steps: ProductionStep[] = [
       { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
@@ -481,7 +511,8 @@ describe('BackToProduction', () => {
       record: { kind: 'logbook', text: 'Fan replaced', by: 'jdoe', at: 1 },
     };
     again(steps.map((step) => (step.id === 'record' ? record : step)));
-    expect(within(row(2)).queryByRole('button')).toBeNull();
+    expect(hasRow(2)).toBe(false);
+    expect(doneLine()).toHaveTextContent(/Written .* by jdoe: Fan replaced/);
     expect(returnFocus.current).toBe(within(row(3)).getByRole('button', { name: 'Probe now' }));
   });
 
@@ -600,14 +631,15 @@ describe('BackToProduction', () => {
     });
     // An ordered list: a screen reader says the position of each step.
     expect(screen.getByRole('list', { name: 'Steps' }).tagName).toBe('OL');
-    expect(row(1)).toHaveTextContent(/^Step 1, done: Repair it/);
+    // A step done has no row: its tick is in the folded line, green, with no number.
+    expect(hasRow(1)).toBe(false);
+    expect(doneLine().previousElementSibling).toHaveClass('border-green-600');
+    expect(doneLine().previousElementSibling).not.toHaveTextContent('1');
     expect(row(2)).toHaveTextContent(/^2Step 2, next: Probe now: every probe passes/);
     expect(row(3)).toHaveTextContent(/^3Step 3, to do: Acknowledge the error/);
     expect(row(2).querySelector('[aria-hidden="true"]')).toHaveTextContent('2');
-    // The next step is filled with the accent; a step done has a green tick and no number.
+    // The next step is filled with the accent.
     expect(row(2).querySelector('[aria-hidden="true"]')).toHaveClass('bg-brand-500');
-    expect(row(1).querySelector('[aria-hidden="true"]')!.className).toMatch(/green/);
-    expect(row(1).querySelector('[aria-hidden="true"]')).not.toHaveTextContent('1');
   });
 
   it('says the state of the step in flight as running', () => {

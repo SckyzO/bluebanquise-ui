@@ -13,9 +13,9 @@ import type { Host, SlurmState } from '../../data/model';
 import { slurmPackState } from '../../data/rules';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { attentionRows, rowAction } from './attention';
-import { BackToProduction } from './BackToProduction';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
-import { productionFacts, productionOf, productionSteps, type HostInput } from './production';
+import { productionOf, productionSteps, type HostInput } from './production';
+import { TodoCard } from './TodoCard';
 
 const MIN = 60_000;
 
@@ -145,16 +145,14 @@ function bandKinds(input: HostInput): string[] {
 function cardKinds(input: HostInput): string[] {
   if (productionOf(input).state !== 'out') return [];
   const steps = productionSteps(input);
-  const { facts, suggestions } = productionFacts(input, steps);
   const onOpen = vi.fn();
   const { container, unmount } = render(
     <InUtc now={T + 2 * MIN}>
-      <BackToProduction
+      <TodoCard
         input={input}
         steps={steps}
-        facts={facts}
-        suggestions={suggestions}
         running={null}
+        intent="warning"
         onOpen={onOpen}
         onProbe={() => {}}
         onRun={() => {}}

@@ -366,7 +366,11 @@ test("the band's Acknowledge error on c017 moves the focus to the next row's act
 // Back to production and Take out of production. The card's list and the Director's list are both
 // named "Steps": the card is scoped by its heading.
 const card = (page: Page) => page.getByRole('region', { name: 'Back to production', exact: true });
-const cardSteps = (page: Page) => card(page).getByRole('list', { name: 'Steps' });
+// The steps done are one folded line of facts, the steps left a list: each is read by its words.
+const cardDone = (page: Page) =>
+  card(page)
+    .getByText(/^Done:/)
+    .locator('xpath=ancestor::p[1]');
 
 /** Writes a note from step 1's button, or from the Actions menu once step 1 has no button left. */
 async function writeNote(page: Page, text: string, from: 'card' | 'menu' = 'card') {
@@ -389,10 +393,9 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
   // The seeded logbook entry already ticks the record. The test still writes its note, the newer
   // record, which the run's reason then takes.
-  const record = cardSteps(page).getByRole('listitem').nth(1);
-  await expect(record).toContainText('by jdoe: DIMM B2 replaced logbook entry');
+  await expect(cardDone(page)).toContainText('by jdoe: DIMM B2 replaced');
   await writeNote(page, 'replaced the DIMM, memtest clean', 'menu');
-  await expect(record).toContainText('by jdoe: replaced the DIMM, memtest clean note');
+  await expect(cardDone(page)).toContainText('by jdoe: replaced the DIMM, memtest clean');
 
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
   const dialog = page.getByRole('dialog');
@@ -429,8 +432,8 @@ test('c017: Run is disabled until a note is written, the record then shows "by j
   await expect(card(page)).toContainText('Write down what was done first (step 2).');
 
   await writeNote(page, 'cleaned the fan filter');
-  // Drain is the first row on a Slurm node, the record the second.
-  await expect(cardSteps(page).getByRole('listitem').nth(1)).toContainText('by jdoe');
+  // The record is done: its fact joins the folded line of the steps done.
+  await expect(cardDone(page)).toContainText('by jdoe');
   await expect(run).toBeEnabled();
 
   await run.click();
@@ -464,9 +467,9 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
 
   // Maintenance and the end toast come at once; Slurm shows the drain at its next refresh.
   await expect(page.getByText('c001 is out of production').first()).toBeVisible();
-  await expect(card(page)).toContainText('In maintenance since');
+  await expect(card(page).getByRole('list', { name: 'Steps' })).toContainText('End maintenance');
   await expect(page.getByText(/^Out of production/).first()).toBeVisible();
-  await expect(card(page)).toContainText('Drained in Slurm', { timeout: 40_000 });
+  await expect(cardDone(page)).toContainText('Drained', { timeout: 40_000 });
   await expect(page.getByText('Out of production: 2 to handle')).toBeVisible({ timeout: 40_000 });
 
   // And back: write the record, run the steps.

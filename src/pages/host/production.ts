@@ -1,18 +1,8 @@
-// The host page's side of the way back to production: the facts of how the host was taken out,
-// and the runs of its steps. The production state and the steps themselves are computed in
-// `src/data/production.ts`.
+// The host page's side of the way back to production: the runs of its steps. The production state
+// and the steps themselves are computed in `src/data/production.ts`.
 import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
-import {
-  inMaintenance,
-  isStale,
-  joinNames,
-  noFreshData,
-  slurmReasonParts,
-  type HostInput,
-  type ProductionStep,
-  type StepId,
-} from '../../data/production';
+import { joinNames, noFreshData, type ProductionStep, type StepId } from '../../data/production';
 
 // The rules live in `src/data/production.ts`; the host page's importers keep reading them here.
 export {
@@ -37,40 +27,6 @@ export {
   type ProductionStep,
   type StepId,
 } from '../../data/production';
-
-export type ProductionFact =
-  | { kind: 'drained'; by: string | null; reason: string; at: number | null }
-  | { kind: 'down'; reason: string; at: number | null }
-  | { kind: 'maintenance'; since: number; by: string; reason: string };
-
-/**
- * How the host was taken out, and what would still help before the repair: a maintenance on a node
- * that is not in it. The suggestion goes once the record is written.
- */
-export function productionFacts(
-  input: HostInput,
-  steps: ProductionStep[]
-): { facts: ProductionFact[]; suggestions: 'maintStart'[] } {
-  const { host, supervision } = input.detail;
-  const facts: ProductionFact[] = [];
-  const suggestions: 'maintStart'[] = [];
-  const slurmFresh = host.slurm !== null && !isStale(input, 'slurm');
-  const supervisionFresh = !isStale(input, 'supervision');
-  if (slurmFresh && host.slurm === 'drain') {
-    const { by, reason } = slurmReasonParts(host.slurmReason);
-    facts.push({ kind: 'drained', by, reason, at: host.slurmReasonAt });
-  } else if (slurmFresh && host.slurm === 'down') {
-    facts.push({ kind: 'down', reason: host.slurmReason, at: host.slurmReasonAt });
-  }
-  if (supervisionFresh && inMaintenance(host) && supervision.maintenance !== null) {
-    facts.push({ kind: 'maintenance', ...supervision.maintenance });
-  }
-  const record = steps.find((s) => s.id === 'record');
-  if (record?.state !== 'done' && supervisionFresh && !inMaintenance(host)) {
-    suggestions.push('maintStart');
-  }
-  return { facts, suggestions };
-}
 
 export function stepsDone(steps: ProductionStep[]): number {
   return steps.filter((s) => s.state === 'done').length;

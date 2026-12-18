@@ -157,10 +157,10 @@ const tab = (name: string | RegExp) => screen.getByRole('tab', { name });
 const selected = () => screen.getByRole('tab', { selected: true });
 const band = () => within(screen.getByRole('region', { name: 'Needs attention' }));
 const card = () => within(screen.getByRole('region', { name: 'Back to production' }));
-const step = (n: number) =>
-  within(card().getByRole('list', { name: 'Steps' })).getAllByRole('listitem')[n - 1]!;
-// On a Slurm node, Drain is the first row and the record the second.
-const RECORD_ROW = 2;
+const doneLine = () =>
+  card()
+    .getByText(/^Done:/)
+    .closest('p')!;
 const openActions = () => {
   fireEvent.click(screen.getByRole('button', { name: /^Actions/ }));
   return within(screen.getByRole('menu', { name: 'Host actions' }));
@@ -593,6 +593,28 @@ describe('the host page', () => {
     expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
   });
 
+  it("#back-to-production on the Overview focuses the card's heading, out of production only", () => {
+    mount('/hosts/c017#back-to-production');
+    expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Back to production' })).toHaveAttribute(
+      'id',
+      'back-to-production'
+    );
+    cleanup();
+
+    // In production there is no card: the hash is ignored, and the focus stays where it was.
+    mount('/hosts/c001#back-to-production');
+    expect(screen.getByText('In production')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Back to production' })).toBeNull();
+    expect(document.body).toHaveFocus();
+    cleanup();
+
+    // Another tab: the card is not on the page, and the hash waits for none.
+    mount('/hosts/c017?tab=logs#back-to-production');
+    expect(screen.queryByRole('heading', { name: 'Back to production' })).toBeNull();
+    expect(document.body).toHaveFocus();
+  });
+
   it('the run dialog is prefilled from step 1 and says whose record and when', () => {
     const { source, acts } = c211Repaired();
     mount('/hosts/c211', { source });
@@ -634,7 +656,8 @@ describe('the host page', () => {
     const real = createSimulatorSource();
     real.store.addNote(['c017'], 'Kernel updated', 'jdoe');
     mount('/hosts/c017', { source: real });
-    expect(step(1)).toHaveTextContent('Drain it in Slurm');
+    // c017 is drained and its note is written: both are in the folded line, Drain first.
+    expect(doneLine()).toHaveTextContent(/Drained .* · Written .* by jdoe: Kernel updated/);
     fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
     const dialog = screen.getByRole('dialog', { name: 'Back to production: c017' });
     const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
@@ -645,9 +668,7 @@ describe('the host page', () => {
   it(`the run dialog says "From jdoe's logbook entry, … ago"`, () => {
     // c211 as seeded: its repair is in the logbook, written by jdoe 90 minutes ago.
     mount('/hosts/c211');
-    expect(step(RECORD_ROW)).toHaveTextContent(
-      /Written .* ago by jdoe: DIMM B2 replaced logbook entry$/
-    );
+    expect(doneLine()).toHaveTextContent(/Written .* ago by jdoe: DIMM B2 replaced/);
     fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
     const dialog = screen.getByRole('dialog', { name: 'Back to production: c211' });
     const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
@@ -862,7 +883,7 @@ describe('the host page', () => {
         cleanup();
 
         // With Supervision silent on c017, the note leaves no step to do and Run disabled: the
-        // heading. (Run takes the focus when it is enabled: BackToProduction.test.tsx pins it,
+        // heading. (Run takes the focus when it is enabled: TodoCard.test.tsx pins it,
         // as no state of the simulator leaves Run enabled with no step button.) The cluster does
         // not tick here: the probe loop would take c017 back at once.
         const world = createWorld(Date.now());
@@ -874,7 +895,7 @@ describe('the host page', () => {
           target: { value: 'Kernel updated' },
         });
         fireEvent.click(note.getByRole('button', { name: 'Add note' }));
-        expect(step(RECORD_ROW)).toHaveTextContent(/Written .* by jdoe: Kernel updated/);
+        expect(doneLine()).toHaveTextContent(/Written .* by jdoe: Kernel updated/);
         expect(card().getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
         expect(card().getByRole('heading', { name: 'Back to production' })).toHaveFocus();
       } finally {
@@ -1063,7 +1084,7 @@ describe('the host page', () => {
       { text: 'NVMe drive swapped', part: null, serial: 'NV0017', ticket: null },
       'jdoe'
     );
-    expect(step(RECORD_ROW)).toHaveTextContent(/by jdoe: NVMe drive swapped logbook entry$/);
+    expect(doneLine()).toHaveTextContent(/by jdoe: NVMe drive swapped/);
     // Step 1's buttons went with it: the focus goes to the next step's.
     expect(card().getByRole('button', { name: 'Probe now' })).toHaveFocus();
   });

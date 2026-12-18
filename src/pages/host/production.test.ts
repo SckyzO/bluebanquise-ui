@@ -8,7 +8,6 @@ import {
   TAKE_OUT_STEPS,
   type Run,
   type RunStep,
-  productionFacts,
   productionSteps,
   runBlockedReason,
   stepsDone,
@@ -56,29 +55,7 @@ const bend = (
   };
 };
 
-describe('productionFacts', () => {
-  it('says how the host was taken out, and suggests what is missing until step 1 is done', () => {
-    const c211 = hostFixture('c211');
-    expect(productionFacts(c211, productionSteps(c211)).facts).toEqual([
-      { kind: 'drained', by: 'jdoe', reason: 'DIMM B2 swap', at: c211.detail.host.slurmReasonAt },
-      { kind: 'maintenance', ...c211.detail.supervision.maintenance! },
-    ]);
-    const c145 = hostFixture('c145');
-    expect(productionFacts(c145, productionSteps(c145)).facts).toEqual([
-      { kind: 'down', reason: 'Not responding', at: c145.detail.host.slurmReasonAt },
-    ]);
-    const c017 = hostFixture('c017');
-    const steps = productionSteps(c017);
-    expect(productionFacts(c017, steps).suggestions).toEqual(['maintStart']);
-    // Drain is a step now: a node that still takes jobs gets no suggestion for it.
-    const taking = bend(c017, { host: { slurm: 'idle', slurmReason: '', slurmReasonAt: null } });
-    expect(productionFacts(taking, productionSteps(taking)).suggestions).toEqual(['maintStart']);
-    const written = bend(c017, { notes: [{ text: 'fixed', by: 'jdoe', at: Date.now() }] });
-    expect(productionFacts(written, productionSteps(written)).suggestions).toEqual([]);
-  });
-});
-
-describe('productionSteps, with stepsDone and productionFacts', () => {
+describe('productionSteps, with stepsDone', () => {
   it('a host in production has every step but the record done', () => {
     const steps = productionSteps(bend(hostFixture('c001'), { ok: true }));
     expect(steps.map((s) => `${s.id}:${s.state}`)).toEqual([
@@ -96,8 +73,6 @@ describe('productionSteps, with stepsDone and productionFacts', () => {
     const mockup = hostFixture('c017-mockup');
     const said = bend(mockup, { ok: true, host: { latched: false, packs: { ...mockup.detail.host.packs, supervision: 'ok' } } });
     expect(productionSteps(said).find((s) => s.id === 'endMaint')?.state).toBe('done');
-    expect(productionFacts(said, productionSteps(said)).facts.map((f) => f.kind)).toEqual(['drained']);
-    expect(productionFacts(said, productionSteps(said)).suggestions).toEqual(['maintStart']);
   });
 
   it('io01 counts four steps; the mockup c017 counts "1 of 6"', () => {
