@@ -14,25 +14,10 @@ import { isStale, productionOf, toHandle } from './production';
 
 // The rows the Actions count includes: those with an item in the Actions menu (spec section 4).
 const counted = (row: AttentionRow) =>
-  row.kind === 'latched' ||
-  row.kind === 'drained' ||
-  row.kind === 'down' ||
-  row.kind === 'maintenance';
+  row.kind === 'latched' || row.kind === 'drained' || row.kind === 'down' || row.kind === 'maintenance';
 
 const NAMES: FixtureName[] = [
-  'c017',
-  'c017-mockup',
-  'c098',
-  'g013',
-  'c211',
-  'c212',
-  'io01',
-  'c001',
-  'stale-slurm',
-  'never-probed',
-  'never-operation',
-  'never-slurm',
-  'never-supervision',
+  'c017', 'c017-mockup', 'c098', 'g013', 'c211', 'c212', 'io01', 'c001', 'stale-slurm', 'never-probed', 'never-operation', 'never-slurm', 'never-supervision',
 ];
 
 describe('attentionRows', () => {
@@ -71,36 +56,19 @@ describe('attentionRows', () => {
   it('keeps three alert rows, then one "more" row', () => {
     const input = hostFixture('c001');
     const alert = (i: number, severity: Alert['severity']): Alert => ({
-      fp: `fp${i}`,
-      name: `A${i}`,
-      severity,
-      host: 'c001',
-      summary: 's',
-      since: 1000 * i,
-      state: 'firing',
+      fp: `fp${i}`, name: `A${i}`, severity, host: 'c001', summary: 's', since: 1000 * i, state: 'firing',
     });
-    input.alerts = [
-      alert(1, 'info'),
-      alert(2, 'critical'),
-      alert(3, 'warning'),
-      alert(4, 'critical'),
-      alert(5, 'warning'),
-    ];
+    input.alerts = [alert(1, 'info'), alert(2, 'critical'), alert(3, 'warning'), alert(4, 'critical'), alert(5, 'warning')];
     const rows = attentionRows(input);
     expect(rows.map((r) => (r.kind === 'alert' ? r.alert.fp : r.kind))).toEqual([
-      'fp4',
-      'fp2',
-      'fp5',
-      'moreAlerts',
+      'fp4', 'fp2', 'fp5', 'moreAlerts',
     ]);
     expect(rows.at(-1)).toEqual({ kind: 'moreAlerts', count: 2 });
   });
 
   it('shows the failing checks of a host in maintenance that is not latched', () => {
     const input = hostFixture('g013');
-    const probes = [
-      { id: 'dmesg', label: 'Kernel errors', args: '', ok: false, output: 'oops\nmore' },
-    ];
+    const probes = [{ id: 'dmesg', label: 'Kernel errors', args: '', ok: false, output: 'oops\nmore' }];
     input.detail = { ...input.detail, supervision: { ...input.detail.supervision, probes } };
     expect(attentionRows(input).map((r) => r.kind)).toEqual(['failing', 'drained', 'maintenance']);
   });

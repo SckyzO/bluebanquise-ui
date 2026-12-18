@@ -140,7 +140,12 @@ function AllocKpi({
       value={tile.failed ? 'No data' : tile.last === undefined ? '—' : `${tile.last.toFixed(1)} %`}
       sub={tile.failed ? 'The query failed' : sub}
       chart={
-        <TileVisual tile={tile} label={label} unit="%" ariaLabel={`${label}, ${tile.phrase}`} />
+        <TileVisual
+          tile={tile}
+          label={label}
+          unit="%"
+          ariaLabel={`${label}, ${tile.phrase}`}
+        />
       }
     />
   );

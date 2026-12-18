@@ -25,14 +25,7 @@ export function SettingsSection({
   children: ReactNode;
 }) {
   return (
-    <SectionCard
-      id={id}
-      as="h2"
-      title={title}
-      titleRef={headingRef}
-      desc={description}
-      badge={badge}
-    >
+    <SectionCard id={id} as="h2" title={title} titleRef={headingRef} desc={description} badge={badge}>
       <div className="divide-y divide-(--color-border) [&>*]:py-3 [&>:first-child]:pt-0 [&>:last-child]:pb-0">
         {children}
       </div>

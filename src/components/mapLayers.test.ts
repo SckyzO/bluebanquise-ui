@@ -27,7 +27,8 @@ const stateOf = (layer: Layer, id: string | undefined) =>
 
 describe('LAYER_STATES', () => {
   // [label, status]: the looks are the style's (nodeMapStyle.test.ts).
-  const declared = (layer: Layer) => LAYER_STATES[layer].map((s) => [s.label, STATE_STATUS[s.id]]);
+  const declared = (layer: Layer) =>
+    LAYER_STATES[layer].map((s) => [s.label, STATE_STATUS[s.id]]);
 
   it('declares the states of each layer, in legend order, with their status', () => {
     const fed = [

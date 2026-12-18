@@ -274,8 +274,6 @@ describe('the Save dialog and the focus', () => {
 
   it('describes what each page saves', () => {
     show('/hosts');
-    expect(
-      within(openDialog()).getByText(/states, the node set and the search/)
-    ).toBeInTheDocument();
+    expect(within(openDialog()).getByText(/states, the node set and the search/)).toBeInTheDocument();
   });
 });

@@ -31,7 +31,8 @@ export function PowerChart({ tile }: { tile: Tile }) {
             </p>
           </div>
           <p className="text-2xl font-semibold tabular-nums">
-            {last === undefined ? '—' : kw(last)} <span className="text-base font-normal">kW</span>
+            {last === undefined ? '—' : kw(last)}{' '}
+            <span className="text-base font-normal">kW</span>
           </p>
         </div>
       </Card.Header>
