@@ -151,6 +151,18 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const prefill =
     rows.length === 0 ? '' : `${attentionText(rows[0]!, (t) => formatWhen(t, now, timeZone))}, `;
 
+  // The row sits under the header on a sub-page, and on the Overview after the tiles and the card.
+  const links = (
+    <SectionLinks
+      ref={row}
+      current={section}
+      failed={failed}
+      total={probes.length}
+      running={running.length}
+      journal={journal}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <HostPageHeader
@@ -169,14 +181,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
           ) : undefined
         }
       />
-      <SectionLinks
-        ref={row}
-        current={section}
-        failed={failed}
-        total={probes.length}
-        running={running.length}
-        journal={journal}
-      />
+      {section !== 'overview' && links}
       <div data-host-section={section}>
         <Outlet
           context={
@@ -201,6 +206,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
                   headingRef={cardHeading}
                 />
               ) : undefined,
+              links: section === 'overview' ? links : undefined,
             } satisfies HostOutlet
           }
         />

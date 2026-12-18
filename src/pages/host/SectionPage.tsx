@@ -27,6 +27,8 @@ export type HostOutlet = {
   onLogbook: OpenLogbook;
   /** The to-do card, while the host is out of production. */
   todo: ReactNode | undefined;
+  /** The links row, given on the Overview only: it comes after the tiles and the card there. */
+  links: ReactNode | undefined;
 };
 
 /**
@@ -34,7 +36,7 @@ export type HostOutlet = {
  * runs twice.
  */
 export function SectionPage() {
-  const { section, input, logs, jobs, actions, paused, onLogbook, todo } =
+  const { section, input, logs, jobs, actions, paused, onLogbook, todo, links } =
     useOutletContext<HostOutlet>();
   const { detail, now } = input;
   const { name } = detail.host;
@@ -48,6 +50,7 @@ export function SectionPage() {
           paused={paused}
           onLogbook={onLogbook}
           todo={todo}
+          links={links}
         />
       );
     case 'probes':

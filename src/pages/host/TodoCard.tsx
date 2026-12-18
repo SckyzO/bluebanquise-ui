@@ -397,8 +397,9 @@ export function TodoCard({
   const maintOptional = !isStale(input, 'supervision') && !inMaintenance(host);
 
   return (
-    <div ref={sectionRef}>
+    <div ref={sectionRef} className="h-full">
       <SectionCard
+        className="h-full"
         id="back-to-production"
         as="h2"
         title="Back to production"

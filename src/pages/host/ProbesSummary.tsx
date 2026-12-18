@@ -53,7 +53,7 @@ export function ProbesSummary({
   const action = <SectionLink section="probes">All {probes.length}</SectionLink>;
   if (lastProbe === null) {
     return (
-      <OverviewCard title="Probes" icon={SECTION_ICONS.probes} action={action}>
+      <OverviewCard title="Probes" icon={SECTION_ICONS.probes} action={action} fill>
         <EmptyState
           compact
           icon={ClipboardCheck}
@@ -68,6 +68,7 @@ export function ProbesSummary({
     <OverviewCard
       title="Probes"
       icon={SECTION_ICONS.probes}
+      fill
       meta={
         <>
           {failed.length > 0 ? (

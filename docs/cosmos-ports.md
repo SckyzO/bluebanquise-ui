@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.14.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0 and 0.14.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Forty-five gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Forty-six gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -97,6 +97,7 @@ Every entry was checked against the code: the workaround it names is gone, or it
 - A bug in Cosmos 0.13.0: a `Modal` that opens in the same update that closes the `CommandPalette` loses the focus. The palette's Radix focus trap pulls it back, then the palette hands the focus to its opener, which sits behind the dialog. In Cosmos, in `DialogFromPaletteChecks` (`CommandPalette.stories.tsx`), assert after `findByRole('dialog', { name: 'Settings' })` that the active element is inside that dialog: it is the "Open palette" button. BB UI waits until the palette has closed before it opens what an item asks for (Drain, Start maintenance, Power reset, the keyboard help): `afterClose` in `src/app/Palette.tsx`. It goes once Cosmos fixes the order.
 - `KpiCard`'s `labelTrailing` sits right after the label, and the mockup's system tiles put the data's age at the end of the label row, against the card's right edge. The system tiles (`src/pages/host/SystemTiles.tsx`) leave it after the name, as a `RelativeTime`, and the Overview's age therefore sits beside the name, not at the end of the row. The proposal is a `labelTrailingAlign="end"` prop, or a slot at the end of the label row.
 - `IconButton` has no tooltip for its name: an icon-only button says nothing to a sighted user who hovers it. `src/components/ExternalLinkButton.tsx` wraps its icon form in a `Tooltip`, which also describes the button to assistive technology; the host header's four Open in buttons use it. The proposal is a `tooltip` prop on `IconButton`, which shows its `aria-label` by default.
+- `KpiGrid` gives each card 14 rem at least, with no way to lower it. On the host Overview that puts the four system tiles two by two under 60 rem (1280 px) and in one column on a phone, where the mockup wants one row, and it would put the four metric tiles two by two in the 2560 px middle column. `SystemTiles` (`src/pages/host/SystemTiles.tsx`) draws its own container grid of `KpiCard`s, and `MetricTiles` keeps its own grid. The proposal is a `minCardWidth` prop on `KpiGrid`.
 
 ## Not gaps
 

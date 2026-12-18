@@ -74,6 +74,7 @@ export function MetricTiles({ host, paused }: { host: string; paused: boolean })
     <OverviewCard
       title="Metrics"
       icon={SECTION_ICONS.metrics}
+      fill
       meta={
         // The note is about the range's history: on a narrow card the two wrap together.
         <span className="inline-flex items-center gap-1.5">
