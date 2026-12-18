@@ -16,6 +16,7 @@ import { useMemo, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { SeverityBadge } from '../../components/SeverityBadge';
+import { OPERATOR_NEEDED } from '../../components/actions/guards';
 import { useConfig, type OperationsConfig } from '../../config';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
@@ -304,7 +305,7 @@ function Action({
   const name = `${label} ${fold(row.hosts)}`;
   if (!canAct) {
     return (
-      <Tooltip content="Operator role needed.">
+      <Tooltip content={OPERATOR_NEEDED}>
         <span tabIndex={0}>
           <Button size="sm" variant="secondary" disabled aria-label={name}>
             {label}
