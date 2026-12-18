@@ -63,6 +63,11 @@ describe('401', () => {
     'Basic %%%',
     'Basic',
     `Basic ${Buffer.from([0xff, 0xfe]).toString('base64')}`,
+    // a valid login with stray text: Buffer would skip it, the packs refuse it
+    `${basic('jdoe', 'jdoe-pw')}%`,
+    `${basic('jdoe', 'jdoe-pw').slice(0, 12)}%${basic('jdoe', 'jdoe-pw').slice(12)}`,
+    // a BOM is part of the name for the packs: an unknown user
+    `Basic ${Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('jdoe:jdoe-pw')]).toString('base64')}`,
   ])('refuses %s', async (authorization) => {
     expect((await refusal(req({ authorization }), 'viewer')).status).toBe(401);
   });
@@ -175,7 +180,7 @@ describe('403', () => {
     expect(r.headers).toEqual({ 'Content-Type': 'application/json' });
     expect(r.body).toBe(JSON.stringify({ error }));
     expect(r.audit).toBeNull();
-    expect(log).toContain(`GET /api/hosts refused to akim: ${error}`);
+    expect(log).toContain(`GET /api/hosts refused to akim: operator level needed, user is viewer`);
   });
 
   it('refuses a JSON write and audits it', async () => {

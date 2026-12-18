@@ -32,7 +32,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const NOT_JSON =
   'POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)';
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
-const utf8 = new TextDecoder('utf-8', { fatal: true });
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 function unauthorized(): { refusal: Refusal } {
   return {
@@ -101,7 +101,7 @@ export async function checkRequest(
   if (level === null || LEVELS.indexOf(user.role) >= LEVELS.indexOf(level)) return { user };
 
   const error = `${level} level needed, ${user.name} is ${user.role}`;
-  deps.log(`${action} refused to ${user.name}: ${error}`);
+  deps.log(`${action} refused to ${user.name}: ${level} level needed, user is ${user.role}`);
   return {
     refusal: {
       status: 403,
