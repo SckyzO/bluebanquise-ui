@@ -84,15 +84,14 @@ function rowWarning(layer: Layer, state: string, list: Finding[]): string | unde
     .join('; ')}`;
 }
 
+// Six Slurm states in two rows of three: the card's preview area is 40 px square.
+const PREVIEW_STATES = ['idle', 'mix', 'alloc', 'drain', 'down', 'unknown'] as const;
+
 function PresetPreview({ preset }: { preset: PresetId }) {
   return (
-    <span className="flex flex-col gap-1.5 p-2">
-      {(['slurm', 'sup'] as const).map((layer) => (
-        <span key={layer} className="flex flex-wrap gap-1">
-          {LAYER_STATES[layer].map((s) => (
-            <StateMark key={s.id} look={presetLook(preset, layer, s.id)} />
-          ))}
-        </span>
+    <span className="grid grid-cols-3 gap-0.5">
+      {PREVIEW_STATES.map((state) => (
+        <StateMark key={state} look={presetLook(preset, 'slurm', state)} />
       ))}
     </span>
   );
