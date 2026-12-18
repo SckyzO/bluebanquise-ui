@@ -224,7 +224,7 @@ On Operations, a viewer reads Now's states and names: who, when and the kind of 
 
 Container-first: the host needs `docker`, `make` and `git`. Nothing else is installed on it. Every target runs in a container as your UID/GID.
 
-One more tool, `flock` (util-linux, which Linux has): the e2e and lab targets use it, and so does `make check`, through `make test-make`. Two e2e runs on one machine take turns, the second printing a line to say it waits. The lock file is `/tmp/bbui-e2e.lock`; `E2E_LOCK=<path>` moves it, for example `make test-e2e E2E_LOCK=$HOME/.bbui-e2e.lock`.
+One more tool, `flock` (util-linux, which Linux has): `make test-e2e`, `make test-e2e-image` and `make lab-test` take it (`make lab-up`, `lab-down` and `lab-clean` do not), and so does `make check`, through `make test-make`, which checks the lock itself. Two e2e runs on one machine take turns, the second printing a line to say it waits. The lock file is `/tmp/bbui-e2e.lock`; `E2E_LOCK=<path>` moves it, for example `make test-e2e E2E_LOCK=$HOME/.bbui-e2e.lock`.
 
 ```bash
 make help        # list the targets
@@ -239,7 +239,7 @@ make dev         # Vite dev server on http://localhost:5173
 | `make format`         | Prettier, writes                                                                                                                                                              |
 | `make typecheck`      | `tsc --noEmit`                                                                                                                                                                |
 | `make test`           | Vitest                                                                                                                                                                        |
-| `make test-make`      | Checks that `make run` passes only the `BBUI_*` variables set in your shell (dry run), and that the e2e lock makes runs take turns (no docker)                                |
+| `make test-make`      | Checks that `make run` passes only the `BBUI_*` variables set in your shell, that the e2e lock makes runs take turns, and the lab-test teardown and lab-up guard (no docker)  |
 | `make build`          | Production build into `dist/`                                                                                                                                                 |
 | `make test-build`     | Checks that no JavaScript chunk in `dist/` passes 500 kB, the size above which Vite only warns                                                                                |
 | `make check`          | lint, typecheck, test, test-make, build and test-build                                                                                                                        |
