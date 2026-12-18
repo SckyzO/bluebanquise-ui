@@ -147,7 +147,9 @@ export function HostPageHeader({
           <div className="flex flex-wrap items-center gap-2 @min-[56rem]:col-2 @min-[56rem]:row-start-1">
             {menus}
           </div>
-          {next !== undefined && <div className="mt-1 @min-[56rem]:col-[1/-1]">{next}</div>}
+          {next != null && next !== false && (
+            <div className="mt-1 @min-[56rem]:col-[1/-1]">{next}</div>
+          )}
         </div>
       </div>
     );
@@ -226,8 +228,10 @@ export function HostPageHeader({
         <div className="col-[1/-1] row-start-5 mt-1 flex flex-wrap items-center gap-2 @min-[56rem]:col-3 @min-[56rem]:row-start-1 @min-[56rem]:mt-0">
           {menus}
         </div>
-        {next !== undefined && (
-          <div className="col-[1/-1] row-start-6 mt-1 @min-[56rem]:row-start-5">{next}</div>
+        {next != null && next !== false && (
+          <div className="col-[1/-1] row-start-6 mt-1 @min-[56rem]:col-[2/-1] @min-[56rem]:row-start-5">
+            {next}
+          </div>
         )}
       </div>
     </div>
