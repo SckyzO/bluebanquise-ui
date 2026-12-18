@@ -194,7 +194,7 @@ const asked = () => screen.queryByRole('alertdialog', { name: 'Discard unsaved c
 const cards = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
 
 const TABS: [key: string, label: string, cards: string[]][] = [
-  ['general', 'General', ['Cluster', 'Services']],
+  ['general', 'General', ['Cluster', 'Services', 'Custom links']],
   ['pages', 'Pages', ['Slurm', 'Host page']],
   ['node-map', 'Node map', ['Node map style']],
   ['operations', 'Operations', ['Grouping', 'Age colours']],
@@ -1260,5 +1260,53 @@ describe('the Host page setting', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Worst system' }));
     fireEvent.click(saveButton());
     expect(loadOverrides().hosts).toEqual({ verdictColor: 'worst' });
+  });
+
+  describe('the Custom links card', () => {
+    const add = () => screen.getByRole('button', { name: 'Add a link' });
+
+    it('the empty state says the sidebar shows the services only', () => {
+      show('admin');
+      expect(
+        screen.getByText('No custom link. The sidebar shows the services only.')
+      ).toBeInTheDocument();
+    });
+
+    it('adds up to 20 rows, then Add a link is disabled', () => {
+      show('admin');
+      for (let i = 0; i < 20; i++) fireEvent.click(add());
+      expect(screen.getAllByRole('textbox', { name: /^Name, / })).toHaveLength(20);
+      expect(add()).toBeDisabled();
+    });
+
+    it("a row's errors show under its fields, and Save opens General", () => {
+      show('admin', '/settings?tab=general');
+      fireEvent.click(add());
+      expect(screen.getByText('Enter a name')).toBeInTheDocument();
+      expect(screen.getByText('Enter an http or https URL')).toBeInTheDocument();
+      open('Pages');
+      fireEvent.click(saveButton());
+      expect(selected('General')).toBe(true);
+      expect(document.activeElement).toBe(document.getElementById('config-customLinks-0-name'));
+      expect(localStorage.getItem('bbui.config')).toBeNull();
+    });
+
+    it('a named row with a URL saves, operators only included', () => {
+      show('admin');
+      fireEvent.click(add());
+      fireEvent.change(screen.getByRole('textbox', { name: 'Name, Link 1' }), {
+        target: { value: 'Wiki' },
+      });
+      fireEvent.change(screen.getByRole('textbox', { name: 'URL, Wiki' }), {
+        target: { value: 'https://wiki.example.org' },
+      });
+      fireEvent.click(screen.getByRole('switch', { name: 'Operators only, Wiki' }));
+      fireEvent.click(saveButton());
+      expect(JSON.parse(localStorage.getItem('bbui.config') ?? 'null')).toEqual({
+        customLinks: [
+          { name: 'Wiki', url: 'https://wiki.example.org', icon: 'link', operatorsOnly: true },
+        ],
+      });
+    });
   });
 });

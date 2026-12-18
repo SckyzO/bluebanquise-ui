@@ -17,11 +17,13 @@ import {
 } from '../../components/nodeMapStyle';
 import {
   KPI_EXPRESSION_MAX_LENGTH,
+  isCustomLinkName,
   isHttpUrl,
   toExpression,
   toIntInRange,
   useConfig,
   type Config,
+  type CustomLink,
   type KpiKey,
   type OperationsConfig,
   type PartitionsLayoutSetting,
@@ -33,6 +35,7 @@ export const CLUSTER_NAME = 'clusterName';
 export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const VERDICT_COLOR = 'hosts.verdictColor';
+export const CUSTOM_LINKS = 'customLinks';
 export const linkField = (key: keyof Config['links']) => `links.${key}`;
 export const kpiField = (key: KpiKey) => `kpis.${key}`;
 export const operationsField = (key: keyof OperationsConfig) => `operations.${key}`;
@@ -41,6 +44,22 @@ export const sourceField = (key: SourceKey) => `sources.${key}`;
 export const STYLE_PRESET = 'nodeMapStyle.preset';
 export const styleField = (layer: Layer, state: string) =>
   `nodeMapStyle.${PUBLIC_LAYER[layer]}.${publicState(layer, state)}`;
+
+const customLinkField = (index: number, part: 'name' | 'url') => `${CUSTOM_LINKS}.${index}.${part}`;
+
+/** The custom links as the draft's one text field: every link whole, so that two equal lists give equal text. */
+export const customLinksText = (links: readonly CustomLink[]) =>
+  JSON.stringify(
+    links.map(({ name, url, icon, operatorsOnly }) => ({
+      name: name.trim(),
+      url: url.trim(),
+      icon: icon ?? 'link',
+      operatorsOnly: operatorsOnly ?? false,
+    }))
+  );
+
+/** The list the draft's text holds. The text is written by `customLinksText` only. */
+export const parseCustomLinks = (text: string) => JSON.parse(text) as CustomLink[];
 
 const LINK_PREFIX = 'links.';
 const SOURCE_PREFIX = 'sources.';
@@ -112,11 +131,13 @@ const isUrlField = (field: string) =>
 // A URL or an expression is trimmed when it is applied. A limit is read as a number; the range of an
 // Operations threshold is the input's, only the amber-below-red rule is checked here.
 const normalize = (field: string, text: string) =>
-  isUrlField(field) || field.startsWith(KPI_PREFIX)
-    ? text.trim()
-    : (field === CARDS_MAX && check(field, text) === null) || field.startsWith(OPERATIONS_PREFIX)
-      ? String(Number(text))
-      : text;
+  field === CUSTOM_LINKS
+    ? customLinksText(parseCustomLinks(text))
+    : isUrlField(field) || field.startsWith(KPI_PREFIX)
+      ? text.trim()
+      : (field === CARDS_MAX && check(field, text) === null) || field.startsWith(OPERATIONS_PREFIX)
+        ? String(Number(text))
+        : text;
 
 function check(field: string, text: string): string | null {
   if (isUrlField(field)) return isHttpUrl(text.trim()) ? null : 'Enter an http or https URL';
@@ -135,6 +156,19 @@ function check(field: string, text: string): string | null {
   return null;
 }
 
+/** One error per field of a row that breaks the rules, under the name `customLinks.<row>.<name|url>`. */
+function customLinkErrors(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  parseCustomLinks(text).forEach(({ name, url }, index) => {
+    if (!isCustomLinkName(name)) {
+      out[customLinkField(index, 'name')] =
+        name.trim() === '' ? 'Enter a name' : 'Use at most 40 characters';
+    }
+    if (!isHttpUrl(url.trim())) out[customLinkField(index, 'url')] = 'Enter an http or https URL';
+  });
+  return out;
+}
+
 function appliedValues(config: Config, sources: Record<SourceKey, string>) {
   const values: Record<string, string> = {
     [CLUSTER_NAME]: config.clusterName,
@@ -142,6 +176,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     [CARDS_MAX]: String(config.slurm.partitionsCardsMax),
   };
   values[VERDICT_COLOR] = config.hosts.verdictColor;
+  values[CUSTOM_LINKS] = customLinksText(config.customLinks);
   for (const key of Object.keys(config.links) as (keyof Config['links'])[]) {
     values[linkField(key)] = config.links[key];
   }
@@ -191,6 +226,10 @@ export function useConfigDraft() {
   const errors = useMemo(() => {
     const out: Record<string, string> = {};
     for (const [field, text] of Object.entries(edits)) {
+      if (field === CUSTOM_LINKS) {
+        Object.assign(out, customLinkErrors(text));
+        continue;
+      }
       const message = check(field, text);
       if (message !== null) out[field] = message;
     }
@@ -247,6 +286,8 @@ export function useConfigDraft() {
           ...nextOverrides,
           slurm: { ...nextOverrides.slurm, partitionsCardsMax: Number(value) },
         };
+      } else if (field === CUSTOM_LINKS) {
+        nextOverrides = { ...nextOverrides, customLinks: parseCustomLinks(value) };
       } else if (field === VERDICT_COLOR) {
         nextOverrides = {
           ...nextOverrides,

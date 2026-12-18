@@ -1,9 +1,15 @@
-import { FormRow } from '@sckyzo/cosmos-react';
+import { FormRow, Input, Repeater, Toggle } from '@sckyzo/cosmos-react';
 import type { Ref } from 'react';
-import type { Config } from '../../../config';
+import { CUSTOM_LINKS_MAX, type Config, type CustomLink } from '../../../config';
 import type { SettingsFields } from '../fields';
 import { SettingsSection } from '../SettingsSection';
-import { CLUSTER_NAME, linkField } from '../useConfigDraft';
+import {
+  CLUSTER_NAME,
+  CUSTOM_LINKS,
+  customLinksText,
+  linkField,
+  parseCustomLinks,
+} from '../useConfigDraft';
 
 const LINKS: { key: keyof Config['links']; label: string }[] = [
   { key: 'grafana', label: 'Grafana' },
@@ -13,7 +19,7 @@ const LINKS: { key: keyof Config['links']; label: string }[] = [
   { key: 'thanos', label: 'Thanos' },
 ];
 
-/** The cluster's name, and the services the UI links to. */
+/** The cluster's name, the services the UI links to, and the custom links of the sidebar. */
 export function GeneralTab({
   fields,
   headingRef,
@@ -21,7 +27,7 @@ export function GeneralTab({
   fields: SettingsFields;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
-  const { text } = fields;
+  const { text, draft, errors, pick } = fields;
   return (
     <>
       <SettingsSection id="cluster" title="Cluster" headingRef={headingRef}>
@@ -39,6 +45,53 @@ export function GeneralTab({
             {text(linkField(key))}
           </FormRow>
         ))}
+      </SettingsSection>
+      <SettingsSection
+        id="custom-links"
+        title="Custom links"
+        description="More links for the Tools of the sidebar: a wiki, a ticketing tool. http and https only."
+      >
+        <Repeater<CustomLink>
+          value={parseCustomLinks(draft[CUSTOM_LINKS])}
+          onChange={(links) => pick(CUSTOM_LINKS, customLinksText(links))}
+          create={() => ({ name: '', url: 'https://', icon: 'link' })}
+          rowLabel={(link, i) => link.name.trim() || `Link ${i + 1}`}
+          max={CUSTOM_LINKS_MAX}
+          labels={{
+            add: 'Add a link',
+            empty: 'No custom link. The sidebar shows the services only.',
+          }}
+        >
+          {(link, { index, label, update }) => (
+            <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2">
+              <div className="w-full sm:w-40">
+                <Input
+                  id={`config-${CUSTOM_LINKS}-${index}-name`}
+                  aria-label={`Name, ${label}`}
+                  value={link.name}
+                  error={errors[`${CUSTOM_LINKS}.${index}.name`]}
+                  onChange={(e) => update({ ...link, name: e.target.value })}
+                />
+              </div>
+              <div className="min-w-0 flex-1 basis-full sm:basis-64">
+                <Input
+                  id={`config-${CUSTOM_LINKS}-${index}-url`}
+                  aria-label={`URL, ${label}`}
+                  value={link.url}
+                  error={errors[`${CUSTOM_LINKS}.${index}.url`]}
+                  onChange={(e) => update({ ...link, url: e.target.value })}
+                />
+              </div>
+              <Toggle
+                size="sm"
+                label="Operators only"
+                aria-label={`Operators only, ${label}`}
+                checked={link.operatorsOnly ?? false}
+                onChange={(operatorsOnly) => update({ ...link, operatorsOnly })}
+              />
+            </div>
+          )}
+        </Repeater>
       </SettingsSection>
     </>
   );

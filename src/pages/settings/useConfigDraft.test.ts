@@ -3,7 +3,7 @@ import { createElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ConfigOverridesProvider } from '../../app/ConfigOverridesProvider';
 import { DEFAULT_CONFIG } from '../../config';
-import { draftFromStyle, styleFromDraft, useConfigDraft } from './useConfigDraft';
+import { CUSTOM_LINKS, draftFromStyle, styleFromDraft, useConfigDraft } from './useConfigDraft';
 
 beforeEach(() => localStorage.clear());
 
@@ -343,5 +343,53 @@ describe('useConfigDraft', () => {
     act(() => result.current.set('hosts.verdictColor', 'amber'));
     act(() => result.current.save());
     expect(stored('bbui.config')).toEqual({ hosts: { verdictColor: 'amber' } });
+  });
+
+  describe('custom links', () => {
+    const text = (links: object[]) => JSON.stringify(links);
+    const row = { name: '', url: 'https://', icon: 'link', operatorsOnly: false };
+
+    it('a new row makes the draft dirty and invalid until it has a name and a URL', () => {
+      const { result } = draft();
+      expect(result.current.draft[CUSTOM_LINKS]).toBe('[]');
+      act(() => result.current.set(CUSTOM_LINKS, text([row])));
+      expect(result.current.dirty).toBe(true);
+      expect(result.current.errors).toEqual({
+        'customLinks.0.name': 'Enter a name',
+        'customLinks.0.url': 'Enter an http or https URL',
+      });
+      act(() => result.current.set(CUSTOM_LINKS, text([{ ...row, name: 'x'.repeat(41) }])));
+      expect(result.current.errors['customLinks.0.name']).toBe('Use at most 40 characters');
+      act(() =>
+        result.current.set(CUSTOM_LINKS, text([{ ...row, name: 'Wiki', url: 'https://w.example' }]))
+      );
+      expect(result.current.errors).toEqual({});
+      expect(result.current.dirty).toBe(true);
+    });
+
+    it('adding then removing a row leaves the draft clean', () => {
+      const { result } = draft();
+      act(() => result.current.set(CUSTOM_LINKS, text([row])));
+      act(() => result.current.set(CUSTOM_LINKS, '[]'));
+      expect(result.current.dirty).toBe(false);
+      expect(result.current.errors).toEqual({});
+    });
+
+    it('save writes overrides.customLinks, names trimmed', () => {
+      const { result } = draft();
+      act(() =>
+        result.current.set(
+          CUSTOM_LINKS,
+          text([{ name: '  Wiki ', url: ' https://w.example ', icon: 'link', operatorsOnly: true }])
+        )
+      );
+      act(() => result.current.save());
+      expect(stored('bbui.config')).toEqual({
+        customLinks: [
+          { name: 'Wiki', url: 'https://w.example', icon: 'link', operatorsOnly: true },
+        ],
+      });
+      expect(result.current.dirty).toBe(false);
+    });
   });
 });
