@@ -59,7 +59,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const { role } = useRole();
 
   // The way back to production, computed from the state, and the page's one run: it goes on
-  // whatever the tab, and the next line and the card read it.
+  // whatever the section, and the next line and the card read it.
   const production = productionOf(input).state;
   const verdict = verdictOf(input, running, hosts.verdictColor, (t) =>
     formatWhen(t, now, timeZone)
@@ -127,6 +127,8 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   useEffect(() => {
     if (shown.current === section) return;
     shown.current = section;
+    // A dialog holds the focus: Cosmos leaves the page behind it focusable, so do not take it.
+    if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"]') != null) return;
     // The scroll first, so that the link takes the focus without moving the page again.
     const main = document.querySelector<HTMLElement>('main');
     if (main !== null) scrollToTop(main);
