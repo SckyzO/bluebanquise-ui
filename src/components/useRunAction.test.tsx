@@ -47,6 +47,23 @@ describe('useRunAction', () => {
     expect(onRefused).not.toHaveBeenCalled();
   });
 
+  it('toasts nothing when `said` gives null: the screen shows the result itself', () => {
+    const { wrapper, recordAction } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
+    let id: string | null = null;
+    act(() => {
+      id = result.current(
+        'Silence c211',
+        { name: 'Silence', hosts: ['c211'], reason: 'fans', send: () => '3f2a1b2c' },
+        undefined,
+        () => null
+      );
+    });
+    expect(id).toBe('3f2a1b2c');
+    expect(recordAction).toHaveBeenCalledOnce();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it('gives null and the message to onRefused on a refusal', () => {
     const { wrapper, recordAction } = spied();
     const { result } = renderHook(() => useRunAction(), { wrapper });

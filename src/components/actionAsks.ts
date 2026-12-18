@@ -1,5 +1,5 @@
 import { USER } from '../app/role';
-import { TAKE_OUT_OF_PRODUCTION, actionName } from '../data/actionNames';
+import { EXPIRE_SILENCE, SILENCE, TAKE_OUT_OF_PRODUCTION, actionName } from '../data/actionNames';
 import { fold } from '../data/nodeset';
 import type { ActionRequest } from '../data/runAction';
 import type { Actions } from '../data/source';
@@ -10,14 +10,19 @@ export type ReasonKey = 'ack' | 'maintStart' | 'maintStop' | 'drain';
 export type ConfirmKey = 'powerOff' | 'powerReset';
 export type DirectKey = 'probe' | 'resume' | 'powerOn' | 'bootPxe' | 'bootDisk' | 'bootBios';
 export type ActionKey = ReasonKey | ConfirmKey | DirectKey | 'note';
+/** Alertmanager's actions on nodes: they start no pack job. */
+export type AlertmanagerKey = 'silence' | 'expireSilence';
 /** An item of the node menus: every action on nodes but Probe now, which is a button. */
-export type NodeActionKey = Exclude<ActionKey, 'probe'> | 'takeOut' | 'editInventory';
+export type NodeActionKey =
+  Exclude<ActionKey, 'probe'> | 'takeOut' | 'editInventory' | AlertmanagerKey;
 
 /** An action that asks for a reason in a dialog. `send` gives the id of its job. */
 export interface ReasonAsk {
   name: string;
   /** The sentence under its menu item. */
   description: string;
+  /** The sentence on more than one node, when the one-node sentence names its node. */
+  descriptionMany?: string;
   title(hosts: string[]): string;
   text: string;
   field: string;
@@ -33,6 +38,8 @@ export interface ConfirmAsk {
   name: string;
   /** The sentence under its menu item. */
   description: string;
+  /** The sentence on more than one node, when the one-node sentence names its node. */
+  descriptionMany?: string;
   title(hosts: string[]): string;
   text(hosts: string[]): string;
   confirm: string;
@@ -49,6 +56,8 @@ export interface ConfirmAsk {
 export interface DirectAsk {
   name: string;
   description?: string;
+  /** The sentence on more than one node, when the one-node sentence names its node. */
+  descriptionMany?: string;
   item?: string;
   /** The reason's limit: the pack takes none, the journal keeps it. Probe now asks none. */
   max?: number;
@@ -60,6 +69,8 @@ export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
     name: actionName('supervision', 'acknowledge'),
     description:
       'Clears the latched error. If the problem is still there, the next pass writes a new one.',
+    descriptionMany:
+      'Clears their latched errors. Where a problem is still there, the next pass writes a new one.',
     title: (hosts) => `Acknowledge error on ${fold(hosts)}`,
     text: 'The error stops being latched. If the problem is still there, the next probe pass writes a new Error event.',
     field: 'Reason',
@@ -72,6 +83,7 @@ export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
   maintStart: {
     name: actionName('supervision', 'maintenance start'),
     description: 'The probe loop skips this host: no event and no action until it ends.',
+    descriptionMany: 'The probe loop skips these nodes: no event and no action until it ends.',
     title: (hosts) => `Start maintenance on ${fold(hosts)}`,
     text: 'The probe loop skips hosts in maintenance: no event and no action until it ends. On-demand probes still work.',
     field: 'Reason',
@@ -84,6 +96,7 @@ export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
   maintStop: {
     name: actionName('supervision', 'maintenance stop'),
     description: 'The probe loop takes the host back: events and actions start again.',
+    descriptionMany: 'The probe loop takes these nodes back: events and actions start again.',
     title: (hosts) => `End maintenance on ${fold(hosts)}`,
     text: 'The host goes back to the regular probe loop.',
     field: 'Reason',
@@ -114,11 +127,34 @@ export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
 export const TAKE_OUT_ASK = {
   name: TAKE_OUT_OF_PRODUCTION,
   description: 'Drains it in Slurm, then starts maintenance. Asks a reason first.',
+  descriptionMany: 'Drains them in Slurm, then starts maintenance. Asks a reason first.',
   // The reason goes to the drain too: the drain's limit holds.
   max: REASON_ASKS.drain.max,
   noLeadingDash: REASON_ASKS.drain.noLeadingDash,
   danger: true,
   confirm: 'Take out',
+} as const;
+
+/**
+ * Silencing alerts on nodes in Alertmanager: its own dialog asks the scope, the end and a comment,
+ * which Alertmanager keeps. BBUI takes 1000 characters of it, as of any text.
+ */
+export const SILENCE_ASK = {
+  name: SILENCE,
+  description: 'Mutes an alert, or every alert, for a while or until the maintenance ends.',
+  max: STORE_TEXT_MAX,
+  confirm: 'Create silence',
+} as const;
+
+/**
+ * Expiring the silences on nodes: Alertmanager takes no reason to end one, the journal keeps the
+ * one typed.
+ */
+export const EXPIRE_SILENCE_ASK = {
+  name: EXPIRE_SILENCE,
+  description: 'Ends the silences on it: their alerts notify again.',
+  descriptionMany: 'Ends the silences on them: their alerts notify again.',
+  max: STORE_TEXT_MAX,
 } as const;
 
 /** Editing a host in the inventory is not there yet: the admin sees it disabled, "Coming next". */
@@ -142,6 +178,7 @@ export const NOTE_ASK = {
 const confirmAsk = (action: 'off' | 'reset', name: string): ConfirmAsk => ({
   name,
   description: 'Running jobs on it are killed. Asks first.',
+  descriptionMany: 'Running jobs on them are killed. Asks first.',
   title: (hosts) => `${name} ${fold(hosts)}?`,
   text: (hosts) =>
     `Running jobs on ${hosts.length > 1 ? 'them' : 'it'} are killed. Operation runs bluebanquise-power ${fold(hosts)} power ${action}.`,
@@ -163,18 +200,21 @@ export const DIRECT_ASKS: Record<DirectKey, DirectAsk> = {
   resume: {
     name: actionName('slurm', 'resume'),
     description: 'The node takes jobs again.',
+    descriptionMany: 'These nodes take jobs again.',
     max: STORE_TEXT_MAX,
     send: (act, hosts) => act.resume(hosts, USER),
   },
   powerOn: {
     name: actionName('operation', 'power on'),
     description: 'Powers the node on through its BMC.',
+    descriptionMany: 'Powers these nodes on through their BMCs.',
     max: STORE_TEXT_MAX,
     send: (act, hosts) => act.power(hosts, 'on', USER),
   },
   bootPxe: {
     name: actionName('operation', 'boot pxe'),
     description: 'Reinstalls the node at its next boot.',
+    descriptionMany: 'Reinstalls these nodes at their next boot.',
     item: 'Network (PXE)',
     max: STORE_TEXT_MAX,
     send: (act, hosts) => act.power(hosts, 'pxe', USER),
@@ -218,6 +258,8 @@ export function menuLabel(key: ActionKey | NodeActionKey): string {
   if (key === 'note') return `${NOTE_ASK.name}…`;
   if (key === 'takeOut') return `${TAKE_OUT_ASK.name}…`;
   if (key === 'editInventory') return INVENTORY_ASK.name;
+  if (key === 'silence') return `${SILENCE_ASK.name}…`;
+  if (key === 'expireSilence') return `${EXPIRE_SILENCE_ASK.name}…`;
   if (key in REASON_ASKS) return `${REASON_ASKS[key as ReasonKey].name}…`;
   if (key in CONFIRM_ASKS) return `${CONFIRM_ASKS[key as ConfirmKey].name}…`;
   return `${directName(key as DirectKey)}…`;
@@ -256,12 +298,26 @@ export function actionToast(name: string, hosts: string[]): string {
   return `${name} ${fold(hosts)}`;
 }
 
-/** The sentence under a menu item; null for an action that has none (Probe now, a button). */
-export function menuDescription(key: ActionKey | NodeActionKey): string | null {
-  if (key === 'note') return NOTE_ASK.description;
-  if (key === 'takeOut') return TAKE_OUT_ASK.description;
-  if (key === 'editInventory') return INVENTORY_ASK.description;
-  if (key in REASON_ASKS) return REASON_ASKS[key as ReasonKey].description;
-  if (key in CONFIRM_ASKS) return CONFIRM_ASKS[key as ConfirmKey].description;
-  return DIRECT_ASKS[key as DirectKey].description ?? null;
+/** The sentences of an action: on one node, and on more when that one names its node. */
+function sentencesOf(key: ActionKey | NodeActionKey): {
+  description?: string;
+  descriptionMany?: string;
+} {
+  if (key === 'note') return NOTE_ASK;
+  if (key === 'takeOut') return TAKE_OUT_ASK;
+  if (key === 'editInventory') return INVENTORY_ASK;
+  if (key === 'silence') return SILENCE_ASK;
+  if (key === 'expireSilence') return EXPIRE_SILENCE_ASK;
+  if (key in REASON_ASKS) return REASON_ASKS[key as ReasonKey];
+  if (key in CONFIRM_ASKS) return CONFIRM_ASKS[key as ConfirmKey];
+  return DIRECT_ASKS[key as DirectKey];
+}
+
+/**
+ * The sentence under a menu item, for the `count` nodes it acts on: "The node takes jobs again.",
+ * "These nodes take jobs again."; null for an action that has none (Probe now, a button).
+ */
+export function menuDescription(key: ActionKey | NodeActionKey, count = 1): string | null {
+  const { description, descriptionMany } = sentencesOf(key);
+  return (count > 1 ? descriptionMany : undefined) ?? description ?? null;
 }

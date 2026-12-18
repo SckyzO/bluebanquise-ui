@@ -1,10 +1,11 @@
 // What the Now tab lists: the items computed from the packs (issues.ts), their stages and the
 // returns to production.
 //
-// Viewers get no free text. `Item.title`, `Item.maintenance.reason`, `Signal.cause` and
-// `Signal.label` carry Slurm and maintenance reasons: for a viewer they are never shown, searched,
-// sorted on, or put in a tooltip, aria text, toast, DOM id or URL. A row is keyed by its node set.
-// A viewer reads `publicTitle` and `publicLabel`. URLs carry node names.
+// Viewers get no free text. `Item.title`, `Item.cause`, `Item.maintenance.reason`, and
+// `Signal.cause` and `Signal.label`, in `Item.signals` too, carry Slurm and maintenance reasons: for
+// a viewer they are never shown, searched, sorted on, or put in a tooltip, aria text, toast, DOM id
+// or URL. A row is keyed by its node set. A viewer reads `publicTitle` and `publicLabel`. URLs
+// carry node names.
 
 /** What a signal, or an item, says on its first line. */
 export type Chip = 'Critical' | 'Error' | 'Down' | 'Warning' | 'Info' | 'Drained' | 'Maintenance';
@@ -23,12 +24,18 @@ export interface Signal {
   rank: number;
   /** Its own time, else when a UI first saw it, else the snapshot's. */
   at: number;
+  /** `at` is the snapshot's time, standing in for one: none from the packs, none seen yet. */
+  atIsFallback: boolean;
   /** A silenced alert: when the last silence on it ends. */
   silencedUntil: number | null;
+  /** An alert's summary, as Alertmanager gives it: "CPU temperature 92 °C"; null for the others. */
+  summary: string | null;
 }
 
 /** One row of Now: the nodes that share a cause, grouped by the storm rule. */
 export interface Item {
+  /** The cause key its nodes share, as `Signal.cause`: the same cause elsewhere is another item. */
+  cause: string;
   kind: 'issue' | 'maintenance';
   title: string;
   /** The title with no free text, for a viewer: "In maintenance", "Slurm: drained". */
@@ -47,6 +54,8 @@ export interface Item {
    * time, not an age to show.
    */
   startIsFallback: boolean;
+  /** The signal that put each node in the item, by host, in inventory order. */
+  signals: ReadonlyMap<string, Signal>;
   /** The nodes' other signals, by name: "Also on these nodes: BMC answers (32), Slurm down (32)". */
   also: { label: string; count: number }[];
   /** Every node's signal is silenced: until the first of their silences ends. */

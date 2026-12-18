@@ -1,10 +1,19 @@
-import { act as reactAct, fireEvent, render, screen, within } from '@testing-library/react';
+import { Button } from '@sckyzo/cosmos-react';
+import {
+  act as reactAct,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { RefreshCw } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import type { Host } from '../../data/model';
 import { PROBE_TOOLTIP } from '../actionAsks';
 import { dialogSource, jobOf } from './fixtures/dialog';
-import { ADMIN_ONLY, OPERATOR_NEEDED } from './guards';
+import { ADMIN_ONLY, NO_NODE_CHECKED, OPERATOR_NEEDED } from './guards';
 import type { MenuItem } from './menuItems';
 import { NodeMenus } from './NodeMenus';
 
@@ -16,7 +25,11 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 afterEach(() => vi.clearAllMocks());
 
 /** The menus on `pick`'s hosts of the seeded cluster, with `onOpen` spied on. */
-function mount(pick: (byName: (name: string) => Host) => Host[], role: Role = 'operator') {
+function mount(
+  pick: (byName: (name: string) => Host) => Host[],
+  role: Role = 'operator',
+  probeVariant?: 'primary' | 'secondary'
+) {
   const harness = dialogSource();
   const { hosts } = harness.source.getSnapshot();
   const byName = (name: string) => hosts.find((h) => h.name === name)!;
@@ -25,7 +38,7 @@ function mount(pick: (byName: (name: string) => Host) => Host[], role: Role = 'o
     harness.wrap(
       <>
         <h1>Nodes</h1>
-        <NodeMenus hosts={pick(byName)} onOpen={onOpen} />
+        <NodeMenus hosts={pick(byName)} onOpen={onOpen} probeVariant={probeVariant} />
       </>,
       role
     )
@@ -50,7 +63,31 @@ function expectItems(menu: ReturnType<typeof openActions>, names: string[]) {
   );
 }
 
+/** The classes Cosmos gives a `Button` of `variant` with Probe now's icon. */
+function buttonClass(variant: 'primary' | 'secondary') {
+  const { getByRole, unmount } = render(
+    <Button variant={variant} icon={RefreshCw}>
+      Reference
+    </Button>
+  );
+  const className = getByRole('button', { name: 'Reference' }).className;
+  unmount();
+  return className;
+}
+
 describe('NodeMenus', () => {
+  it('Probe now is primary, as on the host page; the issue panel asks for it secondary', () => {
+    mount((host) => [host('c017')]);
+    expect(screen.getByRole('button', { name: 'Probe now' }).className).toBe(
+      buttonClass('primary')
+    );
+    cleanup();
+    mount((host) => [host('c017'), host('c018')], 'operator', 'secondary');
+    expect(screen.getByRole('button', { name: 'Probe now' }).className).toBe(
+      buttonClass('secondary')
+    );
+  });
+
   it("on c017, the same items, dots and N as the host page's menu", () => {
     const { onOpen, packs } = mount((host) => [host('c017')]);
     // The host page's three controls, each with its tooltip.
@@ -62,17 +99,26 @@ describe('NodeMenus', () => {
     );
     const trigger = screen.getByRole('button', { name: 'Actions, 2 to handle' });
     expect(trigger).toHaveAccessibleDescription(
-      'Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
+      'Alertmanager, Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
     );
     expect(within(trigger).getByText('2')).toBeInTheDocument();
 
-    // c017 is latched and drained: Supervision, then Slurm with Resume, a dot on each to handle.
+    // c017 is latched and drained: Alertmanager, Supervision, then Slurm with Resume, a dot on
+    // each to handle.
     const menu = openActions();
-    expect(menu.getAllByRole('group')).toHaveLength(2);
+    expect(menu.getAllByRole('group')).toHaveLength(3);
+    expect(menu.getByRole('group', { name: 'Alertmanager' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Slurm' })).toBeInTheDocument();
-    expect(menu.getAllByRole('separator')).toHaveLength(1);
-    expectItems(menu, ['Acknowledge error…', 'Start maintenance…', 'Add note…', 'Resume…']);
+    expect(menu.getAllByRole('separator')).toHaveLength(2);
+    expectItems(menu, [
+      'Silence…',
+      'Expire silence…',
+      'Acknowledge error…',
+      'Start maintenance…',
+      'Add note…',
+      'Resume…',
+    ]);
     expect(menu.getAllByRole('img', { name: 'to handle' })).toHaveLength(2);
     expect(menu.getByRole('menuitem', { name: /^Acknowledge error….*to handle/ })).toBeEnabled();
     const resume = menu.getByRole('menuitem', { name: /^Resume….*to handle/ });
@@ -144,7 +190,7 @@ describe('NodeMenus', () => {
     mount(four, 'admin');
     const trigger = screen.getByRole('button', { name: 'Actions, 2 to handle' });
     expect(trigger).toHaveAccessibleDescription(
-      'Supervision and Slurm actions on these 4 nodes. 2 to handle: their items carry a dot.'
+      'Alertmanager, Supervision and Slurm actions on these 4 nodes. 2 to handle: their items carry a dot.'
     );
     expect(screen.getByRole('button', { name: 'Probe now' })).toHaveAccessibleDescription(
       'Runs the probes of these 4 nodes now, outside the regular loop.'
@@ -155,14 +201,15 @@ describe('NodeMenus', () => {
     // An item on all four says what it does.
     expect(item(/^Add note…/)).toHaveAccessibleDescription('A note for the team, kept by BBUI.');
     expect(item(/^Start maintenance…/)).toHaveAccessibleDescription(
-      'The probe loop skips this host: no event and no action until it ends.'
+      'The probe loop skips these nodes: no event and no action until it ends.'
     );
     // An item that leaves nodes out says on how many it acts.
     expect(item(/^Drain…/)).toHaveAccessibleDescription(
       'Running jobs finish, no new job starts. On 2 of the 4.'
     );
+    // In the plural on the nodes it acts on, in the singular on one.
     expect(item(/^Resume…/)).toHaveAccessibleDescription(
-      'The node takes jobs again. On 2 of the 4.'
+      'These nodes take jobs again. On 2 of the 4.'
     );
     expect(item(/^Acknowledge error…/)).toHaveAccessibleDescription(
       'Clears the latched error. If the problem is still there, the next pass writes a new one. On 1 of the 4.'
@@ -182,7 +229,39 @@ describe('NodeMenus', () => {
       'Powers the node on through its BMC. On 1 of the 4.'
     );
     expect(power.getByRole('menuitem', { name: 'Network (PXE)…' })).toHaveAccessibleDescription(
-      'Reinstalls the node at its next boot.'
+      'Reinstalls these nodes at their next boot.'
+    );
+  });
+
+  it("the host page's menu has the Alertmanager group, and its N does not change", () => {
+    // c017 has no silence: Silence… is there, Expire silence… says why it is not.
+    const { onOpen } = mount((host) => [host('c017')]);
+    expect(screen.getByRole('button', { name: 'Actions, 2 to handle' })).toBeInTheDocument();
+    const group = within(openActions().getByRole('group', { name: 'Alertmanager' }));
+    expectItems(group as ReturnType<typeof openActions>, ['Silence…', 'Expire silence…']);
+    const silence = group.getByRole('menuitem', { name: 'Silence…' });
+    expect(silence).toBeEnabled();
+    expect(silence).toHaveAccessibleDescription(
+      'Mutes an alert, or every alert, for a while or until the maintenance ends.'
+    );
+    const expire = group.getByRole('menuitem', { name: 'Expire silence…' });
+    expect(expire).toBeDisabled();
+    expect(expire).toHaveAccessibleDescription('No silence on this node.');
+    // Neither carries a dot.
+    expect(group.queryByRole('img', { name: 'to handle' })).toBeNull();
+    fireEvent.click(silence);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ key: 'silence', hosts: ['c017'], disabled: null }),
+      expect.anything()
+    );
+  });
+
+  it("reads the snapshot's silences: svc4's seeded one can be expired", () => {
+    mount((host) => [host('svc4')]);
+    const expire = openActions().getByRole('menuitem', { name: 'Expire silence…' });
+    expect(expire).toBeEnabled();
+    expect(expire).toHaveAccessibleDescription(
+      'Ends the silences on it: their alerts notify again.'
     );
   });
 
@@ -228,16 +307,38 @@ describe('NodeMenus', () => {
     }
   });
 
-  it('a viewer gets Probe now disabled with its reason, as every item', () => {
+  it('a viewer gets Probe now disabled with its reason, as every item, its wrapper a tab stop', () => {
     const { packs } = mount((host) => [host('c017')], 'viewer');
     const probe = screen.getByRole('button', { name: 'Probe now' });
     expect(probe).toBeDisabled();
-    expect(probe).toHaveAccessibleDescription(OPERATOR_NEEDED);
+    // A disabled button takes no focus: its wrapper does, and the tooltip describes it.
+    const wrapper = probe.parentElement!;
+    expect(wrapper).toHaveAttribute('tabindex', '0');
+    expect(wrapper).toHaveAccessibleDescription(OPERATOR_NEEDED);
+    reactAct(() => wrapper.focus());
+    expect(wrapper).toHaveFocus();
     fireEvent.click(probe);
     expect(packs.probe).not.toHaveBeenCalled();
     const resume = openActions().getByRole('menuitem', { name: /^Resume…/ });
     expect(resume).toBeDisabled();
     expect(resume).toHaveAccessibleDescription(OPERATOR_NEEDED);
+  });
+
+  it('with no node checked, Probe now and both menus are disabled with "Check a node to act on it."', () => {
+    const { packs } = mount(() => []);
+    const controls = [
+      screen.getByRole('button', { name: 'Probe now' }),
+      screen.getByRole('button', { name: 'Power' }),
+      screen.getByRole('button', { name: 'Actions' }),
+    ];
+    for (const control of controls) {
+      expect(control).toBeDisabled();
+      expect(control.parentElement).toHaveAttribute('tabindex', '0');
+      expect(control.parentElement).toHaveAccessibleDescription(NO_NODE_CHECKED);
+      fireEvent.click(control);
+    }
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(packs.probe).not.toHaveBeenCalled();
   });
 
   it('Probe now sends at once, with no dialog, and reads Probing… while its job runs', () => {

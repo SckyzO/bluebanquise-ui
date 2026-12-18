@@ -36,6 +36,7 @@ function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
       expireSilence: () => {},
     },
     queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
+    queryThread: () => Promise.resolve({ entries: [], more: false }),
     setTimeZone: () => {},
     store: {
       addNote: unused,
@@ -48,6 +49,7 @@ function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
       plan: unused,
       cancelPlan: unused,
       endPlan: unused,
+      linkSilence: unused,
     },
   };
   return {

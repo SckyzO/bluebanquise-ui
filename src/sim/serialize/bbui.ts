@@ -10,6 +10,7 @@ import type {
   BbuiHostRecord,
   BbuiJournalEntry,
   BbuiJournalPage,
+  BbuiThread,
   BbuiPlan,
 } from '../../data/wire';
 import { claimOf, type SimEntry } from '../bbui';
@@ -205,5 +206,22 @@ export function journalPage(entries: readonly SimEntry[], q: JournalQuery): Bbui
     entries: found.slice(q.offset, q.offset + q.limit).map(toWire),
     total: found.length,
     authors: [...new Set(within.map((e) => e.by))].sort(),
+  };
+}
+
+/** The most entries a thread holds. */
+const THREAD_LIMIT = 200;
+
+/**
+ * The thread of an issue: the entries since then whose set holds one of the hosts (an action on
+ * no host is in no thread), the 200 newest, given oldest first. `more` when the window held more.
+ * The entries come newest first, as the world keeps them.
+ */
+export function threadOf(entries: readonly SimEntry[], hosts: string[], since: number): BbuiThread {
+  const wanted = new Set(hosts);
+  const found = entries.filter((e) => since <= e.at && e.hosts.some((h) => wanted.has(h)));
+  return {
+    entries: found.slice(0, THREAD_LIMIT).reverse().map(toWire),
+    more: found.length > THREAD_LIMIT,
   };
 }

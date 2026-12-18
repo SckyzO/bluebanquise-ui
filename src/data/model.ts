@@ -251,6 +251,13 @@ export interface JournalPage {
   authors: string[];
 }
 
+/** The thread of an issue: the entries on its nodes since it started, oldest first. */
+export interface JournalThread {
+  entries: JournalEntry[];
+  /** True when older entries were left out: the thread holds the 200 newest. */
+  more: boolean;
+}
+
 /** What the Journal tab asks the store. */
 export interface JournalQuery {
   /** Looked for in the text, part, serial, ticket and author, in any case; or a node of the set. */

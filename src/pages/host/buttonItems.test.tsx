@@ -164,7 +164,11 @@ describe("the card's buttons", () => {
   it('each finds an enabled item of the menu in the state that shows it', () => {
     const seen = new Set<string>();
     for (const [state, input] of STATES) {
-      const items = menuItems([input.detail.host], { role: 'operator', sources: input.sources });
+      const items = menuItems([input.detail.host], {
+        role: 'operator',
+        sources: input.sources,
+        silences: [],
+      });
       const enabled = (kind: string) => items.some((i) => i.key === kind && i.disabled === null);
       for (const kind of cardKinds(input)) {
         seen.add(kind);

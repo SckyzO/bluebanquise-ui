@@ -1,33 +1,27 @@
 // The Now tab (spec §5): the stage counters, what Now leaves out, the filters and the table of what
-// needs a person. The filters live in the address, so a link opens the same view. Take it and Take
-// over… claim nodes in the store, through `useStoreWrite`'s role gate.
-import {
-  Button,
-  Link,
-  Modal,
-  SearchInput,
-  SegmentedControl,
-  Select,
-  Tag,
-} from '@sckyzo/cosmos-react';
+// needs a person, and the issue panel of the row opened. The filters and the panel live in the
+// address, so a link opens the same view. Take it and Take over… claim nodes in the store, through
+// `useStoreWrite`'s role gate.
+import { Button, Link, SearchInput, SegmentedControl, Select, Tag } from '@sckyzo/cosmos-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { focusIfLost } from '../../app/focus';
-import { USER, useRole } from '../../app/role';
+import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
-import { useStoreWrite } from '../../components/useStoreWrite';
-import type { Board, Snapshot } from '../../data/model';
-import { fold } from '../../data/nodeset';
-import { joinNames } from '../../data/production';
-import { useSnapshot, useSource } from '../../data/source';
+import type { Snapshot } from '../../data/model';
+import { useSnapshot } from '../../data/source';
+import { othersOn, useClaim } from './claim';
+import { IssuePanel } from './IssuePanel';
 import { ItemsTable } from './ItemsTable';
 import { nowParams, type NowFilters } from './params';
+import { rowHolding } from './rowFocus';
 import { filterRows, whoCounts } from './rows';
 import { StageCounters } from './StageCounters';
 import { StaleNotices } from './StaleNotices';
+import { TakeOverDialog } from './TakeOverDialog';
 import type { NowData } from './useOperations';
 
-type NowKey = 'stage' | 'who' | 'groupby' | 'q' | 'since';
+type NowKey = 'stage' | 'who' | 'groupby' | 'q' | 'since' | 'issue';
 
 const WHO_LABELS: Record<NowFilters['who'], string> = {
   all: 'All',
@@ -46,69 +40,12 @@ const NOTHING =
 
 const selectNow = (s: Snapshot) => s.now;
 
-interface Holder {
-  user: string;
-  /** Their first claim on the nodes. */
-  since: number;
-}
-
-/** Who else holds some of `hosts`, by name, as the board says now. */
-function othersOn(hosts: readonly string[], board: Board): Holder[] {
-  const since = new Map<string, number>();
-  for (const name of hosts) {
-    const claim = board.claimByHost.get(name);
-    if (claim === undefined || claim.by === board.me.user) continue;
-    since.set(claim.by, Math.min(since.get(claim.by) ?? Infinity, claim.since));
-  }
-  return [...since]
-    .map(([user, at]) => ({ user, since: at }))
-    .sort((a, b) => (a.user < b.user ? -1 : a.user > b.user ? 1 : 0));
-}
-
-/** The host spec's question, for one holder or several. */
-function TakeOverDialog({
-  hosts,
-  holders,
-  onClose,
-  onConfirm,
-}: {
-  hosts: string[];
-  holders: Holder[];
-  onClose(): void;
-  onConfirm(): void;
-}) {
-  const now = useSnapshot(selectNow);
-  const timeZone = useTimeZone();
-  // Its opener goes with the claim it takes: the page's heading takes the focus, not <body>.
-  useEffect(() => focusIfLost, []);
-  const nodes = fold(hosts);
-  const [only] = holders;
-  const message =
-    holders.length === 1
-      ? `${only.user} is on ${nodes} since ${formatWhen(only.since, now, timeZone)}. Take over?`
-      : `${joinNames(holders.map((h) => h.user))} are on these nodes. Take over?`;
-  return (
-    <Modal.Alert
-      open
-      intent="warning"
-      layout="horizontal"
-      title={`Take over ${nodes}`}
-      message={message}
-      cancelLabel="Cancel"
-      labels={{ confirm: 'Take over' }}
-      onClose={onClose}
-      onConfirm={onConfirm}
-    />
-  );
-}
-
 /** The Now tab, on the data the page read for it. */
 export function NowTab({ ops }: { ops: NowData }) {
   const { canAct } = useRole();
   // Operators and admins read the free text; a viewer, states and names.
   const canRead = canAct;
-  const { store } = useSource();
-  const storeWrite = useStoreWrite();
+  const claim = useClaim();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const [params, setParams] = useSearchParams();
@@ -147,20 +84,20 @@ export function NowTab({ ops }: { ops: NowData }) {
   const holders = asked === null ? [] : othersOn(asked, board);
   if (asked !== null && (!canAct || holders.length === 0)) setAsked(null);
 
-  // The toast names the nodes the store took (D17), as it says: someone may have taken some of
-  // them since the board was read. A claim that went through takes its button with it, as the row
-  // changes: the focus then goes to the page's heading rather than <body> (R-F3). Counted, so each
-  // claim runs the effect once, after the commit that removed the button.
-  const [claimed, setClaimed] = useState(0);
+  // A claim that went through takes its button with it, as the row changes: the focus goes to the
+  // row that holds the first node taken, while the filters show it, else to the page's heading
+  // rather than <body> (R-F3). Counted, so each claim runs the effect once, after the commit that
+  // removed the button.
+  const [claimed, setClaimed] = useState<{ n: number; node: string | null }>({ n: 0, node: null });
   useEffect(() => {
-    if (claimed > 0) focusIfLost();
+    if (claimed.n === 0) return;
+    const row = claimed.node === null ? null : rowHolding(claimed.node);
+    if (row !== null) row.focus();
+    else focusIfLost();
   }, [claimed]);
-  const claim = (hosts: string[], takeOver: boolean) => {
-    const done = (taken: string[]) =>
-      taken.length === 0
-        ? { warning: `Already taken: ${fold(hosts)}` }
-        : `You are on ${fold(taken)}`;
-    if (storeWrite(done, () => store.claim(hosts, USER, takeOver))) setClaimed((n) => n + 1);
+  const take = (hosts: string[], takeOver: boolean) => {
+    const taken = claim(hosts, takeOver);
+    if (taken !== null) setClaimed(({ n }) => ({ n: n + 1, node: taken[0] ?? null }));
   };
 
   const lastVisit = board.me.lastVisit;
@@ -221,8 +158,10 @@ export function NowTab({ ops }: { ops: NowData }) {
         rows={rows}
         canAct={canAct}
         canRead={canRead}
-        onTake={(hosts) => claim(hosts, false)}
+        onTake={(hosts) => take(hosts, false)}
         onTakeOver={(row) => setAsked(row.hosts)}
+        // The panel opens on the row's first node, and finds the whole item from it.
+        onOpen={(row) => change({ issue: row.hosts[0] })}
         emptyTitle={nothing ? 'Nothing to handle' : 'Nothing for these filters'}
         emptyDescription={nothing ? NOTHING : undefined}
         // The grouping and the window are not filters: they stay.
@@ -252,9 +191,12 @@ export function NowTab({ ops }: { ops: NowData }) {
           onClose={() => setAsked(null)}
           onConfirm={() => {
             setAsked(null);
-            claim(asked, true);
+            take(asked, true);
           }}
         />
+      )}
+      {filters.issue !== null && (
+        <IssuePanel node={filters.issue} ops={ops} onClose={() => change({ issue: null })} />
       )}
     </div>
   );

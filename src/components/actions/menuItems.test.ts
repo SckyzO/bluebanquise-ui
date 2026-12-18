@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Host, Snapshot } from '../../data/model';
+import type { Host, Silence, Snapshot } from '../../data/model';
 import { NO_SLURM_NODE } from '../../data/plans';
 import { toHandle } from '../../data/production';
 import type { StoreRole } from '../../data/source';
@@ -7,6 +7,27 @@ import { createSimulatorSource } from '../../sim';
 import { handleCount, menuItems, type MenuItem } from './menuItems';
 
 const fresh = createSimulatorSource().getSnapshot().sources;
+
+/** An active silence on these hosts: `host="c002"` for one, `host=~"c002|c004"` for more. */
+function silenceOn(hosts: string[], over: Partial<Silence> = {}): Silence {
+  return {
+    id: `s-${hosts.join('-')}`,
+    matchers: [
+      { name: 'alertname', value: 'NodeDown', isRegex: false, isEqual: true },
+      hosts.length === 1
+        ? { name: 'host', value: hosts[0]!, isRegex: false, isEqual: true }
+        : { name: 'host', value: hosts.join('|'), isRegex: true, isEqual: true },
+    ],
+    createdBy: 'akim',
+    comment: 'PSU swap',
+    startsAt: 0,
+    endsAt: 1,
+    state: 'active',
+    ...over,
+  };
+}
+// c002 is silenced, as the out node of MIXED would be.
+const SILENCED = [silenceOn(['c002'])];
 
 /** A compute node in production, on, that Slurm lists as idle: each test says what differs. */
 function node(name: string, over: Partial<Host> = {}): Host {
@@ -49,13 +70,22 @@ const MIXED = [node('c001'), out('c002'), io('io01'), down('c004')];
 function items(
   hosts: Host[],
   role: StoreRole = 'admin',
-  more: { sources?: Snapshot['sources']; running?: string | null } = {}
+  more: {
+    sources?: Snapshot['sources'];
+    running?: string | null;
+    silences?: Silence[];
+  } = {}
 ): Map<string, MenuItem> {
-  const list = menuItems(hosts, { role, sources: more.sources ?? fresh, running: more.running });
+  const list = menuItems(hosts, {
+    role,
+    sources: more.sources ?? fresh,
+    running: more.running,
+    silences: more.silences ?? SILENCED,
+  });
   return new Map(list.map((item) => [item.key, item]));
 }
 const keysOf = (hosts: Host[], role: StoreRole = 'operator', sources = fresh) =>
-  menuItems(hosts, { role, sources }).map((item) => item.key);
+  menuItems(hosts, { role, sources, silences: [] }).map((item) => item.key);
 
 /** The seeded cluster: its hosts and the time of each pack's data. */
 function seeded(prepare?: (source: ReturnType<typeof createSimulatorSource>) => void) {
@@ -67,12 +97,15 @@ function seeded(prepare?: (source: ReturnType<typeof createSimulatorSource>) => 
 }
 
 const POWER = ['powerOn', 'powerOff', 'powerReset', 'bootPxe', 'bootDisk', 'bootBios'];
+const ALERTMANAGER = ['silence', 'expireSilence'];
 
 describe('menuItems', () => {
   it('on two nodes or more, every item shows, in the order of the spec', () => {
     expect(keysOf(MIXED)).toEqual([
       ...POWER,
       'takeOut',
+      'silence',
+      'expireSilence',
       'ack',
       'maintStart',
       'maintStop',
@@ -91,10 +124,11 @@ describe('menuItems', () => {
     expect(all.get('resume')).toMatchObject({
       group: 'slurm',
       label: 'Resume…',
-      description: 'The node takes jobs again.',
+      // On the two nodes it acts on.
+      description: 'These nodes take jobs again.',
     });
     // No node checked, no menu.
-    expect(menuItems([], { role: 'admin', sources: fresh })).toEqual([]);
+    expect(menuItems([], { role: 'admin', sources: fresh, silences: SILENCED })).toEqual([]);
   });
 
   it("each item's hosts and disabled reason on a mixed set", () => {
@@ -108,6 +142,8 @@ describe('menuItems', () => {
       bootDisk: ['c001', 'c002', 'io01', 'c004'],
       bootBios: ['c001', 'c002', 'io01', 'c004'],
       takeOut: ['c001'],
+      silence: ['c001', 'c002', 'io01', 'c004'],
+      expireSilence: ['c002'],
       ack: ['c002'],
       maintStart: ['c001', 'io01', 'c004'],
       maintStop: ['c002'],
@@ -119,15 +155,18 @@ describe('menuItems', () => {
     expect([...all.values()].every((item) => item.disabled === null)).toBe(true);
     // An item that applies to some says its sentence.
     expect(all.get('drain')!.description).toBe('Running jobs finish, no new job starts.');
+    // On more than one node, in the plural.
+    expect(all.get('resume')!.description).toBe('These nodes take jobs again.');
 
     // Applied to none, an item says why, in the spec's words.
     const up = items([node('c001'), io('io01')]);
-    expect(up.get('powerOn')!.disabled).toBe('All 2 are already on.');
+    expect(up.get('powerOn')!.disabled).toBe('Both are already on.');
     expect(up.get('ack')!.disabled).toBe('No latched error on these nodes.');
     expect(up.get('maintStop')!.disabled).toBe('None of them is in maintenance.');
     expect(up.get('resume')!.disabled).toBe('None of them is drained or down.');
+    expect(up.get('expireSilence')!.disabled).toBe('No silence on these nodes.');
     // The disabled item says its reason in place of its sentence.
-    expect(up.get('powerOn')!.description).toBe('All 2 are already on.');
+    expect(up.get('powerOn')!.description).toBe('Both are already on.');
     expect(up.get('powerOn')!.hosts).toEqual([]);
 
     const outs = items([out('c002'), out('c003'), out('c005')]);
@@ -136,6 +175,11 @@ describe('menuItems', () => {
     expect(outs.get('takeOut')!.disabled).toBe('None of them is a Slurm node in production.');
     expect(outs.get('maintStart')!.disabled).toBe('All 3 are in maintenance already.');
     expect(outs.get('drain')!.disabled).toBe('All 3 are drained already.');
+    // Two are both.
+    const pair = items([out('c002'), out('c003')]);
+    expect(pair.get('powerOff')!.disabled).toBe('Both are already off.');
+    expect(pair.get('maintStart')!.disabled).toBe('Both are in maintenance already.');
+    expect(pair.get('drain')!.disabled).toBe('Both are drained already.');
 
     const ios = items([io('io01'), io('io02')]);
     expect(ios.get('drain')!.disabled).toBe(NO_SLURM_NODE);
@@ -164,6 +208,12 @@ describe('menuItems', () => {
         { host: 'c002', why: 'not a Slurm node in production' },
         { host: 'io01', why: 'not a Slurm node in production' },
         { host: 'c004', why: 'not a Slurm node in production' },
+      ],
+      silence: [],
+      expireSilence: [
+        { host: 'c001', why: 'no silence' },
+        { host: 'io01', why: 'no silence' },
+        { host: 'c004', why: 'no silence' },
       ],
       ack: [
         { host: 'c001', why: 'no latched error' },
@@ -221,6 +271,7 @@ describe('menuItems', () => {
     expect(keysOf([host('c001')], 'operator', sources)).toEqual([
       ...POWER,
       'takeOut',
+      ...ALERTMANAGER,
       'ack',
       'maintStart',
       'note',
@@ -228,6 +279,7 @@ describe('menuItems', () => {
     ]);
     expect(keysOf([host('c017')], 'operator', sources)).toEqual([
       ...POWER,
+      ...ALERTMANAGER,
       'ack',
       'maintStart',
       'note',
@@ -235,6 +287,7 @@ describe('menuItems', () => {
     ]);
     expect(keysOf([host('io01')], 'operator', sources)).toEqual([
       ...POWER,
+      ...ALERTMANAGER,
       'ack',
       'maintStop',
       'note',
@@ -273,18 +326,20 @@ describe('menuItems', () => {
       source.act.maintStart(['io01'], 'RAID rebuild', 'jdoe')
     );
     const dotted = (h: Host) =>
-      menuItems([h], { role: 'operator', sources })
+      menuItems([h], { role: 'operator', sources, silences: [] })
         .filter((item) => item.dot)
         .map((item) => item.key);
 
     // c017: two dots, as its header test counts them.
     expect(dotted(host('c017'))).toEqual(['ack', 'resume']);
-    expect(handleCount(menuItems([host('c017')], { role: 'operator', sources }))).toBe(2);
+    expect(
+      handleCount(menuItems([host('c017')], { role: 'operator', sources, silences: [] }))
+    ).toBe(2);
     expect(dotted(host('io01'))).toEqual(['maintStop']);
     expect(dotted(host('c001'))).toEqual([]);
     for (const name of ['c001', 'c017', 'io01', 'c212', 'g013', 'c145']) {
       const h = host(name);
-      expect(handleCount(menuItems([h], { role: 'operator', sources })), name).toBe(
+      expect(handleCount(menuItems([h], { role: 'operator', sources, silences: [] })), name).toBe(
         toHandle({ detail: { host: h }, sources })
       );
     }
@@ -300,15 +355,17 @@ describe('menuItems', () => {
   });
 
   it('on a set, an item has its dot when one of the nodes has that state', () => {
-    const dotted = menuItems(MIXED, { role: 'operator', sources: fresh })
+    const dotted = menuItems(MIXED, { role: 'operator', sources: fresh, silences: SILENCED })
       .filter((item) => item.dot)
       .map((item) => item.key);
     expect(dotted).toEqual(['ack', 'maintStop', 'resume']);
-    expect(handleCount(menuItems(MIXED, { role: 'operator', sources: fresh }))).toBe(3);
+    expect(
+      handleCount(menuItems(MIXED, { role: 'operator', sources: fresh, silences: SILENCED }))
+    ).toBe(3);
   });
 
   it('Inventory on one node only, for the admin', () => {
-    const admin = menuItems([node('c001')], { role: 'admin', sources: fresh });
+    const admin = menuItems([node('c001')], { role: 'admin', sources: fresh, silences: [] });
     expect(admin.at(-1)).toEqual({
       key: 'editInventory',
       group: 'inventory',
@@ -346,7 +403,7 @@ describe('menuItems', () => {
 
   it('a viewer gets every item disabled with "Operator role needed."', () => {
     for (const hosts of [[node('c001')], MIXED]) {
-      const list = menuItems(hosts, { role: 'viewer', sources: fresh });
+      const list = menuItems(hosts, { role: 'viewer', sources: fresh, silences: SILENCED });
       expect(list.length).toBeGreaterThan(0);
       for (const item of list) {
         expect(item.disabled, item.key).toBe('Operator role needed.');
@@ -354,7 +411,78 @@ describe('menuItems', () => {
       }
     }
     // The states are a viewer's to see: the dots stay.
-    expect(handleCount(menuItems(MIXED, { role: 'viewer', sources: fresh }))).toBe(3);
+    expect(
+      handleCount(menuItems(MIXED, { role: 'viewer', sources: fresh, silences: SILENCED }))
+    ).toBe(3);
+  });
+
+  it("the Alertmanager group's items and texts", () => {
+    const all = items(MIXED, 'operator');
+    expect(all.get('silence')).toEqual({
+      key: 'silence',
+      group: 'alertmanager',
+      label: 'Silence…',
+      description: 'Mutes an alert, or every alert, for a while or until the maintenance ends.',
+      hosts: ['c001', 'c002', 'io01', 'c004'],
+      leftOut: [],
+      disabled: null,
+      dot: false,
+    });
+    expect(all.get('expireSilence')).toMatchObject({
+      group: 'alertmanager',
+      label: 'Expire silence…',
+      description: 'Ends the silences on it: their alerts notify again.',
+      hosts: ['c002'],
+      disabled: null,
+      dot: false,
+    });
+
+    // Silence… acts on every node, never disabled: a silence can come before the alert. Expire
+    // silence… needs an active silence whose host matcher holds one of the nodes.
+    const none = items(MIXED, 'operator', { silences: [] });
+    expect(none.get('silence')!.disabled).toBeNull();
+    expect(none.get('expireSilence')).toMatchObject({
+      disabled: 'No silence on these nodes.',
+      description: 'No silence on these nodes.',
+      hosts: [],
+    });
+    const one = items([node('c001')], 'operator', { silences: [] });
+    expect(one.get('silence')!.disabled).toBeNull();
+    expect(one.get('expireSilence')!.disabled).toBe('No silence on this node.');
+    // An expired or a pending silence is on no node; nor is one with no host matcher.
+    for (const silence of [
+      silenceOn(['c002'], { state: 'expired' }),
+      silenceOn(['c002'], { state: 'pending' }),
+      silenceOn(['c002'], {
+        matchers: [{ name: 'alertname', value: 'NodeDown', isRegex: false, isEqual: true }],
+      }),
+    ]) {
+      expect(items(MIXED, 'operator', { silences: [silence] }).get('expireSilence')!.hosts).toEqual(
+        []
+      );
+    }
+    // A host regex holds each node it names, or the nodes of its prefix.
+    const prefix = silenceOn(['c0'], {
+      matchers: [{ name: 'host', value: 'c0.*', isRegex: true, isEqual: true }],
+    });
+    expect(items(MIXED, 'operator', { silences: [prefix] }).get('expireSilence')!.hosts).toEqual([
+      'c001',
+      'c002',
+      'c004',
+    ]);
+    expect(
+      items(MIXED, 'operator', { silences: [silenceOn(['c001', 'c004'])] }).get('expireSilence')!
+        .hosts
+    ).toEqual(['c001', 'c004']);
+
+    // Both are an operator's on any number of nodes; a viewer's are disabled.
+    const viewer = items(MIXED, 'viewer');
+    expect(viewer.get('silence')!.disabled).toBe('Operator role needed.');
+    expect(viewer.get('expireSilence')!.disabled).toBe('Operator role needed.');
+    // No dot: N stays a count of production states.
+    expect(handleCount(menuItems(MIXED, { role: 'operator', sources: fresh, silences: [] }))).toBe(
+      handleCount(menuItems(MIXED, { role: 'operator', sources: fresh, silences: SILENCED }))
+    );
   });
 
   it("Take out of production stays while the host page's run goes, disabled with its reason", () => {

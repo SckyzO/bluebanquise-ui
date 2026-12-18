@@ -14,11 +14,18 @@ export const STAGE_ORDER: Record<Stage, number> = {
 };
 
 /** What a viewer reads in What for a return, whose title is free text. */
-const BACK_TITLE = 'Back in production';
+export const BACK_TITLE = 'Back in production';
 
 /** Most nodes first, then by name. */
 export function byHolders(a: Holder, b: Holder): number {
   return b.count - a.count || (a.user < b.user ? -1 : a.user > b.user ? 1 : 0);
+}
+
+/** The holders by name, the reader as "you": "jdoe", "alice and you", "jdoe, alice and 2 more". */
+export function holderNames(holders: readonly Holder[]): string {
+  const names = holders.map((h) => (h.mine ? 'you' : h.user));
+  if (names.length <= 2) return names.join(' and ');
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 }
 
 /**

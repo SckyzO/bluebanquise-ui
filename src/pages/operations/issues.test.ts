@@ -3,7 +3,7 @@ import { DEFAULT_OPERATIONS, type OperationsConfig } from '../../config';
 import type { Alert, Board, Host, HostDetail, Plan, Silence, Snapshot } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { host as simHost } from '../../sim/world';
-import { hostlessFiring, itemsOf, untimedKeys } from './issues';
+import { alertOf, hostlessFiring, itemOfHost, itemsOf, untimedKeys } from './issues';
 import {
   HOUR,
   MINUTE,
@@ -152,6 +152,64 @@ describe('signals', () => {
       'i1',
       'k1',
       'm1',
+    ]);
+  });
+
+  it("an item carries its cause and each node's own signal: its time, and an alert's summary", () => {
+    const hot = (host: string, since: number, summary: string) =>
+      makeAlert({ name: 'HostHighTemperature', host, since, summary });
+    const items = itemsOfCase(sourcesCase());
+    const on = (host: string) => items.find((i) => i.hosts.includes(host))!;
+    expect(byNode(items).map((i) => [fold(i.hosts), i.cause])).toEqual([
+      ['a1', 'alert:NodeHighLoad'],
+      ['d1', 'alert:NodeDown'],
+      ['i1', 'alert:NodeTempHigh'],
+      ['k1', 'check:dmesg'],
+      ['m1', 'maint:jdoe:DIMM swap'],
+      ['s1', 'slurm:down:Not responding'],
+      ['s2', 'slurm:drain:IB link'],
+    ]);
+    expect(on('k1').signals.get('k1')).toMatchObject({
+      host: 'k1',
+      cause: 'check:dmesg',
+      label: 'Kernel errors (dmesg)',
+      at: NOW - 20 * MINUTE,
+      summary: null,
+    });
+    expect(on('s2').signals.get('s2')).toMatchObject({
+      label: 'Slurm: drained, IB link',
+      publicLabel: 'Slurm: drained',
+      at: NOW - 50 * MINUTE,
+      summary: null,
+    });
+
+    // Several nodes: each with its own time and summary, in inventory order.
+    const temps = itemsOfCase({
+      hosts: makeHosts('c[301-303]'),
+      alerts: [
+        hot('c303', NOW - 9 * MINUTE, 'CPU temperature 95 °C'),
+        hot('c301', NOW - 12 * MINUTE, 'CPU temperature 92 °C'),
+      ],
+    });
+    expect(temps.map((i) => [i.cause, i.hosts])).toEqual([
+      ['alert:HostHighTemperature', ['c301', 'c303']],
+    ]);
+    expect([...temps[0].signals.values()].map((s) => [s.host, s.at, s.summary])).toEqual([
+      ['c301', NOW - 12 * MINUTE, 'CPU temperature 92 °C'],
+      ['c303', NOW - 9 * MINUTE, 'CPU temperature 95 °C'],
+    ]);
+  });
+
+  it("alertOf reads the alert's name back from its cause, and null from any other cause", () => {
+    const items = itemsOfCase(sourcesCase());
+    expect(byNode(items).map((i) => alertOf(i.cause))).toEqual([
+      'NodeHighLoad',
+      'NodeDown',
+      'NodeTempHigh',
+      null,
+      null,
+      null,
+      null,
     ]);
   });
 
@@ -483,6 +541,17 @@ describe('grouping', () => {
       [['c003'], NOW, true],
       [['c004'], NOW - 15 * MINUTE, false],
     ]);
+    // Each node's signal says so too: a first-seen time is its own, the snapshot's is not.
+    expect(
+      items.flatMap((i) => [...i.signals.values()].map((s) => [s.host, s.at, s.atIsFallback]))
+    ).toEqual(
+      expect.arrayContaining([
+        ['c001', NOW - 40 * MINUTE, false],
+        ['c002', NOW - 38 * MINUTE, false],
+        ['c003', NOW, true],
+        ['c004', NOW - 15 * MINUTE, false],
+      ])
+    );
   });
 
   it("a viewer's untimed signal starts at the snapshot's time, said to be a fallback", () => {
@@ -711,12 +780,27 @@ describe('viewers', () => {
       ['Slurm: down, Not responding', 'Slurm: down'],
       ['Slurm: down, cable cut by facilities in rack r05', 'Slurm: down in rack r05'],
     ]);
-    const shown = items.flatMap((i) => [i.publicTitle, ...i.also.map((a) => a.label)]);
+    const shown = items.flatMap((i) => [
+      i.publicTitle,
+      ...i.also.map((a) => a.label),
+      ...[...i.signals.values()].flatMap((s) => [s.publicLabel, s.also]),
+    ]);
     for (const text of shown) for (const reason of reasons) expect(text).not.toContain(reason);
     // c001's drain, under its maintenance, is listed by its name only.
     expect(items.find((i) => i.kind === 'maintenance')!.also).toEqual([
       { label: 'Slurm drained', count: 1 },
     ]);
+  });
+});
+
+describe('itemOfHost', () => {
+  it('itemOfHost finds the item by another node after its first node recovers', () => {
+    const hosts = makeHosts('c[129-135]');
+    const before = itemsOfCase({ hosts, alerts: expand('c[129-135]').map((n) => nodeDown(n)) });
+    expect(fold(itemOfHost(before, 'c131')!.hosts)).toBe('c[129-135]');
+    const after = itemsOfCase({ hosts, alerts: expand('c[130-135]').map((n) => nodeDown(n)) });
+    expect(fold(itemOfHost(after, 'c131')!.hosts)).toBe('c[130-135]');
+    expect(itemOfHost(after, 'c129')).toBeUndefined();
   });
 });
 

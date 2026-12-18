@@ -1,11 +1,13 @@
 import { Modal, toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ActionDialog } from './ActionDialog';
 import type { ActionItem } from './actionText';
 import { dialogSource, itemOf, jobOf, names, SENT_AT } from './fixtures/dialog';
 import { BATCH_GAP_MS } from './guards';
 import { ResultView, type DialogSent } from './ResultView';
+import { NOT_SENT_ROLE } from './useBatches';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -31,17 +33,19 @@ const sentDrain = (hosts = FOUR): DialogSent => ({
   sentAt: SENT_AT,
   jobs: ['j-1'],
   batches: null,
+  maintenance: null,
+  answered: null,
 });
 
 /** The result alone, in its dialog, for a drain sent as job j-1. */
-function mountResult(sent = sentDrain()) {
+function mountResult(sent = sentDrain(), resultNote?: ReactNode) {
   const harness = dialogSource();
   const onRetry = vi.fn();
   const onClose = vi.fn();
   render(
     harness.wrap(
       <Modal open onClose={onClose}>
-        <ResultView sent={sent} onRetry={onRetry} onClose={onClose} />
+        <ResultView sent={sent} onRetry={onRetry} onClose={onClose} resultNote={resultNote} />
       </Modal>
     )
   );
@@ -95,6 +99,28 @@ describe('ResultView', () => {
     expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}Retry`);
     fireEvent.click(within(row('c302')).getByRole('button', { name: 'Retry c302' }));
     expect(onRetry).toHaveBeenCalledExactlyOnceWith(['c302']);
+  });
+
+  it('an action with no pack job is done on every node at once, with what Alertmanager answered', () => {
+    mountResult({
+      ...sentDrain(['c301', 'c302']),
+      id: '3f2a1b2c-0000',
+      key: 'expireSilence',
+      jobs: [],
+      answered: {
+        c301: 'Silence 3f2a1b2c… expired',
+        c302: 'Silences 3f2a1b2c…, 9b1c0000… expired',
+      },
+    });
+    expect(
+      screen.getByRole('dialog', { name: 'Expire silence on 2 nodes: 2 of 2 done' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    expect(row('c301')).toHaveTextContent('c301Done: Silence 3f2a1b2c… expired');
+    expect(row('c302')).toHaveTextContent('c302Done: Silences 3f2a1b2c…, 9b1c0000… expired');
+    expect(screen.getByRole('status')).toHaveTextContent('2 of 2 done');
+    expect(screen.getByText('jdoe expired the silences on c[301-302]')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Retry/ })).not.toBeInTheDocument();
   });
 
   it('a batched power change offers no Retry while a batch is left to go', () => {
@@ -293,5 +319,111 @@ describe('ResultView', () => {
     expect(
       screen.getByRole('dialog', { name: 'Power reset 17 nodes: 8 of 17 done' })
     ).toBeInTheDocument();
+  });
+
+  it('a take-out\'s row is done once maintenance started, and reads "drained, maintenance next" in between', () => {
+    const { packs, publish } = mountSent(itemOf('takeOut', FOUR), 'Take out 4 nodes');
+    expect(packs.drain).toHaveBeenCalledExactlyOnceWith(FOUR, REASON, 'jdoe');
+    const drain = (results: Parameters<typeof jobOf>[2]) => jobOf('j-drain-1', FOUR, results);
+
+    act(() => publish([drain({ c301: DRAINED, c302: REFUSED })]));
+    expect(row('c301')).toHaveTextContent(/^c301Not done yet: drained, maintenance next$/);
+    expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}`);
+    expect(row('c303')).toHaveTextContent(/^c303Not done yet$/);
+
+    // The drain ended: maintenance goes to the three it took, and they wait for it.
+    const drained = drain({ c301: DRAINED, c302: REFUSED, c303: DRAINED, c304: DRAINED });
+    act(() => publish([drained]));
+    expect(packs.maintStart).toHaveBeenCalledExactlyOnceWith(
+      ['c301', 'c303', 'c304'],
+      REASON,
+      'jdoe'
+    );
+    expect(row('c304')).toHaveTextContent(/^c304Not done yet: drained, maintenance next$/);
+    expect(
+      screen.getByRole('dialog', { name: 'Take 4 nodes out of production: 0 of 4 done' })
+    ).toBeInTheDocument();
+    // A node waits for maintenance: no Retry yet, as for any node left to wait for.
+    expect(within(row('c302')).queryByRole('button')).not.toBeInTheDocument();
+
+    const STARTED = { ok: true, detail: 'maintenance started' };
+    const maintenance = (results: Parameters<typeof jobOf>[2]) =>
+      jobOf('j-maint-start-2', ['c301', 'c303', 'c304'], results, {
+        pack: 'supervision',
+        action: 'maintenance start',
+      });
+    act(() => publish([drained, maintenance({ c301: STARTED })]));
+    expect(row('c301')).toHaveTextContent('c301Done: maintenance started');
+    expect(row('c303')).toHaveTextContent(/^c303Not done yet: drained, maintenance next$/);
+
+    act(() => publish([drained, maintenance({ c301: STARTED, c303: STARTED, c304: STARTED })]));
+    expect(
+      screen.getByRole('dialog', { name: 'Take 4 nodes out of production: 3 of 4 done' })
+    ).toBeInTheDocument();
+    expect(within(row('c302')).getByRole('button', { name: 'Retry c302' })).toBeInTheDocument();
+    expect(screen.getByText(/^Journal:/)).toHaveTextContent(
+      `Journal: jdoe took out of production c[301-304], "${REASON}"`
+    );
+  });
+
+  it('a Retry of a take-out runs the chain again: a new drain, then its own maintenance', () => {
+    const { packs, publish, recordAction } = mountSent(itemOf('takeOut', FOUR), 'Take out 4 nodes');
+    const STARTED = { ok: true, detail: 'maintenance started' };
+    const maintenance = (id: string, hosts: string[]) =>
+      jobOf(id, hosts, Object.fromEntries(hosts.map((h) => [h, STARTED])), {
+        pack: 'supervision',
+        action: 'maintenance start',
+      });
+    const drained = jobOf('j-drain-1', FOUR, {
+      c301: DRAINED,
+      c302: REFUSED,
+      c303: DRAINED,
+      c304: DRAINED,
+    });
+    act(() => publish([drained]));
+    act(() => publish([drained, maintenance('j-maint-start-2', ['c301', 'c303', 'c304'])]));
+
+    fireEvent.click(within(row('c302')).getByRole('button', { name: 'Retry c302' }));
+    expect(packs.drain).toHaveBeenCalledTimes(2);
+    expect(packs.drain).toHaveBeenLastCalledWith(['c302'], REASON, 'jdoe');
+    // A new take-out, with its own entry and its own result.
+    expect(recordAction).toHaveBeenCalledTimes(2);
+    expect(recordAction).toHaveBeenLastCalledWith(
+      { hosts: ['c302'], action: 'Take out of production', text: REASON },
+      'jdoe'
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Take c302 out of production: 0 of 1 done' })
+    ).toBeInTheDocument();
+
+    // Its drain ends: the runner follows it as the first, and maintenance goes to c302.
+    const again = jobOf('j-drain-3', ['c302'], { c302: DRAINED });
+    act(() => publish([again]));
+    expect(packs.maintStart).toHaveBeenCalledTimes(2);
+    expect(packs.maintStart).toHaveBeenLastCalledWith(['c302'], REASON, 'jdoe');
+    expect(row('c302')).toHaveTextContent(/^c302Not done yet: drained, maintenance next$/);
+    act(() => publish([again, maintenance('j-maint-start-4', ['c302'])]));
+    expect(
+      screen.getByRole('dialog', { name: 'Take c302 out of production: 1 of 1 done' })
+    ).toBeInTheDocument();
+  });
+
+  it("a take-out's maintenance not sent fails the drained nodes with why", () => {
+    const { publish } = mountResult({
+      ...sentDrain(),
+      key: 'takeOut',
+      maintenance: { job: null, refused: NOT_SENT_ROLE },
+    });
+    publish({ c301: DRAINED, c302: REFUSED, c303: DRAINED, c304: DRAINED });
+    expect(row('c301')).toHaveTextContent(`c301Failed: ${NOT_SENT_ROLE}`);
+    expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}`);
+    expect(screen.getByRole('status')).toHaveTextContent('0 of 4 done');
+    expect(screen.getByRole('button', { name: 'Retry the 4 failed' })).toBeInTheDocument();
+  });
+
+  it("the caller's note follows the journal line", () => {
+    mountResult(sentDrain(), 'c[301-304] are now yours.');
+    const note = screen.getByText('c[301-304] are now yours.');
+    expect(screen.getByText(/^Journal:/).nextElementSibling).toBe(note);
   });
 });

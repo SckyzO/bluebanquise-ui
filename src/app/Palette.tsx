@@ -30,6 +30,7 @@ import { useRole } from './role';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectSources = (s: Snapshot) => s.sources;
+const selectSilences = (s: Snapshot) => s.silences;
 // Hosts listed for what is typed: enough to pick from, few enough to read.
 const HOST_LIMIT = 8;
 const HOTKEY = 'mod+k';
@@ -59,6 +60,7 @@ export function Palette({
 }) {
   const hosts = useSnapshot(selectHosts);
   const sources = useSnapshot(selectSources);
+  const silences = useSnapshot(selectSilences);
   const { role, canAct } = useRole();
   const { preferences } = usePreferences();
   const send = useNodeAction();
@@ -93,7 +95,7 @@ export function Palette({
       ? []
       : menuItems(
           set.map((name) => byName.get(name)!),
-          { role, sources }
+          { role, sources, silences }
         );
   // One node gets the host page's menu: Drain only while it is not drained or down, Start
   // maintenance only while it is not in maintenance.

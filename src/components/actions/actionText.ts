@@ -7,6 +7,7 @@ import { fold } from '../../data/nodeset';
 import {
   CONFIRM_ASKS,
   DIRECT_ASKS,
+  EXPIRE_SILENCE_ASK,
   REASON_ASKS,
   TAKE_OUT_ASK,
   askOf,
@@ -19,19 +20,25 @@ import { TYPED_COUNT_ABOVE } from './guards';
 import type { MenuItem } from './menuItems';
 
 /**
- * What the dialog sends: every node action but Add note, a store write with its own dialog, and
- * Edit inventory, which has none.
+ * What the dialog sends: every node action but Add note, a store write with its own dialog,
+ * Silence, which has its own too, and Edit inventory, which has none.
  */
-export type DialogKey = Exclude<NodeActionKey, 'note' | 'editInventory'>;
+export type DialogKey = Exclude<NodeActionKey, 'note' | 'editInventory' | 'silence'>;
 
 /** A menu item the action dialog sends. */
 export type ActionItem = MenuItem & { key: DialogKey };
 
 export const isActionItem = (item: MenuItem): item is ActionItem =>
-  item.key !== 'note' && item.key !== 'editInventory';
+  item.key !== 'note' && item.key !== 'editInventory' && item.key !== 'silence';
 
-/** "c017", or "4 nodes" past one. */
-const nodesText = (hosts: readonly string[]) =>
+/** The system of the silences, which is no pack: it starts no job. */
+export const ALERTMANAGER = 'Alertmanager';
+
+/** A silence's id as the dialogs say it: its first 8 characters, as a job's in the Job column. */
+export const shortId = (id: string) => (id.length > 8 ? `${id.slice(0, 8)}…` : id);
+
+/** "c017", or "4 nodes" past one: the action dialog's and the silence dialog's titles. */
+export const nodesText = (hosts: readonly string[]) =>
   hosts.length === 1 ? hosts[0]! : `${hosts.length} nodes`;
 
 /** The actions whose name takes its nodes after "on", as the asks' titles do. */
@@ -42,13 +49,18 @@ const ON = new Set<DialogKey>([
   'bootPxe',
   'bootDisk',
   'bootBios',
+  'expireSilence',
 ]);
 
-/** "Drain 4 nodes", "Acknowledge error on c017", "Take c017 out of production". */
+/**
+ * "Drain 4 nodes", "Acknowledge error on c017", "Take c017 out of production", "Expire silence on
+ * 4 nodes".
+ */
 export function actionTitle(key: DialogKey, hosts: readonly string[]): string {
   const nodes = nodesText(hosts);
   if (key === 'takeOut') return `Take ${nodes} out of production`;
-  return `${askOf(key).name}${ON.has(key) ? ' on' : ''} ${nodes}`;
+  const name = key === 'expireSilence' ? EXPIRE_SILENCE_ASK.name : askOf(key).name;
+  return `${name}${ON.has(key) ? ' on' : ''} ${nodes}`;
 }
 
 /** Confirm reads like the title; Take out keeps its own word: "Take out 4 nodes". */
@@ -81,11 +93,19 @@ export function reasonRuleOf(key: DialogKey): ReasonRule {
   if (key in CONFIRM_ASKS) {
     return { max: CONFIRM_ASKS[key as ConfirmKey].max, noLeadingDash: false, danger: true };
   }
+  if (key === 'expireSilence') {
+    return { max: EXPIRE_SILENCE_ASK.max, noLeadingDash: false, danger: false };
+  }
   // Every direct ask but Probe now, which is a button, has a limit.
   return { max: DIRECT_ASKS[key as DirectKey].max!, noLeadingDash: false, danger: false };
 }
 
-const PACKS: Record<DialogKey, ActionJob['pack'][]> = {
+/** Where an action goes: a pack, or Alertmanager. */
+type System = ActionJob['pack'] | 'alertmanager';
+
+const SYSTEM_NAMES: Record<System, string> = { ...PACK_NAMES, alertmanager: ALERTMANAGER };
+
+const SYSTEMS: Record<DialogKey, System[]> = {
   ack: ['supervision'],
   maintStart: ['supervision'],
   maintStop: ['supervision'],
@@ -99,10 +119,12 @@ const PACKS: Record<DialogKey, ActionJob['pack'][]> = {
   bootPxe: ['operation'],
   bootDisk: ['operation'],
   bootBios: ['operation'],
+  expireSilence: ['alertmanager'],
 };
 
 /** The systems the action goes to, by name: "Slurm". */
-export const systemsOf = (key: DialogKey): string[] => PACKS[key].map((pack) => PACK_NAMES[pack]);
+export const systemsOf = (key: DialogKey): string[] =>
+  SYSTEMS[key].map((system) => SYSTEM_NAMES[system]);
 
 /** Under the reason: where it goes. Take out drains first, so Slurm shows it too. */
 export function reasonHint(key: DialogKey): string {
@@ -146,6 +168,7 @@ const VERBS: Record<DialogKey, string> = {
   bootPxe: 'set the next boot to network (PXE) on',
   bootDisk: 'set the next boot to disk on',
   bootBios: 'set the next boot to BIOS setup on',
+  expireSilence: 'expired the silences on',
 };
 
 /** Who did what to which nodes, as the journal line of the result says it: "jdoe drained c[301-304]". */

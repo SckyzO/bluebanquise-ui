@@ -5,6 +5,7 @@ import {
   confirmLabel,
   journalLead,
   leftOutText,
+  nodesText,
   reasonHint,
   reasonRuleOf,
   systemsOf,
@@ -14,6 +15,11 @@ import {
 const four = ['c301', 'c302', 'c303', 'c304'];
 
 describe('actionText', () => {
+  it('names one node, and counts more: what the action and silence titles say', () => {
+    expect(nodesText(['c017'])).toBe('c017');
+    expect(nodesText(four)).toBe('4 nodes');
+  });
+
   it('one title rule: the ask\'s form, with "N nodes" past one', () => {
     const titles: Record<DialogKey, [string, string]> = {
       ack: ['Acknowledge error on c017', 'Acknowledge error on 4 nodes'],
@@ -28,6 +34,7 @@ describe('actionText', () => {
       bootPxe: ['Next boot: network (PXE) on c017', 'Next boot: network (PXE) on 4 nodes'],
       bootDisk: ['Next boot: disk on c017', 'Next boot: disk on 4 nodes'],
       bootBios: ['Next boot: BIOS setup on c017', 'Next boot: BIOS setup on 4 nodes'],
+      expireSilence: ['Expire silence on c017', 'Expire silence on 4 nodes'],
     };
     for (const [key, [one, many]] of Object.entries(titles) as [DialogKey, [string, string]][]) {
       expect(actionTitle(key, ['c017']), key).toBe(one);
@@ -41,6 +48,7 @@ describe('actionText', () => {
     expect(confirmLabel('powerReset', four)).toBe('Power reset 4 nodes');
     expect(confirmLabel('takeOut', ['c017'])).toBe('Take out c017');
     expect(confirmLabel('takeOut', four)).toBe('Take out 4 nodes');
+    expect(confirmLabel('expireSilence', four)).toBe('Expire silence on 4 nodes');
   });
 
   it("each action's limit, dash rule and danger, Take out with the drain's", () => {
@@ -67,6 +75,12 @@ describe('actionText', () => {
       danger: false,
     });
     expect(reasonRuleOf('bootPxe').danger).toBe(false);
+    // Alertmanager takes no reason to expire: the journal keeps it.
+    expect(reasonRuleOf('expireSilence')).toEqual({
+      max: STORE_TEXT_MAX,
+      noLeadingDash: false,
+      danger: false,
+    });
   });
 
   it('names the system each action goes to', () => {
@@ -74,6 +88,7 @@ describe('actionText', () => {
     expect(systemsOf('maintStart')).toEqual(['Supervision']);
     expect(systemsOf('powerReset')).toEqual(['Operation']);
     expect(systemsOf('takeOut')).toEqual(['Slurm', 'Supervision']);
+    expect(systemsOf('expireSilence')).toEqual(['Alertmanager']);
   });
 
   it('says where the reason goes', () => {
@@ -83,6 +98,7 @@ describe('actionText', () => {
     expect(reasonHint('maintStop')).toBe('Supervision keeps it with the maintenance.');
     expect(reasonHint('ack')).toBe('Kept in the BBUI journal, signed jdoe.');
     expect(reasonHint('powerOn')).toBe('Kept in the BBUI journal, signed jdoe.');
+    expect(reasonHint('expireSilence')).toBe('Kept in the BBUI journal, signed jdoe.');
   });
 
   it('names the left-out nodes by their word, folded past 16', () => {
@@ -115,6 +131,7 @@ describe('actionText', () => {
       bootPxe: 'set the next boot to network (PXE) on',
       bootDisk: 'set the next boot to disk on',
       bootBios: 'set the next boot to BIOS setup on',
+      expireSilence: 'expired the silences on',
     };
     for (const [key, verb] of Object.entries(verbs) as [DialogKey, string][]) {
       expect(journalLead({ key, hosts: four, by: 'jdoe' }), key).toBe(`jdoe ${verb} c[301-304]`);

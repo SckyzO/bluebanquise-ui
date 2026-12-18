@@ -2,13 +2,15 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { JournalQuery } from '../data/model';
 import { expand } from '../data/nodeset';
-import { silence } from './alerts';
+import { SILENCE_UNTIL_MAINTENANCE_MS } from '../data/silences';
+import { expireSilence, silence, silenceState } from './alerts';
 import {
   addLogbookEntry,
   addNote,
   bbuiWorker,
   claimHosts,
   claimOf,
+  linkSilence,
   markRead,
   recordAction,
   releaseHosts,
@@ -17,7 +19,7 @@ import {
   type SimEntry,
 } from './bbui';
 import { STEPS } from './steps';
-import { bbuiHost, boardOf, journalPage } from './serialize/bbui';
+import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
 import { advance, createWorld, host, type SimAlert, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -815,7 +817,7 @@ describe('bbuiWorker', () => {
     bbuiWorker(w, w.now);
     expect(claimOf(w, 'c018')).toBeDefined();
     // The silence mutes the alert, not the problem: Now still lists it, "Silenced until …".
-    silence(w, { alertname: 'Probe', host: 'c018' }, 1, 'jdoe');
+    silence(w, { alertname: 'Probe', hosts: ['c018'], endsAt: NOW + HOUR, comment: 'c' }, 'jdoe');
     bbuiWorker(w, w.now);
     expect(claimOf(w, 'c018')).toBeDefined();
     // Resolved, it holds nothing any more.
@@ -830,7 +832,11 @@ describe('bbuiWorker', () => {
     const base = { ...firingOn('c018'), severity: 'critical' } as const;
     w.alerts.push({ ...base, name: 'NodeDown' }, { ...base, name: 'BlueBanquiseHostError' });
     // The silence takes NodeDown out. The host error stays, inhibited by it: a rule's doing, not a person's.
-    silence(w, { alertname: 'NodeDown', host: 'c018' }, 1, 'jdoe');
+    silence(
+      w,
+      { alertname: 'NodeDown', hosts: ['c018'], endsAt: NOW + HOUR, comment: 'c' },
+      'jdoe'
+    );
     bbuiWorker(w, w.now);
     expect(claimOf(w, 'c018')).toBeDefined();
   });
@@ -886,6 +892,107 @@ describe('bbuiWorker', () => {
       since: NOW + MIN,
     });
     expect(w.bbui.entries[0]).toMatchObject({ hosts: ['c018'], action: 'take' });
+  });
+});
+
+describe('silences until a maintenance ends', () => {
+  // c018 and c019 in maintenance, silenced together until it ends: the 7-day end the dialog gives,
+  // and the link. No claim is left, so the worker's claim part has nothing to do.
+  function linked() {
+    const w = createWorld(NOW);
+    w.bbui.claims = [];
+    for (const name of ['c018', 'c019']) {
+      host(w, name).sup.maintenance = { reason: 'fan swap', by: 'jdoe', since: NOW };
+    }
+    const endsAt = NOW + SILENCE_UNTIL_MAINTENANCE_MS;
+    const sid = silence(w, { hosts: ['c018', 'c019'], endsAt, comment: 'fan swap' }, 'jdoe');
+    linkSilence(w, sid, ['c018', 'c019']);
+    const made = w.silences.find((s) => s.id === sid)!;
+    return { w, sid, made, state: () => silenceState(made, w.now) };
+  }
+  const expiries = (w: World) => w.bbui.entries.filter((e) => e.action === 'Expire silence');
+  const leave = (w: World, name: string) => (host(w, name).sup.maintenance = null);
+
+  it('the worker expires a linked silence once the last host leaves maintenance, with its entry', () => {
+    const { w, made, state } = linked();
+    w.now += MIN;
+    leave(w, 'c018');
+    leave(w, 'c019');
+    const revision = w.bbui.revision;
+    bbuiWorker(w, w.now);
+    expect(state()).toBe('expired');
+    expect(made.endsAt).toBe(NOW + MIN);
+    expect(w.bbui.entries[0]).toEqual({
+      id: id('j'),
+      kind: 'action',
+      hosts: ['c018', 'c019'],
+      action: 'Expire silence',
+      text: 'Silence expired: the maintenance of c[018-019] ended',
+      part: null,
+      serial: null,
+      ticket: null,
+      by: 'bbui',
+      at: NOW + MIN,
+    });
+    expect(w.bbui.revision).toBe(revision + 1);
+    // The link went with it: the next pass writes nothing.
+    expect(w.bbui.silenceLinks).toEqual([]);
+    bbuiWorker(w, w.now);
+    expect(expiries(w)).toHaveLength(1);
+  });
+
+  it('keeps it while one host is still in maintenance', () => {
+    const { w, state } = linked();
+    leave(w, 'c018');
+    w.now += MIN;
+    bbuiWorker(w, w.now);
+    expect(state()).toBe('active');
+    expect(expiries(w)).toEqual([]);
+    expect(w.bbui.silenceLinks).toHaveLength(1);
+  });
+
+  it('the 7-day endsAt stays as a safety expiry', () => {
+    const { w, made, state } = linked();
+    expect(made.endsAt - made.startsAt).toBe(7 * DAY);
+    // The maintenance never ends: the silence ends at its own end all the same, and the worker
+    // drops the link with no entry, as Alertmanager ended it.
+    w.now = made.endsAt - 1;
+    bbuiWorker(w, w.now);
+    expect(state()).toBe('active');
+    w.now = made.endsAt;
+    bbuiWorker(w, w.now);
+    expect(state()).toBe('expired');
+    expect(made.endsAt).toBe(NOW + 7 * DAY);
+    expect(w.bbui.silenceLinks).toEqual([]);
+    expect(expiries(w)).toEqual([]);
+  });
+
+  it('drops with no entry a link whose silence was expired by hand, or that Alertmanager forgot', () => {
+    const byHand = linked();
+    expireSilence(byHand.w, byHand.sid);
+    leave(byHand.w, 'c018');
+    leave(byHand.w, 'c019');
+    bbuiWorker(byHand.w, byHand.w.now);
+    expect(byHand.w.bbui.silenceLinks).toEqual([]);
+    expect(expiries(byHand.w)).toEqual([]);
+    // Alertmanager forgets a silence 120 h after it ended, maintenance or not.
+    const gone = linked();
+    gone.w.silences = [];
+    bbuiWorker(gone.w, gone.w.now);
+    expect(gone.w.bbui.silenceLinks).toEqual([]);
+  });
+
+  it('linkSilence throws, and changes nothing, for no node, an unknown node or silence; it moves no revision', () => {
+    const w = createWorld(NOW);
+    const sid = silence(w, { hosts: ['c018'], endsAt: NOW + HOUR, comment: 'c' }, 'jdoe');
+    const before = structuredClone(w.bbui);
+    expect(() => linkSilence(w, sid, [])).toThrow(/node/);
+    expect(() => linkSilence(w, sid, ['c018', 'nope'])).toThrow(/nope/);
+    expect(() => linkSilence(w, 'nope', ['c018'])).toThrow(/silence/);
+    expect(w.bbui).toEqual(before);
+    linkSilence(w, sid, ['c018']);
+    expect(w.bbui.silenceLinks).toEqual([{ silence: sid, hosts: ['c018'] }]);
+    expect(w.bbui.revision).toBe(before.revision);
   });
 });
 
@@ -1158,5 +1265,43 @@ describe('the store stays deterministic', () => {
       const text = readFileSync(`src/sim/${file}`, 'utf8');
       expect(text).not.toMatch(/Date\.now|Math\.random|setTimeout|setInterval/);
     }
+  });
+});
+
+describe('threadOf', () => {
+  it('the thread of c[301-304] since a time, oldest first', () => {
+    const w = createWorld(NOW);
+    const since = NOW + MIN;
+    recordAction(w, { hosts: ['c301'], action: 'Drain', text: 'before' }, 'jdoe', NOW);
+    recordAction(w, { hosts: ['c302'], action: 'Drain', text: 'first' }, 'jdoe', since);
+    recordAction(w, { hosts: ['c101'], action: 'Drain', text: 'elsewhere' }, 'jdoe', since + MIN);
+    recordAction(w, { hosts: [], action: 'Silence', text: 'no host' }, 'jdoe', since + MIN);
+    recordAction(
+      w,
+      { hosts: ['c303', 'c101'], action: 'Resume', text: 'second' },
+      'mlefevre',
+      since + 2 * MIN
+    );
+    const thread = threadOf(w.bbui.entries, ['c301', 'c302', 'c303', 'c304'], since);
+    expect(thread.entries.map((e) => e.text)).toEqual(['first', 'second']);
+    expect(thread.more).toBe(false);
+  });
+
+  it('past 200 entries, the 200 newest, and more is true', () => {
+    const w = createWorld(NOW);
+    for (let i = 0; i < 250; i++) {
+      recordAction(
+        w,
+        { hosts: ['c301'], action: 'Probe', text: `e${i}` },
+        'jdoe',
+        NOW + (i + 1) * MIN
+      );
+    }
+    const thread = threadOf(w.bbui.entries, ['c301'], NOW + MIN);
+    expect(thread.entries).toHaveLength(200);
+    expect(thread.entries[0].text).toBe('e50');
+    expect(thread.entries[199].text).toBe('e249');
+    expect(thread.more).toBe(true);
+    expect(threadOf(w.bbui.entries, ['c301'], NOW + 51 * MIN).more).toBe(false);
   });
 });
