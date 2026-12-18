@@ -14,4 +14,9 @@ describe('logHeight', () => {
   it('stops at 16 lines', () => {
     expect(logHeight(40)).toBe('23rem');
   });
+
+  it('takes its floor as a parameter', () => {
+    expect(logHeight(2, 1)).toBe('3.75rem');
+    expect(logHeight(2)).toBe('6.5rem');
+  });
 });

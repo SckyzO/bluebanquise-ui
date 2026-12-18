@@ -13,6 +13,7 @@ import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
 import { ProbesSummary } from './ProbesSummary';
 import { createJobsOn } from './jobsOn';
+import { formatDuration } from '../operations/age';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
@@ -171,36 +172,62 @@ describe('JobsCard', () => {
   const now = snap.now;
   const g042 = { detail: source.hostDetail('g042')!, sources: snap.sources };
 
-  it('reads "48107 train_llm, cnguyen, … ago" for g042, at most three jobs, then "Jobs"', () => {
+  it("draws g042's jobs in a table: Job, Name, User, Partition, Cores and Runtime, at most three rows", () => {
     const jobs = jobsOn(snap.jobs.running, 'g042');
     expect(jobs.length).toBeGreaterThan(0);
     render(<JobsCard input={g042} jobs={jobs} now={now} />);
-    const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(Math.min(3, jobs.length));
-    expect(items[0]).toHaveTextContent(
-      new RegExp(`^${jobs[0]!.id} ${jobs[0]!.name}, ${jobs[0]!.user}, .* ago$`)
-    );
-    expect(within(items[0]!).getByText(String(jobs[0]!.id))).toHaveClass('font-mono');
+    const table = screen.getByRole('table', { name: 'Jobs on g042' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent?.trim())
+    ).toEqual(['Job', 'Name', 'User', 'Partition', 'Cores', 'Runtime']);
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(Math.min(3, jobs.length));
+    const first = jobs[0]!;
+    const cells = within(rows[0]!)
+      .getAllByRole('cell')
+      .map((c) => c.textContent?.trim());
+    expect(cells).toEqual([
+      String(first.id),
+      first.name,
+      first.user,
+      first.partition,
+      first.cpus === null ? '—' : String(first.cpus),
+      first.start === null ? '—' : formatDuration(now - first.start),
+    ]);
+    expect(screen.getByText('running on g042')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText(String(first.id))).toHaveClass('font-mono');
     expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/hosts/c017/jobs');
   });
 
-  it('ends a job with no start at its user, with no trailing comma', () => {
-    const job = { ...snap.jobs.running[0]!, id: 7, name: 'pending_io', user: 'jdoe', start: null };
+  it('shows — in Cores and Runtime for a job with no cpus and no start', () => {
+    const job = {
+      ...snap.jobs.running[0]!,
+      id: 7,
+      name: 'pending_io',
+      user: 'jdoe',
+      start: null,
+      cpus: null,
+    };
     render(<JobsCard input={g042} jobs={[job]} now={now} />);
-    expect(screen.getByRole('listitem')).toHaveTextContent(/^7 pending_io, jdoe$/);
+    const cells = within(screen.getAllByRole('row')[1]!).getAllByRole('cell');
+    expect(cells[4]).toHaveTextContent('—');
+    expect(cells[5]).toHaveTextContent('—');
   });
 
-  it('caps the list at three jobs', () => {
+  it('caps the table at three jobs', () => {
     const base = snap.jobs.running[0]!;
     const jobs = [1, 2, 3, 4].map((id) => ({ ...base, id, start: now - id * 60_000 }));
     render(<JobsCard input={g042} jobs={jobs} now={now} />);
-    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getAllByRole('row')).toHaveLength(4);
   });
 
   // With no job, one line of text, as the mockup has it; the Jobs tab keeps its empty state.
-  it('says "No job: c017 is drained." in one line', () => {
+  it('says "No job: c017 is drained, Slurm sends it none." in one line, with no meta', () => {
     render(<JobsCard input={hostFixture('c017')} jobs={[]} now={now} />);
-    expect(screen.getByText('No job: c017 is drained.')).toBeInTheDocument();
+    expect(screen.getByText('No job: c017 is drained, Slurm sends it none.')).toBeInTheDocument();
+    expect(screen.queryByText(/^running on/)).toBeNull();
   });
 
   it("says io01's sentence: not a Slurm node", () => {
@@ -228,39 +255,31 @@ describe('JobsCard', () => {
 });
 
 describe('LatestLogs', () => {
-  const line = (n: number, text: string): LogLine => ({
+  const line = (n: number, text: string, level: string | null = 'error'): LogLine => ({
     id: `l${n}`,
     ts: NOW - (10 - n) * 60_000,
     host: 'c017',
     unit: 'kernel',
-    level: null,
+    level,
     text,
   });
 
-  it('shows the three newest lines, newest first, with time, unit and text', () => {
-    const logs = [line(1, 'one'), line(2, 'two'), line(3, 'three'), line(4, 'four')];
-    render(<LatestLogs host="c017" logs={logs} />);
-    const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(3);
-    expect(items[0]).toHaveTextContent('four');
-    expect(items[2]).toHaveTextContent('two');
-    expect(items[0]).toHaveTextContent('kernel');
-    expect(items[0]).toHaveTextContent(/\d\d:\d\d/);
-    expect(screen.getByRole('link', { name: 'Logs' })).toHaveAttribute('href', '/hosts/c017/logs');
+  it('is titled Logs, with the warnings and errors in a log named for the host', () => {
+    render(<LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} now={NOW} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Logs' })).toBeInTheDocument();
+    expect(screen.getByText(/warning and above, 24 h/)).toBeInTheDocument();
+    const log = screen.getByRole('log', { name: 'Warnings and errors of c017' });
+    expect(log).toHaveTextContent('two');
+    expect(log).toHaveTextContent('kernel');
+    expect(
+      within(screen.getByRole('region', { name: 'Logs' })).getByRole('link', { name: 'Logs' })
+    ).toHaveAttribute('href', '/hosts/c017/logs');
   });
 
-  it('writes each entry as one line, "time unit text", whole in its title', () => {
-    const long = `EXT4-fs error (device nvme0n1p3): ${'x'.repeat(300)}`;
-    render(<LatestLogs host="c017" logs={[line(1, long)]} />);
-    const item = screen.getByRole('listitem');
-    expect(item).toHaveTextContent(/^\d\d:\d\d:\d\d kernel EXT4-fs error/);
-    expect(item).toHaveAttribute('title', item.textContent);
-    expect(item.textContent).toContain(long);
-  });
-
-  it('says "No line from c017 in what Loki holds now."', () => {
-    render(<LatestLogs host="c017" logs={[]} />);
-    expect(screen.getByText('No line from c017 in what Loki holds now.')).toBeInTheDocument();
+  it('says "No error in the last 24 h" when only info lines are there', () => {
+    render(<LatestLogs host="c017" logs={[line(1, 'one', 'info')]} now={NOW} />);
+    expect(screen.getByText('No error in the last 24 h')).toBeInTheDocument();
+    expect(screen.queryByRole('log')).toBeNull();
   });
 
   const inZone = (times: 'local' | 'utc') =>
@@ -273,17 +292,13 @@ describe('LatestLogs', () => {
           setAppearance: () => {},
         }}
       >
-        <LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} />
+        <LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} now={NOW} />
       </PreferencesContext>
     );
 
-  it('says "Times in UTC." once under the title in UTC, and no line carries " UTC"', () => {
+  it('says "Times in UTC." once under the title in UTC', () => {
     inZone('utc');
     expect(screen.getAllByText(/Times in UTC\./)).toHaveLength(1);
-    for (const item of screen.getAllByRole('listitem')) {
-      expect(item).not.toHaveTextContent(' UTC');
-      expect(item).toHaveTextContent(/\d\d:\d\d:\d\d/);
-    }
   });
 
   it('has no UTC note in local time', () => {

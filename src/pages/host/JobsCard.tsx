@@ -1,7 +1,9 @@
-import { EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
+import { DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
 import { Briefcase } from 'lucide-react';
+import { useMemo } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { JobId } from '../../components/JobId';
+import { formatDuration } from '../operations/age';
 import type { SlurmJob } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { dataAt, isStale, noFreshData, type PackInput } from './production';
@@ -45,7 +47,7 @@ function NoJobLine({ input, now }: { input: PackInput; now: number }) {
   const why = whyNoJob(input, (t) => formatWhen(t, now, timeZone));
   const text =
     !isStale(input, 'slurm') && slurm === 'drain'
-      ? `No job: ${name} is drained.`
+      ? `No job: ${name} is drained, Slurm sends it none.`
       : why === undefined
         ? `No job runs on ${name}.`
         : `No job runs on ${name}. ${why.endsWith('.') ? why : `${why}.`}`;
@@ -63,6 +65,24 @@ export function JobsCard({
   jobs: SlurmJob[];
   now: number;
 }) {
+  const { name } = input.detail.host;
+  const rows = useMemo(() => jobs.slice(0, SHOWN), [jobs]);
+  const columns = useMemo<ColumnDef<SlurmJob>[]>(
+    () => [
+      { key: 'id', label: 'Job', render: (j) => <JobId id={j.id} /> },
+      { key: 'name', label: 'Name', render: (j) => j.name },
+      { key: 'user', label: 'User', render: (j) => j.user },
+      { key: 'partition', label: 'Partition', render: (j) => j.partition },
+      { key: 'cpus', label: 'Cores', align: 'end', render: (j) => j.cpus ?? '—' },
+      {
+        key: 'runtime',
+        label: 'Runtime',
+        align: 'end',
+        render: (j) => (j.start === null ? '—' : formatDuration(now - j.start)),
+      },
+    ],
+    [now]
+  );
   const action = <SectionLink section="jobs">Jobs</SectionLink>;
   if (jobs.length === 0) {
     return (
@@ -75,22 +95,19 @@ export function JobsCard({
     <OverviewCard
       title="Jobs"
       icon={SECTION_ICONS.jobs}
-      meta={<CardMeta>Running on this node</CardMeta>}
+      meta={<CardMeta>{`running on ${name}`}</CardMeta>}
       action={action}
       fill
     >
-      <ul className="space-y-1 text-sm">
-        {jobs.slice(0, SHOWN).map((job) => (
-          <li key={job.id}>
-            <JobId id={job.id} /> {job.name}, {job.user}
-            {job.start !== null && (
-              <>
-                , <RelativeTime value={job.start} now={now} />
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
+      <DataTable
+        aria-label={`Jobs on ${name}`}
+        rows={rows}
+        columns={columns}
+        rowKey={(j) => j.id}
+        density="compact"
+        pagination={false}
+        card={false}
+      />
     </OverviewCard>
   );
 }

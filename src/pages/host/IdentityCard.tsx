@@ -1,12 +1,10 @@
+import { DescriptionList, SectionCard } from '@sckyzo/cosmos-react';
 import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { HostDetail, InventoryHost } from '../../data/model';
 import { findingsOf } from './findings';
-import { SideCard } from './SideCard';
 import { SectionLink } from './SectionLink';
-
-const LABEL = 'text-(--color-text-secondary)';
-const MONO = 'font-mono text-xs';
+import { SECTION_ICONS } from './sections';
 
 function Drift({ supervision }: { supervision: HostDetail['supervision'] }): ReactNode {
   const drift = supervision.probes.find((p) => p.id === 'drift');
@@ -25,44 +23,54 @@ function Drift({ supervision }: { supervision: HostDetail['supervision'] }): Rea
   );
 }
 
-/** What the inventory says of the host, and whether the last drift check agrees. */
+/** What the inventory says of the host, and whether the last drift check agrees. Folded to start with. */
 export function IdentityCard({
   inventory,
   supervision,
+  partitions,
 }: {
   inventory: InventoryHost;
   supervision: HostDetail['supervision'];
+  /** The Slurm partitions of the node; empty when it is not a Slurm node. */
+  partitions: string[];
 }) {
   return (
-    <SideCard title="Identity">
-      {/* The mockup's list: a label column, each value right after its label, no rule between
-          rows. Mono for the addresses and the groups only. */}
-      <dl className="grid grid-cols-[6.875rem_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1.5 text-sm break-words">
-        <dt className={LABEL}>Groups</dt>
-        <dd>
-          <ul aria-label="Groups" className={MONO}>
+    <SectionCard
+      as="h2"
+      title="Identity"
+      desc="groups, addresses, BMC, rack, drift"
+      icon={SECTION_ICONS.inventory}
+      size="sm"
+      collapsible
+      defaultOpen={false}
+    >
+      <DescriptionList compact>
+        <DescriptionList.Item label="Groups">
+          <ul aria-label="Groups" className="font-mono text-xs">
             {[inventory.group, inventory.hw, inventory.os].map((g) => (
               <li key={g}>{g}</li>
             ))}
           </ul>
-        </dd>
-        <dt className={LABEL}>Address</dt>
-        <dd className={MONO}>{inventory.ip}</dd>
+        </DescriptionList.Item>
+        <DescriptionList.Item label="Address" mono>
+          {inventory.ip}
+        </DescriptionList.Item>
         {inventory.ibIp !== null && (
-          <>
-            <dt className={LABEL}>InfiniBand</dt>
-            <dd className={MONO}>{inventory.ibIp}</dd>
-          </>
+          <DescriptionList.Item label="InfiniBand" mono>
+            {inventory.ibIp}
+          </DescriptionList.Item>
         )}
-        <dt className={LABEL}>BMC</dt>
-        <dd className={MONO}>{`${inventory.name}-bmc, ${inventory.bmcIp}`}</dd>
-        <dt className={LABEL}>Rack</dt>
-        <dd>{inventory.rack}</dd>
-        <dt className={LABEL}>Drift</dt>
-        <dd>
+        <DescriptionList.Item label="BMC" mono>
+          {`${inventory.name}-bmc, ${inventory.bmcIp}`}
+        </DescriptionList.Item>
+        <DescriptionList.Item label="Rack">{inventory.rack}</DescriptionList.Item>
+        {partitions.length > 0 && (
+          <DescriptionList.Item label="Partitions">{partitions.join(', ')}</DescriptionList.Item>
+        )}
+        <DescriptionList.Item label="Drift">
           <Drift supervision={supervision} />
-        </dd>
-      </dl>
-    </SideCard>
+        </DescriptionList.Item>
+      </DescriptionList>
+    </SectionCard>
   );
 }

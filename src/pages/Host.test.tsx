@@ -184,6 +184,12 @@ const openActions = () => {
 
 const TABS = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Journal', 'Logs', 'Console', 'Inventory'];
 
+/** Identity starts folded: the drift row is out of the page until its toggle is used. */
+const openIdentity = () =>
+  fireEvent.click(
+    within(screen.getByRole('region', { name: 'Identity' })).getByRole('button', { name: /Toggle/ })
+  );
+
 describe('the host page', () => {
   it("tints c330's verdict by hosts.verdictColor: danger by risk, warning under amber", () => {
     mount('/hosts/c330');
@@ -347,6 +353,7 @@ describe('the host page', () => {
     c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
     probePass(world, c001, world.now);
     mount('/hosts/c001', { source: createSimulatorSource(world) });
+    openIdentity();
     fireEvent.click(screen.getByRole('link', { name: /^Differs: 1 finding/ }));
     expect(selected()).toHaveAccessibleName('Inventory');
     expect(selected()).toHaveFocus();
@@ -360,6 +367,7 @@ describe('the host page', () => {
     c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
     probePass(world, c001, world.now);
     mount('/hosts/c001?range=6h', { source: createSimulatorSource(world) });
+    openIdentity();
     const card = within(document.querySelector<HTMLElement>('[data-host-section]')!);
     const hrefs = ['All 9', 'Metrics', 'Jobs', 'Logs', 'All journal lines', /^Differs/].map(
       (name) => card.getByRole('link', { name }).getAttribute('href')
@@ -541,7 +549,7 @@ describe('the host page', () => {
       'Probes',
       'Metrics',
       'Jobs',
-      'Latest logs',
+      'Logs',
       'Journal',
       'Identity',
     ]);

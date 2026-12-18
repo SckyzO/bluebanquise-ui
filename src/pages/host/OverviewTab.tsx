@@ -50,12 +50,16 @@ export function OverviewTab({
           <MetricTiles host={name} paused={paused} />
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <JobsCard input={input} jobs={jobs} now={now} />
-            <LatestLogs host={name} logs={logs} />
+            <LatestLogs host={name} logs={logs} now={now} />
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <JournalCard input={input} onLogbook={onLogbook} />
-          <IdentityCard inventory={detail.inventory} supervision={detail.supervision} />
+          <IdentityCard
+            inventory={detail.inventory}
+            supervision={detail.supervision}
+            partitions={detail.host.partitions}
+          />
         </div>
       </div>
     </div>
