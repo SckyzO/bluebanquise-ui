@@ -79,7 +79,7 @@ const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
   { value: 'table', label: 'Table' },
 ];
 
-const VERDICT_COLORS: { value: VerdictColor; label: string }[] = [
+const VERDICT_COLOR_OPTIONS: { value: VerdictColor; label: string }[] = [
   { value: 'risk', label: 'By risk' },
   { value: 'amber', label: 'Always amber' },
   { value: 'worst', label: 'Worst system' },
@@ -222,7 +222,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
         >
           <FormRow label="Verdict colour out of production" description={VERDICT_COLOR_DESCRIPTION}>
             <SegmentedControl
-              options={VERDICT_COLORS}
+              options={VERDICT_COLOR_OPTIONS}
               value={draft[VERDICT_COLOR] as VerdictColor}
               onChange={(color) => {
                 lastEdited.current = null;

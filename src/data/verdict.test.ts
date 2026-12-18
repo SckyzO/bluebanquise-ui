@@ -135,14 +135,19 @@ describe('verdictOf', () => {
 
   it('why: the words of a record that is missing, a drain nobody signed, a down', () => {
     const maint = hostFixture('c017-mockup');
+    const since = maint.detail.supervision.maintenance!.since;
     const noRecord = withDetail(maint, {
       supervision: { ...maint.detail.supervision, maintenance: null },
     });
     expect(verdictOf(noRecord, [], 'risk', when).why).toBe('in maintenance; drained by mlefevre');
     const anon = withHost(maint, { slurmReason: 'disk swap' });
-    expect(verdictOf(anon, [], 'risk', when).why).toMatch(/; drained$/);
+    expect(verdictOf(anon, [], 'risk', when).why).toBe(
+      `in maintenance by mlefevre ${durationText(since, maint.now)} ago; drained`
+    );
     const down = withHost(maint, { slurm: 'down' });
-    expect(verdictOf(down, [], 'risk', when).why).toMatch(/; down$/);
+    expect(verdictOf(down, [], 'risk', when).why).toBe(
+      `in maintenance by mlefevre ${durationText(since, maint.now)} ago; down`
+    );
   });
 
   it('why, in production: the running jobs', () => {

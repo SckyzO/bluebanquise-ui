@@ -1455,11 +1455,10 @@ describe('the Host page setting', () => {
       expect(within(group).getByRole('radio', { name })).toBeInTheDocument();
     }
     expect(within(group).getByRole('radio', { name: 'By risk' })).toBeChecked();
-    expect(
-      screen.getByText(
-        'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise'
-      )
-    ).toBeInTheDocument();
+    const help =
+      'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise';
+    expect(screen.getByText(help)).toBeInTheDocument();
+    expect(group).toHaveAccessibleDescription(help);
   });
 
   it('stores the choice on Save', () => {
