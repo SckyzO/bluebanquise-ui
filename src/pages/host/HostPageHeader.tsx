@@ -226,7 +226,9 @@ export function HostPageHeader({
         <div className="col-[1/-1] row-start-5 mt-1 flex flex-wrap items-center gap-2 @min-[56rem]:col-3 @min-[56rem]:row-start-1 @min-[56rem]:mt-0">
           {menus}
         </div>
-        {next !== undefined && <div className="col-[1/-1] row-start-6 mt-1">{next}</div>}
+        {next !== undefined && (
+          <div className="col-[1/-1] row-start-6 mt-1 @min-[56rem]:row-start-5">{next}</div>
+        )}
       </div>
     </div>
   );
