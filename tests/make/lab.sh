@@ -28,6 +28,11 @@ cat > "$dir/bin/docker" << 'EOF'
 # (it removes the runner's container), and an up that had created nothing yet goes on and starts
 # the lab after that down. A blocked command also ends once the check's files are gone, so that it
 # never outlives the check.
+# `ps` is the guard of lab-up: it answers FAKE_PS, the worktrees whose lab runs, and is not logged.
+if [ "${1:-}" = ps ]; then
+  printf '%s' "${FAKE_PS:-}"
+  exit 0
+fi
 printf '%s\n' "$*" >> "$FAKE_LOG"
 for arg in "$@"; do
   case "$arg" in
@@ -129,5 +134,49 @@ else
   fail "TERM during up: lab.sh did not end"
 fi
 
-[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status"
+# The demo: project bbui-lab, one per machine (Review Focus 4). The stand-in answers `docker ps` with
+# FAKE_PS, the worktrees whose lab runs.
+demo="compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml"
+here=$(pwd -P)
+no_compose() { [ ! -s "$FAKE_LOG" ]; }
+
+# 6. The lab of another worktree runs: up is refused, names it, and starts nothing.
+: > "$FAKE_LOG"
+code=0
+FAKE_PS=/elsewhere/bbui-ui lab/lab.sh up > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "another worktree's lab runs: up exits 1, lab.sh exits $code"
+grep -qF "the lab of /elsewhere/bbui-ui is running: run make lab-down there first" "$dir/out" || fail "another worktree's lab runs: no message naming it"
+no_compose || fail "another worktree's lab runs: up called compose"
+
+# 7. No lab runs, or this worktree's own: up starts the demo, and prints where it is.
+for ps in "" "$here" "$(printf '%s\n%s' "$here" "$here")"; do
+  : > "$FAKE_LOG"
+  code=0
+  FAKE_PS="$ps" lab/lab.sh up > "$dir/out" 2>&1 || code=$?
+  [ "$code" -eq 0 ] || fail "FAKE_PS='$ps': up exits 0, lab.sh exits $code"
+  expect_calls "FAKE_PS='$ps': up under -p bbui-lab" "$demo up -d --wait --wait-timeout 60"
+  grep -qF "http://127.0.0.1:18080/webui/supervision/" "$dir/out" || fail "FAKE_PS='$ps': no supervision URL"
+  grep -qF "Logins: lab/users/users.yml" "$dir/out" || fail "FAKE_PS='$ps': no logins line"
+done
+
+# 8. LAB_HTTP_PORT moves the lab, but never to 8080, the demo's.
+: > "$FAKE_LOG"
+code=0
+LAB_HTTP_PORT=8080 lab/lab.sh up > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "port 8080: up exits 1, lab.sh exits $code"
+grep -qF "port 8080 is the demo's, set LAB_HTTP_PORT to another one" "$dir/out" || fail "port 8080: no message"
+no_compose || fail "port 8080: up called compose"
+: > "$FAKE_LOG"
+LAB_HTTP_PORT=18090 lab/lab.sh up > "$dir/out" 2>&1 || fail "port 18090: up fails"
+grep -qF "http://127.0.0.1:18090/webui/slurm/" "$dir/out" || fail "port 18090: no slurm URL"
+
+# 9. down keeps the volumes, clean drops them.
+: > "$FAKE_LOG"
+lab/lab.sh down > "$dir/out" 2>&1 || fail "down fails"
+expect_calls "down: down without --volumes" "$demo down"
+: > "$FAKE_LOG"
+lab/lab.sh clean > "$dir/out" 2>&1 || fail "clean fails"
+expect_calls "clean: down --volumes --remove-orphans" "$demo down --volumes --remove-orphans"
+
+[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine"
 exit "$status"

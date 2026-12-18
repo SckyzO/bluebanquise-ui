@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# The lab's compose projects, driven by make. Usage: lab/lab.sh test
+# The lab's compose projects, driven by make. Usage: lab/lab.sh test | up | down | clean
 #
 #   test  The lab tests (make lab-test): the lab under a project of this worktree's own, the tests
 #         from the runner on its network, then the project down, whatever happened. The exit
 #         status is the tests', or up's when the lab does not come up.
+#   up    The demo (make lab-up): the project bbui-lab, one per machine, on 127.0.0.1:18080.
+#   down  The demo stopped, its volumes kept (make lab-down).
+#   clean The demo stopped and its volumes dropped (make lab-clean).
 #
 # The host needs docker and git.
 set -euo pipefail
@@ -27,6 +30,10 @@ spawn() {
   child=
   return "$status"
 }
+
+# The compose client of the demo. Its project name is the same for every worktree, which is why up
+# checks whose lab runs.
+demo=(docker compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml)
 
 lab_test() {
   # Git is a host requirement, sha256sum is not.
@@ -62,10 +69,37 @@ test_down() {
   exit "$status"
 }
 
+lab_up() {
+  local port="${LAB_HTTP_PORT:-18080}"
+  if [ "$port" = 8080 ]; then
+    echo "lab-up: port 8080 is the demo's, set LAB_HTTP_PORT to another one" >&2
+    exit 1
+  fi
+  # A second worktree's up would replace the running demo with its own files: refuse it, and name
+  # the worktree whose lab runs.
+  local other
+  other=$(docker ps --filter label=com.docker.compose.project=bbui-lab \
+    --format '{{.Label "org.bluebanquise-ui.lab.worktree"}}' | grep -vxF -e "$LAB_WORKTREE" -e '' | sort -u | head -n 1 || true)
+  if [ -n "$other" ]; then
+    echo "lab-up: the lab of $other is running: run make lab-down there first" >&2
+    exit 1
+  fi
+  export LAB_HTTP_PORT="$port"
+  "${demo[@]}" up -d --wait --wait-timeout 60
+  local pack
+  for pack in supervision operation slurm; do
+    echo "http://127.0.0.1:$port/webui/$pack/"
+  done
+  echo "Logins: lab/users/users.yml"
+}
+
 case "${1:-}" in
   test) lab_test ;;
+  up) lab_up ;;
+  down) "${demo[@]}" down ;;
+  clean) "${demo[@]}" down --volumes --remove-orphans ;;
   *)
-    echo "usage: lab/lab.sh test" >&2
+    echo "usage: lab/lab.sh test | up | down | clean" >&2
     exit 2
     ;;
 esac
