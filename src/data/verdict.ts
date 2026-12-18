@@ -14,7 +14,10 @@ import {
 } from './production';
 import { systemStates } from './systemStates';
 
-/** How `hosts.verdictColor` colours a host out of production: by risk, always amber, by worst system. */
+/**
+ * How `hosts.verdictColor` colours a host out of production: by risk, always amber, by worst
+ * system.
+ */
 export const VERDICT_COLORS = ['risk', 'amber', 'worst'] as const;
 export type VerdictColor = (typeof VERDICT_COLORS)[number];
 export type VerdictIntent = 'success' | 'warning' | 'danger' | 'neutral';

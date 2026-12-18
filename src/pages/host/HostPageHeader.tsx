@@ -58,8 +58,8 @@ const somethingToHandle = (input: HostInput) =>
 /**
  * The header of the host page, as the mockup draws it (direction B): the breadcrumb, then the
  * verdict tile in its own column, the name, a divider and the verdict on one row with the claim
- * line, the why line under it, and the meta with Open in at the end; the time range and the node menus on the host
- * (Probe now, Power and Actions) at the end of the first row. A menu item goes to `onAction`,
+ * line, the why line under it, and the meta with Open in at the end; the time range and the node
+ * menus on the host (Probe now, Power and Actions) at the end of the first row. A menu item goes to `onAction`,
  * Take over to `onOpen`: the dialogs are the page's (`HostActionDialogs`). `running`, the kind of
  * the page's run while one goes, disables Take out of production. `verdict` is what the page
  * worked out of the host (`verdictOf`). `input.alerts` are the host's own, whatever their state.

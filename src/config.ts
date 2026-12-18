@@ -242,7 +242,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
   }
 
-  // Keys that no field reads, under the four objects that have a fixed set. A typo there would
+  // Keys that no field reads, under the five objects that have a fixed set. A typo there would
   // otherwise leave the default in place with no sign of it. A top-level key stays silent.
   const unknown = [
     ['links', rawLinks, links],
