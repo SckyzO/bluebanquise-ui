@@ -647,10 +647,11 @@ test.describe('The issue panel', () => {
     await expect(dialog.getByRole('list', { name: 'Nodes' }).getByRole('listitem')).toHaveCount(1);
     await expect(dialog.getByRole('list', { name: 'Nodes' })).toContainText('c330');
     await expect(dialog.getByRole('list', { name: 'Nodes' })).toContainText('Done');
+    // The result says what the action took.
+    await expect(dialog.getByText('c330 is now yours.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
     // The action took the free node: the item is Taken by jdoe.
-    await expect(drawer.getByText('c330 is now yours.')).toHaveCount(0);
     await expect(rowOf(page, 'c330').getByText('Taken', { exact: true })).toBeVisible();
     await expect(rowOf(page, 'c330').getByText('you', { exact: true })).toBeVisible();
     // The thread shows the action.
