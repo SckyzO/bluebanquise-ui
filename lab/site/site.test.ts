@@ -32,8 +32,9 @@ async function start(ports: SitePorts = ANY_PORTS): Promise<Site> {
   afterWrite = vi.fn();
   logged = [];
   made.length = 0;
+  const w = createWorld(NOW);
   running = await startSite({
-    world: createWorld(NOW),
+    world: () => w,
     users,
     slurmrestd: LOGIN,
     host: HOST,
@@ -173,8 +174,9 @@ describe('the site', () => {
 
   it('names the address it cannot listen on', async () => {
     // 192.0.2.1 is a documentation address (RFC 5737): no machine has it.
+    const w = createWorld(NOW);
     const error: unknown = await startSite({
-      world: createWorld(NOW),
+      world: () => w,
       users,
       slurmrestd: LOGIN,
       host: '192.0.2.1',

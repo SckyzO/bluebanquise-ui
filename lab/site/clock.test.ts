@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { after, createWorld, type World } from '../../src/sim/world';
 import { startClock } from './clock';
+import { createWorldRef } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
@@ -37,7 +38,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const start = () => startClock(w, onChange, (line) => logged.push(line));
+const start = () => startClock(() => w, onChange, (line) => logged.push(line));
 
 describe('the clock', () => {
   it('ticks once a second', () => {
@@ -80,6 +81,33 @@ describe('the clock', () => {
     after(w, 10, () => {});
     clock.rearm();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('a renewed world', () => {
+  it('is ticked from its own time, and the old one stands still', () => {
+    const ref = createWorldRef(w);
+    clock = startClock(ref.get, onChange, (line) => logged.push(line));
+    vi.advanceTimersByTime(5000);
+    expect(w.now).toBe(NOW + 5000);
+    const renewed = ref.renew(NOW + 5000);
+    vi.advanceTimersByTime(1000);
+    expect(renewed.now).toBe(NOW + 6000);
+    expect(w.now).toBe(NOW + 5000);
+    expect(logged).toEqual([]);
+  });
+
+  it('has its timers run on time between two ticks', () => {
+    const ref = createWorldRef(w);
+    clock = startClock(ref.get, onChange, (line) => logged.push(line));
+    vi.advanceTimersByTime(5000);
+    const renewed = ref.renew(NOW + 5000);
+    const ran: number[] = [];
+    after(renewed, 160, (world) => ran.push(world.now));
+    // A reset rearms the clock, as a write does.
+    clock.rearm();
+    vi.advanceTimersByTime(160);
+    expect(ran).toEqual([NOW + 5160]);
   });
 });
 

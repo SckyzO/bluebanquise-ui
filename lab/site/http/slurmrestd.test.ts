@@ -4,6 +4,7 @@ import { send } from '../../../server/testing/http';
 import { slurmrestdJobs } from '../../../src/sim/serialize/slurmrestd';
 import { createWorld, type World } from '../../../src/sim/world';
 import { createSlurmrestdHandler, readSlurmrestdLogin } from './slurmrestd';
+import { createWorldRef } from '../world';
 import { NOW } from './testing';
 
 const LOGIN = { user: 'slurm', token: 'secret-token' };
@@ -14,7 +15,7 @@ let w: World;
 let log: string[];
 let server: Server;
 
-async function listen(world: World): Promise<void> {
+async function listen(world: () => World): Promise<void> {
   server = createServer(createSlurmrestdHandler({ world, login: LOGIN, log: (l) => log.push(l) }));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 }
@@ -22,7 +23,7 @@ async function listen(world: World): Promise<void> {
 beforeEach(async () => {
   w = createWorld(NOW);
   log = [];
-  await listen(w);
+  await listen(() => w);
 });
 
 afterEach(() => {
@@ -36,6 +37,16 @@ describe('the jobs', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('application/json');
     expect(JSON.parse(res.body.toString('utf8'))).toEqual(slurmrestdJobs(w));
+  });
+
+  it('answers the jobs of the world a reset renewed', async () => {
+    const ref = createWorldRef(w);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await listen(ref.get);
+    const renewed = ref.renew(NOW + 5000);
+    const res = await send(server, PATH, { headers: RIGHT });
+    expect(JSON.parse(res.body.toString('utf8'))).toEqual(slurmrestdJobs(renewed));
+    expect(JSON.parse(res.body.toString('utf8'))).not.toEqual(slurmrestdJobs(w));
   });
 
   it.each([
@@ -59,7 +70,7 @@ describe('the jobs', () => {
   it('answers 500 and one log line when the world throws, and keeps serving', async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     server.closeAllConnections();
-    await listen({} as World);
+    await listen(() => ({}) as World);
     const first = await send(server, PATH, { headers: RIGHT });
     expect(first.status).toBe(500);
     expect((await send(server, PATH, { headers: RIGHT })).status).toBe(500);

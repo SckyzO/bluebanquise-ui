@@ -6,6 +6,7 @@ import { startClock } from './clock';
 import { readSlurmrestdLogin, type SlurmrestdLogin } from './http/slurmrestd';
 import { createJournalPrinter } from './journal';
 import { SITE_PORTS, SiteError, siteAnswers, startSite } from './site';
+import { createWorldRef } from './world';
 
 // The lab's site: `serve` (the default) runs the world on the real clock behind the packs' ports
 // and slurmrestd's; `healthcheck` is the image's health check.
@@ -41,7 +42,8 @@ function readLogin(path: string): SlurmrestdLogin {
 
 async function serve(): Promise<number> {
   const slurmrestd = readLogin(join(USERS_DIR, 'slurmrestd.yml'));
-  const world = createWorld(Date.now());
+  const ref = createWorldRef(createWorld(Date.now()));
+  const world = ref.get;
   const users = createUsersReader(USERS_DIR, log);
   const print = createJournalPrinter(world, (line) => process.stdout.write(`${line}\n`));
   // The clock starts once the site listens. A write that comes before has no clock to rearm: the

@@ -30,7 +30,7 @@ export const SITE_PORTS: SitePorts = {
 export class SiteError extends Error {}
 
 type SiteDeps = {
-  world: World;
+  world(): World;
   users(): ReadonlyMap<string, StoredUser>;
   slurmrestd: SlurmrestdLogin;
   host: string;

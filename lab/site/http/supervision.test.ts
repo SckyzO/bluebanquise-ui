@@ -13,6 +13,7 @@ import { advance, createWorld, type World } from '../../../src/sim/world';
 import { createPackHandler, type PackDeps } from './pack';
 import type { Route } from './router';
 import { SUPERVISION_ROUTES } from './supervision';
+import { createWorldRef } from '../world';
 import { NOW, PASSWORDS, users, type Login } from './testing';
 
 
@@ -30,7 +31,7 @@ async function listen(over: Partial<PackDeps> = {}): Promise<Server> {
     createPackHandler({
       pack: 'supervision',
       routes: SUPERVISION_ROUTES,
-      world: w,
+      world: () => w,
       users,
       log: (line) => log.push(line),
       afterWrite,
@@ -207,6 +208,20 @@ describe('maintenance', () => {
     const none = await call('DELETE', 'api/hosts/c001/maintenance', { as: 'jdoe', json: reason });
     expect(none.status).toBe(409);
     expect(none.json()).toEqual({ error: 'c001 is not in maintenance' });
+  });
+});
+
+describe('a world a reset renewed', () => {
+  it('answers from the new world', async () => {
+    const ref = createWorldRef(w);
+    await close(server);
+    server = await listen({ world: ref.get });
+    await call('POST', 'api/hosts/c001/maintenance', { as: 'jdoe', json: { reason: 'DIMM swap' } });
+    const before = await call('GET', 'api/hosts/c001', { as: 'jdoe' });
+    expect(before.json().summary.maintenance).toBe(true);
+    ref.renew(NOW + 5000);
+    const after = await call('GET', 'api/hosts/c001', { as: 'jdoe' });
+    expect(after.json().summary.maintenance).toBe(false);
   });
 });
 

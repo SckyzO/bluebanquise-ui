@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { audit } from '../../src/sim/jobs';
 import { createWorld, type World } from '../../src/sim/world';
 import { createJournalPrinter } from './journal';
+import { createWorldRef } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
@@ -28,7 +29,7 @@ beforeEach(() => {
   // The run's past: written before the printer.
   write(0);
   printed = [];
-  print = createJournalPrinter(w, (line) => printed.push(line));
+  print = createJournalPrinter(() => w, (line) => printed.push(line));
 });
 
 describe('the journal printer', () => {
@@ -59,5 +60,32 @@ describe('the journal printer', () => {
       'line 4',
       'line 5',
     ]);
+  });
+});
+
+describe('the journal printer over a renewed world', () => {
+  it('passes over the new world\'s lines, then prints its new ones and none of the old', () => {
+    const ref = createWorldRef(w);
+    const out: string[] = [];
+    const printer = createJournalPrinter(ref.get, (line) => out.push(line));
+    write(1);
+    const old = w;
+    w = ref.renew(NOW + 5000);
+    write(7);
+    printer();
+    // The new world's line 7 was written before the printer saw the new world: the past.
+    expect(out).toEqual([]);
+    write(8);
+    audit(old, {
+      user: 'jdoe',
+      pack: 'supervision',
+      action: 'acknowledge',
+      hosts: ['c001'],
+      result: 'ok',
+      message: 'old line',
+    });
+    printer();
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain('message="line 8"');
   });
 });

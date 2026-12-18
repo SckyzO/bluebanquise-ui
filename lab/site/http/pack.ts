@@ -15,7 +15,8 @@ import { matchRoute, type Reply, type Route } from './router';
 export type PackDeps = {
   pack: 'supervision' | 'operation' | 'slurm';
   routes: readonly Route[];
-  world: World;
+  /** The world, read once by each request as it starts: a reset may renew it between two. */
+  world(): World;
   users(): ReadonlyMap<string, StoredUser>;
   log(line: string): void;
   /** Called once a write or an audited refusal may have changed the world. */
@@ -109,6 +110,7 @@ export function createPackHandler(deps: PackDeps): RequestListener {
   async function answer(
     req: IncomingMessage,
     res: ServerResponse,
+    world: World,
     method: string,
     path: string | null,
     query: string
@@ -130,7 +132,7 @@ export function createPackHandler(deps: PackDeps): RequestListener {
     if ('refusal' in checked) {
       const { refusal } = checked;
       if (refusal.audit !== null) {
-        audit(deps.world, {
+        audit(world, {
           user: refusal.audit.user,
           pack: deps.pack,
           action: refusal.audit.action,
@@ -167,7 +169,7 @@ export function createPackHandler(deps: PackDeps): RequestListener {
     let reply: Reply;
     try {
       reply = match.route.run({
-        world: deps.world,
+        world,
         user: checked.user,
         params: match.params,
         query: new URLSearchParams(query),
@@ -187,7 +189,8 @@ export function createPackHandler(deps: PackDeps): RequestListener {
     const full = cut < 0 ? target : target.slice(0, cut);
     const path = full.startsWith(`${prefix}/`) ? full.slice(prefix.length) : null;
     const query = cut < 0 ? '' : target.slice(cut + 1);
+    const world = deps.world();
     // A throw in a request listener ends the process: answer() turns every one into a rejection.
-    guard(answer(req, res, method, path, query), res, `${method} ${path ?? full}`, deps.log);
+    guard(answer(req, res, world, method, path, query), res, `${method} ${path ?? full}`, deps.log);
   };
 }
