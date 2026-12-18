@@ -1346,4 +1346,17 @@ describe('the Custom links card', () => {
     fireEvent.click(discard);
     expect(document.activeElement).toBe(url());
   });
+
+  it('Discard of an added row, the field last edited, puts the focus on the first card heading', () => {
+    show('admin');
+    fireEvent.click(add());
+    fireEvent.change(screen.getByRole('textbox', { name: /^Name, / }), {
+      target: { value: 'Wiki' },
+    });
+    const discard = screen.getByRole('button', { name: 'Discard' });
+    discard.focus();
+    fireEvent.click(discard);
+    expect(screen.queryByRole('textbox', { name: /^Name, / })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Cluster' }));
+  });
 });
