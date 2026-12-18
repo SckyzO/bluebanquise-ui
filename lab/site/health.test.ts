@@ -1,0 +1,197 @@
+import { createServer as createHttp, type Server } from 'node:http';
+import { createServer as createTcp, type Socket } from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkHealth, waitHealthy, type HealthReport } from './health';
+
+type Canned = { status?: number; body?: unknown };
+type Routes = Record<string, Canned>;
+
+const closers: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  await Promise.all(closers.splice(0).map((close) => close()));
+});
+
+async function listen(server: Server | ReturnType<typeof createTcp>): Promise<string> {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  closers.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/** A stand-in that answers the canned JSON of each path (query included), 404 otherwise. */
+function standIn(routes: Routes): Promise<string> {
+  return listen(
+    createHttp((req, res) => {
+      const route = routes[req.url ?? ''];
+      res.statusCode = route ? (route.status ?? 200) : 404;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(route?.body ?? {}));
+    }),
+  );
+}
+
+/** A server that accepts and never answers. Its sockets are destroyed when it closes. */
+async function mute(): Promise<string> {
+  const sockets: Socket[] = [];
+  const server = createTcp((socket) => {
+    sockets.push(socket);
+  });
+  const url = await listen(server);
+  closers.unshift(async () => {
+    for (const socket of sockets) socket.destroy();
+  });
+  return url;
+}
+
+const GOOD_RULE = { name: 'a', health: 'ok', lastError: '' };
+const file = (name: string) => `/etc/prometheus/rules/prod/${name}`;
+
+function promRoutes(over: { targets?: Array<{ health: string }>; rules?: unknown[]; files?: string[] } = {}): Routes {
+  const files = over.files ?? ['ntp.yml'];
+  return {
+    '/-/ready': { body: 'ready' },
+    '/api/v1/targets?state=active': { body: { data: { activeTargets: over.targets ?? [{ health: 'up' }, { health: 'down' }] } } },
+    '/api/v1/rules': {
+      body: { data: { groups: files.map((f) => ({ file: file(f), rules: over.rules ?? [GOOD_RULE] })) } },
+    },
+  };
+}
+
+async function run(opts: {
+  prom?: Routes;
+  am?: Routes;
+  prometheus?: string;
+  lag?: number;
+  prodRules?: string[];
+  timeoutMs?: number;
+}): Promise<HealthReport> {
+  const prometheus = opts.prometheus ?? (await standIn(opts.prom ?? promRoutes()));
+  const alertmanager = await standIn(opts.am ?? { '/-/ready': { body: 'ready' } });
+  return checkHealth({
+    world: () => ({ now: 1_000_000 }) as never,
+    now: () => 1_000_000 + (opts.lag ?? 300),
+    prometheus,
+    alertmanager,
+    prodRules: opts.prodRules ?? ['ntp.yml'],
+    timeoutMs: opts.timeoutMs,
+  });
+}
+
+const part = (report: HealthReport, name: string) => report.parts.find((p) => p.name === name)!;
+
+describe('checkHealth', () => {
+  it('is ok when every part is', async () => {
+    const report = await run({});
+    expect(report.ok).toBe(true);
+    expect(report.parts.map((p) => [p.name, p.ok])).toEqual([
+      ['site', true],
+      ['prometheus', true],
+      ['targets', true],
+      ['rules', true],
+      ['alertmanager', true],
+    ]);
+    expect(part(report, 'site').detail).toBe('lag 300 ms');
+    expect(part(report, 'targets').detail).toBe('2 targets');
+  });
+
+  it('fails the site when its clock lags by 2500 ms', async () => {
+    const report = await run({ lag: 2500 });
+    expect(report.ok).toBe(false);
+    expect(part(report, 'site')).toEqual({ name: 'site', ok: false, detail: 'lag 2500 ms' });
+  });
+
+  it('fails the targets when one was not scraped yet', async () => {
+    const report = await run({ prom: promRoutes({ targets: [{ health: 'up' }, { health: 'unknown' }] }) });
+    expect(part(report, 'targets')).toEqual({ name: 'targets', ok: false, detail: '1 target not scraped yet' });
+    expect(report.ok).toBe(false);
+  });
+
+  it('fails the rules on an erring rule and names it', async () => {
+    const bad = { name: 'CpuHigh', health: 'err', lastError: 'many-to-many matching' };
+    const report = await run({ prom: promRoutes({ rules: [GOOD_RULE, bad] }) });
+    const rules = part(report, 'rules');
+    expect(rules.ok).toBe(false);
+    expect(rules.detail).toContain('CpuHigh');
+    expect(rules.detail).toContain('many-to-many matching');
+  });
+
+  it('fails the rules while one was not evaluated yet', async () => {
+    const report = await run({ prom: promRoutes({ rules: [GOOD_RULE, { name: 'b', health: 'unknown', lastError: '' }] }) });
+    expect(part(report, 'rules')).toEqual({ name: 'rules', ok: false, detail: '1 rules not evaluated yet' });
+  });
+
+  it('fails the rules when a prod file is not loaded', async () => {
+    const report = await run({ prodRules: ['ntp.yml', 'slurm.yml'] });
+    const rules = part(report, 'rules');
+    expect(rules.ok).toBe(false);
+    expect(rules.detail).toContain('slurm.yml');
+    expect(rules.detail).not.toContain('ntp.yml');
+  });
+
+  it("fails Alertmanager when its /-/ready answers 503", async () => {
+    const report = await run({ am: { '/-/ready': { status: 503 } } });
+    expect(part(report, 'alertmanager').ok).toBe(false);
+    expect(part(report, 'alertmanager').detail).toContain('503');
+    expect(part(report, 'prometheus').ok).toBe(true);
+  });
+
+  it('does not hang on a mute Prometheus', async () => {
+    const started = Date.now();
+    const report = await run({ prometheus: await mute(), timeoutMs: 500 });
+    expect(Date.now() - started).toBeLessThan(1500);
+    for (const name of ['prometheus', 'targets', 'rules']) {
+      expect(part(report, name)).toEqual({ name, ok: false, detail: 'timed out after 500 ms' });
+    }
+    expect(part(report, 'site').ok).toBe(true);
+    expect(part(report, 'alertmanager').ok).toBe(true);
+    expect(report.ok).toBe(false);
+  });
+
+  it('says what a refused connection was', async () => {
+    const report = await run({ prometheus: 'http://127.0.0.1:1' });
+    expect(part(report, 'prometheus').ok).toBe(false);
+    expect(part(report, 'prometheus').detail).not.toBe('');
+  });
+});
+
+describe('waitHealthy', () => {
+  const okReport: HealthReport = { ok: true, parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }] };
+  const badReport: HealthReport = { ok: false, parts: [{ name: 'site', ok: false, detail: 'lag 9000 ms' }] };
+
+  function fake(statuses: number[]) {
+    let clock = 0;
+    let calls = 0;
+    return {
+      calls: () => calls,
+      deps: {
+        now: () => clock,
+        sleep: async (ms: number) => {
+          clock += ms;
+        },
+        fetch: (async () => {
+          const status = statuses[Math.min(calls, statuses.length - 1)]!;
+          calls += 1;
+          return new Response(JSON.stringify(status === 200 ? okReport : badReport), { status });
+        }) as unknown as typeof fetch,
+      },
+    };
+  }
+
+  it('gives the ok report after 503, 503, 200', async () => {
+    const f = fake([503, 503, 200]);
+    expect(await waitHealthy('http://lab/health', 10_000, f.deps)).toEqual(okReport);
+    expect(f.calls()).toBe(3);
+  });
+
+  it('gives the last report at the deadline, with no call after it', async () => {
+    const f = fake([503]);
+    expect(await waitHealthy('http://lab/health', 3000, f.deps)).toEqual(badReport);
+    expect(f.calls()).toBe(3);
+  });
+
+  it('gives null when nothing was read', async () => {
+    const f = fake([503]);
+    const deps = { ...f.deps, fetch: (async () => { throw new Error('refused'); }) as unknown as typeof fetch };
+    expect(await waitHealthy('http://lab/health', 2000, deps)).toBeNull();
+  });
+});
