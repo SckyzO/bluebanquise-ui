@@ -35,7 +35,7 @@ export function OperationsTab({
       <SettingsSection
         id="grouping"
         title="Grouping"
-        description="How the Operations page groups the nodes that share a cause"
+        description="How the Operations page gathers the alerts of one cause"
         headingRef={headingRef}
       >
         <Thresholds list={GROUPING} fields={fields} />
@@ -43,7 +43,7 @@ export function OperationsTab({
       <SettingsSection
         id="ages"
         title="Age colours"
-        description="When the age of an item turns amber, then red, and when it is flagged for no update"
+        description="When an open item turns amber, then red, and when it counts as stale"
       >
         <Thresholds list={AGES} fields={fields} />
       </SettingsSection>

@@ -70,7 +70,7 @@ function SettingsPage({
     // this one drops its own padding (important, since its classes are joined without merging),
     // and from `lg` it keeps its `lg:p-8`, as the approved layout has it.
     <PageContainer className="max-lg:p-0!">
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         <PageHeader
           as="h1"
           title="Settings"
