@@ -152,6 +152,24 @@ There is no `BBUI_*` variable for them: a deployment sets `operations` in its ow
 }
 ```
 
+### Custom links
+
+`config.json` also takes a `customLinks` list: more links for the Tools of the sidebar, after the five services. Each is a `name` (1 to 40 characters), a `url` (`http` or `https` only) and, if you want it, `operatorsOnly: true`, which hides the link from viewers. There can be at most 20. A bad entry shows the warning banner and is left out.
+
+There is no `BBUI_*` variable for them. Set them in your own template, mounted as for `kpis` above, or in Settings, General, where an admin adds, orders and removes links under "Custom links" and then downloads the file. In the demo, a click shows a "Would open" toast, as the services do.
+
+<!-- prettier-ignore -->
+```jsonc
+{
+  "clusterName": "${BBUI_CLUSTER_NAME}",
+  // The other keys of docker/config.json.template stay, as they are.
+  "customLinks": [
+    { "name": "Wiki", "url": "https://wiki.example.org/cluster" },
+    { "name": "Ticketing", "url": "https://tickets.example.org", "operatorsOnly": true }
+  ]
+}
+```
+
 ## Presenter keys and the Director
 
 | Key              | Action                                                                                                                                             |
