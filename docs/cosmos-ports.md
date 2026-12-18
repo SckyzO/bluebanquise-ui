@@ -17,6 +17,7 @@ Every entry was checked against the code: the workaround it names is gone, or it
 | No single-key shortcut hook | Closed in 0.13.0 | `useShortcut` is exported. The app's own hook is gone, and `src/app/shortcuts.ts` calls the one from Cosmos. The alert list keeps its roving focus: it is the app's own list. |
 | No relative time-range control | Closed in 0.13.0 | `TimeRangeSelect`. `src/components/TimeRangeControls.tsx` stays as the app's binding (shared range, URL sync) around it, with the app's labels. |
 | `TooltipHelp` draws a `?` | Closed in 0.13.0 | `TooltipHelp` takes `icon="info"`. `HistoryNote` passes it. |
+| Slurm partition bar is hand-made | Closed in 0.15.0, `NodeStateBar` | `StateBar` in `src/pages/slurm/Partitions.tsx` is a thin wrapper over `NodeStateBar`: the flex segments painted with `nodeGridStateClass` are gone. A segment keeps at least 4 px, so one Down node among 384 shows. The Slurm cards, the partitions table and the node map style preview use it. |
 
 ## Missing props and attributes
 

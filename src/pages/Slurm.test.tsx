@@ -421,7 +421,8 @@ describe('the partitions panel', () => {
       mapLegend.getByText(label).closest('li')?.querySelector('span');
     const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
     const items = card.getAllByRole('listitem');
-    const segments = [...card.getByRole('img').children];
+    // NodeStateBar wraps the paint of a segment in a span of its own, which holds its share.
+    const segments = [...card.getByRole('img').children].map((s) => s.firstElementChild);
     expect(items.map((i) => i.textContent?.replace(/ \d+$/, ''))).toEqual([
       'Idle',
       'Mixed',
@@ -483,12 +484,12 @@ describe('the partitions panel', () => {
       renderStyled(personal, 'cards');
       const card = within(screen.getByRole('region', { name: 'Partition preempt' }));
       const labels = card.getAllByRole('listitem').map((i) => i.textContent?.replace(/ \d+$/, ''));
-      const segments = [...card.getByRole('img').children];
+      const segments = [...card.getByRole('img').children].map((s) => s.firstElementChild);
       expect(segments).toHaveLength(labels.length);
       segments.forEach((seg, i) => {
         const look = lookOf(personal, 'slurm', idOf(labels[i] ?? ''));
         has(seg, look);
-        expect(seg.classList.contains('forced-color-adjust-none')).toBe(true);
+        expect(seg?.classList.contains('forced-color-adjust-none')).toBe(true);
       });
     });
 
@@ -510,7 +511,9 @@ describe('the partitions panel', () => {
       const names = (bar.getAttribute('aria-label') ?? '')
         .split(', ')
         .map((x) => x.replace(/ \d+$/, ''));
-      [...bar.children].forEach((seg, i) => has(seg, lookOf(personal, 'slurm', idOf(names[i]))));
+      [...bar.children].forEach((seg, i) =>
+        has(seg.firstElementChild, lookOf(personal, 'slurm', idOf(names[i])))
+      );
     });
 
     it('falls back to the site style when there is no personal one', () => {
@@ -520,6 +523,16 @@ describe('the partitions panel', () => {
       has(mixed, lookOf(DEFAULT_NODE_MAP_STYLE, 'slurm', 'mix'));
       expect(mixed?.classList.contains('rounded-full')).toBe(false);
     });
+  });
+
+  it('keeps a single Down node among 384 visible, at least 4 px', () => {
+    // min-w-1 is 0.25rem, 4 px: a share of 1 in 384 would be under a pixel without it.
+    renderSlurm({ partitionsLayout: 'cards' });
+    const bar = screen
+      .getAllByRole('img')
+      .find((b) => /Down 1(,|$)/.test(b.getAttribute('aria-label') ?? ''));
+    const down = bar?.querySelector('[data-state]:last-child');
+    expect(down?.classList.contains('min-w-1')).toBe(true);
   });
 
   it('names only the non-zero states of a bar', () => {
