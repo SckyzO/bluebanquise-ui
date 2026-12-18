@@ -100,6 +100,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   return {
     clusterName: merged.clusterName === valid.clusterName ? valid.clusterName : config.clusterName,
     links,
+    customLinks: config.customLinks,
     slurm: {
       partitionsLayout:
         merged.slurm.partitionsLayout === valid.slurm.partitionsLayout

@@ -374,4 +374,100 @@ describe('loadConfig', () => {
       expect(config.nodeMapStyle.states.slurm?.mix).toEqual(edit);
     });
   });
+
+  describe('customLinks', () => {
+    const good = { name: 'Wiki', url: 'https://wiki.example/' };
+    const load = async (customLinks: unknown) => {
+      respond(JSON.stringify({ customLinks }));
+      return loadConfig();
+    };
+    const dropped = (problem: string) =>
+      `config.json has invalid values (${problem}): the defaults are used for them.`;
+
+    it('a missing key gives [] and no warning', async () => {
+      respond('{}');
+      const { config, warning } = await loadConfig();
+      expect(config.customLinks).toEqual([]);
+      expect(warning).toBeNull();
+    });
+
+    it('an empty list gives []', async () => {
+      const { config, warning } = await load([]);
+      expect(config.customLinks).toEqual([]);
+      expect(warning).toBeNull();
+    });
+
+    it('an old config.json without customLinks loads with no warning', async () => {
+      respond(
+        JSON.stringify({
+          clusterName: 'atlas',
+          links: {
+            grafana: 'http://mg1:3000/d/bb-node/node',
+            explore: 'http://mg1:3000/explore',
+            alertmanager: 'http://mg1:9093',
+            prometheus: 'http://mg1:9090',
+            thanos: 'http://mg1:10902',
+          },
+          slurm: { partitionsLayout: 'auto', partitionsCardsMax: '4' },
+          hosts: { verdictColor: 'risk' },
+          nodeMapStyle: { preset: 'bluebanquise' },
+        })
+      );
+      const { config, warning } = await loadConfig();
+      expect(warning).toBeNull();
+      expect(config.customLinks).toEqual([]);
+    });
+
+    it('a value that is not a list gives [] and a warning', async () => {
+      const { config, warning } = await load('x');
+      expect(config.customLinks).toEqual([]);
+      expect(warning).toBe(dropped('customLinks must be a list'));
+    });
+
+    it.each(['javascript:alert(1)', 'ftp://x', 'not a url'])(
+      'drops a link whose url is %s',
+      async (url) => {
+        const { config, warning } = await load([{ name: 'Bad', url }]);
+        expect(config.customLinks).toEqual([]);
+        expect(warning).toBe(dropped('customLinks[0].url must be an http(s) URL'));
+      }
+    );
+
+    it.each(['', '   ', 'x'.repeat(41)])('drops a link whose name is %j', async (name) => {
+      const { config, warning } = await load([{ name, url: good.url }]);
+      expect(config.customLinks).toEqual([]);
+      expect(warning).toBe(dropped('customLinks[0].name must be 1 to 40 characters'));
+    });
+
+    it('drops an item that is not an object and keeps the others', async () => {
+      const { config, warning } = await load([null, good]);
+      expect(config.customLinks).toEqual([good]);
+      expect(warning).toBe(dropped('customLinks[0] must be an object'));
+    });
+
+    it('drops a link whose operatorsOnly is not a boolean', async () => {
+      const { config, warning } = await load([{ ...good, operatorsOnly: 'yes' }]);
+      expect(config.customLinks).toEqual([]);
+      expect(warning).toBe(dropped('customLinks[0].operatorsOnly must be true or false'));
+    });
+
+    it('stores the name trimmed and keeps operatorsOnly and the icon as written', async () => {
+      const { config, warning } = await load([
+        { name: '  Wiki  ', url: good.url, icon: 'no-such-icon', operatorsOnly: true },
+        { ...good, icon: '' },
+      ]);
+      expect(config.customLinks).toEqual([
+        { name: 'Wiki', url: good.url, icon: 'no-such-icon', operatorsOnly: true },
+        good,
+      ]);
+      expect(warning).toBeNull();
+    });
+
+    it('keeps the first 20 links of 21 and warns once', async () => {
+      const links = Array.from({ length: 21 }, (_, i) => ({ name: `L${i}`, url: good.url }));
+      const { config, warning } = await load(links);
+      expect(config.customLinks).toEqual(links.slice(0, 20));
+      expect(warning).toBe(dropped('customLinks has more than 20 links: the rest are dropped'));
+    });
+  });
 });

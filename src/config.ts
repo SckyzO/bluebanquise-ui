@@ -48,6 +48,17 @@ export const OPERATIONS_RANGES: Record<keyof OperationsConfig, { min: number; ma
   noUpdateMin: { min: 10, max: 2880 },
 };
 
+export type CustomLink = { name: string; url: string; icon?: string; operatorsOnly?: boolean };
+
+export const CUSTOM_LINKS_MAX = 20;
+export const CUSTOM_LINK_NAME_MAX = 40;
+
+// A sidebar label: 1 to 40 characters once trimmed.
+export const isCustomLinkName = (name: string): boolean => {
+  const length = name.trim().length;
+  return length >= 1 && length <= CUSTOM_LINK_NAME_MAX;
+};
+
 export type Config = {
   clusterName: string;
   links: {
@@ -57,6 +68,7 @@ export type Config = {
     prometheus: string;
     thanos: string;
   };
+  customLinks: CustomLink[];
   slurm: {
     partitionsLayout: PartitionsLayoutSetting;
     partitionsCardsMax: number;
@@ -81,6 +93,7 @@ export const DEFAULT_CONFIG: Config = {
     // Thanos Query's web UI, on its default HTTP port.
     thanos: 'http://mg1:10902',
   },
+  customLinks: [],
   slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4 },
   hosts: { verdictColor: 'risk' },
   kpis: DEFAULT_KPI_EXPRESSIONS,
@@ -163,6 +176,40 @@ export function validateConfig(parsed: unknown): LoadedConfig {
       if (candidate === undefined) continue;
       if (isHttpUrl(candidate)) links[key] = candidate;
       else problems.push(`links.${key} must be an http(s) URL`);
+    }
+  }
+
+  const customLinks: CustomLink[] = [];
+  if (parsed.customLinks !== undefined) {
+    if (!Array.isArray(parsed.customLinks)) {
+      problems.push('customLinks must be a list');
+    } else {
+      const items: unknown[] = parsed.customLinks;
+      items.slice(0, CUSTOM_LINKS_MAX).forEach((item, index) => {
+        const at = `customLinks[${index}]`;
+        if (!isRecord(item)) {
+          problems.push(`${at} must be an object`);
+          return;
+        }
+        const { name, url, icon, operatorsOnly } = item;
+        if (typeof name !== 'string' || !isCustomLinkName(name)) {
+          problems.push(`${at}.name must be 1 to ${CUSTOM_LINK_NAME_MAX} characters`);
+        } else if (!isHttpUrl(url)) {
+          problems.push(`${at}.url must be an http(s) URL`);
+        } else if (operatorsOnly !== undefined && typeof operatorsOnly !== 'boolean') {
+          problems.push(`${at}.operatorsOnly must be true or false`);
+        } else {
+          customLinks.push({
+            name: name.trim(),
+            url,
+            ...(typeof icon === 'string' && icon !== '' ? { icon } : {}),
+            ...(typeof operatorsOnly === 'boolean' ? { operatorsOnly } : {}),
+          });
+        }
+      });
+      if (items.length > CUSTOM_LINKS_MAX) {
+        problems.push(`customLinks has more than ${CUSTOM_LINKS_MAX} links: the rest are dropped`);
+      }
     }
   }
 
@@ -286,7 +333,10 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     ...identical,
   ].filter((sentence) => sentence !== null);
   const warning = sentences.length ? sentences.join(' ') : null;
-  return { config: { clusterName, links, slurm, hosts, kpis, operations, nodeMapStyle }, warning };
+  return {
+    config: { clusterName, links, customLinks, slurm, hosts, kpis, operations, nodeMapStyle },
+    warning,
+  };
 }
 
 // A 404, or a page that is not JSON (the Vite dev server answers unknown paths with
