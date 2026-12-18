@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { hostFixture } from './fixtures/hosts';
@@ -11,7 +11,7 @@ const GOING: RunView = {
   going: true,
   done: false,
   step: 'probe',
-  message: 'Back to production: step 2 of 5, Probe now…',
+  message: 'Back to production: step 2 of 6, Probe now…',
 };
 const STOPPED: RunView = {
   kind: 'back',
@@ -53,6 +53,31 @@ function show(
 const line = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-next-line]');
 
 describe('NextLine', () => {
+  it('reads the number of the next step, and skips a Drain nobody can act on', () => {
+    const { container } = show('c017');
+    const next = within(line(container)!);
+    expect(next.getByText('Step 2:')).toHaveClass('sr-only');
+    cleanup();
+
+    // Slurm is stale: Drain is unknown, and the record is next.
+    const c017 = hostFixture('c017');
+    const input = {
+      ...c017,
+      sources: { ...c017.sources, slurm: { ...c017.sources.slurm, asOf: 0 } },
+    };
+    const steps = productionSteps(input);
+    expect(steps[0]).toMatchObject({ id: 'drain', state: 'unknown' });
+    const { container: stale } = render(
+      <MemoryRouter>
+        <NextLine steps={steps} out view={null} onStop={() => {}} onSteps={() => {}} />
+      </MemoryRouter>
+    );
+    const staleLine = within(line(stale)!);
+    expect(staleLine.getByText('Step 2:')).toBeInTheDocument();
+    expect(staleLine.getByText('Repair it, then write down what was done')).toBeInTheDocument();
+    expect(staleLine.queryByText('Drain it in Slurm')).toBeNull();
+  });
+
   it('says the next step out of production: its number, its title, the progress and the link', () => {
     const { container } = show('c017');
     const next = within(line(container)!);
@@ -91,7 +116,7 @@ describe('NextLine', () => {
     const { container, again } = show('c017', GOING, { onStop });
     const next = within(line(container)!);
     expect(next.getAllByRole('status')).toHaveLength(1);
-    expect(next.getByRole('status')).toHaveTextContent(/^Back to production: step 2 of 5/);
+    expect(next.getByRole('status')).toHaveTextContent(/^Back to production: step 2 of 6/);
     expect(next.queryByText('Next')).toBeNull();
     expect(next.queryByRole('progressbar')).toBeNull();
     expect(next.queryByRole('link')).toBeNull();
@@ -109,7 +134,7 @@ describe('NextLine', () => {
     expect(status).toBeEmptyDOMElement();
     again(GOING);
     expect(screen.getByRole('status')).toBe(status);
-    expect(status).toHaveTextContent(/^Back to production: step 2 of 5/);
+    expect(status).toHaveTextContent(/^Back to production: step 2 of 6/);
     expect(line(container)).toContainElement(status);
   });
 

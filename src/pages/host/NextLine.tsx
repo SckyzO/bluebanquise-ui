@@ -4,7 +4,7 @@
 import { Badge } from '@sckyzo/cosmos-react';
 import { StepMark } from '../../components/StepMark';
 import { RunLine } from './RunLine';
-import { stepsDone, type ProductionStep } from './production';
+import { nextStep, stepsDone, type ProductionStep } from './production';
 import { StepProgress } from './StepProgress';
 import { STEP_TITLES } from './stepWords';
 import { TabLink } from './TabLink';
@@ -41,7 +41,7 @@ export function NextLine({
 }) {
   if (!out && view === null) return null;
   const done = stepsDone(steps);
-  const index = steps.findIndex((s) => s.state !== 'done');
+  const next = nextStep(steps);
   const frame = view === null ? 'next' : view.going ? 'going' : view.done ? 'done' : 'stopped';
   return (
     <div
@@ -53,10 +53,13 @@ export function NextLine({
           <span className="text-xs font-semibold tracking-wide text-amber-700 uppercase dark:text-amber-400">
             Next
           </span>
-          {index !== -1 && (
+          {next !== undefined && (
             <>
-              <StepMark tone="next">{index + 1}</StepMark>
-              <span className="text-sm font-medium">{STEP_TITLES[steps[index]!.id]}</span>
+              <StepMark tone="next">{steps.indexOf(next) + 1}</StepMark>
+              <span className="text-sm font-medium">
+                <span className="sr-only">{`Step ${steps.indexOf(next) + 1}: `}</span>
+                {STEP_TITLES[next.id]}
+              </span>
             </>
           )}
           <StepProgress done={done} total={steps.length} />

@@ -13,6 +13,7 @@ import {
   CirclePause,
   CirclePlay,
   ListChecks,
+  Lock,
   MessageSquare,
   NotebookPen,
   RefreshCw,
@@ -39,6 +40,7 @@ import type { HostDialog } from './HostActionDialogs';
 import {
   inMaintenance,
   isStale,
+  nextStep,
   noFreshData,
   runBlockedReason,
   slurmReasonParts,
@@ -179,7 +181,7 @@ export function TodoCard({
   const done = stepsDone(steps);
   const going = view?.going === true && view.kind === 'back';
   const blocked = runBlockedReason(steps, view?.going === true && view.kind === 'takeOut');
-  const next = steps.find((s) => s.state !== 'done');
+  const next = nextStep(steps);
   const section = useRef<HTMLElement | null>(null);
   // The step whose button held the focus as it left the page, until the effect below has moved it.
   const lostFrom = useRef<StepId | null>(null);
@@ -323,7 +325,12 @@ export function TodoCard({
   const reasonOf = (step: ProductionStep): ReactNode => {
     switch (step.state) {
       case 'blocked':
-        return step.blockedBy;
+        return (
+          <>
+            <Lock aria-hidden="true" className="me-1 inline size-3 align-[-1px]" />
+            {step.blockedBy}
+          </>
+        );
       case 'unknown':
         return step.stale === undefined
           ? null
@@ -396,14 +403,14 @@ export function TodoCard({
                 size="sm"
                 data-run
                 disabled={blocked !== null}
-                aria-describedby={blocked === null || view !== null ? undefined : reasonId}
+                aria-describedby={blocked === null || view?.going === true ? undefined : reasonId}
                 onClick={onRun}
               >
                 Run the remaining steps
               </Button>
             )}
             <RunLine view={view} onStop={onStop} afterStop={afterStop} />
-            {!going && view === null && blocked !== null && (
+            {blocked !== null && view?.going !== true && (
               <p id={reasonId} className="text-xs text-(--color-text-secondary)">
                 {blocked}
               </p>
@@ -454,7 +461,7 @@ export function TodoCard({
               const inFlight = going && view?.step === step.id;
               // The step in flight keeps its button, disabled and described by what it does.
               const disabled = inFlight || step.state === 'blocked' || step.state === 'unknown';
-              const isNext = step === next && (step.state === 'todo' || step.state === 'failed');
+              const isNext = step === next;
               const state = inFlight
                 ? 'running'
                 : isNext && step.state === 'todo'

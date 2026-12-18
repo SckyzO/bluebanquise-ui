@@ -32,6 +32,14 @@ export function stepsDone(steps: ProductionStep[]): number {
   return steps.filter((s) => s.state === 'done').length;
 }
 
+/**
+ * The next step: the first one to do or that failed. A step that is blocked, or unknown while its
+ * pack is stale, is not one anyone can act on, so it is never next.
+ */
+export function nextStep(steps: ProductionStep[]): ProductionStep | undefined {
+  return steps.find((s) => s.state === 'todo' || s.state === 'failed');
+}
+
 /** Why no other run starts while one goes: one run at a time on a page. */
 export function stillRunning(kind: 'back' | 'takeOut'): string {
   return kind === 'takeOut'

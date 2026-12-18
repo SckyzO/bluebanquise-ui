@@ -9,7 +9,7 @@ const GOING: RunView = {
   going: true,
   done: false,
   step: 'probe',
-  message: 'Back to production: step 2 of 5, Probe now…',
+  message: 'Back to production: step 2 of 6, Probe now…',
 };
 const STOPPED: RunView = {
   kind: 'back',
@@ -41,7 +41,7 @@ describe('RunLine', () => {
     // One live region: the spinner says nothing of its own.
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent(
-      /^Back to production: step 2 of 5, Probe now…$/
+      /^Back to production: step 2 of 6, Probe now…$/
     );
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(onStop).toHaveBeenCalledTimes(1);
@@ -75,7 +75,7 @@ describe('RunLine', () => {
     rerender(page(<RunLine view={GOING} onStop={() => {}} />));
     // The same region, now with the message.
     expect(screen.getByRole('status')).toBe(status);
-    expect(status).toHaveTextContent(/^Back to production: step 2 of 5, Probe now…$/);
+    expect(status).toHaveTextContent(/^Back to production: step 2 of 6, Probe now…$/);
     expect(status.parentElement).not.toHaveClass('sr-only');
   });
 

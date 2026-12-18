@@ -41,7 +41,14 @@ const viewOf = (run: CardRun): RunView | null =>
 
 function show(
   name: FixtureName,
-  opts: { steps?: ProductionStep[]; running?: CardRun; now?: number; input?: HostInput } = {}
+  opts: {
+    steps?: ProductionStep[];
+    running?: CardRun;
+    /** A run that has ended: its last status. */
+    ended?: RunView;
+    now?: number;
+    input?: HostInput;
+  } = {}
 ) {
   const input: HostInput = opts.input ?? hostFixture(name);
   const steps = opts.steps ?? productionSteps(input);
@@ -60,7 +67,7 @@ function show(
         <TodoCard
           input={input}
           steps={list}
-          view={viewOf(running)}
+          view={opts.ended ?? viewOf(running)}
           intent="warning"
           headingRef={headingRef}
           {...handlers}
@@ -277,6 +284,23 @@ describe('TodoCard', () => {
     expect(run).toHaveAccessibleDescription('Write down what was done first (step 2).');
   });
 
+  it('Run keeps its reason and its description once a run has ended, and only a run going hides them', () => {
+    const ended: RunView = {
+      kind: 'takeOut',
+      going: false,
+      done: true,
+      step: null,
+      message: 'c017 is out of production',
+    };
+    show('c017', { ended });
+    const run = screen.getByRole('button', { name: 'Run the remaining steps' });
+    expect(run).toBeDisabled();
+    expect(run).toHaveAccessibleDescription('Write down what was done first (step 2).');
+    expect(screen.getByRole('status')).toHaveTextContent('c017 is out of production');
+    // The reason is stated once, in the card.
+    expect(screen.getAllByText('Write down what was done first (step 2).')).toHaveLength(1);
+  });
+
   it('Run says the other reasons of runBlockedReason, and runs when there is none', () => {
     const record: ProductionStep = {
       id: 'record',
@@ -480,6 +504,36 @@ describe('TodoCard', () => {
       'Probes still fail: acknowledge once they pass.'
     );
     expect(within(row(2)).getByRole('button')).toHaveAccessibleDescription('Never probed');
+  });
+
+  it('puts a lock, hidden from a screen reader, before the reason of a blocked step only', () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'todo' },
+      { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
+      { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
+    ];
+    show('c017', { steps });
+    const lock = row(3).querySelector('svg.lucide-lock');
+    expect(lock).not.toBeNull();
+    expect(lock).toHaveAttribute('aria-hidden', 'true');
+    // The lock sits in the reason's line, before its text.
+    expect(lock!.parentElement).toHaveTextContent('Probes still fail: acknowledge once they pass.');
+    expect(row(2).querySelector('svg.lucide-lock')).toBeNull();
+  });
+
+  it('on an out node with stale Slurm, the first step to do is next, not the Drain nobody can act on', () => {
+    const c017 = hostFixture('c017');
+    const input: HostInput = {
+      ...c017,
+      sources: { ...c017.sources, slurm: { ...c017.sources.slurm, asOf: 0 } },
+    };
+    const steps = productionSteps(input);
+    expect(steps[0]).toMatchObject({ id: 'drain', state: 'unknown' });
+    show('c017', { input, steps, now: Date.now() });
+    expect(within(row(1)).getByRole('button', { name: 'Drain…' })).toBeDisabled();
+    expect(row(1)).not.toHaveTextContent('Step 1, next');
+    expect(row(2)).toHaveTextContent('Step 2, next: ');
+    expect(isPrimary(within(row(2)).getByRole('button', { name: 'Add note…' }))).toBe(true);
   });
 
   it('keeps danger on a failed step, even when it is the next one', () => {
