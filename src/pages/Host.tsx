@@ -1,7 +1,7 @@
 import { EmptyState, Link, Tabs } from '@sckyzo/cosmos-react';
-import { ArrowDown, CircleHelp } from 'lucide-react';
+import { CircleHelp } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { useLocation, useParams, useSearchParams } from 'react-router';
 import { focusHeading } from '../app/focus';
 import { useRole } from '../app/role';
 import { formatWhen, useTimeZone } from '../app/time';
@@ -13,7 +13,6 @@ import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot } from '../data/source';
 import { verdictOf } from '../data/verdict';
 import { attentionRows, attentionText } from './host/attention';
-import { BackToProduction } from './host/BackToProduction';
 import {
   HostActionDialogs,
   type DialogRequest,
@@ -27,18 +26,11 @@ import { JobsTab } from './host/JobsTab';
 import { JournalPage } from './host/JournalPage';
 import { createJobsOn } from './host/jobsOn';
 import { Metrics } from './host/Metrics';
-import { NeedsAttention } from './host/NeedsAttention';
+import { NextLine } from './host/NextLine';
 import { OverviewTab } from './host/OverviewTab';
 import { Probes } from './host/Probes';
-import {
-  productionFacts,
-  productionOf,
-  productionSteps,
-  runStepsOf,
-  stepsDone,
-} from './host/production';
-import { RunLine } from './host/RunLine';
-import { TabLink } from './host/TabLink';
+import { TodoCard } from './host/TodoCard';
+import { productionOf, productionSteps, runStepsOf } from './host/production';
 import { hostTabOf, withTab, type HostTab } from './host/tabs';
 import { useStepRun } from './host/useStepRun';
 
@@ -81,7 +73,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   const { role } = useRole();
 
   // The way back to production, computed from the state, and the page's one run: it goes on
-  // whatever the tab, and the band and the card read it.
+  // whatever the tab, and the next line and the card read it.
   const production = productionOf(input).state;
   const verdict = verdictOf(input, running, hosts.verdictColor, (t) =>
     formatWhen(t, now, timeZone)
@@ -97,7 +89,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   // The pause belongs to this page: the range is the only thing that carries to another.
   const [paused, setPaused] = useState(false);
 
-  // The page's one open dialog, whoever asks for it: the header's menus, the band or the card. An
+  // The page's one open dialog, whoever asks for it: the header's menus or the card. An
   // action on the host opens the dialog of its menu item, as the Actions menu would.
   const [request, setRequest] = useState<DialogRequest | null>(null);
   const openItem = useCallback(
@@ -109,7 +101,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
     if (kind === 'run' || kind === 'logbook' || kind === 'takeOver') {
       return setRequest({ kind, returnFocus });
     }
-    // The band and the card show a button only while its action applies, as the menu does:
+    // The card shows a button only while its action applies, as the menu does:
     // host/buttonItems.test.tsx checks that each state that shows a button gives its item.
     const item = menuItems([detail.host], { role, sources }).find((i) => i.key === kind);
     if (item !== undefined && item.disabled === null) openItem(item, returnFocus);
@@ -130,7 +122,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
     [setParams]
   );
   // A link to a tab moves the focus to the tab's trigger, once that tab is the selected one. The
-  // band's link to the steps opens the Overview and moves it to the card's heading.
+  // next line's link to the steps opens the Overview and moves it to the card's heading.
   const tabList = useRef<HTMLDivElement>(null);
   const cardHeading = useRef<HTMLHeadingElement>(null);
   const focusTo = useRef<{ tab: HostTab; target: 'trigger' | 'card' } | null>(null);
@@ -153,28 +145,25 @@ function HostPage({ detail }: { detail: HostDetail }) {
     else tabList.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   });
 
+  // A link to #back-to-production, to a host out of production: once the card has rendered on the
+  // Overview, its heading takes the focus, which brings it into view. The hash is settled at the
+  // first render: a host not out then ignores it for good, so that it does not take the focus later,
+  // when the node goes out. Once only: the card going and coming back does not call the focus again.
+  const { hash } = useLocation();
+  const [hashAtLoad] = useState(() => hash === '#back-to-production' && out);
+  const hashFocused = useRef(false);
+  useEffect(() => {
+    if (!hashAtLoad || hashFocused.current || tab !== 'overview' || !out) return;
+    hashFocused.current = true;
+    focusHeading(cardHeading.current);
+  }, [hashAtLoad, tab, out]);
+
   const { probes } = detail.supervision;
   const failed = probes.filter((p) => p.ok === false).length;
 
-  // The band's status: the run's line, its live region on the page whenever the band shows; out
-  // of production, with no run to tell of, the link to the steps left.
+  // The reason of an action opens with the first thing to handle: the title of its attention row.
   const rows = attentionRows(input);
-  const left = steps.length - stepsDone(steps);
-  const status =
-    rows.length > 0 || run.view !== null || out ? (
-      <div className="flex flex-wrap items-center gap-2">
-        <RunLine view={run.view} onStop={run.stop} alone={rows.length === 0} />
-        {run.view === null && out && (
-          // The mockup's link: small, light, with an arrow down to the card.
-          <TabLink tab="overview" onTab={toSteps} variant="opacity-hover" className="text-xs">
-            {`${left} ${left === 1 ? 'step' : 'steps'} to production`}
-            <ArrowDown aria-hidden className="size-3.5" />
-          </TabLink>
-        )}
-      </div>
-    ) : undefined;
-  const { facts, suggestions } = productionFacts(input, steps);
-  // An action's reason opens with the title of the first row, and a comma to go on from.
+  // A comma goes on from it.
   const prefill =
     rows.length === 0 ? '' : `${attentionText(rows[0]!, (t) => formatWhen(t, now, timeZone))}, `;
 
@@ -189,21 +178,10 @@ function HostPage({ detail }: { detail: HostDetail }) {
         onAction={openItem}
         running={going?.kind ?? null}
       />
-      <NeedsAttention
-        rows={rows}
-        now={now}
-        onAction={open}
-        status={status}
-        tone={
-          run.view === null
-            ? undefined
-            : run.view.going
-              ? 'info'
-              : run.view.done
-                ? 'success'
-                : 'danger'
-        }
-      />
+      {/* The card holds the run's line on the Overview while it shows: one live region per screen. */}
+      {!(tab === 'overview' && out) && (
+        <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} onSteps={toSteps} />
+      )}
       <div ref={tabList}>
         <Tabs value={tab} onChange={(next) => setTab(hostTabOf(next))}>
           <Tabs.List>
@@ -242,14 +220,13 @@ function HostPage({ detail }: { detail: HostDetail }) {
               paused={paused}
               onTab={onTab}
               onLogbook={openLogbook}
-              backToProduction={
+              todo={
                 out ? (
-                  <BackToProduction
+                  <TodoCard
                     input={input}
                     steps={steps}
-                    facts={facts}
-                    suggestions={suggestions}
-                    running={going === null ? null : { kind: going.kind, step: going.step }}
+                    intent={verdict.intent}
+                    view={run.view}
                     onOpen={open}
                     onProbe={probe}
                     onRun={() => open('run')}
@@ -287,7 +264,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
         detail={detail}
         steps={steps}
         production={production}
-        record={steps[0]?.record ?? null}
+        record={steps.find((s) => s.id === 'record')?.record ?? null}
         request={request}
         prefill={prefill}
         onClose={close}
@@ -297,7 +274,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   );
 }
 
-/** The host page at `/hosts/<name>`: one host's header, what needs attention, and eight tabs. */
+/** The host page at `/hosts/<name>`: one host's header, the next step, and eight tabs. */
 export function Host() {
   const { name = '' } = useParams();
   const detail = useHostDetail(name);

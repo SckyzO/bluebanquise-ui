@@ -104,10 +104,10 @@ describe('useStepRun', () => {
         going: true,
         done: false,
         step: 'probe',
-        message: 'Back to production: step 2 of 5, Probe now…',
+        message: 'Back to production: step 3 of 6, Probe now…',
       });
 
-      // The pass takes 2.6 s; once Supervision shows every probe passing, step 3 is already done
+      // The pass takes 2.6 s; once Supervision shows every probe passing, Acknowledge is already done
       // (c211 is not latched), so End maintenance goes at once.
       play(5_000);
       expect(acts.ack).not.toHaveBeenCalled();
@@ -117,12 +117,12 @@ describe('useStepRun', () => {
       expect(result.current.view).toMatchObject({
         going: true,
         step: 'resume',
-        message: 'Back to production: step 5 of 5, Resume…',
+        message: 'Back to production: step 6 of 6, Resume…',
       });
 
       // Slurm shows the node back at its next read, at most one refresh later.
       play(35_000);
-      // Ended with every step done: the band draws it as a success.
+      // Ended with every step done: the run's line draws it as a success.
       expect(result.current.view).toEqual({
         kind: 'back',
         going: false,
@@ -206,6 +206,17 @@ describe('useStepRun', () => {
     expect(recordAction.mock.calls).toEqual([
       [{ hosts: ['c001'], action: 'Take out of production', text: 'disk swap' }, 'jdoe'],
     ]);
+  });
+
+  it("a back run's Drain is journaled under its own name, not the take-out's", () => {
+    const { source, recordAction, acts } = spied();
+    const { result } = mount(source, 'c330');
+    act(() => result.current.start('back', 'fan swapped'));
+    play(1_000);
+    expect(acts.drain).toHaveBeenCalledOnce();
+    const actions = recordAction.mock.calls.map(([entry]) => entry.action);
+    expect(actions[0]).toBe('Drain');
+    expect(actions).not.toContain('Take out of production');
   });
 
   it("a refusal stops the run with the pack's message", () => {
@@ -343,7 +354,7 @@ describe('useStepRun', () => {
       act(() => real.director.reset());
       expect(result.current.view).toMatchObject({
         going: false,
-        message: 'Stopped at step 2: Lost track of Probe now: its job is no longer listed.',
+        message: 'Stopped at step 3: Lost track of Probe now: its job is no longer listed.',
       });
       play(60_000);
       expect(acts.probe).toHaveBeenCalledTimes(1);

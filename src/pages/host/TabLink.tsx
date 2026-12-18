@@ -11,25 +11,31 @@ import { withTab, type HostTab } from './tabs';
  *
  * A link of text is drawn as a card header's link: 12 px, with a trailing arrow hidden from
  * assistive technology, so its name stays its text. A link that brings its own icon among its
- * children (the band's arrow down to the steps, the drift line's cross) gets neither: it keeps
- * the look its caller gives it.
+ * children (the drift line's cross) gets neither: it keeps the look its caller gives it. `hash`
+ * ends the `href` with `#hash`.
  */
 export function TabLink({
   tab,
   onTab,
+  hash,
   className,
   children,
   ...props
-}: Omit<LinkProps, 'href' | 'onClick'> & { tab: HostTab; onTab(tab: HostTab): void }) {
+}: Omit<LinkProps, 'href' | 'onClick'> & {
+  tab: HostTab;
+  onTab(tab: HostTab): void;
+  hash?: string;
+}) {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const search = withTab(params, tab).toString();
+  const anchor = hash === undefined ? '' : `#${hash}`;
   const ownIcon = Children.toArray(children).some(isValidElement);
   return (
     <Link
       {...props}
       className={ownIcon ? className : ['text-xs', className].filter(Boolean).join(' ')}
-      href={search === '' ? pathname : `${pathname}?${search}`}
+      href={`${search === '' ? pathname : `${pathname}?${search}`}${anchor}`}
       onClick={(e) => {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();

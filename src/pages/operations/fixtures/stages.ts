@@ -63,8 +63,8 @@ export function makeBack(over: Partial<BackRow> = {}): BackRow {
 
 /**
  * A node in maintenance since `since`, drained by its author, as Supervision and Slurm say it, and
- * its detail. `record`: the time of a note on it (step 1); `probed`: the time of a pass where every
- * probe passed (step 2 once after the record).
+ * its detail. `record`: the time of a note on it (the record step); `probed`: the time of a pass where every
+ * probe passed (the probe step once after the record).
  */
 export function maintenanceNode(
   name: string,
