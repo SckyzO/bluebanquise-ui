@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { addFilter, defaultFilterName, removeFilter, type SavedFilter } from './savedFilters';
+import {
+  addFilter,
+  defaultFilterName,
+  removeFilter,
+  renameFilter,
+  type SavedFilter,
+} from './savedFilters';
 
 const filter = (over: Partial<SavedFilter> = {}): SavedFilter => ({
   id: '1',
@@ -65,5 +71,47 @@ describe('saved filters', () => {
     // No severity picked is written `severity=`.
     expect(defaultFilterName('alerts', 'severity=&state=firing')).toBe('No severity, firing');
     expect(defaultFilterName('alerts', 'severity=')).toBe('No severity');
+  });
+});
+
+describe('renameFilter', () => {
+  const list = [
+    filter({ id: '1', name: 'Critical' }),
+    filter({ id: '2', name: 'Warnings' }),
+    filter({ id: '3', page: 'hosts', name: 'Compute', search: 'q=cn' }),
+  ];
+
+  it('trims the name and keeps everything else', () => {
+    const result = renameFilter(list, '1', '  Pages  ');
+    expect(result).toEqual({
+      list: [filter({ id: '1', name: 'Pages' }), list[1], list[2]],
+    });
+  });
+
+  it('refuses an empty name', () => {
+    expect(renameFilter(list, '1', '')).toEqual({ error: 'empty' });
+    expect(renameFilter(list, '1', '   ')).toEqual({ error: 'empty' });
+  });
+
+  it('refuses a name over 60 characters and accepts 60', () => {
+    expect(renameFilter(list, '1', 'x'.repeat(61))).toEqual({ error: 'long' });
+    expect(renameFilter(list, '1', 'x'.repeat(60))).toHaveProperty('list');
+  });
+
+  it('refuses the name of another filter of the page, in any case', () => {
+    expect(renameFilter(list, '1', 'warnings')).toEqual({ error: 'duplicate' });
+  });
+
+  it('accepts its own name in another case', () => {
+    const result = renameFilter(list, '1', 'critical');
+    expect('list' in result && result.list[0].name).toBe('critical');
+  });
+
+  it('accepts the name of a filter of another page', () => {
+    expect(renameFilter(list, '1', 'Compute')).toHaveProperty('list');
+  });
+
+  it('leaves the list unchanged for an unknown id', () => {
+    expect(renameFilter(list, '99', 'Anything')).toEqual({ list });
   });
 });
