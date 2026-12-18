@@ -276,8 +276,24 @@ describe('LatestLogs', () => {
     ).toHaveAttribute('href', '/hosts/c017/logs');
   });
 
-  it('says "No error in the last 24 h" when only info lines are there', () => {
-    render(<LatestLogs host="c017" logs={[line(1, 'one', 'info')]} now={NOW} />);
+  const DAY = 24 * 60 * 60 * 1000;
+  const info = (n: number, age: number): LogLine => ({ ...line(n, 'one', 'info'), ts: NOW - age });
+
+  it('says no line from the host, neutrally, when Loki holds none', () => {
+    render(<LatestLogs host="c017" logs={[]} now={NOW} />);
+    expect(screen.getByText('No line from c017 in what Loki holds now.')).toBeInTheDocument();
+    expect(screen.queryByText(/last 24 h/)).toBeNull();
+    expect(screen.queryByRole('log')).toBeNull();
+  });
+
+  it('claims no 24 h when the lines held reach back less than that', () => {
+    render(<LatestLogs host="c017" logs={[info(1, 60_000)]} now={NOW} />);
+    expect(screen.getByText('No warning or error in what Loki holds now.')).toBeInTheDocument();
+    expect(screen.queryByText('No error in the last 24 h')).toBeNull();
+  });
+
+  it('says "No error in the last 24 h" when the lines held reach back 24 h and none is above info', () => {
+    render(<LatestLogs host="c017" logs={[info(1, DAY), info(2, 60_000)]} now={NOW} />);
     expect(screen.getByText('No error in the last 24 h')).toBeInTheDocument();
     expect(screen.queryByRole('log')).toBeNull();
   });
