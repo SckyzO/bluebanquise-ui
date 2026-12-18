@@ -1,14 +1,17 @@
 # The lab: a simulated BlueBanquise site behind Apache. lab/lab.sh drives it, through make; the base
 # publishes no port. The site and Apache carry the path of the worktree that started them.
 #
-# mem_limit of the site: about twice the peak of a burst, rounded up to 64 MiB. One login check
-# (Werkzeug's scrypt, N=32768 r=8) allocates about 32 MiB outside the JS heap, Node's thread pool runs
-# up to 4 at once, and the healthcheck starts a Node process of its own: 77 MiB idle + 4 x 32 MiB +
-# the check is about 230 MiB at worst. Measured (2026-12-18) with make lab-up, the limit lifted
-# (docker update -m 1g, then a restart), 8 parallel `curl -u akim:akim-lab` on the three
-# /webui/<pack>/api/summary, rounds repeated for 30 s: memory.peak 206 MiB (docker exec <site> cat
-# /sys/fs/cgroup/memory.peak), 2432 answers, all 200. 2 x 206 rounds up to 448m. Apache: 15 MiB at
-# rest, 64m. The runner's limit is in compose.test.yml. Measure again after a change to the site.
+# mem_limit of each service: about twice its highest memory.peak, rounded up to 64 MiB. Measured
+# (2026-12-18, load under 3) with make lab-up, over 10 minutes at rest, a run of the rack scenario
+# to its third step, and a make lab-test-slow under its own project (docker stats, and docker exec
+# <container> cat /sys/fs/cgroup/memory.peak). Highest peaks: Prometheus 243 MiB (2 x 243 rounds up
+# to 512m), Alertmanager 41 MiB (128m), Apache 20 MiB (64m), the site 118 MiB.
+# The site's limit is set by a login burst, not by those runs. One login check (Werkzeug's scrypt,
+# N=32768 r=8) allocates about 32 MiB outside the JS heap, Node's thread pool runs up to 4 at once,
+# and the healthcheck starts a Node process of its own. Measured with the limit lifted (docker update
+# -m 1g, then a restart), 8 parallel `curl -u akim:akim-lab` on the three /webui/<pack>/api/summary,
+# rounds repeated for 30 s: memory.peak 220 MiB, all answers 200. 2 x 220 rounds up to 448m.
+# The runner's limit is in compose.test.yml. Measure again after a change to the site.
 services:
   # The site: the simulator on the real clock, answering as the packs and slurmrestd on mg1.
   site:
@@ -34,8 +37,7 @@ services:
   prometheus:
     image: ${LAB_PROMETHEUS_IMAGE:?}
     read_only: true
-    # Provisional, until the lab is measured.
-    mem_limit: 1024m
+    mem_limit: 512m
     volumes:
       - ./.render/prometheus:/etc/prometheus:ro
     command:
@@ -57,7 +59,6 @@ services:
   alertmanager:
     image: ${LAB_ALERTMANAGER_IMAGE:?}
     read_only: true
-    # Provisional, until the lab is measured.
     mem_limit: 128m
     volumes:
       - ./.render/alertmanager:/etc/alertmanager:ro

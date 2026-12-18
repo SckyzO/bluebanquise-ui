@@ -114,6 +114,7 @@ export async function promAlerts(): Promise<{
 }
 
 export type AmAlert = {
+  fingerprint: string;
   labels: Record<string, string>;
   annotations: Record<string, string>;
   startsAt: string;
