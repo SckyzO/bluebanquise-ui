@@ -1,6 +1,6 @@
 # bluebanquise-ui: working notes
 
-One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser, no backend. Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.14.0). The README is the user-facing summary; read it first.
+One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser, no backend. Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.15.0). The README is the user-facing summary; read it first.
 
 ## Commands
 
@@ -45,5 +45,5 @@ Everything runs in containers. The host needs `docker`, `make` and `git`, nothin
 
 - Design spec: `docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md`. Plan: `docs/superpowers/plans/2026-12-11-bluebanquise-ui-poc.md`.
 - Local only (git-ignored): `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-rulings.md` (the decisions taken during the build, each with its cost if wrong) and `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-final-review.md` (the phase-2 backlog).
-- Cosmos 0.14.0 gaps: README, "Known limitations", and `docs/cosmos-ports.md`.
+- Cosmos 0.15.0 gaps: README, "Known limitations", and `docs/cosmos-ports.md`.
 - User guide, at the end, once the UI is finished and not before: a Zensical site, simple and written as a person would write it. It lists everything the UI covers and has a screenshot of everything you can do. The screenshots come from a Playwright script driving the seeded simulator and the Director, so one command refreshes them.
