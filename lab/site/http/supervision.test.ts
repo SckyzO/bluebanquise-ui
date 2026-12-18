@@ -1,9 +1,7 @@
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createUsersReader } from '../../../server/auth/users';
 import { send } from '../../../server/testing/http';
 import { packJobs } from '../../../src/sim/serialize/jobs';
 import {
@@ -15,11 +13,8 @@ import { advance, createWorld, type World } from '../../../src/sim/world';
 import { createPackHandler, type PackDeps } from './pack';
 import type { Route } from './router';
 import { SUPERVISION_ROUTES } from './supervision';
+import { NOW, PASSWORDS, users, type Login } from './testing';
 
-const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
-const users = createUsersReader(join(__dirname, '../../../server/auth/fixtures/users'), () => {});
-const PASSWORDS = { alice: 'alice-pw', jdoe: 'jdoe-pw', akim: 'akim-pw' };
-type Login = keyof typeof PASSWORDS;
 
 const FORM_MESSAGE =
   'POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)';
@@ -280,7 +275,7 @@ describe('404', () => {
       expect(res.status, path).toBe(404);
       expect(res.json()).toEqual(gone);
     }
-    // Before the body: a body with no reason, or none at all, changes nothing.
+    // Before the body is looked at: a body with no reason, or none at all, changes nothing.
     for (const [path, body] of [
       ['api/hosts/nope/maintenance', JSON.stringify({ reason: 'DIMM swap' })],
       ['api/hosts/nope/acknowledge', 'not json'],

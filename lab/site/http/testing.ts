@@ -11,8 +11,8 @@ import type { Route } from './router';
 // pack's routes.
 
 export const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
-const users = createUsersReader(join(__dirname, '../../../server/auth/fixtures/users'), () => {});
-const PASSWORDS = { alice: 'alice-pw', jdoe: 'jdoe-pw', akim: 'akim-pw' };
+export const users = createUsersReader(join(__dirname, '../../../server/auth/fixtures/users'), () => {});
+export const PASSWORDS = { alice: 'alice-pw', jdoe: 'jdoe-pw', akim: 'akim-pw' };
 
 export type Login = keyof typeof PASSWORDS;
 

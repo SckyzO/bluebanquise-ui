@@ -10,8 +10,9 @@ import { ack, maintStart, maintStop, probe } from '../../../src/sim/supervision'
 import type { Ctx, Reply, Route } from './router';
 
 // The routes of bluebanquise-supervision-api, under /webui/supervision/. A host in the path that
-// the inventory does not have is a 404, before the body. Acknowledge and maintenance are done at
-// once and answer 200 or 409 (`result()` in the pack): only the probe has a job to follow.
+// the inventory does not have is a 404, before the body is looked at. Acknowledge and maintenance
+// are done at once and answer 200 or 409 (`result()` in the pack): only the probe has a job to
+// follow.
 
 const NO_REASON = 'A reason is needed (one line of text, at most 1000 characters)';
 

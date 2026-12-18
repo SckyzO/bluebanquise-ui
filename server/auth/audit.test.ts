@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditLine, type AuditFields } from './audit';
+import { auditLine, MAX_AUDIT_LINE, type AuditFields } from './audit';
 
 const base: AuditFields = {
   user: 'jdoe',
@@ -42,11 +42,11 @@ describe('auditLine', () => {
     );
   });
 
-  it('cuts the whole line at 8000 characters', () => {
+  it('cuts the whole line at MAX_AUDIT_LINE characters', () => {
     const line = auditLine({ ...base, message: 'x'.repeat(9000) });
     const head = auditLine({ ...base, message: '' }).slice(0, -1);
-    expect(line).toBe(`${head}${'x'.repeat(8000 - head.length)}... (cut)`);
+    expect(line).toBe(`${head}${'x'.repeat(MAX_AUDIT_LINE - head.length)}... (cut)`);
     expect(line.startsWith('AUDIT user="jdoe"')).toBe(true);
-    expect(line.length).toBe(8000 + '... (cut)'.length);
+    expect(line.length).toBe(MAX_AUDIT_LINE + '... (cut)'.length);
   });
 });

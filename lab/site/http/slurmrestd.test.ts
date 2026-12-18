@@ -4,8 +4,8 @@ import { send } from '../../../server/testing/http';
 import { slurmrestdJobs } from '../../../src/sim/serialize/slurmrestd';
 import { createWorld, type World } from '../../../src/sim/world';
 import { createSlurmrestdHandler, readSlurmrestdLogin } from './slurmrestd';
+import { NOW } from './testing';
 
-const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const LOGIN = { user: 'slurm', token: 'secret-token' };
 const RIGHT = { 'X-SLURM-USER-NAME': 'slurm', 'X-SLURM-USER-TOKEN': 'secret-token' };
 const PATH = '/slurm/v0.0.46/jobs';

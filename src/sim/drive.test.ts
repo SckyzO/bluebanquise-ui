@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { catchUp, pumpDelay } from './drive';
+import { catchUp, MAX_CATCH_UP, pumpDelay } from './drive';
 import { after, createWorld } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -38,14 +38,14 @@ describe('catchUp', () => {
   it('replays a whole minute tick by tick', () => {
     const w = createWorld(NOW);
     expect(catchUp(w, NOW, NOW + 60_000)).toBe(NOW + 60_000);
-    expect(ticks).toHaveLength(60);
+    expect(ticks).toHaveLength(MAX_CATCH_UP);
     expect(ticks.at(-1)).toBe(NOW + 60_000);
   });
 
   it('jumps the clock past a minute', () => {
     const w = createWorld(NOW);
     expect(catchUp(w, NOW, NOW + 61_000)).toBe(NOW + 61_000);
-    expect(ticks).toHaveLength(60);
+    expect(ticks).toHaveLength(MAX_CATCH_UP);
     expect(ticks.at(-1)).toBe(NOW + 60_000);
     expect(w.now).toBe(NOW + 61_000);
   });
