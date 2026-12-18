@@ -1,9 +1,9 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ActionDialog } from './ActionDialog';
 import type { ActionItem } from './actionText';
-import { dialogSource, itemOf, names } from './fixtures/dialog';
+import { dialogSource, itemOf, jobOf, names } from './fixtures/dialog';
 import { batchText } from './guards';
 import { impactOf } from './impact';
 import { NodeActionDialogs } from './NodeActionDialogs';
@@ -402,19 +402,36 @@ describe('ActionDialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('a Take out request opens only with an onConfirm, which takes the reason', () => {
-    const { wrap, packs } = dialogSource();
-    const onConfirm = vi.fn();
-    const request = { item: itemOf('takeOut', ['c301']) };
-    const { rerender } = render(
-      wrap(<NodeActionDialogs request={request} context={null} prefill="" onClose={() => {}} />)
-    );
-    // With no onConfirm, nothing sends it yet: the set's chain comes with the panel in 10.4.
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    rerender(
+  it('Take out with no onConfirm drains under its own name; with one, the caller takes the reason', () => {
+    const { wrap, packs, recordAction } = dialogSource();
+    const four = ['c301', 'c302', 'c303', 'c304'];
+    const { unmount } = render(
       wrap(
         <NodeActionDialogs
-          request={request}
+          request={{ item: itemOf('takeOut', four) }}
+          context={null}
+          prefill="PSU swap"
+          onClose={() => {}}
+        />
+      )
+    );
+    fireEvent.click(button('Take out 4 nodes'));
+    expect(packs.drain).toHaveBeenCalledExactlyOnceWith(four, 'PSU swap', 'jdoe');
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: four, action: 'Take out of production', text: 'PSU swap' },
+      'jdoe'
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Take 4 nodes out of production: 0 of 4 done' })
+    ).toBeInTheDocument();
+    unmount();
+
+    // The host page passes its own: its run sends the steps.
+    const onConfirm = vi.fn();
+    render(
+      wrap(
+        <NodeActionDialogs
+          request={{ item: itemOf('takeOut', ['c301']) }}
           context={null}
           prefill="PSU swap"
           onClose={() => {}}
@@ -425,6 +442,55 @@ describe('ActionDialog', () => {
     const dialog = screen.getByRole('dialog', { name: 'Take c301 out of production' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Take out c301' }));
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith('PSU swap');
-    expect(packs.drain).not.toHaveBeenCalled();
+    expect(packs.drain).toHaveBeenCalledTimes(1);
+  });
+
+  it('onSent gets each action sent, a retry too, and the result shows the note', () => {
+    const { wrap, packs, publish } = dialogSource();
+    const onSent = vi.fn();
+    const four = ['c301', 'c302', 'c303', 'c304'];
+    render(
+      wrap(
+        <NodeActionDialogs
+          request={{ item: itemOf('drain', four) }}
+          context={CONTEXT}
+          prefill={PREFILL}
+          onClose={() => {}}
+          onSent={onSent}
+          resultNote="c[301-304] are now yours."
+        />
+      )
+    );
+    // A refusal sent nothing: the caller hears nothing.
+    vi.mocked(packs.drain).mockImplementationOnce(() => {
+      throw new Error('Slurm refused: the node is in reservation maint_r04');
+    });
+    fireEvent.click(button('Drain 4 nodes'));
+    expect(onSent).not.toHaveBeenCalled();
+    expect(screen.queryByText('c[301-304] are now yours.')).not.toBeInTheDocument();
+
+    fireEvent.click(button('Drain 4 nodes'));
+    expect(onSent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: 'j-drain-1',
+        key: 'drain',
+        hosts: four,
+        reason: PREFILL.trim(),
+      })
+    );
+    expect(screen.getByText('c[301-304] are now yours.')).toBeInTheDocument();
+
+    const drained = { ok: true, detail: 'drained' };
+    const refused = { ok: false, detail: 'Slurm refused: the node is in reservation maint_r04' };
+    act(() =>
+      publish([
+        jobOf('j-drain-1', four, { c301: drained, c302: drained, c303: refused, c304: refused }),
+      ])
+    );
+    fireEvent.click(button('Retry the 2 failed'));
+    expect(onSent).toHaveBeenCalledTimes(2);
+    expect(onSent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'j-drain-2', hosts: ['c303', 'c304'] })
+    );
   });
 });

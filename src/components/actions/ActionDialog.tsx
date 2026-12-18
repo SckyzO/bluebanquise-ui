@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { focusIfLost } from '../../app/focus';
@@ -28,7 +29,7 @@ import { TYPED_COUNT_ABOVE, batchText, batchesOf, needsTypedCount } from './guar
 import { impactOf } from './impact';
 import type { MenuItem } from './menuItems';
 import { ResultView, type DialogSent } from './ResultView';
-import { useBatches } from './useBatches';
+import { useBatches, type SentAction } from './useBatches';
 import { useNodeAction } from './useNodeAction';
 
 /** Where the form starts: the item's nodes, or a retry's failed ones with the reason sent. */
@@ -314,7 +315,8 @@ function ActionForm({
  * a power change; the count typed above 16 nodes. Confirm sends it through `useNodeAction`, and
  * the dialog turns into its result. A refusal at send shows the message under Confirm: nothing is
  * sent or written. `onConfirm`, when given, takes the reason in place of sending: the host page's
- * Take out of production is its own run.
+ * Take out of production is its own run. Elsewhere a take-out is sent here, and the Shell's runner
+ * starts its maintenance once the drain ends, the dialog open or not.
  */
 export function ActionDialog({
   item,
@@ -323,6 +325,8 @@ export function ActionDialog({
   onClose,
   returnFocus,
   onConfirm,
+  onSent,
+  resultNote,
 }: {
   item: ActionItem;
   /** Where the dialog comes from, after the system: "HostHighTemperature in rack r10". */
@@ -334,6 +338,10 @@ export function ActionDialog({
   returnFocus?: RefObject<HTMLElement | null>;
   /** Takes the reason, trimmed, in place of sending. */
   onConfirm?(reason: string): void;
+  /** Hears of each action the dialog sent: Confirm's, and each Retry's. */
+  onSent?(sent: SentAction): void;
+  /** A line the result shows under the journal's. */
+  resultNote?: ReactNode;
 }) {
   const send = useNodeAction();
   const { get } = useBatches();
@@ -356,7 +364,9 @@ export function ActionDialog({
     if (onConfirm !== undefined) return onConfirm(reason);
     setRefused(null);
     const action = send(key, hosts, reason, { onRefused: setRefused, checked });
-    if (action !== null) setSent({ ...action, key });
+    if (action === null) return;
+    setSent({ ...action, key });
+    onSent?.(action);
   };
 
   // A new action on the failed nodes, with the same reason. Above 16 nodes the form asks the count
@@ -376,7 +386,10 @@ export function ActionDialog({
       },
       checked: failed.length,
     });
-    if (action !== null) return setSent({ ...action, key });
+    if (action !== null) {
+      setSent({ ...action, key });
+      return onSent?.(action);
+    }
     back();
     setRefused(refusal.message ?? null);
   };
@@ -418,6 +431,7 @@ export function ActionDialog({
           sent={{ ...(get(sent.id) ?? sent), key }}
           onRetry={retry}
           onClose={onClose}
+          resultNote={resultNote}
         />
       )}
     </Modal>
