@@ -272,11 +272,19 @@ describe('HostPageHeader', () => {
     });
   });
 
-  it("Loki's Open in button has its tooltip", async () => {
+  it('each Open in button has its tooltip, on focus', async () => {
     mount('c017');
-    const loki = screen.getByRole('button', { name: 'Open in Loki' });
-    await reactAct(async () => loki.focus());
-    expect(loki).toHaveAccessibleDescription("Opens the host's logs in Grafana Explore.");
+    const said = {
+      Grafana: 'Open in Grafana',
+      Loki: "Opens the host's logs in Grafana Explore.",
+      Prometheus: 'Open in Prometheus',
+      Alertmanager: 'Open in Alertmanager',
+    };
+    for (const [tool, text] of Object.entries(said)) {
+      const button = screen.getByRole('button', { name: `Open in ${tool}` });
+      await reactAct(async () => button.focus());
+      expect(button).toHaveAccessibleDescription(text);
+    }
   });
 
   it('the Actions menu still draws every group it has: Supervision and Slurm on c017', () => {

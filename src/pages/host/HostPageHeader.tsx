@@ -1,4 +1,4 @@
-import { Breadcrumb, Tooltip } from '@sckyzo/cosmos-react';
+import { Breadcrumb } from '@sckyzo/cosmos-react';
 import {
   BellRing,
   ChartLine,
@@ -148,14 +148,13 @@ export function HostPageHeader({
               aria-label="Open in Grafana"
               url={grafanaUrl(links, host.name)}
             />
-            <Tooltip content="Opens the host's logs in Grafana Explore.">
-              <ExternalLinkButton
-                icon={FileText}
-                label="Loki"
-                aria-label="Open in Loki"
-                url={exploreUrl(links, toLogQL({ host: host.name }))}
-              />
-            </Tooltip>
+            <ExternalLinkButton
+              icon={FileText}
+              label="Loki"
+              aria-label="Open in Loki"
+              tooltip="Opens the host's logs in Grafana Explore."
+              url={exploreUrl(links, toLogQL({ host: host.name }))}
+            />
             <ExternalLinkButton
               icon={Flame}
               label="Prometheus"
