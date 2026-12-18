@@ -169,4 +169,143 @@ describe('systemStates', () => {
       reason: 'Inhibited: I1',
     });
   });
+
+  describe('hand-built inputs', () => {
+    const base = () => hostFixture('c001');
+    const withSup = (
+      input: HostInput,
+      sup: Partial<HostInput['detail']['supervision']>
+    ): HostInput => ({
+      ...input,
+      detail: { ...input.detail, supervision: { ...input.detail.supervision, ...sup } },
+    });
+    const run = (input: HostInput) => systemStates(input, whenOf(input));
+
+    it('ok but never probed', () => {
+      const input = withSup(base(), { lastProbe: null });
+      expect(run(input).supervision).toMatchObject({
+        value: 'OK',
+        intent: 'success',
+        reason: 'Never probed',
+      });
+    });
+
+    it('error with several failing probes adds "and N more"', () => {
+      const input = base();
+      const probes = input.detail.supervision.probes.map((p, i) => ({
+        ...p,
+        ok: i < 3 ? false : p.ok,
+      }));
+      const out = run(
+        withSup(
+          withHost(input, {
+            latched: false,
+            packs: { ...input.detail.host.packs, supervision: 'error' },
+          }),
+          { probes }
+        )
+      );
+      expect(out.supervision.value).toBe('Error');
+      expect(out.supervision.reason).toMatch(/^.+ \(.+\) failed \d+ (min|h|d) ago and 2 more$/);
+    });
+
+    it('latched with no failing probe', () => {
+      const input = base();
+      const out = run(withHost(input, { latched: true }));
+      expect(out.supervision).toMatchObject({ value: 'Error', intent: 'danger' });
+      expect(out.supervision.reason).toMatch(/^Error latched( \d+ (min|h|d) ago)?$/);
+    });
+
+    it('slurm down: since the time, the reason, danger', () => {
+      const input = base();
+      const at = input.now - 3_600_000;
+      const down = withHost(input, {
+        slurm: 'down',
+        slurmReason: 'Not responding',
+        slurmReasonAt: at,
+      });
+      expect(run(down).slurm).toMatchObject({
+        value: 'Down',
+        intent: 'danger',
+        reason: `Down since ${whenOf(input)(at)}: Not responding`,
+      });
+      const noTime = withHost(input, {
+        slurm: 'down',
+        slurmReason: 'Not responding',
+        slurmReasonAt: null,
+      });
+      expect(run(noTime).slurm.reason).toBe('Down: Not responding');
+    });
+
+    it('slurm drain with no author', () => {
+      const input = base();
+      const out = run(
+        withHost(input, {
+          slurm: 'drain',
+          slurmReason: 'disk',
+          slurmReasonAt: input.now - 2 * 3_600_000,
+        })
+      );
+      expect(out.slurm).toMatchObject({
+        value: 'Drained',
+        intent: 'warning',
+        reason: 'Drained 2 h ago: disk',
+      });
+    });
+
+    it('slurm mix and alloc, in and out of production', () => {
+      const input = base();
+      expect(run(withHost(input, { slurm: 'mix' })).slurm).toMatchObject({
+        value: 'Mixed',
+        intent: 'success',
+        reason: 'Some CPUs run jobs',
+      });
+      expect(run(withHost(input, { slurm: 'alloc' })).slurm).toMatchObject({
+        value: 'Allocated',
+        intent: 'success',
+        reason: 'Every CPU runs jobs',
+      });
+      const out = withHost(input, {
+        slurm: 'mix',
+        packs: { ...input.detail.host.packs, supervision: 'error' },
+      });
+      expect(run(out).slurm).toMatchObject({
+        value: 'Mixed',
+        intent: 'warning',
+        reason: 'Ready for jobs: it still takes jobs',
+      });
+    });
+
+    it('power: off, unknown, and a stale operation', () => {
+      const input = base();
+      expect(run(withHost(input, { power: 'off' })).power).toMatchObject({
+        value: 'Off',
+        intent: 'neutral',
+        reason: 'The BMC answers, the host is powered off',
+      });
+      expect(run(withHost(input, { power: 'unknown' })).power).toMatchObject({
+        value: 'Unknown',
+        intent: 'neutral',
+        reason: 'No answer of the Operation pack',
+      });
+      const stale = states('never-operation');
+      expect(stale.s.power).toMatchObject({
+        value: 'Unknown',
+        intent: 'neutral',
+        reason: noFreshData('operation', dataAt(stale.input, 'operation'), stale.when),
+        at: dataAt(stale.input, 'operation'),
+      });
+    });
+
+    it('alerts: only info alerts firing is neutral; at is the Alertmanager time', () => {
+      const input = base();
+      const out = run({ ...input, alerts: [alert('Hint', 'firing', 'info', input.now - 60_000)] });
+      expect(out.alerts).toMatchObject({
+        value: '1 firing',
+        intent: 'neutral',
+        reason: 'Hint, info, for 1 min',
+        at: input.sources.alertmanager.asOf || null,
+      });
+    });
+  });
 });

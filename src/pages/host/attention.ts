@@ -1,5 +1,6 @@
 // What needs attention on a host: the rows of the band under the header (spec section 4).
 import type { Alert, ProbeResult } from '../../data/model';
+import { SEVERITY_RANK } from '../../data/systemStates';
 import {
   dataAt,
   inMaintenance,
@@ -26,7 +27,7 @@ export type AttentionRow =
 
 export type RowAction = 'ack' | 'maintStop' | 'resume' | 'alertmanager' | 'alerts';
 
-export const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
+export { SEVERITY_RANK } from '../../data/systemStates';
 
 /** How long an alert has fired: "3 h", "12 min". One rule with the tiles' (`data/age.ts`). */
 export { durationText as firingFor } from '../../data/age';

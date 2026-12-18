@@ -32,7 +32,8 @@ export interface SystemState {
   at: number | null;
 }
 
-const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
+/** Alert severities, the worst first. */
+export const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
 
 /** What each system says of the host, in the words of the spec's tiles table. `when` formats a clock time. */
 export function systemStates(
