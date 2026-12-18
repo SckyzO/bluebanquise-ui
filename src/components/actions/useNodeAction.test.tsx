@@ -295,6 +295,27 @@ describe('take-outs', () => {
     expect(recordAction).toHaveBeenCalledTimes(1);
   });
 
+  it("a job that reuses the drain's id starts maintenance only as a drain, on the take-out's nodes", () => {
+    const { packs, send, close, publishNow } = mountChain();
+    send('takeOut', FOUR, 'cooling');
+    close();
+    // Ids can repeat after the Director's Reset cluster: a Resume under the drain's id is not it.
+    publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED, { action: 'resume' })]);
+    publishNow([
+      jobOf('j-drain-1', FOUR, DRAIN_ENDED, { pack: 'supervision', action: 'maintenance start' }),
+    ]);
+    expect(packs.maintStart).not.toHaveBeenCalled();
+    // A drain under that id, on other nodes too: maintenance keeps to the take-out's.
+    publishNow([
+      jobOf('j-drain-1', ['c301', 'c305', 'c306'], {
+        c301: DRAINED,
+        c305: DRAINED,
+        c306: DRAINED,
+      }),
+    ]);
+    expect(packs.maintStart).toHaveBeenCalledExactlyOnceWith(['c301'], 'cooling', 'jdoe');
+  });
+
   it('a drain refused on every node sends no maintenance', () => {
     const { send, publishNow, packs, recordAction, now } = mountChain();
     send('takeOut', ['c301', 'c302'], 'cooling');

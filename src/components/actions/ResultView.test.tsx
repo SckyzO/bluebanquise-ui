@@ -343,6 +343,48 @@ describe('ResultView', () => {
     );
   });
 
+  it('a Retry of a take-out runs the chain again: a new drain, then its own maintenance', () => {
+    const { packs, publish, recordAction } = mountSent(itemOf('takeOut', FOUR), 'Take out 4 nodes');
+    const STARTED = { ok: true, detail: 'maintenance started' };
+    const maintenance = (id: string, hosts: string[]) =>
+      jobOf(id, hosts, Object.fromEntries(hosts.map((h) => [h, STARTED])), {
+        pack: 'supervision',
+        action: 'maintenance start',
+      });
+    const drained = jobOf('j-drain-1', FOUR, {
+      c301: DRAINED,
+      c302: REFUSED,
+      c303: DRAINED,
+      c304: DRAINED,
+    });
+    act(() => publish([drained]));
+    act(() => publish([drained, maintenance('j-maint-start-2', ['c301', 'c303', 'c304'])]));
+
+    fireEvent.click(within(row('c302')).getByRole('button', { name: 'Retry c302' }));
+    expect(packs.drain).toHaveBeenCalledTimes(2);
+    expect(packs.drain).toHaveBeenLastCalledWith(['c302'], REASON, 'jdoe');
+    // A new take-out, with its own entry and its own result.
+    expect(recordAction).toHaveBeenCalledTimes(2);
+    expect(recordAction).toHaveBeenLastCalledWith(
+      { hosts: ['c302'], action: 'Take out of production', text: REASON },
+      'jdoe'
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Take c302 out of production: 0 of 1 done' })
+    ).toBeInTheDocument();
+
+    // Its drain ends: the runner follows it as the first, and maintenance goes to c302.
+    const again = jobOf('j-drain-3', ['c302'], { c302: DRAINED });
+    act(() => publish([again]));
+    expect(packs.maintStart).toHaveBeenCalledTimes(2);
+    expect(packs.maintStart).toHaveBeenLastCalledWith(['c302'], REASON, 'jdoe');
+    expect(row('c302')).toHaveTextContent(/^c302Not done yet: drained, maintenance next$/);
+    act(() => publish([again, maintenance('j-maint-start-4', ['c302'])]));
+    expect(
+      screen.getByRole('dialog', { name: 'Take c302 out of production: 1 of 1 done' })
+    ).toBeInTheDocument();
+  });
+
   it("a take-out's maintenance not sent fails the drained nodes with why", () => {
     const { publish } = mountResult({
       ...sentDrain(),

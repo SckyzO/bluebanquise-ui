@@ -251,12 +251,15 @@ export function BatchRunner({ children }: { children: ReactNode }) {
   );
 
   // Each new list of jobs: a take-out whose drain ended sends Start maintenance on the nodes it took,
-  // whatever page is open. A drain that took none ends the take-out there.
+  // whatever page is open. A drain that took none ends the take-out there. The drain is its id as a
+  // Slurm drain: ids can repeat after the Director's Reset cluster.
   const drainsSeen = useCallback(
     (jobs: ActionJob[]) => {
       for (const [id, takeOut] of draining.current) {
-        const drain = jobs.find((job) => job.id === id);
-        const hosts = drain === undefined ? null : takeOutNext(drain);
+        const drain = jobs.find(
+          (job) => job.id === id && job.pack === 'slurm' && job.action === 'drain'
+        );
+        const hosts = drain === undefined ? null : takeOutNext(drain, takeOut.hosts);
         if (hosts === null) continue;
         draining.current.delete(id);
         if (hosts.length > 0) startMaintenance(takeOut, hosts);

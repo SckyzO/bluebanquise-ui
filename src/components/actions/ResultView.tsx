@@ -17,7 +17,10 @@ type RowState = 'done' | 'failed' | 'pending';
 interface Row {
   host: string;
   state: RowState;
-  /** The pack's detail, a batch's refusal, or when the batch of a node not done yet goes. */
+  /**
+   * The pack's detail; why it was not sent, for a batch or a take-out's maintenance; or, for a node
+   * not done yet, when its batch goes, or "drained, maintenance next" between a take-out's two steps.
+   */
   text: string | null;
 }
 

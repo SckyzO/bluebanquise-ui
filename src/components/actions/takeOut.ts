@@ -3,10 +3,11 @@
 import type { ActionJob } from '../../data/model';
 
 /**
- * The nodes a take-out starts maintenance on once its drain job ended: those whose result is ok, in
- * the job's order. null while the job runs. A node the job ended with no result for was not drained.
+ * The nodes a take-out on `hosts` starts maintenance on once its drain job ended: those whose result
+ * is ok, in the take-out's order. null while the job runs. A node the job ended with no result for
+ * was not drained, and a node of the job that is not one of `hosts` is not the take-out's.
  */
-export function takeOutNext(drain: ActionJob): string[] | null {
+export function takeOutNext(drain: ActionJob, hosts: readonly string[]): string[] | null {
   if (drain.state === 'running') return null;
-  return drain.hosts.filter((host) => drain.results[host]?.ok === true);
+  return hosts.filter((host) => drain.results[host]?.ok === true);
 }
