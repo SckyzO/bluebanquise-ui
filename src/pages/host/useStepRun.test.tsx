@@ -169,11 +169,32 @@ describe('useStepRun', () => {
           },
           'jdoe',
         ],
-        [{ hosts: ['c211'], action: 'Resume', text: '', outSince: expect.any(Number) }, 'jdoe'],
+        [
+          {
+            hosts: ['c211'],
+            action: 'Resume',
+            text: 'DIMM B2 replaced',
+            outSince: expect.any(Number),
+          },
+          'jdoe',
+        ],
       ]);
     },
     RUN_TIMEOUT
   );
+
+  it('the run sends its reason to Resume', () => {
+    const { real, source, recordAction } = spied();
+    real.store.addNote(['c211'], 'DIMM B2 replaced', 'jdoe');
+    const { result } = mount(source, 'c211');
+    act(() => result.current.start('back', 'DIMM B2 replaced'));
+    // End maintenance and Resume go within the pass of Probe now.
+    play(5_000);
+    expect(recordAction).toHaveBeenLastCalledWith(
+      { hosts: ['c211'], action: 'Resume', text: 'DIMM B2 replaced', outSince: expect.any(Number) },
+      'jdoe'
+    );
+  });
 
   it('a take-out writes one entry, "Take out of production"', () => {
     const { source, recordAction } = spied();
@@ -202,9 +223,8 @@ describe('useStepRun', () => {
       step: null,
       message: 'Stopped at Drain: Already in a running job, wait for its end: c001',
     });
-    expect(toast.error).toHaveBeenCalledWith('Drain c001: refused', {
-      description: 'Already in a running job, wait for its end: c001',
-    });
+    // The run's line says it: no toast besides.
+    expect(toast.error).not.toHaveBeenCalled();
     play(10_000);
     expect(acts.maintStart).not.toHaveBeenCalled();
   });

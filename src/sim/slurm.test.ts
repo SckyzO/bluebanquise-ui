@@ -60,7 +60,7 @@ describe('drain', () => {
       by: 'jdoe',
       reason: 'disk swap',
       state: 'success',
-      results: { c001: { ok: true, detail: 'c001 drained' } },
+      results: { c001: { ok: true, detail: 'drained (idle)' } },
     });
   });
 
@@ -71,7 +71,7 @@ describe('drain', () => {
       pack: 'slurm',
       line:
         'AUDIT user="jdoe" pack="slurm" action="drain" hosts="c[001-002]" result="ok" ' +
-        `job="${job.id}" message="Job ${job.id}, reason: disk swap"`,
+        `job="" message="Job ${job.id}, reason: disk swap"`,
     });
     expect(snapshot(w).events[0]).toMatchObject({
       src: 'slurm',
@@ -79,6 +79,29 @@ describe('drain', () => {
       user: 'jdoe',
       text: `drain: Job ${job.id}, reason: disk swap`,
     });
+  });
+
+  it('names its jobs as the pack does, with a uuid its valid_job_id takes', () => {
+    const w = createWorld(NOW);
+    const ids = [drain(w, ['c001'], 'disk swap', 'jdoe').id, resume(w, ['c098'], 'jdoe').id];
+    for (const id of ids) {
+      // valid_job_id of lib/common.py: str(uuid.UUID(job_id)) == job_id.
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      // write_request: uuid.uuid4.
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    }
+    expect(serialize(w, w.now).packJobs.slurm.map((j) => j.job)).toEqual(
+      expect.arrayContaining(ids)
+    );
+  });
+
+  it('a job draws six numbers of the world: what the world draws next stays the same', () => {
+    const w = createWorld(NOW);
+    const same = createWorld(NOW);
+    drain(w, ['c001'], 'disk swap', 'jdoe');
+    resume(w, ['c098'], 'jdoe');
+    for (let i = 0; i < 2 * 6; i++) same.rand();
+    expect(w.rand()).toBe(same.rand());
   });
 
   it('a drain reason over the drain limit, multi-line or starting with "-" is refused', () => {
@@ -128,8 +151,27 @@ describe('drain', () => {
     const message = (id: string) => serialize(w, w.now).packJobs.slurm.find((j) => j.job === id)!;
     expect(message(two.id)).toMatchObject({ message: 'Running', hosts: 'c[002-003]' });
     advance(w, NOW + 320);
-    expect(message(one.id)).toMatchObject({ message: 'c001: c001 drained', state: 'success' });
+    expect(message(one.id)).toMatchObject({ message: 'c001: drained (idle)', state: 'success' });
     expect(message(two.id).message).toBe('2 hosts: all done');
+  });
+
+  it("reports what is left on each node, never the node's name again", () => {
+    const w = createWorld(NOW);
+    const nodes = slurmNodes(w).filter((h) => !h.slurm!.drain && !h.slurm!.down);
+    const busy = nodes.find((h) => h.slurm!.jobs.length >= 2)!;
+    const idle = nodes.find((h) => h.slurm!.jobs.length === 0)!;
+    // A node with one job left: end the others.
+    const one = nodes.find((h) => h !== busy && h.slurm!.jobs.length >= 1)!;
+    for (const id of one.slurm!.jobs.slice(1)) endJob(w, w.running.get(id)!);
+    const n = busy.slurm!.jobs.length;
+    const names = [busy, idle, one].map((h) => h.inv.name);
+    const job = drain(w, names, 'disk swap', 'jdoe');
+    advance(w, NOW + 480);
+    expect(job.results).toEqual({
+      [busy.inv.name]: { ok: true, detail: `drained, ${n} jobs still running` },
+      [idle.inv.name]: { ok: true, detail: 'drained (idle)' },
+      [one.inv.name]: { ok: true, detail: 'drained, 1 job still running' },
+    });
   });
 
   it('draining while jobs run reports draining, then drained', () => {
@@ -156,6 +198,10 @@ describe('resume', () => {
     const job = resume(w, ['c145', 'c098'], 'jdoe');
     advance(w, NOW + 320);
     expect(job).toMatchObject({ action: 'resume', state: 'success', reason: '' });
+    expect(job.results).toEqual({
+      c145: { ok: true, detail: 'resumed' },
+      c098: { ok: true, detail: 'resumed' },
+    });
     for (const name of ['c145', 'c098']) {
       expect(host(w, name).slurm).toMatchObject({ drain: false, down: false, reason: '' });
       expect(snapshot(w).hosts.find((h) => h.name === name)).toMatchObject({
@@ -164,7 +210,7 @@ describe('resume', () => {
       });
     }
     expect(w.journal[0].line).toContain(
-      `action="resume" hosts="c[098,145]" result="ok" job="${job.id}" message="Job ${job.id}"`
+      `action="resume" hosts="c[098,145]" result="ok" job="" message="Job ${job.id}"`
     );
   });
 });

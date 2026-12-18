@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
@@ -46,7 +46,7 @@ function show(
   const now = opts.now ?? input.sources.slurm.asOf + 23_000;
   const handlers = {
     onOpen: vi.fn(),
-    onDirect: vi.fn(),
+    onProbe: vi.fn(),
     onRun: vi.fn(),
     onStop: vi.fn(),
   };
@@ -138,7 +138,7 @@ describe('BackToProduction', () => {
       { id: 'endMaint', state: 'unknown', stale: { pack: 'supervision', since: null } },
       { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' },
     ];
-    const { onOpen, onDirect } = show('c017-mockup', { steps });
+    const { onOpen, onProbe } = show('c017-mockup', { steps });
     // The state is in the title, for a screen reader: the mark only draws it.
     expect(row(1)).toHaveTextContent(/^1Step 1, next: Repair it, then write down what was done/);
     expect(row(1)).toHaveTextContent('No start time is known: any note or logbook entry counts.');
@@ -149,14 +149,36 @@ describe('BackToProduction', () => {
     expect(row(2)).toHaveTextContent(`${failing[0]!.label} (${failing[0]!.id}) still fail`);
     expect(row(2)).toHaveTextContent(/ago/);
     fireEvent.click(within(row(2)).getByRole('button', { name: 'Probe now' }));
-    expect(onDirect).toHaveBeenCalledWith('probe');
+    expect(onProbe).toHaveBeenCalledOnce();
 
     expect(row(3)).toHaveTextContent('Probes still fail: acknowledge once they pass.');
     expect(within(row(3)).getByRole('button', { name: 'Acknowledge error…' })).toBeDisabled();
     expect(row(4)).toHaveTextContent('Never probed');
     expect(within(row(4)).getByRole('button', { name: 'End maintenance…' })).toBeDisabled();
     expect(row(5)).toHaveTextContent('Once Supervision is clear.');
-    expect(within(row(5)).getByRole('button', { name: 'Resume' })).toBeDisabled();
+    expect(within(row(5)).getByRole('button', { name: 'Resume…' })).toBeDisabled();
+  });
+
+  it('Resume… opens its dialog, as Acknowledge error… does', () => {
+    const record: ProductionStep = {
+      id: 'record',
+      state: 'done',
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+    };
+    const steps: ProductionStep[] = [
+      record,
+      { id: 'probe', state: 'done' },
+      { id: 'ack', state: 'done' },
+      { id: 'endMaint', state: 'done' },
+      { id: 'resume', state: 'todo' },
+    ];
+    const { onOpen, onProbe } = show('c017', { steps });
+    const resume = within(row(5)).getByRole('button', { name: 'Resume…' });
+    fireEvent.click(resume);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('resume', expect.anything());
+    // The dialog gives the focus back to the button while it is there.
+    expect(onOpen.mock.calls[0]![1].current).toBe(resume);
+    expect(onProbe).not.toHaveBeenCalled();
   });
 
   it('says what made a step done, and offers no button on it', () => {
@@ -270,12 +292,12 @@ describe('BackToProduction', () => {
       { id: 'probe', state: 'todo' },
       { id: 'ack', state: 'todo' },
     ];
-    const { onDirect } = show('c017', { steps, running: { kind: 'back', step: 'probe' } });
+    const { onProbe } = show('c017', { steps, running: { kind: 'back', step: 'probe' } });
     const probe = within(row(2)).getByRole('button', { name: 'Probe now' });
     expect(probe).toBeDisabled();
     expect(probe).toHaveAccessibleDescription('Probing…');
     fireEvent.click(probe);
-    expect(onDirect).not.toHaveBeenCalled();
+    expect(onProbe).not.toHaveBeenCalled();
     // The steps after it keep their buttons.
     expect(within(row(3)).getByRole('button', { name: 'Acknowledge error…' })).toBeEnabled();
   });
@@ -332,7 +354,11 @@ describe('BackToProduction', () => {
     const mark = row(2).querySelector('[aria-hidden="true"]')!;
     expect(mark.className).toMatch(/red/);
     expect(mark).not.toHaveClass('bg-brand-500');
-    expect(within(row(2)).getByText(/still fail/).closest('span.block')!.className).toMatch(/red/);
+    expect(
+      within(row(2))
+        .getByText(/still fail/)
+        .closest('span.block')!.className
+    ).toMatch(/red/);
   });
 
   it('gives the focus back to the next step once its dialog step is done, else to Run', () => {
@@ -489,6 +515,29 @@ describe('BackToProduction', () => {
     // Done: the card goes with the host back in production, and the page's heading takes it.
     first.gone();
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it("gives the page's heading the focus when the card goes with it, and takes none it did not have", () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      { id: 'probe', state: 'done' },
+      { id: 'ack', state: 'done' },
+      { id: 'endMaint', state: 'done' },
+      { id: 'resume', state: 'todo' },
+    ];
+    // Resume's result was closed before Slurm showed the node back: Resume… got the focus back,
+    // then the card went with the host back in production.
+    const first = show('c017', { steps });
+    act(() => within(row(5)).getByRole('button', { name: 'Resume…' }).focus());
+    first.gone();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    cleanup();
+
+    // The focus was not in the card: the card going leaves it where it is.
+    const second = show('c017', { steps });
+    expect(document.body).toHaveFocus();
+    second.gone();
+    expect(document.body).toHaveFocus();
   });
 
   it('names each step row "Step N, state: title" for a screen reader, with the mark hidden', () => {

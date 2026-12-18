@@ -41,8 +41,8 @@ export interface RunView {
 export interface StepRun {
   /** The run going, or the last status of the one that ended; null with neither. */
   view: RunView | null;
-  /** Starts a run, one at a time. `reason` goes to the steps that take one. */
-  start(kind: 'back' | 'takeOut', reason: string | null): void;
+  /** Starts a run, one at a time. `reason` goes to every step but Probe now. */
+  start(kind: 'back' | 'takeOut', reason: string): void;
   /** Ends the run once the step in flight is over. */
   stop(): void;
 }
@@ -79,11 +79,7 @@ interface Seen {
   steps: readonly RunStep[];
   mark: Mark;
   /** The step's job id; the pack's message when it refused; null when nothing was sent. */
-  send(
-    host: string,
-    step: RunStepId,
-    reason: string | null
-  ): { job: string } | { refused: string } | null;
+  send(host: string, step: RunStepId, reason: string): { job: string } | { refused: string } | null;
 }
 
 interface RunState {
@@ -106,7 +102,7 @@ function createRunner() {
     run: Run;
     /** The host the run started on: it acts on that one, whatever the page reads next. */
     host: string;
-    reason: string | null;
+    reason: string;
     total: number;
     /** The snapshot the job in flight was sent from. */
     sentFrom: Snapshot | null;
@@ -209,7 +205,7 @@ function createRunner() {
       if (going !== null) play(s);
       else if (state.on !== null && !sameMark(state.on, s.mark)) set({ view: null, on: null });
     },
-    start(kind: 'back' | 'takeOut', reason: string | null) {
+    start(kind: 'back' | 'takeOut', reason: string) {
       // One run at a time on a page.
       if (!alive || seen === null || going !== null) return;
       const steps = kind === 'back' ? seen.steps : TAKE_OUT_STEPS;
@@ -266,7 +262,7 @@ export function useStepRun(input: PackInput, backSteps: readonly RunStep[]): Ste
         const refusal: { message?: string } = {};
         const job = runAction(
           actionToast(STEP_ASKS[step].name, hosts),
-          { ...requestOf(STEP_ASKS[step], hosts, reason ?? ''), journalAs: JOURNAL_AS[step] },
+          { ...requestOf(STEP_ASKS[step], hosts, reason), journalAs: JOURNAL_AS[step] },
           (message) => {
             refusal.message = message;
           }

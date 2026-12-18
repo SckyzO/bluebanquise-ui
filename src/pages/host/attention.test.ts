@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Alert } from '../../data/model';
+import type { Alert, ProbeResult } from '../../data/model';
 import {
   attentionRows,
+  attentionText,
   firingFor,
   focusAfterRowGone,
   rowAction,
@@ -151,5 +152,65 @@ describe('focusAfterRowGone', () => {
     expect(focusAfterRowGone(['a', 'b', 'c'], 'b', ['a', 'c'])).toBe('c');
     expect(focusAfterRowGone(['a', 'b', 'c'], 'c', ['a', 'b'])).toBe('b');
     expect(focusAfterRowGone(['a'], 'a', [])).toBeNull();
+  });
+});
+
+describe('attentionText', () => {
+  const when = (t: number) => `at ${t}`;
+  const dmesg: ProbeResult = {
+    id: 'dmesg',
+    label: 'Kernel errors',
+    args: '',
+    ok: false,
+    output: 'x',
+  };
+  const alert: Alert = {
+    fp: 'fp1',
+    name: 'NodeDown',
+    severity: 'critical',
+    host: 'c017',
+    summary: 's',
+    since: 1,
+    state: 'firing',
+  };
+
+  it("says each row's title as one line of text, the absolute times kept and the relative ones left out", () => {
+    // A reason outlives "15 min ago": it is the title the band shows, less what only holds now.
+    const texts = (
+      [
+        { kind: 'latched', checks: [dmesg], at: 5, output: 'x' },
+        { kind: 'latched', checks: [dmesg], at: null, output: 'x' },
+        { kind: 'latched', checks: [], at: 5, output: null },
+        { kind: 'latched', checks: [], at: null, output: null },
+        { kind: 'failing', checks: [dmesg, { ...dmesg, id: 'ipmi', label: 'BMC' }], output: 'x' },
+        { kind: 'drained', by: 'mlefevre', reason: '[mlefevre] disk swap', at: 5 },
+        { kind: 'drained', by: null, reason: '', at: null },
+        { kind: 'down', reason: 'Not responding', at: 5 },
+        { kind: 'down', reason: '', at: null },
+        { kind: 'maintenance', since: 5, by: 'jdoe', reason: 'disk swap' },
+        { kind: 'bmc' },
+        { kind: 'alert', alert },
+        { kind: 'stale', pack: 'slurm', since: 5 },
+        { kind: 'stale', pack: 'supervision', since: null },
+        { kind: 'moreAlerts', count: 2 },
+      ] satisfies AttentionRow[]
+    ).map((row) => attentionText(row, when));
+    expect(texts).toEqual([
+      'Supervision: Kernel errors (dmesg) failed',
+      'Supervision: Kernel errors (dmesg) failed, latched, not acknowledged',
+      'Supervision: error latched',
+      'Supervision: error latched, not acknowledged',
+      'Supervision: Kernel errors (dmesg), BMC (ipmi) fails under maintenance',
+      'Slurm: drained by mlefevre',
+      'Slurm: drained',
+      'Slurm: down since at 5',
+      'Slurm: down',
+      'Supervision: in maintenance since at 5 by jdoe',
+      'Operation: the BMC does not answer',
+      'Alert NodeDown',
+      'Slurm: no fresh data since at 5',
+      'Supervision: never probed',
+      '2 more firing alerts',
+    ]);
   });
 });

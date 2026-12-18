@@ -4,20 +4,14 @@ import { focusIfLost } from '../../app/focus';
 import { USER, useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import {
-  CONFIRM_ASKS,
-  NOTE_ASK,
-  REASON_ASKS,
-  actionToast,
-  requestOf,
-  type ConfirmKey,
-  type ReasonKey,
-} from '../../components/actionAsks';
+  NodeActionDialogs,
+  type NodeActionRequest,
+} from '../../components/actions/NodeActionDialogs';
 import { ReasonDialog } from '../../components/ReasonDialog';
-import { useRunAction } from '../../components/useRunAction';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { useSnapshot, useSource } from '../../data/source';
-import { SUPERVISION_MAX } from '../../data/validate';
+import { STORE_TEXT_MAX, SUPERVISION_MAX } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
   joinNames,
@@ -28,17 +22,26 @@ import {
   type RunStepId,
 } from './production';
 
+/** The page's own dialogs: the run back to production, a logbook entry, taking over a claim. */
+export type PageDialog = 'logbook' | 'run' | 'takeOver';
+
 /**
- * The dialogs of a host: a reason, a note, a logbook entry, a confirmation, the run of the steps
- * back to production, taking it out, or taking over someone else's claim on it.
+ * What a button of the page opens: one of its own dialogs, or the dialog of an action on the host,
+ * by its key, as the Actions menu would open it.
  */
 export type HostDialog =
-  ReasonKey | ConfirmKey | 'note' | 'logbook' | 'run' | 'takeOut' | 'takeOver';
+  PageDialog | 'ack' | 'maintStart' | 'maintStop' | 'drain' | 'resume' | 'note';
 
 /** Asks for a dialog; `returnFocus` is where the focus goes back to when it closes. */
 export type OpenDialog = (kind: HostDialog, returnFocus?: RefObject<HTMLElement | null>) => void;
 
-export type DialogRequest = { kind: HostDialog; returnFocus?: RefObject<HTMLElement | null> };
+/**
+ * The page's one open dialog: one of its own, or a menu item's on the host, which the shared
+ * dialogs serve. Hold it in state: `NodeActionDialogs` opens a new dialog for a new request.
+ */
+export type DialogRequest =
+  | { kind: PageDialog; returnFocus?: RefObject<HTMLElement | null> }
+  | ({ kind: 'item' } & NodeActionRequest);
 
 const selectNow = (s: Snapshot) => s.now;
 
@@ -48,39 +51,42 @@ const stepsLeft = (steps: ProductionStep[]): RunStepId[] =>
 
 /**
  * What the run's dialog says, of the steps left only: "Runs Probe now, End maintenance and
- * Resume, in this order. It stops at the first step that fails. The reason goes to End
- * maintenance." The reason sentence names the Supervision steps that take it.
+ * Resume, in this order. It stops at the first step that fails. The reason goes to End maintenance
+ * and Resume." Every step but Probe now takes the reason (spec §15 item 3): Supervision keeps it,
+ * and the journal keeps Resume's.
  */
 function runText(left: RunStepId[]): string {
   const runs =
     left.length === 1
       ? `Runs ${stepName(left[0]!)}.`
       : `Runs ${joinNames(left.map(stepName))}, in this order. It stops at the first step that fails.`;
-  const reasoned = left.filter((id) => id === 'ack' || id === 'endMaint');
+  const reasoned = left.filter((id) => id !== 'probe');
   return reasoned.length === 0
     ? runs
     : `${runs} The reason goes to ${joinNames(reasoned.map(stepName))}.`;
 }
 
+/** The run's reason goes to Supervision and to the journal: the shorter limit holds. */
+const RUN_REASON_MAX = Math.min(SUPERVISION_MAX, STORE_TEXT_MAX);
+
 /**
  * A confirmation that closes on its own once what it asks no longer applies, and whose opener can
- * go in the same commit: the card's Run once no step is left, the claim line once the claim has
- * ended and the host has nothing left to handle. When it goes, the page's heading takes the focus
- * rather than `<body>`, as `ReasonDialog` does.
+ * go in the same commit: the claim line, once the claim has ended and the host has nothing left to
+ * handle. When it goes, the page's heading takes the focus rather than `<body>`, as `ReasonDialog`
+ * does.
  */
 function GoneOpenerConfirm(props: ComponentProps<typeof Modal.Alert>) {
   useEffect(() => focusIfLost, []);
   return <Modal.Alert {...props} />;
 }
 
-const TAKE_OUT_TEXT =
-  'Drains it in Slurm (running jobs finish, no new job starts), then starts maintenance (the probe loop skips it). It stops if a step fails.';
-
 /**
- * The page's one open dialog, whoever asked for it. It renders nothing while the role cannot act,
- * and a role that loses the right while it is open closes it: nothing is sent. The run's dialog
- * reads `steps` and step 1's `record` as they are now, and closes once no step is left; `onRun`
- * starts the page's run with the reason given, null when none was asked.
+ * The page's one open dialog, whoever asked for it. The actions on the host go through the shared
+ * dialogs, `NodeActionDialogs`, prefilled with `prefill`; the Confirm of Take out of production
+ * starts the page's take-out run. It renders nothing while the role
+ * cannot act, and a role that loses the right while it is open closes it: nothing is sent. The run's
+ * dialog always asks a reason, from step 1's record, reads `steps` and `record` as they are now,
+ * and closes once no step is left; `onRun` starts the page's run with the reason given.
  */
 export function HostActionDialogs({
   detail,
@@ -88,6 +94,7 @@ export function HostActionDialogs({
   production,
   record,
   request,
+  prefill,
   onClose,
   onRun,
 }: {
@@ -97,17 +104,17 @@ export function HostActionDialogs({
   production: Production['state'];
   record: ProductionRecord | null;
   request: DialogRequest | null;
+  /** The reason an action's dialog opens with: the title of the first Needs attention row. */
+  prefill: string;
   onClose: () => void;
-  onRun: (kind: 'back' | 'takeOut', reason: string | null) => void;
+  onRun: (kind: 'back' | 'takeOut', reason: string) => void;
 }) {
   const { canAct } = useRole();
   const { store } = useSource();
-  const runAction = useRunAction();
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const name = detail.host.name;
-  const hosts = [name];
   const left = stepsLeft(steps);
   const { claim } = detail.store;
   // Take over asks about one holder, the one on the host when the dialog opened: kept with the
@@ -123,7 +130,7 @@ export function HostActionDialogs({
   // the user's or another holder's: what the dialog asks no longer applies.
   const stale =
     (request?.kind === 'run' && (left.length === 0 || production !== 'out')) ||
-    (request?.kind === 'takeOut' && production !== 'in') ||
+    (request?.kind === 'item' && request.item.key === 'takeOut' && production !== 'in') ||
     (request?.kind === 'takeOver' && (claim === null || claim.by === USER || claim.by !== holder));
 
   useEffect(() => {
@@ -131,72 +138,49 @@ export function HostActionDialogs({
   }, [canAct, stale, request, onClose]);
 
   if (!canAct || request === null || stale) return null;
-  const { kind, returnFocus } = request;
 
-  if (kind === 'run') {
-    const title = `Back to production: ${name}`;
-    const text = runText(left);
-    const confirm = `Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`;
-    // Acknowledge error and End maintenance take a reason: the dialog asks it, from step 1's record.
-    if (left.includes('ack') || left.includes('endMaint')) {
-      return (
-        <ReasonDialog
-          title={title}
-          text={text}
-          max={SUPERVISION_MAX}
-          confirmLabel={confirm}
-          initialValue={record?.text}
-          hint={
-            record === null ? undefined : (
-              <>
-                {`From ${record.by}'s ${record.kind === 'note' ? 'note' : 'logbook entry'}, `}
-                <RelativeTime value={record.at} now={now} />
-              </>
-            )
-          }
-          returnFocus={returnFocus}
-          onClose={onClose}
-          onConfirm={(reason) => {
-            onClose();
-            onRun('back', reason);
-          }}
-        />
-      );
-    }
+  if (request.kind === 'item') {
     return (
-      // Aligned to the start, as the run's reason dialog is: one action, one look.
-      <GoneOpenerConfirm
-        open
-        intent="info"
-        layout="horizontal"
-        title={title}
-        message={text}
-        cancelLabel="Cancel"
-        labels={{ confirm }}
+      <NodeActionDialogs
+        request={request}
+        context={null}
+        prefill={prefill}
         onClose={onClose}
-        onConfirm={() => {
-          onClose();
-          onRun('back', null);
-        }}
+        // Taking the host out is the page's run, Drain then Start maintenance: Confirm starts it.
+        onConfirm={
+          request.item.key === 'takeOut'
+            ? (reason) => {
+                onClose();
+                onRun('takeOut', reason);
+              }
+            : undefined
+        }
       />
     );
   }
-  if (kind === 'takeOut') {
-    // The reason goes to the drain too: the drain's limit holds.
-    const drain = REASON_ASKS.drain;
+
+  const { kind, returnFocus } = request;
+  if (kind === 'run') {
     return (
       <ReasonDialog
-        title={`Take ${name} out of production`}
-        text={TAKE_OUT_TEXT}
-        max={drain.max}
-        noLeadingDash={drain.noLeadingDash}
-        intent="danger"
-        confirmLabel="Take out"
+        title={`Back to production: ${name}`}
+        text={runText(left)}
+        max={RUN_REASON_MAX}
+        confirmLabel={`Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`}
+        initialValue={record?.text}
+        hint={
+          record === null ? undefined : (
+            <>
+              {`From ${record.by}'s ${record.kind === 'note' ? 'note' : 'logbook entry'}, `}
+              <RelativeTime value={record.at} now={now} />
+            </>
+          )
+        }
         returnFocus={returnFocus}
         onClose={onClose}
         onConfirm={(reason) => {
           onClose();
-          onRun('takeOut', reason);
+          onRun('back', reason);
         }}
       />
     );
@@ -223,62 +207,5 @@ export function HostActionDialogs({
     );
   }
 
-  if (kind === 'note') {
-    return (
-      <ReasonDialog
-        title={NOTE_ASK.title(name)}
-        text={NOTE_ASK.text}
-        label={NOTE_ASK.field}
-        noun={NOTE_ASK.noun}
-        max={NOTE_ASK.max}
-        confirmLabel={NOTE_ASK.confirm}
-        returnFocus={returnFocus}
-        onClose={onClose}
-        onConfirm={(text) => {
-          onClose();
-          storeWrite(`Note added to ${name}`, () => store.addNote([name], text, USER));
-        }}
-      />
-    );
-  }
-  if (kind === 'logbook') {
-    return <LogbookDialog host={name} returnFocus={returnFocus} onClose={onClose} />;
-  }
-  if (kind === 'powerOff' || kind === 'powerReset') {
-    const ask = CONFIRM_ASKS[kind];
-    // Cosmos's Modal.Alert has no `returnFocus`: the focus goes back through its own chain.
-    return (
-      <Modal.Alert
-        open
-        intent="danger"
-        title={ask.title(hosts)}
-        message={ask.text(hosts)}
-        cancelLabel="Cancel"
-        labels={{ confirm: ask.confirm }}
-        onClose={onClose}
-        onConfirm={() => {
-          onClose();
-          runAction(actionToast(ask.name, hosts), requestOf(ask, hosts));
-        }}
-      />
-    );
-  }
-  const ask = REASON_ASKS[kind];
-  return (
-    <ReasonDialog
-      title={ask.title(hosts)}
-      text={ask.text}
-      label={ask.field}
-      max={ask.max}
-      noLeadingDash={ask.noLeadingDash}
-      intent={ask.danger ? 'danger' : undefined}
-      confirmLabel={ask.confirm}
-      returnFocus={returnFocus}
-      onClose={onClose}
-      onConfirm={(reason) => {
-        onClose();
-        runAction(actionToast(ask.name, hosts), requestOf(ask, hosts, reason));
-      }}
-    />
-  );
+  return <LogbookDialog host={name} returnFocus={returnFocus} onClose={onClose} />;
 }

@@ -13,9 +13,10 @@ export const warnNotJournaled = (description: string) =>
  * Runs an action of the data source through one gate: a role that lost the right to act sends
  * nothing, even from a handler made before the role changed. `request.send` starts the job, and
  * the action is written in the journal once the pack took it; the toast says the job's id and the
- * id is given back. An action the source refuses (invalid input, a busy host) says why in a toast
- * instead, gives that message to `onRefused`, and changes nothing: not even the journal. A journal
- * that refuses after the pack accepted keeps the action and warns. null when no job started.
+ * id is given back. An action the source refuses (invalid input, a busy host) changes nothing, not
+ * even the journal, and its message goes to `onRefused`, for the screen to say where it asked; with
+ * no `onRefused`, a toast says it. A journal that refuses after the pack accepted keeps the action
+ * and warns. null when no job started.
  */
 export function useRunAction(): (
   title: string,
@@ -38,8 +39,8 @@ export function useRunAction(): (
         result = runAction(runEnvOf(source), request, USER);
       } catch (e) {
         if (!(e instanceof Error)) throw e;
-        toast.error(`${title}: refused`, { description: e.message });
-        onRefused?.(e.message);
+        if (onRefused === undefined) toast.error(`${title}: refused`, { description: e.message });
+        else onRefused(e.message);
         return null;
       }
       toast.success(title, {

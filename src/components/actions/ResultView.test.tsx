@@ -1,0 +1,297 @@
+import { Modal, toast } from '@sckyzo/cosmos-react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { ActionDialog } from './ActionDialog';
+import type { ActionItem } from './actionText';
+import { dialogSource, itemOf, jobOf, names, SENT_AT } from './fixtures/dialog';
+import { BATCH_GAP_MS } from './guards';
+import { ResultView, type DialogSent } from './ResultView';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+const FOUR = ['c301', 'c302', 'c303', 'c304'];
+const REASON = 'HostHighTemperature in rack r10, checking the cooling';
+const DRAINED = { ok: true, detail: 'drained, 2 jobs still running' };
+const REFUSED = { ok: false, detail: 'Slurm refused: the node is in reservation maint_r04' };
+
+const sentDrain = (hosts = FOUR): DialogSent => ({
+  id: 'j-1',
+  key: 'drain',
+  hosts,
+  reason: REASON,
+  by: 'jdoe',
+  sentAt: SENT_AT,
+  jobs: ['j-1'],
+  batches: null,
+});
+
+/** The result alone, in its dialog, for a drain sent as job j-1. */
+function mountResult(sent = sentDrain()) {
+  const harness = dialogSource();
+  const onRetry = vi.fn();
+  const onClose = vi.fn();
+  render(
+    harness.wrap(
+      <Modal open onClose={onClose}>
+        <ResultView sent={sent} onRetry={onRetry} onClose={onClose} />
+      </Modal>
+    )
+  );
+  const publish = (results: Parameters<typeof jobOf>[2]) =>
+    act(() => harness.publish([jobOf('j-1', sent.hosts, results)]));
+  return { ...harness, onRetry, onClose, publish, publishJobs: harness.publish };
+}
+
+/** The dialog, sent with its prefill: the result it turns into, and the packs behind it. */
+function mountSent(
+  item: ActionItem = itemOf('drain', FOUR),
+  confirm = 'Drain 4 nodes',
+  typed?: string
+) {
+  const harness = dialogSource();
+  const onClose = vi.fn();
+  render(
+    harness.wrap(
+      <ActionDialog item={item} context={null} prefill={REASON} onClose={onClose} />,
+      'admin'
+    )
+  );
+  if (typed !== undefined) {
+    fireEvent.change(screen.getByRole('textbox', { name: /^Type/ }), { target: { value: typed } });
+  }
+  fireEvent.click(screen.getByRole('button', { name: confirm }));
+  return { ...harness, onClose };
+}
+
+const row = (host: string) =>
+  within(screen.getByRole('list', { name: 'Nodes' }))
+    .getAllByRole('listitem')
+    .find((li) => li.firstChild?.textContent === host)!;
+
+describe('ResultView', () => {
+  it('a row per node: done with its detail, failed, a spinner while running; Retry once all ended', () => {
+    const { publish, onRetry } = mountResult();
+    publish({ c301: DRAINED, c302: REFUSED });
+    expect(screen.getByRole('dialog', { name: 'Drain 4 nodes: 1 of 4 done' })).toBeInTheDocument();
+    expect(screen.getByText('Sent at 11:21 UTC by jdoe')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+
+    expect(row('c301')).toHaveTextContent('c301Done: drained, 2 jobs still running');
+    expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}`);
+    // A retry is a new result: while c303 and c304 run, it would hide the one being watched.
+    expect(within(row('c302')).queryByRole('button')).not.toBeInTheDocument();
+    expect(row('c303')).toHaveTextContent('c303Not done yet');
+    expect(within(row('c303')).queryByRole('button')).not.toBeInTheDocument();
+
+    publish({ c301: DRAINED, c302: REFUSED, c303: DRAINED, c304: DRAINED });
+    expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}Retry`);
+    fireEvent.click(within(row('c302')).getByRole('button', { name: 'Retry c302' }));
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith(['c302']);
+  });
+
+  it('a batched power change offers no Retry while a batch is left to go', () => {
+    vi.useFakeTimers();
+    const { publish } = mountSent(itemOf('powerReset', names(17)), 'Power reset 17 nodes', '17');
+    const reset = { ok: true, detail: 'reset' };
+    const bmc = { ok: false, detail: 'the BMC does not answer' };
+    const batch1 = jobOf('j-power-1', names(8), {
+      ...Object.fromEntries(names(8).map((h) => [h, reset])),
+      c001: bmc,
+    });
+    act(() => publish([batch1]));
+    expect(row('c001')).toHaveTextContent('c001Failed: the BMC does not answer');
+    expect(row('c009')).toHaveTextContent('c009Not done yet: Batch 2 of 3');
+    // The batches go on in the Shell: a Retry now would swap their progress for its own result.
+    expect(within(row('c001')).queryByRole('button')).not.toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(2 * BATCH_GAP_MS));
+    const rest = (id: string, hosts: string[]) =>
+      jobOf(id, hosts, Object.fromEntries(hosts.map((h) => [h, reset])));
+    act(() => publish([batch1, rest('j-power-2', names(8, 9)), rest('j-power-3', names(1, 17))]));
+    expect(
+      screen.getByRole('dialog', { name: 'Power reset 17 nodes: 16 of 17 done' })
+    ).toBeInTheDocument();
+    expect(within(row('c001')).getByRole('button', { name: 'Retry c001' })).toBeInTheDocument();
+  });
+
+  it('Retry the 2 failed sends them with the same reason', () => {
+    const { packs, publish } = mountSent();
+    expect(packs.drain).toHaveBeenCalledExactlyOnceWith(FOUR, REASON, 'jdoe');
+    act(() =>
+      publish([
+        jobOf('j-drain-1', FOUR, { c301: DRAINED, c302: DRAINED, c303: REFUSED, c304: REFUSED }),
+      ])
+    );
+    expect(screen.getByRole('dialog', { name: 'Drain 4 nodes: 2 of 4 done' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Open/ })).not.toBeInTheDocument();
+
+    const again = screen.getByRole('button', { name: 'Retry the 2 failed' });
+    again.focus();
+    fireEvent.click(again);
+    expect(packs.drain).toHaveBeenCalledTimes(2);
+    expect(packs.drain).toHaveBeenLastCalledWith(['c303', 'c304'], REASON, 'jdoe');
+    // A new action, with its own result. Retry went with the old one: Close takes the focus.
+    expect(screen.getByRole('dialog', { name: 'Drain 2 nodes: 0 of 2 done' })).toBeInTheDocument();
+    expect(document.activeElement?.textContent).toBe('Close');
+  });
+
+  it('a retry the pack refuses brings the form back, with its message', () => {
+    const { packs, publish, recordAction } = mountSent();
+    act(() =>
+      publish([
+        jobOf('j-drain-1', FOUR, { c301: DRAINED, c302: DRAINED, c303: REFUSED, c304: REFUSED }),
+      ])
+    );
+    vi.mocked(packs.drain).mockImplementation(() => {
+      throw new Error('Already in a running job, wait for its end: c303');
+    });
+    recordAction.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry the 2 failed' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Already in a running job, wait for its end: c303'
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(recordAction).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Drain 2 nodes' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /^Reason/ })).toHaveValue(REASON);
+    expect(screen.getByRole('textbox', { name: /^Reason/ })).toHaveFocus();
+  });
+
+  it('a retry of 17 nodes asks the count again', () => {
+    const { packs, publish } = mountSent(itemOf('drain', names(17)), 'Drain 17 nodes', '17');
+    expect(packs.drain).toHaveBeenCalledTimes(1);
+    act(() =>
+      publish([
+        jobOf('j-drain-1', names(17), Object.fromEntries(names(17).map((h) => [h, REFUSED]))),
+      ])
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Retry the 17 failed' }));
+    // Back to the form, on the failed nodes, with the same reason: nothing sent yet.
+    expect(packs.drain).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('textbox', { name: /^Reason/ })).toHaveValue(REASON);
+    const typed = screen.getByRole('textbox', { name: /^Type 17 to confirm/ });
+    expect(typed).toHaveValue('');
+    expect(typed).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Drain 17 nodes' })).toBeDisabled();
+    fireEvent.change(typed, { target: { value: '17' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Drain 17 nodes' }));
+    expect(packs.drain).toHaveBeenCalledTimes(2);
+    expect(packs.drain).toHaveBeenLastCalledWith(names(17), REASON, 'jdoe');
+  });
+
+  it('a node the job ended without a result for reads failed, so the result finishes', () => {
+    const { onRetry, publishJobs } = mountResult();
+    act(() =>
+      publishJobs([
+        jobOf(
+          'j-1',
+          FOUR,
+          { c301: DRAINED, c302: DRAINED, c303: DRAINED },
+          {
+            state: 'failed',
+            ended: SENT_AT,
+          }
+        ),
+      ])
+    );
+    expect(row('c304')).toHaveTextContent(
+      'c304Failed: The job ended with no result for this node.'
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('3 of 4 done');
+    fireEvent.click(within(row('c304')).getByRole('button', { name: 'Retry c304' }));
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith(['c304']);
+    expect(screen.getByRole('button', { name: 'Open c304' })).toBeInTheDocument();
+  });
+
+  it('Open c304 when one failed', () => {
+    const { publish, onClose } = mountResult();
+    publish({ c301: DRAINED, c302: DRAINED, c303: DRAINED, c304: REFUSED });
+    expect(screen.queryByRole('button', { name: /^Retry the/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open c304' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.getByTestId('location')).toHaveTextContent('/hosts/c304');
+  });
+
+  it('96 done rows scroll in a labelled region, a tab stop while it scrolls', () => {
+    // jsdom lays nothing out: the region gets its height and its content theirs, as in
+    // ScrollRegion's own tests. 96 rows overflow it.
+    const isRegion = (el: Element | null) => el?.getAttribute('role') === 'region';
+    const content = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return isRegion(this.parentElement) ? 3000 : 0;
+      });
+    const client = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return isRegion(this) ? 600 : 0;
+      });
+    onTestFinished(() => {
+      content.mockRestore();
+      client.mockRestore();
+    });
+    const { publish } = mountResult(sentDrain(names(96)));
+    publish(Object.fromEntries(names(96).map((h) => [h, DRAINED])));
+    const region = screen.getByRole('region', { name: 'Drain 96 nodes' });
+    expect(within(region).getAllByRole('listitem')).toHaveLength(96);
+    // All done: no Retry among the rows, so the region itself takes the keyboard.
+    expect(within(region).queryByRole('button')).not.toBeInTheDocument();
+    expect(region).toHaveAttribute('tabindex', '0');
+  });
+
+  it('the journal line', () => {
+    mountResult();
+    expect(screen.getByText(/^Journal:/)).toHaveTextContent(
+      `Journal: jdoe drained c[301-304], "${REASON}"`
+    );
+  });
+
+  it('the status is read once, at the end', () => {
+    const { publish } = mountResult();
+    // The one live region: the spinners say nothing.
+    expect(screen.getByRole('status')).toHaveTextContent('');
+    publish({ c301: DRAINED, c302: DRAINED });
+    expect(screen.getByRole('status')).toHaveTextContent('');
+    publish({ c301: DRAINED, c302: DRAINED, c303: DRAINED, c304: REFUSED });
+    expect(screen.getByRole('status')).toHaveTextContent('3 of 4 done');
+    expect(screen.getByRole('dialog', { name: 'Drain 4 nodes: 3 of 4 done' })).toBeInTheDocument();
+  });
+
+  it("a batch's row says when it goes, and follows the batches as they are sent", () => {
+    vi.useFakeTimers();
+    const { packs, publish } = mountSent(
+      itemOf('powerReset', names(17)),
+      'Power reset 17 nodes',
+      '17'
+    );
+    expect(packs.power).toHaveBeenCalledExactlyOnceWith(names(8), 'reset', 'jdoe');
+    expect(row('c001')).toHaveTextContent('c001Not done yet: Batch 1 of 3, at 11:21:00');
+    expect(row('c009')).toHaveTextContent('c009Not done yet: Batch 2 of 3, at 11:21:10');
+    expect(row('c017')).toHaveTextContent('c017Not done yet: Batch 3 of 3, at 11:21:20');
+
+    // Batch 2 goes as job j-power-2: its results come from that job.
+    act(() => void vi.advanceTimersByTime(BATCH_GAP_MS));
+    expect(packs.power).toHaveBeenCalledTimes(2);
+    act(() =>
+      publish([
+        jobOf(
+          'j-power-2',
+          names(8, 9),
+          Object.fromEntries(names(8, 9).map((h) => [h, { ok: true, detail: 'reset' }]))
+        ),
+      ])
+    );
+    expect(row('c009')).toHaveTextContent('c009Done: reset');
+    expect(
+      screen.getByRole('dialog', { name: 'Power reset 17 nodes: 8 of 17 done' })
+    ).toBeInTheDocument();
+  });
+});

@@ -70,6 +70,21 @@ describe('runAction', () => {
     ]);
   });
 
+  it('records how many batches', () => {
+    const { env, recorded } = stubEnv();
+    const send = () => 'job-1';
+    runAction(
+      env,
+      { name: 'Power off', hosts: ['n1', 'n2'], reason: 'rack', send, batches: 3 },
+      'tom'
+    );
+    runAction(env, { name: 'Power off', hosts: ['n3'], reason: 'one', send }, 'tom');
+    expect(recorded.map(([entry]) => entry)).toEqual([
+      { hosts: ['n1', 'n2'], action: 'Power off', text: 'rack', batches: 3 },
+      { hosts: ['n3'], action: 'Power off', text: 'one' },
+    ]);
+  });
+
   it('records nothing when the pack refuses', () => {
     const { env, recorded } = stubEnv();
     const send = () => {

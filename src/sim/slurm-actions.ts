@@ -45,7 +45,6 @@ function launch(
     action,
     hosts: list,
     result: 'ok',
-    job: job.id,
     message: `Job ${job.id}${reason === undefined ? '' : `, reason: ${reason}`}`,
   });
   return job;
@@ -62,7 +61,11 @@ export function drain(w: World, hosts: string[], reason: string, user: string) {
   const text = reason.trim();
   return launch(w, 'drain', list, user, text, (h) => {
     Object.assign(h.slurm!, { drain: true, reason: `[${user}] ${text}`, reasonAt: w.now });
-    return `${h.inv.name} drained`;
+    // The detail follows the node in the result: what is left on it, never its name again.
+    const jobs = h.slurm!.jobs.length;
+    return jobs === 0
+      ? 'drained (idle)'
+      : `drained, ${jobs} ${jobs === 1 ? 'job' : 'jobs'} still running`;
   });
 }
 
@@ -71,6 +74,6 @@ export function resume(w: World, hosts: string[], user: string) {
   const list = checked(w, hosts, user);
   return launch(w, 'resume', list, user, undefined, (h) => {
     Object.assign(h.slurm!, { drain: false, down: false, reason: '', reasonAt: null });
-    return `${h.inv.name} resumed`;
+    return 'resumed';
   });
 }

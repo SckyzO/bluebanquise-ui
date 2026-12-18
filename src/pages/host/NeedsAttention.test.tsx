@@ -93,7 +93,7 @@ describe('NeedsAttention', () => {
     expect(li[1]).toHaveTextContent('Drained');
     expect(li[1]).toHaveTextContent(/Slurm: drained .* ago by mlefevre/);
     expect(li[1]).toHaveTextContent('Reason: [mlefevre] disk swap. No new job starts.');
-    expect(within(li[1]!).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    expect(within(li[1]!).getByRole('button', { name: 'Resume…' })).toBeInTheDocument();
     expect(li[2]).toHaveTextContent('Maintenance');
     expect(li[2]).toHaveTextContent(/Supervision: in maintenance since .* by mlefevre/);
     expect(li[2]).toHaveTextContent('The probe loop skips this host until it ends.');
@@ -130,7 +130,7 @@ describe('NeedsAttention', () => {
     const { rows, now } = rowsOf('c017-mockup');
     show(rows, now);
     const chips = ['Error', 'Drained', 'Maintenance', /^(Critical|Warning|Info)$/];
-    const buttons = [/^Acknowledge error…$/, /^Resume$/, /^End maintenance…$/, /^Alertmanager: /];
+    const buttons = [/^Acknowledge error…$/, /^Resume…$/, /^End maintenance…$/, /^Alertmanager: /];
     items().forEach((li, i) => {
       // The chip leads the row, in the DOM as on the screen: a screen reader says it first.
       const [chip, what, action] = [...li.children];
@@ -220,11 +220,11 @@ describe('NeedsAttention', () => {
     });
   });
 
-  it('Acknowledge error…, End maintenance… and Resume call onAction', () => {
+  it('Acknowledge error…, End maintenance… and Resume… call onAction', () => {
     const { rows, now } = rowsOf('c017-mockup');
     const { onAction } = show(rows, now);
     fireEvent.click(screen.getByRole('button', { name: /Acknowledge error…/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume…' }));
     fireEvent.click(screen.getByRole('button', { name: /End maintenance…/ }));
     expect(onAction.mock.calls.map((c) => c[0])).toEqual(['ack', 'resume', 'maintStop']);
   });
@@ -249,7 +249,7 @@ describe('NeedsAttention', () => {
         />
       </MemoryRouter>
     );
-    expect(ref.current).toBe(screen.getByRole('button', { name: 'Resume' }));
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Resume…' }));
     // No row left: the h1.
     view.rerender(
       <MemoryRouter>
@@ -257,6 +257,37 @@ describe('NeedsAttention', () => {
       </MemoryRouter>
     );
     expect(ref.current).toBe(h1);
+    h1.remove();
+  });
+
+  it('moves the focus on when a row goes while its action has it: the next row, else the h1', () => {
+    const { rows, now } = rowsOf('c017-mockup');
+    const h1 = document.createElement('h1');
+    document.body.append(h1);
+    const band = (list: AttentionRow[]) => (
+      <MemoryRouter>
+        <NeedsAttention rows={list} now={now} onAction={vi.fn()} />
+      </MemoryRouter>
+    );
+    const view = render(band(rows));
+    // A dialog closed before the pack showed the change gave the focus back to the row's button.
+    screen.getByRole('button', { name: 'Resume…' }).focus();
+    // The drain's row goes: the row that took its place has the focus, not <body>.
+    const left = rows.filter((r) => r.kind !== 'drained');
+    view.rerender(band(left));
+    expect(screen.getByRole('button', { name: /^End maintenance…/ })).toHaveFocus();
+    // A row that goes while the focus is elsewhere leaves it there.
+    const other = document.createElement('button');
+    document.body.append(other);
+    other.focus();
+    view.rerender(band(left.filter((r) => r.kind !== 'maintenance')));
+    expect(other).toHaveFocus();
+    other.remove();
+    // The last row with an action goes while its button has the focus: the h1.
+    const last = screen.getByRole('button', { name: /^Acknowledge error…/ });
+    last.focus();
+    view.rerender(band([]));
+    expect(h1).toHaveFocus();
     h1.remove();
   });
 
@@ -300,7 +331,7 @@ describe('NeedsAttention', () => {
         />
       </MemoryRouter>
     );
-    expect(read.target).toBe(screen.getByRole('button', { name: 'Resume' }));
+    expect(read.target).toBe(screen.getByRole('button', { name: 'Resume…' }));
   });
 
   const alertsOf = (now: number, n: number): Alert[] =>

@@ -98,6 +98,23 @@ describe('JournalTab', () => {
     expect(queryJournal.mock.calls.at(-1)![0].hosts).toEqual(['g017', 'g018']);
   });
 
+  it('says "in 3 batches"', async () => {
+    renderTab('/operations', 'operator', (s) => {
+      s.store.recordAction(
+        { hosts: ['c001', 'c002'], action: 'Power off', text: 'rack move', batches: 3 },
+        'jdoe'
+      );
+      s.store.recordAction(
+        { hosts: ['c003', 'c004'], action: 'Power on', text: 'one go', batches: 1 },
+        'jdoe'
+      );
+    });
+    const row = await rowOf(/rack move/);
+    expect(row).toHaveTextContent('Power off: rack move, in 3 batches');
+    const one = await rowOf(/one go/);
+    expect(one).not.toHaveTextContent(/batch/);
+  });
+
   it('a node opens its Events tab, a logbook entry its Inventory tab, a set the Hosts page', async () => {
     renderTab();
     const action = await rowOf(/Hung on an NFS mount/);
@@ -221,6 +238,7 @@ describe('JournalTab', () => {
       part: null,
       serial: null,
       ticket: null,
+      batches: null,
       by: 'jdoe',
       at: Date.now(),
     });

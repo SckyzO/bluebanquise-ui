@@ -15,6 +15,8 @@ export interface ActionRequest {
   send: (act: Actions) => string;
   /** The name to record instead of `name`; null records nothing. */
   journalAs?: string | null;
+  /** A power change sent in batches: how many, recorded on the entry of the first batch. */
+  batches?: number;
 }
 
 export interface ActionRecord {
@@ -23,6 +25,8 @@ export interface ActionRecord {
   text: string;
   /** End maintenance and Resume: when the hosts left production, as the client saw it. */
   outSince?: number | null;
+  /** A power change sent in batches: how many batches it took. */
+  batches?: number;
 }
 
 export interface RunActionEnv {
@@ -99,6 +103,7 @@ export function runAction(env: RunActionEnv, request: ActionRequest, user: strin
         action,
         text: request.reason,
         ...(wayBack ? { outSince } : {}),
+        ...(request.batches === undefined ? {} : { batches: request.batches }),
       },
       user
     );
