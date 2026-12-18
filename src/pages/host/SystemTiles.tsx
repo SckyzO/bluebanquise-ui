@@ -6,11 +6,10 @@ import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import type { Layer } from '../../components/mapLayers';
 import { markIcon } from '../../components/markIcon';
 import { lookOf } from '../../components/nodeMapStyle';
-import { POWER_LOOKS } from '../../components/powerLooks';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { SEVERITY_RANK, systemStates, type SystemId } from '../../data/systemStates';
-import { isStale, type HostInput } from '../../data/production';
+import type { HostInput } from '../../data/production';
+import { systemStates, type SystemId } from '../../data/systemStates';
 
 const selectNow = (s: Snapshot) => s.now;
 
@@ -20,31 +19,6 @@ const SYSTEMS: readonly { id: SystemId; label: string; icon: ElementType; layer:
   { id: 'power', label: 'Power', icon: Power, layer: 'power' },
   { id: 'alerts', label: 'Alerts', icon: Bell, layer: 'alerts' },
 ];
-
-/** The state of the node map each tile's mark draws, as the State card gave it to its badge. */
-function markState(id: SystemId, input: HostInput): string {
-  const { host } = input.detail;
-  switch (id) {
-    case 'supervision':
-      return isStale(input, 'supervision') ? 'unknown' : (host.packs.supervision ?? 'unknown');
-    case 'slurm':
-      if (isStale(input, 'slurm')) return 'unknown';
-      return host.slurm ?? 'none';
-    case 'power':
-      return isStale(input, 'operation') ? 'unknown' : POWER_LOOKS[host.power].state;
-    case 'alerts': {
-      const worst = input.alerts
-        .filter((a) => a.state === 'firing')
-        .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])[0];
-      if (worst === undefined) return 'none';
-      return worst.severity === 'critical'
-        ? 'error'
-        : worst.severity === 'warning'
-          ? 'warning'
-          : 'none';
-    }
-  }
-}
 
 /**
  * The four systems of the host as tiles: Supervision, Slurm, Power and Alerts, each with its
@@ -64,7 +38,7 @@ export function SystemTiles({ input }: { input: HostInput }) {
       <KpiGrid>
         {SYSTEMS.map(({ id, label, icon, layer }) => {
           const state = states[id];
-          const Mark = markIcon(lookOf(style, layer, markState(id, input)));
+          const Mark = markIcon(lookOf(style, layer, state.mark));
           return (
             <KpiCard
               key={id}
@@ -78,7 +52,11 @@ export function SystemTiles({ input }: { input: HostInput }) {
                   : undefined
               }
               labelTrailing={
-                state.at === null ? undefined : <RelativeTime value={state.at} now={now} />
+                state.at === null ? undefined : (
+                  <span className="text-xs font-normal tracking-normal text-(--color-text-muted) normal-case">
+                    <RelativeTime value={state.at} now={now} />
+                  </span>
+                )
               }
               value={
                 <span className="inline-flex items-center gap-2">
@@ -88,8 +66,10 @@ export function SystemTiles({ input }: { input: HostInput }) {
               }
               sub={
                 <>
-                  <span className="block">{state.reason}</span>
-                  {state.detail !== null && <span className="block">{state.detail}</span>}
+                  <span className="block text-(--color-text-secondary)">{state.reason}</span>
+                  {state.detail !== null && (
+                    <span className="block text-(--color-text-muted)">{state.detail}</span>
+                  )}
                 </>
               }
             />

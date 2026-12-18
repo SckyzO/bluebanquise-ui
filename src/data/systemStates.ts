@@ -30,6 +30,8 @@ export interface SystemState {
   detail: string | null;
   /** The time of the data the state reads, ms; null when it never answered. */
   at: number | null;
+  /** The state of the system's node map layer, whose look draws the tile's mark. */
+  mark: string;
 }
 
 /** Alert severities, the worst first. */
@@ -53,6 +55,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
   const { host, supervision } = detail;
   const at = dataAt(input, 'supervision');
   const ago = (t: number) => `${durationText(t, now)} ago`;
+  const mark = host.packs.supervision ?? 'unknown';
   if (isStale(input, 'supervision')) {
     return {
       intent: 'neutral',
@@ -60,6 +63,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
       reason: noFreshData('supervision', at, when),
       detail: null,
       at,
+      mark: 'unknown',
     };
   }
   if (inMaintenance(host) && supervision.maintenance !== null) {
@@ -70,6 +74,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
       reason: `In maintenance since ${when(since)} by ${by}: ${reason}`,
       detail: host.hiddenError ? 'Error under maintenance' : null,
       at,
+      mark,
     };
   }
   if (host.packs.supervision === 'error' || host.latched) {
@@ -87,6 +92,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
           (others > 0 ? ` and ${others} more` : ''),
         detail: null,
         at,
+        mark,
       };
     }
     return {
@@ -95,6 +101,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
       reason: latched === null ? 'Error latched' : `Error latched ${ago(latched)}`,
       detail: null,
       at,
+      mark,
     };
   }
   const passed = supervision.probes.length;
@@ -107,6 +114,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
         : `Every probe passed (${passed} of ${passed})`,
     detail: null,
     at,
+    mark,
   };
 }
 
@@ -114,12 +122,14 @@ function slurmState(input: HostInput, when: (t: number) => string): SystemState 
   const { host } = input.detail;
   const at = dataAt(input, 'slurm');
   const ago = (t: number) => `${durationText(t, input.now)} ago`;
+  const mark = isStale(input, 'slurm') ? 'unknown' : (host.slurm ?? 'none');
   const say = (intent: SystemIntent, value: string, reason: string): SystemState => ({
     intent,
     value,
     reason,
     detail: null,
     at,
+    mark,
   });
   if (isStale(input, 'slurm')) {
     return say('neutral', 'Unknown', noFreshData('slurm', at, when));
@@ -163,6 +173,7 @@ function powerState(input: HostInput, when: (t: number) => string): SystemState 
       reason: noFreshData('operation', at, when),
       detail: null,
       at,
+      mark: 'unknown',
     };
   }
   const power = input.detail.host.power;
@@ -172,6 +183,7 @@ function powerState(input: HostInput, when: (t: number) => string): SystemState 
     reason: POWER_LOOKS[power].text,
     detail: null,
     at,
+    mark: POWER_LOOKS[power].state,
   };
 }
 
@@ -184,6 +196,11 @@ function alertsState({ alerts, sources, now }: HostInput): SystemState {
     of('inhibited'),
     of('pending'),
   ];
+  const mark = firing.some((a) => a.severity === 'critical')
+    ? 'error'
+    : firing.some((a) => a.severity === 'warning')
+      ? 'warning'
+      : 'none';
   const say = (
     intent: SystemIntent,
     value: string,
@@ -195,6 +212,7 @@ function alertsState({ alerts, sources, now }: HostInput): SystemState {
     reason,
     detail,
     at,
+    mark,
   });
   if (firing.length > 0) {
     const worst = [...firing].sort(
