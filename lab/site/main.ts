@@ -59,7 +59,7 @@ async function serve(): Promise<number> {
       print();
     },
   });
-  const clock = startClock(world, print);
+  const clock = startClock(world, print, log);
   rearm = clock.rearm;
   const { supervision, operation, slurm, slurmrestd: rest } = site.ports;
   log(
