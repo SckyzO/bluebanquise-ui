@@ -29,6 +29,7 @@ import {
 import type { VerdictColor } from '../../data/verdict';
 import { SAME_LOOK_REASON } from '../../components/nodeMapStyle';
 import { LeaveGuard } from './LeaveGuard';
+import { OLD_TABS } from './oldTabs';
 import { OperationsSection } from './OperationsSection';
 import { NodeMapStyleEditor } from './nodeMapStyle/NodeMapStyleEditor';
 import { SettingsLayout } from './SettingsLayout';
@@ -396,7 +397,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           />
         )}
       </form>
-      <LeaveGuard dirty={dirty} onDiscard={discard} />
+      <LeaveGuard dirty={dirty} tabs={OLD_TABS} within={['configuration']} onDiscard={discard} />
       <Modal.Alert
         open={askBack}
         intent="danger"

@@ -1,5 +1,7 @@
 import {
+  Badge,
   NodeGrid,
+  SectionLabel,
   Table,
   TableBody,
   TableCell,
@@ -48,63 +50,95 @@ export function NodeMapStylePreview({ style, layer }: { style: NodeMapStyle; lay
     .map((s) => ({ key: s.id, label: s.label }));
 
   return (
-    <section aria-labelledby="node-map-preview-title" className="flex flex-col gap-4">
-      <h3 id="node-map-preview-title" className="text-sm font-semibold">
-        Preview, sample nodes
-      </h3>
-      <NodeGrid
-        groups={groups}
-        states={layerStates(style, layer)}
-        legend
-        showGroupCounts
-        groupLayout="wrap"
-        card={false}
-        groupLabelCase="asWritten"
-        showCounts={false}
-        labels={{ groupSize: GROUP_SIZE }}
-        ariaLabel={`Preview of the ${LAYER_LABELS[layer]} layer`}
-      />
+    <section
+      aria-labelledby="node-map-preview-title"
+      className="flex flex-col gap-6 rounded-xl border border-(--color-border) bg-(--color-bg-base) p-6"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 id="node-map-preview-title" className="text-sm font-semibold">
+          Preview
+        </h3>
+        <Badge size="sm">Sample nodes, not live data</Badge>
+      </div>
+      <div className="flex flex-col gap-3">
+        <SectionLabel as="h4">Node map, {LAYER_LABELS[layer]} layer</SectionLabel>
+        <NodeGrid
+          groups={groups}
+          states={layerStates(style, layer)}
+          legend
+          showGroupCounts
+          groupLayout="stack"
+          card
+          groupLabelCase="asWritten"
+          showCounts={false}
+          labels={{ groupSize: GROUP_SIZE }}
+          ariaLabel={`Preview of the ${LAYER_LABELS[layer]} layer`}
+        />
+      </div>
       {layer === 'slurm' && (
-        <ul aria-label="Sample partitions" className="flex flex-col gap-2">
-          {PREVIEW_PARTITIONS.map((p) => (
-            <li key={p.name} className="text-xs">
-              <b className="font-mono">{p.name}</b>
-              <StateBar
-                states={partitionStates.map((s) => ({ ...s, count: p.counts[s.key] ?? 0 }))}
-                lookOf={slurmLook}
-              />
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-3">
+          <SectionLabel as="h4">Partitions</SectionLabel>
+          <ul
+            aria-label="Sample partitions"
+            className="@container flex flex-col gap-4 rounded-xl border border-(--color-border) bg-(--color-bg-elevated) p-5"
+          >
+            {PREVIEW_PARTITIONS.map((p) => {
+              const total = Object.values(p.counts).reduce((a, b) => a + b, 0);
+              return (
+                <li
+                  key={p.name}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 text-sm @md:grid-cols-[6rem_minmax(0,1fr)_5rem]"
+                >
+                  <span className="font-mono">{p.name}</span>
+                  {/* Under the name on a narrow container, between name and total on a wide one. */}
+                  <div className="order-last col-span-2 min-w-0 @md:order-none @md:col-span-1">
+                    <StateBar
+                      fill
+                      states={partitionStates.map((s) => ({ ...s, count: p.counts[s.key] ?? 0 }))}
+                      lookOf={slurmLook}
+                    />
+                  </div>
+                  <span className="text-right text-(--color-text-secondary)">{total} nodes</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
-      <Table aria-label="Sample Hosts rows" density="compact">
-        <TableHead>
-          <TableRow>
-            <TableHeaderCell>Host</TableHeaderCell>
-            <TableHeaderCell>Federated</TableHeaderCell>
-            <TableHeaderCell>Supervision</TableHeaderCell>
-            <TableHeaderCell>Slurm</TableHeaderCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {PREVIEW_HOSTS.map((h) => (
-            <TableRow key={h.name}>
-              <TableCell className="font-mono">{h.name}</TableCell>
-              {(
-                [
-                  ['fed', h.fed],
-                  ['sup', h.sup],
-                  ['slurm', h.slurm],
-                ] as const
-              ).map(([l, state]) => (
-                <TableCell key={l}>
-                  <NodeStateBadgeView label={badgeLabel(l, state)} look={lookOf(style, l, state)} />
-                </TableCell>
-              ))}
+      <div className="flex flex-col gap-3">
+        <SectionLabel as="h4">Hosts table badges</SectionLabel>
+        <Table aria-label="Sample Hosts rows">
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Host</TableHeaderCell>
+              <TableHeaderCell>Federated</TableHeaderCell>
+              <TableHeaderCell>Supervision</TableHeaderCell>
+              <TableHeaderCell>Slurm</TableHeaderCell>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHead>
+          <TableBody>
+            {PREVIEW_HOSTS.map((h) => (
+              <TableRow key={h.name}>
+                <TableCell className="font-mono">{h.name}</TableCell>
+                {(
+                  [
+                    ['fed', h.fed],
+                    ['sup', h.sup],
+                    ['slurm', h.slurm],
+                  ] as const
+                ).map(([l, state]) => (
+                  <TableCell key={l}>
+                    <NodeStateBadgeView
+                      label={badgeLabel(l, state)}
+                      look={lookOf(style, l, state)}
+                    />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </section>
   );
 }

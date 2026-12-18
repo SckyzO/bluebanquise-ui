@@ -11,6 +11,11 @@
 @import '@sckyzo/cosmos-theme/tailwind';
 @import '@sckyzo/cosmos-theme/vars';
 @import '@sckyzo/cosmos-theme/fonts';
+/* The four optional fonts of Customize: each one has its own import, or it falls back to system-ui. */
+@import '@sckyzo/cosmos-theme/fonts/inter';
+@import '@sckyzo/cosmos-theme/fonts/plex';
+@import '@sckyzo/cosmos-theme/fonts/montserrat';
+@import '@sckyzo/cosmos-theme/fonts/open-sans';
 
 /* A page change moves the focus to the page's h1 (or to <main> on a page with none), and a panel
    or a section that opens or changes moves it to its h2, through tabindex="-1". The heading is no

@@ -10,6 +10,7 @@ import {
   type NodeMapStyle,
 } from '../../components/nodeMapStyle';
 import { LeaveGuard } from './LeaveGuard';
+import { OLD_TABS } from './oldTabs';
 import { NodeMapStyleEditor } from './nodeMapStyle/NodeMapStyleEditor';
 import { SettingsSection, type SectionIdentity } from './SettingsSection';
 
@@ -137,7 +138,7 @@ export function NodeMapStyleSection(identity: SectionIdentity) {
           )}
         </form>
       )}
-      <LeaveGuard dirty={dirty} tab="preferences" onDiscard={discard} />
+      <LeaveGuard dirty={dirty} tabs={OLD_TABS} within={['preferences']} onDiscard={discard} />
       <ConfirmationModal
         open={askBack}
         title="Drop your own style?"
