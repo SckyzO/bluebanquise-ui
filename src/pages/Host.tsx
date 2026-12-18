@@ -159,11 +159,14 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         onOpen={open}
         onAction={openItem}
         running={going?.kind ?? null}
+        section={section}
+        // The card holds the run's line on the Overview while it shows: one live region per screen.
+        next={
+          (out || run.view !== null) && !(section === 'overview' && out) ? (
+            <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
+          ) : undefined
+        }
       />
-      {/* The card holds the run's line on the Overview while it shows: one live region per screen. */}
-      {!(section === 'overview' && out) && (
-        <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
-      )}
       <SectionLinks
         ref={row}
         current={section}
@@ -215,7 +218,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
 }
 
 /**
- * The host page's layout, at `/hosts/<name>` and its sections: one host's header, the next step, the
+ * The host page's layout, at `/hosts/<name>` and its sections: one host's header with the next step in it, the
  * row of section links, and the section the URL names in the outlet. The run, the dialogs and the
  * pause stay here, so they go on from one section to the next.
  */

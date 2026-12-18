@@ -1,4 +1,4 @@
-import { Breadcrumb } from '@sckyzo/cosmos-react';
+import { Badge, Breadcrumb } from '@sckyzo/cosmos-react';
 import {
   BellRing,
   ChartLine,
@@ -7,10 +7,12 @@ import {
   FileText,
   Flame,
   OctagonAlert,
+  Server,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
+import { useSearchParams } from 'react-router';
 import { alertmanagerUrl, exploreUrl, grafanaUrl, prometheusUrl } from '../../app/links';
 import type { MenuItem } from '../../components/actions/menuItems';
 import { NodeMenus } from '../../components/actions/NodeMenus';
@@ -23,6 +25,7 @@ import { ClaimLine } from './ClaimLine';
 import type { OpenDialog } from './HostActionDialogs';
 import { toLogQL } from '../logql';
 import { stillRunning, toHandle, type HostInput } from './production';
+import { SECTION_LABELS, sectionHref, type HostSection } from './sections';
 
 const INTENT_TEXT: Record<VerdictIntent, string> = {
   success: 'text-green-700 dark:text-green-400',
@@ -63,6 +66,10 @@ const somethingToHandle = (input: HostInput) =>
  * Take over to `onOpen`: the dialogs are the page's (`HostActionDialogs`). `running`, the kind of
  * the page's run while one goes, disables Take out of production. `verdict` is what the page
  * worked out of the host (`verdictOf`). `input.alerts` are the host's own, whatever their state.
+ *
+ * On a sub-page (`section` not the Overview) the header is compact (spec section 3, mockup N6): the
+ * crumbs, then the name with the verdict as a badge and the claim line, and no why line, meta or
+ * Open in. `next` is the page's next line: the last row, on every section.
  */
 export function HostPageHeader({
   input,
@@ -72,6 +79,8 @@ export function HostPageHeader({
   onOpen,
   onAction,
   running,
+  section = 'overview',
+  next,
 }: {
   input: HostInput;
   verdict: Verdict;
@@ -80,10 +89,71 @@ export function HostPageHeader({
   onOpen: OpenDialog;
   onAction: (item: MenuItem, returnFocus: RefObject<HTMLElement | null>) => void;
   running?: 'back' | 'takeOut' | null;
+  section?: HostSection;
+  next?: ReactNode;
 }) {
   const { host, inventory: h } = input.detail;
   const { links } = useConfig();
+  const [params] = useSearchParams();
   const Icon = VERDICT_ICONS[iconKey(verdict)];
+  const claim = (
+    <ClaimLine
+      host={host.name}
+      claim={input.detail.store.claim}
+      // A claim the store holds shows whatever the packs say: stale data makes the state
+      // unknown, it does not say that nobody is on it. The store ends a claim on its own.
+      active={input.detail.store.claim !== null || somethingToHandle(input)}
+      onTakeOver={() => onOpen('takeOver')}
+    />
+  );
+  const menus = (
+    <>
+      <TimeRangeControls paused={paused} onPaused={onPaused} />
+      <NodeMenus
+        hosts={[host]}
+        onOpen={onAction}
+        running={running ? stillRunning(running) : null}
+      />
+    </>
+  );
+  if (section !== 'overview') {
+    return (
+      <div className="@container">
+        <div className="grid grid-cols-1 items-center gap-x-4 gap-y-2 @min-[56rem]:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="min-w-0 @min-[56rem]:row-start-1">
+            <Breadcrumb
+              items={[
+                { label: 'Hosts', href: '/hosts' },
+                { label: host.name, href: sectionHref(host.name, 'overview', params) },
+                { label: SECTION_LABELS[section] },
+              ]}
+            />
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2 @min-[56rem]:col-[1/-1] @min-[56rem]:row-start-2">
+            <span
+              aria-hidden="true"
+              className="grid size-[38px] place-items-center rounded-[10px] bg-(--color-border)/40 text-(--color-text-secondary)"
+            >
+              <Server className="size-5" />
+            </span>
+            <h1 className="text-[22px] leading-7 font-semibold text-(--color-text-primary)">
+              <bdi>{host.name}</bdi>
+            </h1>
+            <span data-intent={verdict.intent}>
+              <Badge intent={verdict.intent} size="lg" icon={Icon}>
+                {verdict.text}
+              </Badge>
+            </span>
+            {claim}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 @min-[56rem]:col-2 @min-[56rem]:row-start-1">
+            {menus}
+          </div>
+          {next !== undefined && <div className="mt-1 @min-[56rem]:col-[1/-1]">{next}</div>}
+        </div>
+      </div>
+    );
+  }
   return (
     // Cosmos's PageHeader has no slot after the title, and keeps its meta in the title's column,
     // beside the controls (docs/cosmos-ports.md). Here the rows run under the controls, so each
@@ -117,14 +187,7 @@ export function HostPageHeader({
           >
             {verdict.text}
           </p>
-          <ClaimLine
-            host={host.name}
-            claim={input.detail.store.claim}
-            // A claim the store holds shows whatever the packs say: stale data makes the state
-            // unknown, it does not say that nobody is on it. The store ends a claim on its own.
-            active={input.detail.store.claim !== null || somethingToHandle(input)}
-            onTakeOver={() => onOpen('takeOver')}
-          />
+          {claim}
         </div>
         <p className="col-2 row-start-3 text-sm text-(--color-text-secondary) @min-[56rem]:col-[2/-1]">
           {verdict.why}
@@ -163,13 +226,9 @@ export function HostPageHeader({
           </div>
         </div>
         <div className="col-[1/-1] row-start-5 mt-1 flex flex-wrap items-center gap-2 @min-[56rem]:col-3 @min-[56rem]:row-start-1 @min-[56rem]:mt-0">
-          <TimeRangeControls paused={paused} onPaused={onPaused} />
-          <NodeMenus
-            hosts={[host]}
-            onOpen={onAction}
-            running={running ? stillRunning(running) : null}
-          />
+          {menus}
         </div>
+        {next !== undefined && <div className="col-[1/-1] row-start-6 mt-1">{next}</div>}
       </div>
     </div>
   );

@@ -311,6 +311,26 @@ test.describe('at 1920 px', () => {
     expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
     await expectColumns(page);
   });
+
+  test('on a sub-page the header is compact: the next line ends it, above the row of links', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017/logs');
+    const h1 = page.getByRole('heading', { name: 'c017', level: 1 });
+    await expect(h1).toBeVisible();
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const name = await box(h1);
+    const next = await box(page.locator('[data-next-line]'));
+    const links = await box(page.getByRole('navigation', { name: 'Host sections' }));
+    expect(next.y, 'the next line under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+    expect(next.y + next.height, 'the next line above the links').toBeLessThanOrEqual(links.y + 1);
+    const badge = await box(page.getByText('Out of production: 2 to fix', { exact: true }));
+    expect(
+      Math.abs(badge.y + badge.height / 2 - (name.y + name.height / 2)),
+      'the badge on the name line'
+    ).toBeLessThan(4);
+    await expect(page.getByRole('button', { name: 'Open in Grafana' })).toHaveCount(0);
+  });
 });
 
 for (const width of [1280, 1440]) {

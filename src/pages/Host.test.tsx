@@ -396,6 +396,18 @@ describe('the host page', () => {
     }
   });
 
+  it('on a sub-page the next line is the last row of the header, above the links row', () => {
+    mount('/hosts/c017/logs');
+    const line = document.querySelector<HTMLElement>('[data-next-line]')!;
+    const heading = screen.getByRole('heading', { level: 1, name: 'c017' });
+    const links = screen.getByRole('navigation', { name: 'Host sections' });
+    expect(heading.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.parentElement?.parentElement).toContainElement(
+      screen.getByRole('button', { name: 'Power' })
+    );
+  });
+
   it('has no Needs attention band: the next line shows on the sections the card is not on', () => {
     mount('/hosts/c017');
     expect(screen.queryByRole('region', { name: 'Needs attention' })).toBeNull();
@@ -481,16 +493,22 @@ describe('the host page', () => {
     }
   );
 
-  it("the controls come in the spec's tab order: breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the next line's link, the row of section links", () => {
+  it("the controls come in the spec's tab order: breadcrumb (Hosts, then c017), claim button, time range, Pause, Probe now, Power, Actions, the next line's link, the row of section links", () => {
     mount('/hosts/c017/logs');
     const breadcrumb = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole(
       'link',
       { name: 'Hosts' }
     );
+    // On a sub-page the host's name is a crumb that goes back to the Overview.
+    const crumb = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole(
+      'link',
+      { name: 'c017' }
+    );
     // mlefevre is on c017: the claim button is Take over, the very next stop.
     const claim = screen.getByRole('button', { name: 'Take over' });
     const controls = [
       breadcrumb,
+      crumb,
       claim,
       screen.getByLabelText('Time range'),
       screen.getByRole('button', { name: 'Pause' }),
@@ -510,7 +528,8 @@ describe('the host page', () => {
     const at = controls.map((el) => tabbable.indexOf(el));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(tabbable.indexOf(claim)).toBe(tabbable.indexOf(breadcrumb) + 1);
+    expect(tabbable.indexOf(crumb)).toBe(tabbable.indexOf(breadcrumb) + 1);
+    expect(tabbable.indexOf(claim)).toBe(tabbable.indexOf(crumb) + 1);
   });
 
   it("the Overview puts the system tiles first, then the left column's cards, then the right column's", () => {
