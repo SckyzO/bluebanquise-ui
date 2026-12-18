@@ -18,6 +18,12 @@ const renderAt = (path: string) =>
   );
 
 describe('App', () => {
+  afterEach(() => {
+    // The blocked-storage test replaces Storage.prototype.getItem, and Vitest does not restore it.
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
   it('renders the product name', () => {
     renderAt('/');
     expect(screen.getByText('BlueBanquise')).toBeInTheDocument();
@@ -118,6 +124,13 @@ describe('App', () => {
     });
     renderAt('/');
     expect(screen.getByRole('button', { name: /jdoe/ })).toBeInTheDocument();
+  });
+
+  it('reads the storage again once a test that blocked it is over', () => {
+    localStorage.setItem('bbui.avatar', 'data:image/png;base64,BBBB');
+    renderAt('/');
+    const trigger = screen.getByRole('button', { name: /jdoe/ });
+    expect(trigger.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,BBBB');
   });
 
   it('orders the topbar: search, simulated cluster, customize, notifications, profile', () => {
