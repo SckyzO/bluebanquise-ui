@@ -53,6 +53,25 @@ export function addFilter(
   return { list: [...list, { ...f, name: f.name.trim(), id, createdAt: now }] };
 }
 
+export type RenameResult = { list: SavedFilter[] } | { error: 'empty' | 'long' | 'duplicate' };
+
+/**
+ * The list with filter `id` renamed, or why it cannot be: an empty name, one over 60 characters,
+ * or a name another filter of the same page already uses (the filter's own name does not count, so
+ * only its case can change). An unknown id leaves the list as it is.
+ */
+export function renameFilter(list: readonly SavedFilter[], id: string, name: string): RenameResult {
+  const target = list.find((s) => s.id === id);
+  if (target === undefined) return { list: [...list] };
+  const trimmed = name.trim();
+  if (trimmed === '') return { error: 'empty' };
+  if (trimmed.length > NAME_MAX) return { error: 'long' };
+  if (list.some((s) => s.id !== id && s.page === target.page && sameName(s.name, trimmed))) {
+    return { error: 'duplicate' };
+  }
+  return { list: list.map((s) => (s.id === id ? { ...s, name: trimmed } : s)) };
+}
+
 /** The address of a saved filter: its page, with its filters. */
 export const filterUrl = (f: Pick<SavedFilter, 'page' | 'search'>) =>
   f.search === '' ? FILTER_PATHS[f.page] : `${FILTER_PATHS[f.page]}?${f.search}`;

@@ -1,5 +1,5 @@
 // Helpers shared by the specs. Not a spec itself: Playwright collects `*.spec.ts` only.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * What scrolls sideways at `width` px: the document, and each ancestor of `main` wider inside than
@@ -48,4 +48,36 @@ export async function openSettings(
   const trigger = page.getByRole('tab', { name: SETTINGS_TAB_LABELS[tab] });
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-selected', 'true');
+}
+
+// A viewer or an operator can do this: the section reads no role.
+export async function chooseOwnStyle(page: Page) {
+  await page.getByText('My own style', { exact: true }).click();
+}
+
+// The app scrolls inside the shell, not the document: every ancestor of the section that holds
+// more than the screen, no box of the section ending past the screen, and the open panel in it.
+export async function expectNoSidewaysScroll(section: Locator, panel: Locator) {
+  const wide = await section.evaluate((el) => {
+    const out: string[] = [];
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      if (e.scrollWidth > e.clientWidth + 1) {
+        out.push(`${e.tagName.toLowerCase()} ${e.scrollWidth} > ${e.clientWidth}`);
+      }
+    }
+    // A table scrolls sideways on its own, in its own box (as phone.spec.ts allows), with all it holds.
+    for (const box of el.querySelectorAll('*')) {
+      if (box.closest('table') !== null) continue;
+      const r = box.getBoundingClientRect();
+      if (r.width > 1 && r.right > window.innerWidth + 0.5) {
+        out.push(`${box.tagName.toLowerCase()} ends at ${Math.round(r.right)}`);
+      }
+    }
+    return out.slice(0, 8);
+  });
+  expect(wide).toEqual([]);
+  const box = await panel.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 }

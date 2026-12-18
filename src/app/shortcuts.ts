@@ -18,8 +18,6 @@ export type ShortcutItem = {
   keys: string | string[];
   label: string;
   operator?: true;
-  /** One of the few the Keyboard settings list before "Show all". */
-  short?: true;
 };
 export type ShortcutGroup = { title: string; items: ShortcutItem[] };
 
@@ -29,8 +27,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'Anywhere',
     items: [
       { keys: 'mod+k', label: 'Open the command palette' },
-      { keys: '?', label: 'Show the keyboard shortcuts', short: true },
-      { keys: '/', label: 'Filter this page', short: true },
+      { keys: '?', label: 'Show the keyboard shortcuts' },
+      { keys: '/', label: 'Filter this page' },
     ],
   },
   {
@@ -41,7 +39,6 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         keys: ['g', key],
         label: `Go to ${page?.label ?? to}`,
         ...(page?.operatorOnly ? { operator: true as const } : {}),
-        ...(to === '/alerts' ? { short: true as const } : {}),
       };
     }),
   },

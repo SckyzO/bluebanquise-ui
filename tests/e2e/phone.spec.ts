@@ -135,6 +135,12 @@ const visits: Visit[] = [
     ready: heading('Settings'),
     adminOnly: true,
   })),
+  { name: 'profile-account', url: '/profile?tab=account', ready: heading('Profile') },
+  { name: 'profile-appearance', url: '/profile?tab=appearance', ready: heading('Profile') },
+  { name: 'profile-preferences', url: '/profile?tab=preferences', ready: heading('Profile') },
+  { name: 'profile-node-map', url: '/profile?tab=node-map', ready: heading('Profile') },
+  { name: 'profile-saved-filters', url: '/profile?tab=saved-filters', ready: heading('Profile') },
+  { name: 'profile-browser-data', url: '/profile?tab=browser-data', ready: heading('Profile') },
 ];
 
 for (const role of ['Operator', 'Admin'] as const) {

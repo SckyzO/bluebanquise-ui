@@ -18,6 +18,12 @@ const renderAt = (path: string) =>
   );
 
 describe('App', () => {
+  afterEach(() => {
+    // The blocked-storage test replaces Storage.prototype.getItem, and Vitest does not restore it.
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
   it('renders the product name', () => {
     renderAt('/');
     expect(screen.getByText('BlueBanquise')).toBeInTheDocument();
@@ -104,6 +110,35 @@ describe('App', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     fireEvent.click(link);
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+  });
+
+  it('opens Profile from the user menu', () => {
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Profile/ }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
+  });
+
+  it('shows the saved photo on the user menu trigger', () => {
+    localStorage.setItem('bbui.avatar', 'data:image/png;base64,AAAA');
+    renderAt('/');
+    const trigger = screen.getByRole('button', { name: /jdoe/ });
+    expect(trigger.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+  });
+
+  it('the Shell renders when localStorage.getItem throws', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    renderAt('/');
+    expect(screen.getByRole('button', { name: /jdoe/ })).toBeInTheDocument();
+  });
+
+  it('reads the storage again once a test that blocked it is over', () => {
+    localStorage.setItem('bbui.avatar', 'data:image/png;base64,BBBB');
+    renderAt('/');
+    const trigger = screen.getByRole('button', { name: /jdoe/ });
+    expect(trigger.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,BBBB');
   });
 
   it('orders the topbar: search, simulated cluster, customize, notifications, profile', () => {

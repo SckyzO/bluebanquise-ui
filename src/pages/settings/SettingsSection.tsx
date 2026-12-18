@@ -5,6 +5,7 @@ import {
   Database,
   FileJson,
   Filter,
+  HardDrive,
   Hourglass,
   Keyboard,
   LayoutGrid,
@@ -15,6 +16,7 @@ import {
   Settings2,
   Sigma,
   SquareStack,
+  UserRound,
   Workflow,
 } from 'lucide-react';
 import type { ComponentType, ReactNode, Ref } from 'react';
@@ -40,6 +42,8 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   'data-sources': [Database, 'green'],
   'config-file': [FileJson, 'gray'],
   reset: [RotateCcw, 'red'],
+  account: [UserRound, 'brand'],
+  'browser-data': [HardDrive, 'gray'],
 };
 
 /** What a tab says once about a section: its card takes the `id` and the title. */
@@ -55,6 +59,7 @@ export function SettingsSection({
   title,
   description,
   badge,
+  action,
   headingRef,
   children,
 }: {
@@ -62,6 +67,8 @@ export function SettingsSection({
   title: string;
   description?: string;
   badge?: ReactNode;
+  /** A control in the card header, at the right of the title. */
+  action?: ReactNode;
   /** The title, for a page that moves the focus to it. Cosmos gives it `tabIndex={-1}`. */
   headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
@@ -75,6 +82,7 @@ export function SettingsSection({
       titleRef={headingRef}
       desc={description}
       badge={badge}
+      action={action}
       icon={icon}
       iconTone={iconTone}
     >

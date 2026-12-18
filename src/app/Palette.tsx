@@ -8,6 +8,7 @@ import {
   RotateCw,
   Server,
   Settings,
+  UserRound,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -76,8 +77,10 @@ export function Palette({
   const pages = PAGES.filter(
     (p) => (canAct || !p.operatorOnly) && p.label.toLowerCase().includes(text)
   );
-  // Settings is not in PAGES: the sidebar footer and the palette reach it, for the admin only.
+  // Settings and Profile are not in PAGES. The sidebar footer and the palette reach Settings, for
+  // the admin only; the user menu and the palette reach Profile, for every role.
   const showSettings = role === 'admin' && 'settings'.includes(text);
+  const showProfile = 'profile'.includes(text);
   const showShortcuts = 'keyboard shortcuts help keys ?'.includes(text);
   const matching =
     !canAct || text === '' ? [] : hosts.filter((h) => h.name.includes(text)).slice(0, HOST_LIMIT);
@@ -254,7 +257,7 @@ export function Palette({
               {unusable.map(setItem)}
             </CommandPalette.Group>
           )}
-          {(pages.length > 0 || showSettings) && (
+          {(pages.length > 0 || showSettings || showProfile) && (
             <CommandPalette.Group heading="Pages">
               {pages.map(({ label, to, icon }) => (
                 <CommandPalette.Item
@@ -267,6 +270,16 @@ export function Palette({
                   {label}
                 </CommandPalette.Item>
               ))}
+              {showProfile && (
+                <CommandPalette.Item
+                  icon={UserRound}
+                  value="page Profile"
+                  meta="/profile"
+                  onSelect={() => go('/profile')}
+                >
+                  Profile
+                </CommandPalette.Item>
+              )}
               {showSettings && (
                 <CommandPalette.Item
                   icon={Settings}

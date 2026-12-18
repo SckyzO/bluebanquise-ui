@@ -20,16 +20,18 @@ import {
   Search,
   ShieldCheck,
   Settings,
+  UserRound,
   SlidersHorizontal,
   User,
   BellRing,
   type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Outlet, useLocation, useMatches } from 'react-router';
+import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { useConfig, type Config } from '../config';
 import { useReportFirstSeen } from '../pages/operations/useReportFirstSeen';
+import { useAvatar } from './avatar';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
 import { CustomizerContext } from './customizerContext';
@@ -90,9 +92,11 @@ function AlertNotifier() {
 
 export function Shell() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const matches = useMatches();
   const config = useConfig();
   const { role, setRole, canAct } = useRole();
+  const avatar = useAvatar();
   const { appearance, setAppearance } = usePreferences();
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const customizer = useMemo(() => ({ openCustomizer: () => setCustomizerOpen(true) }), []);
@@ -146,7 +150,7 @@ export function Shell() {
                 <Notifications />
                 <AlertNotifier />
                 <UserMenu>
-                  <UserMenu.Trigger name={USER} hideName />
+                  <UserMenu.Trigger name={USER} avatarSrc={avatar ?? undefined} hideName />
                   <UserMenu.Content width="w-72">
                     <UserMenu.Header name={USER} badge={<Badge size="sm">{role}</Badge>} />
                     <UserMenu.Items>
@@ -160,6 +164,10 @@ export function Shell() {
                           {label}: {hint}
                         </UserMenu.Item>
                       ))}
+                      <UserMenu.Separator />
+                      <UserMenu.Item icon={UserRound} onClick={() => void navigate('/profile')}>
+                        Profile
+                      </UserMenu.Item>
                     </UserMenu.Items>
                   </UserMenu.Content>
                 </UserMenu>

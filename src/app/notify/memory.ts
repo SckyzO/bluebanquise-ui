@@ -1,10 +1,10 @@
-const STORAGE_KEY = 'bbui.notified';
+export const NOTIFIED_KEY = 'bbui.notified';
 const KEEP_MS = 86_400_000;
 
 function read(now: number): Record<string, number> {
   let stored: unknown;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(NOTIFIED_KEY);
     if (raw === null) return {};
     stored = JSON.parse(raw);
   } catch {
@@ -29,7 +29,7 @@ export function rememberNotified(keys: string[], now: number): void {
   const entries = read(now);
   for (const key of keys) entries[key] = now;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    localStorage.setItem(NOTIFIED_KEY, JSON.stringify(entries));
   } catch {
     // Blocked or full storage only costs the persistence; it must not break the UI.
   }

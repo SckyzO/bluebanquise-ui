@@ -2,7 +2,7 @@ import type { Config } from '../../config';
 
 export type PartitionsLayout = 'cards' | 'table';
 
-const STORAGE_KEY = 'bbui.slurm.partitionsLayout';
+export const PARTITIONS_LAYOUT_KEY = 'bbui.slurm.partitionsLayout';
 
 const isPartitionsLayout = (value: unknown): value is PartitionsLayout =>
   value === 'cards' || value === 'table';
@@ -15,7 +15,7 @@ function siteKey(slurm: Config['slurm']): string {
 export function loadLayoutChoice(slurm: Config['slurm']): PartitionsLayout | null {
   let stored: unknown;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(PARTITIONS_LAYOUT_KEY);
     if (raw === null) return null;
     stored = JSON.parse(raw);
   } catch {
@@ -29,7 +29,7 @@ export function loadLayoutChoice(slurm: Config['slurm']): PartitionsLayout | nul
 
 export function saveLayoutChoice(layout: PartitionsLayout, slurm: Config['slurm']): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ layout, site: siteKey(slurm) }));
+    localStorage.setItem(PARTITIONS_LAYOUT_KEY, JSON.stringify({ layout, site: siteKey(slurm) }));
   } catch {
     // Blocked or full storage only costs the persistence; it must not break the UI.
   }
