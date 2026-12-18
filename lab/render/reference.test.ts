@@ -13,7 +13,7 @@ describe('readReference', () => {
     expect(ref.alerts.additional).toContain('slurm');
     expect(ref.alerts.custom.startsWith('groups:')).toBe(true);
     expect(ref.alerts.custom).toContain('{{ $labels.host }}');
-    expect(ref.alertmanager).toEqual({});
+    expect(ref.alertmanager.route).toMatchObject({ receiver: 'sys-admin-team' });
   });
 
   it('names the variable of a wrong type', () => {
@@ -21,6 +21,10 @@ describe('readReference', () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'prometheus.yml'), 'prometheus_server_configuration_global: 3\n');
     writeFileSync(join(dir, 'prometheus_alerts.yml'), 'prometheus_server_additional_alerts: []\n');
+    writeFileSync(
+      join(dir, 'alertmanager.yml'),
+      'prometheus_server_alertmanager_raw_configuration: {}\n'
+    );
     expect(() => readReference(dir)).toThrow(RenderError);
     expect(() => readReference(dir)).toThrow(/prometheus_server_configuration_global/);
   });

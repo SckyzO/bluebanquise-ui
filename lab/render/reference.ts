@@ -155,12 +155,18 @@ export function readReference(dir: string): Reference {
     ),
   };
   const fa = 'prometheus_alerts.yml';
+  const m = load(dir, 'alertmanager.yml');
   return {
     prometheus,
     alerts: {
       additional: variable(a, fa, 'prometheus_server_additional_alerts', isArrayOf(isString)),
       custom: variable(a, fa, 'prometheus_server_custom_alerts', isString),
     },
-    alertmanager: {},
+    alertmanager: variable(
+      m,
+      'alertmanager.yml',
+      'prometheus_server_alertmanager_raw_configuration',
+      isObject
+    ),
   };
 }

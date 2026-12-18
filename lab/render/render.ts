@@ -1,0 +1,63 @@
+import { stringify } from 'yaml';
+import { renderAlertmanager } from './alertmanager';
+import { renderPrometheus, type Inventory } from './prometheus';
+import { RenderError, type Reference } from './reference';
+
+export type RenderInput = {
+  reference: Reference;
+  inventory: Inventory;
+  /** The copied prod rules, keyed by file name. */
+  prodRules: ReadonlyMap<string, string>;
+  /** `lab/config/demo.yml`. */
+  demoRules: string;
+};
+
+const HEADER =
+  "# Rendered by make lab-render from lab/reference/ and the simulator's inventory: do not edit.\n";
+
+const generated = (doc: unknown): string => HEADER + stringify(doc, { lineWidth: 0 });
+
+/** Every file of `lab/.render/`, keyed by its path under that directory. */
+export function render(input: RenderInput): Map<string, string> {
+  const { reference, inventory, prodRules, demoRules } = input;
+  const listed = reference.alerts.additional.map((name) => `${name}.yml`);
+  for (const file of listed) {
+    if (!prodRules.has(file)) {
+      throw new RenderError(
+        `prometheus_server_additional_alerts: ${file.slice(0, -4)} has no file in the prod rules`
+      );
+    }
+  }
+  for (const file of prodRules.keys()) {
+    if (!listed.includes(file)) {
+      throw new RenderError(
+        `the prod rules hold ${file}, which prometheus_server_additional_alerts does not list`
+      );
+    }
+  }
+
+  const files = new Map<string, string>();
+  files.set(
+    'compose.yml',
+    generated({
+      services: {
+        site: {
+          networks: { default: { aliases: inventory.hosts.map((h) => h.name) } },
+          environment: { LAB_PROD_RULES: listed.join(',') },
+        },
+      },
+    })
+  );
+
+  const prometheus = renderPrometheus(reference, inventory);
+  files.set('prometheus/prometheus.yml', generated(prometheus.config));
+  for (const [job, groups] of prometheus.targets) {
+    files.set(`prometheus/targets/${job}/bb_targets.yml`, generated(groups));
+  }
+
+  for (const [file, text] of prodRules) files.set(`prometheus/rules/prod/${file}`, text);
+  files.set('prometheus/rules/bluebanquise.yml', HEADER + reference.alerts.custom);
+  files.set('prometheus/rules/demo.yml', demoRules);
+  files.set('alertmanager/alertmanager.yml', generated(renderAlertmanager(reference.alertmanager)));
+  return files;
+}
