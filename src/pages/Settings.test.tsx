@@ -1292,6 +1292,15 @@ describe('the Custom links card', () => {
     expect(localStorage.getItem('bbui.config')).toBeNull();
   });
 
+  it('a custom-links edit puts the dirty dot on General only', () => {
+    show('admin', '/settings?tab=pages');
+    open('General');
+    expect(tab('General')).toHaveAccessibleName('General');
+    fireEvent.click(add());
+    expect(tab('General')).toHaveAccessibleName(/^General\s*Unsaved changes$/);
+    expect(tab('Pages')).toHaveAccessibleName('Pages');
+  });
+
   it('a named row with a URL saves, operators only included', () => {
     show('admin');
     fireEvent.click(add());

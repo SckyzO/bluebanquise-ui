@@ -244,6 +244,14 @@ describe('App', () => {
       expect(sidebar().getByRole('button', { name: 'Wiki' })).toBeInTheDocument();
       expect(sidebar().getByRole('button', { name: 'Status' })).toBeInTheDocument();
     });
+
+    it('an operatorsOnly link shows to an operator', () => {
+      renderAt('/', withLinks);
+      fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Operator/ }));
+      expect(sidebar().getByRole('button', { name: 'Tickets' })).toBeInTheDocument();
+      expect(sidebar().getByRole('button', { name: 'Wiki' })).toBeInTheDocument();
+    });
   });
 });
 
