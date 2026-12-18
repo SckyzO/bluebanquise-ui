@@ -42,12 +42,13 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   reset: [RotateCcw, 'red'],
 };
 
-/** What a tab says once about a section: the list on the left and the section itself take it. */
+/** What a tab says once about a section: its card takes the `id` and the title. */
 export type SectionIdentity = { id: string; title: string };
 
 /**
- * One section of a Settings tab: a Cosmos `SectionCard` with its title, and an `id` for the section
- * list to jump to. Its rows are Cosmos `FormRow`s, which this frame separates with a line.
+ * One section of a Settings tab: a Cosmos `SectionCard` with its title, and an `id` that names it
+ * (it picks the icon, and is the id of the card). Its rows are Cosmos `FormRow`s, which this frame
+ * separates with a line.
  */
 export function SettingsSection({
   id,

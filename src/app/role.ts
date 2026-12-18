@@ -28,7 +28,7 @@ export const RoleGuardContext = createContext<RoleGuardValue | null>(null);
 const NO_GUARD = { pending: null, proceed: () => {}, cancel: () => {} };
 
 /**
- * Registers the one page guard (the Configuration tab's) with the role provider: while `dirty`,
+ * Registers the one page guard (the Settings page's) with the role provider: while `dirty`,
  * a switch to another role is held in `pending` instead of applied. `proceed` applies it,
  * `cancel` drops it. Without a provider (a test that supplies a bare RoleContext) nothing is held.
  */

@@ -99,6 +99,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Admin/ }));
     const link = sidebar().getByRole('link', { name: 'Settings' });
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    expect(screen.getByRole('menuitem', { name: /Admin/ })).toBeVisible();
     expect(screen.queryByRole('menuitem', { name: /^Settings/ })).toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     fireEvent.click(link);
