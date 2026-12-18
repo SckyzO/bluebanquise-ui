@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Link,
   Palette,
+  RotateCcw,
   Server,
   Settings2,
   Sigma,
@@ -36,6 +37,7 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   'tile-expressions': [Sigma, 'violet'],
   'data-sources': [Database, 'green'],
   'config-file': [FileJson, 'gray'],
+  reset: [RotateCcw, 'red'],
 };
 
 /** What a tab says once about a section: the list on the left and the section itself take it. */

@@ -93,6 +93,9 @@ describe('App', () => {
 
   it('opens Settings from the user menu', () => {
     renderAt('/');
+    // Settings is the admin's: anyone else lands on Profile.
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Admin/ }));
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: /^Settings/ }));
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();

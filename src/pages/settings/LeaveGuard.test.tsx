@@ -41,6 +41,9 @@ function Harness() {
           element: (
             <>
               <RoleButtons />
+              <button type="button" onClick={() => void router.navigate('/settings?tab=general')}>
+                open settings
+              </button>
               <button type="button" onClick={() => void router.navigate('/alerts')}>
                 go to alerts
               </button>
@@ -53,7 +56,8 @@ function Harness() {
           ],
         },
       ],
-      { initialEntries: ['/settings?tab=configuration'] }
+      // Settings is opened once the role is admin: the provider starts as operator.
+      { initialEntries: ['/'] }
     )
   )[0];
   return (
@@ -80,6 +84,7 @@ function showAsAdmin() {
   localStorage.clear();
   render(<Harness />);
   become('admin');
+  fireEvent.click(screen.getByRole('button', { name: 'open settings' }));
 }
 
 beforeEach(() => {
@@ -143,8 +148,8 @@ describe('switching the role with unsaved configuration changes', () => {
     fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
     expect(asked()).toBeNull();
     expect(role()).toBe('operator');
-    become('admin');
-    expect(field()).not.toHaveValue('orion');
+    // Settings is the admin's: the operator lands on Profile, and the draft went with the page.
+    expect(screen.getByTestId('where').textContent).toBe('/profile');
   });
 
   it('a clean draft switches at once', () => {
@@ -167,7 +172,7 @@ describe('switching the role with unsaved configuration changes', () => {
     fireEvent.change(field(), { target: { value: 'orion' } });
     fireEvent.click(screen.getByRole('button', { name: 'go to alerts' }));
     expect(asked()).toBeInTheDocument();
-    expect(screen.getByTestId('where').textContent).toBe('/settings?tab=configuration');
+    expect(screen.getByTestId('where').textContent).toBe('/settings?tab=general');
     fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
     expect(screen.getByTestId('where').textContent).toBe('/alerts');
     expect(role()).toBe('admin');
