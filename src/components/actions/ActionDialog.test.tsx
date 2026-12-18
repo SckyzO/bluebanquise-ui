@@ -184,6 +184,22 @@ describe('ActionDialog', () => {
     expect(screen.getByText('Operation')).toBeInTheDocument();
   });
 
+  it('is described by its impact while it asks, and by nothing once it shows the result', () => {
+    const { source } = mount(itemOf('powerReset', ['c001']), { prefill: 'hung' });
+    const [lead] = impactOf('powerReset', ['c001'], source.getSnapshot());
+    const dialog = screen.getByRole('dialog', { name: 'Power reset c001' });
+    // Read on open, after the title: what the action does to the node.
+    expect(dialog).toHaveAttribute(
+      'aria-describedby',
+      screen.getByRole('list', { name: 'Impact' }).id
+    );
+    expect(dialog).toHaveAccessibleDescription(lead!.text);
+    fireEvent.click(button('Power reset c001'));
+    expect(screen.getByRole('dialog', { name: /^Power reset c001: / })).not.toHaveAttribute(
+      'aria-describedby'
+    );
+  });
+
   it('a warning line says it is one', () => {
     const { source, wrap } = dialogSource();
     const latched = source.getSnapshot().hosts.find((h) => h.latched);

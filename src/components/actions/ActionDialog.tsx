@@ -59,6 +59,7 @@ function ActionForm({
   start,
   refused,
   reasonField,
+  impactId,
   onSend,
   onEdit,
   onClose,
@@ -68,6 +69,8 @@ function ActionForm({
   start: FormStart;
   refused: string | null;
   reasonField: RefObject<HTMLInputElement | null>;
+  /** The id of the impact list, which describes the dialog. */
+  impactId: string;
   onSend(hosts: string[], checked: number, reason: string): void;
   /** The reason or the nodes changed. */
   onEdit(): void;
@@ -225,6 +228,7 @@ function ActionForm({
           </div>
           {lines.length > 0 && (
             <ul
+              id={impactId}
               aria-label="Impact"
               className="space-y-1 rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm"
             >
@@ -335,6 +339,7 @@ export function ActionDialog({
   const { get } = useBatches();
   const { key } = item;
   const reasonField = useRef<HTMLInputElement>(null);
+  const impactId = useId();
   const [start, setStart] = useState<FormStart>({
     hosts: item.hosts,
     leftOut: item.leftOut,
@@ -387,6 +392,10 @@ export function ActionDialog({
       className="flex max-h-[calc(100dvh-2rem)] flex-col"
       initialFocus={reasonField}
       returnFocus={returnFocus}
+      // The form's impact describes the dialog, read on open after its title; the result has none.
+      // Cosmos hands `ariaDescribedBy` on to its dialog, but `ModalProps` does not declare it
+      // (docs/cosmos-ports.md): the spread passes it.
+      {...{ ariaDescribedBy: sent === null ? impactId : undefined }}
     >
       {sent === null ? (
         <ActionForm
@@ -396,6 +405,7 @@ export function ActionDialog({
           start={start}
           refused={refused}
           reasonField={reasonField}
+          impactId={impactId}
           onSend={sendNow}
           onEdit={() => setRefused(null)}
           onClose={onClose}
