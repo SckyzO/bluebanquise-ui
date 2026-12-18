@@ -104,10 +104,10 @@ describe('useStepRun', () => {
         going: true,
         done: false,
         step: 'probe',
-        message: 'Back to production: step 2 of 5, Probe now…',
+        message: 'Back to production: step 3 of 6, Probe now…',
       });
 
-      // The pass takes 2.6 s; once Supervision shows every probe passing, step 3 is already done
+      // The pass takes 2.6 s; once Supervision shows every probe passing, Acknowledge is already done
       // (c211 is not latched), so End maintenance goes at once.
       play(5_000);
       expect(acts.ack).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe('useStepRun', () => {
       expect(result.current.view).toMatchObject({
         going: true,
         step: 'resume',
-        message: 'Back to production: step 5 of 5, Resume…',
+        message: 'Back to production: step 6 of 6, Resume…',
       });
 
       // Slurm shows the node back at its next read, at most one refresh later.
@@ -343,7 +343,7 @@ describe('useStepRun', () => {
       act(() => real.director.reset());
       expect(result.current.view).toMatchObject({
         going: false,
-        message: 'Stopped at step 2: Lost track of Probe now: its job is no longer listed.',
+        message: 'Stopped at step 3: Lost track of Probe now: its job is no longer listed.',
       });
       play(60_000);
       expect(acts.probe).toHaveBeenCalledTimes(1);

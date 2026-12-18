@@ -159,6 +159,8 @@ const band = () => within(screen.getByRole('region', { name: 'Needs attention' }
 const card = () => within(screen.getByRole('region', { name: 'Back to production' }));
 const step = (n: number) =>
   within(card().getByRole('list', { name: 'Steps' })).getAllByRole('listitem')[n - 1]!;
+// On a Slurm node, Drain is the first row and the record the second.
+const RECORD_ROW = 2;
 const openActions = () => {
   fireEvent.click(screen.getByRole('button', { name: /^Actions/ }));
   return within(screen.getByRole('menu', { name: 'Host actions' }));
@@ -501,7 +503,7 @@ describe('the host page', () => {
         fireEvent.click(tab('Logs'));
         expect(screen.queryByRole('region', { name: 'Back to production' })).toBeNull();
         expect(band().getByRole('status')).toHaveTextContent(
-          /^Back to production: step 2 of 5, Probe now…$/
+          /^Back to production: step 3 of 6, Probe now…$/
         );
         expect(band().getByRole('button', { name: 'Stop' })).toBeInTheDocument();
 
@@ -509,7 +511,7 @@ describe('the host page', () => {
         play(5_000);
         expect(acts.maintStop).toHaveBeenCalledWith(['c211'], 'DIMM B2 replaced', 'jdoe');
         expect(band().getByRole('status')).toHaveTextContent(
-          /^Back to production: step 5 of 5, Resume…$/
+          /^Back to production: step 6 of 6, Resume…$/
         );
         play(35_000);
         expect(band().getByRole('status')).toHaveTextContent(/^c211 is back in production$/);
@@ -628,10 +630,24 @@ describe('the host page', () => {
     expect(within(four).getByRole('button', { name: 'Run 4 steps' })).toBeEnabled();
   });
 
+  it('the Resume dialog and the run dialog read the record by its id, with Drain first', () => {
+    const real = createSimulatorSource();
+    real.store.addNote(['c017'], 'Kernel updated', 'jdoe');
+    mount('/hosts/c017', { source: real });
+    expect(step(1)).toHaveTextContent('Drain it in Slurm');
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    const dialog = screen.getByRole('dialog', { name: 'Back to production: c017' });
+    const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
+    expect(reason).toHaveValue('Kernel updated');
+    expect(reason).toHaveAccessibleDescription("From jdoe's note, now");
+  });
+
   it(`the run dialog says "From jdoe's logbook entry, … ago"`, () => {
     // c211 as seeded: its repair is in the logbook, written by jdoe 90 minutes ago.
     mount('/hosts/c211');
-    expect(step(1)).toHaveTextContent(/Written .* ago by jdoe: DIMM B2 replaced logbook entry$/);
+    expect(step(RECORD_ROW)).toHaveTextContent(
+      /Written .* ago by jdoe: DIMM B2 replaced logbook entry$/
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
     const dialog = screen.getByRole('dialog', { name: 'Back to production: c211' });
     const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
@@ -858,10 +874,7 @@ describe('the host page', () => {
           target: { value: 'Kernel updated' },
         });
         fireEvent.click(note.getByRole('button', { name: 'Add note' }));
-        const record = within(card().getByRole('list', { name: 'Steps' })).getAllByRole(
-          'listitem'
-        )[0];
-        expect(record).toHaveTextContent(/Written .* by jdoe: Kernel updated/);
+        expect(step(RECORD_ROW)).toHaveTextContent(/Written .* by jdoe: Kernel updated/);
         expect(card().getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
         expect(card().getByRole('heading', { name: 'Back to production' })).toHaveFocus();
       } finally {
@@ -1050,7 +1063,7 @@ describe('the host page', () => {
       { text: 'NVMe drive swapped', part: null, serial: 'NV0017', ticket: null },
       'jdoe'
     );
-    expect(step(1)).toHaveTextContent(/by jdoe: NVMe drive swapped logbook entry$/);
+    expect(step(RECORD_ROW)).toHaveTextContent(/by jdoe: NVMe drive swapped logbook entry$/);
     // Step 1's buttons went with it: the focus goes to the next step's.
     expect(card().getByRole('button', { name: 'Probe now' })).toHaveFocus();
   });

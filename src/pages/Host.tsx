@@ -281,7 +281,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
         detail={detail}
         steps={steps}
         production={production}
-        record={steps[0]?.record ?? null}
+        record={steps.find((s) => s.id === 'record')?.record ?? null}
         request={request}
         prefill={prefill}
         onClose={close}

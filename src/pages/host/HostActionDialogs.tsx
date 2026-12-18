@@ -58,7 +58,7 @@ export type DialogRequest =
 
 const selectNow = (s: Snapshot) => s.now;
 
-/** The steps back to production the run would send now: steps 2 to 5 not done. */
+/** The steps back to production the run would send now: those not done. */
 const stepsLeft = (steps: ProductionStep[]): RunStepId[] =>
   steps.flatMap((s) => (s.id === 'record' || s.state === 'done' ? [] : [s.id]));
 
@@ -98,7 +98,7 @@ function GoneOpenerConfirm(props: ComponentProps<typeof Modal.Alert>) {
  * dialogs, `NodeActionDialogs`, prefilled with `prefill`; the Confirm of Take out of production
  * starts the page's take-out run. It renders nothing while the role
  * cannot act, and a role that loses the right while it is open closes it: nothing is sent. The run's
- * dialog always asks a reason, from step 1's record, reads `steps` and `record` as they are now,
+ * dialog always asks a reason, from the record step, reads `steps` and `record` as they are now,
  * and closes once no step is left; `onRun` starts the page's run with the reason given.
  */
 export function HostActionDialogs({

@@ -4,7 +4,6 @@
 import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
 import {
-  SLURM_UP,
   inMaintenance,
   isStale,
   joinNames,
@@ -45,16 +44,16 @@ export type ProductionFact =
   | { kind: 'maintenance'; since: number; by: string; reason: string };
 
 /**
- * How the host was taken out, and what would still help before the repair: a drain on a node that
- * takes jobs, a maintenance on one that is not in it. The suggestions go once step 1 is done.
+ * How the host was taken out, and what would still help before the repair: a maintenance on a node
+ * that is not in it. The suggestion goes once the record is written.
  */
 export function productionFacts(
   input: HostInput,
   steps: ProductionStep[]
-): { facts: ProductionFact[]; suggestions: ('drain' | 'maintStart')[] } {
+): { facts: ProductionFact[]; suggestions: 'maintStart'[] } {
   const { host, supervision } = input.detail;
   const facts: ProductionFact[] = [];
-  const suggestions: ('drain' | 'maintStart')[] = [];
+  const suggestions: 'maintStart'[] = [];
   const slurmFresh = host.slurm !== null && !isStale(input, 'slurm');
   const supervisionFresh = !isStale(input, 'supervision');
   if (slurmFresh && host.slurm === 'drain') {
@@ -66,10 +65,9 @@ export function productionFacts(
   if (supervisionFresh && inMaintenance(host) && supervision.maintenance !== null) {
     facts.push({ kind: 'maintenance', ...supervision.maintenance });
   }
-  if (steps[0]?.state !== 'done') {
-    if (slurmFresh && host.slurm !== null && SLURM_UP.includes(host.slurm))
-      suggestions.push('drain');
-    if (supervisionFresh && !inMaintenance(host)) suggestions.push('maintStart');
+  const record = steps.find((s) => s.id === 'record');
+  if (record?.state !== 'done' && supervisionFresh && !inMaintenance(host)) {
+    suggestions.push('maintStart');
   }
   return { facts, suggestions };
 }
@@ -87,7 +85,10 @@ export function stillRunning(kind: 'back' | 'takeOut'): string {
 
 /** Why "Run the remaining steps" is disabled, in the spec's order; null when it is not. */
 export function runBlockedReason(steps: ProductionStep[], takingOut: boolean): string | null {
-  if (steps[0]?.state !== 'done') return 'Write down what was done first (step 1).';
+  const record = steps.find((s) => s.id === 'record');
+  if (record?.state !== 'done') {
+    return `Write down what was done first (step ${steps.indexOf(record!) + 1}).`;
+  }
   const stale = steps.find((s) => s.state === 'unknown')?.stale;
   if (stale !== undefined) {
     return `${PACK_NAMES[stale.pack]} has no fresh data: the steps cannot be checked.`;
@@ -122,7 +123,7 @@ const RUN_ACTIONS: Record<RunStepId, { pack: RunStep['pack']; action: string }> 
   maintStart: { pack: 'supervision', action: 'maintenance start' },
 };
 
-/** Steps 2 to 5 of the way back, each done when the pack shows its target. */
+/** The run steps of the way back, each done when the pack shows its target. */
 export function runStepsOf(steps: ProductionStep[], when: (t: number) => string): RunStep[] {
   const out: RunStep[] = [];
   steps.forEach((s, i) => {

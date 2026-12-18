@@ -82,15 +82,15 @@ const row = (n: number) =>
   within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem')[n - 1]!;
 
 describe('BackToProduction', () => {
-  it('heads with "Back to production", "0 of 5 done", a ProgressBar of the same value, and "Run the remaining steps"', () => {
+  it('heads with "Back to production", "1 of 6 done", a ProgressBar of the same value, and "Run the remaining steps"', () => {
     show('c017-mockup');
     expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveAttribute(
       'tabindex',
       '-1'
     );
-    expect(screen.getByText('0 of 5 done')).toBeInTheDocument();
+    expect(screen.getByText('1 of 6 done')).toBeInTheDocument();
     const bar = screen.getByRole('progressbar', { name: 'Steps done' });
-    expect(bar).toHaveAttribute('aria-valuenow', '0');
+    expect(bar).toHaveAttribute('aria-valuenow', '17');
     expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeInTheDocument();
   });
 
@@ -223,11 +223,11 @@ describe('BackToProduction', () => {
     expect(within(row(1)).queryByRole('button')).toBeNull();
   });
 
-  it('Run is disabled with "Write down what was done first (step 1)."', () => {
+  it('Run is disabled with "Write down what was done first (step 2)."', () => {
     show('c017');
     const run = screen.getByRole('button', { name: 'Run the remaining steps' });
     expect(run).toBeDisabled();
-    expect(run).toHaveAccessibleDescription('Write down what was done first (step 1).');
+    expect(run).toHaveAccessibleDescription('Write down what was done first (step 2).');
   });
 
   it('Run says the other reasons of runBlockedReason, and runs when there is none', () => {
@@ -269,6 +269,56 @@ describe('BackToProduction', () => {
     const { onRun } = show('c017', { steps });
     fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
     expect(onRun).toHaveBeenCalledOnce();
+  });
+
+  it('Drain is the first row: its words while to do, while it runs, and once done', () => {
+    const taking = hostFixture('c017');
+    const input: HostInput = {
+      ...taking,
+      detail: {
+        ...taking.detail,
+        host: { ...taking.detail.host, slurm: 'idle', slurmReason: '', slurmReasonAt: null },
+        // c017's BMC check fails: the case without it is the plain one.
+        supervision: {
+          ...taking.detail.supervision,
+          probes: taking.detail.supervision.probes.filter((p) => p.id !== 'bmc'),
+        },
+      },
+    };
+    const { onOpen } = show('c017', { input });
+    expect(row(1)).toHaveTextContent('Drain it in Slurm');
+    expect(row(1)).toHaveTextContent('Still takes jobs: drain it before the repair');
+    fireEvent.click(within(row(1)).getByRole('button', { name: 'Drain…' }));
+    expect(onOpen).toHaveBeenCalledWith('drain', expect.anything());
+    cleanup();
+
+    // A failing BMC check: the BMC is what the repair touches.
+    const bmc: HostInput = {
+      ...input,
+      detail: {
+        ...input.detail,
+        supervision: {
+          ...input.detail.supervision,
+          probes: [{ id: 'bmc', label: 'BMC', args: '', ok: false, output: '' }],
+        },
+      },
+    };
+    show('c017', { input: bmc });
+    expect(row(1)).toHaveTextContent('Still takes jobs: drain it before you touch the BMC');
+    cleanup();
+
+    show('c017', { input: bmc, running: { kind: 'back', step: 'drain' } });
+    expect(row(1)).toHaveTextContent('Draining…');
+    cleanup();
+
+    show('c211');
+    expect(row(1)).toHaveTextContent(
+      /^Step 1, done: Drain it in Slurm Drained .* ago by jdoe: DIMM B2 swap$/
+    );
+    cleanup();
+    const down = hostFixture('c145');
+    show('c145', { input: down });
+    expect(row(1)).toHaveTextContent(/Down since .*: Not responding$/);
   });
 
   it('while a run goes, Run turns into Stop and the step in flight shows its spinner', () => {
@@ -402,37 +452,37 @@ describe('BackToProduction', () => {
     );
   });
 
-  it('step 1 offers Logbook entry… beside Add note…', () => {
+  it('the record step offers Logbook entry… beside Add note…', () => {
     const { onOpen, again, steps } = show('c017');
     // The mockup's line under the step: what counts as the record.
-    expect(row(1)).toHaveTextContent(
+    expect(row(2)).toHaveTextContent(
       'Repair it, then write down what was done A note, or a logbook entry (part, serial, ticket)'
     );
     expect(
-      within(row(1))
+      within(row(2))
         .getAllByRole('button')
         .map((b) => b.textContent)
     ).toEqual(['Add note…', 'Logbook entry…']);
-    const entry = within(row(1)).getByRole('button', { name: 'Logbook entry…' });
+    const entry = within(row(2)).getByRole('button', { name: 'Logbook entry…' });
     fireEvent.click(entry);
     expect(onOpen).toHaveBeenCalledWith('logbook', expect.anything());
-    // Its dialog gives the focus back to it, not to Add note…; once the entry ticks step 1 and
+    // Its dialog gives the focus back to it, not to Add note…; once the entry ticks the record and
     // both buttons go, to the next step's button.
     const [, returnFocus] = onOpen.mock.calls[0]!;
     expect(returnFocus.current).toBe(entry);
-    fireEvent.click(within(row(1)).getByRole('button', { name: 'Add note…' }));
+    fireEvent.click(within(row(2)).getByRole('button', { name: 'Add note…' }));
     expect(onOpen).toHaveBeenLastCalledWith('note', expect.anything());
     expect(onOpen.mock.calls[1]![1].current).toBe(
-      within(row(1)).getByRole('button', { name: 'Add note…' })
+      within(row(2)).getByRole('button', { name: 'Add note…' })
     );
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
       record: { kind: 'logbook', text: 'Fan replaced', by: 'jdoe', at: 1 },
     };
-    again([record, ...steps.slice(1)]);
-    expect(within(row(1)).queryByRole('button')).toBeNull();
-    expect(returnFocus.current).toBe(within(row(2)).getByRole('button', { name: 'Probe now' }));
+    again(steps.map((step) => (step.id === 'record' ? record : step)));
+    expect(within(row(2)).queryByRole('button')).toBeNull();
+    expect(returnFocus.current).toBe(within(row(3)).getByRole('button', { name: 'Probe now' }));
   });
 
   it('moves the focus on when a direct step is done and its button goes', () => {

@@ -387,9 +387,9 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   test.setTimeout(60_000);
   await page.goto('/hosts/c211');
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
-  // The seeded logbook entry already ticks step 1. The test still writes its note, the newer
+  // The seeded logbook entry already ticks the record. The test still writes its note, the newer
   // record, which the run's reason then takes.
-  const record = cardSteps(page).getByRole('listitem').first();
+  const record = cardSteps(page).getByRole('listitem').nth(1);
   await expect(record).toContainText('by jdoe: DIMM B2 replaced logbook entry');
   await writeNote(page, 'replaced the DIMM, memtest clean', 'menu');
   await expect(record).toContainText('by jdoe: replaced the DIMM, memtest clean note');
@@ -419,17 +419,18 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   await expect(card(page)).toHaveCount(0);
 });
 
-test('c017: Run is disabled until a note is written, step 1 then shows "by jdoe", and the run stops at step 2 naming Kernel errors (dmesg)', async ({
+test('c017: Run is disabled until a note is written, the record then shows "by jdoe", and the run stops at step 3 naming Kernel errors (dmesg)', async ({
   page,
 }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   const run = card(page).getByRole('button', { name: 'Run the remaining steps' });
   await expect(run).toBeDisabled();
-  await expect(card(page)).toContainText('Write down what was done first (step 1).');
+  await expect(card(page)).toContainText('Write down what was done first (step 2).');
 
   await writeNote(page, 'cleaned the fan filter');
-  await expect(cardSteps(page).getByRole('listitem').first()).toContainText('by jdoe');
+  // Drain is the first row on a Slurm node, the record the second.
+  await expect(cardSteps(page).getByRole('listitem').nth(1)).toContainText('by jdoe');
   await expect(run).toBeEnabled();
 
   await run.click();

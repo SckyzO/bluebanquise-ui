@@ -70,44 +70,53 @@ describe('productionFacts', () => {
     const c017 = hostFixture('c017');
     const steps = productionSteps(c017);
     expect(productionFacts(c017, steps).suggestions).toEqual(['maintStart']);
+    // Drain is a step now: a node that still takes jobs gets no suggestion for it.
     const taking = bend(c017, { host: { slurm: 'idle', slurmReason: '', slurmReasonAt: null } });
-    expect(productionFacts(taking, productionSteps(taking)).suggestions).toEqual([
-      'drain',
-      'maintStart',
-    ]);
+    expect(productionFacts(taking, productionSteps(taking)).suggestions).toEqual(['maintStart']);
     const written = bend(c017, { notes: [{ text: 'fixed', by: 'jdoe', at: Date.now() }] });
     expect(productionFacts(written, productionSteps(written)).suggestions).toEqual([]);
   });
 });
 
 describe('productionSteps, with stepsDone and productionFacts', () => {
-  it('a host in production has steps 2 to 5 done', () => {
+  it('a host in production has every step but the record done', () => {
     const steps = productionSteps(bend(hostFixture('c001'), { ok: true }));
-    expect(steps.map((s) => s.state)).toEqual(['todo', 'done', 'done', 'done', 'done']);
+    expect(steps.map((s) => `${s.id}:${s.state}`)).toEqual([
+      'drain:todo',
+      'record:todo',
+      'probe:done',
+      'ack:done',
+      'endMaint:done',
+      'resume:done',
+    ]);
     expect(stepsDone(steps)).toBe(4);
   });
 
   it('reads maintenance from what Supervision says, not from its detail alone', () => {
     const mockup = hostFixture('c017-mockup');
     const said = bend(mockup, { ok: true, host: { latched: false, packs: { ...mockup.detail.host.packs, supervision: 'ok' } } });
-    expect(productionSteps(said)[3]?.state).toBe('done');
+    expect(productionSteps(said).find((s) => s.id === 'endMaint')?.state).toBe('done');
     expect(productionFacts(said, productionSteps(said)).facts.map((f) => f.kind)).toEqual(['drained']);
     expect(productionFacts(said, productionSteps(said)).suggestions).toEqual(['maintStart']);
   });
 
-  it('io01 counts four steps; the mockup c017 counts "0 of 5"', () => {
+  it('io01 counts four steps; the mockup c017 counts "1 of 6"', () => {
     const io01 = productionSteps(hostFixture('io01'));
     expect(io01.map((s) => s.id)).toEqual(['record', 'probe', 'ack', 'endMaint']);
     expect(io01.some((s) => s.id === 'resume')).toBe(false);
     const mockup = productionSteps(hostFixture('c017-mockup'));
-    expect(`${stepsDone(mockup)} of ${mockup.length}`).toBe('0 of 5');
+    expect(`${stepsDone(mockup)} of ${mockup.length}`).toBe('1 of 6');
   });
 });
 
 describe('runBlockedReason', () => {
   it('says why the run cannot start, in the spec order', () => {
     const steps = productionSteps(hostFixture('c017-mockup'));
-    expect(runBlockedReason(steps, false)).toBe('Write down what was done first (step 1).');
+    expect(runBlockedReason(steps, false)).toBe('Write down what was done first (step 2).');
+    // Outside Slurm the record is step 1.
+    expect(runBlockedReason(productionSteps(hostFixture('io01')), false)).toBe(
+      'Write down what was done first (step 1).'
+    );
     const t = Date.now();
     const noted = productionSteps(
       bend(hostFixture('c017-mockup'), { notes: [{ text: 'fixed', by: 'a', at: t }], ok: true, lastProbe: t + 1 })
@@ -202,7 +211,9 @@ describe('the run reducer', () => {
     });
     const fx = hostFixture('c017-mockup');
     const fromFixture = runStepsOf(productionSteps(fx), when);
-    expect(fromFixture[0]).toMatchObject({ id: 'probe', failing: ['Kernel errors (dmesg)'] });
+    expect(fromFixture.find((s) => s.id === 'probe')).toMatchObject({
+      failing: ['Kernel errors (dmesg)'],
+    });
     const probeFailed = job({
       state: 'failed',
       ended: 1500,
@@ -210,7 +221,7 @@ describe('the run reducer', () => {
     });
     expect(move(run({ job: sent }), fromFixture, [probeFailed])).toEqual({
       move: 'stop',
-      message: 'Stopped at step 2: Kernel errors (dmesg) still fails.',
+      message: 'Stopped at step 3: Kernel errors (dmesg) still fails.',
     });
     const two = back({ failing: ['Kernel errors (dmesg)', 'Disk (disk)'] });
     expect(move(run({ job: sent }), two, [probeFailed])).toMatchObject({
@@ -248,8 +259,7 @@ describe('the run reducer', () => {
 
   it('runStepsOf carries a blocked step reason and a stale step through the spec sentence', () => {
     const blocked = runStepsOf(productionSteps(hostFixture('c017-mockup')), when);
-    expect(blocked[1]).toMatchObject({
-      id: 'ack',
+    expect(blocked.find((s) => s.id === 'ack')).toMatchObject({
       stop: 'Probes still fail: acknowledge once they pass.',
     });
     const stale = runStepsOf(productionSteps(hostFixture('stale-slurm')), when);
@@ -257,7 +267,7 @@ describe('the run reducer', () => {
     expect(resume.stop).toMatch(/^No fresh data from Slurm since /);
     expect(move(run({ ids: ['resume'], index: 0 }), stale, [])).toMatchObject({
       move: 'stop',
-      message: expect.stringContaining('Stopped at step 5: No fresh data from Slurm since'),
+      message: expect.stringContaining('Stopped at step 6: No fresh data from Slurm since'),
     });
     const never = runStepsOf(productionSteps(hostFixture('never-slurm')), when);
     expect(never.find((s) => s.id === 'resume')?.stop).toBe('No data yet from Slurm');
@@ -365,11 +375,17 @@ describe('the run reducer', () => {
     });
   });
 
-  it('builds the steps 2 to 5 from the production steps', () => {
+  it('builds the run steps from the production steps', () => {
     const steps = runStepsOf(productionSteps(hostFixture('c017')), when);
-    expect(steps.map((s) => s.id)).toEqual(['probe', 'ack', 'endMaint', 'resume']);
-    expect(steps.map((s) => s.number)).toEqual([2, 3, 4, 5]);
+    expect(steps.map((s) => s.id)).toEqual(['drain', 'probe', 'ack', 'endMaint', 'resume']);
+    expect(steps.map((s) => s.number)).toEqual([1, 3, 4, 5, 6]);
     expect(steps.every((s) => s.after === 'state')).toBe(true);
-    expect(steps.map((s) => s.pack)).toEqual(['supervision', 'supervision', 'supervision', 'slurm']);
+    expect(steps.map((s) => s.pack)).toEqual([
+      'slurm',
+      'supervision',
+      'supervision',
+      'supervision',
+      'slurm',
+    ]);
   });
 });

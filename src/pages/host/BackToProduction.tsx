@@ -26,6 +26,7 @@ import type { HostDialog } from './HostActionDialogs';
 import {
   noFreshData,
   runBlockedReason,
+  slurmReasonParts,
   type RunStepId,
   stepsDone,
   type HostInput,
@@ -38,6 +39,7 @@ import {
 export type CardRun = { kind: 'back' | 'takeOut'; step: RunStepId | null } | null;
 
 const TITLES: Record<StepId, string> = {
+  drain: 'Drain it in Slurm',
   record: 'Repair it, then write down what was done',
   probe: 'Probe now: every probe passes',
   ack: 'Acknowledge the error',
@@ -50,6 +52,7 @@ const RECORD_LINE = 'A note, or a logbook entry (part, serial, ticket)';
 
 // What a step says while its job runs.
 const WHILE_RUNNING: Record<Exclude<StepId, 'record'>, string> = {
+  drain: 'Draining…',
   probe: 'Probing…',
   ack: 'Acknowledging…',
   endMaint: 'Ending maintenance…',
@@ -62,6 +65,7 @@ type StepButton = { label: string; icon: LucideIcon } & ({ dialog: HostDialog } 
 // Each button has the icon of its action in the header and the Actions menu. Step 1 has two: a
 // note or a logbook entry is a record.
 const BUTTONS: Record<StepId, StepButton[]> = {
+  drain: [{ label: menuLabel('drain'), icon: CirclePause, dialog: 'drain' }],
   record: [
     { label: menuLabel('note'), icon: MessageSquare, dialog: 'note' },
     { label: 'Logbook entry…', icon: NotebookPen, dialog: 'logbook' },
@@ -85,12 +89,6 @@ const STATE_WORDS: Record<ProductionStep['state'], string> = {
 };
 
 const SUGGESTIONS = {
-  drain: {
-    text: 'Still takes jobs. Drain it before the repair.',
-    label: menuLabel('drain'),
-    icon: CirclePause,
-    dialog: 'drain',
-  },
   maintStart: {
     text: 'Not in maintenance. Starting it keeps the probe loop away during the repair.',
     label: menuLabel('maintStart'),
@@ -173,7 +171,7 @@ export function BackToProduction({
   input: HostInput;
   steps: ProductionStep[];
   facts: ProductionFact[];
-  suggestions: ('drain' | 'maintStart')[];
+  suggestions: 'maintStart'[];
   running: CardRun;
   onOpen: (kind: HostDialog, returnFocus: RefObject<HTMLElement | null>) => void;
   onProbe: () => void;
@@ -334,6 +332,22 @@ export function BackToProduction({
   const reasonOf = (step: ProductionStep): ReactNode => {
     switch (step.state) {
       case 'done':
+        if (step.id === 'drain') {
+          const { by, reason } = slurmReasonParts(host.slurmReason);
+          const at = host.slurmReasonAt;
+          return host.slurm === 'down' ? (
+            <>
+              Down{at !== null && ` since ${when(at)}`}
+              {host.slurmReason !== '' && `: ${host.slurmReason}`}
+            </>
+          ) : (
+            <>
+              Drained{at !== null && <> {ago(at)}</>}
+              {by !== null && ` by ${by}`}
+              {reason !== '' && `: ${reason}`}
+            </>
+          );
+        }
         if (step.id === 'record' && step.record !== undefined) {
           const { record } = step;
           return (
@@ -378,6 +392,11 @@ export function BackToProduction({
         );
       }
       case 'todo':
+        if (step.id === 'drain') {
+          return supervision.probes.some((p) => p.ok === false && p.id === 'bmc')
+            ? 'Still takes jobs: drain it before you touch the BMC'
+            : 'Still takes jobs: drain it before the repair';
+        }
         return step.hint ?? (step.id === 'record' ? RECORD_LINE : null);
     }
   };

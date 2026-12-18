@@ -66,7 +66,7 @@ const JOURNAL_AS: Partial<Record<RunStepId, string | null>> = {
 /** What an ended run's message stays on: the production state and the steps done. */
 interface Mark {
   state: Production['state'];
-  /** Of steps 2 to 5, the ones the run reads. */
+  /** Of the steps back, the ones the run sends. */
   done: number;
 }
 
@@ -236,7 +236,7 @@ function createRunner() {
 const selectSnapshot = (s: Snapshot) => s;
 
 /**
- * The page's run. `input` is the page's, `backSteps` steps 2 to 5 from it (`runStepsOf`). A
+ * The page's run. `input` is the page's, `backSteps` the run steps from it (`runStepsOf`). A
  * refusal stops the run with the pack's message. An ended run's message stays until the next run,
  * or until the production state or the number of steps done changes.
  */
