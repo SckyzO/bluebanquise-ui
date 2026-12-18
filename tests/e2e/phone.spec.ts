@@ -235,3 +235,17 @@ test('the Cluster map layer control fits the card at 390 px', async ({ page }) =
   await control.selectOption({ label: 'Alerts' });
   await expect(page.getByText('Firing alerts from Alertmanager, by host')).toBeVisible();
 });
+
+test('Profile is padded once at 390 px, its title where the title of Alerts is', async ({
+  page,
+}) => {
+  // Alerts sits in the shell's padding only: a second container around Profile would pad it again.
+  const titleX = async (url: string, name: string) => {
+    await page.goto(url);
+    const title = page.getByRole('heading', { name, level: 1 });
+    await expect(title).toBeVisible();
+    return (await title.boundingBox())!.x;
+  };
+  const alerts = await titleX('/alerts', 'Alerts');
+  expect(await titleX('/profile', 'Profile')).toBe(alerts);
+});
