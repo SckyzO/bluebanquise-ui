@@ -78,15 +78,17 @@ interface AuditEntry {
    * the login check or the level).
    */
   result: AuditResult;
+  /**
+   * The X-BlueBanquise-Job header of the request, which Automation sends and BBUI does not: empty
+   * when not given. The lab's site passes it for the writes it refuses.
+   */
+  job?: string;
   message: string;
 }
 
-/**
- * Writes the AUDIT line of a write action to the journal: webui_auth.audit of the packs. Its `job`
- * is the X-BlueBanquise-Job header of the request, which Automation sends and BBUI does not: empty.
- */
+/** Writes the AUDIT line of a write action to the journal: webui_auth.audit of the packs. */
 export function audit(w: World, e: AuditEntry): void {
-  const line = auditLine({ ...e, hosts: fold(e.hosts), job: '' });
+  const line = auditLine({ ...e, hosts: fold(e.hosts), job: e.job ?? '' });
   pushJournal(w, e.pack, line);
 }
 

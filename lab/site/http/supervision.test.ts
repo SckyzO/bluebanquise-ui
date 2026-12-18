@@ -1,0 +1,404 @@
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import { connect, type AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createUsersReader } from '../../../server/auth/users';
+import { send } from '../../../server/testing/http';
+import { packJobs } from '../../../src/sim/serialize/jobs';
+import {
+  supervisionEvents,
+  supervisionHosts,
+  supervisionSummary,
+} from '../../../src/sim/serialize/supervision';
+import { advance, createWorld, type World } from '../../../src/sim/world';
+import { createPackHandler, type PackDeps } from './pack';
+import type { Route } from './router';
+import { SUPERVISION_ROUTES } from './supervision';
+
+const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+const users = createUsersReader(join(__dirname, '../../../server/auth/fixtures/users'), () => {});
+const PASSWORDS = { alice: 'alice-pw', jdoe: 'jdoe-pw', akim: 'akim-pw' };
+type Login = keyof typeof PASSWORDS;
+
+const FORM_MESSAGE =
+  'POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)';
+const NO_REASON = 'A reason is needed (one line of text, at most 1000 characters)';
+
+let w: World;
+let log: string[];
+let afterWrite: ReturnType<typeof vi.fn<() => void>>;
+let server: Server;
+
+async function listen(over: Partial<PackDeps> = {}): Promise<Server> {
+  const s = createServer(
+    createPackHandler({
+      pack: 'supervision',
+      routes: SUPERVISION_ROUTES,
+      world: w,
+      users,
+      log: (line) => log.push(line),
+      afterWrite,
+      ...over,
+    })
+  );
+  await new Promise<void>((resolve) => s.listen(0, '127.0.0.1', resolve));
+  return s;
+}
+
+function close(s: Server): Promise<void> {
+  s.closeAllConnections();
+  return new Promise((resolve) => s.close(() => resolve()));
+}
+
+beforeEach(async () => {
+  w = createWorld(NOW);
+  log = [];
+  afterWrite = vi.fn();
+  server = await listen();
+});
+
+afterEach(() => close(server));
+
+type Call = {
+  /** Logs in as this user. */
+  as?: Login;
+  /** Sent as a JSON body. */
+  json?: unknown;
+  /** Sent as it is, as JSON unless `type` says otherwise. */
+  body?: string;
+  type?: string;
+  headers?: Record<string, string>;
+  /** The whole path, for one outside the pack's prefix. */
+  raw?: boolean;
+};
+
+// A request to the pack, under /webui/supervision/ unless `raw`.
+async function call(method: string, path: string, opts: Call = {}) {
+  const headers: Record<string, string> = { ...opts.headers };
+  if (opts.as) {
+    const pair = `${opts.as}:${PASSWORDS[opts.as]}`;
+    headers.Authorization = `Basic ${Buffer.from(pair).toString('base64')}`;
+  }
+  const body = opts.json !== undefined ? JSON.stringify(opts.json) : opts.body;
+  if (body !== undefined) headers['Content-Type'] = opts.type ?? 'application/json';
+  const target = opts.raw ? path : `/webui/supervision/${path}`;
+  const res = await send(server, target, { method, headers, body });
+  const text = res.body.toString('utf8');
+  return { status: res.status, headers: res.headers, text, json: () => JSON.parse(text) };
+}
+
+const lines = () => w.journal.map((j) => j.line);
+
+describe('logins', () => {
+  it('answers no credentials with 401 and the realm, and writes no line', async () => {
+    const before = lines();
+    const res = await call('POST', 'api/hosts/c001/probe', { json: {} });
+    expect(res.status).toBe(401);
+    expect(res.headers['www-authenticate']).toBe('Basic realm="BlueBanquise"');
+    expect(res.text).toBe('Authentication required\n');
+    expect(lines()).toEqual(before);
+    expect(afterWrite).not.toHaveBeenCalled();
+  });
+
+  it('gives a viewer the summary, as the serializer writes it', async () => {
+    const res = await call('GET', 'api/summary', { as: 'akim' });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/json');
+    expect(res.json()).toEqual(supervisionSummary(w, supervisionHosts(w), w.now));
+  });
+
+  it('refuses a viewer the hosts with 403, and writes no line for a read', async () => {
+    const before = lines();
+    const res = await call('GET', 'api/hosts', { as: 'akim' });
+    expect(res.status).toBe(403);
+    expect(res.json()).toEqual({ error: 'operator level needed, akim is viewer' });
+    expect(lines()).toEqual(before);
+    expect(afterWrite).not.toHaveBeenCalled();
+  });
+
+  it('audits a write refused to a viewer, path under the prefix', async () => {
+    const res = await call('POST', 'api/hosts/c001/probe', { as: 'akim', json: {} });
+    expect(res.status).toBe(403);
+    expect(w.journal[0].line).toBe(
+      'AUDIT user="akim" pack="supervision" action="POST /api/hosts/c001/probe" hosts="" result="refused" job="" message="operator level needed, akim is viewer"'
+    );
+    expect(afterWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('audits a write sent as a form with the 415 message', async () => {
+    const res = await call('POST', 'api/hosts/c001/probe', {
+      as: 'jdoe',
+      body: 'reason=x',
+      type: 'application/x-www-form-urlencoded',
+    });
+    expect(res.status).toBe(415);
+    expect(res.json()).toEqual({ error: FORM_MESSAGE });
+    expect(w.journal[0].line).toBe(
+      `AUDIT user="jdoe" pack="supervision" action="POST /api/hosts/c001/probe" hosts="" result="refused" job="" message="${FORM_MESSAGE}"`
+    );
+  });
+
+  it('writes the X-BlueBanquise-Job header in the refused line', async () => {
+    await call('POST', 'api/hosts/c001/probe', {
+      as: 'akim',
+      json: {},
+      headers: { 'X-BlueBanquise-Job': 'j-7' },
+    });
+    expect(w.journal[0].line).toContain(' job="j-7" ');
+  });
+
+  it('audits and logs the path as it came, not percent-decoded', async () => {
+    const res = await call('POST', 'api/hosts/c%0A01/probe', { as: 'akim', json: {} });
+    expect(res.status).toBe(403);
+    expect(w.journal[0].line).toContain(' action="POST /api/hosts/c%0A01/probe" ');
+    expect(log).toEqual([
+      'POST /api/hosts/c%0A01/probe refused to akim: operator level needed, user is viewer',
+    ]);
+  });
+
+  it('answers another method of a route with 405 after the login, and a form with 415 first', async () => {
+    const res = await call('DELETE', 'api/hosts/c001/probe', { as: 'jdoe', json: {} });
+    expect(res.status).toBe(405);
+    expect(res.headers.allow).toBe('POST');
+    expect(res.json()).toEqual({ error: 'Method not allowed' });
+
+    expect((await call('DELETE', 'api/hosts/c001/probe', { json: {} })).status).toBe(401);
+    const form = await call('DELETE', 'api/hosts/c001/probe', {
+      as: 'akim',
+      body: 'x=1',
+      type: 'application/x-www-form-urlencoded',
+    });
+    expect(form.status).toBe(415);
+  });
+});
+
+describe('the probe', () => {
+  it('answers 202 with the job, which succeeds after the pass', async () => {
+    const res = await call('POST', 'api/hosts/c001/probe', { as: 'jdoe', json: {} });
+    expect(res.status).toBe(202);
+    const { job, url, message } = res.json();
+    expect(url).toBe(`api/jobs/${job}`);
+    expect(message).toBe('Probe of c001 requested');
+    expect(afterWrite).toHaveBeenCalledTimes(1);
+
+    advance(w, w.now + 2600);
+    const done = await call('GET', url, { as: 'jdoe' });
+    expect(done.status).toBe(200);
+    expect(done.json()).toEqual(packJobs(w).supervision.find((j) => j.job === job));
+    expect(done.json()).toMatchObject({ job, state: 'success' });
+    const host = await call('GET', 'api/hosts/c001', { as: 'jdoe' });
+    expect(host.json().summary.last_probe).toBe(new Date(w.now).toISOString());
+  });
+});
+
+describe('maintenance', () => {
+  it('starts, refuses a second start with 409 and its failed line, then stops', async () => {
+    const reason = { reason: 'DIMM swap' };
+    const start = await call('POST', 'api/hosts/c001/maintenance', { as: 'jdoe', json: reason });
+    expect(start.status).toBe(200);
+    expect(start.json()).toEqual({ message: 'c001 is now in maintenance' });
+    expect(afterWrite).toHaveBeenCalledTimes(1);
+
+    const again = await call('POST', 'api/hosts/c001/maintenance', { as: 'jdoe', json: reason });
+    expect(again.status).toBe(409);
+    expect(again.json().error).toMatch(/^c001 is already in maintenance/);
+    expect(w.journal[0].line).toContain(' result="failed" ');
+
+    const stop = await call('DELETE', 'api/hosts/c001/maintenance', { as: 'jdoe', json: reason });
+    expect(stop.status).toBe(200);
+    expect(stop.json()).toEqual({ message: 'c001 is no longer in maintenance' });
+
+    const none = await call('DELETE', 'api/hosts/c001/maintenance', { as: 'jdoe', json: reason });
+    expect(none.status).toBe(409);
+    expect(none.json()).toEqual({ error: 'c001 is not in maintenance' });
+  });
+});
+
+describe('acknowledge', () => {
+  it('refuses a host with no error with 409, and acknowledges a latched one', async () => {
+    const reason = { reason: 'seen' };
+    const ok = await call('POST', 'api/hosts/c001/acknowledge', { as: 'jdoe', json: reason });
+    expect(ok.status).toBe(409);
+    expect(ok.json()).toEqual({ error: 'c001 is not in error, nothing to acknowledge' });
+
+    const latched = await call('POST', 'api/hosts/c145/acknowledge', { as: 'jdoe', json: reason });
+    expect(latched.status).toBe(200);
+    expect(latched.json()).toEqual({ message: 'c145 acknowledged' });
+  });
+});
+
+describe('a reason the pack refuses', () => {
+  it.each([
+    ['a missing reason', '{}'],
+    ['a reason that is not text', JSON.stringify({ reason: 42 })],
+    ['a blank reason', JSON.stringify({ reason: '  ' })],
+    ['1001 characters', JSON.stringify({ reason: 'x'.repeat(1001) })],
+    ['two lines', JSON.stringify({ reason: 'one\ntwo' })],
+    ['a body that is not JSON', 'not json'],
+  ])('answers %s with 400 and no line', async (_, body) => {
+    const before = lines();
+    for (const [method, path] of [
+      ['POST', 'api/hosts/c145/acknowledge'],
+      ['POST', 'api/hosts/c001/maintenance'],
+      ['DELETE', 'api/hosts/c001/maintenance'],
+    ]) {
+      const res = await call(method, path, { as: 'jdoe', body });
+      expect(res.status, `${method} ${path}`).toBe(400);
+      expect(res.json()).toEqual({ error: NO_REASON });
+    }
+    expect(lines()).toEqual(before);
+  });
+});
+
+describe('bodies', () => {
+  it('reads a body of 64 KiB, and answers a longer one with 413 and no line', async () => {
+    const before = lines();
+    const fill = (size: number) => JSON.stringify({ reason: 'x'.repeat(size - 13) });
+    expect(Buffer.byteLength(fill(65536))).toBe(65536);
+
+    const most = await call('POST', 'api/hosts/c001/maintenance', {
+      as: 'jdoe',
+      body: fill(65536),
+    });
+    expect(most.status).toBe(400);
+    const over = await call('POST', 'api/hosts/c001/maintenance', {
+      as: 'jdoe',
+      body: fill(65537),
+    });
+    expect(over.status).toBe(413);
+    expect(lines()).toEqual(before);
+  });
+});
+
+describe('404', () => {
+  it('answers a host the inventory does not have, on a read and on a write, with no line', async () => {
+    const before = lines();
+    const gone = { error: 'nope is not a supervised host' };
+    for (const path of ['api/hosts/nope', 'api/hosts/nope/events']) {
+      const res = await call('GET', path, { as: 'jdoe' });
+      expect(res.status, path).toBe(404);
+      expect(res.json()).toEqual(gone);
+    }
+    // Before the body: a body with no reason, or none at all, changes nothing.
+    for (const [path, body] of [
+      ['api/hosts/nope/maintenance', JSON.stringify({ reason: 'DIMM swap' })],
+      ['api/hosts/nope/acknowledge', 'not json'],
+      ['api/hosts/nope/probe', '{}'],
+    ]) {
+      const res = await call('POST', path, { as: 'jdoe', body });
+      expect(res.status, path).toBe(404);
+      expect(res.json()).toEqual(gone);
+    }
+    expect(lines()).toEqual(before);
+  });
+
+  it('answers a job it does not have', async () => {
+    const res = await call('GET', 'api/jobs/zzz', { as: 'jdoe' });
+    expect(res.status).toBe(404);
+    expect(res.json()).toEqual({ error: 'No job zzz' });
+  });
+
+  it('answers a path with no route after the login', async () => {
+    expect((await call('GET', 'api/nope')).status).toBe(401);
+    const res = await call('GET', 'api/nope', { as: 'akim' });
+    expect(res.status).toBe(404);
+    expect(res.json()).toEqual({ error: 'Not found' });
+  });
+
+  it('answers a path outside the prefix before any login', async () => {
+    for (const path of [
+      '/other/api/summary',
+      '/webui/supervision',
+      '/webui/operation/api/summary',
+    ]) {
+      const res = await call('GET', path, { raw: true });
+      expect(res.status, path).toBe(404);
+      expect(res.text).toBe('Not found\n');
+    }
+  });
+});
+
+describe('events', () => {
+  it('gives the events of a host, and none for a host with none', async () => {
+    const events = supervisionEvents(w);
+    const res = await call('GET', 'api/hosts/c017/events', { as: 'jdoe' });
+    expect(res.status).toBe(200);
+    expect(res.json()).toEqual(events.c017);
+
+    const quiet = w.hosts.map((h) => h.inv.name).find((name) => !(name in events));
+    expect(quiet).toBeDefined();
+    expect((await call('GET', `api/hosts/${quiet}/events`, { as: 'jdoe' })).json()).toEqual({
+      events: [],
+    });
+  });
+});
+
+// Review Focus 1: a throw in a request listener would end the process, and every pack with it.
+describe('an unexpected error', () => {
+  it('answers a route that throws with 500 and one log line, and keeps serving', async () => {
+    const boom: Route = {
+      method: 'GET',
+      path: 'api/boom',
+      level: 'viewer',
+      run: () => {
+        throw new Error('boom');
+      },
+    };
+    await close(server);
+    server = await listen({ routes: [boom] });
+
+    const first = await call('GET', 'api/boom', { as: 'akim' });
+    expect(first.status).toBe(500);
+    expect(first.json()).toEqual({ error: 'Internal error' });
+    expect(log).toHaveLength(1);
+    expect(log[0]).toContain('GET /api/boom');
+    expect(log[0]).toContain('boom');
+
+    const second = await call('GET', 'api/boom', { as: 'akim' });
+    expect(second.status).toBe(500);
+    expect(log).toHaveLength(2);
+  });
+
+  it('answers 500 when the users files cannot be read, and keeps serving', async () => {
+    await close(server);
+    server = await listen({
+      users: () => {
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      },
+    });
+    for (const n of [1, 2]) {
+      const res = await call('GET', 'api/summary', { as: 'akim' });
+      expect(res.status).toBe(500);
+      expect(res.json()).toEqual({ error: 'Internal error' });
+      expect(log).toHaveLength(n);
+      expect(log[n - 1]).toContain('GET /api/summary');
+      expect(log[n - 1]).toContain('EACCES');
+    }
+  });
+
+  it('logs a body the client cut short, and keeps serving', async () => {
+    const { port } = server.address() as AddressInfo;
+    const client = connect(port, '127.0.0.1');
+    client.on('error', () => {}); // the test cuts it
+    const dispatched = once(server, 'request');
+    client.write(
+      [
+        'POST /webui/supervision/api/hosts/c001/maintenance HTTP/1.1',
+        'Host: mg1',
+        `Authorization: Basic ${Buffer.from('jdoe:jdoe-pw').toString('base64')}`,
+        'Content-Type: application/json',
+        'Content-Length: 100',
+        '',
+        '{"reason"',
+      ].join('\r\n')
+    );
+    await dispatched;
+    client.destroy();
+
+    await expect
+      .poll(() => log, { timeout: 5000 })
+      .toEqual([expect.stringContaining('POST /api/hosts/c001/maintenance failed')]);
+    expect((await call('GET', 'api/summary', { as: 'akim' })).status).toBe(200);
+  });
+});

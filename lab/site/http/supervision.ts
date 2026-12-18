@@ -1,0 +1,122 @@
+import { SUPERVISION_MAX, validateReason } from '../../../src/data/validate';
+import { packJobs } from '../../../src/sim/serialize/jobs';
+import {
+  supervisionEvents,
+  supervisionHost,
+  supervisionHosts,
+  supervisionSummary,
+} from '../../../src/sim/serialize/supervision';
+import { ack, maintStart, maintStop, probe } from '../../../src/sim/supervision';
+import type { Ctx, Reply, Route } from './router';
+
+// The routes of bluebanquise-supervision-api, under /webui/supervision/. A host in the path that
+// the inventory does not have is a 404, before the body. Acknowledge and maintenance are done at
+// once and answer 200 or 409 (`result()` in the pack): only the probe has a job to follow.
+
+const NO_REASON = 'A reason is needed (one line of text, at most 1000 characters)';
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+
+/** A route on the host of its path: `run` gets only a host the world has. */
+function onHost(run: (ctx: Ctx, host: string) => Reply): (ctx: Ctx) => Reply {
+  return (ctx) => {
+    const { host } = ctx.params;
+    if (!ctx.world.byName.has(host)) {
+      return { status: 404, body: { error: `${host} is not a supervised host` } };
+    }
+    return run(ctx, host);
+  };
+}
+
+/** The reason of a write: a string of the body's `reason` the pack takes, else null. */
+function reasonOf(body: unknown): string | null {
+  const reason =
+    typeof body === 'object' && body !== null ? (body as { reason?: unknown }).reason : undefined;
+  return typeof reason === 'string' && validateReason(reason, SUPERVISION_MAX) === null
+    ? reason
+    : null;
+}
+
+/**
+ * Acknowledge, or the start or end of a maintenance (the world functions share `ack`'s shape):
+ * 200 with `done` when the host took it, 409 with the host's refusal otherwise.
+ */
+function change(action: typeof ack, done: (host: string) => string): (ctx: Ctx) => Reply {
+  return onHost(({ world, user, body }, host) => {
+    const reason = reasonOf(body);
+    if (reason === null) return { status: 400, body: { error: NO_REASON } };
+    const result = action(world, [host], reason, user.name).results[host];
+    return result.ok
+      ? ok({ message: done(host) })
+      : { status: 409, body: { error: result.detail } };
+  });
+}
+
+export const SUPERVISION_ROUTES: readonly Route[] = [
+  {
+    method: 'GET',
+    path: 'api/summary',
+    level: 'viewer',
+    run: ({ world }) => ok(supervisionSummary(world, supervisionHosts(world), world.now)),
+  },
+  {
+    method: 'GET',
+    path: 'api/hosts',
+    level: 'operator',
+    run: ({ world }) => ok(supervisionHosts(world)),
+  },
+  {
+    method: 'GET',
+    path: 'api/hosts/:host',
+    level: 'operator',
+    run: onHost(({ world }, host) => ok(supervisionHost(world, host))),
+  },
+  {
+    method: 'GET',
+    path: 'api/hosts/:host/events',
+    level: 'operator',
+    run: onHost(({ world }, host) => ok(supervisionEvents(world)[host] ?? { events: [] })),
+  },
+  {
+    method: 'GET',
+    path: 'api/jobs/:job',
+    level: 'operator',
+    run: ({ world, params }) => {
+      const job = packJobs(world).supervision.find((j) => j.job === params.job);
+      return job ? ok(job) : { status: 404, body: { error: `No job ${params.job}` } };
+    },
+  },
+  {
+    method: 'POST',
+    path: 'api/hosts/:host/probe',
+    level: 'operator',
+    // The body is not read.
+    run: onHost(({ world, user }, host) => {
+      const job = probe(world, [host], user.name);
+      const body = {
+        job: job.id,
+        url: `api/jobs/${job.id}`,
+        message: `Probe of ${host} requested`,
+      };
+      return { status: 202, body };
+    }),
+  },
+  {
+    method: 'POST',
+    path: 'api/hosts/:host/acknowledge',
+    level: 'operator',
+    run: change(ack, (host) => `${host} acknowledged`),
+  },
+  {
+    method: 'POST',
+    path: 'api/hosts/:host/maintenance',
+    level: 'operator',
+    run: change(maintStart, (host) => `${host} is now in maintenance`),
+  },
+  {
+    method: 'DELETE',
+    path: 'api/hosts/:host/maintenance',
+    level: 'operator',
+    run: change(maintStop, (host) => `${host} is no longer in maintenance`),
+  },
+];
