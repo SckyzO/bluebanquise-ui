@@ -27,7 +27,7 @@ export type SitePorts = {
   control: number;
 };
 
-/** The packs' default ports, slurmrestd's, and the exporters'. */
+/** The packs' default ports, slurmrestd's, the exporters' and the control API's. */
 export const SITE_PORTS: SitePorts = {
   supervision: 8091,
   operation: 8092,
