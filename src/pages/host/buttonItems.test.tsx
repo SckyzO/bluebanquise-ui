@@ -1,4 +1,4 @@
-// The band's and the card's buttons open the dialog of a menu item: the host page's `open` finds
+// The card's buttons open the dialog of a menu item: the host page's `open` finds
 // the item in `menuItems([host])`, and does nothing when it is missing or disabled. Whatever state
 // shows a button must so give an enabled item of its kind, or a change to either rule would leave
 // a button that does nothing.
@@ -12,10 +12,9 @@ import { menuItems } from '../../components/actions/menuItems';
 import type { Host, SlurmState } from '../../data/model';
 import { slurmPackState } from '../../data/rules';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { attentionRows, rowAction } from './attention';
-import { BackToProduction } from './BackToProduction';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
-import { productionFacts, productionOf, productionSteps, type HostInput } from './production';
+import { productionOf, productionSteps, type HostInput } from './production';
+import { TodoCard } from './TodoCard';
 
 const MIN = 60_000;
 
@@ -129,14 +128,6 @@ const STATES: [string, HostInput][] = [
   ),
 ];
 
-/** The kinds the band's buttons ask for: one per row that has an action on the host. */
-function bandKinds(input: HostInput): string[] {
-  return attentionRows(input).flatMap((row) => {
-    const action = rowAction(row);
-    return action === 'ack' || action === 'maintStop' || action === 'resume' ? [action] : [];
-  });
-}
-
 /**
  * The kinds the card's enabled buttons ask for, read by clicking each, as the page draws the card:
  * only while the host is out of production. The logbook is the page's own dialog, and Probe now
@@ -145,16 +136,14 @@ function bandKinds(input: HostInput): string[] {
 function cardKinds(input: HostInput): string[] {
   if (productionOf(input).state !== 'out') return [];
   const steps = productionSteps(input);
-  const { facts, suggestions } = productionFacts(input, steps);
   const onOpen = vi.fn();
   const { container, unmount } = render(
     <InUtc now={T + 2 * MIN}>
-      <BackToProduction
+      <TodoCard
         input={input}
         steps={steps}
-        facts={facts}
-        suggestions={suggestions}
-        running={null}
+        view={null}
+        intent="warning"
         onOpen={onOpen}
         onProbe={() => {}}
         onRun={() => {}}
@@ -171,30 +160,18 @@ function cardKinds(input: HostInput): string[] {
   return onOpen.mock.calls.map(([kind]) => kind as string).filter((kind) => kind !== 'logbook');
 }
 
-describe("the band's and the card's buttons", () => {
+describe("the card's buttons", () => {
   it('each finds an enabled item of the menu in the state that shows it', () => {
-    const seen = { band: new Set<string>(), card: new Set<string>() };
+    const seen = new Set<string>();
     for (const [state, input] of STATES) {
       const items = menuItems([input.detail.host], { role: 'operator', sources: input.sources });
       const enabled = (kind: string) => items.some((i) => i.key === kind && i.disabled === null);
-      for (const kind of bandKinds(input)) {
-        seen.band.add(kind);
-        expect(enabled(kind), `the band's ${kind} on ${state}`).toBe(true);
-      }
       for (const kind of cardKinds(input)) {
-        seen.card.add(kind);
+        seen.add(kind);
         expect(enabled(kind), `the card's ${kind} on ${state}`).toBe(true);
       }
     }
     // Every button shows in one state at least: none is left out of the check.
-    expect([...seen.band].sort()).toEqual(['ack', 'maintStop', 'resume']);
-    expect([...seen.card].sort()).toEqual([
-      'ack',
-      'drain',
-      'maintStart',
-      'maintStop',
-      'note',
-      'resume',
-    ]);
+    expect([...seen].sort()).toEqual(['ack', 'drain', 'maintStart', 'maintStop', 'note', 'resume']);
   }, 30_000);
 });

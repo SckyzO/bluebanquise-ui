@@ -3,10 +3,6 @@ import type { Alert, ProbeResult } from '../../data/model';
 import {
   attentionRows,
   attentionText,
-  firingFor,
-  focusAfterRowGone,
-  rowAction,
-  rowId,
   type AttentionRow,
 } from './attention';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
@@ -89,7 +85,7 @@ describe('attentionRows', () => {
     expect(attentionRows(input)).toEqual([{ kind: 'stale', pack: 'operation', since: null }]);
   });
 
-  it('a Slurm that never answered is stale on every host, and the band says so', () => {
+  it('a Slurm that never answered is stale on every host', () => {
     const input = hostFixture('never-slurm');
     expect(input.sources.slurm.asOf).toBe(0);
     expect(isStale(input, 'slurm')).toBe(true);
@@ -102,12 +98,6 @@ describe('attentionRows', () => {
     expect(isStale(hostFixture('c098'), 'slurm')).toBe(false);
     expect(isStale(hostFixture('io01'), 'slurm')).toBe(false);
     expect(isStale(hostFixture('stale-slurm'), 'slurm')).toBe(true);
-  });
-
-  it('firingFor says minutes, hours, then days', () => {
-    expect(firingFor(0, 5 * 60_000)).toBe('5 min');
-    expect(firingFor(0, 3 * 3_600_000)).toBe('3 h');
-    expect(firingFor(0, 72 * 3_600_000)).toBe('3 d');
   });
 
   it('a Supervision that never answered gives its row, and the pill says unknown', () => {
@@ -137,22 +127,6 @@ describe('attentionRows', () => {
       expect(n, name).toBe(toHandle(input));
     }
   });
-
-  it('gives each row its action', () => {
-    const rows = attentionRows(hostFixture('c017-mockup'));
-    expect(rows.map(rowAction)).toEqual(['ack', 'resume', 'maintStop', 'alertmanager']);
-    expect(rowAction({ kind: 'moreAlerts', count: 1 })).toBe('alerts');
-    expect(rowAction({ kind: 'bmc' })).toBeNull();
-    expect(new Set(rows.map(rowId)).size).toBe(rows.length);
-  });
-});
-
-describe('focusAfterRowGone', () => {
-  it('gives the next row, the previous one for the last, null for none', () => {
-    expect(focusAfterRowGone(['a', 'b', 'c'], 'b', ['a', 'c'])).toBe('c');
-    expect(focusAfterRowGone(['a', 'b', 'c'], 'c', ['a', 'b'])).toBe('b');
-    expect(focusAfterRowGone(['a'], 'a', [])).toBeNull();
-  });
 });
 
 describe('attentionText', () => {
@@ -175,7 +149,7 @@ describe('attentionText', () => {
   };
 
   it("says each row's title as one line of text, the absolute times kept and the relative ones left out", () => {
-    // A reason outlives "15 min ago": it is the title the band shows, less what only holds now.
+    // A reason outlives "15 min ago": it is the title of the row, less what only holds now.
     const texts = (
       [
         { kind: 'latched', checks: [dmesg], at: 5, output: 'x' },

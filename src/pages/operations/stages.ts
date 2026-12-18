@@ -87,7 +87,7 @@ export interface Row {
   lastUpdate: LastUpdate | null;
   /** Taken only: how long nobody wrote about it, once past `noUpdateMin`. */
   noUpdateFor: number | null;
-  /** In maintenance: its nodes ready to finish, steps 1 and 2 of the way back done. */
+  /** In maintenance: its nodes ready to finish, record and probes of the way back done. */
   ready: number;
   /** With ?since=visit: an issue started after the visit. */
   isNew: boolean;
@@ -141,6 +141,7 @@ export interface StagesInput {
 
 // Step 1 has no action of its own; the others go by their action's one name.
 const STEP_NAMES: Record<StepId, string> = {
+  drain: actionName('slurm', 'drain'),
   record: 'Write down what was done',
   probe: actionName('supervision', 'probe'),
   ack: actionName('supervision', 'acknowledge'),
@@ -203,9 +204,10 @@ function stepsOf(name: string, details: StagesInput['details'], r: Reads): Produ
   });
 }
 
-/** Steps 1 and 2 done: a record written, then every probe passing, so only actions are left. */
+/** The record written, then every probe passing, so only actions are left. */
 const isReady = (steps: ProductionStep[] | null) =>
-  steps !== null && steps[0]?.state === 'done' && steps[1]?.state === 'done';
+  steps !== null &&
+  ['record', 'probe'].every((id) => steps.find((s) => s.id === id)?.state === 'done');
 
 /** Who is on the row's nodes: the item's, or a part of them. */
 function whoOf(item: Item, hosts: readonly string[], board: Board): Who {

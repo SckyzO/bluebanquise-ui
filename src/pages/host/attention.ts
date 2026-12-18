@@ -1,4 +1,4 @@
-// What needs attention on a host: the rows of the band under the header (spec section 4).
+// What needs attention on a host, as rows: the title of the first one prefills an action's reason.
 import type { Alert, ProbeResult } from '../../data/model';
 import { SEVERITY_RANK } from '../../data/systemStates';
 import {
@@ -12,7 +12,7 @@ import {
   type Pack,
 } from './production';
 
-export const ALERT_ROWS = 3;
+const ALERT_ROWS = 3;
 
 export type AttentionRow =
   | { kind: 'stale'; pack: Pack; since: number | null }
@@ -24,13 +24,6 @@ export type AttentionRow =
   | { kind: 'bmc' }
   | { kind: 'alert'; alert: Alert }
   | { kind: 'moreAlerts'; count: number };
-
-export type RowAction = 'ack' | 'maintStop' | 'resume' | 'alertmanager' | 'alerts';
-
-export { SEVERITY_RANK } from '../../data/systemStates';
-
-/** How long an alert has fired: "3 h", "12 min". One rule with the tiles' (`data/age.ts`). */
-export { durationText as firingFor } from '../../data/age';
 
 export function attentionRows(input: HostInput): AttentionRow[] {
   const { detail, alerts, events } = input;
@@ -87,7 +80,7 @@ const checksText = (checks: ProbeResult[]): string =>
 
 /**
  * The title of a row as one line of text, the prefill of a reason on the host page (spec §7): the
- * band's title, less its relative times ("15 min ago", "firing for 3 h"), which a reason kept in
+ * row's title, less its relative times ("15 min ago", "firing for 3 h"), which a reason kept in
  * the journal would outlive. Its absolute times stay, in `when`'s words.
  */
 export function attentionText(row: AttentionRow, when: (t: number) => string): string {
@@ -116,44 +109,4 @@ export function attentionText(row: AttentionRow, when: (t: number) => string): s
     case 'moreAlerts':
       return `${row.count} more firing ${row.count === 1 ? 'alert' : 'alerts'}`;
   }
-}
-
-export function rowAction(row: AttentionRow): RowAction | null {
-  switch (row.kind) {
-    case 'latched':
-      return 'ack';
-    case 'drained':
-    case 'down':
-      return 'resume';
-    case 'maintenance':
-      return 'maintStop';
-    case 'alert':
-      return 'alertmanager';
-    case 'moreAlerts':
-      return 'alerts';
-    default:
-      return null;
-  }
-}
-
-export function rowId(row: AttentionRow): string {
-  switch (row.kind) {
-    case 'stale':
-      return `stale:${row.pack}`;
-    case 'alert':
-      return `alert:${row.alert.fp}`;
-    default:
-      return row.kind;
-  }
-}
-
-/**
- * Where the focus goes when the row `gone` leaves: the row that took its place, else the one
- * before it, else null (the page's `h1`).
- */
-export function focusAfterRowGone(before: string[], gone: string, now: string[]): string | null {
-  const i = before.indexOf(gone);
-  if (i === -1) return null;
-  const still = (id: string) => now.includes(id);
-  return before.slice(i + 1).find(still) ?? before.slice(0, i).reverse().find(still) ?? null;
 }

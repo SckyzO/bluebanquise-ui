@@ -297,31 +297,52 @@ describe('ready to finish', () => {
     });
   };
 
-  it('ready to finish, from steps 1 and 2', () => {
+  it('ready to finish, from the record and the probes', () => {
     const [three] = stagesOf(inputOf(['c211', 'c212', 'c213'])).rows;
     expect(three.ready).toBe(1);
     expect(three.lastUpdate).toEqual({ kind: 'ready', ready: 1, total: 3 });
   });
 
+  it('a node still taking jobs is ready too: Drain does not count', () => {
+    const taking = maintenanceNode('c214', maintenance, {
+      record: since + MINUTE,
+      probed: since + 2 * MINUTE,
+    });
+    taking.host = { ...taking.host, slurm: 'idle', slurmReason: '', slurmReasonAt: null };
+    taking.detail = { ...taking.detail, host: taking.host };
+    const input = stagesInput({
+      items: [
+        makeItem({ hosts: ['c211', 'c214'], kind: 'maintenance', maintenance, start: since }),
+      ],
+      snapshot: makeSnapshot({ hosts: [nodes[0].host, taking.host] }),
+      details: new Map<string, HostDetail>([
+        ['c211', nodes[0].detail],
+        ['c214', taking.detail],
+      ]),
+    });
+    const [row] = stagesOf(input).rows;
+    expect(row.ready).toBe(2);
+  });
+
   it('one node reads its first step not done, by its name', () => {
     const [ready] = stagesOf(inputOf(['c211'])).rows;
     expect(ready.ready).toBe(1);
-    expect(ready.lastUpdate).toEqual({ kind: 'step', step: 4, total: 5, text: 'End maintenance' });
+    expect(ready.lastUpdate).toEqual({ kind: 'step', step: 5, total: 6, text: 'End maintenance' });
     const [unwritten] = stagesOf(inputOf(['c213'])).rows;
     expect(unwritten.ready).toBe(0);
     expect(unwritten.lastUpdate).toEqual({
       kind: 'step',
-      step: 1,
-      total: 5,
+      step: 2,
+      total: 6,
       text: 'Write down what was done',
     });
     const [early] = stagesOf(inputOf(['c212'])).rows;
-    expect(early.lastUpdate).toMatchObject({ step: 2, text: 'Probe now' });
+    expect(early.lastUpdate).toMatchObject({ step: 3, text: 'Probe now' });
     // The step's name is fixed text: a viewer reads it too.
     expect(stagesOf(inputOf(['c211'], false)).rows[0].lastUpdate).toEqual({
       kind: 'step',
-      step: 4,
-      total: 5,
+      step: 5,
+      total: 6,
       text: 'End maintenance',
     });
   });
@@ -733,7 +754,7 @@ describe('group by', () => {
     expect(r02).toMatchObject({
       hosts: ['c003'],
       ready: 1,
-      lastUpdate: { kind: 'step', step: 4, total: 5, text: 'End maintenance' },
+      lastUpdate: { kind: 'step', step: 5, total: 6, text: 'End maintenance' },
       action: 'finish',
     });
     expect(split.counters.maintenance).toEqual({

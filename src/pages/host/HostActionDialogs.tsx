@@ -11,7 +11,7 @@ import { ReasonDialog } from '../../components/ReasonDialog';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { useSnapshot, useSource } from '../../data/source';
-import { STORE_TEXT_MAX, SUPERVISION_MAX } from '../../data/validate';
+import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
   joinNames,
@@ -58,7 +58,7 @@ export type DialogRequest =
 
 const selectNow = (s: Snapshot) => s.now;
 
-/** The steps back to production the run would send now: steps 2 to 5 not done. */
+/** The steps back to production the run would send now: those not done. */
 const stepsLeft = (steps: ProductionStep[]): RunStepId[] =>
   steps.flatMap((s) => (s.id === 'record' || s.state === 'done' ? [] : [s.id]));
 
@@ -82,6 +82,9 @@ function runText(left: RunStepId[]): string {
 /** The run's reason goes to Supervision and to the journal: the shorter limit holds. */
 const RUN_REASON_MAX = Math.min(SUPERVISION_MAX, STORE_TEXT_MAX);
 
+/** Slurm's drain takes a shorter reason, with no leading "-": it holds when Drain is a step. */
+const DRAIN_REASON_MAX = drainReasonMax(USER);
+
 /**
  * A confirmation that closes on its own once what it asks no longer applies, and whose opener can
  * go in the same commit: the claim line, once the claim has ended and the host has nothing left to
@@ -98,7 +101,7 @@ function GoneOpenerConfirm(props: ComponentProps<typeof Modal.Alert>) {
  * dialogs, `NodeActionDialogs`, prefilled with `prefill`; the Confirm of Take out of production
  * starts the page's take-out run. It renders nothing while the role
  * cannot act, and a role that loses the right while it is open closes it: nothing is sent. The run's
- * dialog always asks a reason, from step 1's record, reads `steps` and `record` as they are now,
+ * dialog always asks a reason, from the record step, reads `steps` and `record` as they are now,
  * and closes once no step is left; `onRun` starts the page's run with the reason given.
  */
 export function HostActionDialogs({
@@ -117,7 +120,7 @@ export function HostActionDialogs({
   production: Production['state'];
   record: ProductionRecord | null;
   request: DialogRequest | null;
-  /** The reason an action's dialog opens with: the title of the first Needs attention row. */
+  /** The reason an action's dialog opens with: the title of the first attention row. */
   prefill: string;
   onClose: () => void;
   onRun: (kind: 'back' | 'takeOut', reason: string) => void;
@@ -186,11 +189,14 @@ export function HostActionDialogs({
   }
 
   if (request.kind === 'run') {
+    // The strictest rule of the steps the run sends: Drain's, when Drain is one of them.
+    const drains = left.includes('drain');
     return (
       <ReasonDialog
         title={`Back to production: ${name}`}
         text={runText(left)}
-        max={RUN_REASON_MAX}
+        max={drains ? Math.min(RUN_REASON_MAX, DRAIN_REASON_MAX) : RUN_REASON_MAX}
+        noLeadingDash={drains}
         confirmLabel={`Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`}
         initialValue={record?.text}
         hint={
