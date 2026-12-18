@@ -655,8 +655,8 @@ BBUI itself gains nothing.
 
 **Lab tests.** Each one waits on a condition, with a deadline taken from the rule's `for` plus one scrape, one evaluation and `group_wait`. None sleeps. They run at two levels (maintainer, answer 13):
 
-- **`make lab-test`, quick:** tests 1, 3, 4, 5, 6, 7, 8 at the baseline, and 9. Their conditions hold at the baseline, or right after a write, so the lab is ready and checked in about two minutes.
-- **`make lab-test-slow`:** test 2, and test 8 with a host powered off and back. They wait for alerts to fire, group, resolve and fire again.
+- **`make lab-test`, quick:** tests 1, 4, 5, 6 and 7. They wait on scrapes, rule evaluations, log lines and pack jobs only, so the lab is up and checked in about two minutes.
+- **`make lab-test-slow`:** tests 2, 3, 8 and 9. Each waits for an alert to fire, through its rule's `for`, or for a notification, through `group_wait`.
 
 1. **The chain is up.**
    - Health answers 200.
@@ -684,7 +684,7 @@ BBUI itself gains nothing.
 6. **The summary contract.** Every pack's `api/summary` has the shape of the federator README's example: contract 1 and every field.
 7. **The prod rules.** `/api/v1/rules` lists the groups of the copied files, and no rule is unhealthy after two evaluations. The CPU rules have data for the login and service hosts.
 8. **The world and the chain agree.** The hosts that do not answer by `/lab/api/expected`, the lab's predicate, are the hosts with `DemoHostDown` firing, once its `for` has passed.
-9. **The default inhibition holds per host** (maintainer, answer 12). A critical alert on one host mutes the warning of the same alert on that host, not on another.
+9. **The default inhibition holds per host** (maintainer, answer 12). A critical alert on one host mutes the warning of the same alert on that host, not on another. The test posts its own alerts to Alertmanager: no copied rule gives two severities of one alert on two hosts within minutes.
 
 **Owned by other specs, run against the lab:**
 
