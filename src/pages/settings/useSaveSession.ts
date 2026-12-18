@@ -90,10 +90,12 @@ export function useSaveSession(
     onSave,
     /**
      * An edit: it ends what the last Save said, and the focus comes back to its field after Save or
-     * Discard, or to the first card for a choice (`null`).
+     * Discard, or to the first card for a choice (`null`). A tab a failed Save was opening no longer
+     * takes the focus when it shows.
      */
     edited: (field: string | null) => {
       lastEdited.current = field;
+      focusOn.current = null;
       setOutcome(null);
     },
     backToDeployed: () => {

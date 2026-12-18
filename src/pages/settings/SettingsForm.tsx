@@ -11,6 +11,9 @@ import { PagesTab } from './tabs/PagesTab';
 import { sourceField, type useConfigDraft } from './useConfigDraft';
 import { inputId, type useSaveSession } from './useSaveSession';
 
+// Inputs that are not typed into: Enter on one of them is not a Save.
+const NOT_TEXT = new Set(['checkbox', 'radio', 'button', 'submit']);
+
 /**
  * The panels of the Settings tabs, in one form over the page's one draft: Enter in a field saves,
  * as Save in the header does. Only the open panel is drawn.
@@ -65,9 +68,11 @@ export function SettingsForm({
   }, [saveRequests, onSave]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    // 229: the Enter that confirms an input method, as Safari sends it with `isComposing` false.
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+      return;
     const input = event.target;
-    if (!(input instanceof HTMLInputElement)) return;
+    if (!(input instanceof HTMLInputElement) || NOT_TEXT.has(input.type)) return;
     event.preventDefault();
     if (input.type === 'number') {
       flushSync(() => input.blur());
