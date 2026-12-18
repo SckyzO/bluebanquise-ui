@@ -5,6 +5,7 @@ import { verifyPassword } from '../../../server/auth/hash';
 import type { StoredUser } from '../../../server/auth/users';
 import { audit } from '../../../src/sim/jobs';
 import type { World } from '../../../src/sim/world';
+import { parseJson, readBody, send, sendJson } from './body';
 import { matchRoute, type Reply, type Route } from './router';
 
 // A pack's API on the simulated site, as waitress and the pack's Flask app answer it: a path
@@ -25,53 +26,7 @@ export type PackDeps = {
 
 /** The longest body a write may send: the packs' writes are a few hundred bytes. */
 const MAX_BODY = 64 * 1024;
-const JSON_TYPE = { 'Content-Type': 'application/json' };
 const TEXT_TYPE = { 'Content-Type': 'text/plain; charset=utf-8' };
-// Python's json.loads takes UTF-8 bytes, a BOM first or not, and nothing that does not decode.
-const utf8 = new TextDecoder('utf-8', { fatal: true });
-
-function send(
-  res: ServerResponse,
-  status: number,
-  headers: Readonly<Record<string, string>>,
-  body: string
-): void {
-  res.writeHead(status, { ...headers, 'Content-Length': Buffer.byteLength(body) });
-  res.end(body);
-}
-
-function sendJson(
-  res: ServerResponse,
-  { status, body }: Reply,
-  headers: Readonly<Record<string, string>> = {}
-): void {
-  send(res, status, { ...JSON_TYPE, ...headers }, JSON.stringify(body));
-}
-
-/**
- * The body of a write, or null when it is longer than MAX_BODY. A longer body is still read to its
- * end, unkept: an answer sent before would leave it unread, and the connection would be reset.
- */
-async function readBody(req: IncomingMessage): Promise<Buffer | null> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size <= MAX_BODY) chunks.push(chunk);
-  }
-  return size <= MAX_BODY ? Buffer.concat(chunks) : null;
-}
-
-/** The JSON of a body, or undefined when it does not parse, as Flask's get_json(silent=True). */
-function parseJson(body: Buffer): unknown {
-  try {
-    return JSON.parse(utf8.decode(body));
-  } catch (error) {
-    // Not UTF-8 (TypeError), or not JSON (SyntaxError).
-    if (error instanceof TypeError || error instanceof SyntaxError) return undefined;
-    throw error;
-  }
-}
 
 /** What was thrown, on one line. */
 export function oneLine(error: unknown): string {
@@ -159,7 +114,7 @@ export function createPackHandler(deps: PackDeps): RequestListener {
     const write = WRITE_METHODS.includes(method);
     let body: unknown;
     if (write) {
-      const raw = await readBody(req);
+      const raw = await readBody(req, MAX_BODY);
       if (raw === null) {
         sendJson(res, { status: 413, body: { error: 'The body is over 64 KiB' } });
         return;

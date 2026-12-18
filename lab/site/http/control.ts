@@ -6,6 +6,7 @@ import { supervisionState } from '../../../src/sim/supervision';
 import type { World } from '../../../src/sim/world';
 import type { HealthReport } from '../health';
 import type { Notifications } from '../notifications';
+import { parseJson, readBody, sendJson } from './body';
 import { guard } from './pack';
 import type { Reply } from './router';
 
@@ -30,41 +31,9 @@ const PREFIX = '/lab/api/';
 const MAX_BODY = 8 * 1024 * 1024;
 const NOT_JSON = 'Writes are JSON (Content-Type: application/json)';
 const SELECT_FIRST = 'Select a scenario first';
-const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const refuse = (status: number, error: string): Reply => ({ status, body: { error } });
-
-function sendJson(res: ServerResponse, { status, body }: Reply, headers: Record<string, string> = {}) {
-  const text = JSON.stringify(body);
-  const length = Buffer.byteLength(text);
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': length, ...headers });
-  res.end(text);
-}
-
-/**
- * The body of a write, or null when it is over MAX_BODY. A longer body is still read to its end,
- * unkept: an answer sent before would leave it unread, and the connection would be reset.
- */
-async function readBody(req: IncomingMessage): Promise<Buffer | null> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size <= MAX_BODY) chunks.push(chunk);
-  }
-  return size <= MAX_BODY ? Buffer.concat(chunks) : null;
-}
-
-/** The JSON of a body, or undefined when it does not parse. */
-function parseJson(body: Buffer): unknown {
-  try {
-    return JSON.parse(utf8.decode(body));
-  } catch (error) {
-    if (error instanceof TypeError || error instanceof SyntaxError) return undefined;
-    throw error;
-  }
-}
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -193,7 +162,7 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
       sendJson(res, refuse(415, NOT_JSON));
       return;
     }
-    const raw = await readBody(req);
+    const raw = await readBody(req, MAX_BODY);
     if (raw === null) {
       sendJson(res, refuse(413, 'The body is over 8 MiB'));
       return;
