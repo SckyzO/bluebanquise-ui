@@ -1,6 +1,6 @@
 # The lab: a simulated BlueBanquise site for phase 2
 
-Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2.
+Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2. The maintainer's answers of 2026-12-18 (10 to 13, at the end) are folded in.
 
 The lab is a docker compose that plays a BlueBanquise site. One Node container, "the site", runs the existing simulator (`src/sim`) on the real clock and answers as the packs, the exporters and rsyslog would. Next to it run a real Prometheus, Alertmanager, Loki with Alloy, Apache, and BBUI in live mode. Phase 2 is built and tested against it.
 
@@ -47,7 +47,7 @@ The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choic
 2. **The data travels the real path, in the real formats.** BBUI reads the lab exactly as it reads a site.
 3. **The simulator is reused, not rewritten** (maintainer): one world, the same seed, the same scenarios as the browser demo.
 4. **One Prometheus target per host and per exporter** (maintainer). A dead host stops answering, and `up` really drops.
-5. **`make lab-test` runs the lab tests locally,** and the lab starts fast enough to run them often (section 11). There is no GitHub Actions job (maintainer).
+5. **`make lab-test` runs the quick lab tests locally,** in about two minutes, and the lab starts fast enough to run them often (section 11). `make lab-test-slow` runs the scenarios that wait for the rules' real delays (maintainer, 2026-12-18). There is no GitHub Actions job (maintainer).
 6. **A realistic demo driven from a small control page in another tab** (maintainer). BBUI keeps no demo code in live mode, and the tests use the same API.
 7. **The reference monitoring configuration, written as inventory variables** so that it can move into the collection as it is (my call, from the brainstorm).
 8. **Nothing on host port 8080,** which is the maintainer's demo. Under `make lab-test`, nothing is published at all.
@@ -105,7 +105,8 @@ What I checked on 2026-12-16, by source:
   - **Non-regression first.** Every new function is off by default.
   - **Versions.** The rewrite targets Prometheus 2.55 to 3.x and Alertmanager 0.28 to 0.35.
 - **The alerts repository** (`alerts/*.yml`, `README_EN.md`):
-  - **Use.** It is private. The maintainer authorizes the lab to copy its generic rules (answer 8). Its head is at `00f2c49`.
+  - **Use.** It is private. The maintainer authorizes the lab to copy its generic rules (answer 8). Its head is at `00f2c49`, still on 2026-12-18.
+  - **A failure-rate rule on old names.** `slurm.yml`'s `cluster:slurm_job_failure_rate:ratio15m` reads `slurm_scheduler_jobs_failed_total` and `_submitted_total`. The maintainer's slurm_exporter renamed them in v1.8.2 to unsuffixed gauges, as its own `monitoring/prometheus/rules.yml` reads them, so the rule yields nothing. It is fixed at the source before the lab copies `slurm.yml` (answer 11).
   - **Recording rules drop `host`.** They aggregate `by (instance, job, cluster)` (`instance:node_cpu_utilization:percent`…), so the alerts made from them carry `instance` but not `host`.
   - **Slurm node alerts name the node elsewhere.** `SlurmNodeCritical` and `SlurmNodeWarning` aggregate `by (node, cluster, env, instance, status)`: the node is in `node`, and `instance` is the Slurm manager.
   - **The dead man switch fires forever.** `PrometheusAlertmanagerE2eDeadManSwitch` is `vector(1)`, at severity `critical`.
@@ -430,7 +431,7 @@ It sends them as RFC 5424 over TCP to `alloy:1514`, after each publish:
 
 **The prod rules** (maintainer: unchanged, with their real delays):
 
-- **Copied, with their source named** (maintainer). The lab takes only the generic rules it needs, as whole files, unchanged, into `lab/config/rules/prod/`. `SOURCE.md` next to them names the repository, the commit they came from (`00f2c49`), the files, and the maintainer's authorization of this use. Nothing is fetched or cloned at run time, and the lab runs offline.
+- **Copied, with their source named** (maintainer). The lab takes only the generic rules it needs, as whole files, unchanged, into `lab/config/rules/prod/`. `SOURCE.md` next to them names the repository, the commits they came from (`00f2c49`, and for `slurm.yml` the commit that fixes its failure-rate rule, answer 11), the files, and the maintainer's authorization of this use. Their commented example links on `wiki.company.local` and `grafana.company.local` are copied too (answer 10). Nothing is fetched or cloned at run time, and the lab runs offline.
 - **The files** are those whose metrics the lab serves: `up`, `cpu`, `memory`, `hwmon`, `ipmi_exporter`, `slurm` and `prometheus-alert` (my call). Domain files (storage arrays, cooling, specific hardware) and those whose exporter the lab does not simulate (`disk`, `ntp`, `process`, `node_exporter`, `smartctl`, `infiniband`…) are not copied.
 - **What fires in the lab:**
   - `HostInstanceDown` after 5 minutes;
@@ -463,16 +464,17 @@ Each carries `demo: "true"` and a `summary` like its browser counterpart. They a
 
 ```yaml
 inhibit_rules:
-  # The role's default, rewritten in matchers: same meaning.
+  # The role's default, rewritten in matchers, with the host added.
   - source_matchers: [severity="critical"]
     target_matchers: [severity="warning"]
-    equal: [alertname, cluster, service]
+    equal: [alertname, cluster, service, host]
   # What BBUI expects: a host down inhibits its error and its BMC.
   - source_matchers: [alertname="HostInstanceDown", job=~".+_node_exporter", host=~".+"]
     target_matchers: [alertname=~"BlueBanquiseHostError|IpmiExporterDown"]
     equal: [host]
 ```
 
+- **`host` in the default rule's `equal`** (maintainer, answer 12). The role's default compares no host, so a critical alert on one host mutes the warning of the same alert on every host of the cluster. With `host`, it mutes the warning on its own host only. L5 proposes this fix to the collection.
 - **`host=~".+"` on the source** is a guard (my call). A missing label equals an empty one, so without it, a site with no `host` label would let any down node inhibit every `IpmiExporterDown` that has no `host`.
 - **Lab-only parts,** added by the render to the reference:
   - `DemoHostDown` inhibits `BlueBanquiseHostError`, `IpmiExporterDown` and `DemoBMCDown` on the same host, as the browser's `NodeDown` inhibits `NodeBMCUnreachable`: a rack that loses power gives one notification (my call);
@@ -521,7 +523,7 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 | `targets/<job>/bb_targets.yml` | None (`static_configs`) | `prometheus_server_scrape_mode: file_sd` | Planned |
 | `cluster` on every target | None | `prometheus_additional_labels: { cluster: … }` | Planned |
 | `host`, `fn`, `rack` per target | None | `prometheus_target_inventory_labels: [host, fn, rack]`, default `[]` | Proposed, new |
-| `rules/prod/*.yml`, copied from the alerts repository at `00f2c49` | `prometheus_server_additional_alerts` (today `ipmi_exporter`, `node_exporter`) | The same variable, with the alerts repository's generic files in the role | Planned |
+| `rules/prod/*.yml`, copied from the alerts repository at `00f2c49`, `slurm.yml` at the commit that fixes it | `prometheus_server_additional_alerts` (today `ipmi_exporter`, `node_exporter`) | The same variable, with the alerts repository's generic files in the role | Planned |
 | `rules/bluebanquise.yml` | `prometheus_server_custom_alerts` | A `bluebanquise` file in the role, or `prometheus_server_custom_alerts_dir` | Proposed |
 | `alertmanager.yml` | `prometheus_server_alertmanager_raw_configuration` | The same, in `*_matchers` | Exists; the inhibition is proposed |
 | `config.alloy` listener, `job`, `host`, `app`, `level` | The loki role (`loki_syslog_ip`, `loki_syslog_port`) | The same | Exists |
@@ -598,7 +600,8 @@ BBUI itself gains nothing.
 | `lab-up` | `lab-render`, the images, `compose up` with the demo profile, then waits for `/lab/api/health` and prints the URLs. In L1, before the render and the health page exist, the demo file publishes Apache only and `lab-up` waits on the compose healthchecks |
 | `lab-down` | Stops the lab, volumes kept |
 | `lab-clean` | Stops it, drops the volumes and `lab/.render/` |
-| `lab-test` | The test profile under its own project name, the tests from a runner container on the network, then down whatever the result. Exit code of the tests |
+| `lab-test` | The test profile under its own project name, the quick tests from a runner container on the network, then down whatever the result. Exit code of the tests. About two minutes |
+| `lab-test-slow` | The same with the slow tests: the scenarios that wait for the rules' real `for` and `group_wait` (maintainer, answer 13) |
 | `lab-scenario S=gpu\|rack [AUTO=1]` | Selects the scenario and runs the next step, or autoplays, through the control API |
 | `lab-reset` | `POST /lab/api/reset` |
 | `lab-logs` | Follows the site's log: audit lines, tick lag, errors |
@@ -607,7 +610,7 @@ BBUI itself gains nothing.
 
 - **The demo lab is one per machine.** Its project is `bbui-lab`. `make lab-up` refuses when a lab started from another worktree runs, and names that worktree; each container carries the label `org.bluebanquise-ui.lab.worktree`.
 - **`lab-test` uses its own project,** `bbui-lab-test-<8 hex of the worktree path>`, so it never touches the demo.
-- **`lab-test`, `test-e2e` and `test-e2e-image` take the shared e2e lock,** `flock /tmp/bbui-e2e.lock`. Two of them never run at once on one machine, and a second one waits with a message. `flock` comes from util-linux: the README lists it next to docker, make and git for these targets (maintainer).
+- **`lab-test`, `lab-test-slow`, `test-e2e` and `test-e2e-image` take the shared e2e lock,** `flock /tmp/bbui-e2e.lock`. Two of them never run at once on one machine, and a second one waits with a message. `flock` comes from util-linux: the README lists it next to docker, make and git for these targets (maintainer).
 
 **No CI job** (maintainer). The lab is a proof of concept and runs on a workstation. `make check` stays the gate of a pull request. If the lab moves to the maintainer's own Git server and CI runner, a job there runs `make lab-check lab-test`.
 
@@ -650,7 +653,10 @@ BBUI itself gains nothing.
 - **Syslog:** the RFC 5424 bytes of a host line and of an audit line.
 - **Control API:** 415, 409 on a step a pack refused, and the webhook stored.
 
-**Lab tests, in `make lab-test`.** Each one waits on a condition, with a deadline taken from the rule's `for` plus one scrape, one evaluation and `group_wait`. None sleeps.
+**Lab tests.** Each one waits on a condition, with a deadline taken from the rule's `for` plus one scrape, one evaluation and `group_wait`. None sleeps. They run at two levels (maintainer, answer 13):
+
+- **`make lab-test`, quick:** tests 1, 3, 4, 5, 6, 7, 8 at the baseline, and 9. Their conditions hold at the baseline, or right after a write, so the lab is ready and checked in about two minutes.
+- **`make lab-test-slow`:** test 2, and test 8 with a host powered off and back. They wait for alerts to fire, group, resolve and fire again.
 
 1. **The chain is up.**
    - Health answers 200.
@@ -678,6 +684,7 @@ BBUI itself gains nothing.
 6. **The summary contract.** Every pack's `api/summary` has the shape of the federator README's example: contract 1 and every field.
 7. **The prod rules.** `/api/v1/rules` lists the groups of the copied files, and no rule is unhealthy after two evaluations. The CPU rules have data for the login and service hosts.
 8. **The world and the chain agree.** The hosts that do not answer by `/lab/api/expected`, the lab's predicate, are the hosts with `DemoHostDown` firing, once its `for` has passed.
+9. **The default inhibition holds per host** (maintainer, answer 12). A critical alert on one host mutes the warning of the same alert on that host, not on another.
 
 **Owned by other specs, run against the lab:**
 
@@ -730,7 +737,7 @@ The lab comes after S1 and S2 of the store spec, and before the sources spec and
 | PR | Title | Content | Needs |
 |---|---|---|---|
 | L1 | `feat(lab): a simulated site that serves the packs` | `src/sim/drive.ts`, with `index.ts` on it; `server/auth/`; the site with the packs' routes and writes, and slurmrestd; `vite.lab.config.ts` and the image; Apache; the users files; the base and test compose files, and a first demo file that publishes Apache only; `lab-up`, `-down`, `-clean`, `-test`; the e2e lock; tests 5 and 6 | S1 merged: the SSR build and the Node runtime image |
-| L2 | `feat(lab): exporters, Prometheus and Alertmanager` | `upAt`, `xid`, the lab's predicate; the exporter views and the `Host` dispatch; the render (targets, aliases, `prometheus.yml`, `alertmanager.yml`) from `lab/reference/`; the copied prod rules and `SOURCE.md`; `bluebanquise.yml`, `demo.yml`; the webhook receiver; the control API; `lab-check`; tests 1 to 3, 7 and 8 | L1 |
+| L2 | `feat(lab): exporters, Prometheus and Alertmanager` | `upAt`, `xid`, the lab's predicate; the exporter views and the `Host` dispatch; the render (targets, aliases, `prometheus.yml`, `alertmanager.yml`) from `lab/reference/`; the copied prod rules and `SOURCE.md`; `bluebanquise.yml`, `demo.yml`; the webhook receiver; the control API; `lab-check`; `lab-test-slow`; tests 1 to 3, 7, 8 and 9 | L1, and for `slurm.yml` the alerts repository's fix (answer 11) |
 | L3 | `feat(lab): logs through Alloy to Loki` | The syslog sender; `config.alloy` with the `fn` rules; Loki; the health page's log check; test 4 | L2 |
 | L4 | `feat(lab): the control page and the demo profile` | The page; Grafana and its data sources; the published ports; `lab-scenario`, `-reset`, `-logs`; the README section | L2, L3 |
 | L5 | `docs(lab): propose the reference monitoring configuration` | `lab/reference/README.md` with the mapping table and the proposals; `docs/monitoring-requirements.md` | L2, L3 |
@@ -786,7 +793,7 @@ From the brainstorm, kept: the lab lives in this repository under `lab/` with `m
 20. Reset renews the world, not the tools.
 21. Ports 18080, 18300, 19090 and 19093, on `127.0.0.1`, demo only.
 22. The profiles are compose override files picked by `make`. Every service has a memory limit, set after measuring.
-23. One demo lab per machine. `lab-test` uses its own project. `lab-test`, `test-e2e` and `test-e2e-image` share the lock `/tmp/bbui-e2e.lock`.
+23. One demo lab per machine. `lab-test` uses its own project. `lab-test`, `lab-test-slow`, `test-e2e` and `test-e2e-image` share the lock `/tmp/bbui-e2e.lock`.
 24. The Basic-login code (users files, hashes, levels, audit lines) moves into L1 as shared code in `server/auth/`, used by the simulated packs and, from S3, by BBUI's server. S3 keeps its wiring (section "Delivery").
 25. The site's image is built locally, never published, and kept out of `pnpm build`.
 26. Prometheus keeps 2 days and Loki 7 days in the demo. The test profile uses `tmpfs`.
@@ -817,3 +824,10 @@ After the review (2026-12-16):
 
 8. **Alert rules.** The lab takes only the alerts it needs from the alerts repository, the generic ones that are usable in general. The maintainer authorizes that use. They are copied into the lab, with the commit they came from and their source named. There is no deploy key and no clone at run time. The licence is settled for this subset.
 9. **No CI job for now.** The lab runs locally (`make lab-test`), with no GitHub Actions job. It may move later to the maintainer's own Git server and CI runner, if needed. The lab stays a proof of concept, fast to start for local runs.
+
+After planning L2 (2026-12-18):
+
+10. **The example links of the prod rules.** Their commented `runbook_url` and `dashboard_url` lines on `wiki.company.local` and `grafana.company.local` are copied as they are: example values, not client data. A test allows those two hosts only.
+11. **`slurm.yml` is fixed at the source.** A pull request in the alerts repository brings its failure-rate rule in line with slurm_exporter's own rules (`slurm_scheduler_jobs_failed` and `_submitted`, unsuffixed gauges). The lab copies `slurm.yml` from the commit that merges it, and the six other files from `00f2c49`.
+12. **The default inhibition compares the host.** The reference adds `host` to the `equal` of the role's default rule, so a critical alert mutes the warning of the same alert on its own host only. L5 proposes it to the collection, and a lab test shows it.
+13. **Two levels of lab tests.** `make lab-test` stays quick, about two minutes. `make lab-test-slow` runs the scenarios that wait for real `for` and `group_wait` delays. Both take the e2e lock.
