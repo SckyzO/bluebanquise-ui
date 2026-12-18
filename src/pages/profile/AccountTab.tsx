@@ -39,7 +39,7 @@ export function AccountTab() {
             label="Role"
             description="Set by an admin. Demo only: switch it here to see what each role sees."
           >
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Badge intent="warning" size="sm">
                 {ROLES.find((r) => r.value === role)?.label}
               </Badge>
