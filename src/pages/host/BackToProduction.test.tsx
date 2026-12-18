@@ -131,7 +131,7 @@ describe('BackToProduction', () => {
       {
         id: 'record',
         state: 'todo',
-        hint: 'No start time is known: any note or logbook entry counts.',
+        hint: 'No start time is known: a note or logbook entry from the last 7 days counts.',
       },
       { id: 'probe', state: 'failed', failing },
       { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
@@ -141,7 +141,7 @@ describe('BackToProduction', () => {
     const { onOpen, onProbe } = show('c017-mockup', { steps });
     // The state is in the title, for a screen reader: the mark only draws it.
     expect(row(1)).toHaveTextContent(/^1Step 1, next: Repair it, then write down what was done/);
-    expect(row(1)).toHaveTextContent('No start time is known: any note or logbook entry counts.');
+    expect(row(1)).toHaveTextContent('No start time is known: a note or logbook entry from the last 7 days counts.');
     fireEvent.click(within(row(1)).getByRole('button', { name: 'Add note…' }));
     expect(onOpen).toHaveBeenCalledWith('note', expect.anything());
 

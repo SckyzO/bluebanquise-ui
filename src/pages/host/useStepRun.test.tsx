@@ -59,7 +59,7 @@ function useRunOn(name: string) {
   const events = useSnapshot(
     useCallback((s: Snapshot) => s.events.filter((e) => e.host === name), [name])
   );
-  const input: HostInput = { detail, alerts, events, sources };
+  const input: HostInput = { detail, alerts, events, sources, now };
   const steps = runStepsOf(productionSteps(input), (t) => formatWhen(t, now, 'UTC'));
   return useStepRun(input, steps);
 }

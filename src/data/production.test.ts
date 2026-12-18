@@ -9,6 +9,7 @@ import {
   productionOf,
   productionRecord,
   productionSteps,
+  RECORD_WINDOW_MS,
   slurmReasonParts,
   type HostInput,
 } from './production';
@@ -153,6 +154,9 @@ const bend = (
   };
 };
 
+const DAY = 24 * 3600 * 1000;
+const HINT = 'No start time is known: a note or logbook entry from the last 7 days counts.';
+
 const ids = (input: HostInput) => productionSteps(input).map((s) => `${s.id}:${s.state}`);
 
 describe('productionSteps', () => {
@@ -201,13 +205,13 @@ describe('productionSteps', () => {
     const c145 = bend(hostFixture('c145'), {
       events: [],
       host: { latched: false, slurmReasonAt: null },
-      // Its seeded NVMe swap would tick step 1: with no start time, any record counts.
-      logbook: [],
     });
     expect(leftProductionAt(c145)).toBeNull();
+    // Its seeded NVMe swap is older than 7 days: with no start time, it does not tick step 1.
+    expect(c145.detail.store.logbook.some((e) => c145.now - e.at > 7 * DAY)).toBe(true);
     expect(productionSteps(c145)[0]).toMatchObject({
       state: 'todo',
-      hint: 'No start time is known: any note or logbook entry counts.',
+      hint: HINT,
     });
   });
 
@@ -279,19 +283,57 @@ describe('productionSteps', () => {
     expect(productionRecord(input)).toEqual({ kind: 'note', text: 'second', by: 'b', at: t });
   });
 
-  it('with no start time known, any note or logbook entry counts, and step 1 says so', () => {
-    const quiet = bend(hostFixture('c001'), { notes: [] });
-    // A host in production has no start time: not a case of the card, but the rule still holds.
-    expect(productionSteps(quiet)[0]).toMatchObject({
-      state: 'todo',
-      hint: 'No start time is known: any note or logbook entry counts.',
-    });
-    const noted = bend(quiet, { notes: [{ text: 'ancient', by: 'a', at: 1 }] });
-    expect(productionSteps(noted)[0]).toMatchObject({ state: 'done' });
-    const entry = { text: 'ancient', part: null, serial: null, ticket: null, by: 'a', at: 1 };
-    const logged = bend(quiet, { logbook: [entry] });
-    expect(productionSteps(logged)[0]).toMatchObject({ state: 'done' });
+  it('c330 with its Error event out of the ring: the 33-day-old note no longer does step 1', () => {
+    const c330 = bend(hostFixture('c330'), { events: [] });
+    expect(leftProductionAt(c330)).toBeNull();
+    // The seeded firmware note of c[321-352], 33 days old.
+    expect(c330.detail.store.notes.some((n) => c330.now - n.at > 30 * DAY)).toBe(true);
+    expect(productionRecord(c330)).toBeNull();
+    expect(productionSteps(c330)[0]).toMatchObject({ id: 'record', state: 'todo', hint: HINT });
     expect(productionSteps(c017)[0]?.hint).toBeUndefined();
+  });
+
+  it('c330: a note written now does step 1', () => {
+    const c330 = bend(hostFixture('c330'), { events: [] });
+    const noted = bend(c330, { notes: [{ text: 'BMC reseated', by: 'jdoe', at: c330.now }] });
+    expect(productionSteps(noted)[0]).toMatchObject({ id: 'record', state: 'done' });
+  });
+
+  it('with no start time, a record exactly 7 days old counts, 1 ms older does not', () => {
+    const c330 = bend(hostFixture('c330'), { events: [] });
+    expect(RECORD_WINDOW_MS).toBe(7 * DAY);
+    const at = c330.now - 7 * DAY;
+    expect(productionRecord(bend(c330, { notes: [{ text: 'x', by: 'a', at }] }))).toMatchObject({
+      at,
+    });
+    expect(
+      productionRecord(bend(c330, { notes: [{ text: 'x', by: 'a', at: at - 1 }] }))
+    ).toBeNull();
+  });
+
+  it('with no start time, a logbook entry within 7 days counts like a note', () => {
+    const c330 = bend(hostFixture('c330'), { events: [], notes: [] });
+    const entry: BentEntry = {
+      text: 'BMC replaced',
+      part: 'BMC',
+      serial: null,
+      ticket: null,
+      by: 'a',
+      at: c330.now - 2 * DAY,
+    };
+    expect(productionRecord(bend(c330, { logbook: [entry] }))).toMatchObject({ kind: 'logbook' });
+  });
+
+  it('with a start time, a record after it counts even when older than 7 days', () => {
+    const fixture = hostFixture('c017');
+    const left = fixture.now - 10 * DAY;
+    const c017old = bend(fixture, {
+      events: [],
+      host: { latched: false, slurmReasonAt: left },
+      notes: [{ text: 'old but after the start', by: 'a', at: left + DAY }],
+    });
+    expect(leftProductionAt(c017old)).toBe(left);
+    expect(productionRecord(c017old)).toMatchObject({ text: 'old but after the start' });
   });
 
   it('step 2 is done by a passing pass after the record; a newer note unticks it; the same ms does not count', () => {
