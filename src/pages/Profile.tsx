@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { ElementType } from 'react';
 import { AccountTab } from './profile/AccountTab';
+import { AppearanceTab } from './profile/AppearanceTab';
 import { useOwnStyleDraft } from './profile/useOwnStyleDraft';
 import { PROFILE_TABS, type ProfileTab } from './profile/profileTabs';
 import { KeyboardSection } from './settings/KeyboardSection';
@@ -53,12 +54,12 @@ export function Profile() {
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          {/* Appearance and Browser data are filled in by their own tasks. */}
+          {/* Browser data is filled in by its own task. */}
           <Tabs.Panel value="account" className="pt-6">
             <AccountTab />
           </Tabs.Panel>
           <Tabs.Panel value="appearance" className="pt-6">
-            {null}
+            <AppearanceTab />
           </Tabs.Panel>
           <Tabs.Panel value="preferences" className="flex flex-col gap-6 pt-6">
             <TimeSection id="time" title="Time" />

@@ -13,6 +13,8 @@ import { playAlertSound, soundState, unlockSound } from '../app/notify/sound';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { usePreferences } from '../app/preferencesContext';
 import { AVATAR_KEY } from '../app/avatar';
+import { CustomizerContext } from '../app/customizerContext';
+import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { RoleContext, useRole, type Role } from '../app/role';
 import { RoleProvider } from '../app/RoleProvider';
 import { DEFAULT_CONFIG } from '../config';
@@ -91,6 +93,8 @@ function Probe() {
   );
 }
 
+const openCustomizer = vi.fn();
+
 function Harness({ initial, path, real }: { initial: Role; path: string; real?: boolean }) {
   const source = useState(() => createSimulatorSource())[0];
   // `useBlocker`, which the leave guard uses, needs a data router.
@@ -118,13 +122,15 @@ function Harness({ initial, path, real }: { initial: Role; path: string; real?: 
     )
   )[0];
   const page = (
-    <PreferencesProvider>
-      <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-        <DataSourceProvider source={source}>
-          <RouterProvider router={router} useTransitions={false} />
-        </DataSourceProvider>
-      </ConfigOverridesProvider>
-    </PreferencesProvider>
+    <CustomizerContext value={{ openCustomizer }}>
+      <PreferencesProvider>
+        <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
+          <DataSourceProvider source={source}>
+            <RouterProvider router={router} useTransitions={false} />
+          </DataSourceProvider>
+        </ConfigOverridesProvider>
+      </PreferencesProvider>
+    </CustomizerContext>
   );
   // The real provider (it starts as operator) holds a switch while the page guard is dirty.
   if (real) return <RoleProvider>{page}</RoleProvider>;
@@ -247,6 +253,49 @@ describe('the Profile page', () => {
     fireEvent.click(dotted);
     expect(asked()).toBeNull();
     expect(screen.getByRole('radio', { name: /^My own style/ })).toBeChecked();
+  });
+
+  it('Appearance holds AppearanceSettings with System first and its switch, four theme columns', () => {
+    show('admin', '/profile?tab=appearance');
+    const card = screen.getByRole('heading', { name: 'Appearance', level: 2 }).closest('section')!;
+    expect(within(card).getByRole('switch', { name: /System/ })).toBeInTheDocument();
+    // System is the switch, not a card: the cards are the themes.
+    const themes = within(card).getByRole('radiogroup', { name: 'Theme' });
+    expect(within(themes).queryByRole('radio', { name: /^System/ })).toBeNull();
+    expect(themes.style.getPropertyValue('--palette-picker-cols')).toBe('4');
+  });
+
+  it('turning System on keeps the stored systemThemes, else DEFAULT_APPEARANCE.systemThemes', () => {
+    const stored = { light: 'light', dark: 'midnight' };
+    localStorage.setItem('bbui.appearance', JSON.stringify({ systemThemes: stored }));
+    const first = show('admin', '/profile?tab=appearance');
+    fireEvent.click(screen.getByRole('switch', { name: /System/ }));
+    expect(JSON.parse(localStorage.getItem('bbui.appearance')!)).toMatchObject({
+      theme: 'system',
+      systemThemes: stored,
+    });
+    first.unmount();
+    localStorage.clear();
+    show('admin', '/profile?tab=appearance');
+    fireEvent.click(screen.getByRole('switch', { name: /System/ }));
+    expect(JSON.parse(localStorage.getItem('bbui.appearance')!)).toMatchObject({
+      theme: 'system',
+      systemThemes: DEFAULT_APPEARANCE.systemThemes,
+    });
+  });
+
+  it('a change applies at once to bbui.appearance', () => {
+    show('admin', '/profile?tab=appearance');
+    fireEvent.click(screen.getByRole('radio', { name: /^Compact/ }));
+    expect(JSON.parse(localStorage.getItem('bbui.appearance')!).density).toBe('compact');
+  });
+
+  it('Open Customize opens the Customize drawer', () => {
+    openCustomizer.mockClear();
+    show('admin', '/profile?tab=appearance');
+    expect(screen.getByText('Corners and the layout are in Customize')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Customize' }));
+    expect(openCustomizer).toHaveBeenCalledOnce();
   });
 
   it('Time holds the times and the default chart range', () => {
