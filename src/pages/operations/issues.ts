@@ -114,6 +114,7 @@ function alertSignal(a: Alert, label: string, silenceEnds: ReadonlyMap<string, n
     ...BY_SEVERITY[a.severity],
     at: a.since,
     silencedUntil: until,
+    summary: a.summary,
   };
 }
 
@@ -147,6 +148,7 @@ function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
     rank: 1,
     at,
     silencedUntil: null,
+    summary: null,
   };
 }
 
@@ -166,6 +168,7 @@ function slurmSignal(h: Host): Raw | null {
     rank: down ? 1 : 3,
     at: h.slurmReasonAt,
     silencedUntil: null,
+    summary: null,
   };
 }
 
@@ -188,6 +191,7 @@ function maintenanceSignal(
     rank: 4,
     at: read === null ? null : read.since,
     silencedUntil: null,
+    summary: null,
     maintenance,
   };
 }
@@ -311,6 +315,7 @@ function itemOf(
   const title = planEnded ?? reasonTitle;
   const ends = nodes.map((n) => n.signal.silencedUntil);
   return {
+    cause: first.signal.cause,
     kind: maintenance === null ? 'issue' : 'maintenance',
     title,
     publicTitle,
@@ -321,6 +326,7 @@ function itemOf(
     outside: racks.length === 0 ? 0 : nodes.filter((n) => !named.has(n.host.rack)).length,
     start: first.signal.at,
     startIsFallback: first.fallback,
+    signals: new Map(nodes.map((n) => [n.host.name, n.signal])),
     also: alsoOf(nodes),
     // Silenced while every node is, until the first of their silences ends.
     silencedUntil: ends.every((e): e is number => e !== null) ? Math.min(...ends) : null,
@@ -401,6 +407,11 @@ export function untimedKeys(snapshot: Snapshot): string[] {
     }
   }
   return keys.sort();
+}
+
+/** The item a node is in: one at most, so `?issue=<node>` finds it after any regrouping. */
+export function itemOfHost(items: readonly Item[], host: string): Item | undefined {
+  return items.find((i) => i.hosts.includes(host));
 }
 
 /** The firing alerts with no `host` label: about no node, so in no item. */

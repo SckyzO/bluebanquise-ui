@@ -21,7 +21,7 @@ import { createSimulatorSource } from '../../../sim';
 import type { Scenario } from '../../../sim/scenarios';
 import { createWorld, type World } from '../../../sim/world';
 import { untimedKeys } from '../issues';
-import type { Item } from '../types';
+import type { Item, Signal } from '../types';
 
 export const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 export const MINUTE = 60_000;
@@ -238,19 +238,39 @@ export function makeBoard(parts: BoardParts = {}): Board {
   };
 }
 
-/** An item by hand: by default c001's Kernel errors, detected an hour before NOW. */
+/**
+ * An item by hand: by default c001's Kernel errors, detected an hour before NOW. Each of its hosts
+ * gets the item's cause as its signal, at its start, unless `over` gives the signals.
+ */
 export function makeItem(over: Partial<Item> = {}): Item {
+  const hosts = over.hosts ?? ['c001'];
+  const cause = over.cause ?? 'check:dmesg';
+  const start = over.start ?? NOW - HOUR;
+  const signal = (host: string): Signal => ({
+    host,
+    cause,
+    label: 'Kernel errors (dmesg)',
+    publicLabel: 'Kernel errors (dmesg)',
+    also: 'Kernel errors',
+    chip: 'Error',
+    rank: 1,
+    at: start,
+    silencedUntil: null,
+    summary: null,
+  });
   return {
+    cause,
     kind: 'issue',
     title: 'Kernel errors (dmesg)',
     publicTitle: 'Kernel errors (dmesg)',
     chip: 'Error',
     rank: 1,
-    hosts: ['c001'],
+    hosts,
     racks: [],
     outside: 0,
-    start: NOW - HOUR,
+    start,
     startIsFallback: false,
+    signals: new Map(hosts.map((h) => [h, signal(h)])),
     also: [],
     silencedUntil: null,
     maintenance: null,
