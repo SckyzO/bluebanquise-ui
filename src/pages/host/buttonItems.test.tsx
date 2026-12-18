@@ -175,7 +175,11 @@ describe("the band's and the card's buttons", () => {
   it('each finds an enabled item of the menu in the state that shows it', () => {
     const seen = { band: new Set<string>(), card: new Set<string>() };
     for (const [state, input] of STATES) {
-      const items = menuItems([input.detail.host], { role: 'operator', sources: input.sources });
+      const items = menuItems([input.detail.host], {
+        role: 'operator',
+        sources: input.sources,
+        silences: [],
+      });
       const enabled = (kind: string) => items.some((i) => i.key === kind && i.disabled === null);
       for (const kind of bandKinds(input)) {
         seen.band.add(kind);
