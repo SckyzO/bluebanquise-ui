@@ -65,12 +65,16 @@ export interface Actions {
    */
   power(hosts: string[], action: PowerAction, user: string): string;
   /**
-   * Alertmanager: silence what the matchers say (equal matchers on `alertname` and `host`; a
-   * missing one matches any), for `hours` hours from now. An alert is silenced by both, a host by
-   * `host` alone. Gives the id of the silence. Throws, and changes nothing, for no matcher, a
-   * duration that is not above 0, or no user.
+   * Alertmanager: silence what the matchers say, from now to `endsAt`, with the comment given:
+   * `alertname` equal, `hosts` one host (`host="c301"`) or several (`host=~"c301|c302"`, a host in
+   * the list, never by prefix); a missing one matches any. An alert is silenced by both, nodes by
+   * `hosts` alone. Gives the id of the silence. Throws, and changes nothing, for no matcher
+   * (`hosts: []` is none), an `endsAt` not after now, a blank comment or no user.
    */
-  silence(matchers: { alertname?: string; host?: string }, hours: number, user: string): string;
+  silence(
+    s: { alertname?: string; hosts?: string[]; endsAt: number; comment: string },
+    user: string
+  ): string;
   /** Alertmanager: end a silence now. Throws, and changes nothing, for an unknown or expired one. */
   expireSilence(id: string): void;
 }
@@ -126,6 +130,12 @@ export interface StoreActions {
   endPlan(id: string, reason: string, user: string): void;
   /** Adds a logbook entry to a host; gives the id of the entry. */
   addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): string;
+  /**
+   * `POST /api/v1/silence-links`: the store expires the silence once none of these nodes is in
+   * maintenance, and journals it. Throws, and changes nothing, for no node, an unknown node or an
+   * unknown silence. The board shows no link, so it publishes nothing.
+   */
+  linkSilence(silenceId: string, hosts: string[]): void;
 }
 
 export interface DataSource {

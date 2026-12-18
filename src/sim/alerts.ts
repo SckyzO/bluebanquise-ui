@@ -7,7 +7,6 @@ import type { SimAlert, SimSilence, World } from './world';
 
 /** Alertmanager keeps an expired silence for 120 h. */
 const SILENCE_RETENTION = 120 * 3600e3;
-const SILENCE_COMMENT = 'silenced from BlueBanquise UI';
 
 const keyOf = (a: SimAlert) => `${a.name}|${a.host ?? ''}`;
 
@@ -114,7 +113,8 @@ const silences = (w: World, a: SimAlert, now: number) =>
       (s) =>
         silenceState(s, now) === 'active' &&
         (s.matchers.alertname === undefined || s.matchers.alertname === a.name) &&
-        (s.matchers.host === undefined || s.matchers.host === a.host)
+        // A host in the list, never by prefix: Alertmanager anchors the regex of a list.
+        (s.matchers.hosts === undefined || (a.host !== null && s.matchers.hosts.includes(a.host)))
     )
     .map((s) => s.id);
 
@@ -147,38 +147,38 @@ export function suppressions(
 // ─── Actions ─────────────────────────────────────────────────────────────────────
 
 /**
- * Silences what the matchers say, as Alertmanager does: equal matchers on `alertname` and `host`,
- * a missing one matching any, for `hours` hours from now. Gives the id of the silence. Throws, and
- * changes nothing, for no matcher at all, a duration that is not above 0, or no user.
+ * Silences what the matchers say, as Alertmanager does: `alertname` equal, `hosts` one host or a
+ * list, a missing one matching any, from now to `endsAt`, with the comment given. Gives the id of
+ * the silence. Throws, and changes nothing, for no matcher at all (`hosts: []` is none), an
+ * `endsAt` not after now, a blank comment or no user. The comment has no length limit, as in
+ * Alertmanager: the dialog's 1000 characters are BBUI's.
  */
 export function silence(
   w: World,
-  matchers: { alertname?: string; host?: string },
-  hours: number,
+  s: { alertname?: string; hosts?: string[]; endsAt: number; comment: string },
   user: string
 ): string {
   if (user.trim() === '') throw new Error('A silence needs a user.');
-  if (!Number.isFinite(hours) || hours <= 0) {
-    throw new RangeError(`hours must be above 0, not ${hours}`);
-  }
-  const { alertname, host } = matchers;
-  const kept = {
-    ...(alertname !== undefined && alertname !== '' && { alertname }),
-    ...(host !== undefined && host !== '' && { host }),
+  const hosts = [...new Set(s.hosts ?? [])].filter((name) => name !== '');
+  const matchers = {
+    ...(s.alertname !== undefined && s.alertname !== '' && { alertname: s.alertname }),
+    ...(hosts.length > 0 && { hosts }),
   };
-  if (Object.keys(kept).length === 0)
-    throw new Error('A silence needs a matcher: alertname or host.');
-  const s: SimSilence = {
+  if (Object.keys(matchers).length === 0)
+    throw new Error('A silence needs a matcher: alertname or hosts.');
+  if (!(s.endsAt > w.now)) throw new RangeError(`endsAt must be after now, not ${s.endsAt}`);
+  if (s.comment.trim() === '') throw new Error('A silence needs a comment.');
+  const made: SimSilence = {
     id: uuid(w.rand),
-    matchers: kept,
+    matchers,
     createdBy: user,
-    comment: SILENCE_COMMENT,
+    comment: s.comment,
     startsAt: w.now,
-    endsAt: w.now + hours * 3600e3,
+    endsAt: s.endsAt,
     updatedAt: w.now,
   };
-  w.silences.unshift(s);
-  return s.id;
+  w.silences.unshift(made);
+  return made.id;
 }
 
 /** Ends a silence now. Throws, and changes nothing, for an unknown silence or an expired one. */

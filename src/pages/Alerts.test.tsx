@@ -14,6 +14,7 @@ import { createSimulatorSource } from '../sim';
 import { Alerts } from './Alerts';
 import type { Alert, Snapshot } from '../data/model';
 import { relatedAlerts } from './alerts/related';
+import { SILENCE_COMMENT } from './alerts/useAlertActions';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -84,6 +85,18 @@ function renderAlerts(
   return { silence, expireSilence, recordAction, alerts: spied.getSnapshot().alerts };
 }
 
+// A silence of an alert for 2 h, as a test sets one up before the page renders.
+const silenceFor2h = (source: DataSource, a: Alert) =>
+  source.act.silence(
+    {
+      alertname: a.name,
+      hosts: [a.host!],
+      endsAt: source.getSnapshot().now + 2 * 3600e3,
+      comment: 'checking',
+    },
+    'jdoe'
+  );
+
 // The group buttons: they say whether they are open.
 // The Saved menu of the header is a popup button, not a group.
 const notPopup = (b: HTMLElement) => !b.hasAttribute('aria-haspopup');
@@ -146,8 +159,10 @@ describe('the alerts page', () => {
     for (const b of collapsed()) fireEvent.click(b);
     fireEvent.click(screen.getByRole('button', { name: label }));
     expect(silence).toHaveBeenCalledWith(
-      { alertname: target.name, host: target.host ?? undefined },
-      2,
+      expect.objectContaining({
+        alertname: target.name,
+        ...(target.host !== null && { hosts: [target.host] }),
+      }),
       'jdoe'
     );
     expect(toast.success).toHaveBeenCalledWith(
@@ -163,13 +178,40 @@ describe('the alerts page', () => {
     fireEvent.click(
       screen.getAllByRole('button', { name: `Silence host 2 h: ${target.host}` })[0]!
     );
-    expect(silence).toHaveBeenCalledWith({ host: target.host }, 2, 'jdoe');
+    expect(silence).toHaveBeenCalledWith(
+      { hosts: [target.host], endsAt: expect.any(Number), comment: SILENCE_COMMENT },
+      'jdoe'
+    );
     expect(toast.success).toHaveBeenCalledWith(
       `Silence ${target.host}`,
       expect.objectContaining({
         description: expect.stringContaining(`Every alert of ${target.host}`),
       })
     );
+  });
+
+  it('the one-click silence lasts 2 h and carries its comment', () => {
+    const source = createSimulatorSource();
+    const { silence, alerts } = renderAlerts('operator', source);
+    const target = alerts.find((a) => a.state === 'firing' && a.host !== null)!;
+    for (const b of collapsed()) fireEvent.click(b);
+    const now = source.getSnapshot().now;
+    fireEvent.click(
+      screen.getByRole('button', { name: `Silence 2 h: ${target.name} on ${target.host}` })
+    );
+    const sent = {
+      alertname: target.name,
+      hosts: [target.host],
+      endsAt: now + 2 * 3600e3,
+      comment: SILENCE_COMMENT,
+    };
+    expect(silence).toHaveBeenCalledWith(sent, 'jdoe');
+    const id = silence.mock.results[0]!.value as string;
+    expect(source.getSnapshot().silences.find((s) => s.id === id)).toMatchObject({
+      endsAt: sent.endsAt,
+      comment: 'silenced from BlueBanquise UI',
+      createdBy: 'jdoe',
+    });
   });
 
   it('silencing an alert writes "Silence" in the journal', () => {
@@ -190,12 +232,14 @@ describe('the alerts page', () => {
     const { source, change } = controllable(base);
     change((all) => all.map((a, i) => (i === 0 ? { ...a, host: null } : a)));
     const target = source.getSnapshot().alerts[0]!;
-    const { recordAction } = renderAlerts('operator', source);
+    const { recordAction, silence } = renderAlerts('operator', source);
     for (const b of collapsed()) fireEvent.click(b);
     fireEvent.click(
       screen.getByRole('button', { name: `Silence 2 h: ${target.name} on all hosts` })
     );
     expect(recordAction).toHaveBeenCalledWith({ hosts: [], action: 'Silence', text: '' }, 'jdoe');
+    // It names no host to Alertmanager either: the silence holds the alert wherever it fires.
+    expect(silence.mock.calls[0]![0]).not.toHaveProperty('hosts');
   });
 
   it('silencing a host writes "Silence" on that host', () => {
@@ -224,7 +268,7 @@ describe('the alerts page', () => {
   it('expires a silence from the Silences card', () => {
     const source = createSimulatorSource();
     const alert = source.getSnapshot().alerts.find((a) => a.state === 'firing')!;
-    const id = source.act.silence({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
+    const id = silenceFor2h(source, alert);
     const { expireSilence } = renderAlerts('operator', source);
     fireEvent.click(screen.getByRole('button', { name: `Expire silence ${id}` }));
     expect(expireSilence).toHaveBeenCalledWith(id);
@@ -233,7 +277,7 @@ describe('the alerts page', () => {
   it('expiring a silence writes "Expire silence" in the journal', () => {
     const source = createSimulatorSource();
     const alert = source.getSnapshot().alerts.find((a) => a.state === 'firing')!;
-    const id = source.act.silence({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
+    const id = silenceFor2h(source, alert);
     const { recordAction } = renderAlerts('operator', source);
     fireEvent.click(screen.getByRole('button', { name: `Expire silence ${id}` }));
     expect(recordAction).toHaveBeenCalledWith(
@@ -242,13 +286,30 @@ describe('the alerts page', () => {
     );
   });
 
+  it('expiring a silence on host=~"c001|c002" names both hosts in the journal', () => {
+    const source = createSimulatorSource();
+    const id = source.act.silence(
+      { hosts: ['c001', 'c002'], endsAt: source.getSnapshot().now + 3600e3, comment: 'c' },
+      'jdoe'
+    );
+    const { recordAction } = renderAlerts('operator', source);
+    fireEvent.click(screen.getByRole('button', { name: `Expire silence ${id}` }));
+    expect(recordAction).toHaveBeenCalledWith(
+      { hosts: ['c001', 'c002'], action: 'Expire silence', text: '' },
+      'jdoe'
+    );
+  });
+
   it.each([
     ['host!="c001"', { isEqual: false, isRegex: false, value: 'c001' }],
-    ['host=~"c0.*"', { isEqual: true, isRegex: true, value: 'c0.*' }],
+    ['host!~"c0.*"', { isEqual: false, isRegex: true, value: 'c0.*' }],
   ])('expiring a silence on %s names no host in the journal', (_label, matcher) => {
     const base = createSimulatorSource();
-    const id = base.act.silence({ host: 'c001' }, 2, 'jdoe');
-    // The simulator only makes equal matchers: the same silence, read as the other kinds.
+    const id = base.act.silence(
+      { hosts: ['c001'], endsAt: base.getSnapshot().now + 3600e3, comment: 'c' },
+      'jdoe'
+    );
+    // The simulator makes `=` and `=~` matchers only: the same silence, read as a negative one.
     let last: { from: Snapshot; to: Snapshot } | null = null;
     const { recordAction } = renderAlerts('operator', {
       ...base,
@@ -291,7 +352,7 @@ describe('the alerts page', () => {
   it('gives a viewer the alerts and silences read-only: no Silence, no Expire', () => {
     const source = createSimulatorSource();
     const alert = source.getSnapshot().alerts.find((a) => a.state === 'firing')!;
-    source.act.silence({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
+    silenceFor2h(source, alert);
     renderAlerts('viewer', source);
     for (const b of collapsed()) fireEvent.click(b);
     expect(screen.getByRole('region', { name: 'Silences' })).toBeInTheDocument();
@@ -528,7 +589,15 @@ describe('the alert detail drawer', () => {
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Silence this alert 2 h' })
     );
-    expect(silence).toHaveBeenCalledWith({ alertname: alert.name, host: alert.host! }, 2, 'jdoe');
+    expect(silence).toHaveBeenCalledWith(
+      {
+        alertname: alert.name,
+        hosts: [alert.host],
+        endsAt: source.getSnapshot().now + 2 * 3600e3,
+        comment: SILENCE_COMMENT,
+      },
+      'jdoe'
+    );
   });
 
   it('switching to viewer with the drawer open removes the actions', () => {
@@ -797,15 +866,15 @@ describe('the alert list keys', () => {
     row.focus();
     press('s');
     expect(silence).toHaveBeenCalledTimes(1);
+    const sent = { endsAt: expect.any(Number), comment: SILENCE_COMMENT };
     expect(silence).toHaveBeenLastCalledWith(
-      { alertname: target.name, host: target.host ?? undefined },
-      2,
+      { alertname: target.name, hosts: [target.host], ...sent },
       'jdoe'
     );
     row.focus();
     press('S', { shiftKey: true });
     expect(silence).toHaveBeenCalledTimes(2);
-    expect(silence).toHaveBeenLastCalledWith({ host: target.host }, 2, 'jdoe');
+    expect(silence).toHaveBeenLastCalledWith({ hosts: [target.host], ...sent }, 'jdoe');
   });
 
   it('s does nothing for a viewer', () => {

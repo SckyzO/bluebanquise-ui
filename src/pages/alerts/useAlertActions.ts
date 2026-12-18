@@ -2,11 +2,15 @@ import { toast } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
 import { USER, useRole } from '../../app/role';
 import { warnNotJournaled } from '../../components/useRunAction';
+import { EXPIRE_SILENCE, SILENCE } from '../../data/actionNames';
 import type { Alert, Silence } from '../../data/model';
 import { runAction, runEnvOf, type ActionRequest } from '../../data/runAction';
+import { hostsOf } from '../../data/silences';
 import { useSource } from '../../data/source';
 
 export const SILENCE_HOURS = 2;
+/** The comment of a one-click silence: Alertmanager requires one, and the page asks none. */
+export const SILENCE_COMMENT = 'silenced from BlueBanquise UI';
 
 // Says in a toast what the source did, or why it refused; a role that cannot act sends nothing.
 // `describe` words what the action gave back: the silence's id.
@@ -39,6 +43,8 @@ export function useAlertActions() {
   const { canAct } = useRole();
   return useMemo(() => {
     const env = runEnvOf(source);
+    // SILENCE_HOURS from the snapshot's now, read when the silence is sent.
+    const endsAt = () => source.getSnapshot().now + SILENCE_HOURS * 3600e3;
     return {
       silence: (a: Alert) =>
         attempt(
@@ -46,12 +52,20 @@ export function useAlertActions() {
           env,
           `Silence ${a.name}`,
           {
-            name: 'Silence',
+            name: SILENCE,
             // An alert with no host label is silenced on every host: it names none.
             hosts: a.host === null ? [] : [a.host],
             reason: '',
             send: (act) =>
-              act.silence({ alertname: a.name, host: a.host ?? undefined }, SILENCE_HOURS, USER),
+              act.silence(
+                {
+                  alertname: a.name,
+                  ...(a.host !== null && { hosts: [a.host] }),
+                  endsAt: endsAt(),
+                  comment: SILENCE_COMMENT,
+                },
+                USER
+              ),
           },
           (id) => `${a.host ?? 'All hosts'} for ${SILENCE_HOURS} h, silence ${id}`
         ),
@@ -61,10 +75,11 @@ export function useAlertActions() {
           env,
           `Silence ${host}`,
           {
-            name: 'Silence',
+            name: SILENCE,
             hosts: [host],
             reason: '',
-            send: (act) => act.silence({ host }, SILENCE_HOURS, USER),
+            send: (act) =>
+              act.silence({ hosts: [host], endsAt: endsAt(), comment: SILENCE_COMMENT }, USER),
           },
           (id) => `Every alert of ${host} for ${SILENCE_HOURS} h, silence ${id}`
         ),
@@ -74,12 +89,13 @@ export function useAlertActions() {
           env,
           `Expire silence ${s.id}`,
           {
-            name: 'Expire silence',
-            // The host it covered, if it had an equal matcher on one: a "!=" or a regex names
-            // the hosts it leaves out or a pattern, not a host.
-            hosts: s.matchers
-              .filter((m) => m.name === 'host' && m.isEqual && !m.isRegex)
-              .map((m) => m.value),
+            name: EXPIRE_SILENCE,
+            // The nodes it was on: those its `=` or `=~` host matcher holds. A silence with
+            // neither, such as one with a "!=" alone, names none.
+            hosts: hostsOf(
+              s,
+              source.getSnapshot().hosts.map((h) => h.name)
+            ),
             reason: '',
             // expireSilence gives nothing back: the silence's own id stands for the job.
             send: (act) => {
