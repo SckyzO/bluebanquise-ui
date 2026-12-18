@@ -11,7 +11,7 @@ import { ReasonDialog } from '../../components/ReasonDialog';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { useSnapshot, useSource } from '../../data/source';
-import { STORE_TEXT_MAX, SUPERVISION_MAX } from '../../data/validate';
+import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
   joinNames,
@@ -81,6 +81,9 @@ function runText(left: RunStepId[]): string {
 
 /** The run's reason goes to Supervision and to the journal: the shorter limit holds. */
 const RUN_REASON_MAX = Math.min(SUPERVISION_MAX, STORE_TEXT_MAX);
+
+/** Slurm's drain takes a shorter reason, with no leading "-": it holds when Drain is a step. */
+const DRAIN_REASON_MAX = drainReasonMax(USER);
 
 /**
  * A confirmation that closes on its own once what it asks no longer applies, and whose opener can
@@ -186,11 +189,14 @@ export function HostActionDialogs({
   }
 
   if (request.kind === 'run') {
+    // The strictest rule of the steps the run sends: Drain's, when Drain is one of them.
+    const drains = left.includes('drain');
     return (
       <ReasonDialog
         title={`Back to production: ${name}`}
         text={runText(left)}
-        max={RUN_REASON_MAX}
+        max={drains ? Math.min(RUN_REASON_MAX, DRAIN_REASON_MAX) : RUN_REASON_MAX}
+        noLeadingDash={drains}
         confirmLabel={`Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`}
         initialValue={record?.text}
         hint={

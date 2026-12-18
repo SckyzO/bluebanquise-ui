@@ -21,7 +21,7 @@ import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RequireOperator } from '../app/RoleProvider';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, USER, type Role } from '../app/role';
 import { useRouteFocus } from '../app/routeFocus';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { formatWhen } from '../app/time';
@@ -605,6 +605,44 @@ describe('the host page', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("the run dialog applies Drain's rule to its reason when Drain is among the steps", () => {
+    // c330 still takes jobs: Drain is the run's first step, and takes no leading "-" and 193
+    // characters at most.
+    const noteFor = (text: string) => {
+      mount('/hosts/c330');
+      fireEvent.click(card().getByRole('button', { name: 'Add note…' }));
+      const note = within(screen.getByRole('dialog'));
+      fireEvent.change(note.getByRole('textbox', { name: /Note/ }), { target: { value: text } });
+      fireEvent.click(note.getByRole('button', { name: 'Add note' }));
+      fireEvent.click(card().getByRole('button', { name: 'Run the remaining steps' }));
+      return within(screen.getByRole('dialog', { name: 'Back to production: c330' }));
+    };
+    const limit = drainReasonMax(USER);
+    const dash = noteFor('- swapped the BMC board');
+    expect(dash.getByText(`23/${limit}`)).toBeInTheDocument();
+    expect(dash.getByRole('textbox', { name: /Reason/ })).toBeInvalid();
+    expect(dash.getByRole('button', { name: /^Run \d+ steps$/ })).toBeDisabled();
+    cleanup();
+
+    const long = noteFor('Replaced the BMC board. '.repeat(10));
+    expect(long.getByRole('textbox', { name: /Reason/ })).toBeInvalid();
+    expect(long.getByRole('button', { name: /^Run \d+ steps$/ })).toBeDisabled();
+    // At the limit, it goes.
+    fireEvent.change(long.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'x'.repeat(limit) },
+    });
+    expect(long.getByRole('button', { name: /^Run \d+ steps$/ })).toBeEnabled();
+    cleanup();
+
+    // Without Drain among the steps (c211 is drained), the run's own limit holds.
+    const { source } = c211Repaired();
+    mount('/hosts/c211', { source });
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    const reason = within(screen.getByRole('dialog')).getByRole('textbox', { name: /Reason/ });
+    fireEvent.change(reason, { target: { value: '- fine here' } });
+    expect(reason).toBeValid();
   });
 
   it('the run dialog is prefilled from step 1 and says whose record and when', () => {
