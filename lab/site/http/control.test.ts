@@ -102,8 +102,10 @@ describe('the scenarios', () => {
     expect(list.map((s: { id: string }) => s.id)).toEqual(['gpu', 'rack', 'plan']);
     expect(list[0]).toMatchObject({ title: 'GPU failure on g042', steps: expect.any(Array) });
     expect(list[0].steps[0]).toEqual({ label: expect.any(String), view: expect.anything() });
+    expect(list[0].steps[0].view).toBe('/webui/bbui/hosts/g042');
+    expect(list[2].steps.map((x: { view: unknown }) => x.view)).toContain('/webui/bbui/operations?tab=planned');
     const views = list.flatMap((s: { steps: { view: unknown }[] }) => s.steps.map((x) => x.view));
-    expect(views.every((v: unknown) => v === null || typeof v === 'string')).toBe(true);
+    expect(views.every((v: unknown) => v === null || typeof v === 'string' && v.startsWith('/webui/bbui/'))).toBe(true);
   });
 
   it('refuses next before any select', async () => {

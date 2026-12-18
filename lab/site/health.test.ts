@@ -2,7 +2,7 @@ import { createServer as createHttp, type Server } from 'node:http';
 import { createServer as createTcp, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkHealth, waitHealthy, type HealthReport } from './health';
+import { checkHealth, unhealthyMessage, waitHealthy, type HealthReport } from './health';
 
 type Canned = { status?: number; body?: unknown };
 type Routes = Record<string, Canned>;
@@ -194,4 +194,27 @@ describe('waitHealthy', () => {
     const deps = { ...f.deps, fetch: (async () => { throw new Error('refused'); }) as unknown as typeof fetch };
     expect(await waitHealthy('http://lab/health', 2000, deps)).toBeNull();
   });
+});
+
+describe('unhealthyMessage', () => {
+  it('names each failing part with its detail', () => {
+    const report = {
+      ok: false,
+      parts: [
+        { name: 'site', ok: true, detail: 'lag 0 ms' },
+        { name: 'targets', ok: false, detail: '3 targets not scraped yet' },
+        { name: 'rules', ok: false, detail: 'x: boom' },
+      ],
+    };
+    expect(unhealthyMessage(report, 60)).toBe(
+      'not healthy after 60 s: targets (3 targets not scraped yet), rules (x: boom)'
+    );
+  });
+
+  it.each([null, { error: 'Internal error' }, { ok: false, parts: 'x' }, { ok: false, parts: [] }])(
+    'says no answer for %j',
+    (report) => {
+      expect(unhealthyMessage(report, 5)).toBe('not healthy after 5 s: no answer');
+    }
+  );
 });

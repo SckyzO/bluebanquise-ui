@@ -5,7 +5,7 @@ import { createWorld } from '../../src/sim/world';
 import { startClock } from './clock';
 import { createLabDirector } from './director';
 import { createControlHandler } from './http/control';
-import { checkHealth, waitHealthy } from './health';
+import { checkHealth, unhealthyMessage, waitHealthy } from './health';
 import { createNotifications } from './notifications';
 import { readSlurmrestdLogin, type SlurmrestdLogin } from './http/slurmrestd';
 import { createJournalPrinter } from './journal';
@@ -118,8 +118,7 @@ async function waitUntilHealthy(argument: string | undefined): Promise<number> {
     fetch,
   });
   if (report?.ok === true) return 0;
-  const failing = report?.parts.filter((p) => !p.ok).map((p) => `${p.name} (${p.detail})`);
-  log(`not healthy after ${seconds} s: ${failing?.length ? failing.join(', ') : 'no answer'}`);
+  log(unhealthyMessage(report, seconds));
   return 1;
 }
 

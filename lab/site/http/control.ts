@@ -104,7 +104,7 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
           id,
           title,
           desc,
-          steps: steps.map((s) => ({ label: s.label, view: s.view ?? null })),
+          steps: steps.map((s) => ({ label: s.label, view: s.view === undefined ? null : `/webui/bbui${s.view}` })),
         }))
       ),
     health: async () => {

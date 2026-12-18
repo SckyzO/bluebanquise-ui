@@ -129,3 +129,15 @@ export async function waitHealthy(
   }
   return last;
 }
+
+/**
+ * What `wait-healthy` prints when `seconds` passed with no 200: each failing part of the last
+ * report, or `no answer` when none was read or the answer was not a report with a failing part.
+ */
+export function unhealthyMessage(report: unknown, seconds: number): string {
+  const parts = (report as { parts?: unknown } | null)?.parts;
+  const failing = Array.isArray(parts)
+    ? (parts as HealthPart[]).filter((p) => p?.ok === false).map((p) => `${p.name} (${p.detail})`)
+    : [];
+  return `not healthy after ${seconds} s: ${failing.length > 0 ? failing.join(', ') : 'no answer'}`;
+}
