@@ -2,14 +2,14 @@ import type { ReactNode } from 'react';
 import type { LogLine, SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { IdentityCard } from './IdentityCard';
+import type { OpenLogbook } from './HostActionDialogs';
 import { JobsCard } from './JobsCard';
+import { JournalCard } from './JournalCard';
 import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
-import { NotesCard } from './NotesCard';
 import { OpenIn } from './OpenIn';
 import type { HostInput } from './production';
 import { ProbesSummary } from './ProbesSummary';
-import { ShortTimeline } from './ShortTimeline';
 import { StateCard } from './StateCard';
 import type { HostTab } from './tabs';
 
@@ -26,6 +26,7 @@ export function OverviewTab({
   jobs,
   paused,
   onTab,
+  onLogbook,
   backToProduction,
 }: {
   input: HostInput;
@@ -35,9 +36,11 @@ export function OverviewTab({
   jobs: SlurmJob[];
   paused: boolean;
   onTab: (tab: HostTab) => void;
+  /** Opens the logbook dialog for the Journal's add field. */
+  onLogbook: OpenLogbook;
   backToProduction?: ReactNode;
 }) {
-  const { detail, events } = input;
+  const { detail } = input;
   const { name } = detail.host;
   const now = useSnapshot(selectNow);
   return (
@@ -53,10 +56,9 @@ export function OverviewTab({
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <StateCard input={input} />
+        <JournalCard input={input} now={now} onTab={onTab} onLogbook={onLogbook} />
         <IdentityCard inventory={detail.inventory} supervision={detail.supervision} onTab={onTab} />
         <OpenIn host={name} />
-        <NotesCard host={name} notes={detail.store.notes} now={now} />
-        <ShortTimeline events={events} now={now} onTab={onTab} />
       </div>
     </div>
   );

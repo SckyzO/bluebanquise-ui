@@ -235,6 +235,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
               jobs={running}
               paused={paused}
               onTab={onTab}
+              onLogbook={openLogbook}
               backToProduction={
                 out ? (
                   <BackToProduction
@@ -272,7 +273,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
             <Console host={name} lines={detail.console} />
           </Tabs.Panel>
           <Tabs.Panel value="inventory">
-            <InventoryTab detail={detail} onLogbook={() => open('logbook')} />
+            <InventoryTab detail={detail} />
           </Tabs.Panel>
         </Tabs>
       </div>

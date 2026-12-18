@@ -224,13 +224,13 @@ describe('the host page', () => {
     expect(at()).toBe('/hosts');
   });
 
-  it('All 9, Metrics tab, Jobs tab, Logs tab, All events and the drift row open their tab and focus its trigger', () => {
+  it('All 9, Metrics tab, Jobs tab, Logs tab, All journal lines and the drift row open their tab and focus its trigger', () => {
     const links = [
       ['All 9', /^Probes/, '?tab=probes'],
       ['Metrics tab', 'Metrics', '?tab=metrics'],
       ['Jobs tab', /^Jobs/, '?tab=jobs'],
       ['Logs tab', 'Logs', '?tab=logs'],
-      ['All events', 'Journal', '?tab=journal'],
+      ['All journal lines', 'Journal', '?tab=journal'],
     ] as const;
     for (const [name, target, search] of links) {
       mount('/hosts/c017');
@@ -260,7 +260,7 @@ describe('the host page', () => {
     c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
     probePass(world, c001, world.now);
     mount('/hosts/c001?range=6h', { source: createSimulatorSource(world) });
-    const hrefs = ['All 9', 'Metrics tab', 'Jobs tab', 'Logs tab', 'All events', /^Differs/].map(
+    const hrefs = ['All 9', 'Metrics tab', 'Jobs tab', 'Logs tab', 'All journal lines', /^Differs/].map(
       (name) => screen.getByRole('link', { name }).getAttribute('href')
     );
     expect(hrefs).toEqual(
@@ -471,10 +471,9 @@ describe('the host page', () => {
       'Jobs',
       'Latest logs',
       'State',
+      'Journal',
       'Identity',
       'Open in',
-      'Notes',
-      'Timeline',
     ]);
   });
 
@@ -1011,33 +1010,16 @@ describe('the host page', () => {
     expect(source.hostDetail('c017')!.store.claim?.by).toBe('mlefevre');
   });
 
-  it('the Inventory tab lists the logbook, and Add entry writes one as jdoe', () => {
-    const { source, store } = spied();
-    mount('/hosts/c211?tab=inventory', { source });
-    const logbook = within(screen.getByRole('region', { name: 'Logbook' }));
-    const rows = () => logbook.getAllByRole('row').slice(1);
-    expect(rows()).toHaveLength(1);
-    expect(rows()[0]).toHaveTextContent(/DIMM B2 replaced32 GB DDR5 RDIMMS2B2C211RMA 88217jdoe$/);
-
-    const add = logbook.getByRole('button', { name: 'Add entry' });
-    reactAct(() => add.focus());
-    fireEvent.click(add);
-    const dialog = within(screen.getByRole('dialog', { name: 'Add a logbook entry for c211' }));
-    fireEvent.change(dialog.getByRole('textbox', { name: /^What was done/ }), {
-      target: { value: 'Memtest clean after 3 passes' },
-    });
-    fireEvent.click(dialog.getByRole('button', { name: 'Add entry' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(store.addLogbookEntry).toHaveBeenCalledExactlyOnceWith(
-      'c211',
-      { text: 'Memtest clean after 3 passes', part: null, serial: null, ticket: null },
-      'jdoe'
-    );
-    expect(toast.success).toHaveBeenCalledWith('Logbook entry added to c211');
-    // Newest first, and the focus is back on the button.
-    expect(rows()).toHaveLength(2);
-    expect(rows()[0]).toHaveTextContent(/Memtest clean after 3 passes—+jdoe$/);
-    expect(add).toHaveFocus();
+  it('the Overview has no Notes and no Timeline card, and Inventory no logbook', () => {
+    mount('/hosts/c211');
+    expect(screen.getByRole('region', { name: 'Journal' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Timeline' })).toBeNull();
+    cleanup();
+    mount('/hosts/c211?tab=inventory');
+    expect(screen.getByRole('region', { name: 'Inventory' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Logbook' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Logbook of c211' })).toBeNull();
   });
 
   it("step 1's Logbook entry… opens the same dialog, and the entry ticks the step", () => {
