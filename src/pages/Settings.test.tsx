@@ -1087,6 +1087,20 @@ describe('the Operations thresholds', () => {
     expect(document.activeElement).toBe(number(RED));
   });
 
+  it('Enter in a NumberInput saves once, with the value typed', () => {
+    // NumberInput commits on Enter itself now, and the form's Enter handler saves as well.
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    vi.mocked(toast.success).mockClear();
+    show('admin', OPERATIONS);
+    number(RED).focus();
+    typeNumber(RED, '240');
+    fireEvent.keyDown(number(RED), { key: 'Enter' });
+    expect(write.mock.calls.filter(([key]) => key === 'bbui.config')).toHaveLength(1);
+    expect(saved()).toEqual({ ageRedMin: 240 });
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(number(RED).value).toBe('240');
+  });
+
   it('the admin edits Operations and saves', () => {
     show('admin', OPERATIONS);
     typeNumber(GROUP, '10');
