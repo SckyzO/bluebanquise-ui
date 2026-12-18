@@ -15,6 +15,7 @@ import { usePreferences } from '../app/preferencesContext';
 import { AVATAR_KEY } from '../app/avatar';
 import { CustomizerContext } from '../app/customizerContext';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
+import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { RoleContext, useRole, type Role } from '../app/role';
 import { RoleProvider } from '../app/RoleProvider';
 import { DEFAULT_CONFIG } from '../config';
@@ -219,8 +220,13 @@ describe('the Profile page', () => {
       const sections = screen
         .queryAllByRole('heading', { level: 2 })
         .map((h) => h.closest('section')!);
-      const descriptions = sections.flatMap((section) => [
-        section.querySelector('h2')!.parentElement!.nextElementSibling?.textContent,
+      // The card's own description comes first: no card goes without one.
+      const own = sections.map(
+        (section) => section.querySelector('h2')!.parentElement!.nextElementSibling?.textContent
+      );
+      own.forEach((d, i) => expect(d, `${tab} card ${i} has a description`).toBeTruthy());
+      const descriptions = sections.flatMap((section, i) => [
+        own[i],
         ...[...section.querySelectorAll('[id$="-desc"]')].map((p) => p.textContent),
       ]);
       const written = descriptions.filter((d): d is string => !!d);
@@ -872,7 +878,7 @@ describe('the Browser data tab', () => {
           { id: '1', page: 'alerts', name: 'Disk', search: 'state=firing&q=disk', createdAt: 1 },
         ],
         recentActions: 20,
-        nodeMapStyle: null,
+        nodeMapStyle: { preset: 'colorblind', states: { power: { on: { intent: 'violet' } } } },
       })
     );
     localStorage.setItem(
@@ -890,6 +896,7 @@ describe('the Browser data tab', () => {
   it('Reset my preferences asks first, then restores the preferences and the appearance, and keeps the saved filters and the photo', () => {
     seed();
     show('admin', PATH);
+    expect(JSON.parse(localStorage.getItem('bbui.preferences')!).nodeMapStyle).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reset my preferences' }));
     // Asking changes nothing.
     expect(screen.getByTestId('times')).toHaveTextContent('utc');
@@ -902,6 +909,7 @@ describe('the Browser data tab', () => {
     const stored = JSON.parse(localStorage.getItem('bbui.preferences')!);
     expect(stored.recentActions).toBe(10);
     expect(stored.nodeMapStyle).toBeNull();
+    expect(stored.charts).toEqual(DEFAULT_PREFERENCES.charts);
     expect(localStorage.getItem('bbui.appearance')).toBe(DEFAULTS);
     expect(screen.getByTestId('saved')).toHaveTextContent('["Disk"]');
     expect(localStorage.getItem(AVATAR_KEY)).toBe('data:image/png;base64,OLD');
@@ -951,8 +959,9 @@ describe('the Browser data tab', () => {
     ['Clear browser data', 'Clear the browser data?'],
   ])('Cancel on %s changes nothing', (button, title) => {
     seed();
-    const before = { ...localStorage };
     show('admin', PATH);
+    // The provider normalizes what it loads: compare with what it holds once shown.
+    const before = { ...localStorage };
     fireEvent.click(screen.getByRole('button', { name: button }));
     fireEvent.click(within(ask(title)).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog', { name: title })).toBeNull();
