@@ -189,7 +189,7 @@ describe('useNodeAction', () => {
     expect(sent?.batches?.map((b) => b.hosts)).toEqual([names(8), ['c009']]);
   });
 
-  it('Silence sends its matchers, its end and the comment, and toasts the silence, not a job', () => {
+  it('Silence sends its matchers, its end and the comment, with no job and no toast', () => {
     const packs = stubAct();
     const id = '3f2a1b2c-5d6e-4f70-8a9b-0c1d2e3f4a5b';
     vi.mocked(packs.silence).mockReturnValue(id);
