@@ -38,6 +38,7 @@ function fakeSource(first: Snapshot) {
       expireSilence: unused,
     },
     queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
+    queryThread: () => Promise.resolve({ entries: [], more: false }),
     setTimeZone: () => {},
     store: {
       addNote: unused,

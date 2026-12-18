@@ -329,7 +329,7 @@ export interface BbuiLogbookPost {
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
  * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state; 403 on
- * the journal and on first-seen for a viewer, who reads no free text):
+ * the journal, the thread and on first-seen for a viewer, who reads no free text):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -483,6 +483,16 @@ export interface BbuiJournalPage {
   total: number;
   /** The authors of the entries in the window, sorted: the Person filter's options. */
   authors: string[];
+}
+
+/**
+ * `GET /api/v1/thread?hosts=<set>&since=<ISO>`: the entries on those nodes since then (an entry
+ * matches when its set holds one of them), the 200 newest, oldest first. `more` is true when older
+ * ones were left out. 403 for a viewer, as for the journal.
+ */
+export interface BbuiThread {
+  entries: BbuiJournalEntry[];
+  more: boolean;
 }
 
 // ─── One read of every source ────────────────────────────────────────────────────

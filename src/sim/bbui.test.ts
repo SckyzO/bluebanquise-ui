@@ -17,7 +17,7 @@ import {
   type SimEntry,
 } from './bbui';
 import { STEPS } from './steps';
-import { bbuiHost, boardOf, journalPage } from './serialize/bbui';
+import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
 import { advance, createWorld, host, type SimAlert, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -1158,5 +1158,43 @@ describe('the store stays deterministic', () => {
       const text = readFileSync(`src/sim/${file}`, 'utf8');
       expect(text).not.toMatch(/Date\.now|Math\.random|setTimeout|setInterval/);
     }
+  });
+});
+
+describe('threadOf', () => {
+  it('the thread of c[301-304] since a time, oldest first', () => {
+    const w = createWorld(NOW);
+    const since = NOW + MIN;
+    recordAction(w, { hosts: ['c301'], action: 'Drain', text: 'before' }, 'jdoe', NOW);
+    recordAction(w, { hosts: ['c302'], action: 'Drain', text: 'first' }, 'jdoe', since);
+    recordAction(w, { hosts: ['c101'], action: 'Drain', text: 'elsewhere' }, 'jdoe', since + MIN);
+    recordAction(w, { hosts: [], action: 'Silence', text: 'no host' }, 'jdoe', since + MIN);
+    recordAction(
+      w,
+      { hosts: ['c303', 'c101'], action: 'Resume', text: 'second' },
+      'mlefevre',
+      since + 2 * MIN
+    );
+    const thread = threadOf(w.bbui.entries, ['c301', 'c302', 'c303', 'c304'], since);
+    expect(thread.entries.map((e) => e.text)).toEqual(['first', 'second']);
+    expect(thread.more).toBe(false);
+  });
+
+  it('past 200 entries, the 200 newest, and more is true', () => {
+    const w = createWorld(NOW);
+    for (let i = 0; i < 250; i++) {
+      recordAction(
+        w,
+        { hosts: ['c301'], action: 'Probe', text: `e${i}` },
+        'jdoe',
+        NOW + (i + 1) * MIN
+      );
+    }
+    const thread = threadOf(w.bbui.entries, ['c301'], NOW + MIN);
+    expect(thread.entries).toHaveLength(200);
+    expect(thread.entries[0].text).toBe('e50');
+    expect(thread.entries[199].text).toBe('e249');
+    expect(thread.more).toBe(true);
+    expect(threadOf(w.bbui.entries, ['c301'], NOW + 51 * MIN).more).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import {
   fromBbuiBoard,
   fromBbuiHost,
   fromBbuiJournal,
+  fromBbuiThread,
   fromPromRange,
   fromSupervisionHost,
   fromWire,
@@ -26,7 +27,7 @@ import {
 } from './bbui';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { bbuiHost, boardOf, journalPage } from './serialize/bbui';
+import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
@@ -299,6 +300,11 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       identity.role === 'viewer'
         ? Promise.reject(new Error('The journal holds notes and reasons: operators only.'))
         : Promise.resolve(fromBbuiJournal(journalPage(world.bbui.entries, q))),
+    // The thread reads the journal's text: a viewer is refused the same way.
+    queryThread: (hosts, since) =>
+      identity.role === 'viewer'
+        ? Promise.reject(new Error('The thread holds notes and reasons: operators only.'))
+        : Promise.resolve(fromBbuiThread(threadOf(world.bbui.entries, hosts, since))),
     setTimeZone(zone) {
       if (zone === timeZone) return;
       timeZone = zone;
