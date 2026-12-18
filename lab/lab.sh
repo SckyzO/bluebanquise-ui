@@ -46,13 +46,19 @@ lab_test() {
 # that a runner a signal left behind goes too.
 test_down() {
   local status=$?
-  if ! "${compose[@]}" --profile runner down --volumes --remove-orphans; then
+  local down=("${compose[@]}" --profile runner down --volumes --remove-orphans)
+  if [ -n "$child" ]; then
+    # A signal cut a client short. This down ends a run: it removes the runner's container. An up
+    # that had not created the network and containers yet finds nothing removed, goes on and starts
+    # the lab: the down below, once the client has ended, removes it. The client's status does not
+    # matter, the signal's is the script's.
+    "${down[@]}" || true
+    wait "$child" 2> /dev/null || true
+  fi
+  if ! "${down[@]}"; then
     echo "lab-test: could not tear down $project (docker ps -a --filter label=com.docker.compose.project=$project)" >&2
     [ "$status" -ne 0 ] || status=1
   fi
-  # down removed the containers of a client a signal left running: it ends now. Its status does
-  # not matter, the signal's is the script's.
-  if [ -n "$child" ]; then wait "$child" 2> /dev/null || true; fi
   exit "$status"
 }
 
