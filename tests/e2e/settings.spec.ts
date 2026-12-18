@@ -44,7 +44,9 @@ async function addLinks(page: Page) {
 test('an admin adds a link in General, saves, and the sidebar shows it', async ({ page }) => {
   await openSettings(page, 'general');
   const card = await addLinks(page);
-  await card.getByRole('switch', { name: /^Operators only, Ticketing/ }).click();
+  const operatorsOnly = card.getByRole('switch', { name: /^Operators only, Ticketing/ });
+  await operatorsOnly.click();
+  await expect(operatorsOnly).toBeChecked();
 
   const wiki = page.getByText('Wiki', { exact: true });
   await expect(wiki).toHaveCount(0);
@@ -57,6 +59,20 @@ test('an admin adds a link in General, saves, and the sidebar shows it', async (
   await expect(page.getByText('Would open https://wiki.example.org/cluster')).toBeVisible();
 });
 
+test('a viewer sees the plain link and never the operators-only one', async ({ page }) => {
+  await openSettings(page, 'general');
+  const card = await addLinks(page);
+  await card.getByRole('switch', { name: /^Operators only, Ticketing/ }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+  await expect(page.getByText('Ticketing', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
+  await expect(page.getByText('Wiki', { exact: true })).toBeVisible();
+  await expect(page.getByText('Ticketing', { exact: true })).toHaveCount(0);
+});
+
 test.describe('custom links on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -64,7 +80,7 @@ test.describe('custom links on a phone', () => {
     await openSettings(page, 'general');
     const card = await addLinks(page);
     await expect(card).toBeVisible();
-    await expectNoSidewaysScroll(card, card);
+    await expectNoSidewaysScroll(card, page.getByRole('tabpanel'));
   });
 });
 
