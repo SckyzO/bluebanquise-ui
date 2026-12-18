@@ -443,7 +443,9 @@ for (const { path, labels } of [
   { path: '/slurm', labels: ['CPUs allocated', 'GPUs allocated'] },
 ]) {
   for (const width of [1280, 1600]) {
-    test(`${path} at ${width} px: the help of a tile sits on its label's line`, async ({ page }) => {
+    test(`${path} at ${width} px: the help of a tile sits on its label's line`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(path);
       for (const name of labels) {
@@ -452,9 +454,10 @@ for (const { path, labels } of [
         const help = label.locator('xpath=../following-sibling::span//button');
         const [l, h] = [await box(label, `${name} label`), await box(help, `${name} help`)];
         expect(h.x, `${name}: help starts after the label`).toBeGreaterThanOrEqual(l.x);
-        expect(h.y + h.height / 2, `${name}: help center against label line`).toBeGreaterThanOrEqual(
-          l.y
-        );
+        expect(
+          h.y + h.height / 2,
+          `${name}: help center against label line`
+        ).toBeGreaterThanOrEqual(l.y);
         expect(h.y + h.height / 2, `${name}: help center against label line`).toBeLessThanOrEqual(
           l.y + l.height
         );
@@ -517,3 +520,32 @@ test("the Customize button has the bell's border color in a dark theme", async (
   const border = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
   expect(await border(customize)).toBe(await border(bell));
 });
+
+// A pack names its jobs with a 36-character uuid, which took up to five lines of a Job column at
+// 1 024 px. The column shows its first 8 characters on one line; the cell keeps the whole id, in
+// the title and for a screen reader. The seed's jobs: three, two of them on c212.
+for (const width of [1024, 1440]) {
+  test(`at ${width} px a job id keeps one line in each Job column`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [url, name] of [
+      ['/', 'Recent actions'],
+      ['/slurm', 'Last Slurm actions'],
+      ['/hosts/c212?tab=events', 'Actions on this host'],
+    ]) {
+      await page.goto(url);
+      const shown = page.getByRole('table', { name }).getByText(/^[0-9a-f]{8}…$/);
+      await expect(shown.first()).toBeVisible();
+      for (const id of await shown.all()) {
+        expect(await lineCount(id)).toBe(1);
+        const full = await id.locator('xpath=..').getAttribute('title');
+        expect(full).toMatch(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+        );
+        expect(full!.startsWith((await id.innerText()).slice(0, 8))).toBe(true);
+        await expect(
+          page.getByRole('table', { name }).getByRole('cell', { name: full! })
+        ).toBeVisible();
+      }
+    }
+  });
+}
