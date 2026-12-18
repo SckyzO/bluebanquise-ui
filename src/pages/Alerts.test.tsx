@@ -303,6 +303,8 @@ describe('the alerts page', () => {
   it.each([
     ['host!="c001"', { isEqual: false, isRegex: false, value: 'c001' }],
     ['host!~"c0.*"', { isEqual: false, isRegex: true, value: 'c0.*' }],
+    // A host the inventory does not have: the journal would refuse it, so none is named.
+    ['host="nope"', { isEqual: true, isRegex: false, value: 'nope' }],
   ])('expiring a silence on %s names no host in the journal', (_label, matcher) => {
     const base = createSimulatorSource();
     const id = base.act.silence(
