@@ -13,7 +13,7 @@ export function AppearanceTab() {
     <SettingsSection
       id="appearance"
       title="Appearance"
-      description="Theme, colors, font and density, applied at once"
+      description="Theme, accent, font, density and text, for you only"
     >
       <AppearanceSettings
         themes={THEMES}

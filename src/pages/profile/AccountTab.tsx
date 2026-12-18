@@ -1,4 +1,4 @@
-import { AvatarUploader, FormRow, SegmentedControl, toast } from '@sckyzo/cosmos-react';
+import { AvatarUploader, Badge, FormRow, SegmentedControl, toast } from '@sckyzo/cosmos-react';
 import { saveAvatar, useAvatar } from '../../app/avatar';
 import { USER, useRole, type Role } from '../../app/role';
 import { SettingsSection } from '../settings/SettingsSection';
@@ -13,32 +13,41 @@ export function AccountTab() {
   const avatar = useAvatar();
   const { role, setRole } = useRole();
   return (
-    <SettingsSection
-      id="account"
-      title="Account"
-      description="Who you are in this browser, and the role the demo runs as"
-    >
-      <FormRow label="Photo" description="Cropped to a square and kept in this browser only">
+    <SettingsSection id="account" title="Account" description="Your name, your photo and your role">
+      <div className="flex flex-col gap-4">
         <AvatarUploader
           src={avatar}
           name={USER}
           cropTo={128}
           maxSizeMB={2}
+          helperText="JPG, PNG or GIF, up to 2 MB. Cropped to 128 × 128 px, kept in this browser."
           onCropped={(url) => {
             if (!saveAvatar(url)) toast.error('The photo could not be saved in this browser');
           }}
-          onRemove={() => void saveAvatar(null)}
+          onRemove={() => {
+            if (!saveAvatar(null)) toast.error('The photo could not be removed in this browser');
+          }}
         />
-      </FormRow>
-      <FormRow label="Username" description="Named in the audit trail of every action">
-        <span className="font-mono text-sm">{USER}</span>
-      </FormRow>
-      <FormRow
-        label="Role"
-        description="Set by an admin. Demo only: switch it here to see what each role sees."
-      >
-        <SegmentedControl options={ROLES} value={role} onChange={setRole} />
-      </FormRow>
+        <div className="divide-y divide-(--color-border) border-t border-(--color-border) [&>*]:py-3 [&>:last-child]:pb-0">
+          <FormRow
+            label="Username"
+            description="Shown in the top bar and in the audit of the actions"
+          >
+            <span className="font-mono text-sm">{USER}</span>
+          </FormRow>
+          <FormRow
+            label="Role"
+            description="Set by an admin. Demo only: switch it here to see what each role sees."
+          >
+            <div className="flex items-center gap-3">
+              <Badge intent="warning" size="sm">
+                {ROLES.find((r) => r.value === role)?.label}
+              </Badge>
+              <SegmentedControl size="sm" options={ROLES} value={role} onChange={setRole} />
+            </div>
+          </FormRow>
+        </div>
+      </div>
     </SettingsSection>
   );
 }

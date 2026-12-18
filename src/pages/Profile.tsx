@@ -36,12 +36,13 @@ export function Profile() {
   const own = useOwnStyleDraft();
   return (
     <PageContainer>
-      <div className="flex flex-col gap-6">
+      <div>
         <PageHeader
           as="h1"
           title="Profile"
           description="Your account and your preferences, saved in this browser. They apply at once."
         />
+        <div className="mt-4" />
         <Tabs variant="underline" value={tab} onChange={(next) => setTab(PROFILE_TABS.of(next))}>
           <Tabs.List>
             {PROFILE_TABS.keys.map((key) => (
@@ -55,26 +56,28 @@ export function Profile() {
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          <Tabs.Panel value="account" className="pt-6">
-            <AccountTab />
-          </Tabs.Panel>
-          <Tabs.Panel value="appearance" className="pt-6">
-            <AppearanceTab />
-          </Tabs.Panel>
-          <Tabs.Panel value="preferences" className="flex flex-col gap-6 pt-6">
-            <TimeSection id="time" title="Time" />
-            <NotificationsSection id="notifications" title="Notifications" />
-            <KeyboardSection id="keyboard" title="Keyboard" />
-          </Tabs.Panel>
-          <Tabs.Panel value="node-map" className="pt-6">
-            <NodeMapStyleSection id="node-map-style" title="Node map style" own={own} />
-          </Tabs.Panel>
-          <Tabs.Panel value="saved-filters" className="pt-6">
-            <SavedFiltersSection id="saved-filters" title="Saved filters" />
-          </Tabs.Panel>
-          <Tabs.Panel value="browser-data" className="pt-6">
-            <BrowserDataTab onReset={own.discard} />
-          </Tabs.Panel>
+          <div className="pt-6">
+            <Tabs.Panel value="account">
+              <AccountTab />
+            </Tabs.Panel>
+            <Tabs.Panel value="appearance">
+              <AppearanceTab />
+            </Tabs.Panel>
+            <Tabs.Panel value="preferences" className="flex flex-col gap-6">
+              <TimeSection id="time" title="Time" />
+              <NotificationsSection id="notifications" title="Notifications" />
+              <KeyboardSection id="keyboard" title="Keyboard" />
+            </Tabs.Panel>
+            <Tabs.Panel value="node-map">
+              <NodeMapStyleSection id="node-map-style" title="Node map style" own={own} />
+            </Tabs.Panel>
+            <Tabs.Panel value="saved-filters">
+              <SavedFiltersSection id="saved-filters" title="Saved filters" />
+            </Tabs.Panel>
+            <Tabs.Panel value="browser-data">
+              <BrowserDataTab onReset={own.discard} />
+            </Tabs.Panel>
+          </div>
         </Tabs>
       </div>
       <LeaveGuard dirty={own.dirty} onDiscard={own.discard} tabs={PROFILE_TABS} />

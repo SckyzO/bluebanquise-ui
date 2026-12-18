@@ -52,7 +52,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
     >
       <FormRow
         label="Preferences"
-        description="Times, notifications, keyboard, charts, appearance and node map style go back to their defaults. Saved filters and your photo stay."
+        description="Times, notifications, keyboard, charts, recent actions, appearance and node map style go back to their defaults. Saved filters and your photo stay."
       >
         <Button variant="secondary" onClick={() => setAsking('reset')}>
           Reset my preferences
@@ -80,7 +80,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
         open={asking === 'clear'}
         intent="danger"
         title="Clear the browser data?"
-        message="The alerts already notified are notified again, and the Slurm partitions layout is forgotten. The site config and the data sources stay."
+        message="Forgets which alerts were already notified and the Slurm partitions layout. The site config and the data sources stay."
         cancelLabel="Cancel"
         labels={{ confirm: 'Clear' }}
         onClose={close}

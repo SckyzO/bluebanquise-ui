@@ -7,7 +7,7 @@ import {
   useLocation,
   useNavigationType,
 } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
 import { playAlertSound, soundState, unlockSound } from '../app/notify/sound';
 import { PreferencesProvider } from '../app/PreferencesProvider';
@@ -72,13 +72,17 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ),
 }));
 
+// jsdom has no scrollIntoView, which the tab list calls: give it one, and take it away after.
+const realScrollIntoView = Element.prototype.scrollIntoView;
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
   localStorage.clear();
   vi.mocked(soundState).mockReset().mockReturnValue('running');
   vi.mocked(unlockSound).mockReset().mockResolvedValue();
   vi.mocked(playAlertSound).mockReset();
 });
 afterEach(() => {
+  Element.prototype.scrollIntoView = realScrollIntoView;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -185,8 +189,6 @@ describe('the Profile page', () => {
   });
 
   it('switching tabs replaces the history entry and keeps the other parameters', () => {
-    // The tab list scrolls the picked tab into view; jsdom has no such method.
-    Element.prototype.scrollIntoView = vi.fn();
     show('admin', '/profile?alert=a1&range=6h');
     fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
     const where = screen.getByTestId('where').textContent ?? '';
@@ -254,7 +256,6 @@ describe('the Profile page', () => {
   });
 
   it('switching Profile tabs keeps the own style draft, dots Node map, and asks nothing', () => {
-    Element.prototype.scrollIntoView = vi.fn();
     show('admin', '/profile?tab=node-map');
     fireEvent.click(screen.getByRole('radio', { name: /^My own style/ }));
     fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
@@ -829,11 +830,34 @@ describe('the Saved filters section', () => {
     expect(screen.getByTestId('uploader')).toHaveAttribute('data-src', 'data:image/png;base64,NEW');
   });
 
+  it('the Account card says who, what and which role, with the role named next to its switch', () => {
+    show('operator', '/profile?tab=account');
+    const card = screen.getByRole('heading', { name: 'Account', level: 2 }).closest('section')!;
+    expect(card).toHaveTextContent('Your name, your photo and your role');
+    expect(within(card).queryByText('Photo')).toBeNull();
+    expect(
+      within(card).getByText('Shown in the top bar and in the audit of the actions')
+    ).toBeInTheDocument();
+    const role = within(card).getByRole('radiogroup');
+    expect(role.parentElement).toHaveTextContent(/^Operator/);
+  });
+
   it('Remove deletes bbui.avatar', () => {
     localStorage.setItem(AVATAR_KEY, 'data:image/png;base64,OLD');
     show('admin', '/profile?tab=account');
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(localStorage.getItem(AVATAR_KEY)).toBeNull();
+  });
+
+  it('a storage error on Remove shows a toast and keeps the photo', () => {
+    localStorage.setItem(AVATAR_KEY, 'data:image/png;base64,OLD');
+    show('admin', '/profile?tab=account');
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(toast.error).toHaveBeenCalledWith('The photo could not be removed in this browser');
+    expect(screen.getByTestId('uploader')).toHaveAttribute('data-src', 'data:image/png;base64,OLD');
   });
 
   it('a storage error on save shows a toast and keeps the old photo', () => {
@@ -848,11 +872,6 @@ describe('the Saved filters section', () => {
   });
 
   it('the role switch with an unsaved own style asks first', () => {
-    const scrollIntoView = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = vi.fn();
-    onTestFinished(() => {
-      Element.prototype.scrollIntoView = scrollIntoView;
-    });
     show('admin', '/profile?tab=node-map', true);
     fireEvent.click(screen.getByRole('radio', { name: /^My own style/ }));
     fireEvent.click(screen.getByRole('tab', { name: /^Account/ }));
@@ -917,7 +936,6 @@ describe('the Browser data tab', () => {
   });
 
   it('Reset with an unsaved own style drops the draft and its dot', () => {
-    Element.prototype.scrollIntoView = vi.fn();
     show('admin', '/profile?tab=node-map');
     fireEvent.click(screen.getByRole('radio', { name: /^My own style/ }));
     fireEvent.click(screen.getByRole('tab', { name: /^Browser data/ }));
@@ -927,6 +945,36 @@ describe('the Browser data tab', () => {
     expect(screen.queryByRole('tab', { name: /Unsaved changes/ })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Node map' }));
     expect(screen.getByRole('radio', { name: /^My own style/ })).not.toBeChecked();
+  });
+
+  it('Reset with a saved own style and an open draft drops the draft and its dot, and checks Site style', () => {
+    // A preset pick with edited looks asks first: save an own style with none, so the pick is direct.
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({ version: 1, nodeMapStyle: { preset: 'colorblind', states: {} } })
+    );
+    show('admin', '/profile?tab=node-map');
+    expect(screen.getByRole('radio', { name: /^My own style/ })).toBeChecked();
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', { name: 'Preset' })).getByRole('radio', {
+        name: /High contrast/,
+      })
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /^Browser data/ }));
+    expect(screen.getByRole('tab', { name: /^Node map\s?Unsaved changes$/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset my preferences' }));
+    fireEvent.click(within(ask('Reset your preferences?')).getByRole('button', { name: 'Reset' }));
+    expect(screen.queryByRole('tab', { name: /Unsaved changes/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Node map' }));
+    expect(screen.getByRole('radio', { name: /^Site style/ })).toBeChecked();
+  });
+
+  it('Clear says it forgets which alerts were notified, not that they are notified again', () => {
+    show('admin', PATH);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear browser data' }));
+    const message = ask('Clear the browser data?').textContent ?? '';
+    expect(message).toContain('Forgets which alerts were already notified');
+    expect(message).not.toContain('notified again');
   });
 
   it('Clear browser data asks first, then removes what the UI wrote for itself, and keeps the config and the sources', () => {
