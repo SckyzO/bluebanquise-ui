@@ -295,7 +295,7 @@ The to-do card shows on the Overview only, when `productionOf(input).state` is `
 
 **What goes away**
 - The Events tab.
-- `NotesCard`.
+- `NotesCard`, from the new page.
 - `ShortTimeline`.
 - The logbook table on Inventory. Inventory keeps Inventory and Drift.
 - Step 1's `Logbook entry…` action still opens `LogbookDialog`.
@@ -506,7 +506,7 @@ Today's rules (§14 of the v2 spec) hold, card by card.
 
 **New**
 - `src/data/verdict.ts`, `src/data/hostJournal.ts`;
-- `src/pages/host/HostLayout.tsx` (the layout route), `SectionLinks.tsx`, `SystemTiles.tsx`, `TodoCard.tsx`, `JournalCard.tsx`, `JournalPage.tsx`;
+- `src/app/hostRoute.tsx` and `src/pages/host/SectionPage.tsx` (`Host.tsx` stays the layout route, since PR 5), `src/pages/host/SectionLinks.tsx`, `SystemTiles.tsx`, `TodoCard.tsx`, `JournalCard.tsx`, `JournalPage.tsx`;
 - and their tests.
 
 **Changed**
@@ -520,8 +520,10 @@ Today's rules (§14 of the v2 spec) hold, card by card.
 
 **Removed**
 - `NeedsAttention.tsx` (and its rules in `attention.ts` that the card does not reuse);
-- `StateCard.tsx`, `OpenIn.tsx`, `NotesCard.tsx`, `ShortTimeline.tsx`, `EventsTab.tsx`;
+- `StateCard.tsx`, `OpenIn.tsx`, `ShortTimeline.tsx`, `EventsTab.tsx`;
 - the card frame of `BackToProduction.tsx` (its step logic moves into `TodoCard`).
+
+Kept for `/hosts_oldpage/<n>`, which imports them: `NotesCard.tsx` and `HostEvents.tsx`. The new page imports neither.
 
 ## Delivery
 
