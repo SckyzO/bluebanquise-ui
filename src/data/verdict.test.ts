@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { hostFixture } from '../pages/host/fixtures/hosts';
-import type { Alert, SlurmJob } from './model';
-import { dataAt, noFreshData, toHandle, type HostInput } from './production';
+import { durationText } from './age';
+import type { Alert, Host, SlurmJob } from './model';
+import { dataAt, latchedAt, noFreshData, toHandle, type HostInput } from './production';
 import { systemStates } from './systemStates';
 import { verdictOf } from './verdict';
 
@@ -17,6 +18,12 @@ const job = (id: number, name: string, user: string): SlurmJob => ({
   start: id,
   submit: id,
   reason: '',
+});
+const withHost = (input: HostInput, host: Partial<Host>): HostInput =>
+  withDetail(input, { host: { ...input.detail.host, ...host } });
+const withDetail = (input: HostInput, detail: Partial<HostInput['detail']>): HostInput => ({
+  ...input,
+  detail: { ...input.detail, ...detail },
 });
 const unclaimed = (input: HostInput): HostInput => ({
   ...input,
@@ -99,23 +106,43 @@ describe('verdictOf', () => {
     const calm: HostInput = {
       ...maint,
       alerts: [],
-      detail: { ...maint.detail, host: { ...maint.detail.host, hiddenError: false, latched: false } },
+      detail: {
+        ...maint.detail,
+        host: { ...maint.detail.host, hiddenError: false, latched: false },
+      },
     };
     expect(Object.values(systemStates(calm, when)).some((s) => s.intent === 'danger')).toBe(false);
     expect(verdictOf(calm, [], 'worst', when)).toMatchObject({ state: 'out', intent: 'warning' });
   });
 
   it('why: the Supervision cause, the Slurm cause, still takes jobs', () => {
-    expect(verdictOf(hostFixture('c017'), [], 'risk', when).why).toMatch(
-      /^Kernel errors \(dmesg\) failed \d+ h ago; drained by supervision$/
+    const c017 = hostFixture('c017');
+    const failedAt = latchedAt(c017.events) ?? c017.detail.supervision.lastProbe!;
+    expect(verdictOf(c017, [], 'risk', when).why).toBe(
+      `Kernel errors (dmesg) failed ${durationText(failedAt, c017.now)} ago; drained by supervision`
     );
-    expect(verdictOf(hostFixture('c330'), [], 'risk', when).why).toMatch(
-      /^BMC answers \(bmc\) failed \d+ h ago; still takes jobs$/
+    const c330 = hostFixture('c330');
+    const bmcAt = latchedAt(c330.events) ?? c330.detail.supervision.lastProbe!;
+    expect(verdictOf(c330, [], 'risk', when).why).toBe(
+      `BMC answers (bmc) failed ${durationText(bmcAt, c330.now)} ago; still takes jobs`
     );
     const maint = hostFixture('c017-mockup');
-    expect(verdictOf(maint, [], 'risk', when).why).toMatch(
-      /^in maintenance by mlefevre \d+ min ago; drained by mlefevre$/
+    const since = maint.detail.supervision.maintenance!.since;
+    expect(verdictOf(maint, [], 'risk', when).why).toBe(
+      `in maintenance by mlefevre ${durationText(since, maint.now)} ago; drained by mlefevre`
     );
+  });
+
+  it('why: the words of a record that is missing, a drain nobody signed, a down', () => {
+    const maint = hostFixture('c017-mockup');
+    const noRecord = withDetail(maint, {
+      supervision: { ...maint.detail.supervision, maintenance: null },
+    });
+    expect(verdictOf(noRecord, [], 'risk', when).why).toBe('in maintenance; drained by mlefevre');
+    const anon = withHost(maint, { slurmReason: 'disk swap' });
+    expect(verdictOf(anon, [], 'risk', when).why).toMatch(/; drained$/);
+    const down = withHost(maint, { slurm: 'down' });
+    expect(verdictOf(down, [], 'risk', when).why).toMatch(/; down$/);
   });
 
   it('why, in production: the running jobs', () => {
@@ -131,23 +158,23 @@ describe('verdictOf', () => {
   });
 
   it('stale Slurm: no Slurm cause, no still takes jobs, and risk does not read it', () => {
-    const input = hostFixture('stale-slurm');
-    // c098 is idle or so; make it a host Supervision holds out.
-    const out: HostInput = {
+    const stale = (input: HostInput): HostInput => ({
       ...input,
-      detail: {
-        ...input.detail,
-        host: {
-          ...input.detail.host,
-          latched: true,
-          packs: { ...input.detail.host.packs, supervision: 'error' },
-          slurm: 'idle',
-        },
-      },
-    };
-    const v = verdictOf(unclaimed({ ...out, alerts: [] }), [], 'risk', when);
-    expect(v.state).toBe('out');
-    expect(v.why).not.toMatch(/drained|still takes jobs|down/);
-    expect(v.intent).toBe('warning');
+      sources: { ...input.sources, slurm: { ...input.sources.slurm, asOf: 0 } },
+    });
+    // The Supervision cause is the same either way: Supervision's data stays fresh.
+    const cause = (input: HostInput) => systemStates(input, when).supervision.reason;
+    for (const slurm of ['drain', 'down', 'idle'] as const) {
+      const fresh = withHost(hostFixture('c017'), { slurm, slurmReason: '[supervision] dmesg' });
+      const base = unclaimed({ ...fresh, alerts: [] });
+      const old = verdictOf(stale(base), [], 'risk', when);
+      expect(old).toMatchObject({ state: 'out', intent: 'warning', why: cause(base) });
+      const live = verdictOf(base, [], 'risk', when);
+      const tail = { drain: 'drained by supervision', down: 'down', idle: 'still takes jobs' }[
+        slurm
+      ];
+      expect(live.why).toBe(`${cause(base)}; ${tail}`);
+      expect(live.intent).toBe(slurm === 'idle' ? 'danger' : 'warning');
+    }
   });
 });
