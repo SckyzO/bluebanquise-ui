@@ -1,16 +1,24 @@
-import { Sparkline } from '@sckyzo/cosmos-charts';
+import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { ErrorState } from '@sckyzo/cosmos-react';
-import { SparkAxis } from '../../components/SparkAxis';
+import { useMemo } from 'react';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
+import { formatAxis, useTimeZone, zoneSuffix } from '../../app/time';
 import { HistoryNote } from '../../components/HistoryNote';
 import { useConfig } from '../../config';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
-import { METRICS, type Metric } from './metrics';
+import { axisFloor, METRICS, overThreshold, rangeStats, warnBand, type Metric } from './metrics';
 
+const DAY_MS = 86_400_000;
+
+/**
+ * One series of the section: its title, its threshold when it has one, and the newest sample, then
+ * the min, average and max over the range, then the chart, with its axes, and the threshold as a
+ * dashed line over the band it starts.
+ */
 function MetricCard({
   metric,
   host,
@@ -24,17 +32,56 @@ function MetricCard({
   paused: boolean;
   phrase: string;
 }) {
+  const { rangeMs } = useTimeRange();
+  const timeZone = useTimeZone();
   // The value is the newest sample, whatever the range: a long range steps over the last minutes.
   const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
-  const points = chart.series?.points ?? [];
-  const data = points.map((p) => p.v);
+  const points = useMemo(() => chart.series?.points ?? [], [chart.series]);
+  const data = useMemo(() => points.map((p) => p.v), [points]);
+  const categories = useMemo(
+    () => points.map((p) => formatAxis(p.t, rangeMs, timeZone)),
+    [points, rangeMs, timeZone]
+  );
   const last = current.series?.points.at(-1)?.v;
+  const stats = chart.error === null && last !== undefined ? rangeStats(data) : null;
+  const band = warnBand(metric, data);
+  const f = metric.format;
   return (
-    <div>
-      <div className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="text-(--color-text-secondary)">{metric.title}</span>
-        <b className="font-mono">{last === undefined ? '—' : metric.format(last)}</b>
+    <div
+      data-metric={metric.key}
+      className="min-w-0 rounded-xl border border-(--color-border) bg-white p-4 dark:bg-gray-900"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h3 className="text-base font-semibold text-(--color-text-primary)">{metric.title}</h3>
+        {metric.warnAbove !== undefined && (
+          <span className="inline-flex items-center gap-1.5 text-xs text-(--color-text-secondary)">
+            <span aria-hidden="true" className="w-4 border-t-2 border-dashed border-amber-500" />
+            {`warn above ${f(metric.warnAbove)}`}
+          </span>
+        )}
+        <span className="ms-auto flex items-baseline gap-1.5">
+          <b
+            data-intent={overThreshold(metric, last) ? 'warning' : undefined}
+            className={`text-2xl font-semibold tabular-nums ${
+              overThreshold(metric, last)
+                ? 'text-amber-700 dark:text-amber-400'
+                : 'text-(--color-text-primary)'
+            }`}
+          >
+            {last === undefined ? '—' : f(last)}
+          </b>
+          <span className="text-xs text-(--color-text-secondary)">
+            {paused && chart.end !== null
+              ? `${formatAxis(chart.end, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`
+              : 'now'}
+          </span>
+        </span>
       </div>
+      {stats !== null && (
+        <p className="mt-1 text-xs text-(--color-text-secondary) tabular-nums">
+          {`min ${f(stats.min)} · avg ${f(stats.avg)} · max ${f(stats.max)}`}
+        </p>
+      )}
       {chart.error !== null ? (
         <ErrorState compact title="Could not read this series" description={chart.error} />
       ) : last === undefined ? (
@@ -44,19 +91,33 @@ function MetricCard({
         )
       ) : (
         data.length > 0 && (
-          <Sparkline
-            data={data}
-            height={70}
-            min={metric.min}
-            max={metric.max}
-            label={metric.title}
-            formatValue={metric.format}
-            ariaLabel={`${metric.title}, ${phrase}`}
-          />
+          <div className="mt-3">
+            <LineAreaChart
+              series={[{ name: metric.title, data }]}
+              categories={categories}
+              variant="area"
+              height={240}
+              min={axisFloor(metric, data)}
+              max={metric.max}
+              formatValue={f}
+              xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
+              referenceLines={
+                metric.warnAbove === undefined
+                  ? undefined
+                  : [
+                      {
+                        value: metric.warnAbove,
+                        label: `warn above ${f(metric.warnAbove)}`,
+                        intent: 'warning',
+                        dashed: true,
+                      },
+                    ]
+              }
+              referenceBands={band === null ? undefined : [{ ...band, intent: 'warning' }]}
+              ariaLabel={`${metric.title}, ${phrase}`}
+            />
+          </div>
         )
-      )}
-      {chart.error === null && last !== undefined && (
-        <SparkAxis points={points} pausedAt={paused ? chart.end : null} />
       )}
     </div>
   );
@@ -75,21 +136,25 @@ export function Metrics({ host, paused }: { host: string; paused: boolean }) {
   return (
     <Panel
       title="Metrics"
-      sub={`Prometheus, ${phrase}`}
+      sub={`Prometheus, ${phrase} · min, average and max over the range`}
       help={<HistoryNote start={cpu.start} since={cpu.since} />}
       action={<ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />}
     >
-      <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-        {METRICS.map((metric) => (
-          <MetricCard
-            key={metric.key}
-            metric={metric}
-            host={host}
-            chart={answers[metric.key]}
-            paused={paused}
-            phrase={phrase}
-          />
-        ))}
+      {/* Two charts a row from 56 rem of the section's width (rem is 16 px): under it, a chart is
+          too narrow for its axis. */}
+      <div className="@container/metrics">
+        <div className="grid grid-cols-1 gap-4 @min-[56rem]/metrics:grid-cols-2">
+          {METRICS.map((metric) => (
+            <MetricCard
+              key={metric.key}
+              metric={metric}
+              host={host}
+              chart={answers[metric.key]}
+              paused={paused}
+              phrase={phrase}
+            />
+          ))}
+        </div>
       </div>
     </Panel>
   );

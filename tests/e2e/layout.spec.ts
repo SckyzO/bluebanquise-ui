@@ -324,15 +324,18 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   await page.getByRole('button', { name: /^c017,/ }).click();
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   await expect(page.getByLabel('Time range')).toHaveValue('6h');
-  // The axes and their "6 h ago" are the Metrics page's: the Overview's tiles have none.
+  // The charts with axes are the Metrics page's: the Overview's tiles have none.
   await page
     .getByRole('navigation', { name: 'Host sections' })
     .getByRole('link', { name: 'Metrics' })
     .click();
   const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
-  await expect(metrics.getByText('Prometheus, last 6 hours')).toBeVisible();
+  await expect(
+    metrics.getByText('Prometheus, last 6 hours · min, average and max over the range')
+  ).toBeVisible();
   await expect(metrics.getByRole('button', { name: /generated history/ })).toBeVisible();
-  await expect(metrics.getByText('6 h ago').first()).toBeVisible();
+  const load = metrics.getByLabel('Load (1 min), last 6 hours');
+  await expect(load.getByText(/^\d\d:\d\d$/).first()).toBeVisible();
 });
 
 test.describe('alerts at phone width', () => {

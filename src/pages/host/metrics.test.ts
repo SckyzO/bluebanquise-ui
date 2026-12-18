@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { METRICS, overThreshold, smooth, tileScaleOf } from './metrics';
+import {
+  axisFloor,
+  METRICS,
+  overThreshold,
+  rangeStats,
+  smooth,
+  tileScaleOf,
+  warnBand,
+} from './metrics';
 
 describe('smooth', () => {
   it('keeps a series of at most `buckets` points as it is', () => {
@@ -72,5 +80,50 @@ describe('tileScaleOf', () => {
   it("is the metric's own scale otherwise", () => {
     expect(tileScaleOf(METRICS.find((m) => m.key === 'memory')!)).toEqual({ min: 0, max: 100 });
     expect(tileScaleOf(METRICS.find((m) => m.key === 'cpu')!)).toEqual({});
+  });
+});
+
+const metric = (key: string) => METRICS.find((m) => m.key === key)!;
+
+describe('rangeStats', () => {
+  it('gives the lowest, the average and the highest point', () => {
+    expect(rangeStats([1, 2, 6])).toEqual({ min: 1, avg: 3, max: 6 });
+  });
+
+  it('gives nothing for no point', () => {
+    expect(rangeStats([])).toBeNull();
+  });
+});
+
+describe('axisFloor', () => {
+  it('starts Temperature and Power one step under their lowest point, rounded down to the step', () => {
+    expect(axisFloor(metric('temperature'), [54, 60])).toBe(40);
+    expect(axisFloor(metric('powerW'), [782, 900])).toBe(700);
+  });
+
+  it('starts Load and Memory at 0', () => {
+    expect(axisFloor(metric('cpu'), [117])).toBe(0);
+    expect(axisFloor(metric('memory'), [88])).toBe(0);
+  });
+
+  it('is 0 with no point, and never under 0', () => {
+    expect(axisFloor(metric('temperature'), [])).toBe(0);
+    expect(axisFloor(metric('temperature'), [5])).toBe(0);
+  });
+});
+
+describe('warnBand', () => {
+  it('runs from the threshold to the top of the warning zone', () => {
+    expect(warnBand(metric('memory'), [88])).toEqual({ from: 85, to: 100 });
+    expect(warnBand(metric('temperature'), [60])).toEqual({ from: 80, to: 90 });
+  });
+
+  it('reaches the highest point when it is higher, so a host that overheats is in it whole', () => {
+    expect(warnBand(metric('temperature'), [60, 95])).toEqual({ from: 80, to: 95 });
+  });
+
+  it('is none for a metric with no threshold', () => {
+    expect(warnBand(metric('cpu'), [117])).toBeNull();
+    expect(warnBand(metric('powerW'), [800])).toBeNull();
   });
 });
