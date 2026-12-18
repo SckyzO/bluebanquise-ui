@@ -39,7 +39,7 @@ for (const width of [390, 1440]) {
 test('in a 768 px column at 1440 px, the preview sits under the state list', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openOwnStyleEditor(page);
-  const preview = page.getByRole('region', { name: 'Preview' });
+  const preview = page.getByRole('region', { name: 'Preview', exact: true });
   await expect(preview).toBeVisible();
   // The state list is the grid cell before the preview.
   const states = preview.locator('xpath=preceding-sibling::div[1]');

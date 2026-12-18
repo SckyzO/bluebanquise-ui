@@ -18,6 +18,9 @@ describe('NodeMapStylePreview', () => {
   it('draws the grid as a card', () => {
     render(<NodeMapStylePreview style={DEFAULT_NODE_MAP_STYLE} layer="slurm" />);
     const grid = screen.getByLabelText('Preview of the Slurm layer');
+    // In jsdom `card` only shows as the frame classes on the grid group: no extra role or heading.
+    expect(grid).toHaveAttribute('role', 'group');
+    expect(grid.className).toMatch(/\brounded-2xl\b/);
     expect(grid.className).toMatch(/\bborder\b/);
   });
 
@@ -25,6 +28,7 @@ describe('NodeMapStylePreview', () => {
     const { container } = render(
       <NodeMapStylePreview style={DEFAULT_NODE_MAP_STYLE} layer="slurm" />
     );
+    // The totals below carry the test; this only guards the capped width.
     expect(container.querySelector('.max-w-72')).toBeNull();
     const rows = within(screen.getByRole('list', { name: 'Sample partitions' })).getAllByRole(
       'listitem'
@@ -32,7 +36,7 @@ describe('NodeMapStylePreview', () => {
     expect(rows).toHaveLength(PREVIEW_PARTITIONS.length);
     PREVIEW_PARTITIONS.forEach((p, i) => {
       const total = Object.values(p.counts).reduce((a, b) => a + b, 0);
-      expect(rows[i]).toHaveTextContent(`${total} nodes`);
+      expect(rows[i].lastElementChild?.textContent).toMatch(new RegExp(`^${total} nodes$`));
     });
   });
 
