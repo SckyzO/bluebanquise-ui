@@ -265,6 +265,26 @@ describe('SilenceDialog', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
   });
 
+  it('says which alert did not fire, when the one in scope was not firing', () => {
+    // c330 fires two other alerts: "No alert fired" would be false.
+    mount(['c330'], { alertname: 'HostHighTemperature' });
+    fireEvent.click(confirm());
+    expect(
+      screen.getByText(
+        'HostHighTemperature did not fire on c330: the silence mutes it once it does.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Mutes now' })).not.toBeInTheDocument();
+    cleanup();
+
+    // svc4's NodeClockSkew is silenced already: the scope the host page opens on.
+    mount(['svc4']);
+    fireEvent.click(confirm());
+    expect(
+      screen.getByText('NodeClockSkew did not fire on svc4: the silence mutes it once it does.')
+    ).toBeInTheDocument();
+  });
+
   it('the until-maintenance silence links itself in the store', () => {
     const { packs, source } = mount(['c211', 'c212']);
     const link = vi.spyOn(source.store, 'linkSilence').mockImplementation(() => {});

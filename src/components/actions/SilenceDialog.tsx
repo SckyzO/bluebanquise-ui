@@ -13,7 +13,15 @@ import {
 } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { USER } from '../../app/role';
-import { formatWhen, pickerClock, pickerDay, timeOf, useTimeZone } from '../../app/time';
+import {
+  formatPickerDay,
+  formatWhen,
+  pickedDay,
+  pickerClock,
+  pickerDay,
+  timeOf,
+  useTimeZone,
+} from '../../app/time';
 import type { Alert, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { inMaintenance } from '../../data/production';
@@ -64,12 +72,6 @@ const titleOf = (alertname: string | null, hosts: readonly string[]) =>
 /** The end a choice of For gives from `now`: Custom's is the pickers'. */
 const endOf = (choice: string, now: number) =>
   choice === UNTIL ? now + SILENCE_UNTIL_MAINTENANCE_MS : now + Number(choice) * HOUR;
-
-/** A day DatePicker gives, at its midnight, as the dialog holds it. */
-const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-/** A day as the app writes it: "17 Dec 2026". */
-const formatDay = (d: Date) =>
-  d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** "alertname = HostHighTemperature", "host =~ c301|c302", as Alertmanager reads them. */
 function matcherLines(alertname: string | null, hosts: readonly string[]): string[] {
@@ -165,8 +167,11 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
               </ul>
             </div>
           ) : (
+            // Nothing it holds was firing: the alert in scope may not be, while others are.
             <p className="text-sm">
-              No alert fired on {where}: the silence mutes them once they do.
+              {made.alertname === null
+                ? `No alert fired on ${where}: the silence mutes them once they do.`
+                : `${made.alertname} did not fire on ${fold(made.hosts)}: the silence mutes it once it does.`}
             </p>
           )}
           <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
@@ -421,12 +426,12 @@ export function SilenceDialog({
                         label="End"
                         fullWidth
                         value={custom.day}
-                        format={formatDay}
+                        format={formatPickerDay}
                         fromDate={pickerDay(now, timeZone)}
                         toDate={pickerDay(now + CUSTOM_RANGE_MS[1], timeZone)}
                         // A click on the day picked clears it: the day stays.
                         onChange={(d) => {
-                          if (d) setCustom((c) => ({ ...c, day: dayOf(d) }));
+                          if (d) setCustom((c) => ({ ...c, day: pickedDay(d) }));
                           edited();
                         }}
                       />

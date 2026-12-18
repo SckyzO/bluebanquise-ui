@@ -35,9 +35,11 @@ test('the dialogs of the Actions menu open on their field, and one Escape gives 
     await expect(dialog).toBeHidden();
     await expect(actions).toBeFocused();
   };
-  // The note's dialog, then the shared action dialog: Resume asks a reason too.
+  // The note's dialog, the silence dialog on its comment, then the shared action dialog: Resume
+  // asks a reason too.
   for (const [item, field] of [
     [/^Add note…/, /^Note/],
+    [/^Silence…/, /^Comment/],
     [/^Acknowledge error…/, /^Reason/],
     [/^Resume…/, /^Reason/],
   ] as const) {

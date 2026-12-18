@@ -4,7 +4,9 @@ import {
   formatClock,
   formatFull,
   formatWhen,
+  formatPickerDay,
   formatWithinWeek,
+  pickedDay,
   pickerClock,
   pickerDay,
   timeOf,
@@ -143,5 +145,11 @@ describe('the pickers', () => {
     for (const zone of ['UTC', 'Asia/Tokyo', undefined]) {
       expect(timeOf(pickerDay(t, zone), pickerClock(t, zone), zone)).toBe(t);
     }
+  });
+
+  it('a day DatePicker gives is held at its midnight, and written as the app writes a day', () => {
+    const picked = pickedDay(new Date(2026, 11, 12, 15, 30));
+    expect(picked).toEqual(new Date(2026, 11, 12));
+    expect(formatPickerDay(picked)).toBe('12 Dec 2026');
   });
 });

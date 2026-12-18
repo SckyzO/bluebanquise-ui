@@ -154,6 +154,16 @@ export function pickerDay(t: number, timeZone: string | undefined): Date {
   return new Date(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate());
 }
 
+/** A day DatePicker gives, at its midnight, as a dialog holds it. */
+export function pickedDay(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+/** A day of DatePicker as the app writes it: "12 Dec 2026". */
+export function formatPickerDay(d: Date): string {
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /** The clock of `t` in `timeZone`, as TimePicker takes it: "08:00". */
 export function pickerClock(t: number, timeZone: string | undefined): string {
   const wall = new Date(wallClock(t, timeZone));
