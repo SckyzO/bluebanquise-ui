@@ -10,6 +10,7 @@ import { RoleProvider } from '../../app/RoleProvider';
 import { DEFAULT_CONFIG } from '../../config';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { defineTabs } from '../tabParam';
 import { Settings } from '../Settings';
 import { LeaveGuard } from './LeaveGuard';
 
@@ -173,41 +174,54 @@ describe('switching the role with unsaved configuration changes', () => {
   });
 });
 
-describe('the tab the guard sits on', () => {
-  function TabHarness({ tab }: { tab?: 'preferences' | 'configuration' }) {
+describe('the tabs the guard knows', () => {
+  const TABS = defineTabs(['a', 'b', 'c']);
+  function TabHarness({ within }: { within?: readonly string[] }) {
     const router = useState(() =>
       createMemoryRouter(
         [
           {
-            path: '/settings',
+            path: '/page',
             element: (
               <>
-                <LeaveGuard dirty onDiscard={() => {}} tab={tab} />
-                <button
-                  type="button"
-                  onClick={() => void router.navigate('/settings?tab=configuration')}
-                >
-                  go to Configuration
+                <LeaveGuard dirty onDiscard={() => {}} tabs={TABS} within={within} />
+                <button type="button" onClick={() => void router.navigate('/page?tab=b')}>
+                  go to b
+                </button>
+                <button type="button" onClick={() => void router.navigate('/page?tab=c')}>
+                  go to c
+                </button>
+                <button type="button" onClick={() => void router.navigate('/other')}>
+                  go elsewhere
                 </button>
               </>
             ),
           },
+          { path: '*', element: null },
         ],
-        { initialEntries: [tab === 'preferences' ? '/settings' : '/settings?tab=configuration'] }
+        { initialEntries: ['/page?tab=a'] }
       )
     )[0];
     return <RouterProvider router={router} useTransitions={false} />;
   }
 
-  it('tab="preferences" asks on navigating to ?tab=configuration', () => {
-    render(<TabHarness tab="preferences" />);
-    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
+  it('asks on a ?tab= outside within', () => {
+    render(<TabHarness within={['a', 'b']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'go to c' }));
     expect(asked()).toBeInTheDocument();
   });
 
-  it('the default lets ?tab=configuration through', () => {
-    render(<TabHarness />);
-    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
+  it('lets a ?tab= inside within through', () => {
+    render(<TabHarness within={['a', 'b']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'go to b' }));
     expect(asked()).toBeNull();
+  });
+
+  it('with no within, a tab change never asks, a page change does', () => {
+    render(<TabHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'go to c' }));
+    expect(asked()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'go elsewhere' }));
+    expect(asked()).toBeInTheDocument();
   });
 });
