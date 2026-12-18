@@ -141,6 +141,18 @@ test('a ctrl-click on Logs opens a new page, and this one stays on the Overview'
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test('a sub-page has no horizontal scroll, and its header shows the state badge', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017/probes');
+    await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= 390),
+      'no sideways scroll'
+    ).toBe(true);
+    await expect(page.getByText('Out of production: 2 to fix')).toBeInViewport({ ratio: 1 });
+  });
+
   test('every section has no horizontal scroll, and the verdict and the header buttons are visible', async ({
     page,
   }) => {
@@ -554,6 +566,36 @@ for (const width of [1280, 1440, 2560]) {
     expect(await jobsScrollsSideways(page, 'c004')).toBe(false);
   });
 }
+
+test("c004's Jobs cells keep their text inside, and a clipped one carries its full text as a title", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1440 });
+  await page.goto('/hosts/c004');
+  const row = page.getByRole('table', { name: 'Jobs on c004' }).locator('tbody tr').first();
+  await expect(row).toBeVisible();
+  const cells = await row.locator('td').count();
+  expect(cells).toBe(6);
+  // The first four columns carry text: each has a title equal to its text.
+  for (let i = 0; i < 4; i++) {
+    const text = row.locator('td').nth(i).locator('> span');
+    expect(await text.getAttribute('title'), `column ${i}`).toBe(await text.textContent());
+  }
+  // Long values, as a job id of 8 digits or a long name would be.
+  const long = ['12345678', 'openfoam_les_restart', 'adupont_longname', 'partition_long_name'];
+  const crossing = await row.evaluate((tr, values) => {
+    const out: string[] = [];
+    values.forEach((v, i) => {
+      const cell = tr.querySelectorAll('td')[i]!;
+      const text = cell.firstElementChild as HTMLElement;
+      text.textContent = v;
+      const [t, c] = [text.getBoundingClientRect(), cell.getBoundingClientRect()];
+      if (t.right > c.right + 0.5) out.push(`${i}: ${v}`);
+    });
+    return out;
+  }, long);
+  expect(crossing, 'text crossing its cell').toEqual([]);
+});
 
 test.describe('at 2560 px', () => {
   test.use({ viewport: { width: 2560, height: 1440 } });
