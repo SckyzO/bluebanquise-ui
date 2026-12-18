@@ -6,6 +6,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+. tests/make/wait-for.sh
 
 dir=$(mktemp -d)
 pids=()
@@ -21,18 +22,6 @@ status=0
 fail() {
   echo "FAIL: $1" >&2
   status=1
-}
-
-# wait_for <description> <command...>: poll every 50 ms, give up after 10 s.
-wait_for() {
-  local what="$1"
-  shift
-  for _ in $(seq 1 200); do
-    "$@" && return 0
-    sleep 0.05
-  done
-  fail "timed out waiting for $what"
-  return 1
 }
 exists() { [ -e "$dir/$1" ]; }
 

@@ -1,0 +1,38 @@
+# The lab: a simulated BlueBanquise site behind Apache. lab/lab.sh drives it, through make; the base
+# publishes no port. The site and Apache carry the path of the worktree that started them.
+services:
+  # The site: the simulator on the real clock, answering as the packs and slurmrestd on mg1.
+  site:
+    image: bluebanquise-ui-lab-site:latest
+    # Built by make lab-image, never pulled.
+    pull_policy: never
+    read_only: true
+    tmpfs: [/tmp]
+    # The directory, not the files: an edited users file is read again, as the packs do.
+    volumes:
+      - ./users:/etc/bluebanquise/webui:ro
+    # The management host of the packs and slurmrestd. The 488 host names come with L2's render.
+    networks:
+      default:
+        aliases: [mg1]
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
+
+  # Apache in front of the packs, configured as the pack roles render it.
+  apache:
+    image: httpd:2.4.72@sha256:9cf7522cf82993ba13c53f0a81ff3b4fff5ae2a7e50daaa95421fbf13f8ec82f
+    # The runtime files go to /tmp (httpd.conf), so the root stays read-only.
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./config/apache:/usr/local/apache2/conf/lab:ro
+    command: [httpd-foreground, -f, conf/lab/httpd.conf]
+    depends_on:
+      site:
+        condition: service_healthy
+    # The image is Debian, with bash and no HTTP client: a TCP connect says Apache listens.
+    healthcheck:
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/80']
+      interval: 2s
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
