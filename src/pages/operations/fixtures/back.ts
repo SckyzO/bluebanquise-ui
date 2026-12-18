@@ -1,4 +1,4 @@
-// Test helper of Back today and the band: a return to production as the board lists it, by hand.
+// Test helper of Back today and the handover band: a return to production as the board lists it, by hand.
 import type { Board } from '../../../data/model';
 import { HOUR, NOW } from './ops';
 

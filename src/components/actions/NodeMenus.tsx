@@ -34,7 +34,7 @@ import { NO_NODE_CHECKED } from './guards';
 import { handleCount, menuItems, type MenuGroup, type MenuItem } from './menuItems';
 import { useNodeAction } from './useNodeAction';
 
-// Each item has the icon of its action in the band and the Back to production card.
+// Each item has the icon of its action in the menus and the Back to production card.
 const ICONS: Record<NodeActionKey, LucideIcon> = {
   powerOn: Power,
   powerOff: CircleOff,

@@ -189,7 +189,7 @@ test.describe('the Now tab', () => {
     await expect(cellOf(page, 'io11', 'Last update')).toHaveText('25 min ago: note by jdoe');
     await expect(cellOf(page, 'c017', 'Last update')).toHaveText('20 min ago: Took it by mlefevre');
     // A step is named by the app, not written by anyone: a viewer reads its name.
-    await expect(cellOf(page, 'g013', 'Last update')).toHaveText('step 4 of 5: End maintenance');
+    await expect(cellOf(page, 'g013', 'Last update')).toHaveText('step 5 of 6: End maintenance');
     await expect(cellOf(page, 'c098', 'What')).toContainText('Slurm: drained');
     // Not in a cell, a label, an id or a tooltip either.
     const html = await page.locator('body').innerHTML();
