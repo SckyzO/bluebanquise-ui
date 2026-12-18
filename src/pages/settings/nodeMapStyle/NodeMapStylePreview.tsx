@@ -80,21 +80,24 @@ export function NodeMapStylePreview({ style, layer }: { style: NodeMapStyle; lay
           <SectionLabel as="h4">Partitions</SectionLabel>
           <ul
             aria-label="Sample partitions"
-            className="flex flex-col gap-4 rounded-xl border border-(--color-border) bg-(--color-bg-elevated) p-5"
+            className="@container flex flex-col gap-4 rounded-xl border border-(--color-border) bg-(--color-bg-elevated) p-5"
           >
             {PREVIEW_PARTITIONS.map((p) => {
               const total = Object.values(p.counts).reduce((a, b) => a + b, 0);
               return (
                 <li
                   key={p.name}
-                  className="grid grid-cols-[6rem_minmax(0,1fr)_5rem] items-center gap-4 text-sm"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 text-sm @md:grid-cols-[6rem_minmax(0,1fr)_5rem]"
                 >
                   <span className="font-mono">{p.name}</span>
-                  <StateBar
-                    fill
-                    states={partitionStates.map((s) => ({ ...s, count: p.counts[s.key] ?? 0 }))}
-                    lookOf={slurmLook}
-                  />
+                  {/* Under the name on a narrow container, between name and total on a wide one. */}
+                  <div className="order-last col-span-2 min-w-0 @md:order-none @md:col-span-1">
+                    <StateBar
+                      fill
+                      states={partitionStates.map((s) => ({ ...s, count: p.counts[s.key] ?? 0 }))}
+                      lookOf={slurmLook}
+                    />
+                  </div>
                   <span className="text-right text-(--color-text-secondary)">{total} nodes</span>
                 </li>
               );
