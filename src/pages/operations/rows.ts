@@ -21,6 +21,13 @@ export function byHolders(a: Holder, b: Holder): number {
   return b.count - a.count || (a.user < b.user ? -1 : a.user > b.user ? 1 : 0);
 }
 
+/** The holders by name, the reader as "you": "jdoe", "alice and you", "jdoe, alice and 2 more". */
+export function holderNames(holders: readonly Holder[]): string {
+  const names = holders.map((h) => (h.mine ? 'you' : h.user));
+  if (names.length <= 2) return names.join(' and ');
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+}
+
 /**
  * Stage, then rank, then the oldest: the unclaimed first, the worst first. A row's nodes are its
  * own, so its first node settles a tie, never its cause, which a viewer must not be sorted on.

@@ -22,7 +22,7 @@ import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { NO_UPDATE_TONE, ageTone, formatDuration, noUpdateText } from './age';
-import { STAGE_ORDER, freeHosts, titleOf } from './rows';
+import { STAGE_ORDER, freeHosts, holderNames, titleOf } from './rows';
 import { STAGE_INTENT } from './stageIntent';
 import type { LastUpdate, Row } from './stages';
 import type { Chip, Stage } from './types';
@@ -206,12 +206,6 @@ function Age({
   );
 }
 
-/** "jdoe", "alice and mlefevre", "jdoe, alice and 2 more". */
-function namesOf(names: string[]): string {
-  if (names.length <= 2) return names.join(' and ');
-  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
-}
-
 function Who({ row }: { row: Row }) {
   const { holders, total, startedBy } = row.who;
   if (holders.length === 0) {
@@ -224,7 +218,7 @@ function Who({ row }: { row: Row }) {
     );
   }
   const held = holders.reduce((n, h) => n + h.count, 0);
-  const names = namesOf(holders.map((h) => (h.mine ? 'you' : h.user)));
+  const names = holderNames(holders);
   return (
     <span className="inline-flex items-center gap-2">
       <AvatarGroup size="xs" max={3} avatars={holders.map((h) => ({ name: h.user }))} />

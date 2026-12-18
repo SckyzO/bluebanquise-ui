@@ -23,7 +23,7 @@ const ORDER = ['maint:', 'alert:NodeDown', 'check:', 'alert:', 'slurm:down:', 's
 const orderOf = (cause: string) => ORDER.findIndex((prefix) => cause.startsWith(prefix));
 
 // A signal before its time is settled: `at` is null when it has none of its own.
-type Raw = Omit<Signal, 'host' | 'at'> & { at: number | null };
+type Raw = Omit<Signal, 'host' | 'at' | 'atIsFallback'> & { at: number | null };
 // A maintenance signal carries who and why, for its item.
 type Found = Raw & { maintenance?: Item['maintenance'] };
 
@@ -114,6 +114,7 @@ function alertSignal(a: Alert, label: string, silenceEnds: ReadonlyMap<string, n
     ...BY_SEVERITY[a.severity],
     at: a.since,
     silencedUntil: until,
+    summary: a.summary,
   };
 }
 
@@ -147,6 +148,7 @@ function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
     rank: 1,
     at,
     silencedUntil: null,
+    summary: null,
   };
 }
 
@@ -166,6 +168,7 @@ function slurmSignal(h: Host): Raw | null {
     rank: down ? 1 : 3,
     at: h.slurmReasonAt,
     silencedUntil: null,
+    summary: null,
   };
 }
 
@@ -188,6 +191,7 @@ function maintenanceSignal(
     rank: 4,
     at: read === null ? null : read.since,
     silencedUntil: null,
+    summary: null,
     maintenance,
   };
 }
@@ -216,8 +220,6 @@ interface Node {
   host: Host;
   index: number;
   signal: Signal;
-  /** The signal's time is the snapshot's: none from the packs, none seen yet. */
-  fallback: boolean;
   others: Raw[];
   maintenance: Item['maintenance'];
 }
@@ -311,6 +313,7 @@ function itemOf(
   const title = planEnded ?? reasonTitle;
   const ends = nodes.map((n) => n.signal.silencedUntil);
   return {
+    cause: first.signal.cause,
     kind: maintenance === null ? 'issue' : 'maintenance',
     title,
     publicTitle,
@@ -320,7 +323,8 @@ function itemOf(
     racks,
     outside: racks.length === 0 ? 0 : nodes.filter((n) => !named.has(n.host.rack)).length,
     start: first.signal.at,
-    startIsFallback: first.fallback,
+    startIsFallback: first.signal.atIsFallback,
+    signals: new Map(nodes.map((n) => [n.host.name, n.signal])),
     also: alsoOf(nodes),
     // Silenced while every node is, until the first of their silences ends.
     silencedUntil: ends.every((e): e is number => e !== null) ? Math.min(...ends) : null,
@@ -352,8 +356,12 @@ export function itemsOf(
     const node: Node = {
       host,
       index,
-      signal: { ...raw, host: host.name, at: known ?? snapshot.now },
-      fallback: known === undefined,
+      signal: {
+        ...raw,
+        host: host.name,
+        at: known ?? snapshot.now,
+        atIsFallback: known === undefined,
+      },
       others,
       maintenance,
     };
@@ -371,7 +379,9 @@ export function itemsOf(
     // On a tie, a node with a time of its own goes first: it starts the group.
     nodes.sort(
       (a, b) =>
-        a.signal.at - b.signal.at || Number(a.fallback) - Number(b.fallback) || a.index - b.index
+        a.signal.at - b.signal.at ||
+        Number(a.signal.atIsFallback) - Number(b.signal.atIsFallback) ||
+        a.index - b.index
     );
     let group: Node[] = [];
     for (const node of nodes) {
@@ -401,6 +411,11 @@ export function untimedKeys(snapshot: Snapshot): string[] {
     }
   }
   return keys.sort();
+}
+
+/** The item a node is in: one at most, so `?issue=<node>` finds it after any regrouping. */
+export function itemOfHost(items: readonly Item[], host: string): Item | undefined {
+  return items.find((i) => i.hosts.includes(host));
 }
 
 /** The firing alerts with no `host` label: about no node, so in no item. */
