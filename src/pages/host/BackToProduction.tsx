@@ -193,7 +193,7 @@ export function BackToProduction({
   const going = running?.kind === 'back';
   const blocked = runBlockedReason(steps, running?.kind === 'takeOut');
   const next = steps.find((s) => s.state !== 'done');
-  const section = useRef<HTMLElement>(null);
+  const section = useRef<HTMLElement | null>(null);
   const pending = useRef<StepId | null>(null);
   const stateAtClick = useRef<ProductionStep['state'] | null>(null);
 
@@ -246,8 +246,8 @@ export function BackToProduction({
   });
 
   // Stop, while a run goes: when the run ends with the focus on it, the focus goes to Run, else
-  // to the card's heading. When the card goes with it, the host back in production, the page's
-  // heading takes it. React calls the ref's cleanup as Stop leaves, while it still has the focus.
+  // to the card's heading. React calls the ref's cleanup as Stop leaves, while it still has the
+  // focus.
   const stopHadFocus = useRef(false);
   const stopRef = useCallback((stop: HTMLButtonElement | null) => {
     if (stop === null) return;
@@ -263,9 +263,23 @@ export function BackToProduction({
     if (run) run.focus();
     else focusHeading(section.current?.querySelector<HTMLElement>('h2'));
   });
+
+  // When the card goes with the host back in production while it holds the focus, the page's
+  // heading takes it: Stop as the run ends, or Resume…, which its dialog gave the focus back to
+  // before Slurm showed the node back. React calls the ref's cleanup as the card leaves, while it
+  // still has the focus.
+  const hadFocus = useRef(false);
+  const sectionRef = useCallback((el: HTMLElement | null) => {
+    section.current = el;
+    if (el === null) return;
+    return () => {
+      hadFocus.current = el.contains(document.activeElement);
+      section.current = null;
+    };
+  }, []);
   useEffect(
     () => () => {
-      if (stopHadFocus.current) focusIfLost();
+      if (hadFocus.current) focusIfLost();
     },
     []
   );
@@ -388,7 +402,7 @@ export function BackToProduction({
   };
 
   return (
-    <section ref={section} aria-labelledby={titleId}>
+    <section ref={sectionRef} aria-labelledby={titleId}>
       {/* Tinted with the accent, as the mockup sets the way back apart from the other cards. */}
       <Card padding="none" className="border-brand-500/30">
         <div className="bg-brand-500/5 p-3">

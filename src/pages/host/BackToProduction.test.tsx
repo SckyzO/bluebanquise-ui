@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
@@ -354,7 +354,11 @@ describe('BackToProduction', () => {
     const mark = row(2).querySelector('[aria-hidden="true"]')!;
     expect(mark.className).toMatch(/red/);
     expect(mark).not.toHaveClass('bg-brand-500');
-    expect(within(row(2)).getByText(/still fail/).closest('span.block')!.className).toMatch(/red/);
+    expect(
+      within(row(2))
+        .getByText(/still fail/)
+        .closest('span.block')!.className
+    ).toMatch(/red/);
   });
 
   it('gives the focus back to the next step once its dialog step is done, else to Run', () => {
@@ -511,6 +515,29 @@ describe('BackToProduction', () => {
     // Done: the card goes with the host back in production, and the page's heading takes it.
     first.gone();
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it("gives the page's heading the focus when the card goes with it, and takes none it did not have", () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      { id: 'probe', state: 'done' },
+      { id: 'ack', state: 'done' },
+      { id: 'endMaint', state: 'done' },
+      { id: 'resume', state: 'todo' },
+    ];
+    // Resume's result was closed before Slurm showed the node back: Resume… got the focus back,
+    // then the card went with the host back in production.
+    const first = show('c017', { steps });
+    act(() => within(row(5)).getByRole('button', { name: 'Resume…' }).focus());
+    first.gone();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    cleanup();
+
+    // The focus was not in the card: the card going leaves it where it is.
+    const second = show('c017', { steps });
+    expect(document.body).toHaveFocus();
+    second.gone();
+    expect(document.body).toHaveFocus();
   });
 
   it('names each step row "Step N, state: title" for a screen reader, with the mark hidden', () => {
