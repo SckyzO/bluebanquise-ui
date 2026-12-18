@@ -47,12 +47,15 @@ export const styleField = (layer: Layer, state: string) =>
 
 const customLinkField = (index: number, part: 'name' | 'url') => `${CUSTOM_LINKS}.${index}.${part}`;
 
-/** The custom links as the draft's one text field: every link whole, so that two equal lists give equal text. */
+/**
+ * The custom links as the draft's one text field, as typed: a name is trimmed when it is compared,
+ * judged and saved, not while it is typed, so that it can hold a space.
+ */
 export const customLinksText = (links: readonly CustomLink[]) =>
   JSON.stringify(
     links.map(({ name, url, icon, operatorsOnly }) => ({
-      name: name.trim(),
-      url: url.trim(),
+      name,
+      url,
       icon: icon ?? 'link',
       operatorsOnly: operatorsOnly ?? false,
     }))
@@ -60,6 +63,15 @@ export const customLinksText = (links: readonly CustomLink[]) =>
 
 /** The list the draft's text holds. The text is written by `customLinksText` only. */
 export const parseCustomLinks = (text: string) => JSON.parse(text) as CustomLink[];
+
+const trimmedCustomLinks = (text: string) =>
+  customLinksText(
+    parseCustomLinks(text).map((link) => ({
+      ...link,
+      name: link.name.trim(),
+      url: link.url.trim(),
+    }))
+  );
 
 const LINK_PREFIX = 'links.';
 const SOURCE_PREFIX = 'sources.';
@@ -132,7 +144,7 @@ const isUrlField = (field: string) =>
 // Operations threshold is the input's, only the amber-below-red rule is checked here.
 const normalize = (field: string, text: string) =>
   field === CUSTOM_LINKS
-    ? customLinksText(parseCustomLinks(text))
+    ? trimmedCustomLinks(text)
     : isUrlField(field) || field.startsWith(KPI_PREFIX)
       ? text.trim()
       : (field === CARDS_MAX && check(field, text) === null) || field.startsWith(OPERATIONS_PREFIX)
@@ -176,7 +188,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     [CARDS_MAX]: String(config.slurm.partitionsCardsMax),
   };
   values[VERDICT_COLOR] = config.hosts.verdictColor;
-  values[CUSTOM_LINKS] = customLinksText(config.customLinks);
+  values[CUSTOM_LINKS] = trimmedCustomLinks(customLinksText(config.customLinks));
   for (const key of Object.keys(config.links) as (keyof Config['links'])[]) {
     values[linkField(key)] = config.links[key];
   }

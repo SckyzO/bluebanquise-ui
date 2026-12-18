@@ -375,6 +375,18 @@ describe('useConfigDraft', () => {
       expect(result.current.errors).toEqual({});
     });
 
+    it('keeps a typed space in the draft, and compares and judges the trimmed text', () => {
+      const { result } = draft();
+      const wiki = { name: 'Wiki', url: 'https://w.example', icon: 'link', operatorsOnly: false };
+      act(() => result.current.set(CUSTOM_LINKS, text([wiki])));
+      act(() => result.current.save());
+      act(() => result.current.set(CUSTOM_LINKS, text([{ ...wiki, name: 'Wiki ' }])));
+      expect(JSON.parse(result.current.draft[CUSTOM_LINKS])[0].name).toBe('Wiki ');
+      expect(result.current.dirty).toBe(false);
+      act(() => result.current.set(CUSTOM_LINKS, text([{ ...wiki, name: '   ' }])));
+      expect(result.current.errors['customLinks.0.name']).toBe('Enter a name');
+    });
+
     it('save writes overrides.customLinks, names trimmed', () => {
       const { result } = draft();
       act(() =>
