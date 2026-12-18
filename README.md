@@ -65,6 +65,7 @@ One image for every environment. It runs a small Node server that serves the app
 | `BBUI_THANOS_URL`                 | Deep link to Thanos Query                                                         | `http://mg1:10902`               |
 | `BBUI_SLURM_PARTITIONS_LAYOUT`    | How the Slurm page shows partitions: `auto`, `cards` or `table`                   | `auto`                           |
 | `BBUI_SLURM_PARTITIONS_CARDS_MAX` | With `auto`, the most partitions shown as cards; more than that, a table          | `4`                              |
+| `BBUI_HOST_VERDICT_COLOR`         | The host page's verdict colour out of production: `risk`, `amber` or `worst`      | `risk`                           |
 | `BBUI_NODE_MAP_PRESET`            | The node map style's preset: `bluebanquise`, `colorblind`, `contrast` or `shapes` | `bluebanquise`                   |
 | `BBUI_BASE_PATH`                  | The path the UI is served under, for a reverse proxy that keeps the prefix        | `/`                              |
 | `BBUI_LISTEN`                     | Address and port the server listens on (`make run` maps 8080 itself)              | `0.0.0.0:8080`                   |

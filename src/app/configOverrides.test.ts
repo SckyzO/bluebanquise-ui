@@ -225,4 +225,29 @@ describe('config overrides', () => {
     expect(written.nodeMapStyle).toEqual(style);
     expect(validateConfig(written)).toEqual({ config, warning: null });
   });
+
+  describe('hosts.verdictColor', () => {
+    it('an override applies', () => {
+      const merged = applyOverrides(DEFAULT_CONFIG, { hosts: { verdictColor: 'worst' } });
+      expect(merged.hosts).toEqual({ verdictColor: 'worst' });
+    });
+
+    it('an invalid override keeps the deployed value', () => {
+      const deployed = { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' as const } };
+      const merged = applyOverrides(deployed, { hosts: { verdictColor: 'red' as never } });
+      expect(merged.hosts.verdictColor).toBe('amber');
+    });
+
+    it('configFile writes it, and round-trips with no warning', () => {
+      const config = applyOverrides(DEFAULT_CONFIG, { hosts: { verdictColor: 'worst' } });
+      const text = configFile(config);
+      expect(JSON.parse(text).hosts).toEqual({ verdictColor: 'worst' });
+      expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
+    });
+
+    it('is read back from storage', () => {
+      saveOverrides({ hosts: { verdictColor: 'amber' } });
+      expect(loadOverrides()).toEqual({ hosts: { verdictColor: 'amber' } });
+    });
+  });
 });

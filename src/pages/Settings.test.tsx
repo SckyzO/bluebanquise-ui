@@ -392,6 +392,7 @@ describe('the Settings page', () => {
     const names = [
       'Cluster',
       'Slurm',
+      'Host page',
       'Node map style',
       'Operations',
       'Links',
@@ -1442,5 +1443,34 @@ describe('the Saved filters section', () => {
     expect(within(row('Disk')).queryByText('Needs the operator level')).not.toBeInTheDocument();
     fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
     expect(screen.getByTestId('saved')).toHaveTextContent('["Disk"]');
+  });
+});
+
+describe('the Host page setting', () => {
+  it('shows its three options and its help text to an admin', () => {
+    show('admin');
+    expect(screen.getByRole('heading', { name: 'Host page' })).toBeInTheDocument();
+    const group = screen.getByRole('radiogroup', { name: 'Verdict colour out of production' });
+    for (const name of ['By risk', 'Always amber', 'Worst system']) {
+      expect(within(group).getByRole('radio', { name })).toBeInTheDocument();
+    }
+    expect(within(group).getByRole('radio', { name: 'By risk' })).toBeChecked();
+    expect(
+      screen.getByText(
+        'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('stores the choice on Save', () => {
+    show('admin');
+    fireEvent.click(screen.getByRole('radio', { name: 'Worst system' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(loadOverrides().hosts).toEqual({ verdictColor: 'worst' });
+  });
+
+  it('is not shown to someone who is not an admin', () => {
+    show('viewer');
+    expect(screen.queryByRole('heading', { name: 'Host page' })).not.toBeInTheDocument();
   });
 });

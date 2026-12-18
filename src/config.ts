@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
+import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
   DEFAULT_NODE_MAP_STYLE,
   findings,
@@ -60,6 +61,9 @@ export type Config = {
     partitionsLayout: PartitionsLayoutSetting;
     partitionsCardsMax: number;
   };
+  hosts: {
+    verdictColor: VerdictColor;
+  };
   kpis: Record<KpiKey, string>;
   operations: OperationsConfig;
   nodeMapStyle: NodeMapStyle;
@@ -78,6 +82,7 @@ export const DEFAULT_CONFIG: Config = {
     thanos: 'http://mg1:10902',
   },
   slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4 },
+  hosts: { verdictColor: 'risk' },
   kpis: DEFAULT_KPI_EXPRESSIONS,
   operations: DEFAULT_OPERATIONS,
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
@@ -109,6 +114,9 @@ export const isHttpUrl = (value: unknown): value is string => {
 
 const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
   PARTITIONS_LAYOUTS.some((layout) => layout === value);
+
+const isVerdictColor = (value: unknown): value is VerdictColor =>
+  VERDICT_COLORS.some((color) => color === value);
 
 // A positive integer, as a number or as a string of digits: the image template writes it
 // as a JSON string.
@@ -176,6 +184,16 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     }
   }
 
+  const rawHosts = parsed.hosts ?? {};
+  if (!isRecord(rawHosts)) {
+    problems.push('hosts must be an object');
+  }
+  const hosts = { ...DEFAULT_CONFIG.hosts };
+  if (isRecord(rawHosts) && rawHosts.verdictColor !== undefined) {
+    if (isVerdictColor(rawHosts.verdictColor)) hosts.verdictColor = rawHosts.verdictColor;
+    else problems.push('hosts.verdictColor must be risk, amber or worst');
+  }
+
   const rawKpis = parsed.kpis ?? {};
   if (!isRecord(rawKpis)) {
     problems.push('kpis must be an object');
@@ -229,6 +247,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
   const unknown = [
     ['links', rawLinks, links],
     ['slurm', rawSlurm, slurm],
+    ['hosts', rawHosts, hosts],
     ['kpis', rawKpis, kpis],
     ['operations', rawOperations, operations],
   ].flatMap(([name, raw, known]) =>
@@ -267,7 +286,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     ...identical,
   ].filter((sentence) => sentence !== null);
   const warning = sentences.length ? sentences.join(' ') : null;
-  return { config: { clusterName, links, slurm, kpis, operations, nodeMapStyle }, warning };
+  return { config: { clusterName, links, slurm, hosts, kpis, operations, nodeMapStyle }, warning };
 }
 
 // A 404, or a page that is not JSON (the Vite dev server answers unknown paths with
