@@ -10,17 +10,15 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, type RefObject } from 'react';
+import type { RefObject } from 'react';
 import { alertmanagerUrl, exploreUrl, grafanaUrl, prometheusUrl } from '../../app/links';
-import { useTimeZone, formatWhen } from '../../app/time';
 import type { MenuItem } from '../../components/actions/menuItems';
 import { NodeMenus } from '../../components/actions/NodeMenus';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
 import { useConfig } from '../../config';
-import type { SlurmJob } from '../../data/model';
 import { holdsClaim } from '../../data/production';
-import { verdictOf, type Verdict, type VerdictIntent } from '../../data/verdict';
+import type { Verdict, VerdictIntent } from '../../data/verdict';
 import { ClaimLine } from './ClaimLine';
 import type { OpenDialog } from './HostActionDialogs';
 import { toLogQL } from '../logql';
@@ -63,12 +61,12 @@ const somethingToHandle = (input: HostInput) =>
  * line, the why line under it, and the meta with Open in at the end; the time range and the node menus on the host
  * (Probe now, Power and Actions) at the end of the first row. A menu item goes to `onAction`,
  * Take over to `onOpen`: the dialogs are the page's (`HostActionDialogs`). `running`, the kind of
- * the page's run while one goes, disables Take out of production. `jobs` are the host's running
- * jobs, newest first. `input.alerts` are the host's own, whatever their state.
+ * the page's run while one goes, disables Take out of production. `verdict` is what the page
+ * worked out of the host (`verdictOf`). `input.alerts` are the host's own, whatever their state.
  */
 export function HostPageHeader({
   input,
-  jobs,
+  verdict,
   paused,
   onPaused,
   onOpen,
@@ -76,7 +74,7 @@ export function HostPageHeader({
   running,
 }: {
   input: HostInput;
-  jobs: SlurmJob[];
+  verdict: Verdict;
   paused: boolean;
   onPaused: (paused: boolean) => void;
   onOpen: OpenDialog;
@@ -84,12 +82,7 @@ export function HostPageHeader({
   running?: 'back' | 'takeOut' | null;
 }) {
   const { host, inventory: h } = input.detail;
-  const { links, hosts } = useConfig();
-  const timeZone = useTimeZone();
-  const verdict = useMemo(
-    () => verdictOf(input, jobs, hosts.verdictColor, (t) => formatWhen(t, input.now, timeZone)),
-    [input, jobs, hosts.verdictColor, timeZone]
-  );
+  const { links } = useConfig();
   const Icon = VERDICT_ICONS[iconKey(verdict)];
   return (
     // Cosmos's PageHeader has no slot after the title, and keeps its meta in the title's column,

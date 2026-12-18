@@ -89,9 +89,14 @@ describe('productionSteps, with stepsDone and productionFacts', () => {
 
   it('reads maintenance from what Supervision says, not from its detail alone', () => {
     const mockup = hostFixture('c017-mockup');
-    const said = bend(mockup, { ok: true, host: { latched: false, packs: { ...mockup.detail.host.packs, supervision: 'ok' } } });
+    const said = bend(mockup, {
+      ok: true,
+      host: { latched: false, packs: { ...mockup.detail.host.packs, supervision: 'ok' } },
+    });
     expect(productionSteps(said)[3]?.state).toBe('done');
-    expect(productionFacts(said, productionSteps(said)).facts.map((f) => f.kind)).toEqual(['drained']);
+    expect(productionFacts(said, productionSteps(said)).facts.map((f) => f.kind)).toEqual([
+      'drained',
+    ]);
     expect(productionFacts(said, productionSteps(said)).suggestions).toEqual(['maintStart']);
   });
 
@@ -110,7 +115,11 @@ describe('runBlockedReason', () => {
     expect(runBlockedReason(steps, false)).toBe('Write down what was done first (step 1).');
     const t = Date.now();
     const noted = productionSteps(
-      bend(hostFixture('c017-mockup'), { notes: [{ text: 'fixed', by: 'a', at: t }], ok: true, lastProbe: t + 1 })
+      bend(hostFixture('c017-mockup'), {
+        notes: [{ text: 'fixed', by: 'a', at: t }],
+        ok: true,
+        lastProbe: t + 1,
+      })
     );
     expect(runBlockedReason(noted, false)).toBeNull();
     expect(runBlockedReason(noted, true)).toBe('Taking out of production is still running.');
@@ -182,11 +191,15 @@ describe('the run reducer', () => {
   it("after a 'job' step, goes on as soon as the job succeeds", () => {
     const steps = [step('drain', 1, { pack: 'slurm', after: 'job' })];
     const ok = job({ pack: 'slurm', action: 'drain', state: 'success', ended: 1500 });
-    expect(move(run({ kind: 'takeOut', ids: ['drain', 'maintStart'], job: sent }), steps, [ok])).toEqual({
+    expect(
+      move(run({ kind: 'takeOut', ids: ['drain', 'maintStart'], job: sent }), steps, [ok])
+    ).toEqual({
       move: 'advance',
     });
     expect(
-      move(run({ kind: 'takeOut', ids: ['drain'], job: sent }), steps, [{ ...ok, state: 'running' }])
+      move(run({ kind: 'takeOut', ids: ['drain'], job: sent }), steps, [
+        { ...ok, state: 'running' },
+      ])
     ).toEqual({ move: 'wait' });
   });
 
@@ -282,7 +295,8 @@ describe('the run reducer', () => {
     });
     expect(move(run({ job: sent }), back(), [running], 1000 + RUN_JOB_LIMIT_MS)).toEqual({
       move: 'stop',
-      message: 'Stopped at step 2: Probe now is still running after 2 minutes: the run stops, the job goes on.',
+      message:
+        'Stopped at step 2: Probe now is still running after 2 minutes: the run stops, the job goes on.',
     });
   });
 
@@ -298,7 +312,9 @@ describe('the run reducer', () => {
       move: 'stop',
       message: 'Stopped by you after Probe now.',
     });
-    expect(move(run({ stopping: true, index: 1 }), back({ done: true }, { done: false }), [])).toEqual({
+    expect(
+      move(run({ stopping: true, index: 1 }), back({ done: true }, { done: false }), [])
+    ).toEqual({
       move: 'stop',
       message: 'Stopped by you after Probe now.',
     });
@@ -334,12 +350,18 @@ describe('the run reducer', () => {
       move: 'stop',
       message: 'Stopped at step 2: Lost track of Probe now: its job is no longer listed.',
     });
-    expect(move(run({ job: sent }), back(), [job({ id: 'other' })])).toMatchObject({ move: 'stop' });
+    expect(move(run({ job: sent }), back(), [job({ id: 'other' })])).toMatchObject({
+      move: 'stop',
+    });
   });
 
   it("skips a step already done, and counts a 'state' step done though its job failed", () => {
     expect(move(run(), back({ done: true }), [])).toEqual({ move: 'advance' });
-    const failed = job({ state: 'failed', ended: 1500, results: { c017: { ok: false, detail: 'x' } } });
+    const failed = job({
+      state: 'failed',
+      ended: 1500,
+      results: { c017: { ok: false, detail: 'x' } },
+    });
     expect(move(run({ job: sent }), back({ done: true }), [failed])).toEqual({ move: 'advance' });
     // Its job gone, a done step says nothing of the run's work: after the Director's Reset
     // cluster, a fresh c211 reads Probe now done, and the run must not go on to End maintenance.
@@ -370,6 +392,11 @@ describe('the run reducer', () => {
     expect(steps.map((s) => s.id)).toEqual(['probe', 'ack', 'endMaint', 'resume']);
     expect(steps.map((s) => s.number)).toEqual([2, 3, 4, 5]);
     expect(steps.every((s) => s.after === 'state')).toBe(true);
-    expect(steps.map((s) => s.pack)).toEqual(['supervision', 'supervision', 'supervision', 'slurm']);
+    expect(steps.map((s) => s.pack)).toEqual([
+      'supervision',
+      'supervision',
+      'supervision',
+      'slurm',
+    ]);
   });
 });

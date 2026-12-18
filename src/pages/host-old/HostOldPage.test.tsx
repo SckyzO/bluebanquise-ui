@@ -333,7 +333,10 @@ describe('the host page', () => {
   it('Add note… writes to the store, and the Notes panel lists the note', () => {
     const source = createSimulatorSource();
     const addNote = vi.fn(source.store.addNote);
-    renderHost('c017', 'operator', { ...source, store: { ...source.store, addNote } } as DataSource);
+    renderHost('c017', 'operator', {
+      ...source,
+      store: { ...source.store, addNote },
+    } as DataSource);
     fireEvent.click(button('Add note…'));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox'), {

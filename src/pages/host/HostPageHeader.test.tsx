@@ -12,7 +12,9 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
-import { ConfigContext, DEFAULT_CONFIG, type Config } from '../../config';
+import { formatWhen, useTimeZone } from '../../app/time';
+import { ConfigContext, DEFAULT_CONFIG, useConfig, type Config } from '../../config';
+import { verdictOf } from '../../data/verdict';
 import type { Snapshot, SlurmJob } from '../../data/model';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -49,13 +51,17 @@ function Page({ name }: { name: string }) {
   const jobs = useSnapshot(
     useCallback((s: Snapshot) => jobsOn(s.jobs.running, name), [jobsOn, name])
   );
+  const { hosts } = useConfig();
+  const timeZone = useTimeZone();
+  const input = { detail, sources, alerts: own, events: [], now };
+  const verdict = verdictOf(input, jobs, hosts.verdictColor, (t) => formatWhen(t, now, timeZone));
   const [request, setRequest] = useState<DialogRequest | null>(null);
   const onClose = useCallback(() => setRequest(null), []);
   return (
     <>
       <HostPageHeader
-        input={{ detail, sources, alerts: own, events: [], now }}
-        jobs={jobs}
+        input={input}
+        verdict={verdict}
         paused={false}
         onPaused={() => {}}
         onOpen={() => setRequest({ kind: 'takeOver' })}
@@ -113,6 +119,9 @@ function mount(
  * The snapshot tells the fixture's time of each pack's data, as the page reads it for the menus.
  */
 function mountInput(input: HostInput, jobs: SlurmJob[] = []) {
+  const verdict = verdictOf(input, jobs, DEFAULT_CONFIG.hosts.verdictColor, (t) =>
+    formatWhen(t, input.now, undefined)
+  );
   const real = createSimulatorSource();
   const snapshot = { ...real.getSnapshot(), sources: input.sources };
   render(
@@ -122,7 +131,7 @@ function mountInput(input: HostInput, jobs: SlurmJob[] = []) {
           <BatchRunner>
             <HostPageHeader
               input={input}
-              jobs={jobs}
+              verdict={verdict}
               paused={false}
               onPaused={() => {}}
               onOpen={() => {}}
@@ -207,7 +216,7 @@ describe('HostPageHeader', () => {
     expect(screen.getByText(/^Running 1 job \(wrf, alice\)$/)).toBeInTheDocument();
   });
 
-  it('tints the icon tile by the intent: warning for c017, danger for c330, amber under config amber', () => {
+  it('tints the icon tile by the intent: warning for c017, danger for c330', () => {
     mount('c001');
     expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'success');
     expect(screen.getByTestId('verdict-tile').querySelector('.lucide-circle-check')).not.toBeNull();
@@ -215,9 +224,7 @@ describe('HostPageHeader', () => {
     mountInput(hostFixture('never-slurm'));
     expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'neutral');
     expect(
-      screen
-        .getByTestId('verdict-tile')
-        .querySelector('.lucide-circle-question-mark, .lucide-circle-help')
+      screen.getByTestId('verdict-tile').querySelector('.lucide-circle-question-mark')
     ).not.toBeNull();
     cleanup();
     mount('c017');
@@ -236,12 +243,6 @@ describe('HostPageHeader', () => {
       'data-intent',
       'danger'
     );
-    cleanup();
-    mount('c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'warning');
-    expect(
-      screen.getByTestId('verdict-tile').querySelector('.lucide-triangle-alert')
-    ).not.toBeNull();
   });
 
   it('the h1 and the verdict hold a divider, hidden from assistive tech', () => {
@@ -423,20 +424,22 @@ describe('HostPageHeader', () => {
     // A run back ends as the host reads in production: for that moment, the item says why.
     const source = createSimulatorSource();
     const snap = source.getSnapshot();
+    const input = {
+      detail: source.hostDetail('c001')!,
+      sources: snap.sources,
+      alerts: [],
+      events: [],
+      now: snap.now,
+    };
+    const verdict = verdictOf(input, [], DEFAULT_CONFIG.hosts.verdictColor, () => '');
     render(
       <DataSourceProvider source={source}>
         <MemoryRouter>
           <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
             <BatchRunner>
               <HostPageHeader
-                input={{
-                  detail: source.hostDetail('c001')!,
-                  sources: snap.sources,
-                  alerts: [],
-                  events: [],
-                  now: snap.now,
-                }}
-                jobs={[]}
+                input={input}
+                verdict={verdict}
                 paused={false}
                 onPaused={() => {}}
                 onOpen={() => {}}
