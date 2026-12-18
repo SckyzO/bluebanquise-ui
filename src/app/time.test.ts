@@ -5,6 +5,9 @@ import {
   formatFull,
   formatWhen,
   formatWithinWeek,
+  pickerClock,
+  pickerDay,
+  timeOf,
   timeZoneOf,
   zoneSuffix,
 } from './time';
@@ -129,5 +132,16 @@ describe('formatWithinWeek', () => {
     expect(formatWithinWeek(t, now, 'UTC')).toBe('23:30 UTC');
     // 7 calendar days on there, the same weekday as now: the date.
     expect(formatWithinWeek(Date.UTC(2026, 11, 18, 8, 0), now, 'Asia/Tokyo')).toBe('18 Dec 17:00');
+  });
+});
+
+describe('the pickers', () => {
+  it('a time is the day and the clock the pickers hold in the Times zone, and back', () => {
+    const t = Date.UTC(2026, 11, 17, 23, 30);
+    expect(pickerClock(t, 'UTC')).toBe('23:30');
+    expect(pickerClock(t, 'Asia/Tokyo')).toBe('08:30');
+    for (const zone of ['UTC', 'Asia/Tokyo', undefined]) {
+      expect(timeOf(pickerDay(t, zone), pickerClock(t, zone), zone)).toBe(t);
+    }
   });
 });

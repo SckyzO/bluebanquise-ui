@@ -1,3 +1,4 @@
+import { fromWallClock, wallClock } from '../data/day';
 import type { TimeZonePref } from './preferences';
 import { usePreferences } from './preferencesContext';
 
@@ -123,4 +124,38 @@ export function formatWithinWeek(t: number, now: number, timeZone: string | unde
  */
 export function formatFull(t: number, timeZone: string | undefined): string {
   return `${dayOf(t, timeZone)} ${dayPart(t, 'year', timeZone)} ${clockOf(t, timeZone)}${zoneSuffix(timeZone)}`;
+}
+
+// The pickers draw in the browser's zone: a day is a `Date` at its midnight there, as DatePicker
+// takes it, and a clock is "HH:MM", as TimePicker takes it. A time is composed from them in the
+// Times zone with `Date.UTC` and `fromWallClock`, and read back with `wallClock`, never through a
+// `Date` of the browser's zone, where a time the browser's zone skips in spring moves an hour.
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** The time `day` at `clock` ("08:00") stands for in `timeZone`, or NaN with no time. */
+export function timeOf(day: Date, clock: string, timeZone: string | undefined): number {
+  const match = /^(\d{2}):(\d{2})$/.exec(clock);
+  if (match === null) return NaN;
+  const [hours, minutes] = [Number(match[1]), Number(match[2])];
+  return fromWallClock(
+    Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes),
+    timeZone
+  );
+}
+
+/**
+ * The day of `t` in `timeZone`, as DatePicker takes it: the midnight of its wall-clock date. Not
+ * `toCalendarDate`'s day: that one builds the whole wall clock in the browser's zone, and a time
+ * the browser skips just before midnight, as Nuuk does in spring, lands on the next day.
+ */
+export function pickerDay(t: number, timeZone: string | undefined): Date {
+  const wall = new Date(wallClock(t, timeZone));
+  return new Date(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate());
+}
+
+/** The clock of `t` in `timeZone`, as TimePicker takes it: "08:00". */
+export function pickerClock(t: number, timeZone: string | undefined): string {
+  const wall = new Date(wallClock(t, timeZone));
+  return `${two(wall.getUTCHours())}:${two(wall.getUTCMinutes())}`;
 }
