@@ -1,6 +1,6 @@
 # Settings and Profile: two pages, tabs, Cosmos 0.15
 
-Date: 2026-12-18. Status: draft.
+Date: 2026-12-18. Status: approved.
 
 Mockup (local, git-ignored): `../bluebanquise-ui-batch/.superpowers/mockups/settings-profile/`. It holds the screenshots, the throwaway spike as a patch on `cc4a6ec` (`spike.patch`, with `Profile.tsx` and `avatar.ts`), and the Slurm bar before and after. The spike runs on Cosmos 0.15.0 with the real components. It fixes the structure, the content and the look. It has no tests and none of its code is meant to be kept as it is.
 
