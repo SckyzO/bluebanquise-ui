@@ -27,10 +27,12 @@ async function hostDown() {
   return alerts.filter((a) => a.status.state === 'active');
 }
 
-/** The firing notifications for the rack's group since `t0`: the hosts of each. */
+/** The firing notifications for the rack's group since `t0`, the oldest first: the hosts of each. */
 async function rackNotifications(t0: number): Promise<string[][]> {
   const got = await notificationsSince(t0);
-  return got
+  // The control API lists the newest first.
+  return [...got]
+    .reverse()
     .map(
       (n) =>
         n.notification as {
@@ -98,7 +100,7 @@ describe('an alert travels the real chain', () => {
         )
         .toEqual([]);
 
-      // 4. One notification, with the 32 hosts.
+      // 4. The first notification, with the 32 hosts.
       await expect
         .poll(async () => (await rackNotifications(t0))[0] ?? [], {
           timeout: 150_000,

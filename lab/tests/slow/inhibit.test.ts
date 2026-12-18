@@ -76,7 +76,9 @@ describe('the default inhibition', () => {
         .poll(
           async () => {
             const got = await notificationsSince(t0);
-            const first = got
+            // The control API lists the newest first: the first firing notification is the last.
+            const first = [...got]
+              .reverse()
               .map(
                 (n) =>
                   n.notification as {
