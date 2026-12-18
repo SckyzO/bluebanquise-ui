@@ -67,7 +67,7 @@ export function ShortTimeline({
               );
             })}
           </ol>
-          <TabLink tab="events" onTab={onTab}>
+          <TabLink tab="journal" onTab={onTab}>
             All events
           </TabLink>
         </>

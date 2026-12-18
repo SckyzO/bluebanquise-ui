@@ -427,7 +427,7 @@ describe('ShortTimeline', () => {
     expect(text.indexOf('event number 2')).toBeLessThan(text.indexOf('event number 3'));
     expect(text).not.toContain('event number 4');
     fireEvent.click(screen.getByRole('link', { name: 'All events' }));
-    expect(onTab).toHaveBeenCalledWith('events');
+    expect(onTab).toHaveBeenCalledWith('journal');
   });
 
   it("writes an event as its pack, then its title and the pack's own words, the time under it", () => {

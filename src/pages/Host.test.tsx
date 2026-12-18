@@ -164,7 +164,7 @@ const openActions = () => {
   return within(screen.getByRole('menu', { name: 'Host actions' }));
 };
 
-const TABS = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Events', 'Logs', 'Console', 'Inventory'];
+const TABS = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Journal', 'Logs', 'Console', 'Inventory'];
 
 describe('the host page', () => {
   it('the tabs come in order, Probes with "1/9" when a check fails and Jobs with the running jobs', () => {
@@ -175,7 +175,7 @@ describe('the host page', () => {
     // The count is read out as a sentence, not as "1/9".
     expect(within(tab(/^Probes/)).getByText('1/9')).toBeInTheDocument();
     expect(tab(/^Probes/)).toHaveAccessibleName('Probes: 1 of 9 failed');
-    for (const other of ['Overview', 'Metrics', 'Events', 'Logs', 'Console', 'Inventory']) {
+    for (const other of ['Overview', 'Metrics', 'Journal', 'Logs', 'Console', 'Inventory']) {
       expect(tab(other)).toHaveAccessibleName(other);
     }
     cleanup();
@@ -205,6 +205,13 @@ describe('the host page', () => {
     expect(screen.getByRole('region', { name: 'State' })).toBeInTheDocument();
   });
 
+  it('?tab=events opens the Journal tab and keeps the range', () => {
+    mount('/hosts/c001?tab=events&range=6h');
+    expect(selected()).toHaveAccessibleName('Journal');
+    expect(screen.getByRole('region', { name: 'Journal' })).toBeInTheDocument();
+    expect(at()).toContain('range=6h');
+  });
+
   it('a tab change replaces the URL entry and keeps range; the Overview leaves tab out', () => {
     mount('/hosts/c017?range=6h');
     fireEvent.click(tab(/^Probes/));
@@ -223,7 +230,7 @@ describe('the host page', () => {
       ['Metrics tab', 'Metrics', '?tab=metrics'],
       ['Jobs tab', /^Jobs/, '?tab=jobs'],
       ['Logs tab', 'Logs', '?tab=logs'],
-      ['All events', 'Events', '?tab=events'],
+      ['All events', 'Journal', '?tab=journal'],
     ] as const;
     for (const [name, target, search] of links) {
       mount('/hosts/c017');
@@ -257,7 +264,7 @@ describe('the host page', () => {
       (name) => screen.getByRole('link', { name }).getAttribute('href')
     );
     expect(hrefs).toEqual(
-      ['probes', 'metrics', 'jobs', 'logs', 'events', 'inventory'].map(
+      ['probes', 'metrics', 'jobs', 'logs', 'journal', 'inventory'].map(
         (t) => `/hosts/c001?range=6h&tab=${t}`
       )
     );
@@ -509,11 +516,11 @@ describe('the host page', () => {
     () => {
       vi.useFakeTimers();
       try {
-        // Stop, from the band on the Events tab: the probe in flight ends, nothing follows it.
+        // Stop, from the band on the Journal tab: the probe in flight ends, nothing follows it.
         let { source, acts } = c211Repaired();
         mount('/hosts/c211', { source });
         runSteps('Run 3 steps');
-        fireEvent.click(tab('Events'));
+        fireEvent.click(tab('Journal'));
         fireEvent.click(band().getByRole('button', { name: 'Stop' }));
         play(5_000);
         expect(band().getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
