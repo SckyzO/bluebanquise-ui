@@ -159,7 +159,7 @@ describe('waitHealthy', () => {
   const badReport: HealthReport = { ok: false, parts: [{ name: 'site', ok: false, detail: 'lag 9000 ms' }] };
 
   function fake(statuses: number[]) {
-    let clock = 0;
+    let clock = 1_000_000;
     let calls = 0;
     return {
       calls: () => calls,

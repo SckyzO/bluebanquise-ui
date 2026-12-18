@@ -106,7 +106,7 @@ export async function checkHealth(deps: Deps): Promise<HealthReport> {
 }
 
 /**
- * Asks `url` once a second until it answers 200 or `deadlineMs` (on the `now` clock) has come.
+ * Asks `url` once a second until it answers 200 or `deadlineMs` has passed since the first read of `now`.
  * Gives the last report read, or null when none was.
  */
 export async function waitHealthy(
@@ -114,8 +114,9 @@ export async function waitHealthy(
   deadlineMs: number,
   deps: { now(): number; sleep(ms: number): Promise<void>; fetch: typeof fetch },
 ): Promise<HealthReport | null> {
+  const end = deps.now() + deadlineMs;
   let last: HealthReport | null = null;
-  while (deps.now() < deadlineMs) {
+  while (deps.now() < end) {
     try {
       const response = await deps.fetch(url, { signal: AbortSignal.timeout(POLL_CALL_TIMEOUT_MS) });
       const report = (await response.json()) as HealthReport;
