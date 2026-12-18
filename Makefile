@@ -8,6 +8,7 @@
 
 DEV_IMAGE := bluebanquise-ui-dev:latest
 IMAGE := bluebanquise-ui:latest
+LAB_SITE_IMAGE := bluebanquise-ui-lab-site:latest
 WORKSPACE := /workspace
 HOST_UID := $(shell id -u)
 HOST_GID := $(shell id -g)
@@ -24,7 +25,7 @@ export GID := $(HOST_GID)
 # write /tmp passes its own: make test-e2e E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image
+.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image lab-image
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -81,3 +82,6 @@ run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables
 
 test-e2e-image: image ## Playwright e2e against the runtime image (private docker network, no host port)
 	tests/e2e-lock.sh docker/e2e-image.sh $(IMAGE)
+
+lab-image: ## Build the lab's site image (never published)
+	docker build -t $(LAB_SITE_IMAGE) -f lab/site/Dockerfile .

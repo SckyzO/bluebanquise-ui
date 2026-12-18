@@ -1,0 +1,158 @@
+import { Agent, request } from 'node:http';
+import { createServer, type AddressInfo, type Server } from 'node:net';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createUsersReader } from '../../server/auth/users';
+import { createWorld } from '../../src/sim/world';
+import { SiteError, siteAnswers, startSite, type Site, type SitePorts } from './site';
+
+const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+const HOST = '127.0.0.1';
+const ANY_PORTS: SitePorts = { supervision: 0, operation: 0, slurm: 0, slurmrestd: 0 };
+const LOGIN = { user: 'slurm', token: 'site-test-token' };
+const users = createUsersReader(join(__dirname, '../../server/auth/fixtures/users'), () => {});
+
+let running: Site | undefined;
+let afterWrite: ReturnType<typeof vi.fn<() => void>>;
+
+async function start(ports: SitePorts = ANY_PORTS): Promise<Site> {
+  afterWrite = vi.fn();
+  running = await startSite({
+    world: createWorld(NOW),
+    users,
+    slurmrestd: LOGIN,
+    host: HOST,
+    ports,
+    log: () => {},
+    afterWrite,
+  });
+  return running;
+}
+
+async function stop(): Promise<void> {
+  const site = running;
+  running = undefined;
+  await site?.stop();
+}
+
+afterEach(stop);
+
+const basic = (user: string, password: string) =>
+  `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
+
+function listen(server: Server, port: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, HOST, () => resolve((server.address() as AddressInfo).port));
+  });
+}
+
+const close = (server: Server) => new Promise<void>((resolve) => server.close(() => resolve()));
+
+/** `n` ports nothing listens on, all different: held together, then let go. */
+async function freePorts(n: number): Promise<number[]> {
+  const servers = Array.from({ length: n }, () => createServer());
+  const ports = await Promise.all(servers.map((s) => listen(s, 0)));
+  await Promise.all(servers.map(close));
+  return ports;
+}
+
+describe('the site', () => {
+  it.each(['supervision', 'operation', 'slurm'] as const)(
+    'serves the %s pack to a viewer on its port',
+    async (pack) => {
+      const { ports } = await start();
+      const res = await fetch(`http://${HOST}:${ports[pack]}/webui/${pack}/api/summary`, {
+        headers: { Authorization: basic('akim', 'akim-pw') },
+      });
+      expect(res.status).toBe(200);
+    }
+  );
+
+  it('serves slurmrestd to its login', async () => {
+    const { ports } = await start();
+    const res = await fetch(`http://${HOST}:${ports.slurmrestd}/slurm/v0.0.46/jobs`, {
+      headers: { 'X-SLURM-USER-NAME': LOGIN.user, 'X-SLURM-USER-TOKEN': LOGIN.token },
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it('calls afterWrite once for a write', async () => {
+    const { ports } = await start();
+    const res = await fetch(
+      `http://${HOST}:${ports.supervision}/webui/supervision/api/hosts/c001/probe`,
+      {
+        method: 'POST',
+        headers: { Authorization: basic('jdoe', 'jdoe-pw'), 'Content-Type': 'application/json' },
+        body: '{}',
+      }
+    );
+    expect(res.status).toBe(202);
+    expect(afterWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers on every port until it stops', async () => {
+    const { ports } = await start();
+    expect(await siteAnswers(HOST, ports)).toBe(true);
+    const [closed] = await freePorts(1);
+    expect(await siteAnswers(HOST, { ...ports, slurmrestd: closed })).toBe(false);
+    await stop();
+    expect(await siteAnswers(HOST, ports)).toBe(false);
+  });
+
+  it('stops in under a second while a client holds a keep-alive connection', async () => {
+    const { ports } = await start();
+    const agent = new Agent({ keepAlive: true });
+    await new Promise<void>((resolve, reject) => {
+      const req = request({ host: HOST, port: ports.supervision, path: '/', agent }, (res) => {
+        res.resume();
+        res.on('end', resolve);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    const started = Date.now();
+    await stop();
+    agent.destroy();
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('closes what it opened when a port is taken', async () => {
+    const holder = createServer();
+    const taken = await listen(holder, 0);
+    try {
+      const [supervision, operation, slurmrestd] = await freePorts(3);
+      const error: unknown = await start({
+        supervision,
+        operation,
+        slurm: taken,
+        slurmrestd,
+      }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(SiteError);
+      expect((error as Error).message).toBe(`port ${taken} is already taken`);
+      // Listening again on the site's other ports succeeds.
+      for (const port of [supervision, operation, slurmrestd]) {
+        const again = createServer();
+        await listen(again, port);
+        await close(again);
+      }
+    } finally {
+      await close(holder);
+    }
+  });
+
+  it('names the address it cannot listen on', async () => {
+    // 192.0.2.1 is a documentation address (RFC 5737): no machine has it.
+    const error: unknown = await startSite({
+      world: createWorld(NOW),
+      users,
+      slurmrestd: LOGIN,
+      host: '192.0.2.1',
+      ports: ANY_PORTS,
+      log: () => {},
+      afterWrite: () => {},
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SiteError);
+    expect((error as Error).message).toBe('cannot listen on 192.0.2.1:0: EADDRNOTAVAIL');
+  });
+});
