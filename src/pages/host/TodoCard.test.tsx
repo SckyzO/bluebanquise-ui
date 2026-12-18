@@ -7,7 +7,8 @@ import { PreferencesContext } from '../../app/preferencesContext';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
-import { TodoCard, type CardRun } from './TodoCard';
+import { TodoCard } from './TodoCard';
+import type { RunView } from './useStepRun';
 
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
 function InUtc({ now, children }: { now: number; children: ReactNode }) {
@@ -31,6 +32,13 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
 
 const MIN = 60_000;
 
+/** A run going, as the page's view of it. */
+type CardRun = { kind: 'back' | 'takeOut'; step: RunView['step'] } | null;
+const viewOf = (run: CardRun): RunView | null =>
+  run === null
+    ? null
+    : { kind: run.kind, going: true, done: false, step: run.step, message: `${run.kind} runs` };
+
 function show(
   name: FixtureName,
   opts: { steps?: ProductionStep[]; running?: CardRun; now?: number; input?: HostInput } = {}
@@ -52,7 +60,7 @@ function show(
         <TodoCard
           input={input}
           steps={list}
-          running={running}
+          view={viewOf(running)}
           intent="warning"
           headingRef={headingRef}
           {...handlers}
@@ -297,7 +305,59 @@ describe('TodoCard', () => {
     const steps: ProductionStep[] = [record, { id: 'probe', state: 'todo' }];
     show('c017', { steps, running: { kind: 'takeOut', step: 'drain' } });
     expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
-    expect(screen.getByText('Taking out of production is still running.')).toBeInTheDocument();
+    // The run's line takes the place of the reason, and holds Stop.
+    expect(screen.queryByText('Taking out of production is still running.')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('takeOut runs');
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+  });
+
+  it("holds the run's one live region, empty before a run, in the tone of how it goes", () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      { id: 'probe', state: 'todo' },
+    ];
+    const first = show('c017', { steps });
+    const status = screen.getByRole('status');
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(status).toBeEmptyDOMElement();
+    first.again(steps, { kind: 'back', step: 'probe' });
+    // The same region now holds the message.
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent('back runs');
+    expect(status.parentElement!.className).toMatch(/text-blue-/);
+  });
+
+  it("keeps Run, with the run's last status in place of its reason, once the run has ended", () => {
+    const steps: ProductionStep[] = [
+      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      { id: 'probe', state: 'todo' },
+    ];
+    const stopped: RunView = {
+      kind: 'back',
+      going: false,
+      done: false,
+      step: null,
+      message: 'Stopped by you after Probe now.',
+    };
+    const input = hostFixture('c017');
+    render(
+      <InUtc now={input.sources.slurm.asOf}>
+        <TodoCard
+          input={input}
+          steps={steps}
+          view={stopped}
+          intent="warning"
+          onOpen={() => {}}
+          onProbe={() => {}}
+          onRun={() => {}}
+          onStop={() => {}}
+        />
+      </InUtc>
+    );
+    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
+    expect(screen.getByRole('status').parentElement!.className).toMatch(/text-red-/);
   });
 
   it('runs the remaining steps when it is enabled', () => {
@@ -368,8 +428,8 @@ describe('TodoCard', () => {
     expect(screen.queryByRole('button', { name: 'Run the remaining steps' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(onStop).toHaveBeenCalledOnce();
-    // The band's run line is the one live region: the card has none.
-    expect(screen.queryByRole('status')).toBeNull();
+    // The card holds the run's one live region.
+    expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(row(2)).toHaveTextContent('Probing…');
   });
 

@@ -177,60 +177,6 @@ test.describe('at 1340 px', () => {
   });
 });
 
-// The band's rows, as boxes: the chip, the title and reason, the action.
-async function bandRows(page: Page) {
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  await expect(band.getByRole('listitem').first()).toBeVisible();
-  return band.getByRole('listitem').evaluateAll((items) =>
-    items.map((li) => {
-      const [chip, what, action] = [...li.children].map((el) => el.getBoundingClientRect());
-      const row = li.getBoundingClientRect();
-      // A row with nothing to do here (no fresh data, BMC error) has no action.
-      const button = li.querySelector('button')?.getBoundingClientRect() ?? null;
-      return { row, chip: chip!, what: what!, action: action ?? null, button };
-    })
-  );
-}
-
-test.describe('the band at 390 px', () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test('each row stacks its chip, its title and reason, then its action at full width (spec section 12)', async ({
-    page,
-  }) => {
-    await page.goto('/hosts/c017');
-    const rows = await bandRows(page);
-    expect(rows.length).toBeGreaterThan(1);
-    for (const { row, chip, what, button } of rows) {
-      expect(chip.bottom).toBeLessThanOrEqual(what.top + 1);
-      if (button === null) continue;
-      expect(what.bottom).toBeLessThanOrEqual(button.top + 1);
-      // The row's width, its padding aside.
-      expect(button.width).toBeGreaterThan(row.width - 40);
-    }
-  });
-});
-
-test.describe('the band at 1340 px', () => {
-  test.use({ viewport: { width: 1340, height: 1000 } });
-
-  test('its chips make one column, the text and the actions beside them on one line', async ({
-    page,
-  }) => {
-    await page.goto('/hosts/c017');
-    const rows = await bandRows(page);
-    expect(rows.length).toBeGreaterThan(1);
-    const [first] = rows;
-    for (const { chip, what, action } of rows) {
-      expect(Math.round(chip.left)).toBe(Math.round(first!.chip.left));
-      expect(Math.round(chip.width)).toBe(Math.round(first!.chip.width));
-      expect(Math.round(what.left)).toBe(Math.round(first!.what.left));
-      expect(what.left).toBeGreaterThanOrEqual(chip.right);
-      if (action !== null) expect(action.left).toBeGreaterThanOrEqual(what.right);
-    }
-  });
-});
-
 for (const width of [1280, 1440]) {
   test.describe(`at ${width} px`, () => {
     test.use({ viewport: { width, height: 1000 } });
@@ -326,40 +272,30 @@ for (const width of [1280, 1440]) {
   });
 }
 
-test("the band's Acknowledge error on c017 moves the focus to the next row's action; on a host with one row, to the h1", async ({
+test('Resume… from the card on c098 prefills the reason; once the card is gone, the h1 has the focus', async ({
   page,
 }) => {
   // Resume waits for Slurm to show the node back, which takes up to one refresh (30 s).
   test.setTimeout(60_000);
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  // A row's action, by the row it acts on: the band sits behind the open dialog, where a role
-  // query does not reach.
-  const rowAction = (row: string) => page.locator(`[data-row-action="${row}"]`);
-
-  // c017: the error, the drain and an alert. The row after the error is the drain's Resume.
-  await page.goto('/hosts/c017');
-  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
-  await band.getByRole('button', { name: 'Acknowledge error…' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel(/^Reason/).fill('fixed');
-  await dialog.getByRole('button', { name: 'Acknowledge error on c017', exact: true }).click();
-  // The dialog shows the result: once the row is gone, Close gives the focus to the next row's.
-  await expect(rowAction('latched')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(band.getByRole('button', { name: 'Resume…' })).toBeFocused();
-
-  // c098 has one row, the drain: Resume asks its reason, prefilled with the row's title. The
-  // result is closed at once, most often before Slurm shows the node back (Resume… then has the
-  // focus again). Once the row is gone there is no action left, and the focus goes to the h1.
+  // c098 has one problem, the drain. Its card's Resume asks its reason, prefilled with the title
+  // of that row. The result is closed at once, most often before Slurm shows the node back
+  // (Resume… then has the focus again). Once the node is back the card goes, and the focus with it
+  // goes to the h1.
   await page.goto('/hosts/c098');
-  await expect(band.getByRole('listitem')).toHaveCount(1);
-  await band.getByRole('button', { name: 'Resume…' }).click();
+  await expect(page.getByRole('heading', { name: 'c098', level: 1 })).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await page
+    .getByRole('region', { name: 'Back to production', exact: true })
+    .getByRole('button', { name: 'Resume…' })
+    .click();
   await expect(dialog.getByLabel(/^Reason/)).toHaveValue(/^Slurm: drained by mlefevre, $/);
   await dialog.getByRole('button', { name: 'Resume c098', exact: true }).click();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(band).toHaveCount(0, { timeout: 40_000 });
+  await expect(page.getByRole('region', { name: 'Back to production', exact: true })).toHaveCount(
+    0,
+    { timeout: 40_000 }
+  );
   await expect(page.getByRole('heading', { name: 'c098', level: 1 })).toBeFocused();
 });
 
@@ -367,6 +303,8 @@ test("the band's Acknowledge error on c017 moves the focus to the next row's act
 // named "Steps": the card is scoped by its heading.
 const card = (page: Page) => page.getByRole('region', { name: 'Back to production', exact: true });
 // The steps done are one folded line of facts, the steps left a list: each is read by its words.
+// The next line, above the tabs: on every tab but the Overview while the card shows.
+const nextLine = (page: Page) => page.locator('[data-next-line]');
 const cardDone = (page: Page) =>
   card(page)
     .getByText(/^Done:/)
@@ -404,12 +342,17 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   await dialog.getByRole('button', { name: /^Run \d+ steps?$/ }).click();
   await expect(dialog).toBeHidden();
 
-  // The band's line follows the run from any tab.
+  // On the Overview the card holds the run's line, and the next line stays out.
+  await expect(card(page).getByRole('status')).toContainText(
+    /Back to production: step \d+ of \d+|c211 is back in production/
+  );
+  await expect(nextLine(page)).toHaveCount(0);
+
+  // On another tab the next line follows the run.
   await tab(page, 'Logs').click();
   await expect(tab(page, 'Logs')).toHaveAttribute('aria-selected', 'true');
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  // The run may already be over: its last line stays in the band's status until the state moves.
-  await expect(band.getByRole('status')).toContainText(
+  // The run may already be over: its last line stays in the status until the state moves.
+  await expect(nextLine(page).getByRole('status')).toContainText(
     /Back to production: step \d+ of \d+|c211 is back in production/
   );
 
@@ -443,11 +386,10 @@ test('c017: Run is disabled until a note is written, the record then shows "by j
   await expect(dialog).toBeHidden();
 
   // Probe now finds the kernel errors still there: the run stops and says which check.
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  await expect(band.getByRole('status')).toContainText('Kernel errors (dmesg) still fails', {
+  await expect(card(page).getByRole('status')).toContainText('Kernel errors (dmesg) still fails', {
     timeout: 20_000,
   });
-  await expect(band.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  await expect(card(page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
 });
 
 test('c001 taken out of production, then brought back', async ({ page }) => {
@@ -486,7 +428,7 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
   await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
 });
 
-test('Stop from the band: start on c211, open Journal, press Stop, then read the last step', async ({
+test('Stop from the next line: start on c211, open Journal, press Stop, then read the last step', async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -502,10 +444,9 @@ test('Stop from the band: start on c211, open Journal, press Stop, then read the
     .click();
 
   await tab(page, 'Journal').click();
-  const band = page.getByRole('region', { name: 'Needs attention' });
-  await band.getByRole('button', { name: 'Stop' }).click();
+  await nextLine(page).getByRole('button', { name: 'Stop' }).click();
   // The step in flight when Stop lands is a probe, an end of maintenance or a resume.
-  await expect(band.getByRole('status')).toHaveText(
+  await expect(nextLine(page).getByRole('status')).toHaveText(
     /^Stopped by you after (Probe now|End maintenance|Resume)\.$/,
     { timeout: 30_000 }
   );

@@ -117,7 +117,7 @@ export function HostActionDialogs({
   production: Production['state'];
   record: ProductionRecord | null;
   request: DialogRequest | null;
-  /** The reason an action's dialog opens with: the title of the first Needs attention row. */
+  /** The reason an action's dialog opens with: the title of the first attention row. */
   prefill: string;
   onClose: () => void;
   onRun: (kind: 'back' | 'takeOut', reason: string) => void;

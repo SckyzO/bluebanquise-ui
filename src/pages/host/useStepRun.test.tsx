@@ -122,7 +122,7 @@ describe('useStepRun', () => {
 
       // Slurm shows the node back at its next read, at most one refresh later.
       play(35_000);
-      // Ended with every step done: the band draws it as a success.
+      // Ended with every step done: the run's line draws it as a success.
       expect(result.current.view).toEqual({
         kind: 'back',
         going: false,

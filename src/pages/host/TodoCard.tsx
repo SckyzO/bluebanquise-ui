@@ -16,7 +16,6 @@ import {
   MessageSquare,
   NotebookPen,
   RefreshCw,
-  Square,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -43,7 +42,6 @@ import {
   noFreshData,
   runBlockedReason,
   slurmReasonParts,
-  type RunStepId,
   stepsDone,
   type HostInput,
   type ProductionStep,
@@ -51,9 +49,8 @@ import {
 } from './production';
 import { StepProgress } from './StepProgress';
 import { STEP_TITLES } from './stepWords';
-
-/** The run the page holds, as the card needs to see it. */
-export type CardRun = { kind: 'back' | 'takeOut'; step: RunStepId | null } | null;
+import { RunLine } from './RunLine';
+import type { RunView } from './useStepRun';
 
 // What step 1 says while it is to do, as the mockup words it: what counts as the record.
 const RECORD_LINE = 'A note, or a logbook entry (part, serial, ticket)';
@@ -147,13 +144,14 @@ const LIST = 'divide-y divide-gray-100 dark:divide-white/5';
 /**
  * The card, shown while the host is out of production. `intent` is its accent. `onOpen` asks the page for a dialog with
  * the clicked button as the place the focus goes back to; `onProbe` sends Probe now, which asks
- * nothing. `running` is the run the page holds: while a Back to production run goes, Run turns
- * into Stop, and the step in flight shows its spinner.
+ * nothing. `view` is the run the page holds. Its line, the page's one live region for the run
+ * while the card shows, takes the place of the blocked reason under Run; while a run goes, Run
+ * turns into the line's Stop, and a Back to production run shows the step in flight's spinner.
  */
 export function TodoCard({
   input,
   steps,
-  running,
+  view,
   intent,
   onOpen,
   onProbe,
@@ -163,7 +161,7 @@ export function TodoCard({
 }: {
   input: HostInput;
   steps: ProductionStep[];
-  running: CardRun;
+  view: RunView | null;
   intent: Intent;
   onOpen: (kind: HostDialog, returnFocus: RefObject<HTMLElement | null>) => void;
   onProbe: () => void;
@@ -179,8 +177,8 @@ export function TodoCard({
   const ago = (t: number) => <RelativeTime value={t} now={now} />;
   const { host, supervision } = input.detail;
   const done = stepsDone(steps);
-  const going = running?.kind === 'back';
-  const blocked = runBlockedReason(steps, running?.kind === 'takeOut');
+  const going = view?.going === true && view.kind === 'back';
+  const blocked = runBlockedReason(steps, view?.going === true && view.kind === 'takeOut');
   const next = steps.find((s) => s.state !== 'done');
   const section = useRef<HTMLElement | null>(null);
   const pending = useRef<StepId | null>(null);
@@ -234,24 +232,13 @@ export function TodoCard({
     if (focusIsLost()) focusAfter(id)?.focus();
   });
 
-  // Stop, while a run goes: when the run ends with the focus on it, the focus goes to Run, else
-  // to the card's heading. React calls the ref's cleanup as Stop leaves, while it still has the
-  // focus.
-  const stopHadFocus = useRef(false);
-  const stopRef = useCallback((stop: HTMLButtonElement | null) => {
-    if (stop === null) return;
-    return () => {
-      stopHadFocus.current = document.activeElement === stop;
-    };
-  }, []);
-  useEffect(() => {
-    if (!stopHadFocus.current) return;
-    stopHadFocus.current = false;
-    if (!focusIsLost()) return;
+  // The run's Stop, when the run ends with the focus on it, hands the focus to Run, else to the
+  // card's heading.
+  const afterStop = () => {
     const run = section.current?.querySelector<HTMLElement>('[data-run]:not(:disabled)');
     if (run) run.focus();
     else focusHeading(section.current?.querySelector<HTMLElement>('h2'));
-  });
+  };
 
   // When the card goes with the host back in production while it holds the focus, the page's
   // heading takes it: Stop as the run ends, or Resume…, which its dialog gave the focus back to
@@ -388,23 +375,20 @@ export function TodoCard({
         }
         action={
           <div className="flex flex-col items-end gap-1">
-            {going ? (
-              <Button ref={stopRef} variant="secondary" size="sm" icon={Square} onClick={onStop}>
-                Stop
-              </Button>
-            ) : (
+            {!going && (
               <Button
                 variant="soft"
                 size="sm"
                 data-run
                 disabled={blocked !== null}
-                aria-describedby={blocked === null ? undefined : reasonId}
+                aria-describedby={blocked === null || view !== null ? undefined : reasonId}
                 onClick={onRun}
               >
                 Run the remaining steps
               </Button>
             )}
-            {!going && blocked !== null && (
+            <RunLine view={view} onStop={onStop} afterStop={afterStop} />
+            {!going && view === null && blocked !== null && (
               <p id={reasonId} className="text-xs text-(--color-text-secondary)">
                 {blocked}
               </p>
@@ -450,7 +434,7 @@ export function TodoCard({
           <ol aria-label="Steps" className={LIST}>
             {steps.map((step, i) => {
               if (step.state === 'done') return null;
-              const inFlight = going && running.step === step.id;
+              const inFlight = going && view?.step === step.id;
               // The step in flight keeps its button, disabled and described by what it does.
               const disabled = inFlight || step.state === 'blocked' || step.state === 'unknown';
               const isNext = step === next && (step.state === 'todo' || step.state === 'failed');
