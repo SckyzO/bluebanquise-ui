@@ -630,7 +630,8 @@ export function IssuePanel({
                         )}
                       </span>
                     )}
-                    <NodeMenus hosts={checked} onOpen={open} />
+                    {/* The claim button is the panel's one primary action (A2). */}
+                    <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" />
                   </div>
                   <p className="text-sm text-(--color-text-secondary)">
                     {checkedLine(checked.map((h) => h.name))}

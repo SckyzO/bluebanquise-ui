@@ -1,4 +1,13 @@
-import { act as reactAct, fireEvent, render, screen, within } from '@testing-library/react';
+import { Button } from '@sckyzo/cosmos-react';
+import {
+  act as reactAct,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { RefreshCw } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import type { Host } from '../../data/model';
@@ -16,7 +25,11 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 afterEach(() => vi.clearAllMocks());
 
 /** The menus on `pick`'s hosts of the seeded cluster, with `onOpen` spied on. */
-function mount(pick: (byName: (name: string) => Host) => Host[], role: Role = 'operator') {
+function mount(
+  pick: (byName: (name: string) => Host) => Host[],
+  role: Role = 'operator',
+  probeVariant?: 'primary' | 'secondary'
+) {
   const harness = dialogSource();
   const { hosts } = harness.source.getSnapshot();
   const byName = (name: string) => hosts.find((h) => h.name === name)!;
@@ -25,7 +38,7 @@ function mount(pick: (byName: (name: string) => Host) => Host[], role: Role = 'o
     harness.wrap(
       <>
         <h1>Nodes</h1>
-        <NodeMenus hosts={pick(byName)} onOpen={onOpen} />
+        <NodeMenus hosts={pick(byName)} onOpen={onOpen} probeVariant={probeVariant} />
       </>,
       role
     )
@@ -50,7 +63,31 @@ function expectItems(menu: ReturnType<typeof openActions>, names: string[]) {
   );
 }
 
+/** The classes Cosmos gives a `Button` of `variant` with Probe now's icon. */
+function buttonClass(variant: 'primary' | 'secondary') {
+  const { getByRole, unmount } = render(
+    <Button variant={variant} icon={RefreshCw}>
+      Reference
+    </Button>
+  );
+  const className = getByRole('button', { name: 'Reference' }).className;
+  unmount();
+  return className;
+}
+
 describe('NodeMenus', () => {
+  it('Probe now is primary, as on the host page; the issue panel asks for it secondary', () => {
+    mount((host) => [host('c017')]);
+    expect(screen.getByRole('button', { name: 'Probe now' }).className).toBe(
+      buttonClass('primary')
+    );
+    cleanup();
+    mount((host) => [host('c017'), host('c018')], 'operator', 'secondary');
+    expect(screen.getByRole('button', { name: 'Probe now' }).className).toBe(
+      buttonClass('secondary')
+    );
+  });
+
   it("on c017, the same items, dots and N as the host page's menu", () => {
     const { onOpen, packs } = mount((host) => [host('c017')]);
     // The host page's three controls, each with its tooltip.

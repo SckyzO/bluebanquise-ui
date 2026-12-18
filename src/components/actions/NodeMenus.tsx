@@ -178,17 +178,20 @@ function MenuGroups({
  * dialog: it changes nothing, and reads "Probing…" while a probe job holds one of the nodes. A
  * viewer gets it disabled with why, as every item. Any other item goes to `onOpen` with the trigger
  * of its menu, where its dialog gives the focus back. With no host, as the issue panel's nodes are
- * all unchecked, the three are disabled and say why.
+ * all unchecked, the three are disabled and say why. Probe now is the host page's primary action;
+ * the issue panel, whose claim button is, asks for it `secondary`.
  */
 export function NodeMenus({
   hosts,
   onOpen,
   running = null,
+  probeVariant = 'primary',
 }: {
   hosts: readonly Host[];
   onOpen(item: MenuItem, returnFocus: RefObject<HTMLElement | null>): void;
   /** While the host page's run goes on its node, why Take out of production is disabled. */
   running?: string | null;
+  probeVariant?: 'primary' | 'secondary';
 }) {
   const { role } = useRole();
   const sources = useSnapshot(selectSources);
@@ -230,6 +233,7 @@ export function NodeMenus({
     <>
       {/* Probe now changes nothing, yet a viewer cannot send it: disabled with why, as every item. */}
       <OperatorButton
+        variant={probeVariant}
         icon={RefreshCw}
         loading={probing}
         why={none ? NO_NODE_CHECKED : null}
