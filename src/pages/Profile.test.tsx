@@ -7,7 +7,7 @@ import {
   useLocation,
   useNavigationType,
 } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
 import { playAlertSound, soundState, unlockSound } from '../app/notify/sound';
 import { PreferencesProvider } from '../app/PreferencesProvider';
@@ -41,14 +41,23 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   // jsdom has no canvas to crop on: the uploader's two outputs are buttons.
   AvatarUploader: ({
     src,
+    cropTo,
+    maxSizeMB,
     onCropped,
     onRemove,
   }: {
     src?: string | null;
+    cropTo: number;
+    maxSizeMB: number;
     onCropped: (url: string, file: File) => void;
     onRemove?: () => void;
   }) => (
-    <div data-testid="uploader" data-src={src ?? ''}>
+    <div
+      data-testid="uploader"
+      data-src={src ?? ''}
+      data-crop-to={cropTo}
+      data-max-size-mb={maxSizeMB}
+    >
       <button
         type="button"
         onClick={() => onCropped('data:image/png;base64,NEW', new File([], 'a'))}
@@ -671,7 +680,8 @@ describe('the Saved filters section', () => {
 
   it('Account shows the uploader, the username jdoe read only, and the roles', () => {
     show('admin', '/profile?tab=account');
-    expect(screen.getByTestId('uploader')).toBeInTheDocument();
+    expect(screen.getByTestId('uploader')).toHaveAttribute('data-crop-to', '128');
+    expect(screen.getByTestId('uploader')).toHaveAttribute('data-max-size-mb', '2');
     expect(screen.getByText('jdoe')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: /Username/ })).toBeNull();
     for (const name of ['Viewer', 'Operator', 'Admin']) {
@@ -717,7 +727,11 @@ describe('the Saved filters section', () => {
   });
 
   it('the role switch with an unsaved own style asks first', () => {
+    const scrollIntoView = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = vi.fn();
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = scrollIntoView;
+    });
     show('admin', '/profile?tab=node-map', true);
     fireEvent.click(screen.getByRole('radio', { name: /^My own style/ }));
     fireEvent.click(screen.getByRole('tab', { name: /^Account/ }));

@@ -105,6 +105,13 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
   });
 
+  it('shows the saved photo on the user menu trigger', () => {
+    localStorage.setItem('bbui.avatar', 'data:image/png;base64,AAAA');
+    renderAt('/');
+    const trigger = screen.getByRole('button', { name: /jdoe/ });
+    expect(trigger.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+  });
+
   it('the Shell renders when localStorage.getItem throws', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
