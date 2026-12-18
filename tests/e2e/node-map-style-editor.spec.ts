@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-// Opens the node map style editor under Settings and returns its section. A viewer or an
+// Opens the node map style editor under Settings and returns its Preset radiogroup. A viewer or an
 // operator can do this: the section reads no role.
 export async function openOwnStyleEditor(page: Page): Promise<Locator> {
   await page.goto('/settings');
@@ -27,6 +27,7 @@ for (const width of [390, 1440]) {
       const slot = await area.boundingBox();
       const inner = await preview.boundingBox();
       if (!outer || !slot || !inner) throw new Error('a preset card has no box');
+      // 0.5 px of tolerance for sub-pixel layout rounding.
       for (const box of [outer, slot]) {
         expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
         expect(inner.y + inner.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
@@ -45,5 +46,6 @@ test('in a 768 px column at 1440 px, the preview sits under the state list', asy
   const list = await states.boundingBox();
   const below = await preview.boundingBox();
   if (!list || !below) throw new Error('the editor has no box');
+  // 0.5 px of tolerance for sub-pixel layout rounding.
   expect(below.y).toBeGreaterThanOrEqual(list.y + list.height - 0.5);
 });
