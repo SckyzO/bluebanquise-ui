@@ -7,12 +7,12 @@ import { createSimulatorSource } from '../sim';
 import { App } from './App';
 import { routes } from './routes';
 
-const renderAt = (path: string) =>
+const renderAt = (path: string, config = DEFAULT_CONFIG) =>
   render(
     <DataSourceProvider source={createSimulatorSource()}>
       <App
         router={createMemoryRouter(routes, { initialEntries: [path] })}
-        loaded={{ config: DEFAULT_CONFIG, warning: null }}
+        loaded={{ config, warning: null }}
       />
     </DataSourceProvider>
   );
@@ -200,6 +200,50 @@ describe('App', () => {
     );
     const names = links.map((l) => l.textContent);
     expect(names.indexOf('Operations')).toBe(names.indexOf('Overview') + 1);
+  });
+
+  describe('custom links', () => {
+    const withLinks = {
+      ...DEFAULT_CONFIG,
+      customLinks: [
+        { name: 'Wiki', url: 'https://wiki.example.org' },
+        { name: 'Tickets', url: 'https://tickets.example.org', operatorsOnly: true },
+        { name: 'Status', url: 'https://status.example.org' },
+      ],
+    };
+    const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+
+    it('lists the custom links under Tools, after the five services, in their order', () => {
+      renderAt('/', withLinks);
+      const names = sidebar()
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+      const tools = ['Grafana', 'Alertmanager', 'Prometheus', 'Thanos', 'Loki'];
+      const start = names.indexOf('Grafana');
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(names.slice(start, start + 8)).toEqual([...tools, 'Wiki', 'Tickets', 'Status']);
+    });
+
+    it('a click shows Would open {url} and does not navigate', async () => {
+      renderAt('/', withLinks);
+      fireEvent.click(sidebar().getByRole('button', { name: 'Wiki' }));
+      expect(await screen.findByText('Would open https://wiki.example.org')).toBeInTheDocument();
+      expect(sidebar().queryByRole('link', { name: 'Wiki' })).toBeNull();
+      expect(sidebar().getByRole('link', { name: 'Overview' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
+    });
+
+    it('an operatorsOnly link is hidden from a viewer', () => {
+      renderAt('/', withLinks);
+      expect(sidebar().getByRole('button', { name: 'Tickets' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Viewer/ }));
+      expect(sidebar().queryByRole('button', { name: 'Tickets' })).toBeNull();
+      expect(sidebar().getByRole('button', { name: 'Wiki' })).toBeInTheDocument();
+      expect(sidebar().getByRole('button', { name: 'Status' })).toBeInTheDocument();
+    });
   });
 });
 
