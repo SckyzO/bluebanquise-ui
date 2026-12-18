@@ -12,7 +12,7 @@ const SHOWN = 3;
 
 /**
  * Why no job runs on the host, past that none does; undefined when there is no more to say. With no
- * fresh Slurm data it gives no last state: it says so, as the State card does.
+ * fresh Slurm data it gives no last state: it says so, as the Slurm tile does.
  */
 function whyNoJob(input: PackInput, when: (t: number) => string): string | undefined {
   const { slurm } = input.detail.host;

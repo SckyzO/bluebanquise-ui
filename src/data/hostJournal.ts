@@ -1,0 +1,107 @@
+import { kindLabel } from './eventKinds';
+import type { ClusterEvent, Host, SourceId } from './model';
+import { fold } from './nodeset';
+import type { HostInput } from './production';
+
+export type JournalSource = 'note' | 'logbook' | SourceId;
+
+/** The word that names a line's source, in the Journal. */
+export const JOURNAL_LABELS: Record<JournalSource, string> = {
+  note: 'NOTE',
+  logbook: 'LOGBOOK',
+  supervision: 'SUPERVISION',
+  operation: 'OPERATION',
+  slurm: 'SLURM',
+  alertmanager: 'ALERTS',
+  prometheus: 'PROMETHEUS',
+  loki: 'LOKI',
+};
+
+export interface JournalLine {
+  /** `note:<id>`, `logbook:<id>` or `event:<id>`: unique across the sources. */
+  id: string;
+  source: JournalSource;
+  text: string;
+  /** null for an automatic event, whose user is its source. */
+  by: string | null;
+  at: number;
+  /** A note on several nodes: the node set it was written on; else null. */
+  set: string | null;
+  /** A logbook entry's fields. */
+  entry?: { part: string | null; serial: string | null; ticket: string | null };
+}
+
+export type JournalFilter = 'all' | 'notes' | 'logbook' | 'events';
+
+export const JOURNAL_DAY_MS = 24 * 3600 * 1000;
+export const JOURNAL_CARD_MAX = 8;
+
+// Supervision's on_fail drain that worked: the live text ends in "code 0", the seeded one in "exit 0".
+const ON_FAIL_DRAINED = /^on_fail\b.*\b(?:exit|code) 0$/;
+
+function eventText(
+  event: ClusterEvent,
+  { name, slurmReason, slurmReasonAt }: Pick<Host, 'name' | 'slurmReason' | 'slurmReasonAt'>
+): string {
+  if (event.src !== 'supervision' || event.kind !== 'Action' || !ON_FAIL_DRAINED.test(event.text)) {
+    return `${kindLabel(event.kind)}: ${event.text}`;
+  }
+  // The reason the drain wrote, else Slurm's own when it was written by then and is still Supervision's.
+  const slurmOwn =
+    slurmReasonAt !== null && slurmReasonAt <= event.ts && slurmReason.startsWith('[supervision]')
+      ? slurmReason
+      : null;
+  const reason = /reason="([^"]*)"/.exec(event.text)?.[1] ?? slurmOwn;
+  return reason === null ? `drained ${name} in Slurm` : `drained ${name} in Slurm: ${reason}`;
+}
+
+/** A host's notes, logbook entries and events as one list, newest first. */
+export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events'>): JournalLine[] {
+  const lines: JournalLine[] = [
+    ...detail.store.notes.map((n): JournalLine => ({
+      id: `note:${n.id}`,
+      source: 'note',
+      text: n.text,
+      by: n.by,
+      at: n.at,
+      set: n.hosts.length > 1 ? fold(n.hosts) : null,
+    })),
+    ...detail.store.logbook.map((l): JournalLine => ({
+      id: `logbook:${l.id}`,
+      source: 'logbook',
+      text: l.text,
+      by: l.by,
+      at: l.at,
+      set: null,
+      entry: { part: l.part, serial: l.serial, ticket: l.ticket },
+    })),
+    ...events.map((e): JournalLine => ({
+      id: `event:${e.id}`,
+      source: e.src,
+      text: eventText(e, detail.host),
+      by: e.user === e.src ? null : e.user,
+      at: e.ts,
+      set: null,
+    })),
+  ];
+  // Stable: at an equal time the notes stay before the logbook, which stays before the events.
+  return lines.sort((a, b) => b.at - a.at);
+}
+
+/** The lines of the last 24 h, at most eight. */
+export function cardLines(lines: JournalLine[], now: number): JournalLine[] {
+  return lines.filter((l) => l.at >= now - JOURNAL_DAY_MS).slice(0, JOURNAL_CARD_MAX);
+}
+
+export function filterLines(lines: JournalLine[], filter: JournalFilter): JournalLine[] {
+  switch (filter) {
+    case 'all':
+      return lines;
+    case 'notes':
+      return lines.filter((l) => l.source === 'note');
+    case 'logbook':
+      return lines.filter((l) => l.source === 'logbook');
+    case 'events':
+      return lines.filter((l) => l.source !== 'note' && l.source !== 'logbook');
+  }
+}

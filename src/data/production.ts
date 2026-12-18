@@ -124,7 +124,7 @@ export function dataAt({ detail, sources }: HostDetailInput, pack: Pack): number
 }
 
 /**
- * What a stale pack leaves of the host, in the words the pill's tooltip and the State card share:
+ * What a stale pack leaves of the host, in the words the pill's tooltip and the host tiles share:
  * "Never probed", "No data yet from Slurm", "No fresh data from Slurm since 10:02 UTC", "No fresh
  * data from Supervision, last pass at 09:40 UTC". The band's titles put the pack first (`title`):
  * "Supervision: never probed", "Slurm: no data yet", "Slurm: no fresh data since 10:02 UTC".

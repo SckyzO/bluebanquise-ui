@@ -1,15 +1,16 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { ActionJob, LogLine, SlurmJob } from '../../data/model';
+import { RoleContext } from '../../app/role';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { hostFixture } from './fixtures/hosts';
-import { EventsTab } from './EventsTab';
 import { HostLogs } from './HostLogs';
 import { InventoryTab } from './InventoryTab';
 import { JobsTab } from './JobsTab';
+import { JournalPage } from './JournalPage';
 
 const source = createSimulatorSource();
 const WithSource = ({ children }: { children: ReactNode }) => (
@@ -117,17 +118,92 @@ describe('HostLogs', () => {
   });
 });
 
-describe('EventsTab', () => {
-  it('shows the feed, then the Actions table', () => {
-    const { events } = hostFixture('c017');
+describe('JournalPage', () => {
+  /** c017 with a note, a logbook entry and one event; the events leave when `withEvent` is false. */
+  function renderPage(withEvent = true) {
+    const base = hostFixture('c017');
+    const input = {
+      ...base,
+      detail: {
+        ...base.detail,
+        store: {
+          ...base.detail.store,
+          notes: [{ id: 'n1', hosts: ['c017'], text: 'fan is loud', by: 'jdoe', at: NOW - 3000 }],
+          logbook: [
+            {
+              id: 'l1',
+              text: 'PSU swapped',
+              part: 'PSU',
+              serial: null,
+              ticket: null,
+              by: 'jdoe',
+              at: NOW - 2000,
+            },
+          ],
+        },
+      },
+      now: NOW,
+      events: withEvent ? base.events.slice(0, 1).map((e) => ({ ...e, ts: NOW - 1000 })) : [],
+    };
     render(
-      <MemoryRouter>
-        <EventsTab events={events} jobs={[actionJob]} now={NOW} />
-      </MemoryRouter>
+      <WithSource>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <MemoryRouter>
+            <JournalPage input={input} actions={[actionJob]} onLogbook={() => {}} />
+          </MemoryRouter>
+        </RoleContext>
+      </WithSource>
     );
-    const feed = screen.getByRole('region', { name: 'Events' });
+  }
+  const show = (name: string) =>
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Show' })).getByText(name));
+
+  it('lists a note, a logbook entry and an event, under the add field', () => {
+    renderPage();
+    const panel = screen.getByRole('region', { name: 'Journal' });
+    expect(within(panel).getByText('Notes, logbook and events of this host')).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('textbox', { name: 'Add a note for the team' })
+    ).toBeInTheDocument();
+    const list = within(panel).getByRole('list', { name: 'Journal of c017' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    expect(list).toHaveTextContent('fan is loud');
+    expect(list).toHaveTextContent('PSU swapped');
+    // The spec's order: the add field, Show, then the lines.
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const field = within(panel).getByRole('textbox', { name: 'Add a note for the team' });
+    const showGroup = within(panel).getByRole('radiogroup', { name: 'Show' });
+    expect(follows(field, showGroup)).toBe(true);
+    expect(follows(showGroup, list)).toBe(true);
+  });
+
+  it('Notes in Show leaves only the note', () => {
+    renderPage();
+    show('Notes');
+    const items = within(screen.getByRole('list', { name: 'Journal of c017' })).getAllByRole(
+      'listitem'
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent('fan is loud');
+  });
+
+  it('Events with no event says so', () => {
+    renderPage(false);
+    show('Events');
+    expect(screen.getByText('No event yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Journal of c017' })).toBeNull();
+    show('All');
+    expect(screen.queryByText('Nothing in this journal yet.')).toBeNull();
+  });
+
+  it('shows the Actions panel after the Journal', () => {
+    renderPage();
+    const journal = screen.getByRole('region', { name: 'Journal' });
     const actions = screen.getByRole('region', { name: 'Actions' });
-    expect(feed.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      journal.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(
       within(actions).getByRole('table', { name: 'Actions on this host' })
     ).toBeInTheDocument();
@@ -135,17 +211,14 @@ describe('EventsTab', () => {
 });
 
 describe('InventoryTab', () => {
-  it('shows the Inventory and Drift panels, then the logbook', () => {
+  it('shows the Inventory and Drift panels, and no logbook', () => {
     const { detail } = hostFixture('c211');
-    render(<InventoryTab detail={detail} onLogbook={() => {}} />);
+    render(<InventoryTab detail={detail} />);
     const inventory = screen.getByRole('region', { name: 'Inventory' });
     const drift = screen.getByRole('region', { name: 'Drift' });
-    const logbook = screen.getByRole('region', { name: 'Logbook' });
     expect(
       inventory.compareDocumentPosition(drift) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(drift.compareDocumentPosition(logbook) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // c211's seeded entry.
-    expect(within(logbook).getByText('DIMM B2 replaced')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Logbook' })).toBeNull();
   });
 });
