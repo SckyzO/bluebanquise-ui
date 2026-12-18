@@ -31,15 +31,6 @@ test('the header says the verdict and why', async ({ page }) => {
   await expect(page.getByText(/^Would open /)).toBeVisible();
 });
 
-test('at 390 px the header wraps and nothing scrolls sideways', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/hosts/c017');
-  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
-  await expect(page.getByText('Out of production: 2 to fix')).toBeVisible();
-  const width = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(width).toBeLessThanOrEqual(390);
-});
-
 test('a logbook entry written from the Journal shows its part and ticket', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
@@ -114,11 +105,18 @@ test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', a
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('every tab has no horizontal scroll, and the three header buttons are visible', async ({
+  test('every tab has no horizontal scroll, and the verdict and the header buttons are visible', async ({
     page,
   }) => {
     await page.goto('/hosts/c017');
     await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+    // The verdict and Open in are in the page, and below 56 rem the divider between the name and
+    // the verdict is not drawn.
+    await expect(page.getByText('Out of production: 2 to fix')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Open in Loki' })).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole('heading', { name: 'c017', level: 1 }).locator('xpath=..').locator('.w-px')
+    ).toBeHidden();
     const tabs = [
       'Overview',
       'Probes',
@@ -157,6 +155,33 @@ test.describe('at 390 px', () => {
     }
   });
 });
+
+/**
+ * The header's columns: the tile in a column of its own, before the name; the breadcrumb, the
+ * name, the why line and the meta all start at the name's x; Open in ends where the controls do.
+ */
+async function expectColumns(page: Page) {
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const name = await box(page.getByRole('heading', { name: 'c017', level: 1 }));
+  const tile = await box(page.getByTestId('verdict-tile'));
+  const crumb = await box(
+    page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Hosts' })
+  );
+  const why = await box(
+    page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)
+  );
+  const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
+  expect(tile.x + tile.width, 'the tile before the name').toBeLessThan(name.x);
+  expect(Math.abs(crumb.x - name.x), 'the breadcrumb at the name').toBeLessThan(2);
+  expect(Math.abs(why.x - name.x), 'the why at the name').toBeLessThan(2);
+  expect(Math.abs(meta.x - name.x), 'the meta at the name').toBeLessThan(2);
+  const openIn = await box(page.getByRole('button', { name: 'Open in Alertmanager' }));
+  const actions = await box(page.getByRole('button', { name: /^Actions/ }).first());
+  expect(
+    Math.abs(openIn.x + openIn.width - (actions.x + actions.width)),
+    'Open in at the far right, under the actions'
+  ).toBeLessThan(2);
+}
 
 // The approved mockup's width: the verdict on the name's line, the claim line on the next one (the
 // row wraps), then the why line, and the meta with Open in at its end.
@@ -201,13 +226,14 @@ test.describe('at 1340 px', () => {
     const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
     expect(probe.y, 'the controls on the first line').toBeLessThan(name.y);
     expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
+    await expectColumns(page);
   });
 });
 
-// A wide page, where the header holds the tile, the name, the verdict and the claim line on one row,
-// the why line under it, then the meta with Open in at its end, and the controls at the end of the
-// first line. At 1340 px the verdict and the claim wrap to their own lines (the row's flex-wrap), so
-// the one-row claims are not pinned there.
+// A wide page, where the header holds the name, the verdict and the claim line on one row, the why
+// line under it, then the meta with Open in at its end, and the controls at the end of the first
+// line, with the tile in a column of its own. The verdict stays on the name's line at 1340 px too;
+// only 1920 px pins the claim line there.
 test.describe('at 1920 px', () => {
   test.use({ viewport: { width: 1920, height: 1000 } });
 
@@ -249,6 +275,7 @@ test.describe('at 1920 px', () => {
     const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
     expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
     expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
+    await expectColumns(page);
   });
 });
 
