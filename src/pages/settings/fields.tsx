@@ -9,7 +9,8 @@ export type SettingsFields = {
   edit: (field: string, value: string) => void;
   /**
    * Sets a value from a choice control, and forgets the field last edited. `focusField` names the
-   * input a choice sits in (`customLinks-0-url` for `config-customLinks-0-url`), which keeps the focus.
+   * input to keep the focus on, for a value typed inside a composite field such as a list of rows
+   * (`customLinks-0-url` for `config-customLinks-0-url`).
    */
   pick: (field: string, value: string, focusField?: string) => void;
   /** One text field, `expression` for a PromQL one. */

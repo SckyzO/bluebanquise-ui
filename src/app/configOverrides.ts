@@ -134,7 +134,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   };
 }
 
-// The same shape as docker/config.json.template, so the file drops into a deployment as is.
+// The shape of docker/config.json.template, plus `customLinks` (the template has none): the file
+// drops into a deployment as is.
 export function configFile(config: Config): string {
   return JSON.stringify(
     {

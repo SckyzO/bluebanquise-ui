@@ -16,6 +16,7 @@ import {
   type PresetId,
 } from '../../components/nodeMapStyle';
 import {
+  CUSTOM_LINK_NAME_MAX,
   KPI_EXPRESSION_MAX_LENGTH,
   isCustomLinkName,
   isHttpUrl,
@@ -174,7 +175,7 @@ function customLinkErrors(text: string): Record<string, string> {
   parseCustomLinks(text).forEach(({ name, url }, index) => {
     if (!isCustomLinkName(name)) {
       out[customLinkField(index, 'name')] =
-        name.trim() === '' ? 'Enter a name' : 'Use at most 40 characters';
+        name.trim() === '' ? 'Enter a name' : `Use at most ${CUSTOM_LINK_NAME_MAX} characters`;
     }
     if (!isHttpUrl(url.trim())) out[customLinkField(index, 'url')] = 'Enter an http or https URL';
   });
