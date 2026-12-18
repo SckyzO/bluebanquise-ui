@@ -82,7 +82,7 @@ Five ways the spec can bite a user that no other task test covers. Each one has 
 |---|---|---|---|---|
 | A, groundwork and the fixes that ride along | settings-refacto | `fix/settings-groundwork` | now, from main | first |
 | B, Profile | Bluebanquise UI | `feat/profile` | once A is merged | before C |
-| C, Settings | settings-refacto | `feat/settings-admin` | once A is merged | after B: rebase on B first (Task C8) |
+| C, Settings | settings-refacto | `feat/settings-admin` | once A is merged | after B: merge main into it first (Task C8) |
 | D, custom links | settings-refacto | `feat/custom-links` | once C is merged | after C |
 | E, link icons | settings-refacto | `feat/link-icons` | **blocked**: the Cosmos `IconPicker` release, and my go-ahead for the bump | last |
 
@@ -96,7 +96,7 @@ Otherwise C would break the guard for tab switches until B merged.
 
 ## File ownership
 
-The rule: B adds, C removes or moves. When a file is in more than one part, the later branch rebases and integrates.
+The rule: B adds, C removes or moves. When a file is in more than one part, the later branch merges main and integrates. History is never rewritten: no rebase, no force push. Until C ships the sidebar footer link, the user menu keeps its Settings item, so an admin always has a way in.
 
 | File | A | B | C | D | E |
 |---|---|---|---|---|---|
@@ -658,7 +658,7 @@ export function Profile(): JSX.Element; // route { path: 'profile', element: <Pr
 - [ ] Run `make test-e2e`. Expected: FAIL before the README and phone changes only where the new visits are missing, then PASS.
 - [ ] Run `flock /tmp/claude-1000/s/910800352597/scratchpad/bbui-e2e.lock make check`. Expected: PASS. Take screenshots of the six tabs at 1440 and compare them with `profile-account.png`, `profile-appearance.png` and `profile-appearance-system.png`.
 - [ ] Commit: `test(profile): cover Profile end to end and at 390 px`, then `docs(readme): say where the preferences live now`.
-- [ ] Open the PR `feat(profile): a Profile page for each person's account and preferences`. Merge once it is green, rebuild the demo, then tell settings-refacto that C can rebase.
+- [ ] Open the PR `feat(profile): a Profile page for each person's account and preferences`. Merge once it is green, rebuild the demo, then tell settings-refacto that C can merge main. The PR body says that until C merges, the preferences show in two places: Profile and the old Settings tab.
 
 ---
 
@@ -844,13 +844,13 @@ Enter in a NumberInput: the form's Enter handler first calls `flushSync(() => in
 - [ ] Run it again. Expected: PASS.
 - [ ] Commit: `feat(settings): reach Settings from the sidebar, for the admin only`
 
-### Task C8: rebase on B, remove the old tab, end to end, PR
+### Task C8: merge main (with B), remove the old tab, end to end, PR
 
 **Owner:** settings-refacto
 **Files:** Delete `PreferencesTab.tsx`, `AppearanceSection.tsx`, `SettingsLayout.tsx`, `sections.ts` and `oldTabs.ts`. Modify `tests/e2e/helpers.ts`, `tests/e2e/settings.spec.ts`, `tests/e2e/phone.spec.ts`, `README.md` (the Settings bullet, lines 19, 77 and 145) and `docs/cosmos-ports.md` (the `StickyScrollNav` row).
 **Interfaces:** `export async function openSettings(page: Page, tab: 'general' | 'pages' | 'node-map' | 'operations' | 'data'): Promise<void>`. It goes to `/`, opens the role menu (button `jdoe`, then the menuitem `/^Admin:/`), clicks `a[href="/settings"]`, waits for the heading Settings, clicks the `tab` by its label and expects `aria-selected="true"`.
 
-- [ ] Wait until B is merged. Run `git fetch -q && git rebase origin/main`. On the modify/delete conflict, `PreferencesTab.tsx` stays deleted.
+- [ ] Wait until B is merged. Run `git fetch -q && git merge origin/main` (a merge commit, never a rebase). On the modify/delete conflict, `PreferencesTab.tsx` stays deleted (`git rm`).
 - [ ] Delete the P tests from `Settings.test.tsx` and `settings.spec.ts`.
 - [ ] Add the e2e test "each tab opens from its URL, and an old link lands on its tab". Every S test opens the page through `openSettings`. Line 446 becomes "two identical states: Save says why and leaves the style unsaved".
 - [ ] Replace the phone `settings-*` visits as in the Test map.
