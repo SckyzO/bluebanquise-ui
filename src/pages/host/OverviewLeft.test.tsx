@@ -1,4 +1,4 @@
-import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { render as rtlRender, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -35,20 +35,30 @@ describe('ProbesSummary', () => {
     return { supervision: detail.supervision };
   };
 
-  it('lists the failed checks first (Critical, label, id in mono, first line, time), then the unknown ones, then "8 passed: SSH reachable, …"', () => {
+  it('c017: "1 of 9 failed", the failed check with its whole output, then one line of the 8 others', () => {
     const { detail } = hostFixture('c017');
     const failing = detail.supervision.probes.find((p) => p.ok === false)!;
     const { supervision } = show('c017');
+    expect(screen.getByText('1 of 9 failed')).toBeInTheDocument();
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Critical');
     expect(items[0]).toHaveTextContent(failing.label);
+    expect(items[0]).toHaveTextContent(failing.id);
     expect(within(items[0]!).getByText(failing.id)).toHaveClass('font-mono');
-    expect(items[0]).toHaveTextContent(failing.output.split('\n')[0]!);
-    expect(items[0]).toHaveTextContent(/ago/);
+    expect(items[0]).toHaveTextContent('last run');
+    const pre = items[0]!.querySelector('pre');
+    expect(pre).not.toBeNull();
+    expect(pre!.textContent).toBe(failing.output);
     const passed = supervision.probes.filter((p) => p.ok === true);
+    expect(passed).toHaveLength(8);
     expect(
-      screen.getByRole('button', { name: new RegExp(`^${passed.length} passed: SSH reachable`) })
+      screen.getByText(`8 others pass: ${passed.map((p) => p.label).join(', ')}`)
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('link', { name: 'All 9' })).toHaveAttribute(
+      'href',
+      '/hosts/c017/probes'
+    );
   });
 
   it('puts the checks that never ran after the failed ones', () => {
@@ -66,45 +76,16 @@ describe('ProbesSummary', () => {
     expect(failed).toBeGreaterThanOrEqual(0);
     expect(unknown).toBeGreaterThan(failed);
     expect(items[unknown]).toHaveTextContent('Unknown');
+    expect(screen.getByText('1 of 9 failed')).toBeInTheDocument();
   });
 
-  it("keeps the failed check's whole first line in the DOM, and gives it to the mouse", () => {
-    const { detail } = hostFixture('c017');
-    const first = detail.supervision.probes.find((p) => p.ok === false)!.output.split('\n')[0]!;
+  it('says the time of the pass on the failed row, not in the header', () => {
     show('c017');
-    const [failed] = screen.getAllByRole('listitem');
-    expect(within(failed!).getByText(first)).toHaveAttribute('title', first);
+    expect(screen.queryByText(/^Last pass/)).toBeNull();
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/last run .*ago/);
   });
 
-  it('the passed line is a disclosure that lists them in place', () => {
-    const { supervision } = show('c017');
-    const passed = supervision.probes.filter((p) => p.ok === true);
-    const names = passed.map((p) => p.label).join(', ');
-    // The arrow after the list is drawn for the eye: the name ends at the last check.
-    const toggle = screen.getByRole('button', { name: `${passed.length} passed: ${names}` });
-    const arrow = () => toggle.querySelector('[aria-hidden="true"]');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(arrow()).toHaveTextContent('▸');
-    const before = screen.getAllByRole('listitem').length;
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(arrow()).toHaveTextContent('▾');
-    expect(screen.getAllByRole('listitem').length).toBe(before + passed.length);
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('heads with "1 failed" or "All passed", and "All 9" links to the Probes section', () => {
-    const { supervision } = show('c017');
-    const failed = supervision.probes.filter((p) => p.ok === false).length;
-    expect(screen.getByText(`${failed} failed`)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: `All ${supervision.probes.length}` })).toHaveAttribute(
-      'href',
-      '/hosts/c017/probes'
-    );
-  });
-
-  it('heads with "All passed" when every check passed', () => {
+  it('all passed: "9 of 9 passed", a list named Checks with the 9 labels in order, and "Last pass"', () => {
     const { detail } = hostFixture('c001');
     const supervision = {
       ...detail.supervision,
@@ -112,16 +93,15 @@ describe('ProbesSummary', () => {
       probes: detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' })),
     };
     render(<ProbesSummary supervision={supervision} now={NOW} />);
-    expect(screen.getByText('All passed')).toBeInTheDocument();
-    expect(screen.queryByText(/failed$/)).toBeNull();
-    // No row shows the time of the pass: the header does.
+    expect(screen.getByText('9 of 9 passed')).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Checks' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual(supervision.probes.map((p) => p.label));
     expect(screen.getByText(/^Last pass/)).toBeInTheDocument();
-  });
-
-  it('says the time of the pass once: on the rows when a check failed, not in the header too', () => {
-    show('c017');
-    expect(screen.queryByText(/^Last pass/)).toBeNull();
-    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/ago$/);
+    expect(screen.queryByText(/failed$/)).toBeNull();
   });
 
   it('says "Never probed" with its sentence', () => {
@@ -130,7 +110,7 @@ describe('ProbesSummary', () => {
     expect(
       screen.getByText('The loop has not reached this host yet. Probe now runs its checks.')
     ).toBeInTheDocument();
-    expect(screen.queryByText('All passed')).toBeNull();
+    expect(screen.queryByText(/ of \d+ (passed|failed)$/)).toBeNull();
   });
 });
 
@@ -156,6 +136,14 @@ describe('MetricTiles', () => {
       'href',
       '/hosts/c001/metrics?range=6h'
     );
+  });
+
+  it('says the threshold under Memory used and Temperature, and none under Load or Power', async () => {
+    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/hosts/c001?range=30m');
+    await screen.findAllByRole('img', { name: /, last 30 minutes$/ });
+    expect(screen.getByText('warn above 85 %')).toBeInTheDocument();
+    expect(screen.getByText('warn above 80 °C')).toBeInTheDocument();
+    expect(screen.getAllByText(/^warn above/)).toHaveLength(2);
   });
 
   it('says "No sample: the BMC does not answer" on c330', async () => {

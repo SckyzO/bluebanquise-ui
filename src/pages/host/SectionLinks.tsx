@@ -1,28 +1,6 @@
-import {
-  Briefcase,
-  ChartLine,
-  FileText,
-  History as HistoryIcon,
-  IdCard,
-  LayoutGrid,
-  Shield,
-  Terminal,
-  type LucideIcon,
-} from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { SectionLink } from './SectionLink';
-import { HOST_SECTIONS, SECTION_LABELS, type HostSection } from './sections';
-
-const ICONS: Record<HostSection, LucideIcon> = {
-  overview: LayoutGrid,
-  probes: Shield,
-  metrics: ChartLine,
-  jobs: Briefcase,
-  journal: HistoryIcon,
-  logs: FileText,
-  console: Terminal,
-  inventory: IdCard,
-};
+import { HOST_SECTIONS, SECTION_ICONS, SECTION_LABELS, type HostSection } from './sections';
 
 /** A link's count: the digits for the eye, words for a screen reader ("Probes: 1 of 9 failed"). */
 function Count({ shown, said, danger }: { shown: string; said: string; danger?: boolean }) {
@@ -86,7 +64,7 @@ export function SectionLinks({
       className="relative flex w-0 min-w-full gap-1 overflow-x-auto rounded-xl border border-(--color-border) p-1"
     >
       {HOST_SECTIONS.map((section) => {
-        const Icon = ICONS[section];
+        const Icon = SECTION_ICONS[section];
         const active = section === current;
         return (
           <SectionLink

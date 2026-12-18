@@ -6,6 +6,7 @@ import type { SlurmJob } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { dataAt, isStale, noFreshData, type PackInput } from './production';
 import { SectionLink } from './SectionLink';
+import { SECTION_ICONS } from './sections';
 
 const SHOWN = 3;
 
@@ -65,7 +66,7 @@ export function JobsCard({
   const action = <SectionLink section="jobs">Jobs</SectionLink>;
   if (jobs.length === 0) {
     return (
-      <OverviewCard title="Jobs" action={action} fill>
+      <OverviewCard title="Jobs" icon={SECTION_ICONS.jobs} action={action} fill>
         <NoJobLine input={input} now={now} />
       </OverviewCard>
     );
@@ -73,6 +74,7 @@ export function JobsCard({
   return (
     <OverviewCard
       title="Jobs"
+      icon={SECTION_ICONS.jobs}
       meta={<CardMeta>Running on this node</CardMeta>}
       action={action}
       fill

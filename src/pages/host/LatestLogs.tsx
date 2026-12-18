@@ -4,6 +4,7 @@ import { formatClock, useTimeZone } from '../../app/time';
 import type { LogLine } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
+import { SECTION_ICONS } from './sections';
 
 const SHOWN = 3;
 
@@ -20,7 +21,7 @@ export function LatestLogs({
   const action = <SectionLink section="logs">Logs</SectionLink>;
   if (logs.length === 0) {
     return (
-      <OverviewCard title="Latest logs" action={action} fill>
+      <OverviewCard title="Latest logs" icon={SECTION_ICONS.logs} action={action} fill>
         <EmptyState
           compact
           icon={FileText}
@@ -32,6 +33,7 @@ export function LatestLogs({
   return (
     <OverviewCard
       title="Latest logs"
+      icon={SECTION_ICONS.logs}
       meta={
         <CardMeta>{`Loki, newest first${timeZone === 'UTC' ? '. Times in UTC.' : ''}`}</CardMeta>
       }
