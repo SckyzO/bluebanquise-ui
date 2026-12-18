@@ -222,104 +222,110 @@ export function NodeMapStyleEditor({
         />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <div className="flex min-w-0 flex-col gap-3">
-          <div ref={region} role="status" className="flex flex-col gap-2 empty:hidden">
-            {alone.length > 0 && (
-              <AlertBanner intent="warning">
-                <Sentence {...aloneSentence(value, alone)} />
-              </AlertBanner>
-            )}
-            {same.length > 0 && (
-              <AlertBanner intent="danger">
-                <Sentence {...sameSentence(value, same)} />
-              </AlertBanner>
-            )}
-          </div>
-
-          <div className="divide-y divide-(--color-border) [&>*]:py-3 [&>:first-child]:pt-0 [&>:last-child]:pb-0">
-            {LAYER_STATES[layer].map((s) => {
-              const look = lookOf(value, layer, s.id);
-              const preset = presetLook(value.preset, layer, s.id);
-              const isEdited = !sameLook(look, preset);
-              const warning = rowWarning(layer, s.id, list);
-              const warnId = `${idPrefix}-warn-${layer}-${s.id}`;
-              return (
-                <div key={s.id} className="flex items-start gap-2">
-                  <span className="mt-0.5 w-4 shrink-0 text-amber-700 dark:text-amber-400">
-                    {warning && (
-                      <>
-                        <TriangleAlert aria-hidden="true" className="size-4" />
-                        <span id={warnId} className="sr-only">
-                          {warning}
-                        </span>
-                      </>
-                    )}
-                  </span>
-                  <FormRow
-                    className="min-w-0 flex-1"
-                    label={s.label}
-                    description={
-                      isEdited
-                        ? `Edited · preset: ${lookWords(preset)}`
-                        : STATE_MEANINGS[layer][s.id]
-                    }
-                  >
-                    {({ labelId, descriptionId }) => (
-                      <div className="flex items-center gap-1">
-                        <MarkStylePicker
-                          aria-labelledby={labelId}
-                          aria-describedby={warning ? `${descriptionId} ${warnId}` : descriptionId}
-                          ref={(el) => {
-                            if (el) pickers.current.set(`${layer}.${s.id}`, el);
-                            else pickers.current.delete(`${layer}.${s.id}`);
-                          }}
-                          value={look}
-                          onChange={(next) => onChange(withLook(value, layer, s.id, next))}
-                        />
-                        {isEdited && (
-                          <IconButton
-                            aria-label={`Reset ${s.label} to the preset`}
-                            onClick={() => {
-                              onChange(withLook(value, layer, s.id, preset));
-                              pickers.current.get(`${layer}.${s.id}`)?.focus();
-                            }}
-                          >
-                            <RotateCcw />
-                          </IconButton>
-                        )}
-                      </div>
-                    )}
-                  </FormRow>
-                </div>
-              );
-            })}
-          </div>
-
-          {layerEdited > 0 && (
-            <div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  onChange(resetLayer(value, layer));
-                  // One of the two controls is hidden, by width: the one that takes the focus is shown.
-                  layerControl.current?.focus();
-                  if (document.activeElement !== layerControl.current) layerSelect.current?.focus();
-                }}
-              >
-                {`Reset ${LAYER_LABELS[layer]} to the preset`}
-              </Button>
+      <div className="@container">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+          <div className="flex min-w-0 flex-col gap-3">
+            <div ref={region} role="status" className="flex flex-col gap-2 empty:hidden">
+              {alone.length > 0 && (
+                <AlertBanner intent="warning">
+                  <Sentence {...aloneSentence(value, alone)} />
+                </AlertBanner>
+              )}
+              {same.length > 0 && (
+                <AlertBanner intent="danger">
+                  <Sentence {...sameSentence(value, same)} />
+                </AlertBanner>
+              )}
             </div>
-          )}
-          {layer === 'fed' && (
-            <p className="text-sm text-(--color-text-muted)">
-              The red dot of an error under maintenance stays as it is: it sits on top of any state.
-            </p>
-          )}
-        </div>
 
-        <NodeMapStylePreview style={value} layer={layer} />
+            <div className="divide-y divide-(--color-border) [&>*]:py-3 [&>:first-child]:pt-0 [&>:last-child]:pb-0">
+              {LAYER_STATES[layer].map((s) => {
+                const look = lookOf(value, layer, s.id);
+                const preset = presetLook(value.preset, layer, s.id);
+                const isEdited = !sameLook(look, preset);
+                const warning = rowWarning(layer, s.id, list);
+                const warnId = `${idPrefix}-warn-${layer}-${s.id}`;
+                return (
+                  <div key={s.id} className="flex items-start gap-2">
+                    <span className="mt-0.5 w-4 shrink-0 text-amber-700 dark:text-amber-400">
+                      {warning && (
+                        <>
+                          <TriangleAlert aria-hidden="true" className="size-4" />
+                          <span id={warnId} className="sr-only">
+                            {warning}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                    <FormRow
+                      className="min-w-0 flex-1"
+                      label={s.label}
+                      description={
+                        isEdited
+                          ? `Edited · preset: ${lookWords(preset)}`
+                          : STATE_MEANINGS[layer][s.id]
+                      }
+                    >
+                      {({ labelId, descriptionId }) => (
+                        <div className="flex items-center gap-1">
+                          <MarkStylePicker
+                            aria-labelledby={labelId}
+                            aria-describedby={
+                              warning ? `${descriptionId} ${warnId}` : descriptionId
+                            }
+                            ref={(el) => {
+                              if (el) pickers.current.set(`${layer}.${s.id}`, el);
+                              else pickers.current.delete(`${layer}.${s.id}`);
+                            }}
+                            value={look}
+                            onChange={(next) => onChange(withLook(value, layer, s.id, next))}
+                          />
+                          {isEdited && (
+                            <IconButton
+                              aria-label={`Reset ${s.label} to the preset`}
+                              onClick={() => {
+                                onChange(withLook(value, layer, s.id, preset));
+                                pickers.current.get(`${layer}.${s.id}`)?.focus();
+                              }}
+                            >
+                              <RotateCcw />
+                            </IconButton>
+                          )}
+                        </div>
+                      )}
+                    </FormRow>
+                  </div>
+                );
+              })}
+            </div>
+
+            {layerEdited > 0 && (
+              <div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    onChange(resetLayer(value, layer));
+                    // One of the two controls is hidden, by width: the one that takes the focus is shown.
+                    layerControl.current?.focus();
+                    if (document.activeElement !== layerControl.current)
+                      layerSelect.current?.focus();
+                  }}
+                >
+                  {`Reset ${LAYER_LABELS[layer]} to the preset`}
+                </Button>
+              </div>
+            )}
+            {layer === 'fed' && (
+              <p className="text-sm text-(--color-text-muted)">
+                The red dot of an error under maintenance stays as it is: it sits on top of any
+                state.
+              </p>
+            )}
+          </div>
+
+          <NodeMapStylePreview style={value} layer={layer} />
+        </div>
       </div>
     </div>
   );
