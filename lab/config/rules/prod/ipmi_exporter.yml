@@ -1,0 +1,247 @@
+---
+groups:
+- name: IPMI Alerts
+  rules:
+      # --- Alerting Rules ---
+
+      # IPMI Fan Speed (Warning & Critical)
+      # Detects abnormal fan speeds reported by the BMC.
+      - alert: IpmiFanSpeedHigh
+        expr: ipmi_fan_speed_state == 1
+        for: 5m
+        labels:
+          severity: warning
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI fan speed high on {{ $labels.instance }}'
+          description: 'Fan {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is reporting a warning state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiFanSpeedHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      - alert: IpmiFanSpeedHigh
+        expr: ipmi_fan_speed_state == 2
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI fan speed critical on {{ $labels.instance }}'
+          description: 'Fan {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is reporting a critical state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiFanSpeedHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # IPMI Power Consumption (Warning & Critical)
+      # Monitors power draw issues from the power supply units.
+      - alert: IpmiPowerConsumptionHigh
+        expr: ipmi_power_state == 1
+        for: 5m
+        labels:
+          severity: warning
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI power consumption high on {{ $labels.instance }}'
+          description: 'Power sensor {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is reporting a warning state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiPowerConsumptionHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      - alert: IpmiPowerConsumptionHigh
+        expr: ipmi_power_state == 2
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI power consumption critical on {{ $labels.instance }}'
+          description: 'Power sensor {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is reporting a critical state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiPowerConsumptionHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # IPMI Sensor State (Warning & Critical)
+      # General hardware status sensors (excluding known noisy ones).
+      - alert: IpmiSensorState
+        expr: ipmi_sensor_state{name!~"Low Security Jmp|Phy Presence Jmp|Dongle Cable"} == 1
+        for: 5m
+        labels:
+          severity: warning
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI sensor warning on {{ $labels.instance }}'
+          description: 'Sensor {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is in warning state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiSensorState'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      - alert: IpmiSensorState
+        expr: ipmi_sensor_state{name!~"Low Security Jmp|Phy Presence Jmp|Dongle Cable"} == 2
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI sensor critical on {{ $labels.instance }}'
+          description: 'Sensor {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is in critical state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiSensorState'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # IPMI Temperature (Warning & Critical)
+      # Monitors server chassis and component temperatures via BMC.
+      - alert: IpmiTemperatureHigh
+        expr: ipmi_temperature_state == 1
+        for: 5m
+        labels:
+          severity: warning
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI temperature high on {{ $labels.instance }}'
+          description: 'Temperature sensor {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is in warning state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiTemperatureHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      - alert: IpmiTemperatureHigh
+        expr: ipmi_temperature_state == 2
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI temperature critical on {{ $labels.instance }}'
+          description: 'Temperature sensor {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is in critical state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiTemperatureHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # IPMI Voltage (Warning & Critical)
+      # Monitors power delivery to motherboard components.
+      - alert: IpmiVoltageHigh
+        expr: ipmi_voltage_state == 1
+        for: 5m
+        labels:
+          severity: warning
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI voltage high on {{ $labels.instance }}'
+          description: 'Voltage sensor {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is in warning state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiVoltageHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      - alert: IpmiVoltageHigh
+        expr: ipmi_voltage_state == 2
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI voltage critical on {{ $labels.instance }}'
+          description: 'Voltage sensor {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is in critical state.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiVoltageHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # IPMI Exporter Status
+      # Checks if the IPMI exporter itself is reachable.
+      - alert: IpmiExporterDown
+        expr: ipmi_up == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI exporter down on {{ $labels.instance }}'
+          description: 'Could not scrape IPMI metrics from node {{ $labels.instance }} (cluster {{ $labels.cluster }}).'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiExporterDown'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # Fan Failure (RPM = 0)
+      # Detects fans reporting zero RPM regardless of state — likely a stopped or failed fan.
+      - alert: IpmiFanSpeedZero
+        expr: ipmi_fan_speed_rpm == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI fan stopped on {{ $labels.instance }}'
+          description: 'Fan {{ $labels.name }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is reporting 0 RPM. Fan is likely failed.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiFanSpeedZero'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # Chassis Power Off
+      # Detects unexpected chassis power-off as seen by the BMC.
+      - alert: IpmiChassisPowerOff
+        expr: ipmi_chassis_power_state == 0
+        for: 0m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI chassis powered off on {{ $labels.instance }}'
+          description: 'BMC reports chassis power off on node {{ $labels.instance }} (cluster {{ $labels.cluster }}). Server may have shut down unexpectedly.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiChassisPowerOff'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # Chassis Drive Fault
+      # NOTE: Inverted logic — value 1 = no fault, 0 = fault detected.
+      - alert: IpmiChassisDriveFault
+        expr: ipmi_chassis_drive_fault_state == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI chassis drive fault on {{ $labels.instance }}'
+          description: 'BMC reports a drive fault on node {{ $labels.instance }} (cluster {{ $labels.cluster }}). Check disk subsystem.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiChassisDriveFault'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # Chassis Cooling Fault
+      # NOTE: Inverted logic — value 1 = no fault, 0 = fault detected.
+      - alert: IpmiChassisCoolingFault
+        expr: ipmi_chassis_cooling_fault_state == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI chassis cooling fault on {{ $labels.instance }}'
+          description: 'BMC reports a cooling/fan fault on node {{ $labels.instance }} (cluster {{ $labels.cluster }}). Check fans and airflow.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiChassisCoolingFault'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # System Event Log Almost Full
+      # SEL has limited storage — when full, new BMC events may be silently dropped.
+      - alert: IpmiSelAlmostFull
+        expr: ipmi_sel_free_space_bytes < 512
+        for: 10m
+        labels:
+          severity: warning
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'IPMI SEL almost full on {{ $labels.instance }}'
+          description: 'BMC System Event Log on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has only {{ printf "%.0f" $value }} bytes free. Clear the SEL to prevent loss of new events.'
+          # runbook_url: 'https://wiki.company.local/runbook/IpmiSelAlmostFull'
+          # dashboard_url: 'https://grafana.company.local/d/hardware/ipmi?var-instance={{ $labels.instance }}'
+
+      # ==============================================================================
+      # LEGACY RULES (REFERENCE ONLY)
+      # The following rules are the original alerting definitions. They are kept here 
+      # for historical reference and logic validation. Do not uncomment in production.
+      # ==============================================================================
+      # - alert: IpmiFanSpeedHigh (1 & 2)
+      # - alert: IpmiPowerConsumptionHigh (1 & 2)
+      # - alert: IpmiSensorState (1 & 2)
+      # - alert: IpmiTemperatureHigh (1 & 2)
+      # - alert: IpmiVoltageHigh (1 & 2)
+      # - alert: IpmiExporterDown

@@ -7,3 +7,4 @@ dist/
 coverage/
 .cache/
 .pnpm-store/
+lab/config/rules/prod/

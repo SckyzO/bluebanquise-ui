@@ -1,0 +1,389 @@
+---
+groups:
+  - name: prometheus
+    rules:
+      # --- Alerting Rules ---
+
+      # Configuration Health
+      # Monitors if Prometheus and Alertmanager configurations are valid and successfully reloaded.
+      - alert: PrometheusConfigReloadFailed
+        expr: prometheus_config_last_reload_successful != 1
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus configuration reload failed on {{ $labels.instance }}'
+          description: 'Prometheus configuration reload failed on node {{ $labels.instance }} (cluster {{ $labels.cluster }}). Check the logs for syntax errors.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusConfigReloadFailed'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      - alert: AlertmanagerConfigReloadFailed
+        expr: alertmanager_config_last_reload_successful != 1
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Alertmanager configuration reload failed on {{ $labels.instance }}'
+          description: 'Alertmanager configuration reload failed on node {{ $labels.instance }} (cluster {{ $labels.cluster }}). Check the logs for syntax errors.'
+          # runbook_url: 'https://wiki.company.local/runbook/AlertmanagerConfigReloadFailed'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Pipeline Health (Alertmanager & Evaluation)
+      # Monitors communication between Prometheus and Alertmanager, and rule evaluation stability.
+      - alert: PrometheusNotConnectedToAlertmanager
+        expr: prometheus_notifications_alertmanagers_discovered < 1
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus not connected to Alertmanager on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) cannot discover or connect to any Alertmanager. Alerts will not be sent!'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusNotConnectedToAlertmanager'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Any rule evaluation failure means an alerting/recording rule did not run —
+      # treated as critical (aligned with awesome-prometheus-alerts).
+      - alert: PrometheusRuleEvaluationFailures
+        expr: increase(prometheus_rule_evaluation_failures_total[3m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus rule evaluation failures on {{ $labels.instance }}'
+          description: 'Prometheus encountered {{ printf "%.0f" $value }} rule evaluation failures in 3m on node {{ $labels.instance }} (cluster {{ $labels.cluster }}). Some alerts might be ignored.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusRuleEvaluationFailures'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Template Expansion Failures
+      # Failed template expansions silently drop labels/annotations from alerts.
+      - alert: PrometheusTemplateTextExpansionFailures
+        expr: increase(prometheus_template_text_expansion_failures_total[3m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus template expansion failures on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) had {{ printf "%.0f" $value }} template text expansion failures in 3m. Alert annotations may be incomplete or missing.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTemplateTextExpansionFailures'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Alertmanager Notification Failures
+      # Tracks failed attempts to dispatch notifications to receivers (PagerDuty, Slack, etc.).
+      # rate > 0.05 (sustained failures, not a single transient) — aligned with
+      # awesome-prometheus-alerts; failed notifications mean alerts are not delivered.
+      - alert: PrometheusAlertmanagerNotificationFailed
+        expr: rate(alertmanager_notifications_failed_total[3m]) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Alertmanager notification failures on {{ $labels.instance }}'
+          description: 'Alertmanager on {{ $labels.instance }} (cluster {{ $labels.cluster }}) is failing to send notifications via {{ $labels.integration }} at {{ printf "%.2f" $value }}/s. Alerts are not being delivered.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusAlertmanagerNotificationFailed'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Notification Backlog
+      # A persistently non-empty notification queue means delivery to receivers is lagging.
+      - alert: PrometheusNotificationsBacklog
+        expr: min_over_time(prometheus_notifications_queue_length[10m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus notification backlog on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) kept a non-empty notification queue for 10m ({{ printf "%.0f" $value }} queued). Notification delivery is lagging.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusNotificationsBacklog'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # TSDB & Storage Health
+      # Monitors internal database health and target availability.
+      - alert: PrometheusTsdbWalCorruptions
+        expr: increase(prometheus_tsdb_wal_corruptions_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus TSDB WAL corruption on {{ $labels.instance }}'
+          description: 'Prometheus encountered {{ printf "%.0f" $value }} TSDB Write-Ahead Log corruptions on node {{ $labels.instance }}. Data loss may occur.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTsdbWalCorruptions'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      - alert: PrometheusTargetEmpty
+        expr: prometheus_sd_discovered_targets == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus has no targets on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has no targets in service discovery.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTargetEmpty'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Process Stability
+      # Detects abnormal restart rates for Prometheus components.
+      - alert: PrometheusTooManyRestarts
+        expr: changes(process_start_time_seconds{job=~"prometheus_master|pushgateway|alertmanager"}[15m]) > 4
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus components restarting too often on {{ $labels.instance }}'
+          description: 'Component {{ $labels.job }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has restarted {{ $value }} times in the last 15 minutes.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTooManyRestarts'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Self-Monitoring (Job Discovery)
+      # Detects if Prometheus or Alertmanager itself is no longer being scraped.
+      - alert: PrometheusJobMissing
+        expr: absent(up{job="prometheus_master"})
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus job missing'
+          description: 'Prometheus job is no longer being scraped on cluster {{ $labels.cluster }}. Self-monitoring is broken.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusJobMissing'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus'
+
+      - alert: PrometheusAlertmanagerJobMissing
+        expr: absent(up{job="alertmanager"})
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Alertmanager job missing'
+          description: 'Alertmanager job is no longer being scraped on cluster {{ $labels.cluster }}. Self-monitoring is broken.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusAlertmanagerJobMissing'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus'
+
+      # Dead Man Switch
+      # Always-firing alert used as end-to-end test of the alerting pipeline.
+      # If this alert is NOT received by your notification channel, something in the
+      # Prometheus → Alertmanager → notification chain is broken.
+      - alert: PrometheusAlertmanagerE2eDeadManSwitch
+        expr: vector(1)
+        for: 0m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Alertmanager dead man switch'
+          description: 'This alert always fires by design. Its absence in your notification channel means the alerting pipeline (cluster {{ $labels.cluster }}) is broken.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusAlertmanagerE2eDeadManSwitch'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus'
+
+      # Alertmanager HA Cluster Sync
+      # Detects when Alertmanager HA peers have diverging configurations.
+      - alert: PrometheusAlertmanagerConfigNotSynced
+        expr: count(count_values("config_hash", alertmanager_config_hash)) > 1
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Alertmanager configurations not synced'
+          description: 'Alertmanager cluster on {{ $labels.cluster }} has {{ printf "%.0f" $value }} different config hashes — peers are out of sync.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusAlertmanagerConfigNotSynced'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus'
+
+      # Rule Evaluation Performance
+      # Detects when a rule group takes longer to evaluate than its scheduled interval.
+      - alert: PrometheusRuleEvaluationSlow
+        expr: prometheus_rule_group_last_duration_seconds > prometheus_rule_group_interval_seconds
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus rule evaluation slow on {{ $labels.instance }}'
+          description: 'Rule group {{ $labels.rule_group }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) takes {{ printf "%.1f" $value }}s to evaluate, exceeding its scheduled interval. Storage backend may be slow or queries too complex.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusRuleEvaluationSlow'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Scrape Performance
+      # Detects when actual scrape interval drifts more than 5% beyond the configured value.
+      - alert: PrometheusTargetScrapingSlow
+        expr: prometheus_target_interval_length_seconds{quantile="0.9"} / on (interval, instance, job) prometheus_target_interval_length_seconds{quantile="0.5"} > 1.05
+        for: 10m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus scraping slow on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is scraping job {{ $labels.job }} slower than configured. Server may be under-provisioned.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTargetScrapingSlow'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Duplicate Sample Timestamps
+      # Samples rejected for duplicate/out-of-order timestamps — typically caused by
+      # honor_timestamps:true on slow exporters that re-serve the same timestamped
+      # sample on every scrape (e.g. the IBM Storage Scale bridge capacity sensors).
+      - alert: PrometheusTargetScrapeDuplicate
+        expr: increase(prometheus_target_scrapes_sample_duplicate_timestamp_total[5m]) > 3
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus duplicate sample timestamps on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) rejected {{ printf "%.0f" $value }} samples with duplicate timestamps in 5m. Check honor_timestamps on slow exporters.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTargetScrapeDuplicate'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Sample Limit Exceeded
+      # Targets hitting the per-scrape sample_limit are partially dropped.
+      - alert: PrometheusLargeScrape
+        expr: increase(prometheus_target_scrapes_exceeded_sample_limit_total[10m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus sample limit exceeded on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) exceeded the per-scrape sample_limit {{ printf "%.0f" $value }} times in 10m. Some targets are dropping data.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusLargeScrape'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # Cardinality Explosion
+      # Detects metrics with extremely high cardinality which can degrade Prometheus performance.
+      - alert: PrometheusTimeseriesCardinality
+        expr: label_replace(count by(__name__) ({__name__=~".+"}), "metric_name", "$1", "__name__", "(.+)") > 10000
+        for: 10m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'High cardinality timeseries on cluster {{ $labels.cluster }}'
+          description: 'Metric "{{ $labels.metric_name }}" on cluster {{ $labels.cluster }} has cardinality {{ printf "%.0f" $value }} (>10k series). Review labels to prevent storage bloat.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTimeseriesCardinality'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus'
+
+      # TSDB Checkpoint Failures
+      # Detects failures in TSDB checkpoint creation — can lead to data corruption.
+      - alert: PrometheusTsdbCheckpointCreationFailures
+        expr: increase(prometheus_tsdb_checkpoint_creations_failed_total[10m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus TSDB checkpoint failures on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has {{ printf "%.0f" $value }} TSDB checkpoint creation failures in the last 10 minutes. Storage may be degraded.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTsdbCheckpointCreationFailures'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # TSDB Compaction Failures
+      # Detects failures in TSDB compaction — affects long-term storage.
+      - alert: PrometheusTsdbCompactionsFailed
+        expr: increase(prometheus_tsdb_compactions_failed_total[10m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus TSDB compactions failed on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has {{ printf "%.0f" $value }} TSDB compaction failures in the last 10 minutes. Long-term storage will degrade.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTsdbCompactionsFailed'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # TSDB Checkpoint Deletion Failures
+      - alert: PrometheusTsdbCheckpointDeletionFailures
+        expr: increase(prometheus_tsdb_checkpoint_deletions_failed_total[10m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus TSDB checkpoint deletion failures on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has {{ printf "%.0f" $value }} TSDB checkpoint deletion failures in 10m. Storage may be degraded.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTsdbCheckpointDeletionFailures'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # TSDB Head Truncation Failures
+      - alert: PrometheusTsdbHeadTruncationsFailed
+        expr: increase(prometheus_tsdb_head_truncations_failed_total[10m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus TSDB head truncation failures on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has {{ printf "%.0f" $value }} TSDB head truncation failures in 10m. Storage may be degraded.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTsdbHeadTruncationsFailed'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # TSDB Reload Failures
+      - alert: PrometheusTsdbReloadFailures
+        expr: increase(prometheus_tsdb_reloads_failures_total[10m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus TSDB reload failures on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has {{ printf "%.0f" $value }} TSDB reload failures in 10m. Storage may be degraded.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTsdbReloadFailures'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # TSDB WAL Truncation Failures
+      - alert: PrometheusTsdbWalTruncationsFailed
+        expr: increase(prometheus_tsdb_wal_truncations_failed_total[10m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Prometheus TSDB WAL truncation failures on {{ $labels.instance }}'
+          description: 'Prometheus on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has {{ printf "%.0f" $value }} TSDB WAL truncation failures in 10m. Data loss may occur.'
+          # runbook_url: 'https://wiki.company.local/runbook/PrometheusTsdbWalTruncationsFailed'
+          # dashboard_url: 'https://grafana.company.local/d/system/prometheus?var-instance={{ $labels.instance }}'
+
+      # ==============================================================================
+      # LEGACY RULES (REFERENCE ONLY)
+      # The following rules are the original alerting definitions. They are kept here
+      # for historical reference and logic validation. Do not uncomment these in production.
+      # ==============================================================================
+      # - alert: PrometheusConfigReloadFailed
+      # - alert: AlertmanagerConfigReloadFailed
+      # - alert: PrometheusNotConnectedToAlertmanager
+      # - alert: PrometheusRuleEvaluationFailures (increase > 0)
+      # - alert: PrometheusTsdbWalCorruptions
+      # - alert: PrometheusTooManyRestarts (changes > 2)
+      # - alert: PrometheusTargetEmpty

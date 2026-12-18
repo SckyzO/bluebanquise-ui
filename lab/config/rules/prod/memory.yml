@@ -1,0 +1,192 @@
+---
+groups:
+  - name: memory
+    rules:
+      # --- Recording Rules (Optimized Metrics) ---
+
+      # Pre-calculate available memory percentage
+      - record: instance:node_memory_available:percent
+        expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100
+
+      # Pre-calculate Swap usage percentage — guard against division by zero on swapless hosts
+      - record: instance:node_memory_swap_usage:percent
+        expr: (1 - (node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes)) * 100 and node_memory_SwapTotal_bytes > 0
+
+      # --- Alerting Rules ---
+
+      # Out of Memory (Warning & Critical)
+      # Checks if the available memory is below safety thresholds.
+      - alert: HostOutOfMemory
+        expr: instance:node_memory_available:percent < 10
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Memory low on {{ $labels.instance }}'
+          description: 'Node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has only {{ printf "%.2f" $value }}% memory left.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostOutOfMemory'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      - alert: HostOutOfMemory
+        expr: instance:node_memory_available:percent < 5
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Memory critical on {{ $labels.instance }}'
+          description: 'Node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has only {{ printf "%.2f" $value }}% memory left.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostOutOfMemory'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # Swap Usage (Warning & Critical)
+      # High swap usage can indicate memory leaks or over-commitment.
+      - alert: HostSwapUsageHigh
+        expr: instance:node_memory_swap_usage:percent > 90
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Swap usage high on {{ $labels.instance }}'
+          description: 'Swap usage on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is {{ printf "%.2f" $value }}%.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostSwapUsageHigh'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      - alert: HostSwapUsageHigh
+        expr: instance:node_memory_swap_usage:percent > 98
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Swap usage critical on {{ $labels.instance }}'
+          description: 'Swap usage on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is {{ printf "%.2f" $value }}%.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostSwapUsageHigh'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # Swap Filling Up (fast detection)
+      # Fires earlier than HostSwapUsageHigh to catch rapid swap consumption.
+      - alert: HostSwapIsFillingUp
+        expr: instance:node_memory_swap_usage:percent > 90
+        for: 2m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Swap filling up on {{ $labels.instance }}'
+          description: 'Swap usage on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is above 90% ({{ printf "%.2f" $value }}%).'
+          # runbook_url: 'https://wiki.company.local/runbook/HostSwapIsFillingUp'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # OOM Kills
+      # Detects if the kernel is actively killing processes to reclaim memory.
+      - alert: HostOomKillsDetected
+        expr: increase(node_vmstat_oom_kill[1h]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'OOM kills detected on {{ $labels.instance }}'
+          description: '{{ printf "%.0f" $value }} OOM kills detected in the last hour on node {{ $labels.instance }} (cluster {{ $labels.cluster }}).'
+          # runbook_url: 'https://wiki.company.local/runbook/HostOomKillsDetected'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # Memory Pressure (Warning & Critical)
+      # Checks for high rate of major page faults (disk thrashing).
+      - alert: HostMemoryPressure
+        expr: rate(node_vmstat_pgmajfault[1m]) > 500
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Memory pressure high on {{ $labels.instance }}'
+          description: 'Node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has {{ printf "%.0f" $value }} major page faults/s (disk thrashing).'
+          # runbook_url: 'https://wiki.company.local/runbook/HostMemoryPressure'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      - alert: HostMemoryPressure
+        expr: rate(node_vmstat_pgmajfault[1m]) > 1000
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Memory pressure critical on {{ $labels.instance }}'
+          description: 'Node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has {{ printf "%.0f" $value }} major page faults/s. The system is critically swapping.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostMemoryPressure'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # Predictive Memory Exhaustion
+      # Predicts if available memory will reach zero within 4 hours based on current trends.
+      - alert: HostMemoryWillExhaustIn4Hours
+        expr: >
+          predict_linear(node_memory_MemAvailable_bytes[1h], 4 * 3600) < 0
+          and instance:node_memory_available:percent < 20
+        for: 10m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Memory exhaustion predicted on {{ $labels.instance }}'
+          description: 'Node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is predicted to run out of memory within 4 hours at the current consumption rate ({{ printf "%.2f" $value }}% available).'
+          # runbook_url: 'https://wiki.company.local/runbook/HostMemoryWillExhaustIn4Hours'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # Hardware Errors (EDAC) — Correctable & Uncorrectable
+      # Correctable errors are warning (DIMM degrading, transparent for now).
+      # Uncorrectable errors are critical (data corruption, immediate replacement).
+      - alert: HostEdacCorrectableErrorsDetected
+        expr: increase(node_edac_correctable_errors_total[1h]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'EDAC Correctable errors on {{ $labels.instance }}'
+          description: 'Node {{ $labels.instance }} (cluster {{ $labels.cluster }}) reported {{ printf "%.0f" $value }} ECC-correctable memory errors in the last hour. DIMM may be degrading.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostEdacCorrectableErrorsDetected'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      - alert: HostEdacError
+        expr: node_edac_uncorrectable_errors_total > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'EDAC Uncorrectable error on {{ $labels.instance }}'
+          description: 'Node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has reported uncorrectable memory errors (EDAC).'
+          # runbook_url: 'https://wiki.company.local/runbook/HostEdacError'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # ==============================================================================
+      # LEGACY RULES (REFERENCE ONLY)
+      # The following rules are the original alerting definitions before being
+      # optimized with Recording Rules. They are kept here for historical reference
+      # and logic validation. Do not uncomment these in production.
+      # ==============================================================================
+      # - alert: HostOutOfMemory
+      #   expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 < 10
+      # - alert: HostOutOfMemory
+      #   expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 < 5
+      # - alert: HostSwapUsageHigh
+      #   expr: (1 - (node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes)) * 100 > 80
+      # - alert: HostSwapUsageHigh
+      #   expr: (1 - (node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes)) * 100 > 95
+      # - alert: HostMemoryPressure
+      #   expr: rate(node_vmstat_pgmajfault[1m]) > 1000

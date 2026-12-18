@@ -1,0 +1,60 @@
+---
+groups:
+  - name: Hardware
+    rules:
+      # --- Alerting Rules ---
+
+      # Physical Component Temperature (Warning & Critical)
+      # Monitors temperature of hardware components via hwmon.
+      - alert: HostPhysicalComponentTooHot
+        expr: node_hwmon_temp_celsius{chip!~"pci0000:00_0000:00:19_3|pci0000:00_0000:00:18_3"} > 75
+        for: 15m
+        labels:
+          severity: warning
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'Physical component too hot on {{ $labels.instance }}'
+          description: 'Hardware component {{ $labels.sensor }} (chip {{ $labels.chip }}) on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is above 75°C (current: {{ printf "%.1f" $value }}°C).'
+          # runbook_url: 'https://wiki.company.local/runbook/HostPhysicalComponentTooHot'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      - alert: HostPhysicalComponentTooHot
+        expr: node_hwmon_temp_celsius{chip!~"pci0000:00_0000:00:19_3|pci0000:00_0000:00:18_3"} > 85
+        for: 15m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'Critical temperature on {{ $labels.instance }}'
+          description: 'Hardware component {{ $labels.sensor }} (chip {{ $labels.chip }}) on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is at critical level (current: {{ printf "%.1f" $value }}°C).'
+          # runbook_url: 'https://wiki.company.local/runbook/HostPhysicalComponentTooHot'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # Hardware Overtemperature Alarm
+      # Direct alarm from the hardware sensor indicating a critical state.
+      - alert: HostNodeOvertemperatureAlarm
+        expr: node_hwmon_temp_alarm == 1
+        for: 5m
+        labels:
+          severity: critical
+          component: hardware
+          team: infra
+        annotations:
+          summary: 'Hardware temperature alarm on {{ $labels.instance }}'
+          description: 'A physical temperature alarm was triggered on node {{ $labels.instance }} (cluster {{ $labels.cluster }}, chip: {{ $labels.chip }}).'
+          # runbook_url: 'https://wiki.company.local/runbook/HostNodeOvertemperatureAlarm'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # ==============================================================================
+      # LEGACY RULES (REFERENCE ONLY)
+      # The following rules are the original alerting definitions. They are kept here 
+      # for historical reference and logic validation. Do not uncomment in production.
+      # ==============================================================================
+      # - alert: HostPhysicalComponentTooHot
+      #   expr: node_hwmon_temp_celsius{chip!~"pci0000:00_0000:00:19_3|pci0000:00_0000:00:18_3"} > 75
+      # - alert: HostPhysicalComponentTooHot
+      #   expr: node_hwmon_temp_celsius{chip!~"pci0000:00_0000:00:19_3|pci0000:00_0000:00:18_3"} > 85
+      # - alert: HostNodeOvertemperatureAlarm
+      #   expr: node_hwmon_temp_alarm == 1
