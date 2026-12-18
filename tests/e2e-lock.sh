@@ -11,7 +11,11 @@ if ! command -v flock > /dev/null; then
   exit 1
 fi
 
-exec 9> "$E2E_LOCK"
+if [ -L "$E2E_LOCK" ]; then
+  echo "e2e-lock: $E2E_LOCK is a symbolic link, refusing to use it as the lock" >&2
+  exit 1
+fi
+exec 9>> "$E2E_LOCK"
 if ! flock -n 9; then
   echo "e2e-lock: another e2e or lab test run holds $E2E_LOCK, waiting for it to end" >&2
   flock 9
