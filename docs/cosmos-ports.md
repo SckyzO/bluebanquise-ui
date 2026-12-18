@@ -1,8 +1,8 @@
 # Cosmos ports
 
-The UI is built on Cosmos 0.17.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0, 0.14.0 and 0.16.0 closed. The short version is in the README, "Known limitations".
+The UI is built on Cosmos 0.17.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0, 0.14.0, 0.16.0 and 0.17.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Sixty-two gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Fifty-nine gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -36,6 +36,9 @@ Every entry was checked against the code: the workaround it names is gone, or it
 | `LogViewer` has no click on a line | Closed in 0.13.0 | `LogViewer` takes `onLineClick`. `src/pages/Logs.tsx` opens the detail from a click on a line, and the expand step is gone. |
 | `Toggle` puts its description in the `<label>` | Closed in 0.13.0 | `Toggle` names the switch by its label alone and describes it with `aria-describedby`. There was nothing to remove. |
 | `Sparkline` draws no reference line | Closed in 0.16.0 | `Sparkline` takes `referenceLines`. The Memory and Temperature tiles of a host's Overview draw their threshold (`src/pages/host/MetricTiles.tsx`). A line outside the scale is not drawn, so the Temperature tile reads on 20 to 90 °C (`tileScale` in `src/pages/host/metrics.ts`). |
+| `StatefulSaveButton` takes no `aria-describedby` and no `type` | Closed in 0.17.0 | It takes both and hands them to its button. The Settings page's Save (`src/pages/settings/SaveControls.tsx`) passes `aria-describedby` while there is a reason it does not save, and the layout effect that set it through the `ref` is gone. The button stays `type="button"`: the form's `onKeyDown` (`src/pages/settings/SettingsForm.tsx`) still saves on Enter, and goes once Enter can submit through the button. |
+| `NumberInput` commits only on blur and has no integer option | Closed in 0.17.0 | Enter commits like a blur, and `integer` keeps whole numbers. The Operations tab (`src/pages/settings/tabs/OperationsTab.tsx`) passes `integer`, and the `key` redraw is gone. The form's Enter handler in `SettingsForm.tsx` still blurs the field with `flushSync` before it saves, and goes with the form's own Enter. A test pins that Enter in a number field saves once. |
+| `PageContainer` cannot nest inside another without its padding | Closed in 0.17.0 | A `PageContainer` inside another drops its padding. Settings and Profile no longer pass `max-lg:p-0!`, and a phone test pins both titles where Alerts has its own. |
 
 ## Drawn wrong or not at all
 
@@ -111,9 +114,6 @@ Every entry was checked against the code: the workaround it names is gone, or it
 - `KpiGrid` gives each card 14 rem at least, with no way to lower it. On the host Overview that puts the four system tiles two by two under 60 rem (1280 px) and in one column on a phone, where the mockup wants one row, and it would put the four metric tiles two by two in the 2560 px middle column. `SystemTiles` (`src/pages/host/SystemTiles.tsx`) draws its own container grid of `KpiCard`s, and `MetricTiles` keeps its own grid. The proposal is a `minCardWidth` prop on `KpiGrid`.
 - `Badge` forwards no `data-*` attributes, so a test cannot mark one and find it by that mark. The tests of the host header (`src/pages/host/HostPageHeader.test.tsx`) read its classes to check its intent instead, which a Cosmos restyle can break.
 - A disabled primary `Button` keeps its fill: it reads as enabled. Cosmos greys a disabled primary button with `disabled:bg-brand-500/50`, a half-strength blue that still looks pressable beside a secondary one, which takes `disabled:opacity-50` and reads as greyed. `OperatorButton` (`src/components/OperatorButton.tsx`) draws a refused primary button as `variant="secondary"`, so Take it on the Now tab and in the issue panel looks as disabled as Probe now does.
-- `StatefulSaveButton` takes no `aria-describedby` and no `type`. The Settings page's Save, in its header (`src/pages/settings/SaveControls.tsx`), is described by the reason it does not save: a layout effect sets `aria-describedby="save-reason"` on the button through its `ref` while there is a reason, and removes it once there is none. The button is a plain `type="button"`, so Enter in a field does not reach it: the form's `onKeyDown` (`src/pages/settings/SettingsForm.tsx`) saves on Enter in a one-line field, and leaves a text area its new line. The proposal is a `StatefulSaveButton` that hands `aria-describedby` and `type` on to its button.
-- `NumberInput` commits and canonicalises its text only on blur, and has no integer option. Typing "12" and pressing Enter would save the draft before the field has taken the value, and a decimal typed into a whole-number field stays on screen. The form's Enter handler (`src/pages/settings/SettingsForm.tsx`) blurs the field with `flushSync` and gives it the focus back before a queued Save, and the Operations tab (`src/pages/settings/tabs/OperationsTab.tsx`) redraws a field that holds a decimal with a `key` change. The proposal is a commit on Enter and an `integer` prop.
-- `PageContainer` cannot nest inside another without its padding. The Settings and Profile pages (`src/pages/Settings.tsx`, `src/pages/Profile.tsx`) sit in the shell's container and pass `className="max-lg:p-0!"` to their own, so the two paddings do not add up on a narrow screen. The proposal is a `nested` prop, or a container that takes no padding when it has a `PageContainer` above it.
 
 ## Not gaps
 
