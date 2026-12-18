@@ -1,5 +1,5 @@
 import { USER } from '../app/role';
-import { actionName } from '../data/actionNames';
+import { TAKE_OUT_OF_PRODUCTION, actionName } from '../data/actionNames';
 import { fold } from '../data/nodeset';
 import type { ActionRequest } from '../data/runAction';
 import type { Actions } from '../data/source';
@@ -10,6 +10,8 @@ export type ReasonKey = 'ack' | 'maintStart' | 'maintStop' | 'drain';
 export type ConfirmKey = 'powerOff' | 'powerReset';
 export type DirectKey = 'probe' | 'resume' | 'powerOn' | 'bootPxe' | 'bootDisk' | 'bootBios';
 export type ActionKey = ReasonKey | ConfirmKey | DirectKey | 'note';
+/** An item of the node menus: every action on nodes but Probe now, which is a button. */
+export type NodeActionKey = Exclude<ActionKey, 'probe'> | 'takeOut' | 'editInventory';
 
 /** An action that asks for a reason in a dialog. `send` gives the id of its job. */
 export interface ReasonAsk {
@@ -34,17 +36,22 @@ export interface ConfirmAsk {
   title(hosts: string[]): string;
   text(hosts: string[]): string;
   confirm: string;
+  /** The reason's limit: the pack takes none, the journal keeps it. */
+  max: number;
   send(act: Actions, hosts: string[]): string;
 }
 
 /**
- * An action that asks nothing. `item` is its menu label when the name does not fit the menu;
- * `description` the sentence under its menu item: Probe now is a button, it has none.
+ * An action its pack takes with no reason. `item` is its menu label when the name does not fit the
+ * menu; `description` the sentence under its menu item: Probe now is a button, it has none. Every
+ * one but Probe now asks a reason in the action dialog all the same, which the journal keeps.
  */
 export interface DirectAsk {
   name: string;
   description?: string;
   item?: string;
+  /** The reason's limit: the pack takes none, the journal keeps it. Probe now asks none. */
+  max?: number;
   send(act: Actions, hosts: string[]): string;
 }
 
@@ -100,6 +107,26 @@ export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
   },
 };
 
+/**
+ * Taking a Slurm node out of production (9.4): a drain, then a maintenance, one reason for both.
+ * It has no one call to send: the host page chains the two as its run.
+ */
+export const TAKE_OUT_ASK = {
+  name: TAKE_OUT_OF_PRODUCTION,
+  description: 'Drains it in Slurm, then starts maintenance. Asks a reason first.',
+  // The reason goes to the drain too: the drain's limit holds.
+  max: REASON_ASKS.drain.max,
+  noLeadingDash: REASON_ASKS.drain.noLeadingDash,
+  danger: true,
+  confirm: 'Take out',
+} as const;
+
+/** Editing a host in the inventory is not there yet: the admin sees it disabled, "Coming next". */
+export const INVENTORY_ASK = {
+  name: 'Edit inventory',
+  description: 'Edits this host in the BlueBanquise inventory.',
+} as const;
+
 /** Adding a note writes to BBUI's own store, not to a pack: its ask has no job to send. */
 export const NOTE_ASK = {
   name: 'Add note',
@@ -119,6 +146,7 @@ const confirmAsk = (action: 'off' | 'reset', name: string): ConfirmAsk => ({
   text: (hosts) =>
     `Running jobs on ${hosts.length > 1 ? 'them' : 'it'} are killed. Operation runs bluebanquise-power ${fold(hosts)} power ${action}.`,
   confirm: name,
+  max: STORE_TEXT_MAX,
   send: (act, hosts) => act.power(hosts, action, USER),
 });
 
@@ -135,29 +163,34 @@ export const DIRECT_ASKS: Record<DirectKey, DirectAsk> = {
   resume: {
     name: actionName('slurm', 'resume'),
     description: 'The node takes jobs again.',
+    max: STORE_TEXT_MAX,
     send: (act, hosts) => act.resume(hosts, USER),
   },
   powerOn: {
     name: actionName('operation', 'power on'),
     description: 'Powers the node on through its BMC.',
+    max: STORE_TEXT_MAX,
     send: (act, hosts) => act.power(hosts, 'on', USER),
   },
   bootPxe: {
     name: actionName('operation', 'boot pxe'),
     description: 'Reinstalls the node at its next boot.',
     item: 'Network (PXE)',
+    max: STORE_TEXT_MAX,
     send: (act, hosts) => act.power(hosts, 'pxe', USER),
   },
   bootDisk: {
     name: actionName('operation', 'boot disk'),
     description: 'Boots the installed system.',
     item: 'Disk',
+    max: STORE_TEXT_MAX,
     send: (act, hosts) => act.power(hosts, 'disk', USER),
   },
   bootBios: {
     name: actionName('operation', 'boot bios'),
     description: 'Stops in the firmware setup at the next boot.',
     item: 'BIOS setup',
+    max: STORE_TEXT_MAX,
     send: (act, hosts) => act.power(hosts, 'bios', USER),
   },
 };
@@ -175,26 +208,47 @@ export const POWER_KEYS: Record<PowerAction, DirectKey | ConfirmKey> = {
   bios: 'bootBios',
 };
 
-/** What a menu item or button says: the name, ending with "…" when a dialog follows. */
-export function menuLabel(key: ActionKey): string {
+/**
+ * What a menu item or button says: the name, ending with "…" when a dialog follows. Every action
+ * that changes a node asks a reason (spec §15): only Probe now, and Edit inventory, which is not
+ * there yet, open none.
+ */
+export function menuLabel(key: ActionKey | NodeActionKey): string {
+  if (key === 'probe') return DIRECT_ASKS.probe.name;
   if (key === 'note') return `${NOTE_ASK.name}…`;
+  if (key === 'takeOut') return `${TAKE_OUT_ASK.name}…`;
+  if (key === 'editInventory') return INVENTORY_ASK.name;
   if (key in REASON_ASKS) return `${REASON_ASKS[key as ReasonKey].name}…`;
   if (key in CONFIRM_ASKS) return `${CONFIRM_ASKS[key as ConfirmKey].name}…`;
-  const ask = DIRECT_ASKS[key as DirectKey];
-  return ask.item ?? ask.name;
+  return `${directName(key as DirectKey)}…`;
 }
 
 /**
- * What `useRunAction` sends for an ask on `hosts`. `reason` is what the user typed: only an ask
- * with a reason field takes it, the others send and journal ''.
+ * The label of an action its pack takes with no reason, on the old host page, which runs it with no
+ * dialog: "Network (PXE)" in its Power menu.
+ */
+export function directName(key: DirectKey): string {
+  const ask = DIRECT_ASKS[key];
+  return ask.item ?? ask.name;
+}
+
+/** The ask of an action sent on a pack in one call. Take out of production has none: it is two. */
+export function askOf(key: ReasonKey | ConfirmKey | DirectKey): ReasonAsk | ConfirmAsk | DirectAsk {
+  if (key in REASON_ASKS) return REASON_ASKS[key as ReasonKey];
+  if (key in CONFIRM_ASKS) return CONFIRM_ASKS[key as ConfirmKey];
+  return DIRECT_ASKS[key as DirectKey];
+}
+
+/**
+ * What `useRunAction` sends for an ask on `hosts`. `reason` is what the user typed: the journal
+ * keeps it whatever the ask, and only an ask with a reason field sends it to its pack too.
  */
 export function requestOf(
   ask: ReasonAsk | ConfirmAsk | DirectAsk,
   hosts: string[],
   reason = ''
 ): ActionRequest {
-  const text = 'field' in ask ? reason : '';
-  return { name: ask.name, hosts, reason: text, send: (act) => ask.send(act, hosts, text) };
+  return { name: ask.name, hosts, reason, send: (act) => ask.send(act, hosts, reason) };
 }
 
 /** The title of a toast: "Drain c[001-004]". */
@@ -203,8 +257,10 @@ export function actionToast(name: string, hosts: string[]): string {
 }
 
 /** The sentence under a menu item; null for an action that has none (Probe now, a button). */
-export function menuDescription(key: ActionKey): string | null {
+export function menuDescription(key: ActionKey | NodeActionKey): string | null {
   if (key === 'note') return NOTE_ASK.description;
+  if (key === 'takeOut') return TAKE_OUT_ASK.description;
+  if (key === 'editInventory') return INVENTORY_ASK.description;
   if (key in REASON_ASKS) return REASON_ASKS[key as ReasonKey].description;
   if (key in CONFIRM_ASKS) return CONFIRM_ASKS[key as ConfirmKey].description;
   return DIRECT_ASKS[key as DirectKey].description ?? null;

@@ -1,7 +1,8 @@
 // The Needs attention band under the host's header (spec section 4): one row per thing to handle.
 import { Badge, Button, Link, RelativeTime, type Intent } from '@sckyzo/cosmos-react';
 import { Check, CirclePlay, Wrench, type LucideIcon } from 'lucide-react';
-import { useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { focusIsLost, focusPageHeading } from '../../app/focus';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { menuLabel } from '../../components/actionAsks';
@@ -24,8 +25,8 @@ const SEVERITY_LABEL: Record<string, string> = {
   info: 'Info',
 };
 
-// The page's own words for the button of each action the band runs itself, with the icon the
-// action has in the header's Actions menu and in the Back to production card.
+// The button of each action the band opens the dialog of, named and drawn as its item in the
+// header's Actions menu and its button in the Back to production card.
 const BUTTON: Record<BandAction, { label: string; icon: LucideIcon }> = {
   ack: { label: menuLabel('ack'), icon: Check },
   maintStop: { label: menuLabel('maintStop'), icon: Wrench },
@@ -166,7 +167,8 @@ const ROW =
 /**
  * The band: hidden with no row and no `status`. An action reports to `onAction` with a
  * `returnFocus` that reads, when the dialog closes, the action of the row that took the clicked
- * row's place, else the page's `h1`. `status` ends the heading line (the run's line, or the link to
+ * row's place, else the page's `h1`; a row that goes later, while its action has the focus, hands
+ * it on the same way. `status` ends the heading line (the run's line, or the link to
  * the steps back to production), and shows the band on its own: with no row, the band is that one
  * line, in `tone`, and its heading is for a screen reader only. The line keeps its elements, so the
  * run's live region stays the same node when the last row goes.
@@ -192,8 +194,6 @@ export function NeedsAttention({
   const hasStatus = status !== undefined && status !== null && status !== false;
   const alone = rows.length === 0;
 
-  if (rows.length === 0 && !hasStatus) return null;
-
   // The rows' action buttons: each carries the id of its row.
   const actionButtons = (): HTMLElement[] => [
     ...(section.current?.querySelectorAll<HTMLElement>('button[data-row-action]') ?? []),
@@ -204,6 +204,32 @@ export function NeedsAttention({
   // The ids of the rows now, read from the page when the focus comes back: a dialog that closes
   // in the same commit as its action reads them before any effect of the commit has run.
   const idsOnPage = (): string[] => actionButtons().map((el) => el.dataset.rowAction!);
+
+  // A row goes while its action has the focus, as when its dialog was closed before the pack
+  // showed the change: the focus would fall to <body>. It goes to the action of the row that took
+  // its place, else to the page's h1. `focused` is the row action that had the focus when it got
+  // it or at the last commit, with the rows' actions then.
+  const focused = useRef<{ id: string; before: string[] } | null>(null);
+  const noteFocus = (el: Element | null) => {
+    const id =
+      el instanceof HTMLElement && section.current?.contains(el)
+        ? (el.dataset.rowAction ?? null)
+        : null;
+    focused.current = id === null ? null : { id, before: idsOnPage() };
+  };
+  useEffect(() => {
+    const now = idsOnPage();
+    const was = focused.current;
+    if (was !== null && !now.includes(was.id) && focusIsLost()) {
+      const target = focusAfterRowGone(was.before, was.id, now);
+      const button = target === null ? null : buttonOf(target);
+      if (button !== null) button.focus();
+      else focusPageHeading();
+    }
+    noteFocus(document.activeElement);
+  });
+
+  if (rows.length === 0 && !hasStatus) return null;
 
   const returnFocusFor = (gone: string, before: string[]): RefObject<HTMLElement | null> => ({
     get current() {
@@ -222,6 +248,7 @@ export function NeedsAttention({
   return (
     <section
       ref={section}
+      onFocus={(e) => noteFocus(e.target)}
       aria-labelledby="needs-attention"
       className={`rounded-xl border ${FRAME[alone ? (tone ?? 'neutral') : 'warning']}`}
     >

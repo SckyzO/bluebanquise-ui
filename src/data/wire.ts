@@ -340,7 +340,7 @@ export interface BbuiLogbookPost {
  * | `POST /api/v1/claims/release`       | `{ hosts }`                                                       | 204: the user's nodes among them leave their claims; 409 when the user holds none                      |
  * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`                                                 | 201, `BbuiLogbookEntry`                                                                                |
  * | `POST /api/v1/notes`                | `{ hosts, text }`                                                 | 201, `BbuiNote`: one note on a node set                                                                |
- * | `POST /api/v1/journal`              | `{ hosts, action, text, out_since }`                              | 201, `BbuiJournalEntry`: the record of an action; `out_since` for End maintenance and Resume only      |
+ * | `POST /api/v1/journal`              | `{ hosts, action, text, out_since, batches }`                     | 201, `BbuiJournalEntry`: the record of an action; `out_since` for End maintenance and Resume only, `batches` for a power change sent in batches |
  * | `PUT /api/v1/me/last-visit`         | none                                                              | 200, `{ last_visit }`: now                                                                             |
  * | `PUT /api/v1/first-seen`            | `{ at, keys }`                                                    | 204: a key held keeps its time, a new one takes `at`; a key not sent for a day goes                    |
  * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | 201, `BbuiPlan`                                                                                        |
@@ -464,6 +464,8 @@ export interface BbuiJournalEntry {
   ticket: string | null;
   /** The plan an entry belongs to: a plan's entries only. */
   plan: string | null;
+  /** A power change sent in batches: how many. Absent when it was not. */
+  batches?: number;
   author: string;
   created_at: string;
 }

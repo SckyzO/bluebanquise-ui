@@ -1,0 +1,430 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ActionDialog } from './ActionDialog';
+import type { ActionItem } from './actionText';
+import { dialogSource, itemOf, names } from './fixtures/dialog';
+import { batchText } from './guards';
+import { impactOf } from './impact';
+import { NodeActionDialogs } from './NodeActionDialogs';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => vi.clearAllMocks());
+
+const CONTEXT = 'HostHighTemperature in rack r10';
+const PREFILL = 'HostHighTemperature in rack r10, ';
+
+function mount(
+  item: ActionItem = itemOf('drain', ['c301', 'c302', 'c303', 'c304']),
+  { prefill = PREFILL, onConfirm }: { prefill?: string; onConfirm?: (reason: string) => void } = {}
+) {
+  const harness = dialogSource();
+  const onClose = vi.fn();
+  render(
+    harness.wrap(
+      <ActionDialog
+        item={item}
+        context={CONTEXT}
+        prefill={prefill}
+        onClose={onClose}
+        onConfirm={onConfirm}
+      />
+    )
+  );
+  return { ...harness, onClose };
+}
+
+const reason = () => screen.getByRole('textbox', { name: /^Reason/ });
+const count = () => screen.queryByRole('textbox', { name: /^Type \d+ to confirm/ });
+const button = (name: string) => screen.getByRole('button', { name });
+const tags = () =>
+  within(screen.getByRole('list', { name: 'Nodes' }))
+    .getAllByRole('listitem')
+    .map((li) => li.textContent);
+
+describe('ActionDialog', () => {
+  it('prefills the reason with the cursor at its end', () => {
+    mount();
+    const dialog = screen.getByRole('dialog', { name: 'Drain 4 nodes' });
+    // The context: the system, then where the dialog comes from.
+    expect(within(dialog).getByText('Slurm')).toBeInTheDocument();
+    expect(within(dialog).getByText(CONTEXT)).toBeInTheDocument();
+    expect(tags()).toEqual(['c301', 'c302', 'c303', 'c304']);
+    const field = reason() as HTMLInputElement;
+    expect(field).toHaveValue(PREFILL);
+    expect(field).toHaveFocus();
+    // The body scrolls in a region named after the dialog, which the keyboard can reach.
+    expect(
+      within(screen.getByRole('region', { name: 'Drain 4 nodes' })).getByRole('textbox', {
+        name: /^Reason/,
+      })
+    ).toBe(field);
+    expect(field.selectionStart).toBe(PREFILL.length);
+    expect(field.selectionEnd).toBe(PREFILL.length);
+    expect(field).toHaveAccessibleDescription('Slurm shows it as the drain reason: [jdoe] …');
+    // The prefill is a reason already: Confirm reads like the title, and is the danger one.
+    expect(button('Drain 4 nodes')).toBeEnabled();
+  });
+
+  it('lists the left-out nodes with their word', () => {
+    mount(
+      itemOf(
+        'powerOn',
+        ['c303'],
+        [
+          { host: 'c301', why: 'already on' },
+          { host: 'c302', why: 'already on' },
+        ]
+      )
+    );
+    expect(screen.getByRole('dialog', { name: 'Power on c303' })).toBeInTheDocument();
+    expect(screen.getByText('Left out: c301, c302 (already on)')).toBeInTheDocument();
+  });
+
+  it('with 17 nodes, Confirm stays disabled until "17" is typed', () => {
+    const { packs, recordAction } = mount(itemOf('drain', names(17)), { prefill: 'cooling' });
+    // Past 16, the set is folded.
+    expect(screen.getByText('c[001-017]')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show the 17' })).toBeInTheDocument();
+    const typed = count()!;
+    expect(typed).toHaveAccessibleName(/^Type 17 to confirm/);
+    expect(typed).toHaveAccessibleDescription('Asked above 16 nodes, for every action.');
+    const confirm = button('Drain 17 nodes');
+    expect(confirm).toBeDisabled();
+    // Empty is not wrong yet; a count that is not the set's is.
+    expect(typed).not.toHaveAttribute('aria-invalid');
+    fireEvent.change(typed, { target: { value: '16' } });
+    expect(confirm).toBeDisabled();
+    expect(typed).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(typed, { target: { value: '17' } });
+    expect(confirm).toBeEnabled();
+    expect(typed).not.toHaveAttribute('aria-invalid');
+    fireEvent.click(confirm);
+    expect(packs.drain).toHaveBeenCalledExactlyOnceWith(names(17), 'cooling', 'jdoe');
+    expect(recordAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the count with the number in bold, and gives it as the placeholder', () => {
+    mount(itemOf('drain', names(17)), { prefill: 'cooling' });
+    const typed = count()!;
+    expect(typed).toHaveAccessibleName('Type 17 to confirm');
+    expect(typed).toHaveAttribute('placeholder', '17');
+    const label = document.querySelector<HTMLElement>(`label[for="${typed.id}"]`)!;
+    expect(within(label).getByText('17').tagName).toBe('STRONG');
+  });
+
+  it('removing a tag clears the typed count and asks the new one; at 16 nodes the field goes', () => {
+    const { packs } = mount(itemOf('drain', names(18)), { prefill: 'cooling' });
+    fireEvent.click(button('Show the 18'));
+    expect(tags()).toEqual(names(18));
+    fireEvent.change(count()!, { target: { value: '18' } });
+    expect(button('Drain 18 nodes')).toBeEnabled();
+
+    fireEvent.click(button('Remove c018'));
+    expect(count()).toHaveValue('');
+    expect(count()).toHaveAccessibleName(/^Type 17 to confirm/);
+    expect(button('Drain 17 nodes')).toBeDisabled();
+    // The count typed for the set before does not pass for this one.
+    fireEvent.change(count()!, { target: { value: '18' } });
+    expect(button('Drain 17 nodes')).toBeDisabled();
+    fireEvent.change(count()!, { target: { value: '17' } });
+    expect(button('Drain 17 nodes')).toBeEnabled();
+
+    fireEvent.click(button('Remove c017'));
+    expect(count()).toBeNull();
+    fireEvent.click(button('Drain 16 nodes'));
+    expect(packs.drain).toHaveBeenCalledExactlyOnceWith(names(16), 'cooling', 'jdoe');
+  });
+
+  it('the last tag cannot be removed', () => {
+    mount(itemOf('drain', ['c001', 'c002']));
+    fireEvent.click(button('Remove c002'));
+    expect(tags()).toEqual(['c001']);
+    expect(screen.queryByRole('button', { name: 'Remove c001' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Drain c001' })).toBeInTheDocument();
+    expect(button('Drain c001')).toBeEnabled();
+  });
+
+  it('gives the focus to the tag now in the place of the one removed, else to the reason', () => {
+    mount(itemOf('drain', ['c301', 'c302', 'c303', 'c304']));
+    fireEvent.click(button('Remove c302'));
+    expect(tags()).toEqual(['c301', 'c303', 'c304']);
+    expect(button('Remove c303')).toHaveFocus();
+    // The last tag went: the one before it is now at the end.
+    fireEvent.click(button('Remove c304'));
+    expect(button('Remove c303')).toHaveFocus();
+    // One tag left, which cannot be removed: the reason takes the focus.
+    fireEvent.click(button('Remove c303'));
+    expect(tags()).toEqual(['c301']);
+    expect(reason()).toHaveFocus();
+  });
+
+  it('Show the 17 opens the set with the focus on its first tag', () => {
+    mount(itemOf('drain', names(17)), { prefill: 'cooling' });
+    fireEvent.click(button('Show the 17'));
+    expect(tags()).toEqual(names(17));
+    expect(button('Remove c001')).toHaveFocus();
+  });
+
+  it('shows the impact and the batches', () => {
+    const { source } = mount(itemOf('powerReset', names(17)), { prefill: 'cooling' });
+    const lines = impactOf('powerReset', names(17), source.getSnapshot());
+    expect(lines.length).toBeGreaterThan(0);
+    const impact = screen.getByRole('list', { name: 'Impact' });
+    expect(
+      within(impact)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual(lines.map((l) => l.text));
+    expect(screen.getByText(batchText(3))).toBeInTheDocument();
+    expect(screen.getByText('Operation')).toBeInTheDocument();
+  });
+
+  it('is described by its impact while it asks, and by nothing once it shows the result', () => {
+    const { source } = mount(itemOf('powerReset', ['c001']), { prefill: 'hung' });
+    const [lead] = impactOf('powerReset', ['c001'], source.getSnapshot());
+    const dialog = screen.getByRole('dialog', { name: 'Power reset c001' });
+    // Read on open, after the title: what the action does to the node.
+    expect(dialog).toHaveAttribute(
+      'aria-describedby',
+      screen.getByRole('list', { name: 'Impact' }).id
+    );
+    expect(dialog).toHaveAccessibleDescription(lead!.text);
+    fireEvent.click(button('Power reset c001'));
+    expect(screen.getByRole('dialog', { name: /^Power reset c001: / })).not.toHaveAttribute(
+      'aria-describedby'
+    );
+  });
+
+  it('a warning line says it is one', () => {
+    const { source, wrap } = dialogSource();
+    const latched = source.getSnapshot().hosts.find((h) => h.latched);
+    expect(latched).toBeDefined();
+    const name = latched!.name;
+    // Resume on a latched node warns that it keeps its error.
+    render(
+      wrap(
+        <ActionDialog
+          item={itemOf('resume', [name])}
+          context={null}
+          prefill="back"
+          onClose={() => {}}
+        />
+      )
+    );
+    expect(screen.getByText(`${name} still has a latched error.`)).toHaveTextContent(
+      `Warning: ${name} still has a latched error.`
+    );
+    // No context: the system alone.
+    expect(screen.getByRole('dialog', { name: `Resume ${name}` })).toHaveTextContent('Slurm');
+  });
+
+  it('the first impact line leads, in a heavier weight; a warning keeps its amber', () => {
+    const { source, wrap } = dialogSource();
+    const name = source.getSnapshot().hosts.find((h) => h.latched)!.name;
+    render(
+      wrap(
+        <ActionDialog
+          item={itemOf('resume', [name])}
+          context={null}
+          prefill="back"
+          onClose={() => {}}
+        />
+      )
+    );
+    const [lead, ...rest] = within(screen.getByRole('list', { name: 'Impact' })).getAllByRole(
+      'listitem'
+    );
+    expect(lead).toHaveTextContent('1 node takes jobs again.');
+    expect(lead).toHaveClass('font-medium');
+    const warning = rest.find((li) => li.textContent?.includes('still has a latched error'))!;
+    expect(warning).not.toHaveClass('font-medium');
+    expect(warning).toHaveClass('text-amber-700');
+  });
+
+  it('editing the typed count clears the refusal line', () => {
+    // The operator default: Power reset on 17 nodes is the admin's, refused at send.
+    mount(itemOf('powerReset', names(17)), { prefill: 'cooling' });
+    fireEvent.change(count()!, { target: { value: '17' } });
+    fireEvent.click(button('Power reset 17 nodes'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Admin only on more than one node.');
+    fireEvent.change(count()!, { target: { value: '1' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('a 17-node Power reset dialog has no alert until a refusal', () => {
+    // The operator default: Power reset on 17 nodes is the admin's, refused at send.
+    mount(itemOf('powerReset', names(17)), { prefill: 'cooling' });
+    expect(screen.getByText(batchText(3))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // Removing a tag changes the batches and the count, and is still not announced.
+    fireEvent.click(button('Show the 17'));
+    fireEvent.click(button('Remove c017'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(button('Remove c016'));
+    fireEvent.click(button('Power reset 15 nodes'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Admin only on more than one node.');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('Next boot on 20 nodes goes in one call: no batches', () => {
+    mount(itemOf('bootPxe', names(20)), { prefill: 'reinstall' });
+    expect(screen.queryByText(/^In \d+ batches/)).not.toBeInTheDocument();
+  });
+
+  it("a refusal shows the pack's message, and nothing is written", () => {
+    const { packs, recordAction, onClose } = mount(itemOf('drain', ['c304']), {
+      prefill: 'cooling',
+    });
+    vi.mocked(packs.drain).mockImplementation(() => {
+      throw new Error('Slurm refused: the node is in reservation maint_r04');
+    });
+    fireEvent.click(button('Drain c304'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Slurm refused: the node is in reservation maint_r04'
+    );
+    // Said once, under Confirm, which it describes: no toast besides.
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(button('Drain c304')).toHaveAccessibleDescription(
+      'Slurm refused: the node is in reservation maint_r04'
+    );
+    expect(recordAction).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    // The form stays, to change the reason or the nodes and try again: a change clears the line.
+    expect(button('Drain c304')).toBeEnabled();
+    fireEvent.change(reason(), { target: { value: 'cooling, after the reservation' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(button('Drain c304')).not.toHaveAccessibleDescription();
+  });
+
+  it('removing a tag clears the refusal line', () => {
+    const { packs } = mount(itemOf('drain', ['c303', 'c304']), { prefill: 'cooling' });
+    vi.mocked(packs.drain).mockImplementation(() => {
+      throw new Error('Slurm refused: the node is in reservation maint_r04');
+    });
+    fireEvent.click(button('Drain 2 nodes'));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.click(button('Remove c304'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('Enter in the reason sends nothing', () => {
+    const { packs, recordAction } = mount();
+    fireEvent.keyDown(reason(), { key: 'Enter', code: 'Enter' });
+    fireEvent.submit(reason());
+    expect(packs.drain).not.toHaveBeenCalled();
+    expect(recordAction).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Drain 4 nodes' })).toBeInTheDocument();
+  });
+
+  it('the admin rule counts the nodes left out, as the menu did', () => {
+    // Two nodes checked, one already on: an operator's Power on is still a power change on two.
+    const { packs, recordAction } = mount(
+      itemOf('powerOn', ['c303'], [{ host: 'c301', why: 'already on' }]),
+      { prefill: 'rack back' }
+    );
+    fireEvent.click(button('Power on c303'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Admin only on more than one node.');
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(packs.power).not.toHaveBeenCalled();
+    expect(recordAction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a reason the pack would refuse, with the action's limit", () => {
+    mount(itemOf('drain', ['c304']), { prefill: '' });
+    expect(button('Drain c304')).toBeDisabled();
+    fireEvent.change(reason(), { target: { value: '-x' } });
+    expect(screen.getByText('A reason cannot start with "-".')).toBeInTheDocument();
+    expect(button('Drain c304')).toBeDisabled();
+    // Where the reason goes stays said while it is refused.
+    const hint = 'Slurm shows it as the drain reason: [jdoe] …';
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    expect(reason()).toHaveAccessibleDescription(`A reason cannot start with "-". ${hint}`);
+  });
+
+  it('Take out: the caller sends, with the drain limits and its own word', () => {
+    const onConfirm = vi.fn();
+    const { packs, recordAction } = mount(itemOf('takeOut', ['c017']), {
+      prefill: '  cooling  ',
+      onConfirm,
+    });
+    expect(screen.getByRole('dialog', { name: 'Take c017 out of production' })).toBeInTheDocument();
+    fireEvent.click(button('Take out c017'));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith('cooling');
+    expect(packs.drain).not.toHaveBeenCalled();
+    expect(recordAction).not.toHaveBeenCalled();
+  });
+
+  it('a role change closes the dialog and sends nothing', () => {
+    const { wrap, packs } = dialogSource();
+    const onClose = vi.fn();
+    const request = { item: itemOf('powerReset', ['c001', 'c002']) };
+    const ui = (
+      <NodeActionDialogs request={request} context={CONTEXT} prefill="cooling" onClose={onClose} />
+    );
+    const { rerender } = render(wrap(ui, 'admin'));
+    expect(screen.getByRole('dialog', { name: 'Power reset 2 nodes' })).toBeInTheDocument();
+    rerender(wrap(ui, 'operator'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(packs.power).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('a note goes to the note dialog on the nodes of the item, and Edit inventory opens nothing', () => {
+    const { wrap } = dialogSource();
+    const { rerender } = render(
+      wrap(
+        <NodeActionDialogs
+          request={{ item: itemOf('note', ['c301', 'c302']) }}
+          context={CONTEXT}
+          prefill=""
+          onClose={() => {}}
+        />
+      )
+    );
+    expect(screen.getByRole('dialog', { name: 'Add a note to c[301-302]' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Nodes' })).not.toBeInTheDocument();
+    rerender(
+      wrap(
+        <NodeActionDialogs
+          request={{ item: itemOf('editInventory', ['c301']) }}
+          context={CONTEXT}
+          prefill=""
+          onClose={() => {}}
+        />
+      )
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a Take out request opens only with an onConfirm, which takes the reason', () => {
+    const { wrap, packs } = dialogSource();
+    const onConfirm = vi.fn();
+    const request = { item: itemOf('takeOut', ['c301']) };
+    const { rerender } = render(
+      wrap(<NodeActionDialogs request={request} context={null} prefill="" onClose={() => {}} />)
+    );
+    // With no onConfirm, nothing sends it yet: the set's chain comes with the panel in 10.4.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    rerender(
+      wrap(
+        <NodeActionDialogs
+          request={request}
+          context={null}
+          prefill="PSU swap"
+          onClose={() => {}}
+          onConfirm={onConfirm}
+        />
+      )
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Take c301 out of production' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Take out c301' }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith('PSU swap');
+    expect(packs.drain).not.toHaveBeenCalled();
+  });
+});

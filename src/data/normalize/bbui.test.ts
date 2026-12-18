@@ -161,6 +161,28 @@ const entry = (change: Partial<BbuiJournalEntry>): BbuiJournalEntry => ({
 });
 
 describe('fromBbuiJournal', () => {
+  it('reads a batch count only when it is a whole number above zero', () => {
+    const bad = [0, -1, 2.5, '3'] as unknown as number[];
+    const page = fromBbuiJournal({
+      entries: bad.map((batches, i) => entry({ id: `j-${i}`, batches })),
+      total: 4,
+      authors: ['jdoe'],
+    });
+    expect(page.entries.map((e) => e.batches)).toEqual([null, null, null, null]);
+  });
+
+  it('reads the batches of an entry, and a missing value as null', () => {
+    const page = fromBbuiJournal({
+      entries: [entry({ id: 'j-1', batches: 3 }), entry({ id: 'j-2' })],
+      total: 2,
+      authors: ['jdoe'],
+    });
+    expect(page.entries.map((e) => [e.id, e.batches])).toEqual([
+      ['j-1', 3],
+      ['j-2', null],
+    ]);
+  });
+
   it('turns a journal page into the model, times in ms', () => {
     const page = fromBbuiJournal({
       entries: [
@@ -193,6 +215,7 @@ describe('fromBbuiJournal', () => {
           part: 'NVMe 3.84 TB',
           serial: 'S6EUNX0T187',
           ticket: 'RMA 87120',
+          batches: null,
           by: 'mlefevre',
           at: Date.UTC(2026, 11, 11, 10),
         },
@@ -205,6 +228,7 @@ describe('fromBbuiJournal', () => {
           part: null,
           serial: null,
           ticket: null,
+          batches: null,
           by: 'jdoe',
           at: Date.UTC(2026, 11, 11, 9),
         },

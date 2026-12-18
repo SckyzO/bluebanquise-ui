@@ -171,6 +171,20 @@ describe('recordAction', () => {
     expect(drain).not.toHaveProperty('outSince');
   });
 
+  it('keeps how many batches an action went in, on the journal wire only when it has them', () => {
+    const w = createWorld(NOW);
+    recordAction(
+      w,
+      { hosts: ['c018', 'c019'], action: 'Power off', text: 'rack', batches: 3 },
+      'jdoe'
+    );
+    recordAction(w, { hosts: ['c020'], action: 'Drain', text: 'fan' }, 'jdoe');
+    const wire = journalPage(w.bbui.entries, query({})).entries;
+    const of = (action: string) => wire.find((e) => e.action === action);
+    expect(of('Power off')?.batches).toBe(3);
+    expect(of('Drain')).not.toHaveProperty('batches');
+  });
+
   it('refuses an unknown host, an empty user or a second line, and changes nothing', () => {
     const w = createWorld(NOW);
     const before = structuredClone(w.bbui);

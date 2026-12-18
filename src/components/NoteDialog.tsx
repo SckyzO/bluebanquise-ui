@@ -1,13 +1,13 @@
 import { Button, Input, Modal, Textarea } from '@sckyzo/cosmos-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { focusIfLost } from '../../app/focus';
-import { USER } from '../../app/role';
-import { NOTE_ASK } from '../../components/actionAsks';
-import { useStoreWrite } from '../../components/useStoreWrite';
-import { fold } from '../../data/nodeset';
-import type { Snapshot } from '../../data/model';
-import { useSnapshot, useSource } from '../../data/source';
-import { parseNodeset, validateNote } from '../../data/validate';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { focusIfLost } from '../app/focus';
+import { USER } from '../app/role';
+import type { Snapshot } from '../data/model';
+import { fold } from '../data/nodeset';
+import { useSnapshot, useSource } from '../data/source';
+import { parseNodeset, validateNote } from '../data/validate';
+import { NOTE_ASK } from './actionAsks';
+import { useStoreWrite } from './useStoreWrite';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 
@@ -15,14 +15,26 @@ const selectHosts = (s: Snapshot) => s.hosts;
  * Adds a note on a node set. The set is checked against the inventory, the note as the host
  * page's is (`validateNote`): Add note stays disabled until both are valid, so a set refused in
  * part, or a text the store would refuse, sends nothing. It closes once the store has the note.
+ * Given `hosts`, the set is fixed: the menus' Add note… asks the note alone.
  */
-export function NoteDialog({ onClose }: { onClose: () => void }) {
+export function NoteDialog({
+  hosts: fixed,
+  returnFocus,
+  onClose,
+}: {
+  /** The nodes the note goes on, when the dialog does not ask them. */
+  hosts?: string[];
+  /** Where the focus goes back to when it closes; by default, what had it when it opened. */
+  returnFocus?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
   const { store } = useSource();
   const storeWrite = useStoreWrite();
   const hosts = useSnapshot(selectHosts);
   const [nodes, setNodes] = useState('');
   const [text, setText] = useState('');
-  const first = useRef<HTMLInputElement>(null);
+  const nodesField = useRef<HTMLInputElement>(null);
+  const noteField = useRef<HTMLTextAreaElement>(null);
   // When the opener goes away with the write, the page heading takes the focus, as ReasonDialog does.
   useEffect(() => focusIfLost, []);
 
@@ -31,7 +43,7 @@ export function NoteDialog({ onClose }: { onClose: () => void }) {
     () => parseNodeset(nodes, (name) => (known.has(name) ? null : `Not in the inventory: ${name}`)),
     [nodes, known]
   );
-  const set = 'hosts' in parsed ? parsed.hosts : null;
+  const set = fixed ?? ('hosts' in parsed ? parsed.hosts : null);
   const noteError = validateNote(text);
 
   const add = (e: FormEvent) => {
@@ -43,22 +55,35 @@ export function NoteDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal open onClose={onClose} size="md" initialFocus={first}>
-      <Modal.Header title="Add a note" description={NOTE_ASK.text} onClose={onClose} />
+    <Modal
+      open
+      onClose={onClose}
+      size="md"
+      initialFocus={fixed === undefined ? nodesField : noteField}
+      returnFocus={returnFocus}
+    >
+      <Modal.Header
+        title={fixed === undefined ? 'Add a note' : NOTE_ASK.title(fold(fixed))}
+        description={NOTE_ASK.text}
+        onClose={onClose}
+      />
       <form onSubmit={add} noValidate>
         <Modal.Body className="space-y-4">
-          <Input
-            label="Nodes"
-            className="font-mono"
-            placeholder="c[001-004]"
-            value={nodes}
-            autoComplete="off"
-            spellCheck={false}
-            error={nodes.trim() === '' || 'hosts' in parsed ? undefined : parsed.error}
-            ref={first}
-            onChange={(e) => setNodes(e.target.value)}
-          />
+          {fixed === undefined && (
+            <Input
+              label="Nodes"
+              className="font-mono"
+              placeholder="c[001-004]"
+              value={nodes}
+              autoComplete="off"
+              spellCheck={false}
+              error={nodes.trim() === '' || 'hosts' in parsed ? undefined : parsed.error}
+              ref={nodesField}
+              onChange={(e) => setNodes(e.target.value)}
+            />
+          )}
           <Textarea
+            ref={noteField}
             label={NOTE_ASK.field}
             labelTrailing={
               <span className="font-mono text-xs text-(--color-text-secondary)">

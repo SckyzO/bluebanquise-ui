@@ -68,12 +68,29 @@ describe('useRunAction', () => {
     });
     expect(job).toBeNull();
     expect(onRefused).toHaveBeenCalledWith('Already in a running job, wait for its end: c211');
-    // The toast still says why, as for any refusal.
-    expect(toast.error).toHaveBeenCalledWith('Resume c211: refused', {
-      description: 'Already in a running job, wait for its end: c211',
-    });
+    // The caller says it where it asked: no toast besides.
+    expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     // A refused action is not an action sent: nothing in the journal.
+    expect(recordAction).not.toHaveBeenCalled();
+  });
+
+  it('toasts why when no caller takes the refusal', () => {
+    const { wrapper, recordAction } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
+    act(() => {
+      result.current('Resume c211', {
+        name: 'Resume',
+        hosts: ['c211'],
+        reason: '',
+        send: () => {
+          throw new Error('Already in a running job, wait for its end: c211');
+        },
+      });
+    });
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Resume c211: refused', {
+      description: 'Already in a running job, wait for its end: c211',
+    });
     expect(recordAction).not.toHaveBeenCalled();
   });
 
