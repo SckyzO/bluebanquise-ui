@@ -202,10 +202,11 @@ no_compose || fail "port 8080: up called compose"
 LAB_HTTP_PORT=18090 lab/lab.sh up > "$dir/out" 2>&1 || fail "port 18090: up fails"
 grep -qF "http://127.0.0.1:18090/webui/slurm/" "$dir/out" || fail "port 18090: no slurm URL"
 
-# 9. down keeps the volumes, clean drops them.
+# 9. down drops the volumes too, until L4 names the ones worth keeping (Prometheus and Alertmanager
+#    keep their data in anonymous volumes, which a plain down would orphan). clean also removes orphans.
 : > "$FAKE_LOG"
 lab/lab.sh down > "$dir/out" 2>&1 || fail "down fails"
-expect_calls "down: down without --volumes, on the base files" "$demo_base down"
+expect_calls "down: down --volumes, on the base files" "$demo_base down --volumes"
 : > "$FAKE_LOG"
 lab/lab.sh clean > "$dir/out" 2>&1 || fail "clean fails"
 expect_calls "clean: down --volumes --remove-orphans, on the base files" "$demo_base down --volumes --remove-orphans"
@@ -294,5 +295,5 @@ for tool in prometheus alertmanager; do
   printf '%s\n' "$block" | grep -qE '^      start_interval: 1s$' || fail "compose.yml: the $tool healthcheck has no start_interval: 1s"
 done
 
-[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the SIGHUP order, lab-check, the tmpfs modes and the tools' healthchecks are checked"
+[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks and lab-down are checked"
 exit "$status"

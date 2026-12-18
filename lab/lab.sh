@@ -168,7 +168,10 @@ case "${1:-}" in
   test-slow) lab_test pnpm vitest run --config lab/tests/vitest.slow.config.ts ;;
   up) lab_up ;;
   check) lab_check ;;
-  down) "${demo_down[@]}" down ;;
+  # Prometheus and Alertmanager keep their data in their images' anonymous volumes, which a plain
+  # down would orphan and clean never removes. Until L4 names the volumes worth keeping, down drops
+  # them: drop --volumes from down once it does.
+  down) "${demo_down[@]}" down --volumes ;;
   clean) "${demo_down[@]}" down --volumes --remove-orphans ;;
   *)
     echo "usage: lab/lab.sh image | test | test-slow | up | check | down | clean" >&2
