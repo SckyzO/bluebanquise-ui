@@ -20,6 +20,7 @@ import {
   Search,
   ShieldCheck,
   Settings,
+  UserRound,
   SlidersHorizontal,
   User,
   BellRing,
@@ -30,6 +31,7 @@ import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { useConfig, type Config } from '../config';
 import { useReportFirstSeen } from '../pages/operations/useReportFirstSeen';
+import { useAvatar } from './avatar';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
 import { CustomizerContext } from './customizerContext';
@@ -94,6 +96,7 @@ export function Shell() {
   const matches = useMatches();
   const config = useConfig();
   const { role, setRole, canAct } = useRole();
+  const avatar = useAvatar();
   const { appearance, setAppearance } = usePreferences();
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const customizer = useMemo(() => ({ openCustomizer: () => setCustomizerOpen(true) }), []);
@@ -147,7 +150,7 @@ export function Shell() {
                 <Notifications />
                 <AlertNotifier />
                 <UserMenu>
-                  <UserMenu.Trigger name={USER} hideName />
+                  <UserMenu.Trigger name={USER} avatarSrc={avatar ?? undefined} hideName />
                   <UserMenu.Content width="w-72">
                     <UserMenu.Header name={USER} badge={<Badge size="sm">{role}</Badge>} />
                     <UserMenu.Items>
@@ -162,6 +165,9 @@ export function Shell() {
                         </UserMenu.Item>
                       ))}
                       <UserMenu.Separator />
+                      <UserMenu.Item icon={UserRound} onClick={() => void navigate('/profile')}>
+                        Profile
+                      </UserMenu.Item>
                       <UserMenu.Item icon={Settings} onClick={() => void navigate('/settings')}>
                         Settings
                       </UserMenu.Item>

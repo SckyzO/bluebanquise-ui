@@ -98,6 +98,21 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
   });
 
+  it('opens Profile from the user menu', () => {
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Profile/ }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
+  });
+
+  it('the Shell renders when localStorage.getItem throws', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    renderAt('/');
+    expect(screen.getByRole('button', { name: /jdoe/ })).toBeInTheDocument();
+  });
+
   it('orders the topbar: search, simulated cluster, customize, notifications, profile', () => {
     renderAt('/');
     const controls = [

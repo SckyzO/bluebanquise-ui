@@ -12,11 +12,14 @@ import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
 import { playAlertSound, soundState, unlockSound } from '../app/notify/sound';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { usePreferences } from '../app/preferencesContext';
-import { RoleContext, type Role } from '../app/role';
+import { AVATAR_KEY } from '../app/avatar';
+import { RoleContext, useRole, type Role } from '../app/role';
+import { RoleProvider } from '../app/RoleProvider';
 import { DEFAULT_CONFIG } from '../config';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Profile } from './Profile';
+import { toast } from '@sckyzo/cosmos-react';
 
 // The real sound, as spies: the page's calls are asserted, and a test picks the state it needs.
 vi.mock('../app/notify/sound', async (importOriginal) => {
@@ -32,7 +35,29 @@ vi.mock('../app/notify/sound', async (importOriginal) => {
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
   applyAppearance: vi.fn(),
-  toast: Object.assign(vi.fn(), { success: vi.fn() }),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+  // jsdom has no canvas to crop on: the uploader's two outputs are buttons.
+  AvatarUploader: ({
+    src,
+    onCropped,
+    onRemove,
+  }: {
+    src?: string | null;
+    onCropped: (url: string, file: File) => void;
+    onRemove?: () => void;
+  }) => (
+    <div data-testid="uploader" data-src={src ?? ''}>
+      <button
+        type="button"
+        onClick={() => onCropped('data:image/png;base64,NEW', new File([], 'a'))}
+      >
+        crop a photo
+      </button>
+      <button type="button" onClick={onRemove}>
+        Remove
+      </button>
+    </div>
+  ),
 }));
 
 beforeEach(() => {
@@ -50,6 +75,7 @@ afterEach(() => {
 function Probe() {
   const { preferences } = usePreferences();
   const { pathname, search } = useLocation();
+  const { role } = useRole();
   const navigationType = useNavigationType();
   return (
     <>
@@ -60,11 +86,12 @@ function Probe() {
       <p data-testid="charts">{JSON.stringify(preferences.charts)}</p>
       <p data-testid="keyboard">{JSON.stringify(preferences.keyboard)}</p>
       <p data-testid="times">{preferences.times}</p>
+      <p data-testid="role">{role}</p>
     </>
   );
 }
 
-function Harness({ initial, path }: { initial: Role; path: string }) {
+function Harness({ initial, path, real }: { initial: Role; path: string; real?: boolean }) {
   const source = useState(() => createSimulatorSource())[0];
   // `useBlocker`, which the leave guard uses, needs a data router.
   const router = useState(() =>
@@ -90,21 +117,26 @@ function Harness({ initial, path }: { initial: Role; path: string }) {
       { initialEntries: [path] }
     )
   )[0];
+  const page = (
+    <PreferencesProvider>
+      <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
+        <DataSourceProvider source={source}>
+          <RouterProvider router={router} useTransitions={false} />
+        </DataSourceProvider>
+      </ConfigOverridesProvider>
+    </PreferencesProvider>
+  );
+  // The real provider (it starts as operator) holds a switch while the page guard is dirty.
+  if (real) return <RoleProvider>{page}</RoleProvider>;
   return (
     <RoleContext value={{ role: initial, setRole: () => {}, canAct: initial !== 'viewer' }}>
-      <PreferencesProvider>
-        <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-          <DataSourceProvider source={source}>
-            <RouterProvider router={router} useTransitions={false} />
-          </DataSourceProvider>
-        </ConfigOverridesProvider>
-      </PreferencesProvider>
+      {page}
     </RoleContext>
   );
 }
 
-function show(role: Role = 'admin', path = '/profile') {
-  return render(<Harness initial={role} path={path} />);
+function show(role: Role = 'admin', path = '/profile', real = false) {
+  return render(<Harness initial={role} path={path} real={real} />);
 }
 
 const selected = (name: string) =>
@@ -586,5 +618,62 @@ describe('the Saved filters section', () => {
     expect(within(row('Disk')).queryByText('Needs the operator level')).not.toBeInTheDocument();
     fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
     expect(screen.getByTestId('saved')).toHaveTextContent('["Disk"]');
+  });
+
+  it('Account shows the uploader, the username jdoe read only, and the roles', () => {
+    show('admin', '/profile?tab=account');
+    expect(screen.getByTestId('uploader')).toBeInTheDocument();
+    expect(screen.getByText('jdoe')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /Username/ })).toBeNull();
+    for (const name of ['Viewer', 'Operator', 'Admin']) {
+      expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+    }
+    expect(
+      screen.getByText('Set by an admin. Demo only: switch it here to see what each role sees.')
+    ).toBeInTheDocument();
+  });
+
+  it("the role control is the role menu's: switching it here changes the role", () => {
+    show('admin', '/profile?tab=account', true);
+    expect(screen.getByTestId('role')).toHaveTextContent('operator');
+    expect(screen.getByRole('radio', { name: 'Operator' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'Viewer' }));
+    expect(screen.getByTestId('role')).toHaveTextContent('viewer');
+    expect(screen.getByRole('radio', { name: 'Viewer' })).toBeChecked();
+  });
+
+  it('a cropped photo is stored under bbui.avatar', () => {
+    show('admin', '/profile?tab=account');
+    fireEvent.click(screen.getByRole('button', { name: 'crop a photo' }));
+    expect(localStorage.getItem(AVATAR_KEY)).toBe('data:image/png;base64,NEW');
+    expect(screen.getByTestId('uploader')).toHaveAttribute('data-src', 'data:image/png;base64,NEW');
+  });
+
+  it('Remove deletes bbui.avatar', () => {
+    localStorage.setItem(AVATAR_KEY, 'data:image/png;base64,OLD');
+    show('admin', '/profile?tab=account');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(localStorage.getItem(AVATAR_KEY)).toBeNull();
+  });
+
+  it('a storage error on save shows a toast and keeps the old photo', () => {
+    localStorage.setItem(AVATAR_KEY, 'data:image/png;base64,OLD');
+    show('admin', '/profile?tab=account');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'crop a photo' }));
+    expect(toast.error).toHaveBeenCalledWith('The photo could not be saved in this browser');
+    expect(screen.getByTestId('uploader')).toHaveAttribute('data-src', 'data:image/png;base64,OLD');
+  });
+
+  it('the role switch with an unsaved own style asks first', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    show('admin', '/profile?tab=node-map', true);
+    fireEvent.click(screen.getByRole('radio', { name: /^My own style/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Account/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Viewer' }));
+    expect(asked()).not.toBeNull();
+    expect(screen.getByTestId('role')).toHaveTextContent('operator');
   });
 });

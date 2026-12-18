@@ -8,6 +8,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import type { ElementType } from 'react';
+import { AccountTab } from './profile/AccountTab';
 import { useOwnStyleDraft } from './profile/useOwnStyleDraft';
 import { PROFILE_TABS, type ProfileTab } from './profile/profileTabs';
 import { KeyboardSection } from './settings/KeyboardSection';
@@ -52,9 +53,9 @@ export function Profile() {
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          {/* Account, Appearance and Browser data are filled in by their own tasks. */}
+          {/* Appearance and Browser data are filled in by their own tasks. */}
           <Tabs.Panel value="account" className="pt-6">
-            {null}
+            <AccountTab />
           </Tabs.Panel>
           <Tabs.Panel value="appearance" className="pt-6">
             {null}
