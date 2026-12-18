@@ -1,10 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openSettings, SETTINGS_TAB_LABELS } from './helpers';
 
 test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page }) => {
-  await page.goto('/settings?tab=configuration');
-  // The role lives in memory and is operator on every load: switch from the user menu.
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  await openSettings(page, 'general');
 
   await page.getByRole('textbox', { name: 'Grafana' }).fill('http://grafana.example:3000/d/x/node');
   await page.getByRole('button', { name: 'Save' }).click();
@@ -18,13 +16,12 @@ test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page 
 });
 
 test('an admin saves a new cluster name, and the sidebar shows it', async ({ page }) => {
-  await page.goto('/settings?tab=configuration');
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  await openSettings(page, 'general');
 
   await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
-  // Nothing is applied until Save.
-  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  // Nothing is applied until Save. Discard shows only while there is something to drop ("Unsaved
+  // changes" is also on the tab).
+  await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
   const brand = page.getByRole('link', { name: /^B BlueBanquise/ });
   await expect(brand).not.toContainText('orion');
   await page.getByRole('button', { name: 'Save' }).click();
@@ -33,9 +30,7 @@ test('an admin saves a new cluster name, and the sidebar shows it', async ({ pag
 });
 
 test('Enter in a field saves, says so, and the focus stays on the field', async ({ page }) => {
-  await page.goto('/settings?tab=configuration');
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  await openSettings(page, 'general');
 
   const name = page.getByRole('textbox', { name: 'Cluster name' });
   await name.fill('orion');
@@ -48,9 +43,7 @@ test('Enter in a field saves, says so, and the focus stays on the field', async 
 test('Keep editing after the palette gives the focus back to the field that had it', async ({
   page,
 }) => {
-  await page.goto('/settings?tab=configuration');
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  await openSettings(page, 'general');
 
   await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
   await page.keyboard.press('Control+k');
@@ -69,9 +62,7 @@ test('Keep editing after the palette gives the focus back to the field that had 
 test('a palette jump stopped by unsaved changes puts the focus in the question', async ({
   page,
 }) => {
-  await page.goto('/settings?tab=configuration');
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  await openSettings(page, 'general');
 
   await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
   await page.keyboard.press('Control+k');
@@ -86,29 +77,35 @@ test('a palette jump stopped by unsaved changes puts the focus in the question',
   await expect(ask.locator(':focus')).toHaveCount(1);
 });
 
-test('leaving Settings with unsaved changes asks first', async ({ page }) => {
-  await page.goto('/settings?tab=configuration');
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
-
-  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
-  await page.getByRole('tab', { name: 'Preferences' }).click();
+test('leaving Settings with unsaved changes asks first, and a tab switch does not', async ({
+  page,
+}) => {
+  await openSettings(page, 'general');
+  const name = page.getByRole('textbox', { name: 'Cluster name' });
+  await name.fill('orion');
   const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+
+  // The draft belongs to the page: another tab keeps it, and asks nothing.
+  await page.getByRole('tab', { name: 'Pages' }).click();
+  await page.getByRole('tab', { name: 'General' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(name).toHaveValue('orion');
+
+  await page.getByRole('link', { name: 'Alerts' }).first().click();
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Keep editing' }).click();
-  await expect(page.getByRole('textbox', { name: 'Cluster name' })).toHaveValue('orion');
-  await page.getByRole('tab', { name: 'Preferences' }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(name).toHaveValue('orion');
+  await page.getByRole('link', { name: 'Alerts' }).first().click();
   await ask.getByRole('button', { name: 'Discard' }).click();
-  await expect(page.getByRole('heading', { name: 'Time', level: 2 })).toBeVisible();
+  await expect(page).toHaveURL(/\/alerts/);
 });
 
 test('a role switch with unsaved changes asks, and the focus returns to the user menu', async ({
   page,
 }) => {
-  await page.goto('/settings?tab=configuration');
+  await openSettings(page, 'general');
   const trigger = page.getByRole('button', { name: 'jdoe' });
-  await trigger.click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
   const name = page.getByRole('textbox', { name: 'Cluster name' });
   await name.fill('orion');
   const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
@@ -125,78 +122,40 @@ test('a role switch with unsaved changes asks, and the focus returns to the user
   await page.getByRole('menuitem', { name: /^Operator:/ }).click();
   await ask.getByRole('button', { name: 'Discard' }).click();
   await expect(ask).toHaveCount(0);
-  await expect(page.getByText('Only an admin can change the configuration')).toBeVisible();
-  await expect(trigger).toBeFocused();
-});
-
-test('Open Customize opens the drawer, and the section list jumps to a section', async ({
-  page,
-}) => {
-  await page.goto('/settings');
-  await page
-    .getByRole('navigation', { name: 'Sections' })
-    .getByRole('button', { name: 'Appearance' })
-    .click();
-  await expect(page.getByRole('heading', { name: 'Appearance' })).toBeInViewport();
-  await page.getByRole('button', { name: 'Open Customize' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('dialog').getByText('Accent color')).toBeVisible();
-});
-
-// The runner reaches the dev server over plain HTTP on a container host name, which is not a secure
-// context, and notifications exist only in one. Chromium counts `localhost` as secure, so the page
-// is opened there, and the name is mapped to the dev server's container.
-const server = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost');
-test.use({
-  baseURL: `http://localhost:${server.port}`,
-  launchOptions: { args: [`--host-resolver-rules=MAP localhost ${server.hostname}`] },
-});
-
-test('the rack losing power gives one notification, named after the rack, in a hidden tab', async ({
-  page,
-  context,
-}) => {
-  // The burst window is 10 s of real time, after the step.
-  test.setTimeout(60_000);
-  await context.grantPermissions(['notifications'], { origin: `http://localhost:${server.port}` });
-  await page.addInitScript(() => {
-    const made: string[] = [];
-    (window as unknown as { __notified: string[] }).__notified = made;
-    const Real = window.Notification;
-    // The Proxy answers 'granted': the permission prompt and the system's display of the
-    // notification are not exercised here, only the `new Notification` call. Settings.test.tsx
-    // covers `requestPermission`.
-    // A Proxy rather than a subclass, which would break the static `permission`. Headless Chromium
-    // reads that as 'denied' even once granted (`permissions.query` says granted), so it is
-    // answered here.
-    window.Notification = new Proxy(Real, {
-      construct(target, args: [string, NotificationOptions?]) {
-        made.push(args[0]);
-        return Reflect.construct(target, args);
-      },
-      get: (target, key) =>
-        key === 'permission' ? 'granted' : (Reflect.get(target, key, target) as unknown),
-    });
-    Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' });
-  });
-
-  await page.goto('/settings');
-  await page.getByRole('switch', { name: /^Browser notifications/ }).click();
-  await expect(page.getByRole('switch', { name: /^Browser notifications/ })).toBeChecked();
-
-  await page.keyboard.press('Shift+D');
-  await page.getByRole('button', { name: 'Rack r05 power loss' }).click();
-  // Only the first step: "Rack r05 (c[129-160]) loses power".
-  const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
-  await page.getByRole('button', { name: /^(Start|Next step)$/ }).click();
-  await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
-
-  // 32 alerts of one rack: one notification, whose title is exactly this.
+  // Settings is the admin's: anyone else lands on Profile, which takes the focus as any new page
+  // does (its heading, or `main`).
+  await expect(page).toHaveURL(/\/profile/);
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as { __notified: string[] }).__notified), {
-      timeout: 20_000,
-    })
-    .toEqual(['32 alerts on rack r05']);
+    .poll(() =>
+      page.evaluate(() => document.querySelector('main')?.contains(document.activeElement))
+    )
+    .toBe(true);
+});
+
+test('each tab opens from its URL, and an old link lands on its tab', async ({ page }) => {
+  await openSettings(page, 'general');
+  // A goto would load the page again and reset the role to operator: the URL changes in the page,
+  // and the router reads it on popstate, as it does for Back.
+  const visit = (url: string) =>
+    page.evaluate((url) => {
+      history.pushState(null, '', url);
+      dispatchEvent(new PopStateEvent('popstate'));
+    }, url);
+  const selected = (label: string) =>
+    expect(page.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');
+
+  for (const [key, label] of Object.entries(SETTINGS_TAB_LABELS)) {
+    await visit(`/settings?tab=${key}`);
+    await selected(label);
+  }
+
+  // The sections of the old Configuration tab, by their anchor.
+  await visit('/settings?tab=configuration#operations');
+  await expect(page).toHaveURL(/\/settings\?tab=operations$/);
+  await selected('Operations');
+  await visit('/settings?tab=configuration#node-map-style');
+  await expect(page).toHaveURL(/\/settings\?tab=node-map$/);
+  await selected('Node map');
 });
 
 // The computed color of a CSS value, read in the page: a variable or a color name becomes the same
@@ -293,66 +252,6 @@ test('a colorblind config.json paints Allocated in blue', async ({ page }) => {
   expect(allocFill).not.toBe(await colorOf(page, 'var(--color-category-violet)'));
 });
 
-// A viewer or an operator can do this: the section reads no role.
-async function chooseOwnStyle(page: Page) {
-  await page.getByText('My own style', { exact: true }).click();
-}
-
-test('a personal style shows after a reload, and a fresh browser context still has the site style', async ({
-  page,
-  browser,
-}) => {
-  await page.goto('/settings');
-  await chooseOwnStyle(page);
-  await page
-    .getByRole('radiogroup', { name: 'Preset' })
-    .getByRole('radio', { name: /Shapes only/ })
-    .click();
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
-
-  await page.reload();
-  await expect(page.getByRole('radio', { name: /^My own style/ })).toBeChecked();
-  await expect(
-    page.getByRole('radiogroup', { name: 'Preset' }).getByRole('radio', { name: /Shapes only/ })
-  ).toBeChecked();
-
-  // Another browser has its own storage: the site style, with no own style.
-  const fresh = await browser.newContext();
-  try {
-    const other = await fresh.newPage();
-    await other.goto('/settings');
-    await expect(other.getByRole('radio', { name: /^Site style/ })).toBeChecked();
-    await expect(other.getByRole('radiogroup', { name: 'Preset' })).toHaveCount(0);
-  } finally {
-    await fresh.close();
-  }
-});
-
-test('leaving Settings with an unsaved own style asks first', async ({ page }) => {
-  await page.goto('/settings');
-  await chooseOwnStyle(page);
-  await page
-    .getByRole('radiogroup', { name: 'Preset' })
-    .getByRole('radio', { name: /High contrast/ })
-    .click();
-  await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
-
-  await page.getByRole('link', { name: 'Alerts' }).first().click();
-  const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
-  await expect(ask).toBeVisible();
-  await ask.getByRole('button', { name: 'Keep editing' }).click();
-  await expect(page).toHaveURL(/\/settings/);
-  await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
-
-  await page.getByRole('link', { name: 'Alerts' }).first().click();
-  await page
-    .getByRole('alertdialog', { name: 'Discard unsaved changes?' })
-    .getByRole('button', { name: 'Discard' })
-    .click();
-  await expect(page).toHaveURL(/\/alerts/);
-});
-
 // The app scrolls inside the shell, not the document: every ancestor of the section that holds
 // more than the screen, no box of the section ending past the screen, and the open panel in it.
 async function expectNoSidewaysScroll(section: Locator, panel: Locator) {
@@ -380,11 +279,9 @@ async function expectNoSidewaysScroll(section: Locator, panel: Locator) {
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 }
 
-// Settings, Configuration, Node map style.
+// Settings, Node map.
 async function openStyleSection(page: Page) {
-  await page.goto('/settings?tab=configuration');
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  await openSettings(page, 'node-map');
   const section = page.getByRole('region', { name: 'Node map style' });
   await expect(section).toBeVisible();
   return section;
@@ -404,7 +301,8 @@ test('an admin gives Mixed another look, saves, and the Slurm map shows it', asy
   const section = await openStyleSection(page);
   await pickLook(section, 'Mixed', 'Shape', 'Circle');
   await page.keyboard.press('Escape');
-  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  // Discard shows only while there is something to drop: "Unsaved changes" is also on the tab.
+  await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Unsaved changes')).toHaveCount(0);
 
@@ -414,7 +312,7 @@ test('an admin gives Mixed another look, saves, and the Slurm map shows it', asy
   expect(await isRound(mixed.locator('span').first())).toBe(true);
 });
 
-test('two identical states keep Save from saving, and Save says why', async ({ page }) => {
+test('two identical states: Save says why and leaves the style unsaved', async ({ page }) => {
   const section = await openStyleSection(page);
   await pickLook(section, 'Mixed', 'Fill', 'Solid');
   await page
@@ -426,17 +324,14 @@ test('two identical states keep Save from saving, and Save says why', async ({ p
     'Two node map states look the same: change one of them to save.'
   );
   await expect(section.getByRole('status')).toContainText('Mixed and Allocated look the same');
+
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
+  await expect(page.getByText('Configuration saved')).toHaveCount(0);
 });
 
 test('with a dirty draft, the last row of the preview table is not covered', async ({ page }) => {
-  // The role lives in memory and is operator on every load: switch, then open Settings in the app.
-  await page.goto('/');
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: 'Settings' }).click();
-  await page.getByRole('tab', { name: /^Node map/ }).click();
-  const section = page.getByRole('region', { name: 'Node map style' });
+  const section = await openStyleSection(page);
   await pickLook(section, 'Mixed', 'Shape', 'Circle');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
@@ -458,12 +353,14 @@ test('leaving Settings with an unsaved style asks first', async ({ page }) => {
   const section = await openStyleSection(page);
   await pickLook(section, 'Mixed', 'Shape', 'Circle');
   await page.keyboard.press('Escape');
-  await page.getByRole('tab', { name: 'Preferences' }).click();
+  await page.getByRole('link', { name: 'Alerts' }).first().click();
   const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Keep editing' }).click();
   await expect(ask).toHaveCount(0);
-  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  await expect(page).toHaveURL(/\/settings/);
+  // Discard shows only while there is something to drop: "Unsaved changes" is also on the tab.
+  await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
 });
 
 test('a role switch with an unsaved style asks first', async ({ page }) => {
@@ -475,7 +372,7 @@ test('a role switch with an unsaved style asks first', async ({ page }) => {
   const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Discard' }).click();
-  await expect(page.getByText('Only an admin can change the configuration')).toBeVisible();
+  await expect(page).toHaveURL(/\/profile/);
 });
 
 test.describe('on a phone', () => {
@@ -485,19 +382,6 @@ test.describe('on a phone', () => {
     page,
   }) => {
     const section = await openStyleSection(page);
-    await section.getByRole('button', { name: /^Mixed\b/ }).click();
-    const fill = page.getByRole('radiogroup', { name: 'Fill' });
-    await expect(fill).toBeVisible();
-    await expectNoSidewaysScroll(section, page.getByRole('dialog').filter({ has: fill }));
-  });
-
-  test('the own style editor does not scroll sideways at 390 px with a picker open', async ({
-    page,
-  }) => {
-    await page.goto('/settings');
-    await chooseOwnStyle(page);
-    // Slurm is the layer the editor opens on.
-    const section = page.getByRole('region', { name: 'Node map style' });
     await section.getByRole('button', { name: /^Mixed\b/ }).click();
     const fill = page.getByRole('radiogroup', { name: 'Fill' });
     await expect(fill).toBeVisible();
@@ -518,6 +402,7 @@ test("Download config.json holds the style's edits", async ({ page }) => {
   await pickLook(section, 'Mixed', 'Shape', 'Circle');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('tab', { name: 'Data & deployment' }).click();
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download config.json' }).click();
   const file = JSON.parse(await (await downloading).createReadStream().then(readAll)) as {

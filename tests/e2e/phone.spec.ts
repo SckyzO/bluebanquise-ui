@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { scrollWidths } from './helpers';
+import { openSettings, scrollWidths } from './helpers';
 
 // Every page at 390 px (an iPhone 14), as operator then as admin: nothing scrolls sideways, nothing
 // in `main` ends past the screen, and a full-page screenshot goes to test-results/phone/.
@@ -84,10 +84,15 @@ async function shoot(page: Page, role: string, name: string) {
 
 type Visit = {
   name: string;
-  url: string;
   ready: (page: Page) => Promise<void>;
   open?: (page: Page) => Promise<void>;
-};
+  /** For the admin only: a page the operator cannot reach. */
+  adminOnly?: boolean;
+} & (
+  | { url: string; go?: never }
+  // Reaches the page in the app, as the admin, where a load would reset the role.
+  | { go: (page: Page) => Promise<void>; url?: never }
+);
 
 const heading = (name: string) => async (page: Page) => {
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
@@ -124,22 +129,28 @@ const visits: Visit[] = [
       await expect(page.getByRole('dialog', { name: 'Log line' })).toBeVisible();
     },
   },
-  {
-    name: 'settings-configuration',
-    url: '/settings?tab=configuration',
+  ...(['general', 'pages', 'node-map', 'operations', 'data'] as const).map((tab): Visit => ({
+    name: `settings-${tab}`,
+    go: (page) => openSettings(page, tab),
     ready: heading('Settings'),
-  },
-  { name: 'settings-preferences', url: '/settings?tab=preferences', ready: heading('Settings') },
+    adminOnly: true,
+  })),
 ];
 
 for (const role of ['Operator', 'Admin'] as const) {
   for (const visit of visits) {
+    if (visit.adminOnly && role !== 'Admin') continue;
     test(`${visit.name} fits 390 px as ${role.toLowerCase()}`, async ({ page }) => {
-      await page.goto(visit.url);
-      await visit.ready(page);
-      if (role === 'Admin') {
-        await setRole(page, role);
+      if (visit.go) {
+        await visit.go(page);
         await visit.ready(page);
+      } else {
+        await page.goto(visit.url);
+        await visit.ready(page);
+        if (role === 'Admin') {
+          await setRole(page, role);
+          await visit.ready(page);
+        }
       }
       // A drawer covers the page: the page gets its own picture first.
       if (visit.open) await shoot(page, role, `${visit.name}-list`);
