@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { defineTabs, useTabParam } from './tabParam';
 
@@ -8,10 +8,12 @@ const TABS = defineTabs(['one', 'two', 'three']);
 function Probe() {
   const [tab, setTab] = useTabParam(TABS);
   const { search } = useLocation();
+  const navigation = useNavigationType();
   return (
     <>
       <p data-testid="tab">{tab}</p>
       <p data-testid="search">{search}</p>
+      <p data-testid="navigation">{navigation}</p>
       <button type="button" onClick={() => setTab('three')}>
         pick three
       </button>
@@ -40,5 +42,6 @@ describe('useTabParam', () => {
     const params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
     expect(params.get('range')).toBe('1h');
     expect(params.get('tab')).toBe('three');
+    expect(screen.getByTestId('navigation').textContent).toBe('REPLACE');
   });
 });
