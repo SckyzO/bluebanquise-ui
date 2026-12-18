@@ -1,5 +1,5 @@
 import { kindLabel } from '../components/eventLooks';
-import type { ClusterEvent, SourceId } from './model';
+import type { ClusterEvent, Host, SourceId } from './model';
 import { fold } from './nodeset';
 import type { HostInput } from './production';
 
@@ -39,52 +39,50 @@ export const JOURNAL_CARD_MAX = 8;
 // Supervision's on_fail drain that worked: the live text ends in "code 0", the seeded one in "exit 0".
 const ON_FAIL_DRAINED = /^on_fail\b.*\b(?:exit|code) 0$/;
 
-function eventText(event: ClusterEvent, host: string, slurmReason: string): string {
+function eventText(
+  event: ClusterEvent,
+  { name, slurmReason, slurmReasonAt }: Pick<Host, 'name' | 'slurmReason' | 'slurmReasonAt'>
+): string {
   if (event.src !== 'supervision' || event.kind !== 'Action' || !ON_FAIL_DRAINED.test(event.text)) {
     return `${kindLabel(event.kind)}: ${event.text}`;
   }
-  // The reason the drain wrote, else Slurm's own while it is still Supervision's.
-  const reason =
-    /reason="([^"]*)"/.exec(event.text)?.[1] ??
-    (slurmReason.startsWith('[supervision]') ? slurmReason : null);
-  return reason === null ? `drained ${host} in Slurm` : `drained ${host} in Slurm: ${reason}`;
+  // The reason the drain wrote, else Slurm's own when it was written by then and is still Supervision's.
+  const slurmOwn =
+    slurmReasonAt !== null && slurmReasonAt <= event.ts && slurmReason.startsWith('[supervision]')
+      ? slurmReason
+      : null;
+  const reason = /reason="([^"]*)"/.exec(event.text)?.[1] ?? slurmOwn;
+  return reason === null ? `drained ${name} in Slurm` : `drained ${name} in Slurm: ${reason}`;
 }
 
 /** A host's notes, logbook entries and events as one list, newest first. */
 export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events'>): JournalLine[] {
-  const { name, slurmReason } = detail.host;
   const lines: JournalLine[] = [
-    ...detail.store.notes.map(
-      (n): JournalLine => ({
-        id: `note:${n.id}`,
-        source: 'note',
-        text: n.text,
-        by: n.by,
-        at: n.at,
-        set: n.hosts.length > 1 ? fold(n.hosts) : null,
-      })
-    ),
-    ...detail.store.logbook.map(
-      (l): JournalLine => ({
-        id: `logbook:${l.id}`,
-        source: 'logbook',
-        text: l.text,
-        by: l.by,
-        at: l.at,
-        set: null,
-        entry: { part: l.part, serial: l.serial, ticket: l.ticket },
-      })
-    ),
-    ...events.map(
-      (e): JournalLine => ({
-        id: `event:${e.id}`,
-        source: e.src,
-        text: eventText(e, name, slurmReason),
-        by: e.user === e.src ? null : e.user,
-        at: e.ts,
-        set: null,
-      })
-    ),
+    ...detail.store.notes.map((n): JournalLine => ({
+      id: `note:${n.id}`,
+      source: 'note',
+      text: n.text,
+      by: n.by,
+      at: n.at,
+      set: n.hosts.length > 1 ? fold(n.hosts) : null,
+    })),
+    ...detail.store.logbook.map((l): JournalLine => ({
+      id: `logbook:${l.id}`,
+      source: 'logbook',
+      text: l.text,
+      by: l.by,
+      at: l.at,
+      set: null,
+      entry: { part: l.part, serial: l.serial, ticket: l.ticket },
+    })),
+    ...events.map((e): JournalLine => ({
+      id: `event:${e.id}`,
+      source: e.src,
+      text: eventText(e, detail.host),
+      by: e.user === e.src ? null : e.user,
+      at: e.ts,
+      set: null,
+    })),
   ];
   // Stable: at an equal time the notes stay before the logbook, which stays before the events.
   return lines.sort((a, b) => b.at - a.at);

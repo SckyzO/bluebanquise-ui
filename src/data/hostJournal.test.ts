@@ -18,21 +18,33 @@ function note(id: string, at: number, over: Partial<HostNote> = {}): HostNote {
 }
 
 function entry(id: string, at: number, over: Partial<LogbookEntry> = {}): LogbookEntry {
-  return { id, text: `entry ${id}`, part: null, serial: null, ticket: null, by: 'jdoe', at, ...over };
+  return {
+    id,
+    text: `entry ${id}`,
+    part: null,
+    serial: null,
+    ticket: null,
+    by: 'jdoe',
+    at,
+    ...over,
+  };
 }
 
-function event(id: string, ts: number, over: Partial<ClusterEvent> = {}): ClusterEvent {
+function event(
+  id: string,
+  ts: number,
+  over: Partial<Pick<ClusterEvent, 'src' | 'kind' | 'text' | 'user'>> = {}
+): ClusterEvent {
   return {
     id,
     ts,
     host: 'c017',
-    hosts: ['c017'],
     src: 'supervision',
     kind: 'Error',
     text: 'Failed: dmesg',
     user: 'supervision',
     ...over,
-  } as ClusterEvent;
+  };
 }
 
 /** A host's input with literal notes, logbook entries and events. */
@@ -50,8 +62,12 @@ function inputWith(
   };
 }
 
-const LIVE_ON_FAIL = (ts = T) =>
-  event('e-live', ts, { kind: 'Action', text: 'on_fail exited with code 0' });
+const LIVE_ON_FAIL = (ts = T, id = 'e-live') =>
+  event(id, ts, { kind: 'Action', text: 'on_fail exited with code 0' });
+
+/** When Slurm's current reason was written, on a fixture. */
+const reasonAt = (fixture: 'c017' | 'c017-mockup') =>
+  hostFixture(fixture).detail.host.slurmReasonAt!;
 
 describe('journalOf', () => {
   it('merges notes, logbook entries and events, newest first', () => {
@@ -93,13 +109,32 @@ describe('journalOf', () => {
   });
 
   it("writes the live on_fail with Slurm's reason", () => {
-    const [line] = journalOf(inputWith({ events: [LIVE_ON_FAIL()] }));
+    const [line] = journalOf(inputWith({ events: [LIVE_ON_FAIL(reasonAt('c017'))] }));
     expect(line!.text).toBe('drained c017 in Slurm: [supervision] dmesg');
   });
 
   it('leaves out a reason Slurm no longer holds', () => {
-    const [line] = journalOf(inputWith({ events: [LIVE_ON_FAIL()] }, 'c017-mockup'));
+    const [line] = journalOf(
+      inputWith({ events: [LIVE_ON_FAIL(reasonAt('c017-mockup'))] }, 'c017-mockup')
+    );
     expect(line!.text).toBe('drained c017 in Slurm');
+  });
+
+  it('never gives an older on_fail line the reason written after it', () => {
+    const at = reasonAt('c017');
+    const lines = journalOf(
+      inputWith({ events: [LIVE_ON_FAIL(at - 1000, 'old'), LIVE_ON_FAIL(at, 'new')] })
+    );
+    expect(lines.map((l) => [l.id, l.text])).toEqual([
+      ['event:new', 'drained c017 in Slurm: [supervision] dmesg'],
+      ['event:old', 'drained c017 in Slurm'],
+    ]);
+  });
+
+  it("puts the text's reason before Slurm's", () => {
+    const lines = journalOf(hostFixture('c017-mockup'));
+    expect(hostFixture('c017-mockup').detail.host.slurmReason).toContain('[mlefevre]');
+    expect(lines.map((l) => l.text)).toContain('drained c017 in Slurm: [supervision] dmesg');
   });
 
   it("keeps a failed on_fail in the pack's words", () => {
@@ -112,9 +147,7 @@ describe('journalOf', () => {
   });
 
   it("keeps the author, not an automatic event's pack", () => {
-    const lines = journalOf(
-      inputWith({ notes: [note('n', T + 1)], events: [LIVE_ON_FAIL(T)] })
-    );
+    const lines = journalOf(inputWith({ notes: [note('n', T + 1)], events: [LIVE_ON_FAIL(T)] }));
     expect(lines.map((l) => l.by)).toEqual(['jdoe', null]);
   });
 
