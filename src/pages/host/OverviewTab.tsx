@@ -56,7 +56,7 @@ export function OverviewTab({
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <StateCard input={input} />
-        <JournalCard input={input} now={now} onTab={onTab} onLogbook={onLogbook} />
+        <JournalCard input={input} onTab={onTab} onLogbook={onLogbook} />
         <IdentityCard inventory={detail.inventory} supervision={detail.supervision} onTab={onTab} />
         <OpenIn host={name} />
       </div>

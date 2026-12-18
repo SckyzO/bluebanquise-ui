@@ -142,13 +142,14 @@ describe('JournalPage', () => {
           ],
         },
       },
+      now: NOW,
       events: withEvent ? base.events.slice(0, 1).map((e) => ({ ...e, ts: NOW - 1000 })) : [],
     };
     render(
       <WithSource>
         <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter>
-            <JournalPage input={input} actions={[actionJob]} now={NOW} onLogbook={() => {}} />
+            <JournalPage input={input} actions={[actionJob]} onLogbook={() => {}} />
           </MemoryRouter>
         </RoleContext>
       </WithSource>

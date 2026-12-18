@@ -172,8 +172,20 @@ export function HostActionDialogs({
     );
   }
 
-  const { kind, returnFocus } = request;
-  if (kind === 'run') {
+  const { returnFocus } = request;
+  if (request.kind === 'logbook') {
+    return (
+      <LogbookDialog
+        host={name}
+        returnFocus={returnFocus}
+        initialText={request.text}
+        onAdded={request.onAdded}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (request.kind === 'run') {
     return (
       <ReasonDialog
         title={`Back to production: ${name}`}
@@ -199,34 +211,22 @@ export function HostActionDialogs({
     );
   }
 
-  if (kind === 'takeOver') {
-    // Not stale: the holder asked about still holds the claim, and it is not the user.
-    const { by, since } = claim!;
-    return (
-      <GoneOpenerConfirm
-        open
-        intent="warning"
-        layout="horizontal"
-        title={`Take over ${name}`}
-        message={`${by} is on ${name} since ${formatWhen(since, now, timeZone)}. Take over?`}
-        cancelLabel="Cancel"
-        labels={{ confirm: 'Take over' }}
-        onClose={onClose}
-        onConfirm={() => {
-          onClose();
-          storeWrite(`You are on ${name}`, () => store.claim([name], USER, true));
-        }}
-      />
-    );
-  }
-
+  // Takeover is the last kind. Not stale: the holder asked about still holds the claim, and it is not the user.
+  const { by, since } = claim!;
   return (
-    <LogbookDialog
-      host={name}
-      returnFocus={returnFocus}
-      initialText={request.kind === 'logbook' ? request.text : undefined}
-      onAdded={request.kind === 'logbook' ? request.onAdded : undefined}
+    <GoneOpenerConfirm
+      open
+      intent="warning"
+      layout="horizontal"
+      title={`Take over ${name}`}
+      message={`${by} is on ${name} since ${formatWhen(since, now, timeZone)}. Take over?`}
+      cancelLabel="Cancel"
+      labels={{ confirm: 'Take over' }}
       onClose={onClose}
+      onConfirm={() => {
+        onClose();
+        storeWrite(`You are on ${name}`, () => store.claim([name], USER, true));
+      }}
     />
   );
 }

@@ -29,12 +29,10 @@ const EMPTY: Record<JournalFilter, string> = {
 export function JournalPage({
   input,
   actions,
-  now,
   onLogbook,
 }: {
   input: HostInput;
   actions: ActionJob[];
-  now: number;
   onLogbook: OpenLogbook;
 }) {
   const [filter, setFilter] = useState<JournalFilter>('all');
@@ -61,11 +59,11 @@ export function JournalPage({
           {lines.length === 0 ? (
             <EmptyState compact icon={History} title={EMPTY[filter]} />
           ) : (
-            <JournalLines host={host} lines={lines} now={now} />
+            <JournalLines host={host} lines={lines} now={input.now} />
           )}
         </div>
       </Panel>
-      <HostJobs jobs={actions} now={now} />
+      <HostJobs jobs={actions} now={input.now} />
     </div>
   );
 }

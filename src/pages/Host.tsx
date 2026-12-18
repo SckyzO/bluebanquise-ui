@@ -264,7 +264,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
             <JobsTab input={input} jobs={running} />
           </Tabs.Panel>
           <Tabs.Panel value="journal">
-            <JournalPage input={input} actions={actions} now={now} onLogbook={openLogbook} />
+            <JournalPage input={input} actions={actions} onLogbook={openLogbook} />
           </Tabs.Panel>
           <Tabs.Panel value="logs">
             <HostLogs host={name} logs={logs} />

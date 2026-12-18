@@ -12,21 +12,19 @@ import type { HostTab } from './tabs';
 
 /**
  * The host's Journal on the Overview: the add field, then the lines of the last 24 h, eight at
- * most, with a link to the whole Journal. `now` is the snapshot's, which sets the 24 h window.
+ * most, with a link to the whole Journal. `input.now` sets the 24 h window.
  */
 export function JournalCard({
   input,
-  now,
   onTab,
   onLogbook,
 }: {
   input: HostInput;
-  now: number;
   onTab: (tab: HostTab) => void;
   onLogbook: OpenLogbook;
 }) {
   const host = input.detail.host.name;
-  const lines = cardLines(journalOf(input), now);
+  const lines = cardLines(journalOf(input), input.now);
   const id = useId();
   return (
     <SectionCard
@@ -47,7 +45,7 @@ export function JournalCard({
         {lines.length === 0 ? (
           <EmptyState compact icon={History} title="Nothing happened in 24 h" />
         ) : (
-          <JournalLines host={host} lines={lines} now={now} />
+          <JournalLines host={host} lines={lines} now={input.now} />
         )}
       </div>
     </SectionCard>

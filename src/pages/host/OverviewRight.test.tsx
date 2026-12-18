@@ -433,7 +433,7 @@ describe('JournalCard', () => {
     const onTab = vi.fn();
     render(
       <InUtc now={NOW}>
-        <JournalCard input={input} now={NOW} onTab={onTab} onLogbook={() => {}} />
+        <JournalCard input={input} onTab={onTab} onLogbook={() => {}} />
       </InUtc>
     );
     return { onTab, region: within(screen.getByRole('region', { name: 'Journal' })) };
@@ -520,7 +520,7 @@ describe('the right column', () => {
           onTab={() => {}}
         />
         <OpenIn host="c098" />
-        <JournalCard input={hostFixture('c098')} now={0} onTab={() => {}} onLogbook={() => {}} />
+        <JournalCard input={hostFixture('c098')} onTab={() => {}} onLogbook={() => {}} />
       </InUtc>
     );
     for (const name of ['State', 'Identity', 'Open in', 'Journal']) {

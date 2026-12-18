@@ -1,4 +1,4 @@
-import { kindLabel } from '../components/eventLooks';
+import { kindLabel } from './eventKinds';
 import type { ClusterEvent, Host, SourceId } from './model';
 import { fold } from './nodeset';
 import type { HostInput } from './production';
