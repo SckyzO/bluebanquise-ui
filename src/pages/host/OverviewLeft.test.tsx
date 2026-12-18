@@ -61,6 +61,17 @@ describe('ProbesSummary', () => {
     );
   });
 
+  it('says "1 other passes" when exactly one check passes', () => {
+    const { detail } = hostFixture('c017');
+    const base = detail.supervision;
+    const keep = base.probes.find((p) => p.ok === true)!;
+    const probes = base.probes.map((p) =>
+      p.ok === true && p !== keep ? { ...p, ok: false, output: 'bad' } : p
+    );
+    render(<ProbesSummary supervision={{ ...base, probes }} now={base.lastProbe!} />);
+    expect(screen.getByText(`1 other passes: ${keep.label}`)).toBeInTheDocument();
+  });
+
   it('puts the checks that never ran after the failed ones', () => {
     const { detail } = hostFixture('c017');
     const base = detail.supervision;

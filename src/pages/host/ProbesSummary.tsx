@@ -97,7 +97,10 @@ export function ProbesSummary({
           >
             {passed.map((p) => (
               <li key={p.id} className="flex items-baseline gap-1.5">
-                <Check aria-hidden className="size-3.5 shrink-0 self-center text-green-600" />
+                <Check
+                  aria-hidden
+                  className="size-3.5 shrink-0 self-center text-green-600 dark:text-green-400"
+                />
                 {p.label}
               </li>
             ))}
@@ -112,9 +115,13 @@ export function ProbesSummary({
           </ul>
           {passed.length > 0 && (
             <p className="py-row-6 flex items-baseline gap-1.5 text-sm text-(--color-text-secondary)">
-              <CircleCheck aria-hidden className="size-4 shrink-0 self-center text-green-600" />
+              <CircleCheck
+                aria-hidden
+                className="size-4 shrink-0 self-center text-green-600 dark:text-green-400"
+              />
               <span>
-                {passed.length} others pass: {passed.map((p) => p.label).join(', ')}
+                {passed.length} {passed.length === 1 ? 'other passes' : 'others pass'}:{' '}
+                {passed.map((p) => p.label).join(', ')}
               </span>
             </p>
           )}
