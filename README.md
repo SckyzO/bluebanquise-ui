@@ -227,6 +227,14 @@ Container-first: the host needs `docker`, `make` and `git`. Nothing else is inst
 
 One more tool, `flock` (util-linux, which Linux has): `make test-e2e`, `make test-e2e-image` and `make lab-test` take it (`make lab-up`, `lab-down` and `lab-clean` do not), and so does `make check`, through `make test-make`, which checks the lock itself. Two e2e runs on one machine take turns, the second printing a line to say it waits. The lock file is `/tmp/bbui-e2e.lock`; `E2E_LOCK=<path>` moves it, for example `make test-e2e E2E_LOCK=$HOME/.bbui-e2e.lock`.
 
+Each worktree's `make test-e2e-image` builds and tests an image of its own, `bluebanquise-ui:e2e-<8 hex of the worktree path>` (the tag scheme of the lab's site), so one worktree's run never tests another's build and never touches `bluebanquise-ui:latest`, the tag of `make run` and of a release. `make clean-e2e-image` removes this worktree's image; this removes every worktree's:
+
+```bash
+docker image ls bluebanquise-ui --format '{{.Repository}}:{{.Tag}}' | grep ':e2e-' | xargs -r docker image rm
+```
+
+`make run IMAGE=<tag>` (or `make image IMAGE=<tag>`) builds and runs another tag, for example `bluebanquise-ui:demo` to keep a demo apart from `latest`.
+
 ```bash
 make help        # list the targets
 make build-image # build the dev image (once)
@@ -251,7 +259,7 @@ make dev         # Vite dev server on http://localhost:5173
 | `make test-e2e`       | Playwright against the dev server (compose network, no host port needed)                                                                                                      |
 | `make image`          | Runtime image `bluebanquise-ui:latest`                                                                                                                                        |
 | `make run`            | Run that image read-only on http://localhost:8080                                                                                                                             |
-| `make test-e2e-image` | Playwright against the runtime image, on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner            |
+| `make test-e2e-image` | Playwright against this worktree's own runtime image (`bluebanquise-ui:e2e-<hash>`, removed by `make clean-e2e-image`), on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner            |
 
 ## CI and release
 

@@ -7,7 +7,11 @@
 .DEFAULT_GOAL := help
 
 DEV_IMAGE := bluebanquise-ui-dev:latest
-IMAGE := bluebanquise-ui:latest
+# The tag of make image and make run, and of a release. make run IMAGE=bluebanquise-ui:demo builds and runs another.
+IMAGE ?= bluebanquise-ui:latest
+# make test-e2e-image builds and tests a tag of its own per worktree (the 8 hex of its path, as
+# lab/lab.sh tags the lab's site), so that it never tests, or replaces, another worktree's build or latest.
+E2E_IMAGE ?= bluebanquise-ui:e2e-$(shell printf '%s' '$(CURDIR)' | git hash-object --stdin | cut -c1-8)
 WORKSPACE := /workspace
 HOST_UID := $(shell id -u)
 HOST_GID := $(shell id -g)
@@ -24,7 +28,7 @@ export GID := $(HOST_GID)
 # write /tmp passes its own: make test-e2e E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image lab-image lab-test lab-up lab-down lab-clean
+.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-test lab-up lab-down lab-clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -50,10 +54,11 @@ typecheck: ## tsc --noEmit
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, and that make lab-test tears its lab down (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, and that make lab-test tears its lab down, and that each worktree's e2e image has its own tag (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
 	tests/make/lab.sh
+	tests/make/image-tags.sh
 
 # The dev server is started by compose for the run; its host port is left to Docker (DEV_PORT=0),
 # so a port 5173 taken by another project does not matter: Playwright reaches it as http://bluebanquise-ui:5173.
@@ -80,8 +85,12 @@ BBUI_ENV = $(foreach v,$(BBUI_VARS),$(if $(filter-out undefined,$(origin $(v))),
 run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables passed through)
 	docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 $(BBUI_ENV) $(IMAGE)
 
-test-e2e-image: image ## Playwright e2e against the runtime image (private docker network, no host port)
-	tests/e2e-lock.sh docker/e2e-image.sh $(IMAGE)
+test-e2e-image: ## Playwright e2e against this worktree's own image tag (private docker network, no host port)
+	docker build -t $(E2E_IMAGE) .
+	tests/e2e-lock.sh docker/e2e-image.sh $(E2E_IMAGE)
+
+clean-e2e-image: ## Remove this worktree's e2e image (no error when it does not exist)
+	-docker image rm $(E2E_IMAGE)
 
 # The tag is per worktree, from lab/lab.sh (LAB_SITE_IMAGE=name overrides it).
 lab-image: ## Build the lab's site image (never published)
