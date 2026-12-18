@@ -3,9 +3,9 @@
 services:
   # The tools' data in memory, so that nothing outlives the run.
   prometheus:
-    tmpfs: [/prometheus]
+    tmpfs: [/prometheus:mode=1777]
   alertmanager:
-    tmpfs: [/alertmanager]
+    tmpfs: [/alertmanager:mode=1777]
 
   runner:
     image: bluebanquise-ui-dev:latest

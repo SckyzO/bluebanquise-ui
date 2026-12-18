@@ -271,5 +271,11 @@ no_compose || fail "no render: check called docker"
 grep -qF '${LAB_PROMETHEUS_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_PROMETHEUS_IMAGE"
 grep -qF '${LAB_ALERTMANAGER_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_ALERTMANAGER_IMAGE"
 
+# 13. The tools run as nobody: their data in memory must be writable by it (a tmpfs is root's, 0755,
+# and Prometheus exits 1 on "queries.active: permission denied").
+for tool in prometheus alertmanager; do
+  grep -qE "tmpfs: \[/$tool:mode=1777\]" lab/compose.test.yml || fail "compose.test.yml: the $tool tmpfs is not mode=1777"
+done
+
 [ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine"
 exit "$status"
