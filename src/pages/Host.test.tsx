@@ -260,9 +260,14 @@ describe('the host page', () => {
     c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
     probePass(world, c001, world.now);
     mount('/hosts/c001?range=6h', { source: createSimulatorSource(world) });
-    const hrefs = ['All 9', 'Metrics tab', 'Jobs tab', 'Logs tab', 'All journal lines', /^Differs/].map(
-      (name) => screen.getByRole('link', { name }).getAttribute('href')
-    );
+    const hrefs = [
+      'All 9',
+      'Metrics tab',
+      'Jobs tab',
+      'Logs tab',
+      'All journal lines',
+      /^Differs/,
+    ].map((name) => screen.getByRole('link', { name }).getAttribute('href'));
     expect(hrefs).toEqual(
       ['probes', 'metrics', 'jobs', 'logs', 'journal', 'inventory'].map(
         (t) => `/hosts/c001?range=6h&tab=${t}`
@@ -1042,6 +1047,39 @@ describe('the host page', () => {
     expect(step(1)).toHaveTextContent(/by jdoe: NVMe drive swapped logbook entry$/);
     // Step 1's buttons went with it: the focus goes to the next step's.
     expect(card().getByRole('button', { name: 'Probe now' })).toHaveFocus();
+  });
+
+  it("the Journal's field hands its text to the logbook dialog, keeps it on Cancel, clears it once written", () => {
+    const { source, store } = spied();
+    mount('/hosts/c017', { source });
+    const journal = within(screen.getByRole('region', { name: 'Journal' }));
+    fireEvent.change(journal.getByRole('combobox', { name: 'Kind of line' }), {
+      target: { value: 'logbook' },
+    });
+    const field = journal.getByRole('textbox', { name: 'What was done' });
+    fireEvent.change(field, { target: { value: 'PSU swapped' } });
+    fireEvent.click(journal.getByRole('button', { name: 'Add' }));
+    const open = () => within(screen.getByRole('dialog', { name: 'Add a logbook entry for c017' }));
+    expect(open().getByRole('textbox', { name: /^What was done/ })).toHaveValue('PSU swapped');
+
+    // Cancel keeps the text, and the focus goes back to the field.
+    fireEvent.click(open().getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(field).toHaveValue('PSU swapped');
+    expect(field).toHaveFocus();
+    expect(store.addLogbookEntry).not.toHaveBeenCalled();
+
+    // Add again, and write it: the field empties and has the focus.
+    fireEvent.click(journal.getByRole('button', { name: 'Add' }));
+    fireEvent.click(open().getByRole('button', { name: 'Add entry' }));
+    expect(store.addLogbookEntry).toHaveBeenCalledWith(
+      'c017',
+      { text: 'PSU swapped', part: null, serial: null, ticket: null },
+      'jdoe'
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(field).toHaveValue('');
+    expect(field).toHaveFocus();
   });
 
   it('a downgrade with the logbook dialog open closes it and writes nothing', () => {

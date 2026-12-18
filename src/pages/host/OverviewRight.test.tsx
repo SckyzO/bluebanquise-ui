@@ -37,13 +37,17 @@ afterEach(() => vi.clearAllMocks());
 /** Identity and the Journal link to a tab with the page's parameters: they render under a router. */
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
+// One simulated cluster for the file: the store the Journal's add field writes to.
+const simulator = createSimulatorSource();
+
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
 function InUtc({ now, children }: { now: number; children: ReactNode }) {
-  // The simulator's source, for the store the Journal's add field writes to, at a fixed time.
-  const source = Object.assign(createSimulatorSource(), {
+  // That source, at a fixed time.
+  const source = {
+    ...simulator,
     subscribe: () => () => {},
     getSnapshot: () => ({ now }),
-  }) as unknown as DataSource;
+  } as unknown as DataSource;
   return (
     <PreferencesContext
       value={{
@@ -474,7 +478,6 @@ describe('JournalCard', () => {
           logbook: [
             {
               id: 'l1',
-              host: 'c017',
               at: AGO(2),
               text: 'PSU swapped',
               part: 'PSU 800 W',

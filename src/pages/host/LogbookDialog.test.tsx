@@ -117,13 +117,18 @@ describe('LogbookDialog', () => {
   });
 
   it('stays open when the store refuses the entry: the toast says why', () => {
-    const { onClose, type, add } = renderDialog(() => {
-      throw new Error('Unknown host c017.');
-    });
+    const onAdded = vi.fn();
+    const { onClose, type, add } = renderDialog(
+      () => {
+        throw new Error('Unknown host c017.');
+      },
+      { onAdded }
+    );
     type(/^What was done/, 'DIMM B2 replaced');
     fireEvent.click(add());
     expect(toast.error).toHaveBeenCalledWith('Not saved', { description: 'Unknown host c017.' });
     expect(onClose).not.toHaveBeenCalled();
+    expect(onAdded).not.toHaveBeenCalled();
   });
 
   it('Cancel closes it and sends nothing', () => {

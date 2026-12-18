@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext } from '../../app/role';
 import type { JournalLine } from '../../data/hostJournal';
@@ -78,9 +78,8 @@ describe('JournalAdd', () => {
     fireEvent.click(addButton());
     expect(logbookField()).toHaveValue('PSU swapped');
     const onAdded = onLogbook.mock.calls[0]![1] as () => void;
-    fireEvent.click(addButton()); // a second Add while the dialog is open changes nothing
-    onAdded();
-    return vi.waitFor(() => expect(logbookField()).toHaveValue(''));
+    act(() => onAdded());
+    expect(logbookField()).toHaveValue('');
   });
 
   it('keeps the text and clears the error when the kind changes', () => {
