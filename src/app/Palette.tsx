@@ -8,6 +8,7 @@ import {
   RotateCw,
   Server,
   Settings,
+  UserRound,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -78,6 +79,7 @@ export function Palette({
   );
   // Settings is not in PAGES: the sidebar stays as it is, the palette and the user menu reach it.
   const showSettings = 'settings'.includes(text);
+  const showProfile = 'profile'.includes(text);
   const showShortcuts = 'keyboard shortcuts help keys ?'.includes(text);
   const matching =
     !canAct || text === '' ? [] : hosts.filter((h) => h.name.includes(text)).slice(0, HOST_LIMIT);
@@ -254,7 +256,7 @@ export function Palette({
               {unusable.map(setItem)}
             </CommandPalette.Group>
           )}
-          {(pages.length > 0 || showSettings) && (
+          {(pages.length > 0 || showSettings || showProfile) && (
             <CommandPalette.Group heading="Pages">
               {pages.map(({ label, to, icon }) => (
                 <CommandPalette.Item
@@ -267,6 +269,16 @@ export function Palette({
                   {label}
                 </CommandPalette.Item>
               ))}
+              {showProfile && (
+                <CommandPalette.Item
+                  icon={UserRound}
+                  value="page Profile"
+                  meta="/profile"
+                  onSelect={() => go('/profile')}
+                >
+                  Profile
+                </CommandPalette.Item>
+              )}
               {showSettings && (
                 <CommandPalette.Item
                   icon={Settings}

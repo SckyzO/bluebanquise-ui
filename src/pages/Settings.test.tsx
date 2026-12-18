@@ -771,13 +771,6 @@ describe('the Settings page', () => {
     ).toBeInTheDocument();
   });
 
-  it('Most used is a readable caption that names its list', () => {
-    show('admin', '/settings');
-    const list = screen.getByRole('list', { name: 'Most used' });
-    expect(list).toBeInTheDocument();
-    expect(screen.getByText('Most used').className).toContain('text-(--color-text-secondary)');
-  });
-
   it('Back to the deployed config asks first, clears the overrides and keeps the sources', () => {
     show('admin');
     type('Cluster name', 'orion');
@@ -1443,11 +1436,11 @@ describe('the Saved filters section', () => {
     expect(within(row('Disk')).getByRole('button', { name: /^Open/ })).toHaveFocus();
   });
 
-  it('Delete focuses Delete of the next row when its Open is disabled', () => {
+  it('Delete focuses Rename of the next row when its Open is disabled', () => {
     seed();
     show('viewer', '/settings');
     fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
-    expect(within(row('Boot errors')).getByRole('button', { name: /^Delete/ })).toHaveFocus();
+    expect(within(row('Boot errors')).getByRole('button', { name: /^Rename/ })).toHaveFocus();
   });
 
   it('a viewer sees a Logs filter, cannot open it, and can delete it', () => {

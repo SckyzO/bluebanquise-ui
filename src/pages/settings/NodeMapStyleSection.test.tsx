@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { RouterProvider, createMemoryRouter, useNavigate } from 'react-router';
+import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { usePreferences } from '../../app/preferencesContext';
@@ -8,6 +8,7 @@ import { RoleContext, type Role } from '../../app/role';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import type { NodeMapStyle } from '../../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
+import { useOwnStyleDraft } from '../profile/useOwnStyleDraft';
 import { NodeMapStyleSection } from './NodeMapStyleSection';
 
 const EDITED_SITE: NodeMapStyle = {
@@ -42,16 +43,10 @@ function OtherTab() {
   );
 }
 
-function Nav() {
-  const navigate = useNavigate();
-  return (
-    <>
-      <OtherTab />
-      <button type="button" onClick={() => void navigate('/?tab=configuration')}>
-        go to Configuration
-      </button>
-    </>
-  );
+// The page owns the draft: the section gets it as a prop.
+function WithDraft() {
+  const own = useOwnStyleDraft();
+  return <NodeMapStyleSection id="node-map-style" title="Node map style" own={own} />;
 }
 
 function Harness({ site, role }: { site: NodeMapStyle; role: Role }) {
@@ -62,9 +57,9 @@ function Harness({ site, role }: { site: NodeMapStyle; role: Role }) {
         path: '/',
         element: (
           <>
-            <NodeMapStyleSection id="node-map-style" title="Node map style" />
+            <WithDraft />
             <Probe />
-            <Nav />
+            <OtherTab />
             <button type="button" onClick={() => setCurrent(SHAPES)}>
               admin changes the site
             </button>
@@ -136,20 +131,10 @@ describe('NodeMapStyleSection', () => {
     expect(screen.getByTestId('personal')).toHaveTextContent('colorblind');
   });
 
-  it('leaving for the Configuration tab with an unsaved own style asks first', () => {
+  it('draws its Save bar in the flow, not sticky', () => {
     show();
     own();
-    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
-    const ask = screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
-    fireEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
-    expect(screen.getByRole('radio', { name: /^My own style/ })).toBeChecked();
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-  });
-
-  it('with nothing unsaved, the Configuration tab opens at once', () => {
-    show();
-    fireEvent.click(screen.getByRole('button', { name: 'go to Configuration' }));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' }).closest('.sticky')).toBeNull();
   });
 
   it('Save keeps the own style, and the map follows it', () => {
