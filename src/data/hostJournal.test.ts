@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hostFixture } from '../pages/host/fixtures/hosts';
 import type { ClusterEvent, HostNote, LogbookEntry } from './model';
+import type { HostInput } from './production';
 import {
   JOURNAL_CARD_MAX,
   JOURNAL_DAY_MS,
@@ -50,9 +51,8 @@ function event(
 /** A host's input with literal notes, logbook entries and events. */
 function inputWith(
   parts: { notes?: HostNote[]; logbook?: LogbookEntry[]; events?: ClusterEvent[] },
-  fixture: 'c017' | 'c017-mockup' = 'c017'
+  base: HostInput = hostFixture('c017')
 ) {
-  const base = hostFixture(fixture);
   return {
     detail: {
       ...base.detail,
@@ -64,10 +64,6 @@ function inputWith(
 
 const LIVE_ON_FAIL = (ts = T, id = 'e-live') =>
   event(id, ts, { kind: 'Action', text: 'on_fail exited with code 0' });
-
-/** When Slurm's current reason was written, on a fixture. */
-const reasonAt = (fixture: 'c017' | 'c017-mockup') =>
-  hostFixture(fixture).detail.host.slurmReasonAt!;
 
 describe('journalOf', () => {
   it('merges notes, logbook entries and events, newest first', () => {
@@ -109,21 +105,26 @@ describe('journalOf', () => {
   });
 
   it("writes the live on_fail with Slurm's reason", () => {
-    const [line] = journalOf(inputWith({ events: [LIVE_ON_FAIL(reasonAt('c017'))] }));
+    const base = hostFixture('c017');
+    const [line] = journalOf(
+      inputWith({ events: [LIVE_ON_FAIL(base.detail.host.slurmReasonAt!)] }, base)
+    );
     expect(line!.text).toBe('drained c017 in Slurm: [supervision] dmesg');
   });
 
   it('leaves out a reason Slurm no longer holds', () => {
+    const base = hostFixture('c017-mockup');
     const [line] = journalOf(
-      inputWith({ events: [LIVE_ON_FAIL(reasonAt('c017-mockup'))] }, 'c017-mockup')
+      inputWith({ events: [LIVE_ON_FAIL(base.detail.host.slurmReasonAt!)] }, base)
     );
     expect(line!.text).toBe('drained c017 in Slurm');
   });
 
   it('never gives an older on_fail line the reason written after it', () => {
-    const at = reasonAt('c017');
+    const base = hostFixture('c017');
+    const at = base.detail.host.slurmReasonAt!;
     const lines = journalOf(
-      inputWith({ events: [LIVE_ON_FAIL(at - 1000, 'old'), LIVE_ON_FAIL(at, 'new')] })
+      inputWith({ events: [LIVE_ON_FAIL(at - 1000, 'old'), LIVE_ON_FAIL(at, 'new')] }, base)
     );
     expect(lines.map((l) => [l.id, l.text])).toEqual([
       ['event:new', 'drained c017 in Slurm: [supervision] dmesg'],
@@ -132,8 +133,9 @@ describe('journalOf', () => {
   });
 
   it("puts the text's reason before Slurm's", () => {
-    const lines = journalOf(hostFixture('c017-mockup'));
-    expect(hostFixture('c017-mockup').detail.host.slurmReason).toContain('[mlefevre]');
+    const mockup = hostFixture('c017-mockup');
+    const lines = journalOf(mockup);
+    expect(mockup.detail.host.slurmReason).toContain('[mlefevre]');
     expect(lines.map((l) => l.text)).toContain('drained c017 in Slurm: [supervision] dmesg');
   });
 
