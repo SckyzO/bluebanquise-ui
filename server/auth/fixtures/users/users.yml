@@ -1,0 +1,8 @@
+#### Blue Banquise file ####
+## Test users of the lab. Passwords: alice-pw, jdoe-pw, akim-pw.
+## Hashes are cheap pbkdf2:sha256:1000, so the tests stay fast.
+
+users:
+  "alice": {"password_hash": "pbkdf2:sha256:1000$pnjuLyJifBZZVL55$0dd1c565aa56632f06f847c28b0367cf4cbe3fd611d521d488d9f211f3977a4c", "role": "admin"}
+  "jdoe": {"password_hash": "pbkdf2:sha256:1000$jZBW9B7tF51phc47$0554c67ff6d66e21ec9299ac9735700491b46c2c18241b7036b063ab291ba2a4", "role": "operator"}
+  "akim": {"password_hash": "pbkdf2:sha256:1000$7l3hcZvU5QhQpkVR$27a89934d7c1af2d01d679f19874d4eab1c8e96069934c168c21f4121b5a85a3", "role": "viewer"}
