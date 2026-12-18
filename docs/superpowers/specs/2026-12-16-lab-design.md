@@ -1,6 +1,6 @@
 # The lab: a simulated BlueBanquise site for phase 2
 
-Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1.
+Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2.
 
 The lab is a docker compose that plays a BlueBanquise site. One Node container, "the site", runs the existing simulator (`src/sim`) on the real clock and answers as the packs, the exporters and rsyslog would. Next to it run a real Prometheus, Alertmanager, Loki with Alloy, Apache, and BBUI in live mode. Phase 2 is built and tested against it.
 
@@ -326,7 +326,7 @@ Silences are not pack writes. They go to the real Alertmanager, and the world's 
   - Load, memory, temperature and BMC power come from `hostSample`, which feeds the browser's charts today.
   - GPU 2 of g042 reaches about 92 °C at the top of the GPU scenario's ramp, the temperature its alert text says, while the other GPUs stay under 80 °C.
   - Slurm states are `slurmHosts`' sinfo states.
-- **The `Content-Type`.** The site answers with the text format's `Content-Type`, since Prometheus 3 fails a scrape without a valid one. That fact is noted in the rewrite's design; I have not re-checked it.
+- **The `Content-Type`.** The site answers with the text format's `Content-Type`, since Prometheus 3 fails a scrape without a valid one (its migration guide, "Scrape protocols", at v3.17.0).
 - **Per-CPU series on login and service hosts only** (my call). The 12 login and service hosts serve `node_cpu_seconds_total{cpu,mode}` (`idle`, `user`, `system`, `iowait`, 64 CPUs each), so the CPU rules of the prod set are exercised. Compute and GPU nodes serve none:
   - per CPU they would add about 57 000 series;
   - full load is normal there, and `HostHighCpuLoad` would fire on every busy node. The reference proposal says CPU-load alerts must exclude compute nodes (section 9).
@@ -339,7 +339,8 @@ Silences are not pack writes. They go to the real Alertmanager, and the world's 
 |---|---|---|---|---|---|
 | node, dcgm | `<host>:<port>`, as today | `<host>` | Its function group | Its rack | On every target |
 | ipmi | `<host>-bmc`, the BMC name, as today | `<host>`, the host the BMC belongs to | The same | The same | Yes |
-| slurm, supervision, prometheus, alertmanager | `mg1:<port>` | None: they speak about other hosts | None | None | Yes |
+| slurm, supervision | `mg1:<port>` | None: they speak about other hosts | None | None | Yes |
+| prometheus, alertmanager | `<host>:<port>`, as the role renders them: `prometheus:9090` and `alertmanager:9093` in the lab, where they run in containers of their own and `mg1` is the site | None | None | None | Yes |
 
 - **The rule** (my call): `host` names the host a series is about. An exporter that reports on other hosts gets no `host` on its target. So the Supervision exporter keeps the `host` it exposes, with `honor_labels: false` everywhere.
 - **`cluster`** is there because the prod rules aggregate by it and print it.
@@ -554,7 +555,7 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 | `POST /lab/api/scenario/autoplay` | `{ "on": true }` | Autoplay, one step every 45 s |
 | `POST /lab/api/operation/freeze` | `{ "on": true }` | The Operation worker reads nothing, and its data ages |
 | `POST /lab/api/reset` | `{}` | A new world from the seed. The tools keep their data: Prometheus history, Loki lines, silences, BBUI's store |
-| `GET /lab/api/health` | | 200, or 503 with each failing part: the site ticking (lag below 2 s), Prometheus ready with its targets up and rules healthy, Alertmanager ready, Loki ready with a line received in the last minute, Alloy ready, BBUI's `/readyz` once it exists, and the prod rules loaded |
+| `GET /lab/api/health` | | 200, or 503 with each failing part: the site ticking (lag below 2 s), Prometheus ready with every target scraped once (c212 is off at the baseline, so its targets stay down) and every rule healthy, Alertmanager ready, Loki ready with a line received in the last minute, Alloy ready, BBUI's `/readyz` once it exists, and the prod rules loaded |
 | `GET /lab/api/expected` | | The world's view by the lab's predicate (section 2): hosts that do not answer, mute BMCs, Supervision errors |
 | `GET /lab/api/notifications` | | The last 100 notifications Alertmanager sent, newest first |
 | `POST /lab/api/alertmanager` | Alertmanager's webhook body | 200. The lab's receiver |
