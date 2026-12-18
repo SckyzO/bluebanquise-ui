@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import { hostFixture } from '../pages/host/fixtures/hosts';
+import { durationText } from './age';
+import type { Alert, Host, SlurmJob } from './model';
+import { dataAt, latchedAt, noFreshData, toHandle, type HostInput } from './production';
+import { systemStates } from './systemStates';
+import { verdictOf } from './verdict';
+
+const when = (_t: number) => 'T';
+const job = (id: number, name: string, user: string): SlurmJob => ({
+  id,
+  name,
+  user,
+  account: 'acc',
+  partition: 'cpu',
+  nodes: 'c001',
+  cpus: 4,
+  start: id,
+  submit: id,
+  reason: '',
+});
+const withHost = (input: HostInput, host: Partial<Host>): HostInput =>
+  withDetail(input, { host: { ...input.detail.host, ...host } });
+const withDetail = (input: HostInput, detail: Partial<HostInput['detail']>): HostInput => ({
+  ...input,
+  detail: { ...input.detail, ...detail },
+});
+const unclaimed = (input: HostInput): HostInput => ({
+  ...input,
+  detail: { ...input.detail, store: { ...input.detail.store, claim: null } },
+});
+const withAlerts = (input: HostInput, state: Alert['state']): HostInput => ({
+  ...input,
+  alerts: input.alerts.map((a) => ({ ...a, state })),
+});
+
+describe('verdictOf', () => {
+  it('says In production, Out of production: N to fix and State unknown', () => {
+    const inProd = verdictOf(hostFixture('c001'), [], 'risk', when);
+    expect(inProd).toMatchObject({ state: 'in', text: 'In production', intent: 'success' });
+    expect(verdictOf(hostFixture('c017'), [], 'risk', when)).toMatchObject({
+      state: 'out',
+      text: 'Out of production: 2 to fix',
+    });
+    const input = hostFixture('never-supervision');
+    expect(verdictOf(input, [], 'risk', when)).toEqual({
+      state: 'unknown',
+      text: 'State unknown',
+      intent: 'neutral',
+      why: noFreshData('supervision', dataAt(input, 'supervision'), when),
+    });
+  });
+
+  it('N is toHandle, and the text drops it at 0', () => {
+    for (const name of ['c017', 'c330'] as const) {
+      const input = hostFixture(name);
+      expect(verdictOf(input, [], 'risk', when).text).toContain(String(toHandle(input)));
+    }
+    const input = hostFixture('c017');
+    // Supervision says error with nothing latched, and Slurm takes jobs: nothing is left to fix.
+    const zero: HostInput = {
+      ...input,
+      detail: {
+        ...input.detail,
+        host: {
+          ...input.detail.host,
+          latched: false,
+          slurm: 'idle',
+          packs: { ...input.detail.host.packs, supervision: 'error' },
+        },
+      },
+    };
+    expect(toHandle(zero)).toBe(0);
+    expect(verdictOf(zero, [], 'risk', when)).toMatchObject({
+      state: 'out',
+      text: 'Out of production',
+    });
+  });
+
+  it('risk: red while the node takes jobs, or a firing critical alert has no claim', () => {
+    expect(verdictOf(hostFixture('c330'), [], 'risk', when).intent).toBe('danger');
+    const c017 = hostFixture('c017');
+    expect(c017.detail.store.claim).not.toBeNull();
+    expect(verdictOf(c017, [], 'risk', when).intent).toBe('warning');
+    expect(verdictOf(unclaimed(c017), [], 'risk', when).intent).toBe('danger');
+    expect(verdictOf(unclaimed(withAlerts(c017, 'silenced')), [], 'risk', when).intent).toBe(
+      'warning'
+    );
+    expect(verdictOf(unclaimed(withAlerts(c017, 'pending')), [], 'risk', when).intent).toBe(
+      'warning'
+    );
+  });
+
+  it('amber: always warning', () => {
+    expect(verdictOf(hostFixture('c330'), [], 'amber', when).intent).toBe('warning');
+    expect(verdictOf(unclaimed(hostFixture('c017')), [], 'amber', when).intent).toBe('warning');
+  });
+
+  it('worst: danger when a system says danger, else warning', () => {
+    const c017 = hostFixture('c017');
+    expect(verdictOf(c017, [], 'worst', when).intent).toBe('danger');
+    const maint = hostFixture('c017-mockup');
+    const states = Object.values(systemStates(maint, when));
+    const expected = states.some((s) => s.intent === 'danger') ? 'danger' : 'warning';
+    expect(verdictOf(maint, [], 'worst', when).intent).toBe(expected);
+    const calm: HostInput = {
+      ...maint,
+      alerts: [],
+      detail: {
+        ...maint.detail,
+        host: { ...maint.detail.host, hiddenError: false, latched: false },
+      },
+    };
+    expect(Object.values(systemStates(calm, when)).some((s) => s.intent === 'danger')).toBe(false);
+    expect(verdictOf(calm, [], 'worst', when)).toMatchObject({ state: 'out', intent: 'warning' });
+  });
+
+  it('why: the Supervision cause, the Slurm cause, still takes jobs', () => {
+    const c017 = hostFixture('c017');
+    const failedAt = latchedAt(c017.events) ?? c017.detail.supervision.lastProbe!;
+    expect(verdictOf(c017, [], 'risk', when).why).toBe(
+      `Kernel errors (dmesg) failed ${durationText(failedAt, c017.now)} ago; drained by supervision`
+    );
+    const c330 = hostFixture('c330');
+    const bmcAt = latchedAt(c330.events) ?? c330.detail.supervision.lastProbe!;
+    expect(verdictOf(c330, [], 'risk', when).why).toBe(
+      `BMC answers (bmc) failed ${durationText(bmcAt, c330.now)} ago; still takes jobs`
+    );
+    const maint = hostFixture('c017-mockup');
+    const since = maint.detail.supervision.maintenance!.since;
+    expect(verdictOf(maint, [], 'risk', when).why).toBe(
+      `in maintenance by mlefevre ${durationText(since, maint.now)} ago; drained by mlefevre`
+    );
+  });
+
+  it('why: the words of a record that is missing, a drain nobody signed, a down', () => {
+    const maint = hostFixture('c017-mockup');
+    const since = maint.detail.supervision.maintenance!.since;
+    const noRecord = withDetail(maint, {
+      supervision: { ...maint.detail.supervision, maintenance: null },
+    });
+    expect(verdictOf(noRecord, [], 'risk', when).why).toBe('in maintenance; drained by mlefevre');
+    const anon = withHost(maint, { slurmReason: 'disk swap' });
+    expect(verdictOf(anon, [], 'risk', when).why).toBe(
+      `in maintenance by mlefevre ${durationText(since, maint.now)} ago; drained`
+    );
+    const down = withHost(maint, { slurm: 'down' });
+    expect(verdictOf(down, [], 'risk', when).why).toBe(
+      `in maintenance by mlefevre ${durationText(since, maint.now)} ago; down`
+    );
+  });
+
+  it('why, in production: the running jobs', () => {
+    const c001 = hostFixture('c001');
+    const jobs = [job(3, 'nemo_ocean', 'fpetit'), job(2, 'wrf', 'a'), job(1, 'vasp', 'b')];
+    expect(verdictOf(c001, [], 'risk', when).why).toBe('No job running');
+    expect(verdictOf(c001, jobs.slice(0, 1), 'risk', when).why).toBe(
+      'Running 1 job (nemo_ocean, fpetit)'
+    );
+    expect(verdictOf(c001, jobs, 'risk', when).why).toBe(
+      'Running 3 jobs (nemo_ocean, fpetit + 2 more)'
+    );
+  });
+
+  it('a running job with no name is named by its id', () => {
+    const c001 = hostFixture('c001');
+    expect(verdictOf(c001, [job(42, '', 'fpetit')], 'risk', when).why).toBe(
+      'Running 1 job (42, fpetit)'
+    );
+  });
+
+  it('stale Slurm: no Slurm cause, no still takes jobs, and risk does not read it', () => {
+    const stale = (input: HostInput): HostInput => ({
+      ...input,
+      sources: { ...input.sources, slurm: { ...input.sources.slurm, asOf: 0 } },
+    });
+    // The Supervision cause is the same either way: Supervision's data stays fresh.
+    const cause = (input: HostInput) => systemStates(input, when).supervision.reason;
+    for (const slurm of ['drain', 'down', 'idle'] as const) {
+      const fresh = withHost(hostFixture('c017'), { slurm, slurmReason: '[supervision] dmesg' });
+      const base = unclaimed({ ...fresh, alerts: [] });
+      const old = verdictOf(stale(base), [], 'risk', when);
+      expect(old).toMatchObject({ state: 'out', intent: 'warning', why: cause(base) });
+      const live = verdictOf(base, [], 'risk', when);
+      const tail = { drain: 'drained by supervision', down: 'down', idle: 'still takes jobs' }[
+        slurm
+      ];
+      expect(live.why).toBe(`${cause(base)}; ${tail}`);
+      expect(live.intent).toBe(slurm === 'idle' ? 'danger' : 'warning');
+    }
+  });
+});

@@ -322,4 +322,12 @@ describe('useConfigDraft', () => {
       expect(result.current.dirty).toBe(false);
     });
   });
+
+  it('saves the verdict colour as a hosts override', () => {
+    const { result } = draft();
+    expect(result.current.draft['hosts.verdictColor']).toBe('risk');
+    act(() => result.current.set('hosts.verdictColor', 'amber'));
+    act(() => result.current.save());
+    expect(stored('bbui.config')).toEqual({ hosts: { verdictColor: 'amber' } });
+  });
 });

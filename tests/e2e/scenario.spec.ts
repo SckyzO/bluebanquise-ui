@@ -40,7 +40,7 @@ test('the GPU scenario runs to the end and g042 is back to OK', async ({ page })
     timeout: 40_000,
   });
 
-  // The host is back in production: the card is gone and the pill says so.
+  // The host is back in production: the card is gone and the verdict says so.
   await expect(page.getByRole('region', { name: 'Back to production', exact: true })).toHaveCount(
     0
   );
