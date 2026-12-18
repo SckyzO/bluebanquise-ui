@@ -15,6 +15,8 @@ export interface ImpactLine {
 
 const line = (text: string, warning = false): ImpactLine => ({ text, warning });
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The words of a fixed sentence for one node, or for several: "this node", "these nodes". */
+const said = (hosts: string[], one: string, many: string) => (hosts.length === 1 ? one : many);
 
 /** The nodes of `names`, folded, with the verb in the number: "c303 is", "c[301-302] are". */
 function subject(names: string[], one: string, many: string): string {
@@ -31,11 +33,12 @@ function jobsText(hosts: string[], s: Pick<Snapshot, 'jobs'>): string | null {
 
 function drainLines(hosts: string[], s: Pick<Snapshot, 'hosts' | 'jobs'>): ImpactLine[] {
   const jobs = jobsText(hosts, s);
+  const where = said(hosts, 'this node', 'these nodes');
   const lines = [
     line(
       jobs === null
-        ? 'No job runs on these nodes. No new job starts on these nodes.'
-        : `${jobs} ${/^1 /.test(jobs) ? 'keeps' : 'keep'} running. No new job starts on these nodes.`
+        ? `No job runs on ${where}, and no new job starts on ${said(hosts, 'it', 'them')}.`
+        : `${jobs} ${/^1 /.test(jobs) ? 'keeps' : 'keep'} running. No new job starts on ${where}.`
     ),
   ];
   const idle = inSet(hosts, s)
@@ -73,9 +76,20 @@ export function impactOf(
     case 'drain':
       return drainLines(hosts, s);
     case 'takeOut':
-      return [...drainLines(hosts, s), line('Then maintenance starts: the probe loop skips them.')];
+      return [
+        ...drainLines(hosts, s),
+        line(`Then maintenance starts: the probe loop skips ${said(hosts, 'it', 'them')}.`),
+      ];
     case 'maintStart': {
-      const lines = [line('The probe loop skips them: no event and no action until it ends.')];
+      const lines = [
+        line(
+          said(
+            hosts,
+            'The probe loop skips it: no event and no action until the maintenance ends.',
+            'The probe loop skips them: no event and no action until it ends.'
+          )
+        ),
+      ];
       const latched = nodes.filter((h) => h.latched).map((h) => h.name);
       if (latched.length > 0) {
         lines.push(
@@ -96,7 +110,7 @@ export function impactOf(
         bySet.set(id, group);
       }
       return [
-        line('The probe loop takes them back at once.'),
+        line(`The probe loop takes ${said(hosts, 'it', 'them')} back at once.`),
         ...[...bySet.values()].map(({ names, checks }) =>
           line(
             `${subject(names, 'failed', 'failed')} ${joinNames(checks.map(checkName))} at ${names.length === 1 ? 'its' : 'their'} last pass: the next pass will latch an error.`
@@ -134,7 +148,13 @@ export function impactOf(
     case 'powerOff':
     case 'powerReset': {
       const jobs = jobsText(hosts, s);
-      return [line(jobs === null ? 'No job runs on these nodes.' : `Kills ${jobs}.`)];
+      return [
+        line(
+          jobs === null
+            ? `No job runs on ${said(hosts, 'this node', 'these nodes')}.`
+            : `Kills ${jobs}.`
+        ),
+      ];
     }
     case 'powerOn':
       return [line(`Powers on ${count(hosts.length, 'node')}.`)];

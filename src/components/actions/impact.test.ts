@@ -84,6 +84,27 @@ describe('impactOf', () => {
       ],
     ],
     [
+      'drain',
+      ['c303'],
+      [
+        info('No job runs on this node, and no new job starts on it.'),
+        info('c303 is idle: it is drained at once.'),
+      ],
+    ],
+    [
+      'drain',
+      ['c004'],
+      [info('2 running jobs of 1 user keep running. No new job starts on this node.')],
+    ],
+    [
+      'takeOut',
+      ['c001'],
+      [
+        info('2 running jobs of 2 users keep running. No new job starts on this node.'),
+        info('Then maintenance starts: the probe loop skips it.'),
+      ],
+    ],
+    [
       'maintStart',
       ['c001', 'c017'],
       [
@@ -92,10 +113,28 @@ describe('impactOf', () => {
       ],
     ],
     [
+      'maintStart',
+      ['c017'],
+      [
+        info('The probe loop skips it: no event and no action until the maintenance ends.'),
+        info('c017 keeps its latched error.'),
+      ],
+    ],
+    [
       'maintStop',
       ['c001', 'c211'],
       [
         info('The probe loop takes them back at once.'),
+        info(
+          'c211 failed Kernel errors (dmesg) at its last pass: the next pass will latch an error.'
+        ),
+      ],
+    ],
+    [
+      'maintStop',
+      ['c211'],
+      [
+        info('The probe loop takes it back at once.'),
         info(
           'c211 failed Kernel errors (dmesg) at its last pass: the next pass will latch an error.'
         ),
@@ -132,7 +171,8 @@ describe('impactOf', () => {
     ],
     ['powerOff', four, [info('Kills 6 running jobs of 4 users.')]],
     ['powerReset', ['c003', 'c004'], [info('Kills 3 running jobs of 2 users.')]],
-    ['powerReset', ['c303'], [info('No job runs on these nodes.')]],
+    ['powerReset', ['c303'], [info('No job runs on this node.')]],
+    ['powerOff', ['c303', 'c017'], [info('No job runs on these nodes.')]],
     ['powerOn', ['c001', 'c002', 'c003'], [info('Powers on 3 nodes.')]],
     ['powerOn', ['c001'], [info('Powers on 1 node.')]],
     ['bootPxe', four, [info('Sets the next boot of 4 nodes to the network (PXE).')]],
@@ -160,7 +200,7 @@ describe('impactOf', () => {
       jobs: { running: [], pending: [] },
     });
     expect(lines.map((l) => l.text)).toEqual([
-      'No job runs on these nodes. No new job starts on these nodes.',
+      'No job runs on these nodes, and no new job starts on them.',
       'c[301-302] are idle: they are drained at once.',
     ]);
   });
