@@ -11,6 +11,7 @@ import { DEFAULT_CONFIG } from '../../config';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { defineTabs } from '../tabParam';
+import { PROFILE_TABS } from '../profile/profileTabs';
 import { Settings } from '../Settings';
 import { LeaveGuard } from './LeaveGuard';
 
@@ -41,6 +42,9 @@ function Harness() {
           element: (
             <>
               <RoleButtons />
+              <button type="button" onClick={() => void router.navigate('/settings?tab=general')}>
+                open settings
+              </button>
               <button type="button" onClick={() => void router.navigate('/alerts')}>
                 go to alerts
               </button>
@@ -53,7 +57,8 @@ function Harness() {
           ],
         },
       ],
-      { initialEntries: ['/settings?tab=configuration'] }
+      // Settings is opened once the role is admin: the provider starts as operator.
+      { initialEntries: ['/'] }
     )
   )[0];
   return (
@@ -80,6 +85,7 @@ function showAsAdmin() {
   localStorage.clear();
   render(<Harness />);
   become('admin');
+  fireEvent.click(screen.getByRole('button', { name: 'open settings' }));
 }
 
 beforeEach(() => {
@@ -143,8 +149,8 @@ describe('switching the role with unsaved configuration changes', () => {
     fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
     expect(asked()).toBeNull();
     expect(role()).toBe('operator');
-    become('admin');
-    expect(field()).not.toHaveValue('orion');
+    // Settings is the admin's: the operator lands on Profile, and the draft went with the page.
+    expect(screen.getByTestId('where').textContent).toBe('/profile');
   });
 
   it('a clean draft switches at once', () => {
@@ -167,7 +173,7 @@ describe('switching the role with unsaved configuration changes', () => {
     fireEvent.change(field(), { target: { value: 'orion' } });
     fireEvent.click(screen.getByRole('button', { name: 'go to alerts' }));
     expect(asked()).toBeInTheDocument();
-    expect(screen.getByTestId('where').textContent).toBe('/settings?tab=configuration');
+    expect(screen.getByTestId('where').textContent).toBe('/settings?tab=general');
     fireEvent.click(within(asked()!).getByRole('button', { name: 'Discard' }));
     expect(screen.getByTestId('where').textContent).toBe('/alerts');
     expect(role()).toBe('admin');
@@ -222,6 +228,45 @@ describe('the tabs the guard knows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'go to c' }));
     expect(asked()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'go elsewhere' }));
+    expect(asked()).toBeInTheDocument();
+  });
+});
+
+describe('the guard on /profile', () => {
+  function ProfileHarness() {
+    const router = useState(() =>
+      createMemoryRouter(
+        [
+          {
+            path: '/profile',
+            element: (
+              <>
+                <LeaveGuard dirty onDiscard={() => {}} tabs={PROFILE_TABS} />
+                <button
+                  type="button"
+                  onClick={() => void router.navigate('/profile?tab=browser-data')}
+                >
+                  go to Browser data
+                </button>
+                <button type="button" onClick={() => void router.navigate('/alerts')}>
+                  go to alerts
+                </button>
+              </>
+            ),
+          },
+          { path: '*', element: null },
+        ],
+        { initialEntries: ['/profile?tab=node-map'] }
+      )
+    )[0];
+    return <RouterProvider router={router} useTransitions={false} />;
+  }
+
+  it('on /profile, a tab switch asks nothing and leaving asks', () => {
+    render(<ProfileHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'go to Browser data' }));
+    expect(asked()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'go to alerts' }));
     expect(asked()).toBeInTheDocument();
   });
 });

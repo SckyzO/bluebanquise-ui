@@ -3,7 +3,7 @@ import { createElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ConfigOverridesProvider } from '../../app/ConfigOverridesProvider';
 import { DEFAULT_CONFIG } from '../../config';
-import { draftFromStyle, styleFromDraft, useConfigDraft } from './useConfigDraft';
+import { CUSTOM_LINKS, draftFromStyle, styleFromDraft, useConfigDraft } from './useConfigDraft';
 
 beforeEach(() => localStorage.clear());
 
@@ -146,22 +146,36 @@ describe('useConfigDraft', () => {
       expect(result.current.draft['operations.ageRedMin']).toBe('120');
     });
 
-    it('refuses a value out of range, and a text that is not a whole number', () => {
+    it('changed lists the fields that differ from what is applied, in the draft field order', () => {
       const { result } = draft();
+      expect(result.current.changed).toEqual([]);
       act(() => {
-        result.current.set('operations.stormWindowMin', '61');
-        result.current.set('operations.stormRackPercent', '75.5');
-        result.current.set('operations.noUpdateMin', '9');
+        result.current.set('operations.ageRedMin', '300');
+        result.current.set('links.grafana', ' https://grafana.example.org ');
+        result.current.set('clusterName', 'Lab');
       });
-      expect(result.current.errors['operations.stormWindowMin']).toBe(
-        'Enter a whole number from 1 to 60'
-      );
-      expect(result.current.errors['operations.stormRackPercent']).toBe(
-        'Enter a whole number from 50 to 99'
-      );
-      expect(result.current.errors['operations.noUpdateMin']).toBe(
-        'Enter a whole number from 10 to 2880'
-      );
+      expect(result.current.changed).toEqual([
+        'clusterName',
+        'links.grafana',
+        'operations.ageRedMin',
+      ]);
+      expect(result.current.dirty).toBe(true);
+    });
+
+    it('a field edited back to its applied value is not in changed', () => {
+      const { result } = draft();
+      const applied = result.current.draft['operations.ageRedMin'];
+      act(() => result.current.set('operations.ageRedMin', '300'));
+      expect(result.current.changed).toEqual(['operations.ageRedMin']);
+      act(() => result.current.set('operations.ageRedMin', applied));
+      expect(result.current.changed).toEqual([]);
+      expect(result.current.dirty).toBe(false);
+    });
+
+    it('leaves the range of an Operations value to its input', () => {
+      const { result } = draft();
+      act(() => result.current.set('operations.stormWindowMin', '61'));
+      expect(result.current.errors['operations.stormWindowMin']).toBeUndefined();
     });
 
     it.each([
@@ -329,5 +343,65 @@ describe('useConfigDraft', () => {
     act(() => result.current.set('hosts.verdictColor', 'amber'));
     act(() => result.current.save());
     expect(stored('bbui.config')).toEqual({ hosts: { verdictColor: 'amber' } });
+  });
+
+  describe('custom links', () => {
+    const text = (links: object[]) => JSON.stringify(links);
+    const row = { name: '', url: 'https://', icon: 'link', operatorsOnly: false };
+
+    it('a new row makes the draft dirty and invalid until it has a name and a URL', () => {
+      const { result } = draft();
+      expect(result.current.draft[CUSTOM_LINKS]).toBe('[]');
+      act(() => result.current.set(CUSTOM_LINKS, text([row])));
+      expect(result.current.dirty).toBe(true);
+      expect(result.current.errors).toEqual({
+        'customLinks.0.name': 'Enter a name',
+        'customLinks.0.url': 'Enter an http or https URL',
+      });
+      act(() => result.current.set(CUSTOM_LINKS, text([{ ...row, name: 'x'.repeat(41) }])));
+      expect(result.current.errors['customLinks.0.name']).toBe('Use at most 40 characters');
+      act(() =>
+        result.current.set(CUSTOM_LINKS, text([{ ...row, name: 'Wiki', url: 'https://w.example' }]))
+      );
+      expect(result.current.errors).toEqual({});
+      expect(result.current.dirty).toBe(true);
+    });
+
+    it('adding then removing a row leaves the draft clean', () => {
+      const { result } = draft();
+      act(() => result.current.set(CUSTOM_LINKS, text([row])));
+      act(() => result.current.set(CUSTOM_LINKS, '[]'));
+      expect(result.current.dirty).toBe(false);
+      expect(result.current.errors).toEqual({});
+    });
+
+    it('keeps a typed space in the draft, and compares and judges the trimmed text', () => {
+      const { result } = draft();
+      const wiki = { name: 'Wiki', url: 'https://w.example', icon: 'link', operatorsOnly: false };
+      act(() => result.current.set(CUSTOM_LINKS, text([wiki])));
+      act(() => result.current.save());
+      act(() => result.current.set(CUSTOM_LINKS, text([{ ...wiki, name: 'Wiki ' }])));
+      expect(JSON.parse(result.current.draft[CUSTOM_LINKS])[0].name).toBe('Wiki ');
+      expect(result.current.dirty).toBe(false);
+      act(() => result.current.set(CUSTOM_LINKS, text([{ ...wiki, name: '   ' }])));
+      expect(result.current.errors['customLinks.0.name']).toBe('Enter a name');
+    });
+
+    it('save writes overrides.customLinks, names trimmed', () => {
+      const { result } = draft();
+      act(() =>
+        result.current.set(
+          CUSTOM_LINKS,
+          text([{ name: '  Wiki ', url: ' https://w.example ', icon: 'link', operatorsOnly: true }])
+        )
+      );
+      act(() => result.current.save());
+      expect(stored('bbui.config')).toEqual({
+        customLinks: [
+          { name: 'Wiki', url: 'https://w.example', icon: 'link', operatorsOnly: true },
+        ],
+      });
+      expect(result.current.dirty).toBe(false);
+    });
   });
 });

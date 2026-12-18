@@ -7,17 +7,23 @@ import { createSimulatorSource } from '../sim';
 import { App } from './App';
 import { routes } from './routes';
 
-const renderAt = (path: string) =>
+const renderAt = (path: string, config = DEFAULT_CONFIG) =>
   render(
     <DataSourceProvider source={createSimulatorSource()}>
       <App
         router={createMemoryRouter(routes, { initialEntries: [path] })}
-        loaded={{ config: DEFAULT_CONFIG, warning: null }}
+        loaded={{ config, warning: null }}
       />
     </DataSourceProvider>
   );
 
 describe('App', () => {
+  afterEach(() => {
+    // The blocked-storage test replaces Storage.prototype.getItem, and Vitest does not restore it.
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
   it('renders the product name', () => {
     renderAt('/');
     expect(screen.getByText('BlueBanquise')).toBeInTheDocument();
@@ -41,7 +47,7 @@ describe('App', () => {
       'Overview, Hosts and Alerts, read only'
     );
     expect(screen.getByRole('menuitem', { name: /Admin/ })).toHaveTextContent(
-      'Operator, plus the Configuration tab of Settings'
+      'Operator, plus Settings'
     );
   });
 
@@ -91,11 +97,48 @@ describe('App', () => {
     expect(screen.getByText('Slurm pages need the operator level')).toBeInTheDocument();
   });
 
-  it('opens Settings from the user menu', () => {
+  it('shows Settings at the bottom of the sidebar for an admin only, and no Settings item in the user menu', () => {
+    renderAt('/');
+    const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    expect(sidebar().queryByRole('link', { name: 'Settings' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Admin/ }));
+    const link = sidebar().getByRole('link', { name: 'Settings' });
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    expect(screen.getByRole('menuitem', { name: /Admin/ })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: /^Settings/ })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    fireEvent.click(link);
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+  });
+
+  it('opens Profile from the user menu', () => {
     renderAt('/');
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Settings/ }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Profile/ }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
+  });
+
+  it('shows the saved photo on the user menu trigger', () => {
+    localStorage.setItem('bbui.avatar', 'data:image/png;base64,AAAA');
+    renderAt('/');
+    const trigger = screen.getByRole('button', { name: /jdoe/ });
+    expect(trigger.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+  });
+
+  it('the Shell renders when localStorage.getItem throws', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    renderAt('/');
+    expect(screen.getByRole('button', { name: /jdoe/ })).toBeInTheDocument();
+  });
+
+  it('reads the storage again once a test that blocked it is over', () => {
+    localStorage.setItem('bbui.avatar', 'data:image/png;base64,BBBB');
+    renderAt('/');
+    const trigger = screen.getByRole('button', { name: /jdoe/ });
+    expect(trigger.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,BBBB');
   });
 
   it('orders the topbar: search, simulated cluster, customize, notifications, profile', () => {
@@ -157,6 +200,58 @@ describe('App', () => {
     );
     const names = links.map((l) => l.textContent);
     expect(names.indexOf('Operations')).toBe(names.indexOf('Overview') + 1);
+  });
+
+  describe('custom links', () => {
+    const withLinks = {
+      ...DEFAULT_CONFIG,
+      customLinks: [
+        { name: 'Wiki', url: 'https://wiki.example.org' },
+        { name: 'Tickets', url: 'https://tickets.example.org', operatorsOnly: true },
+        { name: 'Status', url: 'https://status.example.org' },
+      ],
+    };
+    const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+
+    it('lists the custom links under Tools, after the five services, in their order', () => {
+      renderAt('/', withLinks);
+      const names = sidebar()
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+      const tools = ['Grafana', 'Alertmanager', 'Prometheus', 'Thanos', 'Loki'];
+      const start = names.indexOf('Grafana');
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(names.slice(start, start + 8)).toEqual([...tools, 'Wiki', 'Tickets', 'Status']);
+    });
+
+    it('a click shows Would open {url} and does not navigate', async () => {
+      renderAt('/', withLinks);
+      fireEvent.click(sidebar().getByRole('button', { name: 'Wiki' }));
+      expect(await screen.findByText('Would open https://wiki.example.org')).toBeInTheDocument();
+      expect(sidebar().queryByRole('link', { name: 'Wiki' })).toBeNull();
+      expect(sidebar().getByRole('link', { name: 'Overview' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
+    });
+
+    it('an operatorsOnly link is hidden from a viewer', () => {
+      renderAt('/', withLinks);
+      expect(sidebar().getByRole('button', { name: 'Tickets' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Viewer/ }));
+      expect(sidebar().queryByRole('button', { name: 'Tickets' })).toBeNull();
+      expect(sidebar().getByRole('button', { name: 'Wiki' })).toBeInTheDocument();
+      expect(sidebar().getByRole('button', { name: 'Status' })).toBeInTheDocument();
+    });
+
+    it('an operatorsOnly link shows to an operator', () => {
+      renderAt('/', withLinks);
+      fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Operator/ }));
+      expect(sidebar().getByRole('button', { name: 'Tickets' })).toBeInTheDocument();
+      expect(sidebar().getByRole('button', { name: 'Wiki' })).toBeInTheDocument();
+    });
   });
 });
 

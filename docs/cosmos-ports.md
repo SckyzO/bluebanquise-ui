@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.16.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0, 0.14.0 and 0.16.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Fifty-nine gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Sixty-two gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -24,8 +24,8 @@ Every entry was checked against the code: the workaround it names is gone, or it
 | Gap | Status | In BB UI |
 | --- | --- | --- |
 | `SectionCard` takes no `id` | Closed in 0.13.0 | `SectionCard` takes `id`. The wrapper `div` in `src/pages/settings/SettingsSection.tsx` is gone. |
-| No scroll-spy list down the side | Closed in 0.13.0 | `StickyScrollNav` takes `orientation="vertical"`. `src/pages/settings/SettingsLayout.tsx` uses it, and the home-built scroll is gone. |
-| `FormFooter` is not sticky and its submit button takes no `aria-describedby` | Closed in 0.13.0 | `FormFooter` takes `sticky` and `submitDescribedBy`. `ConfigurationTab.tsx` passes both, and the children and the sticky classes are gone. |
+| No scroll-spy list down the side | Closed in 0.13.0 | `StickyScrollNav` takes `orientation="vertical"`. Settings used it for its list of sections until it moved to tabs: `SettingsLayout.tsx` is gone, nothing uses it now, and the home-built scroll stays gone. |
+| `FormFooter` is not sticky and its submit button takes no `aria-describedby` | Closed in 0.13.0 | `FormFooter` takes `sticky` and `submitDescribedBy`. The own node map style editor, in `NodeMapStyleSection.tsx`, passes `submitDescribedBy` and not `sticky`. Settings has Save and Discard in its page header now, so `ConfigurationTab.tsx`, its sticky footer and the classes it used are gone. |
 | `FormRow` links its description only to Cosmos controls | Closed in 0.13.0 | `FormRow` links its description to the field it wraps. The repeated hidden text and the `aria-describedby` on the plain `Input` in `ConfigurationTab.tsx` are gone. |
 | `Modal.Alert` does not link its message with `aria-describedby` | Closed in 0.13.0 | `Modal.Alert` links its message. There was nothing to remove. |
 | `Modal` has no `initialFocus` and its trap overrides `autoFocus` | Closed in 0.13.0 | `Modal` takes `initialFocus` and `returnFocus`. `ReasonDialog.tsx` passes `initialFocus` only, and `SavedFilters.tsx` passes both. The effects that moved the focus, and the old `restoreFocus` in `src/app/focus.ts`, are gone. `focusIfLost` stays as a last resort, for an opener that a confirmed action disables. |
@@ -111,6 +111,9 @@ Every entry was checked against the code: the workaround it names is gone, or it
 - `KpiGrid` gives each card 14 rem at least, with no way to lower it. On the host Overview that puts the four system tiles two by two under 60 rem (1280 px) and in one column on a phone, where the mockup wants one row, and it would put the four metric tiles two by two in the 2560 px middle column. `SystemTiles` (`src/pages/host/SystemTiles.tsx`) draws its own container grid of `KpiCard`s, and `MetricTiles` keeps its own grid. The proposal is a `minCardWidth` prop on `KpiGrid`.
 - `Badge` forwards no `data-*` attributes, so a test cannot mark one and find it by that mark. The tests of the host header (`src/pages/host/HostPageHeader.test.tsx`) read its classes to check its intent instead, which a Cosmos restyle can break.
 - A disabled primary `Button` keeps its fill: it reads as enabled. Cosmos greys a disabled primary button with `disabled:bg-brand-500/50`, a half-strength blue that still looks pressable beside a secondary one, which takes `disabled:opacity-50` and reads as greyed. `OperatorButton` (`src/components/OperatorButton.tsx`) draws a refused primary button as `variant="secondary"`, so Take it on the Now tab and in the issue panel looks as disabled as Probe now does.
+- `StatefulSaveButton` takes no `aria-describedby` and no `type`. The Settings page's Save, in its header (`src/pages/settings/SaveControls.tsx`), is described by the reason it does not save: a layout effect sets `aria-describedby="save-reason"` on the button through its `ref` while there is a reason, and removes it once there is none. The button is a plain `type="button"`, so Enter in a field does not reach it: the form's `onKeyDown` (`src/pages/settings/SettingsForm.tsx`) saves on Enter in a one-line field, and leaves a text area its new line. The proposal is a `StatefulSaveButton` that hands `aria-describedby` and `type` on to its button.
+- `NumberInput` commits and canonicalises its text only on blur, and has no integer option. Typing "12" and pressing Enter would save the draft before the field has taken the value, and a decimal typed into a whole-number field stays on screen. The form's Enter handler (`src/pages/settings/SettingsForm.tsx`) blurs the field with `flushSync` and gives it the focus back before a queued Save, and the Operations tab (`src/pages/settings/tabs/OperationsTab.tsx`) redraws a field that holds a decimal with a `key` change. The proposal is a commit on Enter and an `integer` prop.
+- `PageContainer` cannot nest inside another without its padding. The Settings and Profile pages (`src/pages/Settings.tsx`, `src/pages/Profile.tsx`) sit in the shell's container and pass `className="max-lg:p-0!"` to their own, so the two paddings do not add up on a narrow screen. The proposal is a `nested` prop, or a container that takes no padding when it has a `PageContainer` above it.
 
 ## Not gaps
 

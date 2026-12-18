@@ -6,6 +6,7 @@ import { Logs } from '../pages/Logs';
 import { NotFound } from '../pages/NotFound';
 import { Operations } from '../pages/Operations';
 import { Overview } from '../pages/Overview';
+import { Profile } from '../pages/Profile';
 import { Settings } from '../pages/Settings';
 import { Slurm } from '../pages/Slurm';
 import { hostRoute } from './hostRoute';
@@ -55,6 +56,7 @@ export const routes: RouteObject[] = [
           title: (params) => `${params.name ?? 'Host'} (old page)`,
         } satisfies RouteHandle,
       },
+      { path: 'profile', element: <Profile />, handle: titled('Profile') },
       { path: 'settings', element: <Settings />, handle: titled('Settings') },
       { path: '*', element: <NotFound />, handle: titled('Not found') },
     ],

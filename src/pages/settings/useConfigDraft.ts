@@ -16,13 +16,15 @@ import {
   type PresetId,
 } from '../../components/nodeMapStyle';
 import {
+  CUSTOM_LINK_NAME_MAX,
   KPI_EXPRESSION_MAX_LENGTH,
-  OPERATIONS_RANGES,
+  isCustomLinkName,
   isHttpUrl,
   toExpression,
   toIntInRange,
   useConfig,
   type Config,
+  type CustomLink,
   type KpiKey,
   type OperationsConfig,
   type PartitionsLayoutSetting,
@@ -34,6 +36,7 @@ export const CLUSTER_NAME = 'clusterName';
 export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const VERDICT_COLOR = 'hosts.verdictColor';
+export const CUSTOM_LINKS = 'customLinks';
 export const linkField = (key: keyof Config['links']) => `links.${key}`;
 export const kpiField = (key: KpiKey) => `kpis.${key}`;
 export const operationsField = (key: keyof OperationsConfig) => `operations.${key}`;
@@ -42,6 +45,34 @@ export const sourceField = (key: SourceKey) => `sources.${key}`;
 export const STYLE_PRESET = 'nodeMapStyle.preset';
 export const styleField = (layer: Layer, state: string) =>
   `nodeMapStyle.${PUBLIC_LAYER[layer]}.${publicState(layer, state)}`;
+
+const customLinkField = (index: number, part: 'name' | 'url') => `${CUSTOM_LINKS}.${index}.${part}`;
+
+/**
+ * The custom links as the draft's one text field, as typed: a name is trimmed when it is compared,
+ * judged and saved, not while it is typed, so that it can hold a space.
+ */
+export const customLinksText = (links: readonly CustomLink[]) =>
+  JSON.stringify(
+    links.map(({ name, url, icon, operatorsOnly }) => ({
+      name,
+      url,
+      icon: icon ?? 'link',
+      operatorsOnly: operatorsOnly ?? false,
+    }))
+  );
+
+/** The list the draft's text holds. The text is written by `customLinksText` only. */
+export const parseCustomLinks = (text: string) => JSON.parse(text) as CustomLink[];
+
+const trimmedCustomLinks = (text: string) =>
+  customLinksText(
+    parseCustomLinks(text).map((link) => ({
+      ...link,
+      name: link.name.trim(),
+      url: link.url.trim(),
+    }))
+  );
 
 const LINK_PREFIX = 'links.';
 const SOURCE_PREFIX = 'sources.';
@@ -110,17 +141,16 @@ function styleErrors(style: NodeMapStyle, styleChanged: boolean): Record<string,
 const isUrlField = (field: string) =>
   field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
 
-// The range of an Operations field, from its name.
-const operationsRange = (field: string) =>
-  OPERATIONS_RANGES[field.slice(OPERATIONS_PREFIX.length) as keyof OperationsConfig];
-
-// A URL or an expression is trimmed when it is applied. A limit is read as a number.
+// A URL or an expression is trimmed when it is applied. A limit is read as a number; the range of an
+// Operations threshold is the input's, only the amber-below-red rule is checked here.
 const normalize = (field: string, text: string) =>
-  isUrlField(field) || field.startsWith(KPI_PREFIX)
-    ? text.trim()
-    : (field === CARDS_MAX || field.startsWith(OPERATIONS_PREFIX)) && check(field, text) === null
-      ? String(Number(text))
-      : text;
+  field === CUSTOM_LINKS
+    ? trimmedCustomLinks(text)
+    : isUrlField(field) || field.startsWith(KPI_PREFIX)
+      ? text.trim()
+      : (field === CARDS_MAX && check(field, text) === null) || field.startsWith(OPERATIONS_PREFIX)
+        ? String(Number(text))
+        : text;
 
 function check(field: string, text: string): string | null {
   if (isUrlField(field)) return isHttpUrl(text.trim()) ? null : 'Enter an http or https URL';
@@ -136,13 +166,20 @@ function check(field: string, text: string): string | null {
       ? null
       : 'Enter a whole number from 1 to 999';
   }
-  if (field.startsWith(OPERATIONS_PREFIX)) {
-    const { min, max } = operationsRange(field);
-    return toIntInRange(text, min, max) === null
-      ? `Enter a whole number from ${min} to ${max}`
-      : null;
-  }
   return null;
+}
+
+/** One error per field of a row that breaks the rules, under the name `customLinks.<row>.<name|url>`. */
+function customLinkErrors(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  parseCustomLinks(text).forEach(({ name, url }, index) => {
+    if (!isCustomLinkName(name)) {
+      out[customLinkField(index, 'name')] =
+        name.trim() === '' ? 'Enter a name' : `Use at most ${CUSTOM_LINK_NAME_MAX} characters`;
+    }
+    if (!isHttpUrl(url.trim())) out[customLinkField(index, 'url')] = 'Enter an http or https URL';
+  });
+  return out;
 }
 
 function appliedValues(config: Config, sources: Record<SourceKey, string>) {
@@ -152,6 +189,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     [CARDS_MAX]: String(config.slurm.partitionsCardsMax),
   };
   values[VERDICT_COLOR] = config.hosts.verdictColor;
+  values[CUSTOM_LINKS] = trimmedCustomLinks(customLinksText(config.customLinks));
   for (const key of Object.keys(config.links) as (keyof Config['links'])[]) {
     values[linkField(key)] = config.links[key];
   }
@@ -193,13 +231,18 @@ export function useConfigDraft() {
   // Only what was typed: a value from config.json is the deployer's choice, and the form's own
   // limits (999 cards, say) do not block saving the rest.
   const style = useMemo(() => styleFromDraft(draft), [draft]);
-  const changed = Object.keys(edits).filter(
-    (field) => normalize(field, edits[field]) !== applied[field]
+  // In the order of the draft's fields, so that the list does not depend on the order of the edits.
+  const changed = Object.keys(applied).filter(
+    (field) => field in edits && normalize(field, edits[field]) !== applied[field]
   );
   const styleChanged = changed.some((field) => field.startsWith(STYLE_PREFIX));
   const errors = useMemo(() => {
     const out: Record<string, string> = {};
     for (const [field, text] of Object.entries(edits)) {
+      if (field === CUSTOM_LINKS) {
+        Object.assign(out, customLinkErrors(text));
+        continue;
+      }
       const message = check(field, text);
       if (message !== null) out[field] = message;
     }
@@ -256,6 +299,8 @@ export function useConfigDraft() {
           ...nextOverrides,
           slurm: { ...nextOverrides.slurm, partitionsCardsMax: Number(value) },
         };
+      } else if (field === CUSTOM_LINKS) {
+        nextOverrides = { ...nextOverrides, customLinks: parseCustomLinks(value) };
       } else if (field === VERDICT_COLOR) {
         nextOverrides = {
           ...nextOverrides,
@@ -308,5 +353,5 @@ export function useConfigDraft() {
     );
   };
 
-  return { draft, style, set, errors, dirty, save, discard, backToDeployed };
+  return { draft, style, set, errors, changed, dirty, save, discard, backToDeployed };
 }
