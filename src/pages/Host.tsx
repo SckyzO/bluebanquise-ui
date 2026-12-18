@@ -5,11 +5,13 @@ import { Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react
 import { focusHeading } from '../app/focus';
 import { useRole } from '../app/role';
 import { formatWhen, useTimeZone } from '../app/time';
+import { useConfig } from '../config';
 import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { useNodeAction } from '../components/actions/useNodeAction';
 import { journalOf, lastDay } from '../data/hostJournal';
 import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot } from '../data/source';
+import { verdictOf } from '../data/verdict';
 import { attentionRows, attentionText } from './host/attention';
 import {
   HostActionDialogs,
@@ -52,11 +54,15 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   );
   const input = { detail, alerts, events, sources, now };
   const timeZone = useTimeZone();
+  const { hosts } = useConfig();
   const { role } = useRole();
 
   // The way back to production, computed from the state, and the page's one run: it goes on
   // whatever the tab, and the next line and the card read it.
   const production = productionOf(input).state;
+  const verdict = verdictOf(input, running, hosts.verdictColor, (t) =>
+    formatWhen(t, now, timeZone)
+  );
   const out = production === 'out';
   const steps = productionSteps(input);
   const run = useStepRun(
@@ -141,7 +147,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     <div className="flex flex-col gap-4">
       <HostPageHeader
         input={input}
-        alerts={alerts}
+        verdict={verdict}
         paused={paused}
         onPaused={setPaused}
         onOpen={open}
@@ -175,7 +181,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
                 <TodoCard
                   input={input}
                   steps={steps}
-                  intent="warning"
+                  intent={verdict.intent}
                   view={run.view}
                   onOpen={open}
                   onProbe={probe}

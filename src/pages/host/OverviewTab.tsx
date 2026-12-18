@@ -7,7 +7,6 @@ import { JobsCard } from './JobsCard';
 import { JournalCard } from './JournalCard';
 import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
-import { OpenIn } from './OpenIn';
 import type { HostInput } from './production';
 import { ProbesSummary } from './ProbesSummary';
 import { SystemTiles } from './SystemTiles';
@@ -57,7 +56,6 @@ export function OverviewTab({
         <div className="flex min-w-0 flex-col gap-4">
           <JournalCard input={input} onLogbook={onLogbook} />
           <IdentityCard inventory={detail.inventory} supervision={detail.supervision} />
-          <OpenIn host={name} />
         </div>
       </div>
     </div>
