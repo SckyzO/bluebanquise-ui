@@ -412,6 +412,21 @@ describe('IssuePanel', () => {
     expect(field).toHaveValue(long);
   });
 
+  it('a comment being typed stays with its item: moved to another row, the panel posts nothing there', async () => {
+    const source = renderAt('/operations?issue=c330', { world: createWorld(NOW) });
+    const added = vi.spyOn(source.store, 'addNote');
+    const field = () =>
+      within(screen.getByRole('dialog')).findByRole('textbox', { name: 'Add a comment' });
+    fireEvent.change(await field(), { target: { value: 'BMC reset by hand' } });
+
+    fireEvent.click(rowOf('c145'));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('On the checked node: c145.')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Comment' }));
+    expect(added).not.toHaveBeenCalled();
+    expect(await field()).toHaveValue('');
+  });
+
   it('past 200 entries, the thread says the older ones are in the Journal', async () => {
     renderAt('/operations?issue=c301', {
       wrap: (real) => ({

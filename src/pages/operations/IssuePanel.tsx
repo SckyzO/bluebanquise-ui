@@ -647,8 +647,12 @@ export function IssuePanel({
                 {item !== null && (
                   <IssueFacts item={item} items={ops.items} board={board} onExpire={open} />
                 )}
+                {/* Keyed by the node: a comment being typed stays with the item it was typed on, and
+                    the panel moved to another row starts an empty one. Not by the nodes, or a node
+                    joining the item would wipe it. */}
                 {canRead && (
                   <Thread
+                    key={node}
                     hosts={hosts}
                     since={
                       item !== null
