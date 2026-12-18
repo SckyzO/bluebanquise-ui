@@ -1,7 +1,7 @@
-import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { render as rtlRender, screen, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
@@ -14,8 +14,13 @@ import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { IdentityCard } from './IdentityCard';
 import { JournalCard } from './JournalCard';
 
-/** Identity and the Journal link to a tab with the page's parameters: they render under a router. */
-const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
+/** Identity and the Journal link to a section with the page's parameters: they render under the host's route. */
+const render = (ui: ReactElement) =>
+  rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <MemoryRouter initialEntries={['/hosts/c017']}>{children}</MemoryRouter>
+    ),
+  });
 
 // One simulated cluster for the file: the store the Journal's add field writes to.
 const simulator = createSimulatorSource();
@@ -57,7 +62,7 @@ const DRIFT = { id: 'drift', label: 'Inventory drift', args: '', ok: true, outpu
 describe('IdentityCard', () => {
   it('lists the groups in mono one per line, the address, the BMC and the rack', () => {
     const { inventory, supervision } = detailOf('c017');
-    render(<IdentityCard inventory={inventory} supervision={supervision} onTab={() => {}} />);
+    render(<IdentityCard inventory={inventory} supervision={supervision} />);
     const groups = screen.getByRole('list', { name: 'Groups' });
     expect(
       within(groups)
@@ -72,7 +77,7 @@ describe('IdentityCard', () => {
 
   it('pairs each label with its value, as a description list', () => {
     const { inventory, supervision } = detailOf('c017');
-    render(<IdentityCard inventory={inventory} supervision={supervision} onTab={() => {}} />);
+    render(<IdentityCard inventory={inventory} supervision={supervision} />);
     const terms = screen.getAllByRole('term');
     expect(terms.map((t) => t.textContent)).toEqual([
       'Groups',
@@ -96,25 +101,20 @@ describe('IdentityCard', () => {
   it('shows InfiniBand only when the host has ib0', () => {
     const withIb = { ...detailOf('c017').inventory, ibIp: '10.20.0.17' };
     const { rerender } = render(
-      <IdentityCard inventory={withIb} supervision={supervisionWith([])} onTab={() => {}} />
+      <IdentityCard inventory={withIb} supervision={supervisionWith([])} />
     );
     expect(screen.getByText('InfiniBand')).toBeInTheDocument();
     expect(screen.getByText('10.20.0.17')).toBeInTheDocument();
     rerender(
-      <IdentityCard
-        inventory={{ ...withIb, ibIp: null }}
-        supervision={supervisionWith([])}
-        onTab={() => {}}
-      />
+      <IdentityCard inventory={{ ...withIb, ibIp: null }} supervision={supervisionWith([])} />
     );
     expect(screen.queryByText('InfiniBand')).not.toBeInTheDocument();
   });
 
-  it('says the drift in its four ways, and "Differs: 2 findings" opens the Inventory tab', () => {
+  it('says the drift in its four ways, and "Differs: 2 findings" links to the Inventory section', () => {
     const { inventory } = detailOf('c017');
-    const onTab = vi.fn();
     const show = (probes: HostDetail['supervision']['probes']) => (
-      <IdentityCard inventory={inventory} supervision={supervisionWith(probes)} onTab={onTab} />
+      <IdentityCard inventory={inventory} supervision={supervisionWith(probes)} />
     );
     const { rerender } = render(show([DRIFT]));
     expect(screen.getByText('Matches the inventory').closest('span')!.className).toMatch(/green/);
@@ -125,8 +125,7 @@ describe('IdentityCard', () => {
     rerender(show([{ ...DRIFT, ok: false, output: 'ip differs\nrack differs\n' }]));
     const link = screen.getByRole('link', { name: 'Differs: 2 findings' });
     expect(link.className).toMatch(/text-red/);
-    fireEvent.click(link);
-    expect(onTab).toHaveBeenCalledWith('inventory');
+    expect(link).toHaveAttribute('href', '/hosts/c017/inventory');
   });
 });
 
@@ -145,13 +144,12 @@ describe('JournalCard', () => {
     }));
   const card = (events: ClusterEvent[], over: (i: HostInput) => HostInput = (i) => i) => {
     const input = over({ ...hostFixture('c017'), events, now: NOW });
-    const onTab = vi.fn();
     render(
       <InUtc now={NOW}>
-        <JournalCard input={input} onTab={onTab} onLogbook={() => {}} />
+        <JournalCard input={input} onLogbook={() => {}} />
       </InUtc>
     );
-    return { onTab, region: within(screen.getByRole('region', { name: 'Journal' })) };
+    return { region: within(screen.getByRole('region', { name: 'Journal' })) };
   };
   const noStore = (i: HostInput): HostInput => ({
     ...i,
@@ -215,13 +213,11 @@ describe('JournalCard', () => {
     expect(region.queryAllByRole('listitem')).toHaveLength(0);
   });
 
-  it('All journal lines hands the Journal tab to the page', () => {
-    const { onTab, region } = card(lines(1), noStore);
+  it('All journal lines links to the Journal section', () => {
+    const { region } = card(lines(1), noStore);
     const link = region.getByRole('link', { name: 'All journal lines' });
-    expect(link).toHaveAttribute('href', expect.stringContaining('tab=journal'));
+    expect(link).toHaveAttribute('href', '/hosts/c017/journal');
     expect(link).toHaveTextContent(/^All/);
-    fireEvent.click(link);
-    expect(onTab).toHaveBeenCalledWith('journal');
   });
 });
 
@@ -230,12 +226,8 @@ describe('the right column', () => {
     const { detail } = hostFixture('c098');
     render(
       <InUtc now={Date.now()}>
-        <IdentityCard
-          inventory={detail.inventory}
-          supervision={detail.supervision}
-          onTab={() => {}}
-        />
-        <JournalCard input={hostFixture('c098')} onTab={() => {}} onLogbook={() => {}} />
+        <IdentityCard inventory={detail.inventory} supervision={detail.supervision} />
+        <JournalCard input={hostFixture('c098')} onLogbook={() => {}} />
       </InUtc>
     );
     for (const name of ['Identity', 'Journal']) {

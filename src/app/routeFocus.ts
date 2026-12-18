@@ -10,7 +10,7 @@ export function keepsFocus(): boolean {
   return document.activeElement?.closest(KEEPS_FOCUS) != null;
 }
 
-function scrollToTop(main: HTMLElement) {
+export function scrollToTop(main: HTMLElement) {
   for (let node: HTMLElement | null = main; node !== null; node = node.parentElement) {
     node.scrollTop = 0;
   }

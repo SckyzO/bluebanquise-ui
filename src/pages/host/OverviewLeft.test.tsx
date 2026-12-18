@@ -1,7 +1,7 @@
 import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { DataSource } from '../../data/source';
 import { DataSourceProvider } from '../../data/source';
 import type { LogLine } from '../../data/model';
@@ -19,15 +19,20 @@ import { PreferencesContext } from '../../app/preferencesContext';
 
 const NOW = Date.UTC(2026, 11, 14, 9, 0, 0);
 
-/** The cards link to a tab with the page's parameters: they render under a router. */
-const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
+/** The cards link to a section with the page's parameters: they render under the host's route. */
+const render = (ui: ReactElement) =>
+  rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <MemoryRouter initialEntries={['/hosts/c017']}>{children}</MemoryRouter>
+    ),
+  });
 
 describe('ProbesSummary', () => {
-  const show = (name: Parameters<typeof hostFixture>[0], onTab = vi.fn()) => {
+  const show = (name: Parameters<typeof hostFixture>[0]) => {
     const { detail } = hostFixture(name);
     const now = (detail.supervision.lastProbe ?? NOW) + 120_000;
-    render(<ProbesSummary supervision={detail.supervision} now={now} onTab={onTab} />);
-    return { supervision: detail.supervision, onTab };
+    render(<ProbesSummary supervision={detail.supervision} now={now} />);
+    return { supervision: detail.supervision };
   };
 
   it('lists the failed checks first (Critical, label, id in mono, first line, time), then the unknown ones, then "8 passed: SSH reachable, …"', () => {
@@ -53,9 +58,7 @@ describe('ProbesSummary', () => {
       { ...base.probes[0]!, ok: null, output: '', id: 'zzz', label: 'Never run' },
       ...base.probes.slice(1),
     ];
-    render(
-      <ProbesSummary supervision={{ ...base, probes }} now={base.lastProbe!} onTab={vi.fn()} />
-    );
+    render(<ProbesSummary supervision={{ ...base, probes }} now={base.lastProbe!} />);
     const items = screen.getAllByRole('listitem');
     const text = items.map((i) => i.textContent ?? '');
     const unknown = text.findIndex((t) => t.includes('Never run'));
@@ -91,12 +94,14 @@ describe('ProbesSummary', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('heads with "1 failed" or "All passed", and "All 9" opens the Probes tab', () => {
-    const { supervision, onTab } = show('c017');
+  it('heads with "1 failed" or "All passed", and "All 9" links to the Probes section', () => {
+    const { supervision } = show('c017');
     const failed = supervision.probes.filter((p) => p.ok === false).length;
     expect(screen.getByText(`${failed} failed`)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: `All ${supervision.probes.length}` }));
-    expect(onTab).toHaveBeenCalledWith('probes');
+    expect(screen.getByRole('link', { name: `All ${supervision.probes.length}` })).toHaveAttribute(
+      'href',
+      '/hosts/c017/probes'
+    );
   });
 
   it('heads with "All passed" when every check passed', () => {
@@ -106,7 +111,7 @@ describe('ProbesSummary', () => {
       lastProbe: NOW,
       probes: detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' })),
     };
-    render(<ProbesSummary supervision={supervision} now={NOW} onTab={vi.fn()} />);
+    render(<ProbesSummary supervision={supervision} now={NOW} />);
     expect(screen.getByText('All passed')).toBeInTheDocument();
     expect(screen.queryByText(/failed$/)).toBeNull();
     // No row shows the time of the pass: the header does.
@@ -130,31 +135,31 @@ describe('ProbesSummary', () => {
 });
 
 function mountTiles(source: DataSource, host: string, url: string, paused = false) {
-  const onTab = vi.fn();
   rtlRender(
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
-        <MetricTiles host={host} paused={paused} onTab={onTab} />
+        <MetricTiles host={host} paused={paused} />
       </MemoryRouter>
     </DataSourceProvider>
   );
-  return onTab;
 }
 
 describe('MetricTiles', () => {
   it("shows four tiles, Load (1 min), Memory used, Temperature, Power (BMC), on the page's range", async () => {
-    const onTab = mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/?range=6h');
+    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/hosts/c001?range=6h');
     for (const title of ['Load (1 min)', 'Memory used', 'Temperature', 'Power (BMC)']) {
       expect(screen.getByText(title)).toBeInTheDocument();
     }
     expect(await screen.findAllByRole('img', { name: /, last 6 hours$/ })).toHaveLength(4);
     expect(screen.getByRole('heading', { level: 2, name: 'Metrics' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Metrics tab' }));
-    expect(onTab).toHaveBeenCalledWith('metrics');
+    expect(screen.getByRole('link', { name: 'Metrics' })).toHaveAttribute(
+      'href',
+      '/hosts/c001/metrics?range=6h'
+    );
   });
 
   it('says "No sample: the BMC does not answer" on c330', async () => {
-    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c330', '/?range=30m');
+    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c330', '/hosts/c330?range=30m');
     expect(await screen.findByText('No sample: the BMC does not answer')).toBeInTheDocument();
   });
 });
@@ -167,49 +172,47 @@ describe('JobsCard', () => {
   const now = snap.now;
   const g042 = { detail: source.hostDetail('g042')!, sources: snap.sources };
 
-  it('reads "48107 train_llm, cnguyen, … ago" for g042, at most three jobs, then "Jobs tab"', () => {
+  it('reads "48107 train_llm, cnguyen, … ago" for g042, at most three jobs, then "Jobs"', () => {
     const jobs = jobsOn(snap.jobs.running, 'g042');
     expect(jobs.length).toBeGreaterThan(0);
-    const onTab = vi.fn();
-    render(<JobsCard input={g042} jobs={jobs} now={now} onTab={onTab} />);
+    render(<JobsCard input={g042} jobs={jobs} now={now} />);
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(Math.min(3, jobs.length));
     expect(items[0]).toHaveTextContent(
       new RegExp(`^${jobs[0]!.id} ${jobs[0]!.name}, ${jobs[0]!.user}, .* ago$`)
     );
     expect(within(items[0]!).getByText(String(jobs[0]!.id))).toHaveClass('font-mono');
-    fireEvent.click(screen.getByRole('link', { name: 'Jobs tab' }));
-    expect(onTab).toHaveBeenCalledWith('jobs');
+    expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/hosts/c017/jobs');
   });
 
   it('ends a job with no start at its user, with no trailing comma', () => {
     const job = { ...snap.jobs.running[0]!, id: 7, name: 'pending_io', user: 'jdoe', start: null };
-    render(<JobsCard input={g042} jobs={[job]} now={now} onTab={vi.fn()} />);
+    render(<JobsCard input={g042} jobs={[job]} now={now} />);
     expect(screen.getByRole('listitem')).toHaveTextContent(/^7 pending_io, jdoe$/);
   });
 
   it('caps the list at three jobs', () => {
     const base = snap.jobs.running[0]!;
     const jobs = [1, 2, 3, 4].map((id) => ({ ...base, id, start: now - id * 60_000 }));
-    render(<JobsCard input={g042} jobs={jobs} now={now} onTab={vi.fn()} />);
+    render(<JobsCard input={g042} jobs={jobs} now={now} />);
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
   // With no job, one line of text, as the mockup has it; the Jobs tab keeps its empty state.
   it('says "No job: c017 is drained." in one line', () => {
-    render(<JobsCard input={hostFixture('c017')} jobs={[]} now={now} onTab={vi.fn()} />);
+    render(<JobsCard input={hostFixture('c017')} jobs={[]} now={now} />);
     expect(screen.getByText('No job: c017 is drained.')).toBeInTheDocument();
   });
 
   it("says io01's sentence: not a Slurm node", () => {
-    render(<JobsCard input={hostFixture('io01')} jobs={[]} now={now} onTab={vi.fn()} />);
+    render(<JobsCard input={hostFixture('io01')} jobs={[]} now={now} />);
     expect(
       screen.getByText('No job runs on io01. Not a Slurm node: no job runs here.')
     ).toBeInTheDocument();
   });
 
   it('says "No data yet from Slurm", not "Not a Slurm node", when Slurm never answered', () => {
-    render(<JobsCard input={hostFixture('never-slurm')} jobs={[]} now={now} onTab={vi.fn()} />);
+    render(<JobsCard input={hostFixture('never-slurm')} jobs={[]} now={now} />);
     expect(screen.getByText('No job runs on c001. No data yet from Slurm.')).toBeInTheDocument();
     expect(screen.queryByText(/Not a Slurm node/)).toBeNull();
   });
@@ -217,7 +220,7 @@ describe('JobsCard', () => {
   it('gives no last state of a stale Slurm: no fresh data since, not drained', () => {
     const input = hostFixture('stale-slurm');
     expect(input.detail.host.slurm).toBe('drain');
-    render(<JobsCard input={input} jobs={[]} now={now} onTab={vi.fn()} />);
+    render(<JobsCard input={input} jobs={[]} now={now} />);
     expect(
       screen.getByText(/^No job runs on \w+\. No fresh data from Slurm since .+\.$/)
     ).toBeInTheDocument();
@@ -236,22 +239,20 @@ describe('LatestLogs', () => {
   });
 
   it('shows the three newest lines, newest first, with time, unit and text', () => {
-    const onTab = vi.fn();
     const logs = [line(1, 'one'), line(2, 'two'), line(3, 'three'), line(4, 'four')];
-    render(<LatestLogs host="c017" logs={logs} onTab={onTab} />);
+    render(<LatestLogs host="c017" logs={logs} />);
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(3);
     expect(items[0]).toHaveTextContent('four');
     expect(items[2]).toHaveTextContent('two');
     expect(items[0]).toHaveTextContent('kernel');
     expect(items[0]).toHaveTextContent(/\d\d:\d\d/);
-    fireEvent.click(screen.getByRole('link', { name: 'Logs tab' }));
-    expect(onTab).toHaveBeenCalledWith('logs');
+    expect(screen.getByRole('link', { name: 'Logs' })).toHaveAttribute('href', '/hosts/c017/logs');
   });
 
   it('writes each entry as one line, "time unit text", whole in its title', () => {
     const long = `EXT4-fs error (device nvme0n1p3): ${'x'.repeat(300)}`;
-    render(<LatestLogs host="c017" logs={[line(1, long)]} onTab={vi.fn()} />);
+    render(<LatestLogs host="c017" logs={[line(1, long)]} />);
     const item = screen.getByRole('listitem');
     expect(item).toHaveTextContent(/^\d\d:\d\d:\d\d kernel EXT4-fs error/);
     expect(item).toHaveAttribute('title', item.textContent);
@@ -259,7 +260,7 @@ describe('LatestLogs', () => {
   });
 
   it('says "No line from c017 in what Loki holds now."', () => {
-    render(<LatestLogs host="c017" logs={[]} onTab={vi.fn()} />);
+    render(<LatestLogs host="c017" logs={[]} />);
     expect(screen.getByText('No line from c017 in what Loki holds now.')).toBeInTheDocument();
   });
 
@@ -273,7 +274,7 @@ describe('LatestLogs', () => {
           setAppearance: () => {},
         }}
       >
-        <LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} onTab={vi.fn()} />
+        <LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} />
       </PreferencesContext>
     );
 

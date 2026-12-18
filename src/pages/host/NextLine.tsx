@@ -1,13 +1,13 @@
-// The next step above the tabs (spec section 3): out of production, the step to do next and how far
+// The next step above the section links (spec section 3): out of production, the step to do next and how far
 // the way back has gone, with a link to the card that holds the steps. While a run has a view, its
-// line takes the place of all that. PR 5 moves it into the compact header.
+// line takes the place of all that. The page puts it in the header, as its last row.
 import { Badge } from '@sckyzo/cosmos-react';
 import { StepMark } from '../../components/StepMark';
 import { RunLine } from './RunLine';
 import { nextStep, stepsDone, type ProductionStep } from './production';
 import { StepProgress } from './StepProgress';
 import { STEP_TITLES } from './stepWords';
-import { TabLink } from './TabLink';
+import { SectionLink } from './SectionLink';
 import type { RunView } from './useStepRun';
 
 // The line's frame: the amber of the mockup while a step is next, the run's tone while it has a
@@ -22,7 +22,7 @@ const FRAME = {
 
 /**
  * Shown while the host is `out` of production, or while the run has a `view`; hidden otherwise.
- * `onSteps` is a plain click on the link, which opens the Overview and moves the focus to the card.
+ * Its link opens the Overview at the card.
  * It holds the page's live region for the run whenever it shows: the same node from the step to
  * the run, so the first message is read.
  */
@@ -31,13 +31,11 @@ export function NextLine({
   out,
   view,
   onStop,
-  onSteps,
 }: {
   steps: ProductionStep[];
   out: boolean;
   view: RunView | null;
   onStop(): void;
-  onSteps(): void;
 }) {
   if (!out && view === null) return null;
   const done = stepsDone(steps);
@@ -65,9 +63,9 @@ export function NextLine({
           <StepProgress done={done} total={steps.length} />
           <Badge>{`${done} of ${steps.length} done`}</Badge>
           <span className="ms-auto">
-            <TabLink tab="overview" hash="back-to-production" onTab={onSteps}>
+            <SectionLink section="overview" hash="back-to-production">
               Back to production on Overview
-            </TabLink>
+            </SectionLink>
           </span>
         </>
       )}

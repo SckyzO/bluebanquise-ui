@@ -1,6 +1,6 @@
 import type { HostMetric } from '../../data/range';
 
-// The four series of the Metrics tab and of the Overview tiles: one list for both.
+// The four series of the Metrics section and of the Overview tiles: one list for both.
 export type Metric = {
   key: HostMetric;
   title: string;

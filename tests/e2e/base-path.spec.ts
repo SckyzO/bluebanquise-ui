@@ -16,3 +16,23 @@ test('a host page loads, links and reloads under the base path', async ({ page }
   await expect(page).toHaveURL(/\/webui\/bbui\/hosts\/?(\?|$)/);
   await expect(page.getByRole('heading', { level: 1, name: 'Hosts' })).toBeVisible();
 });
+
+test('a host section loads, links and reloads under the base path', async ({ page }) => {
+  test.skip(baseUrl === undefined, 'BASE_PATH_URL is only set by make test-e2e-image');
+  await page.goto(`${baseUrl}hosts/c017/logs`);
+  await expect(page.getByRole('heading', { level: 1, name: 'c017' })).toBeVisible();
+  const sections = page.getByRole('navigation', { name: 'Host sections' });
+  await expect(sections.getByRole('link', { name: 'Logs' })).toHaveAttribute(
+    'aria-current',
+    'page'
+  );
+  await sections.getByRole('link', { name: /^Probes/ }).click();
+  await expect(page).toHaveURL(/\/webui\/bbui\/hosts\/c017\/probes(\?|$)/);
+  await page.reload();
+  await expect(page).toHaveURL(/\/webui\/bbui\/hosts\/c017\/probes(\?|$)/);
+  await expect(page.getByRole('heading', { level: 1, name: 'c017' })).toBeVisible();
+  await expect(sections.getByRole('link', { name: /^Probes/ })).toHaveAttribute(
+    'aria-current',
+    'page'
+  );
+});

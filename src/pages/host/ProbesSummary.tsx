@@ -3,8 +3,7 @@ import { ClipboardCheck } from 'lucide-react';
 import { useState } from 'react';
 import type { HostDetail, ProbeResult } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
-import { TabLink } from './TabLink';
-import type { HostTab } from './tabs';
+import { SectionLink } from './SectionLink';
 
 /**
  * One check, on one line from a card width of 32rem: its status, its label and id, what it said and
@@ -45,22 +44,16 @@ function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number;
 export function ProbesSummary({
   supervision,
   now,
-  onTab,
 }: {
   supervision: HostDetail['supervision'];
   now: number;
-  onTab: (tab: HostTab) => void;
 }) {
   const { lastProbe, probes } = supervision;
   const [open, setOpen] = useState(false);
   const failed = probes.filter((p) => p.ok === false);
   const unknown = probes.filter((p) => p.ok === null);
   const passed = probes.filter((p) => p.ok === true);
-  const action = (
-    <TabLink tab="probes" onTab={onTab}>
-      All {probes.length}
-    </TabLink>
-  );
+  const action = <SectionLink section="probes">All {probes.length}</SectionLink>;
   if (lastProbe === null) {
     return (
       <OverviewCard title="Probes" action={action}>

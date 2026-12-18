@@ -26,6 +26,11 @@ test('a client-side route falls back to the app page', async ({ request }) => {
   expect(res.status()).toBe(200);
   expect(res.headers()['cache-control']).toBe('no-cache');
   expect(await res.text()).toContain('<div id="root">');
+  // A host's section is a path of its own, served the same.
+  const section = await request.get('/hosts/c017/probes');
+  expect(section.status()).toBe(200);
+  expect(section.headers()['cache-control']).toBe('no-cache');
+  expect(await section.text()).toContain('<div id="root">');
 });
 
 test('hashed assets are immutable for a year', async ({ request }) => {

@@ -1,5 +1,5 @@
 // The run of Back to production or of Take out of production (spec section 7). The page owns it,
-// so a tab switch does not end it. On each snapshot it asks the pure reducer of production.ts what
+// so a change of section does not end it. On each snapshot it asks the pure reducer of production.ts what
 // to do, and sends one step at a time through the one gate of `useRunAction`.
 import { toast } from '@sckyzo/cosmos-react';
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';

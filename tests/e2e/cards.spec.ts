@@ -42,7 +42,7 @@ const INSIDE_A_CARD: [string, string, (page: Page) => Locator][] = [
   ['Slurm jobs', '/slurm', (p) => p.getByRole('table', { name: 'Running jobs' })],
   ['Out of production', '/slurm', (p) => p.getByRole('table', { name: 'Out of production' })],
   ['Slurm actions', '/slurm', (p) => p.getByRole('table', { name: 'Last Slurm actions' })],
-  ['Probes', '/hosts/c001?tab=probes', (p) => p.getByRole('group', { name: 'Probes' })],
+  ['Probes', '/hosts/c001/probes', (p) => p.getByRole('group', { name: 'Probes' })],
 ];
 
 for (const [name, url, find] of INSIDE_A_CARD) {
@@ -89,7 +89,7 @@ test('the Drift findings draw no frame of their own', async ({ page }) => {
 
 test('the Actions of a host draw no frame of their own', async ({ page }) => {
   // The host's Actions table is on the Journal tab; an action puts a job in it.
-  await page.goto('/hosts/c001?tab=journal');
+  await page.goto('/hosts/c001/journal');
   await page.getByRole('button', { name: /^Actions/ }).click();
   await page.getByRole('menuitem', { name: 'Drain…' }).click();
   const dialog = page.getByRole('dialog');

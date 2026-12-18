@@ -115,17 +115,17 @@ describe('JournalTab', () => {
     expect(one).not.toHaveTextContent(/batch/);
   });
 
-  it('a node opens its Journal tab, a logbook entry too, a set the Hosts page', async () => {
+  it('a node opens its Journal, a logbook entry too, a set the Hosts page', async () => {
     renderTab();
     const action = await rowOf(/Hung on an NFS mount/);
     expect(within(action).getByRole('link', { name: 'login3' })).toHaveAttribute(
       'href',
-      '/hosts/login3?tab=journal'
+      '/hosts/login3/journal'
     );
     const logbook = await rowOf(/NVMe swapped/);
     expect(within(logbook).getByRole('link', { name: 'c145' })).toHaveAttribute(
       'href',
-      '/hosts/c145?tab=journal'
+      '/hosts/c145/journal'
     );
     const set = await rowOf(/BMC firmware 2\.14/);
     expect(within(set).getByRole('link', { name: 'c[321-352]' })).toHaveAttribute(

@@ -31,18 +31,17 @@ const DONE: RunView = {
 function show(
   name: Parameters<typeof hostFixture>[0],
   view: RunView | null = null,
-  handlers: { onStop?: () => void; onSteps?: () => void } = {}
+  handlers: { onStop?: () => void } = {}
 ) {
   const input = hostFixture(name);
   const element = (v: RunView | null) => (
-    <MemoryRouter initialEntries={['/hosts/c017?range=6h&tab=logs']}>
+    <MemoryRouter initialEntries={['/hosts/c017/logs?range=6h']}>
       <h1>{input.detail.host.name}</h1>
       <NextLine
         steps={productionSteps(input)}
         out={productionOf(input).state === 'out'}
         view={v}
         onStop={handlers.onStop ?? (() => {})}
-        onSteps={handlers.onSteps ?? (() => {})}
       />
     </MemoryRouter>
   );
@@ -68,8 +67,8 @@ describe('NextLine', () => {
     const steps = productionSteps(input);
     expect(steps[0]).toMatchObject({ id: 'drain', state: 'unknown' });
     const { container: stale } = render(
-      <MemoryRouter>
-        <NextLine steps={steps} out view={null} onStop={() => {}} onSteps={() => {}} />
+      <MemoryRouter initialEntries={['/hosts/c017/logs']}>
+        <NextLine steps={steps} out view={null} onStop={() => {}} />
       </MemoryRouter>
     );
     const staleLine = within(line(stale)!);
@@ -89,26 +88,12 @@ describe('NextLine', () => {
       'aria-valuenow',
       '2'
     );
-    // The link keeps the range and lands on the card.
+    // The link keeps the range and lands on the card, from a sub-page.
     expect(next.getByRole('link', { name: 'Back to production on Overview' })).toHaveAttribute(
       'href',
-      // The Overview is the tab the URL leaves out.
+      // The Overview is the host's own URL.
       '/hosts/c017?range=6h#back-to-production'
     );
-  });
-
-  it('a plain click on the link goes to the steps, a click with a modifier is left to the browser', () => {
-    const onSteps = vi.fn();
-    show('c017', null, { onSteps });
-    const link = screen.getByRole('link', { name: 'Back to production on Overview' });
-    // jsdom does not navigate: the click is stopped at the document.
-    const stop = (e: Event) => e.preventDefault();
-    document.addEventListener('click', stop);
-    fireEvent.click(link, { ctrlKey: true });
-    document.removeEventListener('click', stop);
-    expect(onSteps).not.toHaveBeenCalled();
-    fireEvent.click(link);
-    expect(onSteps).toHaveBeenCalledOnce();
   });
 
   it('reads the run in its status region, with Stop, in place of the step, the progress and the link', () => {
