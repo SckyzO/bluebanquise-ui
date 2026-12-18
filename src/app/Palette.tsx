@@ -13,10 +13,10 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { DIRECT_ASKS, actionToast, requestOf, type NodeActionKey } from '../components/actionAsks';
+import { menuLabel, type NodeActionKey } from '../components/actionAsks';
 import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { NodeActionDialogs, type NodeActionRequest } from '../components/actions/NodeActionDialogs';
-import { useRunAction } from '../components/useRunAction';
+import { useNodeAction } from '../components/actions/useNodeAction';
 import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useSnapshot } from '../data/source';
@@ -61,7 +61,7 @@ export function Palette({
   const sources = useSnapshot(selectSources);
   const { role, canAct } = useRole();
   const { preferences } = usePreferences();
-  const run = useRunAction();
+  const send = useNodeAction();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [query, setQuery] = useState('');
@@ -231,10 +231,10 @@ export function Palette({
                 value={valueOf('probe')}
                 onSelect={() => {
                   close();
-                  run(actionToast(DIRECT_ASKS.probe.name, set), requestOf(DIRECT_ASKS.probe, set));
+                  send('probe', set, '');
                 }}
               >
-                {DIRECT_ASKS.probe.name}
+                {menuLabel('probe')}
               </CommandPalette.Item>
               {usable.map(setItem)}
             </CommandPalette.Group>
