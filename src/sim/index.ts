@@ -33,18 +33,14 @@ import { consoleOf, power } from './operation';
 import { cancelPlan, createPlan, endPlan } from './planner';
 import { queryLines, tailLines } from './query';
 import { createDirector, type Director } from './director';
+import { catchUp, pumpDelay, TICK_MS } from './drive';
 import { drain, resume } from './slurm-actions';
-import { STEPS } from './steps';
 import { ack, maintStart, maintStop, probe } from './supervision';
-import { advance, createWorld, nextDue, tick, type SimLog, type World } from './world';
+import { advance, createWorld, type SimLog, type World } from './world';
 
-const TICK_MS = 1000;
 // The board's windows (Back today, since the last visit) slide with the clock: with no write, it is
 // read again once a minute.
 const BOARD_EVERY_MS = 60_000;
-// Ticks replayed at most after a sleep: a background tab runs its timers about once a minute, so a
-// minute is replayed tick by tick. A longer gap (no listener, a laptop asleep) jumps the clock.
-const MAX_CATCH_UP = 60;
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
 
 /** The simulator: a DataSource, and the Director that scripts its world (the DataSource has none). */
@@ -90,21 +86,6 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // timers fire.
   let lastTick = world.now;
 
-  // Runs every tick due by `now`, at most MAX_CATCH_UP of them. Past that, the clock jumps to
-  // `now`: the timers scheduled in the gap still run, in order, but the ticks of the gap do not,
-  // and the next tick comes TICK_MS after `now`.
-  function catchUp(now: number) {
-    for (let n = 0; lastTick + TICK_MS <= now; n++) {
-      if (n === MAX_CATCH_UP) {
-        advance(world, now);
-        lastTick = now;
-        return;
-      }
-      lastTick += TICK_MS;
-      tick(world, lastTick, STEPS);
-    }
-  }
-
   // The Loki tails follow the buffer by arrival, not by time: lines are not in time order (a
   // scenario dates a line at the world clock, the tick generator back over the last second).
   // `last` is the newest line the tail has been through, undefined for an empty buffer.
@@ -135,17 +116,17 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   function arm() {
     clearTimeout(pump);
     pump = undefined;
-    const due = nextDue(world);
-    if (interval === undefined || due === null) return;
+    const delay = pumpDelay(world, Date.now());
+    if (interval === undefined || delay === null) return;
     pump = setTimeout(
       () => {
         pump = undefined;
         const now = Date.now();
-        catchUp(now);
+        lastTick = catchUp(world, lastTick, now);
         advance(world, now);
         publish();
       },
-      Math.max(0, due - Date.now())
+      delay
     );
   }
 
@@ -168,7 +149,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
 
   function start() {
     interval = setInterval(() => {
-      catchUp(Date.now());
+      lastTick = catchUp(world, lastTick, Date.now());
       publish();
     }, TICK_MS);
     arm();

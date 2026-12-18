@@ -1,21 +1,23 @@
 # bluebanquise-ui: working notes
 
-One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser, no backend. Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.14.0). The README is the user-facing summary; read it first.
+One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser, no backend. Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.15.0). The README is the user-facing summary; read it first.
 
 ## Commands
 
-Everything runs in containers. The host needs `docker`, `make` and `git`, nothing else.
+Everything runs in containers. The host needs `docker`, `make`, `git` and `flock` (util-linux), nothing else. `flock` makes the e2e and lab runs of one machine take turns (`E2E_LOCK`, `/tmp/bbui-e2e.lock` by default); never wrap those targets in another `flock` on that same file, or the run waits on itself.
 
 - First time: `make build-image install`.
 - Before every commit: `make check` (lint, typecheck, Vitest, `test-make`, build, `test-build`).
 - One test file: `./devctl run pnpm vitest run src/sim/scenarios.test.ts`.
 - End to end: `make test-e2e` (dev server) and `make test-e2e-image` (runtime image).
+- Lab: `make lab-test` (the simulated site behind Apache, its own compose project, nothing published), `make lab-up` (the site on http://127.0.0.1:18080), `make lab-down`, `make lab-clean`.
 - Demo: `make run`, then http://localhost:8080/?director=1.
 
 ## Layout
 
-- `src/sim/`: the simulator. `world.ts` (world, scheduler, `createWorld`), one file per pack (`supervision.ts`, `operation.ts`, `slurm.ts`), `alerts.ts`, `metrics.ts`, `logs.ts`, `jobs.ts`, `scenarios.ts` and `director.ts`. `serialize/` writes the world in the real wire formats. `index.ts` is `createSimulatorSource`, the `DataSource` of the POC.
-- `server/`: the Node server of the runtime image. Settings, `config.json`, the site and handler, metrics, and the `bbui` command (`bbui.ts`, bundled to `dist-server/bbui.js`).
+- `src/sim/`: the simulator. `world.ts` (world, scheduler, `createWorld`), one file per pack (`supervision.ts`, `operation.ts`, `slurm.ts`), `alerts.ts`, `metrics.ts`, `logs.ts`, `jobs.ts`, `scenarios.ts` and `director.ts`. `drive.ts` is the clock's catch-up, shared by the browser and the lab's site. `serialize/` writes the world in the real wire formats. `index.ts` is `createSimulatorSource`, the `DataSource` of the POC.
+- `server/`: the Node server of the runtime image. Settings, `config.json`, the site and handler, metrics, and the `bbui` command (`bbui.ts`, bundled to `dist-server/bbui.js`). `server/auth/` is the packs' Basic-login code (users files, Werkzeug hashes, levels, the 401, 403 and 415 answers, the `AUDIT` line format), shared by the lab's site and, from S3, BBUI's server.
+- `lab/`: the lab, a simulated BlueBanquise site for phase 2 (spec `docs/superpowers/specs/2026-12-16-lab-design.md`). `site/` is the Node process that plays the packs and slurmrestd on the simulator, `compose*.yml` and `config/apache/` the stack, `users/` its accounts, `tests/` the lab tests, `lab.sh` what the `lab-*` targets run.
 - `src/data/`: `wire.ts` (real API formats), `normalize/` (wire to model, the future phase-2 adapters), `model.ts`, `rules.ts` (BlueBanquise rules), `source.ts` (`DataSource`, `useSnapshot`, `useHostDetail`).
 - `src/app/` (shell, routes, roles, palette, notifications, Director UI), `src/pages/`, `src/components/`.
 - `tests/e2e/` (Playwright), `tests/make/` (shell check of `make run`), `tests/build/` (chunk size check of `dist/`), `docker/` (runtime image), `.github/workflows/` (`ci.yml`, `release.yml`).
@@ -45,5 +47,5 @@ Everything runs in containers. The host needs `docker`, `make` and `git`, nothin
 
 - Design spec: `docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md`. Plan: `docs/superpowers/plans/2026-12-11-bluebanquise-ui-poc.md`.
 - Local only (git-ignored): `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-rulings.md` (the decisions taken during the build, each with its cost if wrong) and `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-final-review.md` (the phase-2 backlog).
-- Cosmos 0.14.0 gaps: README, "Known limitations", and `docs/cosmos-ports.md`.
+- Cosmos 0.15.0 gaps: README, "Known limitations", and `docs/cosmos-ports.md`.
 - User guide, at the end, once the UI is finished and not before: a Zensical site, simple and written as a person would write it. It lists everything the UI covers and has a screenshot of everything you can do. The screenshots come from a Playwright script driving the seeded simulator and the Director, so one command refreshes them.
