@@ -86,7 +86,7 @@ const VERDICT_COLORS: { value: VerdictColor; label: string }[] = [
 ];
 
 const VERDICT_COLOR_DESCRIPTION =
-  'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise.';
+  'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise';
 
 const CLUSTER_DESCRIPTION = 'Shown in the sidebar';
 const CARDS_DESCRIPTION = 'With Auto, the most partitions shown as cards. More than that, a table.';
@@ -220,7 +220,7 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
           {...SECTIONS.of('host-page')}
           description="How the host page says whether a host is in production"
         >
-          <FormRow label="Verdict colour out of production">
+          <FormRow label="Verdict colour out of production" description={VERDICT_COLOR_DESCRIPTION}>
             <SegmentedControl
               options={VERDICT_COLORS}
               value={draft[VERDICT_COLOR] as VerdictColor}
@@ -229,9 +229,6 @@ function ConfigurationForm({ configDraft }: { configDraft: ReturnType<typeof use
                 set(VERDICT_COLOR, color);
               }}
             />
-            <p className="mt-2 max-w-prose text-sm text-(--color-text-secondary)">
-              {VERDICT_COLOR_DESCRIPTION}
-            </p>
           </FormRow>
         </SettingsSection>
         <SettingsSection

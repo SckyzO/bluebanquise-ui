@@ -1457,7 +1457,7 @@ describe('the Host page setting', () => {
     expect(within(group).getByRole('radio', { name: 'By risk' })).toBeChecked();
     expect(
       screen.getByText(
-        'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise.'
+        'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise'
       )
     ).toBeInTheDocument();
   });
