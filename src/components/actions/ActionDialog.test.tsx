@@ -149,6 +149,27 @@ describe('ActionDialog', () => {
     expect(button('Drain c001')).toBeEnabled();
   });
 
+  it('gives the focus to the tag now in the place of the one removed, else to the reason', () => {
+    mount(itemOf('drain', ['c301', 'c302', 'c303', 'c304']));
+    fireEvent.click(button('Remove c302'));
+    expect(tags()).toEqual(['c301', 'c303', 'c304']);
+    expect(button('Remove c303')).toHaveFocus();
+    // The last tag went: the one before it is now at the end.
+    fireEvent.click(button('Remove c304'));
+    expect(button('Remove c303')).toHaveFocus();
+    // One tag left, which cannot be removed: the reason takes the focus.
+    fireEvent.click(button('Remove c303'));
+    expect(tags()).toEqual(['c301']);
+    expect(reason()).toHaveFocus();
+  });
+
+  it('Show the 17 opens the set with the focus on its first tag', () => {
+    mount(itemOf('drain', names(17)), { prefill: 'cooling' });
+    fireEvent.click(button('Show the 17'));
+    expect(tags()).toEqual(names(17));
+    expect(button('Remove c001')).toHaveFocus();
+  });
+
   it('shows the impact and the batches', () => {
     const { source } = mount(itemOf('powerReset', names(17)), { prefill: 'cooling' });
     const lines = impactOf('powerReset', names(17), source.getSnapshot());
