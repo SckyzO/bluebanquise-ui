@@ -261,6 +261,31 @@ describe('config overrides', () => {
       );
     });
 
+    it('an override item with an unknown key (operatorOnly) never replaces the deployed list', () => {
+      const typo = { name: 'Typo', url: 'https://t.example', operatorOnly: true };
+      expect(applyOverrides(deployed, { customLinks: [typo] }).customLinks).toEqual(
+        deployed.customLinks
+      );
+    });
+
+    it('an override with operatorsOnly "yes" keeps the deployed list', () => {
+      const yes = { name: 'Yes', url: 'https://y.example', operatorsOnly: 'yes' };
+      const links = [yes] as unknown as Parameters<typeof applyOverrides>[1]['customLinks'];
+      expect(applyOverrides(deployed, { customLinks: links }).customLinks).toEqual(
+        deployed.customLinks
+      );
+    });
+
+    it.each([[''], ['   '], ['x'.repeat(41)]])(
+      'an override with the name %j keeps the deployed list',
+      (name) => {
+        expect(
+          applyOverrides(deployed, { customLinks: [{ name, url: 'https://n.example' }] })
+            .customLinks
+        ).toEqual(deployed.customLinks);
+      }
+    );
+
     it('an override with javascript:alert(1) never replaces the deployed list', () => {
       const evil = { name: 'Evil', url: 'javascript:alert(1)' };
       expect(applyOverrides(deployed, { customLinks: [evil] }).customLinks).toEqual(

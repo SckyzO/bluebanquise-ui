@@ -451,6 +451,34 @@ describe('loadConfig', () => {
       expect(warning).toBe(dropped('customLinks[0].operatorsOnly must be true or false'));
     });
 
+    it('drops a link with an unknown key, so a typo never shows an operators link to viewers', async () => {
+      const { config, warning } = await load([{ ...good, operatorOnly: true }, good]);
+      expect(config.customLinks).toEqual([good]);
+      expect(warning).toBe(dropped('customLinks[0] has an unknown key: operatorOnly'));
+    });
+
+    it('names every unknown key of a link, comma-separated', async () => {
+      const { config, warning } = await load([{ ...good, operatorOnly: true, color: 'red' }]);
+      expect(config.customLinks).toEqual([]);
+      expect(warning).toBe(dropped('customLinks[0] has an unknown key: operatorOnly, color'));
+    });
+
+    it.each([[[]], [5], ['x'], [{ name: 1 }], [{ name: 'a' }]])(
+      'never throws on the hostile item %j and drops it with a warning',
+      async (item) => {
+        const { config, warning } = await load([item, good]);
+        expect(config.customLinks).toEqual([good]);
+        expect(warning).not.toBeNull();
+      }
+    );
+
+    it('drops an item parsed from JSON with a __proto__ key', async () => {
+      respond(`{"customLinks":[{"name":"a","url":"https://a.example","__proto__":{"x":1}}]}`);
+      const { config, warning } = await loadConfig();
+      expect(config.customLinks).toEqual([]);
+      expect(warning).toBe(dropped('customLinks[0] has an unknown key: __proto__'));
+    });
+
     it('stores the name trimmed and keeps operatorsOnly and the icon as written', async () => {
       const { config, warning } = await load([
         { name: '  Wiki  ', url: good.url, icon: 'no-such-icon', operatorsOnly: true },
