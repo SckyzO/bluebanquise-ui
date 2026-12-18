@@ -3,6 +3,7 @@ import {
   toExpression,
   validateConfig,
   type Config,
+  type CustomLink,
   type KpiKey,
   type OperationsConfig,
 } from '../config';
@@ -12,6 +13,7 @@ const STORAGE_KEY = 'bbui.config';
 export type ConfigOverrides = {
   clusterName?: string;
   links?: Partial<Config['links']>;
+  customLinks?: CustomLink[];
   slurm?: Partial<Config['slurm']>;
   hosts?: Partial<Config['hosts']>;
   kpis?: Partial<Record<KpiKey, string>>;
@@ -38,6 +40,7 @@ export function loadOverrides(): ConfigOverrides {
   const out: ConfigOverrides = {};
   if (typeof stored.clusterName === 'string') out.clusterName = stored.clusterName;
   if (isRecord(stored.links)) out.links = stored.links as ConfigOverrides['links'];
+  if (Array.isArray(stored.customLinks)) out.customLinks = stored.customLinks as CustomLink[];
   if (isRecord(stored.slurm)) out.slurm = stored.slurm as ConfigOverrides['slurm'];
   if (isRecord(stored.hosts)) out.hosts = stored.hosts as ConfigOverrides['hosts'];
   if (isRecord(stored.kpis)) out.kpis = stored.kpis as ConfigOverrides['kpis'];
@@ -73,6 +76,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   const merged = {
     clusterName: o.clusterName ?? config.clusterName,
     links: { ...config.links, ...o.links },
+    customLinks: o.customLinks ?? config.customLinks,
     slurm: { ...config.slurm, ...o.slurm },
     hosts: { ...config.hosts, ...o.hosts },
     kpis: { ...config.kpis, ...o.kpis },
@@ -83,6 +87,9 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   for (const key of Object.keys(links) as (keyof Config['links'])[]) {
     if (merged.links[key] !== valid.links[key]) links[key] = config.links[key];
   }
+  // A list with any item dropped is not trusted in part: the deployed list stays whole.
+  const customLinks =
+    valid.customLinks.length === merged.customLinks.length ? valid.customLinks : config.customLinks;
   const kpis = { ...valid.kpis };
   for (const key of Object.keys(kpis) as KpiKey[]) {
     if (toExpression(merged.kpis[key]) === null) kpis[key] = config.kpis[key];
@@ -100,7 +107,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   return {
     clusterName: merged.clusterName === valid.clusterName ? valid.clusterName : config.clusterName,
     links,
-    customLinks: config.customLinks,
+    customLinks,
     slurm: {
       partitionsLayout:
         merged.slurm.partitionsLayout === valid.slurm.partitionsLayout
@@ -133,6 +140,7 @@ export function configFile(config: Config): string {
     {
       clusterName: config.clusterName,
       links: config.links,
+      customLinks: config.customLinks,
       slurm: {
         partitionsLayout: config.slurm.partitionsLayout,
         partitionsCardsMax: String(config.slurm.partitionsCardsMax),
