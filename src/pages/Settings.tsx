@@ -1,5 +1,5 @@
 import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
-import { ConfigurationTab } from './settings/ConfigurationTab';
+import { ConfigurationTab } from './settings/SettingsForm';
 import { OLD_TABS } from './settings/oldTabs';
 import { PreferencesTab } from './settings/PreferencesTab';
 import { useTabParam } from './tabParam';
