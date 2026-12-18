@@ -1,5 +1,5 @@
 import { USER } from '../app/role';
-import { TAKE_OUT_OF_PRODUCTION, actionName } from '../data/actionNames';
+import { EXPIRE_SILENCE, SILENCE, TAKE_OUT_OF_PRODUCTION, actionName } from '../data/actionNames';
 import { fold } from '../data/nodeset';
 import type { ActionRequest } from '../data/runAction';
 import type { Actions } from '../data/source';
@@ -10,8 +10,11 @@ export type ReasonKey = 'ack' | 'maintStart' | 'maintStop' | 'drain';
 export type ConfirmKey = 'powerOff' | 'powerReset';
 export type DirectKey = 'probe' | 'resume' | 'powerOn' | 'bootPxe' | 'bootDisk' | 'bootBios';
 export type ActionKey = ReasonKey | ConfirmKey | DirectKey | 'note';
+/** Alertmanager's actions on nodes: they start no pack job. */
+export type AlertmanagerKey = 'silence' | 'expireSilence';
 /** An item of the node menus: every action on nodes but Probe now, which is a button. */
-export type NodeActionKey = Exclude<ActionKey, 'probe'> | 'takeOut' | 'editInventory';
+export type NodeActionKey =
+  Exclude<ActionKey, 'probe'> | 'takeOut' | 'editInventory' | AlertmanagerKey;
 
 /** An action that asks for a reason in a dialog. `send` gives the id of its job. */
 export interface ReasonAsk {
@@ -121,6 +124,27 @@ export const TAKE_OUT_ASK = {
   confirm: 'Take out',
 } as const;
 
+/**
+ * Silencing alerts on nodes in Alertmanager: its own dialog asks the scope, the end and a comment,
+ * which Alertmanager keeps. BBUI takes 1000 characters of it, as of any text.
+ */
+export const SILENCE_ASK = {
+  name: SILENCE,
+  description: 'Mutes an alert, or every alert, for a while or until the maintenance ends.',
+  max: STORE_TEXT_MAX,
+  confirm: 'Create silence',
+} as const;
+
+/**
+ * Expiring the silences on nodes: Alertmanager takes no reason to end one, the journal keeps the
+ * one typed.
+ */
+export const EXPIRE_SILENCE_ASK = {
+  name: EXPIRE_SILENCE,
+  description: 'Ends the silences on it: their alerts notify again.',
+  max: STORE_TEXT_MAX,
+} as const;
+
 /** Editing a host in the inventory is not there yet: the admin sees it disabled, "Coming next". */
 export const INVENTORY_ASK = {
   name: 'Edit inventory',
@@ -218,6 +242,8 @@ export function menuLabel(key: ActionKey | NodeActionKey): string {
   if (key === 'note') return `${NOTE_ASK.name}…`;
   if (key === 'takeOut') return `${TAKE_OUT_ASK.name}…`;
   if (key === 'editInventory') return INVENTORY_ASK.name;
+  if (key === 'silence') return `${SILENCE_ASK.name}…`;
+  if (key === 'expireSilence') return `${EXPIRE_SILENCE_ASK.name}…`;
   if (key in REASON_ASKS) return `${REASON_ASKS[key as ReasonKey].name}…`;
   if (key in CONFIRM_ASKS) return `${CONFIRM_ASKS[key as ConfirmKey].name}…`;
   return `${directName(key as DirectKey)}…`;
@@ -261,6 +287,8 @@ export function menuDescription(key: ActionKey | NodeActionKey): string | null {
   if (key === 'note') return NOTE_ASK.description;
   if (key === 'takeOut') return TAKE_OUT_ASK.description;
   if (key === 'editInventory') return INVENTORY_ASK.description;
+  if (key === 'silence') return SILENCE_ASK.description;
+  if (key === 'expireSilence') return EXPIRE_SILENCE_ASK.description;
   if (key in REASON_ASKS) return REASON_ASKS[key as ReasonKey].description;
   if (key in CONFIRM_ASKS) return CONFIRM_ASKS[key as ConfirmKey].description;
   return DIRECT_ASKS[key as DirectKey].description ?? null;

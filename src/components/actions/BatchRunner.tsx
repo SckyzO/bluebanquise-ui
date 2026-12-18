@@ -146,6 +146,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
           refused: null,
         })),
         maintenance: null,
+        answered: null,
       };
 
       const update = (change: (batch: BatchState, i: number) => BatchState, job?: string) =>

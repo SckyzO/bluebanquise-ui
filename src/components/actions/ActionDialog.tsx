@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from 'react';
 import { focusIfLost } from '../../app/focus';
@@ -26,7 +27,7 @@ import {
   type ActionItem,
 } from './actionText';
 import { TYPED_COUNT_ABOVE, batchText, batchesOf, needsTypedCount } from './guards';
-import { impactOf } from './impact';
+import { impactOf, type ImpactLine } from './impact';
 import type { MenuItem } from './menuItems';
 import { ResultView, type DialogSent } from './ResultView';
 import { useBatches, type SentAction } from './useBatches';
@@ -45,8 +46,194 @@ interface FormStart {
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectJobs = (s: Snapshot) => s.jobs;
+const selectAlerts = (s: Snapshot) => s.alerts;
+const selectSilences = (s: Snapshot) => s.silences;
 
 const COUNT_HINT = `Asked above ${TYPED_COUNT_ABOVE} nodes, for every action.`;
+
+// The frame of the action dialog and of the silence dialog: the system and where the dialog comes
+// from, the nodes, the impact, the typed count, and the refusal under Confirm.
+
+/** Under the title: a badge per system the action goes to, then where the dialog comes from. */
+export function DialogContext({
+  systems,
+  context,
+}: {
+  systems: readonly string[];
+  context: string | null;
+}) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {systems.map((system) => (
+        <Badge key={system} size="sm">
+          {system}
+        </Badge>
+      ))}
+      {context !== null && <span>{context}</span>}
+    </span>
+  );
+}
+
+/**
+ * The nodes of an action: a removable tag per node, the last one not, or past 16 the folded set
+ * and "Show the N"; then the nodes left out. As a tag goes, the focus moves to the tag now at its
+ * place, or to `fallback` once the last one cannot be removed; once the set opens, to its first
+ * tag.
+ */
+export function NodeTags({
+  hosts,
+  leftOut,
+  onRemove,
+  fallback,
+}: {
+  hosts: readonly string[];
+  /** "Left out: c301, c302 (already on)", or null. */
+  leftOut: string | null;
+  onRemove(host: string): void;
+  fallback: RefObject<HTMLElement | null>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  // The remove button of each tag, to move the focus once one goes.
+  const tags = useRef(new Map<string, HTMLElement>());
+  // The place of the tag that went, or 0 once the folded set opens: the next render focuses there.
+  const focusAt = useRef<number | null>(null);
+  useEffect(() => {
+    const at = focusAt.current;
+    if (at === null) return;
+    focusAt.current = null;
+    // The tag now at that place, or the fallback once the last one cannot be removed.
+    const tag = hosts.length > 1 ? tags.current.get(hosts[Math.min(at, hosts.length - 1)]!) : null;
+    (tag ?? fallback.current)?.focus();
+  });
+  const folded = hosts.length > TYPED_COUNT_ABOVE && !expanded;
+
+  return (
+    <div className="space-y-2">
+      {folded ? (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-mono">{fold([...hosts])}</span>
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => {
+              setExpanded(true);
+              focusAt.current = 0;
+            }}
+          >
+            Show the {hosts.length}
+          </Button>
+        </p>
+      ) : (
+        <ul aria-label="Nodes" className="flex flex-wrap gap-1.5">
+          {hosts.map((host, i) => (
+            <li key={host}>
+              <Tag
+                size="sm"
+                className="font-mono"
+                ref={(el) => {
+                  if (el === null) tags.current.delete(host);
+                  else tags.current.set(host, el);
+                }}
+                onRemove={
+                  hosts.length > 1
+                    ? () => {
+                        focusAt.current = i;
+                        onRemove(host);
+                      }
+                    : undefined
+                }
+              >
+                {host}
+              </Tag>
+            </li>
+          ))}
+        </ul>
+      )}
+      {leftOut !== null && <p className="text-sm text-(--color-text-secondary)">{leftOut}</p>}
+    </div>
+  );
+}
+
+/** What the action does, one line each: the first leads, a warning carries its mark. */
+export function ImpactList({ id, lines }: { id: string; lines: readonly ImpactLine[] }) {
+  return (
+    <ul
+      id={id}
+      aria-label="Impact"
+      className="space-y-1 rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm"
+    >
+      {lines.map((line, i) => (
+        <li
+          key={line.text}
+          // The first line is the main consequence: it leads, as the mockup sets it in bold.
+          className={
+            [
+              i === 0 && 'font-medium',
+              line.warning && 'flex items-start gap-1.5 text-amber-700 dark:text-amber-400',
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
+        >
+          {line.warning && (
+            <>
+              <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+              <span className="sr-only">Warning: </span>
+            </>
+          )}
+          {line.text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * "Type 96 to confirm", above 16 nodes: Confirm stays disabled until the field holds the count.
+ * Empty is not wrong yet; a count that is not the set's is.
+ */
+export function TypedCount({
+  count,
+  value,
+  onChange,
+  ref,
+}: {
+  count: number;
+  value: string;
+  onChange(value: string): void;
+  ref?: Ref<HTMLInputElement>;
+}) {
+  return (
+    <Input
+      ref={ref}
+      // "Type 96 to confirm", the count in bold, as the mockup has it: Cosmos's `label` is a
+      // string, so the count and the rest of the sentence follow it in `labelTrailing`, inside the
+      // label. The label's space keeps the words apart in the field's name.
+      label="Type "
+      labelTrailing={
+        <span>
+          <strong>{count}</strong> to confirm
+        </span>
+      }
+      placeholder={String(count)}
+      description={COUNT_HINT}
+      inputMode="numeric"
+      autoComplete="off"
+      aria-invalid={value.trim() !== '' && value.trim() !== String(count) ? true : undefined}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
+/** Why the last send was refused, under Confirm, which `id` describes. */
+export function Refusal({ id, text }: { id: string; text: string }) {
+  return (
+    <p id={id} role="alert" className="basis-full text-end text-sm text-red-700 dark:text-red-400">
+      {text}
+    </p>
+  );
+}
 
 /**
  * The nodes, the reason, the impact and the typed count of an action, until it is sent. The
@@ -81,9 +268,10 @@ function ActionForm({
   const [hosts, setHosts] = useState(start.hosts);
   const [reason, setReason] = useState(start.reason);
   const [typed, setTyped] = useState('');
-  const [expanded, setExpanded] = useState(false);
   const inventory = useSnapshot(selectHosts);
   const jobs = useSnapshot(selectJobs);
+  const alerts = useSnapshot(selectAlerts);
+  const silences = useSnapshot(selectSilences);
   const countField = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const refusedId = useId();
@@ -94,10 +282,6 @@ function ActionForm({
   useLayoutEffect(() => {
     notice.current?.querySelectorAll('[role="alert"]').forEach((el) => el.removeAttribute('role'));
   });
-  // The remove button of each tag, to move the focus once one goes.
-  const tags = useRef(new Map<string, HTMLElement>());
-  // The place of the tag that went, or 0 once the folded set opens: the next render focuses there.
-  const focusAt = useRef<number | null>(null);
 
   // The cursor at the end of the prefill, where the user goes on typing.
   useLayoutEffect(() => {
@@ -109,14 +293,6 @@ function ActionForm({
   useEffect(() => {
     if (start.retry) (countField.current ?? reasonField.current)?.focus();
   }, [start.retry, reasonField]);
-  useEffect(() => {
-    const at = focusAt.current;
-    if (at === null) return;
-    focusAt.current = null;
-    // The tag now at that place, or the reason once the last one cannot be removed.
-    const tag = hosts.length > 1 ? tags.current.get(hosts[Math.min(at, hosts.length - 1)]!) : null;
-    (tag ?? reasonField.current)?.focus();
-  });
 
   const order = useMemo(() => new Map(inventory.map((h, i) => [h.name, i])), [inventory]);
   const rule = reasonRuleOf(key);
@@ -125,74 +301,32 @@ function ActionForm({
   const countOk = typed.trim() === String(hosts.length);
   const ready = error === null && (!asksCount || countOk);
   const batches = batchesOf(key, hosts, order).length;
-  const lines = impactOf(key, hosts, { hosts: inventory, jobs });
-  const leftOut = leftOutText(start.leftOut);
-  const folded = hosts.length > TYPED_COUNT_ABOVE && !expanded;
+  const lines = impactOf(key, hosts, { hosts: inventory, jobs, alerts, silences });
 
-  const remove = (host: string, at: number) => {
+  const remove = (host: string) => {
     setHosts((now) => now.filter((h) => h !== host));
     // The count typed was for the set before: it is asked again for this one.
     setTyped('');
     onEdit();
-    focusAt.current = at;
   };
 
   return (
     <>
       <Modal.Header
         title={actionTitle(key, hosts)}
-        description={
-          <span className="inline-flex flex-wrap items-center gap-1.5">
-            {systemsOf(key).map((system) => (
-              <Badge key={system} size="sm">
-                {system}
-              </Badge>
-            ))}
-            {context !== null && <span>{context}</span>}
-          </span>
-        }
+        description={<DialogContext systems={systemsOf(key)} context={context} />}
         onClose={onClose}
       />
       {/* The scroller between the title and the buttons: a tab stop while it scrolls, so the
           keyboard reaches what no field or button in it can bring into view. */}
       <ScrollRegion label={actionTitle(key, hosts)}>
         <Modal.Body className="space-y-4">
-          <div className="space-y-2">
-            {folded ? (
-              <p className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-mono">{fold(hosts)}</span>
-                <Button
-                  variant="link"
-                  size="sm"
-                  onClick={() => {
-                    setExpanded(true);
-                    focusAt.current = 0;
-                  }}
-                >
-                  Show the {hosts.length}
-                </Button>
-              </p>
-            ) : (
-              <ul aria-label="Nodes" className="flex flex-wrap gap-1.5">
-                {hosts.map((host, i) => (
-                  <li key={host}>
-                    <Tag
-                      size="sm"
-                      className="font-mono"
-                      ref={(el) => {
-                        if (el === null) tags.current.delete(host);
-                        else tags.current.set(host, el);
-                      }}
-                      onRemove={hosts.length > 1 ? () => remove(host, i) : undefined}
-                    >
-                      {host}
-                    </Tag>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {leftOut !== null && <p className="text-sm text-(--color-text-secondary)">{leftOut}</p>}
-          </div>
+          <NodeTags
+            hosts={hosts}
+            leftOut={leftOutText(start.leftOut)}
+            onRemove={remove}
+            fallback={reasonField}
+          />
           {batches > 1 && (
             <div ref={notice}>
               <AlertBanner intent={rule.danger ? 'danger' : 'warning'}>
@@ -227,56 +361,14 @@ function ActionForm({
               {reasonHint(key)}
             </p>
           </div>
-          {lines.length > 0 && (
-            <ul
-              id={impactId}
-              aria-label="Impact"
-              className="space-y-1 rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm"
-            >
-              {lines.map((line, i) => (
-                <li
-                  key={line.text}
-                  // The first line is the main consequence: it leads, as the mockup sets it in bold.
-                  className={
-                    [
-                      i === 0 && 'font-medium',
-                      line.warning && 'flex items-start gap-1.5 text-amber-700 dark:text-amber-400',
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined
-                  }
-                >
-                  {line.warning && (
-                    <>
-                      <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                      <span className="sr-only">Warning: </span>
-                    </>
-                  )}
-                  {line.text}
-                </li>
-              ))}
-            </ul>
-          )}
+          {lines.length > 0 && <ImpactList id={impactId} lines={lines} />}
           {asksCount && (
-            <Input
+            <TypedCount
               ref={countField}
-              // "Type 96 to confirm", the count in bold, as the mockup has it: Cosmos's `label` is
-              // a string, so the count and the rest of the sentence follow it in `labelTrailing`,
-              // inside the label. The label's space keeps the words apart in the field's name.
-              label="Type "
-              labelTrailing={
-                <span>
-                  <strong>{hosts.length}</strong> to confirm
-                </span>
-              }
-              placeholder={String(hosts.length)}
-              description={COUNT_HINT}
-              inputMode="numeric"
-              autoComplete="off"
-              aria-invalid={typed.trim() !== '' && !countOk ? true : undefined}
+              count={hosts.length}
               value={typed}
-              onChange={(e) => {
-                setTyped(e.target.value);
+              onChange={(value) => {
+                setTyped(value);
                 onEdit();
               }}
             />
@@ -295,15 +387,7 @@ function ActionForm({
         >
           {confirmLabel(key, hosts)}
         </Button>
-        {refused !== null && (
-          <p
-            id={refusedId}
-            role="alert"
-            className="basis-full text-end text-sm text-red-700 dark:text-red-400"
-          >
-            {refused}
-          </p>
-        )}
+        {refused !== null && <Refusal id={refusedId} text={refused} />}
       </Modal.Footer>
     </>
   );

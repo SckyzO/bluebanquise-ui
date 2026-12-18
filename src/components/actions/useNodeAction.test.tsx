@@ -120,7 +120,7 @@ describe('useNodeAction', () => {
   it('each request goes through runAction with its reason', () => {
     const packs = stubAct();
     const { send, recordAction } = mount('operator', { act: packs });
-    const keys: Exclude<SendKey, 'takeOut' | 'probe'>[] = [
+    const keys: Exclude<SendKey, 'takeOut' | 'probe' | 'silence' | 'expireSilence'>[] = [
       'ack',
       'maintStart',
       'maintStop',
@@ -187,6 +187,105 @@ describe('useNodeAction', () => {
     const sent = send('powerReset', names(9), 'cooling');
     expect(packs.power).toHaveBeenCalledExactlyOnceWith(names(8), 'reset', 'jdoe');
     expect(sent?.batches?.map((b) => b.hosts)).toEqual([names(8), ['c009']]);
+  });
+
+  it('Silence sends its matchers, its end and the comment, and toasts the silence, not a job', () => {
+    const packs = stubAct();
+    const id = '3f2a1b2c-5d6e-4f70-8a9b-0c1d2e3f4a5b';
+    vi.mocked(packs.silence).mockReturnValue(id);
+    const { send, recordAction } = mount('operator', { act: packs });
+    const endsAt = Date.UTC(2026, 11, 17, 15, 20);
+    const sent = send('silence', ['c301', 'c302'], 'cooling, jdoe on it', {
+      silence: { alertname: 'HostHighTemperature', endsAt },
+    });
+    expect(packs.silence).toHaveBeenCalledExactlyOnceWith(
+      {
+        alertname: 'HostHighTemperature',
+        hosts: ['c301', 'c302'],
+        endsAt,
+        comment: 'cooling, jdoe on it',
+      },
+      'jdoe'
+    );
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: ['c301', 'c302'], action: 'Silence', text: 'cooling, jdoe on it' },
+      'jdoe'
+    );
+    // Alertmanager starts no job: every node is done once it answered.
+    expect(sent).toMatchObject({
+      id,
+      key: 'silence',
+      hosts: ['c301', 'c302'],
+      reason: 'cooling, jdoe on it',
+      jobs: [],
+      batches: null,
+      maintenance: null,
+      answered: { c301: 'Silence 3f2a1b2c… created', c302: 'Silence 3f2a1b2c… created' },
+    });
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Silence c[301-302]', {
+      description: 'Silence 3f2a1b2c… created',
+    });
+
+    // Every alert of the nodes: no alertname matcher.
+    send('silence', ['c145'], 'NVMe swap', { silence: { alertname: null, endsAt } });
+    expect(packs.silence).toHaveBeenLastCalledWith(
+      { hosts: ['c145'], endsAt, comment: 'NVMe swap' },
+      'jdoe'
+    );
+    // An operator silences any number of nodes; a viewer none.
+    expect(
+      send('silence', names(17), 'rack r01', { silence: { alertname: null, endsAt } })
+    ).not.toBeNull();
+    const viewer = mount('viewer', { act: packs });
+    const onRefused = vi.fn();
+    expect(
+      viewer.send('silence', ['c145'], 'NVMe swap', {
+        onRefused,
+        silence: { alertname: null, endsAt },
+      })
+    ).toBeNull();
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('Operator role needed.');
+    expect(packs.silence).toHaveBeenCalledTimes(3);
+  });
+
+  it('Expire silence ends every active silence on the nodes, read at send, with one entry', () => {
+    const real = createSimulatorSource();
+    const now = real.getSnapshot().now;
+    const id = real.act.silence(
+      { alertname: 'NodeDown', hosts: ['c301', 'c302'], endsAt: now + 3600e3, comment: 'PSU' },
+      'akim'
+    );
+    const svc4 = real.getSnapshot().silences.find((x) => x.id !== id)!.id;
+    const short = (x: string) => `${x.slice(0, 8)}…`;
+    const packs = stubAct();
+    const { send, recordAction } = mount('operator', { act: packs, source: real });
+
+    const sent = send('expireSilence', ['c302', 'svc4'], 'done with it');
+    // Both, in the snapshot's order, each once.
+    const ended = vi.mocked(packs.expireSilence).mock.calls.map(([x]) => x);
+    expect(ended).toHaveLength(2);
+    expect(ended).toEqual(expect.arrayContaining([svc4, id]));
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: ['c302', 'svc4'], action: 'Expire silence', text: 'done with it' },
+      'jdoe'
+    );
+    expect(sent).toMatchObject({
+      id: ended[0],
+      key: 'expireSilence',
+      jobs: [],
+      maintenance: null,
+      answered: { c302: `Silence ${short(id)} expired`, svc4: `Silence ${short(svc4)} expired` },
+    });
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+      description: `Silences ${short(ended[0]!)}, ${short(ended[1]!)} expired`,
+    });
+
+    // No silence on the nodes: nothing is sent or written.
+    const onRefused = vi.fn();
+    expect(send('expireSilence', ['c001'], 'done', { onRefused })).toBeNull();
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('No silence on these nodes.');
+    expect(packs.expireSilence).toHaveBeenCalledTimes(2);
+    expect(recordAction).toHaveBeenCalledTimes(1);
   });
 
   it('says when it was sent on the world clock, not the browser clock', () => {

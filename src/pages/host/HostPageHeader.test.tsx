@@ -147,7 +147,7 @@ describe('HostPageHeader', () => {
       'Operation runs bluebanquise-power through the BMC. Off and reset kill the running jobs.'
     );
     expect(screen.getByRole('button', { name: 'Actions' })).toHaveAccessibleDescription(
-      'Supervision, Slurm and inventory actions on this host.'
+      'Alertmanager, Supervision, Slurm and inventory actions on this host.'
     );
   });
 
@@ -156,7 +156,7 @@ describe('HostPageHeader', () => {
     expect(
       screen.getByRole('button', { name: 'Actions, 2 to handle' })
     ).toHaveAccessibleDescription(
-      'Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
+      'Alertmanager, Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
     );
   });
 
@@ -272,6 +272,8 @@ describe('HostPageHeader', () => {
     expect(menu.queryByText('Edit inventory')).toBeNull();
     const names = [
       'Take out of production…',
+      'Silence…',
+      'Expire silence…',
       'Acknowledge error…',
       'Start maintenance…',
       'Add note…',
@@ -281,7 +283,7 @@ describe('HostPageHeader', () => {
     expect(items).toHaveLength(names.length);
     items.forEach((el, i) => expect(el).toHaveAccessibleName(names[i]));
     // A line between two groups, none before the first or after the last.
-    expect(menu.getAllByRole('separator')).toHaveLength(2);
+    expect(menu.getAllByRole('separator')).toHaveLength(3);
   });
 
   it('the Production group shows on a Slurm node in production only', () => {
@@ -357,7 +359,7 @@ describe('HostPageHeader', () => {
     expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Inventory' })).toBeInTheDocument();
     expect(menu.queryByRole('group', { name: 'Slurm' })).toBeNull();
-    expect(menu.getAllByRole('separator')).toHaveLength(1);
+    expect(menu.getAllByRole('separator')).toHaveLength(2);
     expect(menu.getByRole('menuitem', { name: /End maintenance….*to handle/ })).toBeInTheDocument();
     expect(menu.queryByRole('menuitem', { name: /Start maintenance/ })).toBeNull();
     const edit = menu.getByRole('menuitem', { name: /Edit inventory/ });

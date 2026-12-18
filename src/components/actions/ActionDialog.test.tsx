@@ -375,6 +375,41 @@ describe('ActionDialog', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('Expire silence lists each silence with its nodes, ends them and writes one entry', () => {
+    const { packs, recordAction, source } = mount(itemOf('expireSilence', ['svc4']), {
+      prefill: 'chrony fixed',
+    });
+    // svc4's seeded silence: NodeClockSkew, by akim.
+    const id = source.getSnapshot().silences[0]!.id;
+    const short = `${id.slice(0, 8)}…`;
+    expect(screen.getByRole('dialog', { name: 'Expire silence on svc4' })).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText('Alertmanager')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Impact' }))
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual([
+      '1 alert notifies again.',
+      `Ends silence ${short} on svc4: NodeClockSkew, by akim, "chrony rework on svc4".`,
+    ]);
+    fireEvent.click(button('Expire silence on svc4'));
+    expect(packs.expireSilence).toHaveBeenCalledExactlyOnceWith(id);
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: ['svc4'], action: 'Expire silence', text: 'chrony fixed' },
+      'jdoe'
+    );
+    // Alertmanager starts no job: the result is done at once, with what it answered.
+    expect(
+      screen.getByRole('dialog', { name: 'Expire silence on svc4: 1 of 1 done' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Nodes' })).toHaveTextContent(
+      `svc4Done: Silence ${short} expired`
+    );
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Expire silence svc4', {
+      description: `Silence ${short} expired`,
+    });
+  });
+
   it('a note goes to the note dialog on the nodes of the item, and Edit inventory opens nothing', () => {
     const { wrap } = dialogSource();
     const { rerender } = render(

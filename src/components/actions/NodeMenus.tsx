@@ -3,6 +3,8 @@
 // nodes it acts on.
 import { Badge, Button, HealthDot, Menu, Tooltip } from '@sckyzo/cosmos-react';
 import {
+  Bell,
+  BellOff,
   Check,
   CircleOff,
   CirclePause,
@@ -40,6 +42,8 @@ const ICONS: Record<NodeActionKey, LucideIcon> = {
   bootDisk: HardDrive,
   bootBios: Settings,
   takeOut: LogOut,
+  silence: BellOff,
+  expireSilence: Bell,
   ack: Check,
   maintStart: Wrench,
   maintStop: Wrench,
@@ -56,6 +60,7 @@ const GROUP_LABELS: Record<MenuGroup, string> = {
   power: 'Through bluebanquise-power (BMC)',
   boot: 'Next boot device',
   production: 'Production',
+  alertmanager: 'Alertmanager',
   supervision: 'Supervision',
   slurm: 'Slurm',
   inventory: 'Inventory',
@@ -74,6 +79,7 @@ const POWER_TOOLTIP =
 const TRIGGER_TOOLTIP_DELAY_MS = 300;
 
 const selectSources = (s: Snapshot) => s.sources;
+const selectSilences = (s: Snapshot) => s.silences;
 
 /** The dot of an item that N counts: a bare dot, named for a screen reader. */
 function ToHandle() {
@@ -156,6 +162,7 @@ export function NodeMenus({
 }) {
   const { role } = useRole();
   const sources = useSnapshot(selectSources);
+  const silences = useSnapshot(selectSilences);
   const send = useNodeAction();
   const powerTrigger = useRef<HTMLButtonElement>(null);
   const actionsTrigger = useRef<HTMLButtonElement>(null);
@@ -182,7 +189,7 @@ export function NodeMenus({
     if (probing) focusIfLost();
   }, [probing]);
 
-  const items = menuItems(hosts, { role, sources, running });
+  const items = menuItems(hosts, { role, sources, running, silences });
   // Probe now changes nothing, yet a viewer cannot send it: disabled with why, as every item.
   const probeRefused = roleRefusal(role, 'probe', hosts.length);
   const n = handleCount(items);
@@ -234,8 +241,8 @@ export function NodeMenus({
           delay={TRIGGER_TOOLTIP_DELAY_MS}
           content={
             (one
-              ? 'Supervision, Slurm and inventory actions on this host.'
-              : `Supervision and Slurm actions on these ${total} nodes.`) + toHandle
+              ? 'Alertmanager, Supervision, Slurm and inventory actions on this host.'
+              : `Alertmanager, Supervision and Slurm actions on these ${total} nodes.`) + toHandle
           }
         >
           <Menu.Trigger
@@ -261,7 +268,7 @@ export function NodeMenus({
         >
           <MenuGroups
             items={items}
-            groups={['production', 'supervision', 'slurm', 'inventory']}
+            groups={['production', 'alertmanager', 'supervision', 'slurm', 'inventory']}
             total={total}
             onPick={(item) => onOpen(item, actionsTrigger)}
           />

@@ -71,14 +71,18 @@ function takeOutRow(
 /**
  * Where each node of the action is, in the order sent: its job's result, else not done yet. A
  * batched node says its batch and when it goes, or went; a batch left unsent fails with why. A
- * take-out's node follows its drain, then its maintenance.
+ * take-out's node follows its drain, then its maintenance. An action on Alertmanager has no job:
+ * every node is done, with what Alertmanager answered.
  */
 function rowsOf(
   sent: DialogSent,
   jobs: ReadonlyMap<string, ActionJob>,
   timeZone: string | undefined
 ): Row[] {
-  const { batches, maintenance } = sent;
+  const { answered, batches, maintenance } = sent;
+  if (answered !== null) {
+    return sent.hosts.map((host) => ({ host, state: 'done', text: answered[host] ?? null }));
+  }
   if (maintenance !== null) {
     return sent.hosts.map((host) => takeOutRow(host, jobs.get(sent.id), maintenance, jobs));
   }
