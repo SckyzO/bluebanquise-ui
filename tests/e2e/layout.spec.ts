@@ -324,8 +324,11 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   await page.getByRole('button', { name: /^c017,/ }).click();
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   await expect(page.getByLabel('Time range')).toHaveValue('6h');
-  // The axes and their "6 h ago" are the Metrics tab's: the Overview's tiles have none.
-  await page.getByRole('tab', { name: 'Metrics' }).click();
+  // The axes and their "6 h ago" are the Metrics page's: the Overview's tiles have none.
+  await page
+    .getByRole('navigation', { name: 'Host sections' })
+    .getByRole('link', { name: 'Metrics' })
+    .click();
   const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
   await expect(metrics.getByText('Prometheus, last 6 hours')).toBeVisible();
   await expect(metrics.getByRole('button', { name: /generated history/ })).toBeVisible();

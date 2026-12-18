@@ -5,8 +5,7 @@ import { JobId } from '../../components/JobId';
 import type { SlurmJob } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { dataAt, isStale, noFreshData, type PackInput } from './production';
-import { TabLink } from './TabLink';
-import type { HostTab } from './tabs';
+import { SectionLink } from './SectionLink';
 
 const SHOWN = 3;
 
@@ -57,19 +56,13 @@ export function JobsCard({
   input,
   jobs,
   now,
-  onTab,
 }: {
   input: PackInput;
   /** The running jobs on the host, newest start first (`createJobsOn`). */
   jobs: SlurmJob[];
   now: number;
-  onTab: (tab: HostTab) => void;
 }) {
-  const action = (
-    <TabLink tab="jobs" onTab={onTab}>
-      Jobs tab
-    </TabLink>
-  );
+  const action = <SectionLink section="jobs">Jobs</SectionLink>;
   if (jobs.length === 0) {
     return (
       <OverviewCard title="Jobs" action={action} fill>

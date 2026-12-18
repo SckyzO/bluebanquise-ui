@@ -7,6 +7,7 @@ import {
   JOURNAL_DAY_MS,
   JOURNAL_LABELS,
   cardLines,
+  lastDay,
   filterLines,
   journalOf,
   type JournalLine,
@@ -181,6 +182,15 @@ describe('cardLines', () => {
     expect(cardLines(ten, now)).toHaveLength(JOURNAL_CARD_MAX);
     const edge = [line(now - JOURNAL_DAY_MS), line(now - JOURNAL_DAY_MS - 1)];
     expect(cardLines(edge, now).map((l) => l.at)).toEqual([now - JOURNAL_DAY_MS]);
+  });
+});
+
+describe('lastDay', () => {
+  it('keeps the line at exactly 24 h, drops the one before, and has no cap of 8', () => {
+    const many = Array.from({ length: 12 }, (_, i) => line(T - i * 60_000));
+    expect(lastDay(many, T)).toHaveLength(12);
+    const edge = [line(T - JOURNAL_DAY_MS), line(T - JOURNAL_DAY_MS - 1)];
+    expect(lastDay(edge, T).map((l) => l.at)).toEqual([T - JOURNAL_DAY_MS]);
   });
 });
 

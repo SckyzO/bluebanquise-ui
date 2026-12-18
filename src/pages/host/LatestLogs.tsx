@@ -3,8 +3,7 @@ import { FileText } from 'lucide-react';
 import { formatClock, useTimeZone } from '../../app/time';
 import type { LogLine } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
-import { TabLink } from './TabLink';
-import type { HostTab } from './tabs';
+import { SectionLink } from './SectionLink';
 
 const SHOWN = 3;
 
@@ -12,19 +11,13 @@ const SHOWN = 3;
 export function LatestLogs({
   host,
   logs,
-  onTab,
 }: {
   host: string;
   /** The lines of the host, oldest first. */
   logs: LogLine[];
-  onTab: (tab: HostTab) => void;
 }) {
   const timeZone = useTimeZone();
-  const action = (
-    <TabLink tab="logs" onTab={onTab}>
-      Logs tab
-    </TabLink>
-  );
+  const action = <SectionLink section="logs">Logs</SectionLink>;
   if (logs.length === 0) {
     return (
       <OverviewCard title="Latest logs" action={action} fill>

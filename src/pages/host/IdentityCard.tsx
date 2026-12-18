@@ -3,19 +3,12 @@ import type { ReactNode } from 'react';
 import type { HostDetail, InventoryHost } from '../../data/model';
 import { findingsOf } from './findings';
 import { SideCard } from './SideCard';
-import { TabLink } from './TabLink';
-import type { HostTab } from './tabs';
+import { SectionLink } from './SectionLink';
 
 const LABEL = 'text-(--color-text-secondary)';
 const MONO = 'font-mono text-xs';
 
-function Drift({
-  supervision,
-  onTab,
-}: {
-  supervision: HostDetail['supervision'];
-  onTab(tab: HostTab): void;
-}): ReactNode {
+function Drift({ supervision }: { supervision: HostDetail['supervision'] }): ReactNode {
   const drift = supervision.probes.find((p) => p.id === 'drift');
   if (drift === undefined) return 'No drift check';
   if (drift.ok === null) return 'Not run yet';
@@ -25,10 +18,10 @@ function Drift({
   const findings = findingsOf(drift.output).length;
   const text = `Differs: ${findings} ${findings === 1 ? 'finding' : 'findings'}`;
   return (
-    <TabLink tab="inventory" onTab={onTab} intent="danger">
+    <SectionLink section="inventory" intent="danger">
       <CircleX aria-hidden className="me-1 inline size-4" />
       {text}
-    </TabLink>
+    </SectionLink>
   );
 }
 
@@ -36,11 +29,9 @@ function Drift({
 export function IdentityCard({
   inventory,
   supervision,
-  onTab,
 }: {
   inventory: InventoryHost;
   supervision: HostDetail['supervision'];
-  onTab(tab: HostTab): void;
 }) {
   return (
     <SideCard title="Identity">
@@ -69,7 +60,7 @@ export function IdentityCard({
         <dd>{inventory.rack}</dd>
         <dt className={LABEL}>Drift</dt>
         <dd>
-          <Drift supervision={supervision} onTab={onTab} />
+          <Drift supervision={supervision} />
         </dd>
       </dl>
     </SideCard>

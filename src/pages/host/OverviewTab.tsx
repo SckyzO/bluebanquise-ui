@@ -11,12 +11,11 @@ import { OpenIn } from './OpenIn';
 import type { HostInput } from './production';
 import { ProbesSummary } from './ProbesSummary';
 import { SystemTiles } from './SystemTiles';
-import type { HostTab } from './tabs';
 
 const selectNow = (s: Snapshot) => s.now;
 
 /**
- * The Overview tab: from `xl` two columns, the left one two thirds wide and the right one never
+ * The Overview: from `xl` two columns, the left one two thirds wide and the right one never
  * under 18rem; below, one column in DOM order, the left column's cards then the right one's.
  * The four system tiles sit in a row above both columns, and `todo`, the to-do card the page gives
  * while the host is out of production, in a full-width row right after them.
@@ -26,7 +25,6 @@ export function OverviewTab({
   logs,
   jobs,
   paused,
-  onTab,
   onLogbook,
   todo,
 }: {
@@ -36,7 +34,6 @@ export function OverviewTab({
   /** The running jobs on the host, newest start first, as the page holds them for the Jobs tab. */
   jobs: SlurmJob[];
   paused: boolean;
-  onTab: (tab: HostTab) => void;
   /** Opens the logbook dialog for the Journal's add field. */
   onLogbook: OpenLogbook;
   todo?: ReactNode;
@@ -50,20 +47,16 @@ export function OverviewTab({
       {todo}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
-          <ProbesSummary supervision={detail.supervision} now={now} onTab={onTab} />
-          <MetricTiles host={name} paused={paused} onTab={onTab} />
+          <ProbesSummary supervision={detail.supervision} now={now} />
+          <MetricTiles host={name} paused={paused} />
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <JobsCard input={input} jobs={jobs} now={now} onTab={onTab} />
-            <LatestLogs host={name} logs={logs} onTab={onTab} />
+            <JobsCard input={input} jobs={jobs} now={now} />
+            <LatestLogs host={name} logs={logs} />
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <JournalCard input={input} onTab={onTab} onLogbook={onLogbook} />
-          <IdentityCard
-            inventory={detail.inventory}
-            supervision={detail.supervision}
-            onTab={onTab}
-          />
+          <JournalCard input={input} onLogbook={onLogbook} />
+          <IdentityCard inventory={detail.inventory} supervision={detail.supervision} />
           <OpenIn host={name} />
         </div>
       </div>

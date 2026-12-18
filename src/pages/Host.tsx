@@ -1,13 +1,13 @@
-import { EmptyState, Link, Tabs } from '@sckyzo/cosmos-react';
+import { EmptyState, Link } from '@sckyzo/cosmos-react';
 import { CircleHelp } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router';
+import { Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router';
 import { focusHeading } from '../app/focus';
 import { useRole } from '../app/role';
 import { formatWhen, useTimeZone } from '../app/time';
-import { Console } from '../components/Console';
 import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { useNodeAction } from '../components/actions/useNodeAction';
+import { journalOf, lastDay } from '../data/hostJournal';
 import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot } from '../data/source';
 import { attentionRows, attentionText } from './host/attention';
@@ -17,35 +17,20 @@ import {
   type OpenDialog,
   type OpenLogbook,
 } from './host/HostActionDialogs';
-import { HostLogs } from './host/HostLogs';
 import { HostPageHeader } from './host/HostPageHeader';
-import { InventoryTab } from './host/InventoryTab';
-import { JobsTab } from './host/JobsTab';
-import { JournalPage } from './host/JournalPage';
 import { createJobsOn } from './host/jobsOn';
-import { Metrics } from './host/Metrics';
 import { NextLine } from './host/NextLine';
-import { OverviewTab } from './host/OverviewTab';
-import { Probes } from './host/Probes';
 import { TodoCard } from './host/TodoCard';
 import { productionOf, productionSteps, runStepsOf } from './host/production';
-import { hostTabOf, withTab, type HostTab } from './host/tabs';
+import { SectionLinks } from './host/SectionLinks';
+import { redirectOf, sectionOf, type HostSection } from './host/sections';
+import type { HostOutlet } from './host/SectionPage';
 import { useStepRun } from './host/useStepRun';
 
 const selectNow = (s: Snapshot) => s.now;
 const selectSources = (s: Snapshot) => s.sources;
 
-/** A tab's count: the digits for the eye, words for a screen reader ("Probes: 1 of 9 failed"). */
-function Count({ shown, said }: { shown: string; said: string }) {
-  return (
-    <>
-      <span aria-hidden="true">{shown}</span>
-      <span className="sr-only">{said}</span>
-    </>
-  );
-}
-
-function HostPage({ detail }: { detail: HostDetail }) {
+function HostPage({ detail, section }: { detail: HostDetail; section: HostSection }) {
   const { name } = detail.host;
   const now = useSnapshot(selectNow);
   const sources = useSnapshot(selectSources);
@@ -108,52 +93,43 @@ function HostPage({ detail }: { detail: HostDetail }) {
   const send = useNodeAction();
   const probe = () => send('probe', [name], '');
 
-  // The tab lives in the URL. A change replaces the entry and keeps the other parameters (range).
-  const [params, setParams] = useSearchParams();
-  const tab = hostTabOf(params.get('tab'));
-  const setTab = useCallback(
-    (next: HostTab) => setParams((current) => withTab(current, next), { replace: true }),
-    [setParams]
-  );
-  // A link to a tab moves the focus to the tab's trigger, once that tab is the selected one. The
-  // next line's link to the steps opens the Overview and moves it to the card's heading.
-  const tabList = useRef<HTMLDivElement>(null);
+  // The section is the route. The card's heading is the target of the way back to production, and
+  // the links row holds the link that takes the focus when the section changes.
+  const row = useRef<HTMLElement>(null);
   const cardHeading = useRef<HTMLHeadingElement>(null);
-  const focusTo = useRef<{ tab: HostTab; target: 'trigger' | 'card' } | null>(null);
-  const onTab = useCallback(
-    (next: HostTab) => {
-      focusTo.current = { tab: next, target: 'trigger' };
-      setTab(next);
-    },
-    [setTab]
-  );
-  const toSteps = useCallback(() => {
-    focusTo.current = { tab: 'overview', target: 'card' };
-    setTab('overview');
-  }, [setTab]);
-  useEffect(() => {
-    const pending = focusTo.current;
-    if (pending?.tab !== tab) return;
-    focusTo.current = null;
-    if (pending.target === 'card') focusHeading(cardHeading.current);
-    else tabList.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
-  });
+  const { hash } = useLocation();
 
   // A link to #back-to-production, to a host out of production: once the card has rendered on the
   // Overview, its heading takes the focus, which brings it into view. The hash is settled at the
-  // first render: a host not out then ignores it for good, so that it does not take the focus later,
-  // when the node goes out. Once only: the card going and coming back does not call the focus again.
-  const { hash } = useLocation();
-  const [hashAtLoad] = useState(() => hash === '#back-to-production' && out);
+  // first render: a host not out, or a page loaded on another section, then ignores it for good, so
+  // that it does not take the focus later, when the node goes out. Once only: the card going and
+  // coming back does not call the focus again.
+  const [hashAtLoad] = useState(
+    () => hash === '#back-to-production' && out && section === 'overview'
+  );
   const hashFocused = useRef(false);
   useEffect(() => {
-    if (!hashAtLoad || hashFocused.current || tab !== 'overview' || !out) return;
+    if (!hashAtLoad || hashFocused.current || section !== 'overview' || !out) return;
     hashFocused.current = true;
     focusHeading(cardHeading.current);
-  }, [hashAtLoad, tab, out]);
+  }, [hashAtLoad, section, out]);
+
+  // A change of section within the host: the way back to production goes to the card's heading,
+  // any other link to its own link in the row. Not on mount: the page's first render is a load.
+  const shown = useRef(section);
+  useEffect(() => {
+    if (shown.current === section) return;
+    shown.current = section;
+    if (section === 'overview' && hash === '#back-to-production' && out) {
+      focusHeading(cardHeading.current);
+    } else {
+      row.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+    }
+  }, [section, hash, out]);
 
   const { probes } = detail.supervision;
   const failed = probes.filter((p) => p.ok === false).length;
+  const journal = lastDay(journalOf(input), now).length;
 
   // The reason of an action opens with the first thing to handle: the title of its attention row.
   const rows = attentionRows(input);
@@ -173,86 +149,44 @@ function HostPage({ detail }: { detail: HostDetail }) {
         running={going?.kind ?? null}
       />
       {/* The card holds the run's line on the Overview while it shows: one live region per screen. */}
-      {!(tab === 'overview' && out) && (
-        <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} onSteps={toSteps} />
+      {!(section === 'overview' && out) && (
+        <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
       )}
-      <div ref={tabList}>
-        <Tabs value={tab} onChange={(next) => setTab(hostTabOf(next))}>
-          <Tabs.List>
-            <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
-            <Tabs.Trigger
-              value="probes"
-              badge={
-                failed > 0 ? (
-                  <Count
-                    shown={`${failed}/${probes.length}`}
-                    said={`: ${failed} of ${probes.length} failed`}
-                  />
-                ) : undefined
-              }
-            >
-              Probes
-            </Tabs.Trigger>
-            <Tabs.Trigger value="metrics">Metrics</Tabs.Trigger>
-            <Tabs.Trigger
-              value="jobs"
-              badge={<Count shown={String(running.length)} said={`: ${running.length} running`} />}
-            >
-              Jobs
-            </Tabs.Trigger>
-            <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
-            <Tabs.Trigger value="logs">Logs</Tabs.Trigger>
-            <Tabs.Trigger value="console">Console</Tabs.Trigger>
-            <Tabs.Trigger value="inventory">Inventory</Tabs.Trigger>
-          </Tabs.List>
-          {/* A panel renders only while its tab is selected: no query runs twice. */}
-          <Tabs.Panel value="overview">
-            <OverviewTab
-              input={input}
-              logs={logs}
-              jobs={running}
-              paused={paused}
-              onTab={onTab}
-              onLogbook={openLogbook}
-              todo={
-                out ? (
-                  <TodoCard
-                    input={input}
-                    steps={steps}
-                    intent="warning"
-                    view={run.view}
-                    onOpen={open}
-                    onProbe={probe}
-                    onRun={() => open('run')}
-                    onStop={run.stop}
-                    headingRef={cardHeading}
-                  />
-                ) : undefined
-              }
-            />
-          </Tabs.Panel>
-          <Tabs.Panel value="probes">
-            <Probes supervision={detail.supervision} group={detail.inventory.group} now={now} />
-          </Tabs.Panel>
-          <Tabs.Panel value="metrics">
-            <Metrics host={name} paused={paused} />
-          </Tabs.Panel>
-          <Tabs.Panel value="jobs">
-            <JobsTab input={input} jobs={running} />
-          </Tabs.Panel>
-          <Tabs.Panel value="journal">
-            <JournalPage input={input} actions={actions} onLogbook={openLogbook} />
-          </Tabs.Panel>
-          <Tabs.Panel value="logs">
-            <HostLogs host={name} logs={logs} />
-          </Tabs.Panel>
-          <Tabs.Panel value="console">
-            <Console host={name} lines={detail.console} />
-          </Tabs.Panel>
-          <Tabs.Panel value="inventory">
-            <InventoryTab detail={detail} />
-          </Tabs.Panel>
-        </Tabs>
+      <SectionLinks
+        ref={row}
+        current={section}
+        failed={failed}
+        total={probes.length}
+        running={running.length}
+        journal={journal}
+      />
+      <div data-host-section={section}>
+        <Outlet
+          context={
+            {
+              section,
+              input,
+              logs,
+              jobs: running,
+              actions,
+              paused,
+              onLogbook: openLogbook,
+              todo: out ? (
+                <TodoCard
+                  input={input}
+                  steps={steps}
+                  intent="warning"
+                  view={run.view}
+                  onOpen={open}
+                  onProbe={probe}
+                  onRun={() => open('run')}
+                  onStop={run.stop}
+                  headingRef={cardHeading}
+                />
+              ) : undefined,
+            } satisfies HostOutlet
+          }
+        />
       </div>
       <HostActionDialogs
         detail={detail}
@@ -268,10 +202,19 @@ function HostPage({ detail }: { detail: HostDetail }) {
   );
 }
 
-/** The host page at `/hosts/<name>`: one host's header, the next step, and eight tabs. */
+/**
+ * The host page's layout, at `/hosts/<name>` and its sections: one host's header, the next step, the
+ * row of section links, and the section the URL names in the outlet. The run, the dialogs and the
+ * pause stay here, so they go on from one section to the next.
+ */
 export function Host() {
-  const { name = '' } = useParams();
+  const { name = '', '*': rest } = useParams();
+  const [params] = useSearchParams();
+  const { hash } = useLocation();
   const detail = useHostDetail(name);
+  // An old `?tab=` link, or a section that does not exist, replaces its entry with the right one.
+  const target = redirectOf(name, rest, params);
+  if (target !== null) return <Navigate replace to={{ ...target, hash }} />;
   if (detail === null) {
     return (
       <EmptyState
@@ -284,5 +227,5 @@ export function Host() {
   }
   // A key per host: the pause, the open dialog, the focus request and the run of one host do not
   // carry to the next. Its run ends with its page, after the step in flight.
-  return <HostPage key={name} detail={detail} />;
+  return <HostPage key={name} detail={detail} section={sectionOf(rest) ?? 'overview'} />;
 }
