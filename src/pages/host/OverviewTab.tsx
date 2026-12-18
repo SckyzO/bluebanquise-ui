@@ -18,7 +18,8 @@ const selectNow = (s: Snapshot) => s.now;
 /**
  * The Overview tab: from `xl` two columns, the left one two thirds wide and the right one never
  * under 18rem; below, one column in DOM order, the left column's cards then the right one's.
- * `backToProduction` heads the left column: the page gives the card while the host is out.
+ * `backToProduction` heads the left column: the page gives the card while the host is out. The
+ * four system tiles sit in a row above both columns.
  */
 export function OverviewTab({
   input,
