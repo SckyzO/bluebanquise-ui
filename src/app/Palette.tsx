@@ -76,8 +76,8 @@ export function Palette({
   const pages = PAGES.filter(
     (p) => (canAct || !p.operatorOnly) && p.label.toLowerCase().includes(text)
   );
-  // Settings is not in PAGES: the sidebar stays as it is, the palette and the user menu reach it.
-  const showSettings = 'settings'.includes(text);
+  // Settings is not in PAGES: the sidebar footer and the palette reach it, for the admin only.
+  const showSettings = role === 'admin' && 'settings'.includes(text);
   const showShortcuts = 'keyboard shortcuts help keys ?'.includes(text);
   const matching =
     !canAct || text === '' ? [] : hosts.filter((h) => h.name.includes(text)).slice(0, HOST_LIMIT);
