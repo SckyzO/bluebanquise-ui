@@ -221,11 +221,9 @@ export function stepsOfHosts(
 }
 
 /** The first step not done, with its place in the list; null when every step is. */
-export function nextStep(
-  steps: readonly ProductionStep[]
-): { index: number; step: ProductionStep; name: string } | null {
+export function nextStep(steps: readonly ProductionStep[]): { index: number; name: string } | null {
   const index = steps.findIndex((s) => s.state !== 'done');
-  return index < 0 ? null : { index, step: steps[index], name: STEP_NAMES[steps[index].id] };
+  return index < 0 ? null : { index, name: STEP_NAMES[steps[index].id] };
 }
 
 /** The record written, then every probe passing, so only actions are left. */

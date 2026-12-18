@@ -190,7 +190,8 @@ function IssueNodes({
   const { canAct: canRead } = useRole();
   const snapshot = useSnapshot(selectSnapshot);
   const { now } = snapshot;
-  // Per snapshot, not per check: the steps are Now's, read from its details; the jobs every running job.
+  // Per snapshot, not per check: the steps are Now's, read from its details; the jobs every
+  // running job.
   const steps = useMemo(
     () => (item?.kind === 'maintenance' ? stepsOfHosts(item.hosts, snapshot, details) : null),
     [item, snapshot, details]
