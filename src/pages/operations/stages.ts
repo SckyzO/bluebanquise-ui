@@ -159,6 +159,8 @@ const nodes = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`;
 interface Reads {
   hosts: ReadonlyMap<string, Host>;
   sources: Snapshot['sources'];
+  /** The snapshot's time: step 1 reads how old a record is against it. */
+  now: number;
   /** Of the nodes in maintenance only: what their steps read. */
   alerts: Map<string, Alert[]>;
   events: Map<string, ClusterEvent[]>;
@@ -181,6 +183,7 @@ function readsOf(snapshot: Snapshot, items: readonly Item[]): Reads {
   return {
     hosts: new Map(snapshot.hosts.map((h) => [h.name, h])),
     sources: snapshot.sources,
+    now: snapshot.now,
     alerts,
     events,
   };
@@ -196,6 +199,7 @@ function stepsOf(name: string, details: StagesInput['details'], r: Reads): Produ
     alerts: r.alerts.get(name) ?? [],
     events: r.events.get(name) ?? [],
     sources: r.sources,
+    now: r.now,
   });
 }
 

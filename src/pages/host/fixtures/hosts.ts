@@ -16,6 +16,7 @@ export type FixtureName =
   | 'c211'
   | 'c212'
   | 'c145'
+  | 'c330'
   | 'io01'
   | 'c001'
   | 'stale-slurm'
@@ -32,6 +33,7 @@ const HOST_OF: Record<FixtureName, string> = {
   c211: 'c211',
   c212: 'c212',
   c145: 'c145',
+  c330: 'c330',
   io01: 'io01',
   c001: 'c001',
   'stale-slurm': 'c098',
@@ -75,5 +77,6 @@ export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): Ho
     alerts: snap.alerts.filter((a) => a.host === host),
     events: snap.events.filter((e) => e.host === host),
     sources: snap.sources,
+    now: snap.now,
   };
 }

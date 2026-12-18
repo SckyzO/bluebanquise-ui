@@ -66,7 +66,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
   const running = useSnapshot(
     useCallback((s: Snapshot) => jobsOn(s.jobs.running, name), [jobsOn, name])
   );
-  const input = { detail, alerts, events, sources };
+  const input = { detail, alerts, events, sources, now };
   const timeZone = useTimeZone();
 
   // The way back to production, computed from the state, and the page's one run: it goes on
