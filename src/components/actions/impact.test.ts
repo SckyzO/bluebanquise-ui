@@ -80,7 +80,7 @@ describe('impactOf', () => {
       [
         info('6 running jobs of 4 users keep running. No new job starts on these nodes.'),
         info('c303 is idle: it is drained at once.'),
-        info('Then maintenance starts: the probe loop skips them.'),
+        info('Then maintenance starts on the nodes the drain took: the probe loop skips them.'),
       ],
     ],
     [
@@ -101,7 +101,7 @@ describe('impactOf', () => {
       ['c001'],
       [
         info('2 running jobs of 2 users keep running. No new job starts on this node.'),
-        info('Then maintenance starts: the probe loop skips it.'),
+        info('Then maintenance starts if the drain succeeds: the probe loop skips it.'),
       ],
     ],
     [

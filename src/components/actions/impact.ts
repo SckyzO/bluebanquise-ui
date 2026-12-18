@@ -76,9 +76,16 @@ export function impactOf(
     case 'drain':
       return drainLines(hosts, s);
     case 'takeOut':
+      // Maintenance waits on the drain: a node the drain failed on stays out of it.
       return [
         ...drainLines(hosts, s),
-        line(`Then maintenance starts: the probe loop skips ${said(hosts, 'it', 'them')}.`),
+        line(
+          said(
+            hosts,
+            'Then maintenance starts if the drain succeeds: the probe loop skips it.',
+            'Then maintenance starts on the nodes the drain took: the probe loop skips them.'
+          )
+        ),
       ];
     case 'maintStart': {
       const lines = [

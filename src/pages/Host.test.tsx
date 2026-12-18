@@ -706,7 +706,7 @@ describe('the host page', () => {
       expect(within(dialog).getByText('Slurm')).toBeInTheDocument();
       expect(within(dialog).getByText('Supervision')).toBeInTheDocument();
       expect(within(dialog).getByRole('list', { name: 'Impact' })).toHaveTextContent(
-        /Then maintenance starts: the probe loop skips it\.$/
+        /Then maintenance starts if the drain succeeds: the probe loop skips it\.$/
       );
       const max = drainReasonMax('jdoe');
       expect(within(dialog).getByText(`0/${max}`)).toBeInTheDocument();
