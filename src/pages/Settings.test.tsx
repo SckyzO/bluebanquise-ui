@@ -197,7 +197,7 @@ const TABS: [key: string, label: string, cards: string[]][] = [
   ['general', 'General', ['Cluster', 'Services']],
   ['pages', 'Pages', ['Slurm', 'Host page']],
   ['node-map', 'Node map', ['Node map style']],
-  ['operations', 'Operations', ['Operations']],
+  ['operations', 'Operations', ['Grouping', 'Age colours']],
   ['data', 'Data & deployment', ['Tile expressions', 'Data sources', 'config.json', 'Reset']],
 ];
 
@@ -382,6 +382,27 @@ describe('the Settings page', () => {
     expect(screen.getByTestId('cluster')).toHaveTextContent('orion');
     expect(toast.success).toHaveBeenCalledWith('Configuration saved');
   });
+
+  it('Enter that confirms an input method, as Safari sends it (keyCode 229), does not save', () => {
+    show('admin');
+    type('Cluster name', 'orion');
+    expect(fireEvent.keyDown(field('Cluster name'), { key: 'Enter', keyCode: 229 })).toBe(true);
+    expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
+  });
+
+  it.each(['checkbox', 'radio', 'button', 'submit'])(
+    'Enter on an input of type %s does not save',
+    (kind) => {
+      show('admin');
+      type('Cluster name', 'orion');
+      const input = document.createElement('input');
+      input.type = kind;
+      field('Cluster name').closest('form')!.append(input);
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+      expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
+      input.remove();
+    }
+  );
 
   it('Enter with a field in error saves nothing and focuses the first field in red', () => {
     show('admin');
@@ -882,55 +903,153 @@ describe('the Tile expressions section', () => {
 });
 
 describe('the Operations thresholds', () => {
-  const AMBER = 'Age turns amber at (minutes)';
-  const RED = 'Age turns red at (minutes)';
+  const GROUP = 'Group the same cause within';
+  const AMBER = 'Age turns amber at';
+  const RED = 'Age turns red at';
   const OPERATIONS = '/settings?tab=operations';
+  const number = (name: string) => screen.getByRole('spinbutton', { name }) as HTMLInputElement;
+  // What a NumberInput gets as it is typed into, before it is left.
+  const typeNumber = (name: string, value: string) =>
+    fireEvent.change(number(name), { target: { value } });
+  const saved = () =>
+    (JSON.parse(localStorage.getItem('bbui.config') ?? '{}') as { operations?: object }).operations;
 
-  it('shows the five fields with their defaults, in the order of the spec', () => {
+  it('Grouping then Age colours: five NumberInputs with their unit, range in words and defaults', () => {
     show('admin', OPERATIONS);
-    const labels = [
-      'Group the same cause within (minutes)',
-      'Name a group by its rack past (percent of the rack)',
-      AMBER,
-      RED,
-      'No update after (minutes)',
+    expect(cards()).toEqual(['Grouping', 'Age colours']);
+    const rows: [
+      label: string,
+      card: string,
+      unit: string,
+      min: string,
+      max: string,
+      value: string,
+      description: string,
+    ][] = [
+      [GROUP, 'Grouping', 'min', '1', '60', '5', 'From 1 to 60 minutes'],
+      [
+        'Name a group by its rack past',
+        'Grouping',
+        '%',
+        '50',
+        '99',
+        '75',
+        'From 50 to 99 percent of the rack',
+      ],
+      [AMBER, 'Age colours', 'min', '1', '1440', '30', 'From 1 to 1440 minutes, below the red age'],
+      [RED, 'Age colours', 'min', '2', '2880', '120', 'From 2 to 2880 minutes'],
+      ['No update after', 'Age colours', 'min', '10', '2880', '120', 'From 10 to 2880 minutes'],
     ];
-    expect(labels.map((label) => (field(label) as HTMLInputElement).value)).toEqual([
-      '5',
-      '75',
-      '30',
-      '120',
-      '120',
-    ]);
+    for (const [label, card, unit, min, max, value, description] of rows) {
+      const input = number(label);
+      expect(input.closest('section')!.querySelector('h2')).toHaveTextContent(card);
+      // The whole control, its unit inside, is w-44 wide.
+      expect(input.closest('.w-44')).toHaveTextContent(unit);
+      expect([input.min, input.max, input.value]).toEqual([min, max, value]);
+      expect(input).toHaveAccessibleDescription(description);
+    }
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('a value over the range is clamped on blur and saved: 999 in Group the same cause within saves 60', () => {
+    show('admin', OPERATIONS);
+    typeNumber(GROUP, '999');
+    fireEvent.blur(number(GROUP));
+    expect(number(GROUP)).toHaveValue(60);
+    fireEvent.click(saveButton());
+    expect(saved()).toEqual({ stormWindowMin: 60 });
+  });
+
+  it('Enter on 0 in Group the same cause within saves 1, and the field shows 1', () => {
+    show('admin', OPERATIONS);
+    number(GROUP).focus();
+    typeNumber(GROUP, '0');
+    fireEvent.keyDown(number(GROUP), { key: 'Enter' });
+    expect(saved()).toEqual({ stormWindowMin: 1 });
+    expect(number(GROUP)).toHaveValue(1);
+    expect(document.activeElement).toBe(number(GROUP));
+  });
+
+  it('7.5 saves 8', () => {
+    show('admin', OPERATIONS);
+    number(GROUP).focus();
+    typeNumber(GROUP, '7.5');
+    fireEvent.keyDown(number(GROUP), { key: 'Enter' });
+    expect(saved()).toEqual({ stormWindowMin: 8 });
+    expect(number(GROUP)).toHaveValue(8);
+  });
+
+  it('a decimal that rounds to the value already there reads that value once the field is left', () => {
+    show('admin', OPERATIONS);
+    typeNumber(GROUP, '5.4');
+    fireEvent.blur(number(GROUP));
+    expect(number(GROUP).value).toBe('5');
+    // Enter: the field reads 120 again, there is nothing to save, and the focus stays in it.
+    number(RED).focus();
+    typeNumber(RED, '120.3');
+    fireEvent.keyDown(number(RED), { key: 'Enter' });
+    expect(number(RED).value).toBe('120');
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(document.activeElement).toBe(number(RED));
+  });
+
+  it('an emptied field saves what it shows once left: never empty, nor below its range', () => {
+    show('admin', OPERATIONS);
+    number(GROUP).focus();
+    typeNumber(GROUP, '10');
+    typeNumber(GROUP, '');
+    fireEvent.keyDown(number(GROUP), { key: 'Enter' });
+    expect(number(GROUP).value).toBe('10');
+    expect(saved()).toEqual({ stormWindowMin: 10 });
+    typeNumber(RED, '300');
+    typeNumber(RED, '');
+    fireEvent.blur(number(RED));
+    expect(number(RED).value).toBe('300');
+    fireEvent.click(saveButton());
+    expect(saved()).toEqual({ stormWindowMin: 10, ageRedMin: 300 });
+  });
+
+  it('Enter in a NumberInput saves', () => {
+    show('admin', OPERATIONS);
+    number(RED).focus();
+    typeNumber(RED, '240');
+    // `fireEvent` returns false once the default is prevented.
+    expect(fireEvent.keyDown(number(RED), { key: 'Enter' })).toBe(false);
+    expect(saved()).toEqual({ ageRedMin: 240 });
+    expect(toast.success).toHaveBeenCalledWith('Configuration saved');
+    expect(document.activeElement).toBe(number(RED));
   });
 
   it('the admin edits Operations and saves', () => {
     show('admin', OPERATIONS);
-    type('Group the same cause within (minutes)', '10');
-    type(RED, '240');
+    typeNumber(GROUP, '10');
+    typeNumber(RED, '240');
     fireEvent.click(saveButton());
-    expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toEqual({
-      operations: { stormWindowMin: 10, ageRedMin: 240 },
-    });
-    expect(field('Group the same cause within (minutes)')).toHaveValue('10');
+    expect(saved()).toEqual({ stormWindowMin: 10, ageRedMin: 240 });
+    expect(number(GROUP)).toHaveValue(10);
   });
 
   it('says under the amber age that it stays below the red one', () => {
     show('admin', OPERATIONS);
-    expect(
-      screen.getByText('A whole number from 1 to 1440, below the red age')
-    ).toBeInTheDocument();
-    expect(screen.queryByText('A whole number from 1 to 1440')).not.toBeInTheDocument();
-    expect(screen.getByText('A whole number from 2 to 2880')).toBeInTheDocument();
+    expect(screen.getByText('From 1 to 1440 minutes, below the red age')).toBeInTheDocument();
+    expect(screen.queryByText('From 1 to 1440 minutes')).not.toBeInTheDocument();
+    expect(screen.getByText('From 2 to 2880 minutes')).toBeInTheDocument();
   });
 
-  it('keeps Save from saving while the amber age is not below the red one', () => {
+  it('Save with the amber age at or above the red one opens Operations and applies nothing', () => {
     show('admin', OPERATIONS);
-    type(AMBER, '120');
-    expect(screen.getByText('Enter a number below the red age')).toBeInTheDocument();
-    expect(saveButton()).toHaveAccessibleDescription(FIX);
-    type(RED, '121');
+    typeNumber(AMBER, '120');
+    expect(number(AMBER)).toHaveAccessibleDescription('Enter a number below the red age');
+    expect(number(AMBER)).toHaveAttribute('aria-invalid', 'true');
+    open('General');
+    fireEvent.click(saveButton());
+    expect(selected('Operations')).toBe(true);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(document.activeElement).toBe(number(AMBER));
+    expect(saveButton()).toHaveAccessibleDescription('Fix the fields in red on Operations to save');
+    typeNumber(RED, '121');
     expect(saveButton()).not.toHaveAccessibleDescription();
+    expect(number(AMBER)).toHaveAccessibleDescription('From 1 to 1440 minutes, below the red age');
   });
 
   it('Download config.json carries the saved thresholds', async () => {
@@ -938,7 +1057,7 @@ describe('the Operations thresholds', () => {
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin', OPERATIONS);
-    type('No update after (minutes)', '60');
+    typeNumber('No update after', '60');
     fireEvent.click(saveButton());
     open('Data & deployment');
     fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));

@@ -5,7 +5,7 @@ import {
   Database,
   FileJson,
   Filter,
-  Gauge,
+  Hourglass,
   Keyboard,
   LayoutGrid,
   Link,
@@ -15,6 +15,7 @@ import {
   Settings2,
   Sigma,
   SquareStack,
+  Workflow,
 } from 'lucide-react';
 import type { ComponentType, ReactNode, Ref } from 'react';
 
@@ -32,7 +33,8 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   cluster: [Settings2, 'brand'],
   slurm: [SquareStack, 'blue'],
   'host-page': [Server, 'red'],
-  operations: [Gauge, 'amber'],
+  grouping: [Workflow, 'amber'],
+  ages: [Hourglass, 'amber'],
   links: [Link, 'blue'],
   'tile-expressions': [Sigma, 'violet'],
   'data-sources': [Database, 'green'],

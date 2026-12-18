@@ -1,12 +1,12 @@
 import { Tabs } from '@sckyzo/cosmos-react';
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { SOURCES, type SourceKey } from '../../app/sources';
 import { TextField, type SettingsFields } from './fields';
-import { OperationsSection } from './OperationsSection';
-import { SettingsSection } from './SettingsSection';
 import { DataTab } from './tabs/DataTab';
 import { GeneralTab } from './tabs/GeneralTab';
 import { NodeMapTab } from './tabs/NodeMapTab';
+import { OperationsTab } from './tabs/OperationsTab';
 import { PagesTab } from './tabs/PagesTab';
 import { sourceField, type useConfigDraft } from './useConfigDraft';
 import { inputId, type useSaveSession } from './useSaveSession';
@@ -54,11 +54,27 @@ export function SettingsForm({
   };
 
   // Save is a plain button: Enter in a one-line field saves, while a text area keeps its new line.
+  // A number field commits what it shows only on blur, clamped: Enter leaves it first, then comes
+  // back, and the Save waits for the next render, which reads the committed draft.
+  const [saveRequests, setSaveRequests] = useState(0);
+  const savesDone = useRef(0);
+  useEffect(() => {
+    if (savesDone.current === saveRequests) return;
+    savesDone.current = saveRequests;
+    onSave();
+  }, [saveRequests, onSave]);
+
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-    if (!(event.target instanceof HTMLInputElement)) return;
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
     event.preventDefault();
-    onSave();
+    if (input.type === 'number') {
+      flushSync(() => input.blur());
+      // The field may have been drawn again on blur: the focus goes back to it by its id.
+      document.getElementById(input.id)?.focus();
+    }
+    setSaveRequests((n) => n + 1);
   };
 
   return (
@@ -73,14 +89,7 @@ export function SettingsForm({
         <NodeMapTab fields={fields} style={style} headingRef={firstHeading} />
       </Tabs.Panel>
       <Tabs.Panel value="operations" className="flex flex-col gap-6">
-        <SettingsSection
-          id="operations"
-          title="Operations"
-          description="The thresholds of the Operations page. A deployment sets them in its config.json template (see the README)."
-          headingRef={firstHeading}
-        >
-          <OperationsSection text={fields.text} />
-        </SettingsSection>
+        <OperationsTab fields={fields} headingRef={firstHeading} />
       </Tabs.Panel>
       <Tabs.Panel value="data" className="flex flex-col gap-6">
         <DataTab
