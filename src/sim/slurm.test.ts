@@ -71,7 +71,7 @@ describe('drain', () => {
       pack: 'slurm',
       line:
         'AUDIT user="jdoe" pack="slurm" action="drain" hosts="c[001-002]" result="ok" ' +
-        `job="${job.id}" message="Job ${job.id}, reason: disk swap"`,
+        `job="" message="Job ${job.id}, reason: disk swap"`,
     });
     expect(snapshot(w).events[0]).toMatchObject({
       src: 'slurm',
@@ -79,6 +79,29 @@ describe('drain', () => {
       user: 'jdoe',
       text: `drain: Job ${job.id}, reason: disk swap`,
     });
+  });
+
+  it('names its jobs as the pack does, with a uuid its valid_job_id takes', () => {
+    const w = createWorld(NOW);
+    const ids = [drain(w, ['c001'], 'disk swap', 'jdoe').id, resume(w, ['c098'], 'jdoe').id];
+    for (const id of ids) {
+      // valid_job_id of lib/common.py: str(uuid.UUID(job_id)) == job_id.
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      // write_request: uuid.uuid4.
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    }
+    expect(serialize(w, w.now).packJobs.slurm.map((j) => j.job)).toEqual(
+      expect.arrayContaining(ids)
+    );
+  });
+
+  it('a job draws six numbers of the world: what the world draws next stays the same', () => {
+    const w = createWorld(NOW);
+    const same = createWorld(NOW);
+    drain(w, ['c001'], 'disk swap', 'jdoe');
+    resume(w, ['c098'], 'jdoe');
+    for (let i = 0; i < 2 * 6; i++) same.rand();
+    expect(w.rand()).toBe(same.rand());
   });
 
   it('a drain reason over the drain limit, multi-line or starting with "-" is refused', () => {
@@ -164,7 +187,7 @@ describe('resume', () => {
       });
     }
     expect(w.journal[0].line).toContain(
-      `action="resume" hosts="c[098,145]" result="ok" job="${job.id}" message="Job ${job.id}"`
+      `action="resume" hosts="c[098,145]" result="ok" job="" message="Job ${job.id}"`
     );
   });
 });

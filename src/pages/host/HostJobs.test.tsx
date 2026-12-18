@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ActionJob } from '../../data/model';
 import { HostJobs } from './HostJobs';
@@ -18,9 +18,14 @@ const job: ActionJob = {
 };
 
 describe('HostJobs', () => {
-  it('the Job cell is a JobId', () => {
-    render(<HostJobs jobs={[job]} now={5000} />);
-    expect(screen.getByText('job1')).toHaveClass('font-mono');
+  it('the Job cell shows the first 8 characters of the id, the whole id on hover and to a screen reader', () => {
+    const id = 'e5bda637-4b8a-41b5-84b9-3502390c1a90';
+    render(<HostJobs jobs={[{ ...job, id }]} now={5000} />);
+    const cell = screen.getByRole('cell', { name: id });
+    const shown = within(cell).getByText('e5bda637…');
+    expect(shown).toHaveAttribute('aria-hidden', 'true');
+    expect(shown.closest('[title]')).toHaveAttribute('title', id);
+    expect(within(cell).getByText(id)).toHaveClass('sr-only');
   });
 
   it('names each job by its action name', () => {

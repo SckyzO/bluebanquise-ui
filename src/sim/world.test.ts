@@ -139,6 +139,17 @@ describe('baseline', () => {
     expect(wire.pending.data.alerts.some((a) => a.state === 'pending')).toBe(true);
     expect(wire.logs.data.result.length).toBeGreaterThan(0);
   });
+
+  it('its jobs are named as the packs name theirs: uuid.uuid4', () => {
+    expect(w.actions.map((j) => [j.pack, j.action])).toEqual([
+      ['operation', 'power off'],
+      ['slurm', 'drain'],
+      ['supervision', 'probe'],
+    ]);
+    for (const { id } of w.actions) {
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    }
+  });
 });
 
 describe('scheduler', () => {

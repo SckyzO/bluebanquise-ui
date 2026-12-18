@@ -1,7 +1,7 @@
 import { DataTable, EmptyState, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
 import { Zap } from 'lucide-react';
 import { useMemo } from 'react';
-import { JobId } from '../../components/JobId';
+import { ShortJobId } from '../../components/JobId';
 import { JobResult } from '../../components/JobResult';
 import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
@@ -17,7 +17,7 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
   );
   const columns = useMemo<ColumnDef<ActionJob>[]>(
     () => [
-      { key: 'id', label: 'Job', render: (j) => <JobId id={j.id} /> },
+      { key: 'id', label: 'Job', render: (j) => <ShortJobId id={j.id} /> },
       {
         key: 'action',
         label: 'Action',
