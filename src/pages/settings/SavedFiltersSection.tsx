@@ -109,8 +109,12 @@ export function SavedFiltersSection(identity: SectionIdentity) {
                   onChange={(e) => setEditing({ id: f.id, draft: e.target.value })}
                   onBlur={() => save(false)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') save(true);
-                    else if (e.key === 'Escape') cancel();
+                    if (e.key === 'Enter') {
+                      // The key press that follows would otherwise land on Rename, which the focus
+                      // has just moved to, and open the field again.
+                      e.preventDefault();
+                      save(true);
+                    } else if (e.key === 'Escape') cancel();
                   }}
                 />
               ) : (

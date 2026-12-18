@@ -35,3 +35,14 @@ test('Escape after typing a new name keeps the old one, in the browser', async (
   await expect(page.getByRole('button', { name: 'Rename Disk' })).toBeFocused();
   expect(await saved(page)).toEqual(['Disk', 'Critical']);
 });
+
+test('Enter saves the new name once, in the browser', async ({ page }) => {
+  await page.getByRole('button', { name: 'Rename Disk' }).click();
+  const field = page.getByRole('textbox', { name: 'Name of Disk' });
+  await field.fill('Full disks');
+  await field.press('Enter');
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await expect(page.getByText('Full disks', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rename Full disks' })).toBeFocused();
+  expect(await saved(page)).toEqual(['Full disks', 'Critical']);
+});
