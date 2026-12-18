@@ -1,9 +1,10 @@
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { StoredUser } from '../../server/auth/users';
+import { closeServer, listenOn } from '../../server/serve';
 import type { World } from '../../src/sim/world';
 import { OPERATION_ROUTES } from './http/operation';
-import { createPackHandler } from './http/pack';
+import { createPackHandler, oneLine } from './http/pack';
 import { SLURM_ROUTES } from './http/slurm';
 import { createSlurmrestdHandler, type SlurmrestdLogin } from './http/slurmrestd';
 import { SUPERVISION_ROUTES } from './http/supervision';
@@ -41,38 +42,30 @@ type SiteDeps = {
 
 export type Site = { ports: SitePorts; stop(): Promise<void> };
 
-function listen(handler: RequestListener, host: string, port: number): Promise<Server> {
+/**
+ * A server for `handler`, listening on `host:port`. Once it listens, an error of the server (it
+ * cannot accept a connection…) is one log line: unheard, it would end the process.
+ */
+async function listen(
+  handler: RequestListener,
+  host: string,
+  port: number,
+  log: (line: string) => void
+): Promise<Server> {
   const server = createServer(handler);
-  return new Promise((resolve, reject) => {
-    server.once('error', (error: NodeJS.ErrnoException) =>
-      reject(
-        new SiteError(
-          error.code === 'EADDRINUSE'
-            ? `port ${port} is already taken`
-            : `cannot listen on ${host}:${port}: ${error.code ?? error.message}`
-        )
-      )
+  try {
+    await listenOn(server, port, host);
+  } catch (error) {
+    const { code, message } = error as NodeJS.ErrnoException;
+    throw new SiteError(
+      code === 'EADDRINUSE'
+        ? `port ${port} is already taken`
+        : `cannot listen on ${host}:${port}: ${code ?? message}`
     );
-    server.listen(port, host, () => {
-      server.removeAllListeners('error');
-      resolve(server);
-    });
-  });
-}
-
-/** Closes a server as S1's does: idle connections at once, the others after 5 s. */
-function stopServer(server: Server): Promise<void> {
-  return new Promise((done) => {
-    // A client keeps its connection open: without this, close() would wait for it.
-    const force = setTimeout(() => server.closeAllConnections(), 5000);
-    force.unref();
-    server.once('close', () => {
-      clearTimeout(force);
-      done();
-    });
-    server.close();
-    server.closeIdleConnections();
-  });
+  }
+  const bound = (server.address() as AddressInfo).port;
+  server.on('error', (error) => log(`the listener on port ${bound} failed: ${oneLine(error)}`));
+  return server;
 }
 
 /**
@@ -92,18 +85,18 @@ export async function startSite(deps: SiteDeps): Promise<Site> {
   const ports = { ...deps.ports };
   try {
     for (const name of Object.keys(handlers) as (keyof SitePorts)[]) {
-      const server = await listen(handlers[name], deps.host, deps.ports[name]);
+      const server = await listen(handlers[name], deps.host, deps.ports[name], log);
       open.push(server);
       ports[name] = (server.address() as AddressInfo).port;
     }
   } catch (error) {
-    await Promise.all(open.map(stopServer));
+    await Promise.all(open.map(closeServer));
     throw error;
   }
   return {
     ports,
     async stop() {
-      await Promise.all(open.map(stopServer));
+      await Promise.all(open.map(closeServer));
     },
   };
 }

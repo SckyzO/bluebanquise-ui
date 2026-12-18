@@ -1,4 +1,4 @@
-import { Agent, request } from 'node:http';
+import { Agent, request, type Server as HttpServer } from 'node:http';
 import { createServer, type AddressInfo, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,18 +12,33 @@ const ANY_PORTS: SitePorts = { supervision: 0, operation: 0, slurm: 0, slurmrest
 const LOGIN = { user: 'slurm', token: 'site-test-token' };
 const users = createUsersReader(join(__dirname, '../../server/auth/fixtures/users'), () => {});
 
+// The HTTP servers the site makes, for a test that needs to reach one.
+const { made } = vi.hoisted(() => ({ made: [] as HttpServer[] }));
+vi.mock('node:http', async (importOriginal) => {
+  const http = await importOriginal<typeof import('node:http')>();
+  const createServer = (...args: Parameters<typeof http.createServer>) => {
+    const server = http.createServer(...args);
+    made.push(server);
+    return server;
+  };
+  return { ...http, createServer };
+});
+
 let running: Site | undefined;
 let afterWrite: ReturnType<typeof vi.fn<() => void>>;
+let logged: string[];
 
 async function start(ports: SitePorts = ANY_PORTS): Promise<Site> {
   afterWrite = vi.fn();
+  logged = [];
+  made.length = 0;
   running = await startSite({
     world: createWorld(NOW),
     users,
     slurmrestd: LOGIN,
     host: HOST,
     ports,
-    log: () => {},
+    log: (line) => logged.push(line),
     afterWrite,
   });
   return running;
@@ -98,6 +113,21 @@ describe('the site', () => {
     expect(await siteAnswers(HOST, { ...ports, slurmrestd: closed })).toBe(false);
     await stop();
     expect(await siteAnswers(HOST, ports)).toBe(false);
+  });
+
+  it('logs an error of a listener in one line, and keeps answering', async () => {
+    const { ports } = await start();
+    const supervision = made.find(
+      (s) => (s.address() as AddressInfo | null)?.port === ports.supervision
+    );
+    // What Node emits when it cannot accept a connection (out of file descriptors).
+    const error = Object.assign(new Error('accept EMFILE'), { code: 'EMFILE' });
+    expect(supervision).toBeDefined();
+    supervision?.emit('error', error);
+    expect(logged).toEqual([
+      `the listener on port ${ports.supervision} failed: Error: accept EMFILE`,
+    ]);
+    expect(await siteAnswers(HOST, ports)).toBe(true);
   });
 
   it('stops in under a second while a client holds a keep-alive connection', async () => {
