@@ -75,31 +75,55 @@ describe('silencesOn', () => {
     expect(silencesOn(silences, ['svc40', 'c001'])).toEqual([]);
   });
 
-  it('anchors a regex as Alertmanager does', () => {
+  it('reads a host regex as a list of names, whole, as Alertmanager anchors it', () => {
     expect(silencesOn([made([host('c30', true)])], ['c301'])).toEqual([]);
-    expect(silencesOn([made([host('c30.', true)])], ['c301'])).toHaveLength(1);
-    expect(silencesOn([made([host('c30[12]', true)])], ['c303'])).toEqual([]);
+    expect(hostsOf(made([host('c301|c302', true)]), ['c301', 'c302', 'c3011'])).toEqual([
+      'c301',
+      'c302',
+    ]);
+  });
+
+  it('reads a host regex as a prefix followed by .*', () => {
+    expect(hostsOf(made([host('c0.*', true)]), ['c001', 'c099', 'c101', 'c0'])).toEqual([
+      'c001',
+      'c099',
+      'c0',
+    ]);
+  });
+
+  it('any other host regex puts the silence on no node', () => {
+    const other = ['c30.', 'c30[12]', '(?i)C301', 'c3.*1', 'c30\\d', 'c301|c30.*', '\\'];
+    for (const value of other) {
+      expect(silencesOn([made([host(value, true)])], ['c301', 'C301']), value).toEqual([]);
+    }
+    // Negated, it is read the same way: unread, the silence is on no node.
+    expect(hostsOf(made([host('c0.*', true), host('c00[2]', true, false)]), ['c001'])).toEqual([]);
+  });
+
+  it('a host regex built to hang a regex engine returns at once and matches nothing', () => {
+    const host60 = `${'a'.repeat(59)}b`;
+    const started = performance.now();
+    expect(silencesOn([made([host('(a+)+$', true)])], [host60])).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(100);
   });
 
   it('a silence with no host matcher, or only a negative one, is on no node', () => {
     const byName = made([{ name: 'alertname', value: 'NodeDown', isRegex: false, isEqual: true }]);
     expect(silencesOn([byName], ['c001'])).toEqual([]);
     expect(silencesOn([made([host('c001', false, false)])], ['c002'])).toEqual([]);
-    expect(silencesOn([made([host('c00.', true, false)])], ['c101'])).toEqual([]);
+    expect(silencesOn([made([host('c00.*', true, false)])], ['c101'])).toEqual([]);
   });
 
   it('every host matcher holds: a negative one takes its hosts out', () => {
-    const s = made([host('c00[1-3]', true), host('c002', false, false)]);
+    const s = made([host('c00.*', true), host('c002', false, false)]);
     expect(hostsOf(s, ['c001', 'c002', 'c003'])).toEqual(['c001', 'c003']);
+    const list = made([host('c00.*', true), host('c001|c003', true, false)]);
+    expect(hostsOf(list, ['c001', 'c002', 'c003'])).toEqual(['c002']);
   });
 
   it('only an active silence is on a node, whatever its matchers', () => {
     expect(silencesOn([made([host('c001')], 'expired')], ['c001'])).toEqual([]);
     expect(silencesOn([made([host('c001')], 'pending')], ['c001'])).toEqual([]);
     expect(hostsOf(made([host('c001')], 'expired'), ['c001'])).toEqual(['c001']);
-  });
-
-  it('a regex JavaScript cannot read, such as RE2 flags, is on no node, and throws nothing', () => {
-    expect(silencesOn([made([host('(?i)C001', true)])], ['c001'])).toEqual([]);
   });
 });
