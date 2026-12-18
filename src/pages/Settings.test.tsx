@@ -1327,4 +1327,23 @@ describe('the Custom links card', () => {
       { name: 'My Wiki', url: 'https://w.example', icon: 'link', operatorsOnly: false },
     ]);
   });
+
+  it('Save and Discard keep the focus on the link field last edited', () => {
+    show('admin');
+    fireEvent.click(add());
+    const url = () => screen.getByRole('textbox', { name: /^URL, / });
+    fireEvent.change(screen.getByRole('textbox', { name: /^Name, / }), {
+      target: { value: 'Wiki' },
+    });
+    fireEvent.change(url(), { target: { value: 'https://w.example' } });
+    const save = saveButton();
+    save.focus();
+    fireEvent.click(save);
+    expect(document.activeElement).toBe(url());
+    fireEvent.change(url(), { target: { value: 'https://w2.example' } });
+    const discard = screen.getByRole('button', { name: 'Discard' });
+    discard.focus();
+    fireEvent.click(discard);
+    expect(document.activeElement).toBe(url());
+  });
 });

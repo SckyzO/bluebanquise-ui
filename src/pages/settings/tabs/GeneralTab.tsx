@@ -28,6 +28,14 @@ export function GeneralTab({
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   const { text, draft, errors, pick } = fields;
+  const links = parseCustomLinks(draft[CUSTOM_LINKS]);
+  // A typed field keeps the focus through Save and Discard, as the other fields do.
+  const edit = (index: number, part: 'name' | 'url', value: string) =>
+    pick(
+      CUSTOM_LINKS,
+      customLinksText(links.map((link, i) => (i === index ? { ...link, [part]: value } : link))),
+      `${CUSTOM_LINKS}-${index}-${part}`
+    );
   return (
     <>
       <SettingsSection id="cluster" title="Cluster" headingRef={headingRef}>
@@ -52,7 +60,7 @@ export function GeneralTab({
         description="More links for the Tools of the sidebar: a wiki, a ticketing tool. http and https only."
       >
         <Repeater<CustomLink>
-          value={parseCustomLinks(draft[CUSTOM_LINKS])}
+          value={links}
           onChange={(links) => pick(CUSTOM_LINKS, customLinksText(links))}
           create={() => ({ name: '', url: 'https://', icon: 'link' })}
           rowLabel={(link, i) => link.name.trim() || `Link ${i + 1}`}
@@ -70,7 +78,7 @@ export function GeneralTab({
                   aria-label={`Name, ${label}`}
                   value={link.name}
                   error={errors[`${CUSTOM_LINKS}.${index}.name`]}
-                  onChange={(e) => update({ ...link, name: e.target.value })}
+                  onChange={(e) => edit(index, 'name', e.target.value)}
                 />
               </div>
               <div className="min-w-0 flex-1 basis-full sm:basis-64">
@@ -79,7 +87,7 @@ export function GeneralTab({
                   aria-label={`URL, ${label}`}
                   value={link.url}
                   error={errors[`${CUSTOM_LINKS}.${index}.url`]}
-                  onChange={(e) => update({ ...link, url: e.target.value })}
+                  onChange={(e) => edit(index, 'url', e.target.value)}
                 />
               </div>
               <Toggle
