@@ -86,35 +86,6 @@ test('a palette jump stopped by unsaved changes puts the focus in the question',
   await expect(ask.locator(':focus')).toHaveCount(1);
 });
 
-test('a field focused under the sticky footer scrolls clear of it', async ({ page }) => {
-  await page.goto('/settings?tab=configuration');
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
-
-  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
-  // The footer: the box that holds the row of Discard and Save, and the unsaved indicator.
-  const footer = page.getByRole('button', { name: 'Discard' }).locator('xpath=../..');
-  await expect(footer).toBeVisible();
-  // The control is on screen, at the bottom edge, under the bar: focusing it must lift it clear.
-  // A field and a button: Cosmos keeps room under the bar for both.
-  for (const control of [
-    page.getByRole('textbox', { name: 'Loki API' }),
-    page.getByRole('button', { name: 'Back to the deployed config' }),
-  ]) {
-    await control.evaluate((el) => {
-      let box = el.parentElement;
-      while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-      box?.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 40));
-    });
-    await control.focus();
-    await expect(async () => {
-      const at = await control.boundingBox();
-      const bar = await footer.boundingBox();
-      expect(at!.y + at!.height).toBeLessThanOrEqual(bar!.y);
-    }).toPass();
-  }
-});
-
 test('leaving Settings with unsaved changes asks first', async ({ page }) => {
   await page.goto('/settings?tab=configuration');
   await page.getByRole('button', { name: 'jdoe' }).click();
@@ -443,7 +414,7 @@ test('an admin gives Mixed another look, saves, and the Slurm map shows it', asy
   expect(await isRound(mixed.locator('span').first())).toBe(true);
 });
 
-test('two identical states disable Save', async ({ page }) => {
+test('two identical states keep Save from saving, and Save says why', async ({ page }) => {
   const section = await openStyleSection(page);
   await pickLook(section, 'Mixed', 'Fill', 'Solid');
   await page
@@ -451,8 +422,36 @@ test('two identical states disable Save', async ({ page }) => {
     .getByRole('radio', { name: /^Violet/ })
     .click();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save Changes' })).toHaveAccessibleDescription(
+    'Two node map states look the same: change one of them to save.'
+  );
   await expect(section.getByRole('status')).toContainText('Mixed and Allocated look the same');
+});
+
+test('with a dirty draft, the last row of the preview table is not covered', async ({ page }) => {
+  // The role lives in memory and is operator on every load: switch, then open Settings in the app.
+  await page.goto('/');
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: /^Node map/ }).click();
+  const section = page.getByRole('region', { name: 'Node map style' });
+  await pickLook(section, 'Mixed', 'Shape', 'Circle');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
+
+  // The last row at the bottom of the screen: nothing sits over it.
+  const row = page.getByRole('table', { name: 'Sample Hosts rows' }).getByRole('row').last();
+  await row.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await expect(async () => {
+    const covered = await row.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.bottom - 2);
+      return top === null || !el.contains(top);
+    });
+    expect(covered).toBe(false);
+  }).toPass();
 });
 
 test('leaving Settings with an unsaved style asks first', async ({ page }) => {

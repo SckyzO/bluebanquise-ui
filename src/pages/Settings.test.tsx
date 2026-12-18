@@ -180,8 +180,13 @@ const type = (name: string, value: string) => fireEvent.change(field(name), { ta
 
 // A tab is named by its label, then "Unsaved changes" while it holds some.
 const tab = (label: string) => screen.getByRole('tab', { name: (name) => name.startsWith(label) });
-// The form's own footer, apart from the tabs that also say "Unsaved changes".
-const form = () => within(document.querySelector('form')!);
+// The header's indicator, apart from the tabs that also say "Unsaved changes".
+const unsaved = () =>
+  screen.queryAllByText('Unsaved changes').filter((el) => el.closest('[role="tab"]') === null);
+// Save reads Save Changes, then Saved after a save.
+const saveButton = () => screen.getByRole('button', { name: /^(Save Changes|Saved)$/ });
+const discardButton = () => screen.queryByRole('button', { name: 'Discard' });
+const FIX = 'Fix the fields in red to save';
 const selected = (label: string) => tab(label).getAttribute('aria-selected') === 'true';
 const open = (label: string) => fireEvent.click(tab(label));
 const where = () => screen.getByTestId('where').textContent;
@@ -299,16 +304,22 @@ describe('the Settings page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
   });
 
-  it('the footer shows only while the draft differs', () => {
+  it('Unsaved changes and Discard show in the header only while the draft differs', () => {
     show('admin');
-    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    const header = screen.getByRole('heading', { level: 1, name: 'Settings' }).parentElement!
+      .parentElement!;
+    expect(unsaved()).toHaveLength(0);
+    expect(discardButton()).not.toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Save Changes' })).toBeInTheDocument();
     type('Cluster name', 'orion');
-    expect(form().getByText('Unsaved changes')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(unsaved()).toHaveLength(1);
+    expect(header).toContainElement(unsaved()[0]);
+    expect(header).toContainElement(discardButton());
+    // No footer under the form.
+    expect(document.querySelector('form')).not.toContainElement(discardButton());
     type('Cluster name', DEFAULT_CONFIG.clusterName);
-    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    expect(unsaved()).toHaveLength(0);
+    expect(discardButton()).not.toBeInTheDocument();
   });
 
   it('an edit changes the draft, and Save applies it', () => {
@@ -316,7 +327,7 @@ describe('the Settings page', () => {
     type('Cluster name', 'orion');
     expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
     expect(localStorage.getItem('bbui.config')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     expect(screen.getByTestId('cluster')).toHaveTextContent('orion');
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       clusterName: 'orion',
@@ -328,7 +339,7 @@ describe('the Settings page', () => {
     show('admin');
     type('Cluster name', 'orion');
     field('Cluster name').focus();
-    const save = screen.getByRole('button', { name: 'Save' });
+    const save = saveButton();
     save.focus();
     fireEvent.click(save);
     expect(document.activeElement).toBe(field('Cluster name'));
@@ -338,7 +349,7 @@ describe('the Settings page', () => {
   it('Save and Discard move the focus to the first card heading of the open tab when no field was edited', () => {
     show('admin', '/settings?tab=pages');
     fireEvent.click(screen.getByRole('radio', { name: 'Table' }));
-    const save = screen.getByRole('button', { name: 'Save' });
+    const save = saveButton();
     save.focus();
     fireEvent.click(save);
     const first = screen.getByRole('heading', { name: 'Slurm' });
@@ -359,20 +370,30 @@ describe('the Settings page', () => {
     expect(document.activeElement).toBe(field('Loki API'));
   });
 
-  it('Enter in a field saves, as the form is a form', () => {
+  it('Enter in a field saves, but not while an input method composes', () => {
     show('admin');
     type('Cluster name', 'orion');
-    fireEvent.submit(field('Cluster name').closest('form')!);
+    // `fireEvent` returns false once the default is prevented.
+    expect(fireEvent.keyDown(field('Cluster name'), { key: 'Enter', isComposing: true })).toBe(
+      true
+    );
+    expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
+    expect(fireEvent.keyDown(field('Cluster name'), { key: 'Enter' })).toBe(false);
     expect(screen.getByTestId('cluster')).toHaveTextContent('orion');
     expect(toast.success).toHaveBeenCalledWith('Configuration saved');
   });
 
-  it('Enter does nothing while a field is in error', () => {
+  it('Enter with a field in error saves nothing and focuses the first field in red', () => {
     show('admin');
+    type('Cluster name', 'orion');
     type('Grafana', 'ftp://nope');
-    fireEvent.submit(field('Grafana').closest('form')!);
+    field('Cluster name').focus();
+    fireEvent.keyDown(field('Cluster name'), { key: 'Enter' });
     expect(localStorage.getItem('bbui.config')).toBeNull();
-    expect(form().getByText('Unsaved changes')).toBeInTheDocument();
+    expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
+    expect(document.activeElement).toBe(field('Grafana'));
+    expect(unsaved()).toHaveLength(0);
+    expect(saveButton()).toHaveAccessibleDescription('Fix the fields in red on General to save');
   });
 
   it('Discard restores the applied values', () => {
@@ -383,29 +404,67 @@ describe('the Settings page', () => {
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
   });
 
-  it('an invalid link shows its error, disables Save, and is not applied', () => {
+  it('an invalid link shows its error, and Save leaves it unapplied', () => {
     show('admin');
     type('Grafana', 'ftp://nope');
     expect(screen.getByText('Enter an http or https URL')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.click(saveButton());
     expect(screen.getByTestId('grafana')).toHaveTextContent(DEFAULT_CONFIG.links.grafana);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
+    expect(toast.success).not.toHaveBeenCalled();
+    // The error state names what the click does next, not "Try again".
+    expect(saveButton()).toHaveAccessibleName('Save Changes');
   });
 
-  it('Save is described by the reason it is disabled', () => {
+  it('Save is described by the reason, which names the tab once Save opened it', () => {
     show('admin');
     type('Cluster name', 'orion');
-    expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-describedby');
-    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(FIX)).not.toBeInTheDocument();
+    expect(saveButton()).not.toHaveAttribute('aria-describedby');
+    expect(saveButton()).not.toHaveAccessibleDescription();
     type('Grafana', 'ftp://nope');
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(
-      'Fix the fields in red to save'
-    );
+    expect(saveButton()).toHaveAccessibleDescription(FIX);
+    fireEvent.click(saveButton());
+    expect(saveButton()).toHaveAccessibleDescription('Fix the fields in red on General to save');
+    // One reason, where the indicator was.
+    expect(document.querySelectorAll('#save-reason')).toHaveLength(1);
+    expect(unsaved()).toHaveLength(0);
+    // The next edit starts over.
+    type('Grafana', 'ftp://still-not');
+    expect(saveButton()).toHaveAccessibleDescription(FIX);
     type('Grafana', 'http://g:3000');
-    expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
+    expect(screen.queryByText(FIX)).not.toBeInTheDocument();
+    expect(saveButton()).not.toHaveAttribute('aria-describedby');
+    expect(unsaved()).toHaveLength(1);
   });
 
-  it('names the style as the reason Save is disabled when only the style is in error', () => {
+  it('Save from the Data tab with a bad Grafana URL opens General and focuses that field', () => {
+    show('admin');
+    type('Grafana', 'ftp://nope');
+    open('Data & deployment');
+    expect(screen.queryByRole('textbox', { name: 'Grafana' })).not.toBeInTheDocument();
+    saveButton().focus();
+    fireEvent.click(saveButton());
+    expect(selected('General')).toBe(true);
+    expect(where()).toBe('/settings?tab=general');
+    expect(document.activeElement).toBe(field('Grafana'));
+    expect(saveButton()).toHaveAccessibleDescription('Fix the fields in red on General to save');
+  });
+
+  it('Save reads Saved after a save, and Save Changes after the next edit', () => {
+    show('admin');
+    expect(saveButton()).toHaveAccessibleName('Save Changes');
+    type('Cluster name', 'orion');
+    fireEvent.click(saveButton());
+    expect(saveButton()).toHaveAccessibleName('Saved');
+    type('Cluster name', 'orion2');
+    expect(saveButton()).toHaveAccessibleName('Save Changes');
+    fireEvent.click(saveButton());
+    expect(screen.getByTestId('cluster')).toHaveTextContent('orion2');
+    expect(saveButton()).toHaveAccessibleName('Saved');
+  });
+
+  it('names the style as the reason Save does not save when only the style is in error', () => {
     // Saved earlier: Mixed and Allocated look the same, and Idle has its own look.
     localStorage.setItem(
       'bbui.config',
@@ -425,9 +484,13 @@ describe('the Settings page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset Idle to the preset' }));
     const message = 'Two node map states look the same: change one of them to save.';
     expect(screen.getByText(message)).toBeInTheDocument();
-    expect(screen.queryByText('Fix the fields in red to save')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(message);
+    expect(screen.queryByText(FIX)).not.toBeInTheDocument();
+    expect(saveButton()).toHaveAccessibleDescription(message);
+    // Save names the style still: it has no field in red to name a tab by.
+    fireEvent.click(saveButton());
+    expect(selected('Node map')).toBe(true);
+    expect(saveButton()).toHaveAccessibleDescription(message);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Node map style' }));
     open('General');
     type('Grafana', 'ftp://nope');
     expect(screen.getByText('Fix the fields in red to save')).toBeInTheDocument();
@@ -452,7 +515,7 @@ describe('the Settings page', () => {
     type('Alertmanager', ' http://am:9093 ');
     open('Data & deployment');
     type('Prometheus API', '  http://p:9090  ');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       links: { alertmanager: 'http://am:9093' },
     });
@@ -465,9 +528,10 @@ describe('the Settings page', () => {
     show('admin', '/settings?tab=pages');
     type('Cards limit', '1000');
     expect(screen.getByText('Enter a whole number from 1 to 999')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.click(saveButton());
+    expect(localStorage.getItem('bbui.config')).toBeNull();
     type('Cards limit', '999');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       slurm: { partitionsCardsMax: 999 },
     });
@@ -483,7 +547,7 @@ describe('the Settings page', () => {
     type('Cluster name', 'orion');
     open('Pages');
     expect(screen.queryByText('Enter a whole number from 1 to 999')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       clusterName: 'orion',
       slurm: { partitionsCardsMax: 1000 },
@@ -575,7 +639,7 @@ describe('the Settings page', () => {
     expect(download).toHaveAccessibleDescription(
       'Save first: the file holds the saved configuration'
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     expect(download).toBeEnabled();
     expect(download).not.toHaveAccessibleDescription();
   });
@@ -645,7 +709,7 @@ describe('the Settings page', () => {
     type('Cluster name', 'orion');
     open('Data & deployment');
     type('Loki API', 'http://loki:3100');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Back to the deployed config?' });
     expect(
@@ -678,7 +742,7 @@ describe('the Settings page', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin');
     type('Cluster name', 'orion');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     open('Data & deployment');
     fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
     expect(click).toHaveBeenCalledOnce();
@@ -751,17 +815,24 @@ describe('the Tile expressions section', () => {
     show('admin', DATA);
     type('GPU allocated', '   ');
     expect(screen.getByText('Enter an expression')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription(FIX);
     type('GPU allocated', 'x'.repeat(1001));
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription(FIX);
     type('GPU allocated', 'avg(gpu_util)');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(saveButton()).not.toHaveAccessibleDescription();
+  });
+
+  it('Enter in an expression is a new line, not a Save', () => {
+    show('admin', DATA);
+    type('GPU allocated', 'avg(gpu_util)');
+    expect(fireEvent.keyDown(field('GPU allocated'), { key: 'Enter' })).toBe(true);
+    expect(localStorage.getItem('bbui.config')).toBeNull();
   });
 
   it('Save stores the override, trimmed, and the others stay unset', () => {
     show('admin', DATA);
     type('Cluster power', '  sum(my_watts{rack="r1"})  ');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     expect(stored()).toEqual({ kpis: { clusterPower: 'sum(my_watts{rack="r1"})' } });
     expect(field('Cluster power')).toHaveValue('sum(my_watts{rack="r1"})');
   });
@@ -769,7 +840,7 @@ describe('the Tile expressions section', () => {
   it('Back to the deployed config clears it', () => {
     show('admin', DATA);
     type('CPU allocated', 'avg(cpu_busy)');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     expect(stored().kpis.cpuAllocated).toBe('avg(cpu_busy)');
     fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
     fireEvent.click(
@@ -787,7 +858,7 @@ describe('the Tile expressions section', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin', DATA);
     type('GPU allocated', 'avg(gpu_util)');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
     const calls = create.mock.calls as unknown as [Blob][];
     const file = JSON.parse(await calls[0][0].text()) as { kpis: Record<string, string> };
@@ -806,7 +877,7 @@ describe('the Tile expressions section', () => {
     show('admin', DATA);
     expect(field('GPU allocated')).toHaveValue(expected);
     expect(screen.queryByText(/^Enter an expression/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(discardButton()).not.toBeInTheDocument();
   });
 });
 
@@ -837,7 +908,7 @@ describe('the Operations thresholds', () => {
     show('admin', OPERATIONS);
     type('Group the same cause within (minutes)', '10');
     type(RED, '240');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toEqual({
       operations: { stormWindowMin: 10, ageRedMin: 240 },
     });
@@ -853,13 +924,13 @@ describe('the Operations thresholds', () => {
     expect(screen.getByText('A whole number from 2 to 2880')).toBeInTheDocument();
   });
 
-  it('keeps Save disabled while the amber age is not below the red one', () => {
+  it('keeps Save from saving while the amber age is not below the red one', () => {
     show('admin', OPERATIONS);
     type(AMBER, '120');
     expect(screen.getByText('Enter a number below the red age')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription(FIX);
     type(RED, '121');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(saveButton()).not.toHaveAccessibleDescription();
   });
 
   it('Download config.json carries the saved thresholds', async () => {
@@ -868,7 +939,7 @@ describe('the Operations thresholds', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin', OPERATIONS);
     type('No update after (minutes)', '60');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     open('Data & deployment');
     fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
     const calls = create.mock.calls as unknown as [Blob][];
@@ -1010,7 +1081,7 @@ describe('the Host page setting', () => {
   it('stores the choice on Save', () => {
     show('admin', '/settings?tab=pages');
     fireEvent.click(screen.getByRole('radio', { name: 'Worst system' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(saveButton());
     expect(loadOverrides().hosts).toEqual({ verdictColor: 'worst' });
   });
 });

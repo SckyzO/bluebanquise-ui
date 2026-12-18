@@ -4,6 +4,7 @@ import type { ElementType } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useRole } from '../app/role';
 import { LeaveGuard } from './settings/LeaveGuard';
+import { SaveControls } from './settings/SaveControls';
 import { SettingsForm } from './settings/SettingsForm';
 import {
   SETTINGS_TABS,
@@ -13,6 +14,7 @@ import {
   type SettingsTab,
 } from './settings/settingsTabs';
 import { useConfigDraft } from './settings/useConfigDraft';
+import { useSaveSession } from './settings/useSaveSession';
 import { useTabParam } from './tabParam';
 
 const TAB_ICONS: Record<SettingsTab, ElementType> = {
@@ -62,6 +64,7 @@ function SettingsPage({
   configDraft: ReturnType<typeof useConfigDraft>;
 }) {
   const { changed } = configDraft;
+  const session = useSaveSession(configDraft, tab, setTab);
   return (
     <PageContainer>
       <div className="flex flex-col gap-6">
@@ -69,6 +72,7 @@ function SettingsPage({
           as="h1"
           title="Settings"
           description="The site configuration, for everyone who uses this UI"
+          actions={<SaveControls {...session.controls} />}
         />
         <Tabs value={tab} onChange={(next) => setTab(SETTINGS_TABS.of(next))}>
           <Tabs.List>
@@ -87,7 +91,7 @@ function SettingsPage({
             Demo. Changes are saved in this browser only. A real deployment reads{' '}
             <code>config.json</code>, so download it when you are done.
           </AlertBanner>
-          <SettingsForm configDraft={configDraft} />
+          <SettingsForm configDraft={configDraft} session={session} />
         </Tabs>
       </div>
     </PageContainer>
