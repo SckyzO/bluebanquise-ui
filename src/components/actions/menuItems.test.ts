@@ -124,7 +124,8 @@ describe('menuItems', () => {
     expect(all.get('resume')).toMatchObject({
       group: 'slurm',
       label: 'Resume…',
-      description: 'The node takes jobs again.',
+      // On the two nodes it acts on.
+      description: 'These nodes take jobs again.',
     });
     // No node checked, no menu.
     expect(menuItems([], { role: 'admin', sources: fresh, silences: SILENCED })).toEqual([]);
@@ -154,16 +155,18 @@ describe('menuItems', () => {
     expect([...all.values()].every((item) => item.disabled === null)).toBe(true);
     // An item that applies to some says its sentence.
     expect(all.get('drain')!.description).toBe('Running jobs finish, no new job starts.');
+    // On more than one node, in the plural.
+    expect(all.get('resume')!.description).toBe('These nodes take jobs again.');
 
     // Applied to none, an item says why, in the spec's words.
     const up = items([node('c001'), io('io01')]);
-    expect(up.get('powerOn')!.disabled).toBe('All 2 are already on.');
+    expect(up.get('powerOn')!.disabled).toBe('Both are already on.');
     expect(up.get('ack')!.disabled).toBe('No latched error on these nodes.');
     expect(up.get('maintStop')!.disabled).toBe('None of them is in maintenance.');
     expect(up.get('resume')!.disabled).toBe('None of them is drained or down.');
     expect(up.get('expireSilence')!.disabled).toBe('No silence on these nodes.');
     // The disabled item says its reason in place of its sentence.
-    expect(up.get('powerOn')!.description).toBe('All 2 are already on.');
+    expect(up.get('powerOn')!.description).toBe('Both are already on.');
     expect(up.get('powerOn')!.hosts).toEqual([]);
 
     const outs = items([out('c002'), out('c003'), out('c005')]);
@@ -172,6 +175,11 @@ describe('menuItems', () => {
     expect(outs.get('takeOut')!.disabled).toBe('None of them is a Slurm node in production.');
     expect(outs.get('maintStart')!.disabled).toBe('All 3 are in maintenance already.');
     expect(outs.get('drain')!.disabled).toBe('All 3 are drained already.');
+    // Two are both.
+    const pair = items([out('c002'), out('c003')]);
+    expect(pair.get('powerOff')!.disabled).toBe('Both are already off.');
+    expect(pair.get('maintStart')!.disabled).toBe('Both are in maintenance already.');
+    expect(pair.get('drain')!.disabled).toBe('Both are drained already.');
 
     const ios = items([io('io01'), io('io02')]);
     expect(ios.get('drain')!.disabled).toBe(NO_SLURM_NODE);

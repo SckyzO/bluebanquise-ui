@@ -95,6 +95,8 @@ interface SomeNodesRule extends RuleBase {
 type Rule = EveryNodeRule | SomeNodesRule;
 
 const isSlurm = (n: NodeView) => n.host.slurm !== null;
+/** "Both are", "All 3 are": the nodes an item acts on none of. */
+const allAre = (count: number) => (count === 2 ? 'Both are' : `All ${count} are`);
 const slurmInProduction = (n: NodeView) => isSlurm(n) && productionOf(n.input).state === 'in';
 const supervisionSays = (n: NodeView) => !isStale(n.input, 'supervision');
 const slurmSays = (n: NodeView) => !isStale(n.input, 'slurm');
@@ -106,14 +108,14 @@ const RULES: Rule[] = [
     group: 'power',
     why: (n) => (n.power === 'on' ? 'already on' : null),
     one: { disabled: 'Already on.' },
-    none: (count) => `All ${count} are already on.`,
+    none: (count) => `${allAre(count)} already on.`,
   },
   {
     key: 'powerOff',
     group: 'power',
     why: (n) => (n.power === 'off' ? 'already off' : null),
     one: { disabled: 'Already off.' },
-    none: (count) => `All ${count} are already off.`,
+    none: (count) => `${allAre(count)} already off.`,
   },
   {
     key: 'powerReset',
@@ -156,7 +158,7 @@ const RULES: Rule[] = [
     group: 'supervision',
     why: (n) => (inMaintenance(n.host) ? 'already in maintenance' : null),
     one: { show: (n) => !inMaintenance(n.host) },
-    none: (count) => `All ${count} are in maintenance already.`,
+    none: (count) => `${allAre(count)} in maintenance already.`,
   },
   {
     key: 'maintStop',
@@ -179,7 +181,7 @@ const RULES: Rule[] = [
       !nodes.some(isSlurm)
         ? NO_SLURM_NODE
         : nodes.every(isSlurm)
-          ? `All ${count} are drained already.`
+          ? `${allAre(count)} drained already.`
           : 'Every Slurm node among them is drained already.',
   },
   {
@@ -226,8 +228,9 @@ function itemOf(rule: Rule, nodes: NodeView[], ctx: MenuContext): MenuItem | nul
     key: rule.key,
     group: rule.group,
     label: menuLabel(rule.key),
-    // Every node action has a sentence: only Probe now, a button, has none.
-    description: disabled ?? menuDescription(rule.key)!,
+    // Every node action has a sentence: only Probe now, a button, has none. In the plural on the
+    // nodes it acts on, when there are more than one.
+    description: disabled ?? menuDescription(rule.key, hosts.length)!,
     hosts,
     leftOut,
     disabled,

@@ -201,14 +201,15 @@ describe('NodeMenus', () => {
     // An item on all four says what it does.
     expect(item(/^Add note…/)).toHaveAccessibleDescription('A note for the team, kept by BBUI.');
     expect(item(/^Start maintenance…/)).toHaveAccessibleDescription(
-      'The probe loop skips this host: no event and no action until it ends.'
+      'The probe loop skips these nodes: no event and no action until it ends.'
     );
     // An item that leaves nodes out says on how many it acts.
     expect(item(/^Drain…/)).toHaveAccessibleDescription(
       'Running jobs finish, no new job starts. On 2 of the 4.'
     );
+    // In the plural on the nodes it acts on, in the singular on one.
     expect(item(/^Resume…/)).toHaveAccessibleDescription(
-      'The node takes jobs again. On 2 of the 4.'
+      'These nodes take jobs again. On 2 of the 4.'
     );
     expect(item(/^Acknowledge error…/)).toHaveAccessibleDescription(
       'Clears the latched error. If the problem is still there, the next pass writes a new one. On 1 of the 4.'
@@ -228,7 +229,7 @@ describe('NodeMenus', () => {
       'Powers the node on through its BMC. On 1 of the 4.'
     );
     expect(power.getByRole('menuitem', { name: 'Network (PXE)…' })).toHaveAccessibleDescription(
-      'Reinstalls the node at its next boot.'
+      'Reinstalls these nodes at their next boot.'
     );
   });
 

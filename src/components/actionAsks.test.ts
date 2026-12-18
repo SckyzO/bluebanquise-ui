@@ -103,6 +103,34 @@ describe('actionAsks', () => {
     expect(PROBE_TOOLTIP).toBe("Runs this host's probes now, outside the regular loop.");
   });
 
+  it('on more than one node, a sentence that names its node reads in the plural', () => {
+    const many = (key: Parameters<typeof menuDescription>[0]) => menuDescription(key, 2);
+    expect(many('ack')).toBe(
+      'Clears their latched errors. Where a problem is still there, the next pass writes a new one.'
+    );
+    expect(many('maintStart')).toBe(
+      'The probe loop skips these nodes: no event and no action until it ends.'
+    );
+    expect(many('maintStop')).toBe(
+      'The probe loop takes these nodes back: events and actions start again.'
+    );
+    expect(many('takeOut')).toBe(
+      'Drains them in Slurm, then starts maintenance. Asks a reason first.'
+    );
+    expect(many('expireSilence')).toBe('Ends the silences on them: their alerts notify again.');
+    expect(many('resume')).toBe('These nodes take jobs again.');
+    expect(many('powerOn')).toBe('Powers these nodes on through their BMCs.');
+    expect(many('powerOff')).toBe('Running jobs on them are killed. Asks first.');
+    expect(many('powerReset')).toBe('Running jobs on them are killed. Asks first.');
+    expect(many('bootPxe')).toBe('Reinstalls these nodes at their next boot.');
+    // The others name no node: the same sentence.
+    for (const key of ['drain', 'silence', 'note', 'bootDisk', 'bootBios'] as const) {
+      expect(many(key)).toBe(menuDescription(key));
+    }
+    // One node, the host page's sentences.
+    expect(menuDescription('resume', 1)).toBe('The node takes jobs again.');
+  });
+
   it('names and describes Take out of production and Edit inventory', () => {
     expect(menuLabel('takeOut')).toBe('Take out of production…');
     expect(menuDescription('takeOut')).toBe(

@@ -367,7 +367,7 @@ One set of pieces in `src/components/actions/`, used by the panel, the host page
 | `useBatches.ts`, `BatchRunner` in the `Shell` | Sends power batches 10 s apart, across page changes |
 | `src/data/runAction.ts` | Sends an action through `act`, then writes its journal entry (section 11). The Director uses it too |
 
-The names, descriptions and limits stay in the host spec's `actionAsks.ts` (host spec, section 2). The menus are the host spec's (section 3), applied to the checked nodes (maintainer).
+The names, descriptions and limits stay in the host spec's `actionAsks.ts` (host spec, section 2). The menus are the host spec's (section 3), applied to the checked nodes (maintainer). On more than one node, a description that names its node reads in the plural: "These nodes take jobs again." A disabled item on two nodes says "Both are already on.", on more "All 4 are already on.".
 
 **The menus,** for a list of nodes. An item applies to the nodes it can act on; disabled, it says why (maintainer).
 
