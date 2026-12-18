@@ -330,7 +330,9 @@ test('6 hours on Overview carries to a host page and shows the generated-history
     .getByRole('link', { name: 'Metrics' })
     .click();
   const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
-  await expect(metrics.getByText('Prometheus, last 6 hours')).toBeVisible();
+  await expect(
+    metrics.getByText('Prometheus, last 6 hours · min, average and max over the range')
+  ).toBeVisible();
   await expect(metrics.getByRole('button', { name: /generated history/ })).toBeVisible();
   const load = metrics.getByLabel('Load (1 min), last 6 hours');
   await expect(load.getByText(/^\d\d:\d\d$/).first()).toBeVisible();

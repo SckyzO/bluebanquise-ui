@@ -136,7 +136,7 @@ export function Metrics({ host, paused }: { host: string; paused: boolean }) {
   return (
     <Panel
       title="Metrics"
-      sub={`Prometheus, ${phrase}`}
+      sub={`Prometheus, ${phrase} · min, average and max over the range`}
       help={<HistoryNote start={cpu.start} since={cpu.since} />}
       action={<ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />}
     >

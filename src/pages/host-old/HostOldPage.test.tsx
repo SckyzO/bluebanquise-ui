@@ -164,7 +164,9 @@ describe('the host page', () => {
       />
     );
     const metrics = within(screen.getByRole('region', { name: 'Metrics' }));
-    expect(metrics.getByText('Prometheus, last 6 hours')).toBeInTheDocument();
+    expect(
+      metrics.getByText('Prometheus, last 6 hours · min, average and max over the range')
+    ).toBeInTheDocument();
     // Each chart is named with its range, and its time axis is the 6 hours'.
     expect(await metrics.findByLabelText('Load (1 min), last 6 hours')).toBeInTheDocument();
     // Each card asks for the range, and for the last 30 s that its value is read from.
