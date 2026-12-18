@@ -2,7 +2,7 @@
 
 The UI is built on Cosmos 0.14.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0 and 0.14.0 closed. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Fifty-eight gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every entry was checked against the code: the workaround it names is gone, or it was never needed. Fifty-nine gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
 ## Components the app built
 
@@ -108,6 +108,7 @@ Every entry was checked against the code: the workaround it names is gone, or it
 - `Drawer` has no size past `lg` (28rem). The issue panel takes the width of the approved O3 panel, 45rem (`src/pages/operations/IssuePanel.tsx`), through the drawer's `className`: `w-[45rem]` comes after `w-[28rem]` in the stylesheet, so it wins, and the drawer's `max-w-full` keeps it within the screen, the whole width at 390 px. The end-to-end test measures it, since a change in the order of the two classes would bring back 28rem. The proposal is an `xl` size, or a `width` prop.
 - `KpiGrid` gives each card 14 rem at least, with no way to lower it. On the host Overview that puts the four system tiles two by two under 60 rem (1280 px) and in one column on a phone, where the mockup wants one row, and it would put the four metric tiles two by two in the 2560 px middle column. `SystemTiles` (`src/pages/host/SystemTiles.tsx`) draws its own container grid of `KpiCard`s, and `MetricTiles` keeps its own grid. The proposal is a `minCardWidth` prop on `KpiGrid`.
 - `Badge` forwards no `data-*` attributes, so a test cannot mark one and find it by that mark. The tests of the host header (`src/pages/host/HostPageHeader.test.tsx`) read its classes to check its intent instead, which a Cosmos restyle can break.
+- A disabled primary `Button` keeps its fill: it reads as enabled. Cosmos greys a disabled primary button with `disabled:bg-brand-500/50`, a half-strength blue that still looks pressable beside a secondary one, which takes `disabled:opacity-50` and reads as greyed. `OperatorButton` (`src/components/OperatorButton.tsx`) draws a refused primary button as `variant="secondary"`, so Take it on the Now tab and in the issue panel looks as disabled as Probe now does.
 
 ## Not gaps
 
