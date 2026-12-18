@@ -7,7 +7,7 @@ import { Button, DatePicker, Input, Modal, Select, TimePicker } from '@sckyzo/co
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { USER } from '../../app/role';
-import { formatWhen, useTimeZone } from '../../app/time';
+import { formatPickerDay, formatWhen, pickedDay, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Snapshot } from '../../data/model';
@@ -63,12 +63,6 @@ function LabelSpace() {
     </span>
   );
 }
-
-/** A day DatePicker gives, at its midnight, as the dialog holds it. */
-const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-/** A day as the app writes it: "12 Dec 2026". */
-const formatDay = (d: Date) =>
-  d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * The dialog that plans a maintenance, opened at `at` (a slot of the calendar), or with nothing
@@ -233,10 +227,10 @@ export function PlanDialog({
                 label="Start"
                 fullWidth
                 value={when.startDay}
-                format={formatDay}
+                format={formatPickerDay}
                 fromDate={today}
                 // A click on the day picked clears it: the day stays.
-                onChange={(d) => d && moveStart(dayOf(d), when.startClock)}
+                onChange={(d) => d && moveStart(pickedDay(d), when.startClock)}
               />
               <div>
                 <LabelSpace />
@@ -253,10 +247,10 @@ export function PlanDialog({
                 label="End"
                 fullWidth
                 value={when.endDay}
-                format={formatDay}
+                format={formatPickerDay}
                 fromDate={today}
                 error={tooLong ? PLAN_TOO_LONG : undefined}
-                onChange={(d) => d && setWhen((w) => ({ ...w, endDay: dayOf(d) }))}
+                onChange={(d) => d && setWhen((w) => ({ ...w, endDay: pickedDay(d) }))}
               />
               <div>
                 <LabelSpace />

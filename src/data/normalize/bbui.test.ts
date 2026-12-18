@@ -6,7 +6,7 @@ import type {
   BbuiHostRecord,
   BbuiPlan,
 } from '../wire';
-import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal } from './bbui';
+import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './bbui';
 
 const record = (notes: BbuiHostRecord['notes']): BbuiHostRecord => ({
   host: 'c017',
@@ -464,5 +464,21 @@ describe('fromBbuiBoard', () => {
       hosts: ['c018'],
       action: 'added',
     });
+  });
+});
+
+describe('fromBbuiThread', () => {
+  it('keeps the thread oldest first, and more', () => {
+    const thread = fromBbuiThread({
+      entries: [
+        entry({ id: 'j-2', created_at: '2026-12-11T10:00:00Z' }),
+        entry({ id: 'j-1', created_at: '2026-12-11T09:00:00Z' }),
+        entry({ id: 'j-3', created_at: 'soon' }),
+      ],
+      more: true,
+    });
+    expect(thread.entries.map((e) => e.id)).toEqual(['j-1', 'j-2']);
+    expect(thread.entries[0].hosts).toEqual(['c001', 'c002']);
+    expect(thread.more).toBe(true);
   });
 });

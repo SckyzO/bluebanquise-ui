@@ -329,7 +329,7 @@ export interface BbuiLogbookPost {
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
  * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state; 403 on
- * the journal and on first-seen for a viewer, who reads no free text):
+ * the journal, the thread and on first-seen for a viewer, who reads no free text):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -346,11 +346,14 @@ export interface BbuiLogbookPost {
  * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | 201, `BbuiPlan`                                                                                        |
  * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless scheduled                                                                  |
  * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless running and not already ending                                             |
+ * | `POST /api/v1/silence-links`        | `{ silence_id, hosts }`                                           | 201: the store expires it once none of these nodes is in maintenance; 404 for an unknown silence       |
  *
  * Notes, logbook entries, claims and plans write their own journal entries in the store; the client
  * writes only the actions'. A claim emptied by a take-over or a release ends with that entry; the
  * store's worker ends a claim once all its nodes are clear, with `ended` by `bbui`. A firing alert
- * on a node holds its claim, silenced or not: only a pending or resolved one does not.
+ * on a node holds its claim, silenced or not: only a pending or resolved one does not. The worker
+ * also expires a linked silence once none of its nodes is in maintenance, with `Expire silence` by
+ * `bbui`. The board shows no link, so a link moves no revision.
  */
 export interface BbuiHostRecord {
   host: string;
@@ -483,6 +486,16 @@ export interface BbuiJournalPage {
   total: number;
   /** The authors of the entries in the window, sorted: the Person filter's options. */
   authors: string[];
+}
+
+/**
+ * `GET /api/v1/thread?hosts=<set>&since=<ISO>`: the entries on those nodes since then (an entry
+ * matches when its set holds one of them), the 200 newest, oldest first. `more` is true when older
+ * ones were left out. 403 for a viewer, as for the journal.
+ */
+export interface BbuiThread {
+  entries: BbuiJournalEntry[];
+  more: boolean;
 }
 
 // ─── One read of every source ────────────────────────────────────────────────────

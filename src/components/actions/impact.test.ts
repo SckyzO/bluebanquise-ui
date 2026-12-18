@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Host, SlurmJob } from '../../data/model';
+import type { Alert, Host, Silence, SlurmJob } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import type { NodeActionKey } from '../actionAsks';
 import { impactOf } from './impact';
@@ -60,7 +60,7 @@ const jobs = [
   job(6, 'dave', 'c[003-004]'),
   job(7, 'erin', 'c900'),
 ];
-const snapshot = { hosts, jobs: { running: jobs, pending: [] } };
+const snapshot = { hosts, jobs: { running: jobs, pending: [] }, alerts: [], silences: [] };
 const four = ['c001', 'c002', 'c003', 'c004'];
 const info = (text: string) => ({ text, warning: false });
 
@@ -196,6 +196,7 @@ describe('impactOf', () => {
   it('folds the idle nodes into one line', () => {
     const idle = [node('c301', { slurm: 'idle' }), node('c302', { slurm: 'idle' })];
     const lines = impactOf('drain', ['c301', 'c302'], {
+      ...snapshot,
       hosts: idle,
       jobs: { running: [], pending: [] },
     });
@@ -213,5 +214,98 @@ describe('impactOf', () => {
     expect(text).toMatch(
       new RegExp(`^Kills ${s.jobs.running.length} running jobs? of \\d+ users?\\.$`)
     );
+  });
+
+  describe('the silence lines', () => {
+    const alert = (name: string, host: string | null, over: Partial<Alert> = {}): Alert => ({
+      fp: `${name}-${host}`,
+      name,
+      severity: 'critical',
+      host,
+      summary: '',
+      since: 0,
+      state: 'firing',
+      silencedBy: [],
+      ...over,
+    });
+    const silence = (id: string, hosts: string, alertname?: string): Silence => ({
+      id,
+      matchers: [
+        ...(alertname === undefined
+          ? []
+          : [{ name: 'alertname', value: alertname, isRegex: false, isEqual: true }]),
+        { name: 'host', value: hosts, isRegex: hosts.includes('|'), isEqual: true },
+      ],
+      createdBy: 'akim',
+      comment: 'PSU swap',
+      startsAt: 0,
+      endsAt: 1,
+      state: 'active',
+    });
+    const alerts = [
+      ...four.map((h) => alert('HostHighTemperature', h)),
+      alert('NodeDown', 'c001'),
+      // Not firing, or on another node: not muted by a silence on the four.
+      alert('HostHighTemperature', 'c303', { state: 'pending' }),
+      alert('HostHighTemperature', 'c017'),
+      alert('SlurmNodesDrainedLong', null),
+    ];
+    const s = { ...snapshot, alerts };
+
+    it('Silence: the firing alerts it mutes, and what still notifies for one alert name', () => {
+      expect(impactOf('silence', four, s, 'HostHighTemperature')).toEqual([
+        info('Mutes 4 firing alerts now.'),
+        info('NodeDown and the other alerts on these nodes still notify.'),
+      ]);
+      expect(impactOf('silence', ['c001'], s, 'HostHighTemperature')).toEqual([
+        info('Mutes 1 firing alert now.'),
+        info('NodeDown and the other alerts on this node still notify.'),
+      ]);
+      // NodeDown is the scope: the other alerts still notify.
+      expect(impactOf('silence', four, s, 'NodeDown')).toEqual([
+        info('Mutes 1 firing alert now.'),
+        info('The other alerts on these nodes still notify.'),
+      ]);
+      // Every alert of these nodes: the first sentence alone.
+      expect(impactOf('silence', four, s, null)).toEqual([info('Mutes 5 firing alerts now.')]);
+      // Nothing fires there yet: the silence comes before the alert.
+      expect(impactOf('silence', ['c303'], s, null)).toEqual([
+        info('No alert fires on this node now: the silence mutes them once they do.'),
+      ]);
+      expect(impactOf('silence', ['c303', 'c304'], s, 'NodeDown')).toEqual([
+        info('NodeDown does not fire on these nodes now: the silence mutes it once it does.'),
+        info('The other alerts on these nodes still notify.'),
+      ]);
+    });
+
+    it('Expire silence: the alerts that no other silence still holds notify again', () => {
+      const wide = silence('3f2a1b2c-0000', 'c001|c002|c003|c004', 'HostHighTemperature');
+      const other = silence('9b1c0000-1111', 'c002');
+      const muted = [
+        alert('HostHighTemperature', 'c001', { state: 'silenced', silencedBy: [wide.id] }),
+        // Held by another silence too, which the set does not end: it stays muted.
+        alert('HostHighTemperature', 'c002', {
+          state: 'silenced',
+          silencedBy: [wide.id, 'kept'],
+        }),
+        alert('HostHighTemperature', 'c003', { state: 'silenced', silencedBy: [wide.id] }),
+        alert('HostHighTemperature', 'c004', { state: 'silenced', silencedBy: [wide.id] }),
+        alert('NodeDown', 'c002', { state: 'silenced', silencedBy: [other.id] }),
+      ];
+      const kept = silence('kept', 'c900');
+      const state = { ...snapshot, alerts: muted, silences: [wide, other, kept] };
+      // Checked on c002: both of its silences end, the wide one on its four nodes.
+      expect(impactOf('expireSilence', ['c002'], state)).toEqual([
+        info('4 alerts notify again.'),
+        info('Ends silence 3f2a1b2c… on c[001-004]: HostHighTemperature, by akim, "PSU swap".'),
+        info('Ends silence 9b1c0000… on c002: every alert, by akim, "PSU swap".'),
+      ]);
+      expect(impactOf('expireSilence', ['c002'], { ...state, silences: [other, kept] })[0]).toEqual(
+        info('1 alert notifies again.')
+      );
+      expect(impactOf('expireSilence', ['c002'], { ...state, alerts: [] })[0]).toEqual(
+        info('No alert notifies again: none is muted by these silences alone.')
+      );
+    });
   });
 });

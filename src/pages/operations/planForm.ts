@@ -1,11 +1,8 @@
 // The plan dialog's pure parts (spec §9): its times as the pickers hold them, where it opens, and
 // what it says under the nodes and for a conflict.
-// The pickers draw in the browser's zone: a day is a `Date` at its midnight there, as DatePicker
-// takes it, and a clock is "HH:MM", as TimePicker takes it. A time is composed from them in the
-// Times zone with `Date.UTC` and `fromWallClock`, and read back with `wallClock`, never through a
-// `Date` of the browser's zone, where a time the browser's zone skips in spring moves an hour.
-import { zoneSuffix } from '../../app/time';
-import { fromWallClock, wallClock } from '../../data/day';
+// The pickers' times are `src/app/time.ts`'s, which the silence dialog reads too.
+import { pickerClock, pickerDay, timeOf, zoneSuffix } from '../../app/time';
+import { wallClock } from '../../data/day';
 import type { Plan } from '../../data/model';
 import { NO_SLURM_NODE, type PlanConflict } from '../../data/plans';
 import { HOUR } from '../../data/validate';
@@ -35,34 +32,16 @@ export interface When {
   endClock: string;
 }
 
-/** The time `day` at `clock` ("08:00") stands for in `timeZone`, or NaN with no time. */
-export function timeOf(day: Date, clock: string, timeZone: string | undefined): number {
-  const match = /^(\d{2}):(\d{2})$/.exec(clock);
-  if (match === null) return NaN;
-  const [hours, minutes] = [Number(match[1]), Number(match[2])];
-  return fromWallClock(
-    Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes),
-    timeZone
-  );
-}
-
-/**
- * The day of `t` in `timeZone`, as DatePicker takes it: the midnight of its wall-clock date. Not
- * `toCalendarDate`'s day: that one builds the whole wall clock in the browser's zone, and a time
- * the browser skips just before midnight, as Nuuk does in spring, lands on the next day.
- */
-export function pickerDay(t: number, timeZone: string | undefined): Date {
-  const wall = new Date(wallClock(t, timeZone));
-  return new Date(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate());
-}
+// The plan dialog and its tests read them here, as before they moved.
+export { pickerDay, timeOf };
 
 /** A plan from `start` to `end`, as the pickers hold it, in `timeZone`. */
 export function whenOf(start: number, end: number, timeZone: string | undefined): When {
   return {
     startDay: pickerDay(start, timeZone),
-    startClock: clockOfWall(wallClock(start, timeZone)),
+    startClock: pickerClock(start, timeZone),
     endDay: pickerDay(end, timeZone),
-    endClock: clockOfWall(wallClock(end, timeZone)),
+    endClock: pickerClock(end, timeZone),
   };
 }
 

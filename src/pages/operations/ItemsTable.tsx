@@ -1,7 +1,7 @@
 // Now's table (spec §5): one row per item, part of one, or return; its stage, what it is, its
-// nodes, its age, who is on it, its last update, and the action it offers. A viewer reads no free
-// text (types.ts): the public titles, and who, when and the kind of an update. A row is keyed by
-// its node set, never by its cause, which carries reasons.
+// nodes, its age, who is on it, its last update, and the action it offers. A click, or Enter, on a
+// row opens its panel. A viewer reads no free text (types.ts): the public titles, and who, when and
+// the kind of an update. A row is keyed by its node set, never by its cause, which carries reasons.
 import {
   Avatar,
   AvatarGroup,
@@ -9,20 +9,20 @@ import {
   Button,
   DataTable,
   Link,
-  Tooltip,
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { useMemo, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
+import { OperatorButton } from '../../components/OperatorButton';
 import { SeverityBadge } from '../../components/SeverityBadge';
-import { OPERATOR_NEEDED } from '../../components/actions/guards';
 import { useConfig, type OperationsConfig } from '../../config';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { NO_UPDATE_TONE, ageTone, formatDuration, noUpdateText } from './age';
-import { STAGE_ORDER, freeHosts, titleOf } from './rows';
+import { ROW_NODES } from './rowFocus';
+import { STAGE_ORDER, freeHosts, holderNames, titleOf } from './rows';
 import { STAGE_INTENT } from './stageIntent';
 import type { LastUpdate, Row } from './stages';
 import type { Chip, Stage } from './types';
@@ -70,7 +70,7 @@ const wholeItem = (row: Row) =>
   row.item !== null && row.hosts.length === row.item.hosts.length ? row.item : null;
 
 /** A node's state on its layer where the chip is one; an alert's severity otherwise. */
-function ChipBadge({ chip }: { chip: Chip }) {
+export function ChipBadge({ chip }: { chip: Chip }) {
   switch (chip) {
     case 'Error':
       return <NodeStateBadge layer="sup" state="error" />;
@@ -161,7 +161,10 @@ function What({
 
 const nodes = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`;
 
-/** "c[129-160] (r05, 32)": the set, the racks that name the item, the count. */
+/**
+ * "c[129-160] (r05, 32)": the set, the racks that name the item, the count. It names the row's nodes
+ * for the focus to find the row by (`rowFocus.ts`).
+ */
 function Nodes({ row }: { row: Row }) {
   const whole = wholeItem(row);
   const racks = whole?.racks ?? [];
@@ -171,7 +174,10 @@ function Nodes({ row }: { row: Row }) {
     row.hosts.length > 1 ? String(row.hosts.length) : null,
   ].filter((part) => part !== null);
   return (
-    <span className={`break-words ${row.stage === 'back' ? MUTED : ''}`}>
+    <span
+      {...{ [ROW_NODES]: row.hosts.join(' ') }}
+      className={`break-words ${row.stage === 'back' ? MUTED : ''}`}
+    >
       <span className="font-mono">{fold(row.hosts)}</span>
       {where.length > 0 && ` (${where.join(', ')})`}
     </span>
@@ -206,12 +212,6 @@ function Age({
   );
 }
 
-/** "jdoe", "alice and mlefevre", "jdoe, alice and 2 more". */
-function namesOf(names: string[]): string {
-  if (names.length <= 2) return names.join(' and ');
-  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
-}
-
 function Who({ row }: { row: Row }) {
   const { holders, total, startedBy } = row.who;
   if (holders.length === 0) {
@@ -224,7 +224,7 @@ function Who({ row }: { row: Row }) {
     );
   }
   const held = holders.reduce((n, h) => n + h.count, 0);
-  const names = namesOf(holders.map((h) => (h.mine ? 'you' : h.user)));
+  const names = holderNames(holders);
   return (
     <span className="inline-flex items-center gap-2">
       <AvatarGroup size="xs" max={3} avatars={holders.map((h) => ({ name: h.user }))} />
@@ -305,13 +305,9 @@ function Action({
   const name = `${label} ${fold(row.hosts)}`;
   if (!canAct) {
     return (
-      <Tooltip content={OPERATOR_NEEDED}>
-        <span tabIndex={0}>
-          <Button size="sm" variant="secondary" disabled aria-label={name}>
-            {label}
-          </Button>
-        </span>
-      </Tooltip>
+      <OperatorButton size="sm" variant="secondary" aria-label={name}>
+        {label}
+      </OperatorButton>
     );
   }
   switch (row.action) {
@@ -345,9 +341,10 @@ function Action({
 /**
  * The rows, 25 a page, each column sortable; with no sort, the default order of `stagesOf`. Take
  * it hands over the nodes nobody holds, Take over… the row, for its dialog; Finish opens the host
- * page. `canRead` false shows no free text, `canAct` false disables the actions. A row is not a
- * button: the panel comes later. With no row, the empty state says why: the filters are the
- * caller's, so `DataTable` cannot tell nothing to show from everything filtered out.
+ * page. A click, or Enter, on a row hands it to `onOpen`, for its panel; a click on its action does
+ * not. `canRead` false shows no free text, `canAct` false disables the actions. With no row, the
+ * empty state says why: the filters are the caller's, so `DataTable` cannot tell nothing to show
+ * from everything filtered out.
  */
 export function ItemsTable({
   rows,
@@ -355,6 +352,7 @@ export function ItemsTable({
   canRead,
   onTake,
   onTakeOver,
+  onOpen,
   emptyTitle,
   emptyDescription,
   emptyAction,
@@ -364,6 +362,7 @@ export function ItemsTable({
   canRead: boolean;
   onTake(hosts: string[]): void;
   onTakeOver(row: Row): void;
+  onOpen(row: Row): void;
   emptyTitle: string;
   emptyDescription?: string;
   emptyAction?: ReactNode;
@@ -433,6 +432,7 @@ export function ItemsTable({
       columns={columns}
       // The node set: a node is in one row at most, and a cause carries reasons.
       rowKey={(row) => fold(row.hosts)}
+      onRowClick={onOpen}
       renderRowAction={(row) => (
         <Action row={row} canAct={canAct} onTake={onTake} onTakeOver={onTakeOver} />
       )}

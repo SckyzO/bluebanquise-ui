@@ -32,11 +32,13 @@ import { useStepRun } from './host/useStepRun';
 
 const selectNow = (s: Snapshot) => s.now;
 const selectSources = (s: Snapshot) => s.sources;
+const selectSilences = (s: Snapshot) => s.silences;
 
 function HostPage({ detail, section }: { detail: HostDetail; section: HostSection }) {
   const { name } = detail.host;
   const now = useSnapshot(selectNow);
   const sources = useSnapshot(selectSources);
+  const silences = useSnapshot(selectSilences);
   const alerts = useSnapshot(
     useCallback((s: Snapshot) => s.alerts.filter((a) => a.host === name), [name])
   );
@@ -89,7 +91,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     }
     // The card shows a button only while its action applies, as the menu does:
     // host/buttonItems.test.tsx checks that each state that shows a button gives its item.
-    const item = menuItems([detail.host], { role, sources }).find((i) => i.key === kind);
+    const item = menuItems([detail.host], { role, sources, silences }).find((i) => i.key === kind);
     if (item !== undefined && item.disabled === null) openItem(item, returnFocus);
   };
   const openLogbook: OpenLogbook = useCallback(

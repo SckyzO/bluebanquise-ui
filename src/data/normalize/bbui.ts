@@ -6,10 +6,19 @@ import type {
   HostStore,
   JournalEntry,
   JournalPage,
+  JournalThread,
   Plan,
 } from '../model';
 import { expand, NodesetError } from '../nodeset';
-import type { BbuiBoard, BbuiBoardEntry, BbuiHostRecord, BbuiJournalPage, BbuiPlan } from '../wire';
+import type {
+  BbuiBoard,
+  BbuiBoardEntry,
+  BbuiHostRecord,
+  BbuiJournalEntry,
+  BbuiJournalPage,
+  BbuiPlan,
+  BbuiThread,
+} from '../wire';
 
 // The nodes of a wire node set: none for an empty one (an action on no host), null for a set that
 // does not expand.
@@ -64,8 +73,22 @@ export function fromBbuiHost(wire: BbuiHostRecord): HostStore {
  * kept. The total and the authors are the store's.
  */
 export function fromBbuiJournal(wire: BbuiJournalPage): JournalPage {
+  return {
+    entries: readEntries(wire.entries).sort((a, b) => b.at - a.at),
+    total: wire.total,
+    authors: wire.authors,
+  };
+}
+
+/** The thread of an issue, oldest first, read as the journal is. `more` is the store's. */
+export function fromBbuiThread(wire: BbuiThread): JournalThread {
+  return { entries: readEntries(wire.entries).sort((a, b) => a.at - b.at), more: wire.more };
+}
+
+// The entries of the wire as the model has them, in the order given; those that do not read are dropped.
+function readEntries(wire: BbuiJournalEntry[]): JournalEntry[] {
   const entries: JournalEntry[] = [];
-  for (const e of wire.entries) {
+  for (const e of wire) {
     const at = Date.parse(e.created_at);
     const hosts = nodesOf(e.hosts);
     if (Number.isNaN(at) || hosts === null) continue;
@@ -83,11 +106,7 @@ export function fromBbuiJournal(wire: BbuiJournalPage): JournalPage {
       at,
     });
   }
-  return {
-    entries: entries.sort((a, b) => b.at - a.at),
-    total: wire.total,
-    authors: wire.authors,
-  };
+  return entries;
 }
 
 // A time of the wire in ms, null when it does not parse.

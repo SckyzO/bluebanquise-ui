@@ -582,3 +582,146 @@ test.describe('Actions from the palette', () => {
     await expect(entry).toContainText('firmware update');
   });
 });
+
+// The issue panel and the silences on the seeded world: a click on a row opens `?issue=<node>`, and
+// the node menus act on the nodes checked in it.
+test.describe('The issue panel', () => {
+  const table = (page: Page) => page.getByRole('table', { name: 'Items' });
+  const rowOf = (page: Page, nodes: string) =>
+    table(page)
+      .getByRole('row')
+      .filter({ has: page.getByText(nodes, { exact: true }) });
+  const panel = (page: Page, name: RegExp | string) => page.getByRole('dialog', { name });
+
+  /** Plays the rack scenario's first step, as the Now tab's storm test does, and stays on Now. */
+  async function playRackStep1(page: Page) {
+    await page.goto('/operations?director=1');
+    await expect(rowOf(page, 'c145')).toBeVisible();
+    const director = page.getByRole('region', { name: 'Director' });
+    await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
+    const follow = director.getByRole('switch', { name: /^Follow/ });
+    if (await follow.isChecked()) await follow.click();
+    await expect(follow).not.toBeChecked();
+    const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+    await director.getByRole('button', { name: 'Start' }).click();
+    await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
+    await director.getByRole('button', { name: 'Next step' }).click();
+    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+    const storm = table(page).getByRole('row').filter({ hasText: 'Rack r05 is down' });
+    await expect(storm).toHaveCount(1);
+    return storm;
+  }
+
+  test('the panel is 45rem wide, as O3 draws it, and takes the whole width at 390 px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1340, height: 900 });
+    await page.goto('/operations?issue=c330');
+    const drawer = panel(page, /BMC answers/);
+    await expect(drawer).toBeVisible();
+    await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(720);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+    await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(viewport);
+  });
+
+  test('a click on c330 opens its panel; Drain… takes the node for you and the thread says so', async ({
+    page,
+  }) => {
+    await page.goto('/operations');
+    await rowOf(page, 'c330').getByRole('cell').nth(2).click();
+    await expect(page).toHaveURL(/[?&]issue=c330(&|$)/);
+    const drawer = panel(page, /BMC answers/);
+    await expect(drawer).toBeVisible();
+
+    await drawer.getByRole('button', { name: 'Actions' }).click();
+    await page.getByRole('menuitem', { name: /^Drain…/ }).click();
+    const dialog = panel(page, 'Drain c330');
+    await expect(dialog.getByRole('textbox', { name: /^Reason/ })).toHaveValue(
+      'BMC answers (bmc), '
+    );
+    await expect(dialog.getByRole('list', { name: /impact/i })).toBeVisible();
+    await dialog.getByRole('textbox', { name: /^Reason/ }).fill('BMC answers (bmc), drained');
+    await dialog.getByRole('button', { name: 'Drain c330' }).click();
+    await expect(dialog.getByRole('list', { name: 'Nodes' }).getByRole('listitem')).toHaveCount(1);
+    await expect(dialog.getByRole('list', { name: 'Nodes' })).toContainText('c330');
+    await expect(dialog.getByRole('list', { name: 'Nodes' })).toContainText('Done');
+    // The result says what the action took.
+    await expect(dialog.getByText('c330 is now yours.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+    // The action took the free node: the item is Taken by jdoe.
+    await expect(rowOf(page, 'c330').getByText('Taken', { exact: true })).toBeVisible();
+    await expect(rowOf(page, 'c330').getByText('you', { exact: true })).toBeVisible();
+    // The thread shows the action.
+    const thread = drawer.getByRole('list', { name: 'Thread' });
+    await expect(thread).toContainText('c330 Drain: BMC answers (bmc), drained');
+    await expect(thread).toContainText('jdoe');
+  });
+
+  test('on the storm item, Start maintenance… asks for "32" and Confirm waits for it', async ({
+    page,
+  }) => {
+    const storm = await playRackStep1(page);
+    await storm.getByRole('cell').nth(2).click();
+    const drawer = panel(page, /Rack r05 is down/);
+    await expect(drawer).toBeVisible();
+
+    await drawer.getByRole('button', { name: 'Actions' }).click();
+    await page.getByRole('menuitem', { name: /^Start maintenance…/ }).click();
+    const dialog = panel(page, /^Start maintenance on/);
+    await dialog.getByRole('textbox', { name: /^Reason/ }).fill('Rack r05 is down, power back');
+    const confirm = dialog.getByRole('button', { name: 'Start maintenance on 32 nodes' });
+    await expect(confirm).toBeDisabled();
+    const typed = dialog.getByRole('textbox', { name: /^Type 32 to confirm/ });
+    await typed.fill('31');
+    await expect(confirm).toBeDisabled();
+    await typed.fill('32');
+    await expect(confirm).toBeEnabled();
+  });
+
+  test('as an operator, Power on the storm item is disabled: "Admin only on more than one node."', async ({
+    page,
+  }) => {
+    const storm = await playRackStep1(page);
+    await storm.getByRole('cell').nth(2).click();
+    const drawer = panel(page, /Rack r05 is down/);
+    await expect(drawer).toBeVisible();
+
+    await drawer.getByRole('button', { name: 'Power', exact: true }).click();
+    const powerOn = page.getByRole('menuitem', { name: /^Power on/ });
+    await expect(powerOn).toBeDisabled();
+    await expect(powerOn).toContainText('Admin only on more than one node.');
+  });
+
+  test('Silence on c145 for 1 h, every alert of the node: the Alerts page shows it silenced', async ({
+    page,
+  }) => {
+    await page.goto('/operations');
+    await rowOf(page, 'c145').getByRole('cell').nth(2).click();
+    const drawer = panel(page, /Services running/);
+    await expect(drawer).toBeVisible();
+
+    await drawer.getByRole('button', { name: 'Actions' }).click();
+    await page.getByRole('menuitem', { name: /^Silence…/ }).click();
+    const dialog = panel(page, /^Silence/);
+    // The radio's input sits under its label: click the label, then read the input.
+    await dialog.getByText('Every alert of this node', { exact: true }).click();
+    await expect(dialog.getByRole('radio', { name: 'Every alert of this node' })).toBeChecked();
+    await dialog.getByText('1 h', { exact: true }).click();
+    await expect(dialog.getByRole('radio', { name: '1 h', exact: true })).toBeChecked();
+    await dialog.getByRole('textbox', { name: /^Comment/ }).fill('c145 under watch');
+    await dialog.getByRole('button', { name: 'Create silence' }).click();
+    await expect(dialog.getByText(/Silence \S+ created/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+    // The silence lives in the simulated store: go to Alerts without a load.
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Alerts', exact: true })
+      .click();
+    await page.getByRole('radio', { name: /^Silenced/ }).click();
+    await expect(page.locator('[data-alert-fp]').filter({ hasText: 'c145' }).first()).toBeVisible();
+  });
+});

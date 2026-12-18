@@ -1,7 +1,7 @@
 // The node menus, Power and Actions, for a list of nodes: each item, the nodes it acts on, why it
 // is disabled, and its dot. Pure: the host page, the palette and the panel draw them. One node gets
 // the host page's menu; more get every item, each said for the nodes it can act on.
-import type { Host, Snapshot } from '../../data/model';
+import type { Host, Silence, Snapshot } from '../../data/model';
 import { NO_SLURM_NODE } from '../../data/plans';
 import {
   inMaintenance,
@@ -10,11 +10,16 @@ import {
   slurmOut,
   type ProductionInput,
 } from '../../data/production';
+import { hostsOf, silencesOn } from '../../data/silences';
 import type { StoreRole } from '../../data/source';
 import { INVENTORY_ASK, menuDescription, menuLabel, type NodeActionKey } from '../actionAsks';
 import { roleRefusal } from './guards';
 
-export type MenuGroup = 'power' | 'boot' | 'production' | 'supervision' | 'slurm' | 'inventory';
+export type MenuGroup =
+  'power' | 'boot' | 'production' | 'alertmanager' | 'supervision' | 'slurm' | 'inventory';
+
+/** Why Expire silence… is disabled on nodes no active silence is on, and why nothing was sent. */
+export const NO_SILENCE = 'No silence on these nodes.';
 
 export interface MenuItem {
   key: NodeActionKey;
@@ -45,6 +50,8 @@ export interface MenuContext {
    * words of its card ("Back to production is still running."). The item stays in the menu.
    */
   running?: string | null;
+  /** Alertmanager's silences: Expire silence… acts on the nodes an active one is on. */
+  silences: readonly Silence[];
 }
 
 /** A node as the rules read it. */
@@ -53,45 +60,62 @@ interface NodeView {
   input: ProductionInput;
   /** What Operation says of its power; null when it does not vouch for it: the pack answers. */
   power: 'on' | 'off' | null;
+  /** An active silence is on it. */
+  silenced: boolean;
 }
 
-interface Rule {
+interface RuleBase {
   key: NodeActionKey;
   group: MenuGroup;
-  /** Why the item leaves the node out, or null when it acts on it. Absent: it acts on every node. */
-  why?: (n: NodeView) => string | null;
-  /**
-   * On one node, as the host page draws it: `show`, the item is in the menu only when it applies
-   * (Start or End maintenance, Drain or Resume); `disabled`, it is there, disabled with these words
-   * when it does not apply; `acts`, it acts on the node whatever its state.
-   */
-  one?: { show: (n: NodeView) => boolean } | { disabled: string } | 'acts';
-  /** On two nodes or more, why it is disabled when it acts on none of them. */
-  none?: (count: number, nodes: NodeView[]) => string;
   /** The node is in the state the item handles. */
   dot?: (n: NodeView) => boolean;
 }
 
+/** An item that acts on every node: only the role disables it. */
+interface EveryNodeRule extends RuleBase {
+  why?: undefined;
+  one?: undefined;
+  none?: undefined;
+}
+
+/** An item that leaves nodes out says why, and why it is disabled when it acts on none. */
+interface SomeNodesRule extends RuleBase {
+  /** Why the item leaves the node out, or null when it acts on it. */
+  why: (n: NodeView) => string | null;
+  /**
+   * On one node, as the host page draws it: `show`, the item is in the menu only when it applies
+   * (Start or End maintenance, Drain or Resume); `disabled`, it is there, disabled with these words
+   * when it does not apply; `acts`, it acts on the node whatever its state. Absent: `none`'s words.
+   */
+  one?: { show: (n: NodeView) => boolean } | { disabled: string } | 'acts';
+  /** Why it is disabled when it acts on none of the nodes. */
+  none: (count: number, nodes: NodeView[]) => string;
+}
+
+type Rule = EveryNodeRule | SomeNodesRule;
+
 const isSlurm = (n: NodeView) => n.host.slurm !== null;
+/** "Both are", "All 3 are": the nodes an item acts on none of. */
+const allAre = (count: number) => (count === 2 ? 'Both are' : `All ${count} are`);
 const slurmInProduction = (n: NodeView) => isSlurm(n) && productionOf(n.input).state === 'in';
 const supervisionSays = (n: NodeView) => !isStale(n.input, 'supervision');
 const slurmSays = (n: NodeView) => !isStale(n.input, 'slurm');
 
-/** Spec §7's table, in its order. The Alertmanager group comes with the silences (10.4). */
+/** Spec §7's table, in its order. */
 const RULES: Rule[] = [
   {
     key: 'powerOn',
     group: 'power',
     why: (n) => (n.power === 'on' ? 'already on' : null),
     one: { disabled: 'Already on.' },
-    none: (count) => `All ${count} are already on.`,
+    none: (count) => `${allAre(count)} already on.`,
   },
   {
     key: 'powerOff',
     group: 'power',
     why: (n) => (n.power === 'off' ? 'already off' : null),
     one: { disabled: 'Already off.' },
-    none: (count) => `All ${count} are already off.`,
+    none: (count) => `${allAre(count)} already off.`,
   },
   {
     key: 'powerReset',
@@ -111,6 +135,16 @@ const RULES: Rule[] = [
     one: { show: slurmInProduction },
     none: () => 'None of them is a Slurm node in production.',
   },
+  // A silence can come before the alert: Silence… acts on every node. Neither carries a dot, so N
+  // stays a count of production states.
+  { key: 'silence', group: 'alertmanager' },
+  {
+    key: 'expireSilence',
+    group: 'alertmanager',
+    why: (n) => (n.silenced ? null : 'no silence'),
+    one: { disabled: 'No silence on this node.' },
+    none: () => NO_SILENCE,
+  },
   {
     key: 'ack',
     group: 'supervision',
@@ -124,7 +158,7 @@ const RULES: Rule[] = [
     group: 'supervision',
     why: (n) => (inMaintenance(n.host) ? 'already in maintenance' : null),
     one: { show: (n) => !inMaintenance(n.host) },
-    none: (count) => `All ${count} are in maintenance already.`,
+    none: (count) => `${allAre(count)} in maintenance already.`,
   },
   {
     key: 'maintStop',
@@ -147,7 +181,7 @@ const RULES: Rule[] = [
       !nodes.some(isSlurm)
         ? NO_SLURM_NODE
         : nodes.every(isSlurm)
-          ? `All ${count} are drained already.`
+          ? `${allAre(count)} drained already.`
           : 'Every Slurm node among them is drained already.',
   },
   {
@@ -168,13 +202,12 @@ function disabledOf(rule: Rule, nodes: NodeView[], acted: number, ctx: MenuConte
   const refusal = roleRefusal(ctx.role, rule.key, nodes.length);
   if (refusal !== null) return refusal;
   if (rule.key === 'takeOut' && ctx.running) return ctx.running;
-  if (acted > 0) return null;
-  // A rule with no `why` acts on every node: only a rule that leaves nodes out, and so says why
-  // with `one` and `none`, gets here.
+  // A rule with no `why` acts on every node, and the list is never empty.
+  if (acted > 0 || rule.why === undefined) return null;
   if (nodes.length === 1 && typeof rule.one === 'object' && 'disabled' in rule.one) {
     return rule.one.disabled;
   }
-  return rule.none!(nodes.length, nodes);
+  return rule.none(nodes.length, nodes);
 }
 
 /** The item of a rule on these nodes; null when one node does not show it. */
@@ -195,8 +228,9 @@ function itemOf(rule: Rule, nodes: NodeView[], ctx: MenuContext): MenuItem | nul
     key: rule.key,
     group: rule.group,
     label: menuLabel(rule.key),
-    // Every node action has a sentence: only Probe now, a button, has none.
-    description: disabled ?? menuDescription(rule.key)!,
+    // Every node action has a sentence: only Probe now, a button, has none. In the plural on the
+    // nodes it acts on, when there are more than one.
+    description: disabled ?? menuDescription(rule.key, hosts.length)!,
     hosts,
     leftOut,
     disabled,
@@ -207,14 +241,16 @@ function itemOf(rule: Rule, nodes: NodeView[], ctx: MenuContext): MenuItem | nul
 /**
  * The items of Power and Actions for `hosts`, in spec §7's order. On one node, the host page's
  * menu: Start or End maintenance, Drain or Resume, whichever applies, Take out of production on a
- * Slurm node in production, and for the admin Edit inventory, "Coming next". On more, every item,
- * disabled with why when it acts on none of them; Power on, off and reset are the admin's. A
- * viewer gets every item disabled. A pack with no fresh data on a node puts no dot on it; with no
- * fresh Operation data, every power item acts on the node.
+ * Slurm node in production, Silence… and Expire silence…, and for the admin Edit inventory,
+ * "Coming next". On more, every item, disabled with why when it acts on none of them; Power on,
+ * off and reset are the admin's. A viewer gets every item disabled. A pack with no fresh data on a
+ * node puts no dot on it; with no fresh Operation data, every power item acts on the node.
  */
 export function menuItems(hosts: readonly Host[], ctx: MenuContext): MenuItem[] {
   // No node, no menu: an item would have nothing to act on and no node to say why.
   if (hosts.length === 0) return [];
+  const names = hosts.map((h) => h.name);
+  const silenced = new Set(silencesOn(ctx.silences, names).flatMap((s) => hostsOf(s, names)));
   const nodes: NodeView[] = hosts.map((host) => {
     const input = { detail: { host }, sources: ctx.sources };
     // As the host page reads it: with stale Operation data, the pack answers for itself.
@@ -222,7 +258,7 @@ export function menuItems(hosts: readonly Host[], ctx: MenuContext): MenuItem[] 
       !isStale(input, 'operation') && (host.power === 'on' || host.power === 'off')
         ? host.power
         : null;
-    return { host, input, power };
+    return { host, input, power, silenced: silenced.has(host.name) };
   });
   const items = RULES.flatMap((rule) => itemOf(rule, nodes, ctx) ?? []);
   if (nodes.length === 1 && ctx.role === 'admin') {

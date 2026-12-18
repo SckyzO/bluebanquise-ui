@@ -61,6 +61,21 @@ describe('useStoreWrite', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('says nothing when `done` gives null: the screen that wrote says it itself', () => {
+    const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
+    let ok = false;
+    act(() => {
+      ok = result.current(
+        () => null,
+        () => ['c301']
+      );
+    });
+    expect(ok).toBe(true);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('toasts the refusal and returns false', () => {
     const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
     let ok = true;

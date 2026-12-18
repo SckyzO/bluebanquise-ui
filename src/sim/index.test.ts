@@ -351,6 +351,13 @@ describe('createSimulatorSource actions', () => {
       await expect(source.queryJournal(query())).resolves.toMatchObject({});
     });
 
+    it('queryThread refuses a viewer', async () => {
+      const source = createSimulatorSource();
+      await expect(source.queryThread(['c017'], 0)).resolves.toMatchObject({ more: false });
+      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+      await expect(source.queryThread(['c017'], 0)).rejects.toThrow('operators only');
+    });
+
     it('publishes when the identity changes, and not when it stays', () => {
       const source = createSimulatorSource();
       const listener = vi.fn();

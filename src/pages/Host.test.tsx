@@ -1263,7 +1263,11 @@ describe('the host page', () => {
       { ...fires, name: 'NodeDown', severity: 'critical', summary: 'c001 is not answering' },
       { ...fires, name: 'NodeBMCUnreachable', severity: 'warning', summary: 'BMC of c001' }
     );
-    silence(world, { alertname: 'NodeDown', host: 'c001' }, 1, 'akim');
+    silence(
+      world,
+      { alertname: 'NodeDown', hosts: ['c001'], endsAt: world.now + 3600e3, comment: 'c' },
+      'akim'
+    );
     const inhibited = createSimulatorSource(world);
     expect(
       inhibited

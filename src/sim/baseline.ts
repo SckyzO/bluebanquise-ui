@@ -265,7 +265,7 @@ function baselineAlerts(w: World, now: number): void {
   }
   w.silences.push({
     id: uuid(w.rand),
-    matchers: { alertname: 'NodeClockSkew', host: 'svc4' },
+    matchers: { alertname: 'NodeClockSkew', hosts: ['svc4'] },
     createdBy: 'akim',
     comment: 'chrony rework on svc4',
     startsAt: now - 2 * HOUR,

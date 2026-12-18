@@ -1,13 +1,13 @@
 import { Button, Modal, ProgressBar, Spinner } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { ScrollRegion } from '../ScrollRegion';
 import { actionTitle, journalLead, type DialogKey } from './actionText';
-import type { SentAction } from './useBatches';
+import type { MaintenanceStep, SentAction } from './useBatches';
 
 /** An action the dialog sent: never Probe now, a button with no dialog. */
 export type DialogSent = SentAction & { key: DialogKey };
@@ -17,7 +17,10 @@ type RowState = 'done' | 'failed' | 'pending';
 interface Row {
   host: string;
   state: RowState;
-  /** The pack's detail, a batch's refusal, or when the batch of a node not done yet goes. */
+  /**
+   * The pack's detail; why it was not sent, for a batch or a take-out's maintenance; or, for a node
+   * not done yet, when its batch goes, or "drained, maintenance next" between a take-out's two steps.
+   */
   text: string | null;
 }
 
@@ -34,6 +37,9 @@ const selectNow = (s: Snapshot) => s.now;
 /** What a node reads when its job ended with no result for it: failed, so the result can end. */
 const NO_RESULT = 'The job ended with no result for this node.';
 
+/** A take-out's node between its two steps. */
+const MAINTENANCE_NEXT = 'drained, maintenance next';
+
 function rowOf(host: string, job: ActionJob | undefined, pending: string | null): Row {
   const result = job?.results[host];
   if (result !== undefined) {
@@ -46,15 +52,40 @@ function rowOf(host: string, job: ActionJob | undefined, pending: string | null)
 }
 
 /**
+ * A take-out's node: its drain's row until the drain took it, then "drained, maintenance next", and
+ * done once maintenance started on it. A maintenance not sent fails it with why.
+ */
+function takeOutRow(
+  host: string,
+  drain: ActionJob | undefined,
+  maintenance: MaintenanceStep,
+  jobs: ReadonlyMap<string, ActionJob>
+): Row {
+  const drained = rowOf(host, drain, null);
+  if (drained.state !== 'done') return drained;
+  if (maintenance.refused !== null) return { host, state: 'failed', text: maintenance.refused };
+  const job = maintenance.job === null ? undefined : jobs.get(maintenance.job);
+  return rowOf(host, job, MAINTENANCE_NEXT);
+}
+
+/**
  * Where each node of the action is, in the order sent: its job's result, else not done yet. A
- * batched node says its batch and when it goes, or went; a batch left unsent fails with why.
+ * batched node says its batch and when it goes, or went; a batch left unsent fails with why. A
+ * take-out's node follows its drain, then its maintenance. An action on Alertmanager has no job:
+ * every node is done, with what Alertmanager answered.
  */
 function rowsOf(
   sent: DialogSent,
   jobs: ReadonlyMap<string, ActionJob>,
   timeZone: string | undefined
 ): Row[] {
-  const { batches } = sent;
+  const { answered, batches, maintenance } = sent;
+  if (answered !== null) {
+    return sent.hosts.map((host) => ({ host, state: 'done', text: answered[host] ?? null }));
+  }
+  if (maintenance !== null) {
+    return sent.hosts.map((host) => takeOutRow(host, jobs.get(sent.id), maintenance, jobs));
+  }
   if (batches === null) return sent.hosts.map((host) => rowOf(host, jobs.get(sent.id), null));
   return batches.flatMap((batch, i) => {
     if (batch.refused !== null) {
@@ -85,17 +116,21 @@ function Mark({ state }: { state: RowState }) {
  * What an action sent from the dialog did, node by node, read from its pack jobs as they report:
  * done with the pack's detail, failed, or not done yet. The tally is read once, when no node is
  * left to wait for. Each failed row's Retry, "Retry the N failed" and "Open c304" come then, but
- * not "Open c304" on c304's own page. Closing stops nothing: the jobs go on.
+ * not "Open c304" on c304's own page. Closing stops nothing: the jobs go on, and a take-out's
+ * maintenance with them.
  */
 export function ResultView({
   sent,
   onRetry,
   onClose,
+  resultNote,
 }: {
   sent: DialogSent;
   /** Sends the action again on these nodes, with the same reason. */
   onRetry(hosts: string[]): void;
   onClose(): void;
+  /** A line under the journal's, from the screen that sent it: "c[301-304] are now yours." */
+  resultNote?: ReactNode;
 }) {
   const actions = useSnapshot(selectActions);
   const now = useSnapshot(selectNow);
@@ -166,6 +201,7 @@ export function ResultView({
             Journal: <strong className="font-semibold">{journalLead(sent)}</strong>,{' '}
             {`"${sent.reason}"`}
           </p>
+          {resultNote ? <p className="text-sm">{resultNote}</p> : null}
           {/* Read once: empty while a node is left to wait for. */}
           <p role="status" className="sr-only">
             {finished ? tally : ''}

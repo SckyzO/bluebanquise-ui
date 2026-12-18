@@ -2,7 +2,7 @@
 // time, in ms since 1970: nothing here reads the real clock or Math.random.
 import type { ActionJob, ClusterEvent, InventoryHost, PowerState } from '../data/model';
 import { baseline } from './baseline';
-import type { SimClaim, SimEntry } from './bbui';
+import type { SimClaim, SimEntry, SimSilenceLink } from './bbui';
 import { GROUPS, INVENTORY, type Group } from './inventory';
 import { backfillMetrics, createMetricStore, type MetricStore } from './metrics';
 import type { SimPlan } from './planner';
@@ -112,10 +112,13 @@ export interface SimAlert {
   derived: boolean;
 }
 
-/** An Alertmanager silence; expired ones are kept for a while, as Alertmanager does. */
+/**
+ * An Alertmanager silence; expired ones are kept for a while, as Alertmanager does. `hosts` is one
+ * host or a list (data/silences.ts `hostMatcher`); a missing matcher matches any.
+ */
 export interface SimSilence {
   id: string;
-  matchers: { alertname?: string; host?: string };
+  matchers: { alertname?: string; hosts?: string[] };
   createdBy: string;
   comment: string;
   startsAt: number;
@@ -189,7 +192,8 @@ export interface World {
    * BBUI's store: its one list of entries, the journal, newest first, at most `caps.store`; the
    * claims, in the order they were taken, a host in one at most; the last visit of each user; the
    * first-seen times, by `<host>|<cause>`, with when a UI last sent each; the plans, in the order
-   * they were made, every one kept: the entries cap drops a plan's old entries, never the plan.
+   * they were made, every one kept: the entries cap drops a plan's old entries, never the plan; the
+   * silence links, each kept until the worker expires its silence or finds it ended.
    */
   bbui: {
     entries: SimEntry[];
@@ -197,6 +201,7 @@ export interface World {
     lastVisit: Map<string, number>;
     firstSeen: Map<string, { at: number; lastSent: number }>;
     plans: SimPlan[];
+    silenceLinks: SimSilenceLink[];
     /** The number of the next id, whatever its prefix. */
     nextId: number;
     /** Goes up with every write. */
@@ -365,6 +370,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
       lastVisit: new Map(),
       firstSeen: new Map(),
       plans: [],
+      silenceLinks: [],
       nextId: 1,
       revision: 0,
     },
