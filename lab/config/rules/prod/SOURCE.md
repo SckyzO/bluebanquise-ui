@@ -2,7 +2,7 @@
 
 These seven files are alert rules from my own repository, `SckyzO/alerts_prometheus`, which holds the rules I run in production. I copied them here unchanged so the lab's Prometheus evaluates the same rules a real site does. They are generic: they carry no client configuration, and I authorize this use of them. Nothing is fetched at run time; what you see here is what the lab loads.
 
-Six files come from commit `00f2c4925b4a8130259267f1e3a8960f3fc2c300` (2026-07-09). `slurm.yml` comes from a later commit, `52cc0d91735e7e0e2736fd88d39387c0d518c82f` (2026-12-18). At the first commit, its `cluster:slurm_job_failure_rate:ratio15m` rule read `slurm_scheduler_jobs_failed_total` and `slurm_scheduler_jobs_submitted_total`, the names slurm_exporter dropped in v1.8.2. The later commit reads `slurm_scheduler_jobs_failed` and `slurm_scheduler_jobs_submitted`, as the exporter's own rules do, and changes nothing else.
+Six files come from commit `00f2c4925b4a8130259267f1e3a8960f3fc2c300` (2026-07-09). `slurm.yml` comes from a later commit, `52cc0d91735e7e0e2736fd88d39387c0d518c82f` (2026-12-18). At the first commit, its `cluster:slurm_job_failure_rate:ratio15m` rule read `slurm_scheduler_jobs_failed_total` and `slurm_scheduler_jobs_submitted_total`, the names slurm_exporter dropped in v1.8.2. The later commit reads `slurm_scheduler_jobs_failed` and `slurm_scheduler_jobs_submitted`, as the exporter's own rules do. Besides that rule, it changes only comments and commented-out examples.
 
 | File | Commit | Git blob id | Why the lab loads it |
 |---|---|---|---|
