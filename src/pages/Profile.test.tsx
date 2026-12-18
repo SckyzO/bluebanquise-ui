@@ -659,11 +659,11 @@ describe('the Saved filters section', () => {
     expect(within(row('Disk')).getByRole('button', { name: /^Open/ })).toHaveFocus();
   });
 
-  it('Delete focuses Delete of the next row when its Open is disabled', () => {
+  it('Delete focuses Rename of the next row when its Open is disabled', () => {
     seed();
     show('viewer', '/profile?tab=saved-filters');
     fireEvent.click(within(row('Disk')).getByRole('button', { name: /^Delete/ }));
-    expect(within(row('Boot errors')).getByRole('button', { name: /^Delete/ })).toHaveFocus();
+    expect(within(row('Boot errors')).getByRole('button', { name: /^Rename/ })).toHaveFocus();
   });
 
   it('a viewer sees a Logs filter, cannot open it, and can delete it', () => {
@@ -676,6 +676,125 @@ describe('the Saved filters section', () => {
     expect(within(row('Disk')).queryByText('Needs the operator level')).not.toBeInTheDocument();
     fireEvent.click(within(row('Boot errors')).getByRole('button', { name: /^Delete/ }));
     expect(screen.getByTestId('saved')).toHaveTextContent('["Disk"]');
+  });
+
+  describe('Rename', () => {
+    const seedTwo = () =>
+      localStorage.setItem(
+        'bbui.preferences',
+        JSON.stringify({
+          version: 1,
+          savedFilters: [
+            { id: '1', page: 'alerts', name: 'Critical', search: 'state=firing', createdAt: 1 },
+            { id: '2', page: 'alerts', name: 'Disk', search: 'q=disk', createdAt: 2 },
+            { id: '3', page: 'logs', name: 'Boot', search: 'level=error', createdAt: 3 },
+          ],
+        })
+      );
+    const edit = (name: string) => {
+      fireEvent.click(within(row(name)).getByRole('button', { name: `Rename ${name}` }));
+      return screen.getByRole('textbox', { name: `Name of ${name}` });
+    };
+    const stored = () =>
+      JSON.parse(localStorage.getItem('bbui.preferences') ?? '{}').savedFilters as {
+        id: string;
+        name: string;
+        page: string;
+        search: string;
+        createdAt: number;
+      }[];
+
+    it('turns the name into a field; Enter saves it, trimmed', () => {
+      seedTwo();
+      show('operator', '/profile?tab=saved-filters');
+      const field = edit('Disk');
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue('Disk');
+      expect(field).toHaveAttribute('maxlength', '60');
+      fireEvent.change(field, { target: { value: '  Full disks  ' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Full disks","Boot"]');
+      expect(stored()[1]).toEqual({
+        id: '2',
+        page: 'alerts',
+        name: 'Full disks',
+        search: 'q=disk',
+        createdAt: 2,
+      });
+      expect(within(row('Full disks')).getByRole('button', { name: /^Rename/ })).toHaveFocus();
+    });
+
+    it('blur saves', () => {
+      seedTwo();
+      show('operator', '/profile?tab=saved-filters');
+      const field = edit('Disk');
+      fireEvent.change(field, { target: { value: 'Disks' } });
+      fireEvent.blur(field);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Disks","Boot"]');
+    });
+
+    it('Escape cancels and gives the focus back to Rename', () => {
+      seedTwo();
+      show('operator', '/profile?tab=saved-filters');
+      const field = edit('Disk');
+      fireEvent.change(field, { target: { value: 'Other' } });
+      fireEvent.keyDown(field, { key: 'Escape' });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Disk","Boot"]');
+      expect(within(row('Disk')).getByRole('button', { name: /^Rename/ })).toHaveFocus();
+    });
+
+    it('a duplicate keeps the field open with the reason', () => {
+      seedTwo();
+      show('operator', '/profile?tab=saved-filters');
+      const field = edit('Disk');
+      fireEvent.change(field, { target: { value: 'critical' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+      expect(screen.getByRole('textbox', { name: 'Name of Disk' })).toBeInTheDocument();
+      expect(screen.getByText('This name is already used')).toBeInTheDocument();
+      expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Disk","Boot"]');
+    });
+
+    it('a blank name keeps the field open with the reason', () => {
+      seedTwo();
+      show('operator', '/profile?tab=saved-filters');
+      const field = edit('Disk');
+      fireEvent.change(field, { target: { value: '   ' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+      expect(screen.getByRole('textbox', { name: 'Name of Disk' })).toBeInTheDocument();
+      expect(screen.getByText('Enter a name')).toBeInTheDocument();
+      expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Disk","Boot"]');
+    });
+
+    it('Escape after a refused name gives back the old name', () => {
+      seedTwo();
+      show('operator', '/profile?tab=saved-filters');
+      const field = edit('Disk');
+      fireEvent.change(field, { target: { value: 'Critical' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+      fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name of Disk' }), { key: 'Escape' });
+      expect(screen.queryByText('This name is already used')).not.toBeInTheDocument();
+      expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Disk","Boot"]');
+      expect(within(row('Disk')).getByRole('button', { name: /^Rename/ })).toHaveFocus();
+    });
+
+    it('renaming to its own name in another case, or to a name of another page, is accepted', () => {
+      seedTwo();
+      show('operator', '/profile?tab=saved-filters');
+      fireEvent.change(edit('Critical'), { target: { value: 'critical' } });
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+      expect(screen.getByTestId('saved')).toHaveTextContent('["critical","Disk","Boot"]');
+      fireEvent.change(edit('Disk'), { target: { value: 'Boot' } });
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+      expect(screen.getByTestId('saved')).toHaveTextContent('["critical","Boot","Boot"]');
+      expect(stored().map((f) => [f.id, f.page, f.search, f.createdAt])).toEqual([
+        ['1', 'alerts', 'state=firing', 1],
+        ['2', 'alerts', 'q=disk', 2],
+        ['3', 'logs', 'level=error', 3],
+      ]);
+    });
   });
 
   it('Account shows the uploader, the username jdoe read only, and the roles', () => {
