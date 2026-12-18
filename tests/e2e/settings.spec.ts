@@ -29,6 +29,61 @@ test('an admin saves a new cluster name, and the sidebar shows it', async ({ pag
   await expect(brand).toContainText('orion');
 });
 
+// Adds two links in Settings, General; the row ids are those of the Repeater in GeneralTab.
+async function addLinks(page: Page) {
+  const card = page.getByRole('region', { name: 'Custom links' });
+  await card.getByRole('button', { name: 'Add a link' }).click();
+  await card.locator('#config-customLinks-0-name').fill('Wiki');
+  await card.locator('#config-customLinks-0-url').fill('https://wiki.example.org/cluster');
+  await card.getByRole('button', { name: 'Add a link' }).click();
+  await card.locator('#config-customLinks-1-name').fill('Ticketing');
+  await card.locator('#config-customLinks-1-url').fill('https://tickets.example.org');
+  return card;
+}
+
+test('an admin adds a link in General, saves, and the sidebar shows it', async ({ page }) => {
+  await openSettings(page, 'general');
+  const card = await addLinks(page);
+  const operatorsOnly = card.getByRole('switch', { name: /^Operators only, Ticketing/ });
+  await operatorsOnly.click();
+  await expect(operatorsOnly).toBeChecked();
+
+  const wiki = page.getByText('Wiki', { exact: true });
+  await expect(wiki).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+  await expect(wiki).toBeVisible();
+  await expect(page.getByText('Ticketing', { exact: true })).toBeVisible();
+
+  await wiki.click();
+  await expect(page.getByText('Would open https://wiki.example.org/cluster')).toBeVisible();
+});
+
+test('a viewer sees the plain link and never the operators-only one', async ({ page }) => {
+  await openSettings(page, 'general');
+  const card = await addLinks(page);
+  await card.getByRole('switch', { name: /^Operators only, Ticketing/ }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+  await expect(page.getByText('Ticketing', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
+  await expect(page.getByText('Wiki', { exact: true })).toBeVisible();
+  await expect(page.getByText('Ticketing', { exact: true })).toHaveCount(0);
+});
+
+test.describe('custom links on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('General does not scroll sideways at 390 px with two links', async ({ page }) => {
+    await openSettings(page, 'general');
+    const card = await addLinks(page);
+    await expect(card).toBeVisible();
+    await expectNoSidewaysScroll(card, page.getByRole('tabpanel'));
+  });
+});
+
 test('Enter in a field saves, says so, and the focus stays on the field', async ({ page }) => {
   await openSettings(page, 'general');
 
