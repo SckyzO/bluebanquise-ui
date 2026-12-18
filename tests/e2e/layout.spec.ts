@@ -533,7 +533,7 @@ for (const width of [1024, 1440]) {
     for (const [url, name] of [
       ['/', 'Recent actions'],
       ['/slurm', 'Last Slurm actions'],
-      ['/hosts/c212?tab=journal', 'Actions on this host'],
+      ['/hosts/c212/journal', 'Actions on this host'],
     ]) {
       await page.goto(url);
       const shown = page.getByRole('table', { name }).getByText(/^[0-9a-f]{8}…$/);

@@ -452,31 +452,34 @@ describe('the host page', () => {
     expect(toast.success).toHaveBeenCalledWith('Resume c098', expect.anything());
   });
 
-  it('a failed action on the host offers no "Open c330": its page is the one open', () => {
-    vi.useFakeTimers();
-    try {
-      // c330's BMC does not answer: Operation fails it.
-      mount('/hosts/c330');
-      fireEvent.click(screen.getByRole('button', { name: 'Power' }));
-      fireEvent.click(
-        within(screen.getByRole('menu', { name: 'Power actions' })).getByRole('menuitem', {
-          name: 'Power reset…',
-        })
-      );
-      const dialog = within(screen.getByRole('dialog', { name: 'Power reset c330' }));
-      fireEvent.change(dialog.getByRole('textbox', { name: /^Reason/ }), {
-        target: { value: 'hung' },
-      });
-      fireEvent.click(dialog.getByRole('button', { name: 'Power reset c330' }));
-      play(5_000);
-      expect(screen.getByRole('dialog')).toHaveAccessibleName('Power reset c330: 0 of 1 done');
-      expect(dialog.getByRole('button', { name: 'Retry c330' })).toBeInTheDocument();
-      expect(dialog.queryByRole('button', { name: 'Open c330' })).toBeNull();
-      expect(dialog.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
+  it.each(['/hosts/c330', '/hosts/c330/logs'])(
+    'a failed action on the host offers no "Open c330", at %s: its page is the one open',
+    (url) => {
+      vi.useFakeTimers();
+      try {
+        // c330's BMC does not answer: Operation fails it.
+        mount(url);
+        fireEvent.click(screen.getByRole('button', { name: 'Power' }));
+        fireEvent.click(
+          within(screen.getByRole('menu', { name: 'Power actions' })).getByRole('menuitem', {
+            name: 'Power reset…',
+          })
+        );
+        const dialog = within(screen.getByRole('dialog', { name: 'Power reset c330' }));
+        fireEvent.change(dialog.getByRole('textbox', { name: /^Reason/ }), {
+          target: { value: 'hung' },
+        });
+        fireEvent.click(dialog.getByRole('button', { name: 'Power reset c330' }));
+        play(5_000);
+        expect(screen.getByRole('dialog')).toHaveAccessibleName('Power reset c330: 0 of 1 done');
+        expect(dialog.getByRole('button', { name: 'Retry c330' })).toBeInTheDocument();
+        expect(dialog.queryByRole('button', { name: 'Open c330' })).toBeNull();
+        expect(dialog.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
     }
-  });
+  );
 
   it("the controls come in the spec's tab order: breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the next line's link, the row of section links", () => {
     mount('/hosts/c017/logs');

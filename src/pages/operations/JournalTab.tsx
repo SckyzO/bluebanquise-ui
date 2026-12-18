@@ -325,12 +325,12 @@ function ShortWhen({ at }: { at: number }) {
   return <span className="whitespace-nowrap">{formatWhen(at, now, timeZone)}</span>;
 }
 
-// A node on its own opens its Journal tab, where its notes, logbook entries and events are kept;
+// A node on its own opens its Journal, where its notes, logbook entries and events are kept;
 // a set opens the Hosts page on it. An action on no host has no link.
 function nodeHref(entry: JournalEntry): string | null {
   if (entry.hosts.length === 0) return null;
   if (entry.hosts.length > 1) return `/hosts?${new URLSearchParams({ nodes: fold(entry.hosts) })}`;
-  return `/hosts/${entry.hosts[0]}?tab=journal`;
+  return `/hosts/${entry.hosts[0]}/journal`;
 }
 
 function What({ entry }: { entry: JournalEntry }) {
