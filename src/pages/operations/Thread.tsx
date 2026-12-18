@@ -34,10 +34,12 @@ function saidOf(entry: JournalEntry): string {
     .join(', ');
 }
 
-/** The Journal on these nodes from `since` on: where the entries the thread left out are. */
-function journalHref(hosts: readonly string[], since: number): string {
+/**
+ * The Journal on these nodes: where the entries the thread left out are, within its 90 days. No
+ * `since`, which the Journal reads as the last visit.
+ */
+function journalHref(hosts: readonly string[]): string {
   const params = new URLSearchParams({ tab: 'journal', node: fold([...hosts]) });
-  if (since > 0) params.set('since', new Date(since).toISOString());
   return `/operations?${params}`;
 }
 
@@ -111,7 +113,7 @@ export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
       </CommentThread>
       {thread?.more === true && (
         <p className="text-sm">
-          <Link href={journalHref(hosts, since)}>Older entries are in the Journal</Link>
+          <Link href={journalHref(hosts)}>Older entries are in the Journal</Link>
         </p>
       )}
     </section>

@@ -439,11 +439,9 @@ describe('IssuePanel', () => {
     });
     const params = new URLSearchParams(link.getAttribute('href')!.split('?')[1]);
     expect(link.getAttribute('href')).toMatch(/^\/operations\?/);
-    expect(Object.fromEntries(params)).toEqual({
-      tab: 'journal',
-      node: 'c[301-304]',
-      since: '2026-12-11T11:08:00.000Z',
-    });
+    // No `since`: the Journal would call the item's start "Since your visit". The node filter and
+    // the Journal's 90 days hold the older entries.
+    expect(Object.fromEntries(params)).toEqual({ tab: 'journal', node: 'c[301-304]' });
   });
 
   it('an item with no start of its own reads its whole thread', async () => {
