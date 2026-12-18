@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { METRICS, overThreshold, smooth } from './metrics';
+import { METRICS, overThreshold, smooth, tileScale } from './metrics';
 
 describe('smooth', () => {
   it('keeps a series of at most `buckets` points as it is', () => {
@@ -47,5 +47,30 @@ describe('overThreshold', () => {
     expect(overThreshold(by('cpu'), 1e6)).toBe(false);
     expect(overThreshold(by('powerW'), 1e6)).toBe(false);
     expect(overThreshold(by('memory'), undefined)).toBe(false);
+  });
+});
+
+describe('tileScale', () => {
+  // A sparkline does not draw a reference line outside its scale, and a scale fitted to the data
+  // would leave the threshold out on a host that runs cool.
+  it('pins the tile of every threshold around it, so its line is always drawn', () => {
+    for (const m of METRICS.filter((m) => m.warnAbove !== undefined)) {
+      const { min, max } = tileScale(m);
+      expect(min, m.key).toBeDefined();
+      expect(max, m.key).toBeDefined();
+      expect(m.warnAbove!, m.key).toBeGreaterThan(min!);
+      expect(m.warnAbove!, m.key).toBeLessThan(max!);
+    }
+  });
+
+  it("reads Temperature's tile on 20 to 90 °C, and leaves the Metrics section's scale to the data", () => {
+    const temperature = METRICS.find((m) => m.key === 'temperature')!;
+    expect(tileScale(temperature)).toEqual({ min: 20, max: 90 });
+    expect([temperature.min, temperature.max]).toEqual([undefined, undefined]);
+  });
+
+  it("is the metric's own scale otherwise", () => {
+    expect(tileScale(METRICS.find((m) => m.key === 'memory')!)).toEqual({ min: 0, max: 100 });
+    expect(tileScale(METRICS.find((m) => m.key === 'cpu')!)).toEqual({});
   });
 });
