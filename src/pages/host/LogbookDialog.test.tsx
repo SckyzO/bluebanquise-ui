@@ -14,7 +14,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 afterEach(() => vi.clearAllMocks());
 
 /** The dialog for c017, the store's logbook write spied on, or replaced by `write`. */
-function renderDialog(write?: DataSource['store']['addLogbookEntry']) {
+function renderDialog(
+  write?: DataSource['store']['addLogbookEntry'],
+  extra: { initialText?: string; onAdded?: () => void } = {}
+) {
   const real = createSimulatorSource();
   const addLogbookEntry = vi.fn(write ?? real.store.addLogbookEntry);
   const source = { ...real, store: { ...real.store, addLogbookEntry } } as DataSource;
@@ -22,7 +25,7 @@ function renderDialog(write?: DataSource['store']['addLogbookEntry']) {
   render(
     <DataSourceProvider source={source}>
       <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-        <LogbookDialog host="c017" onClose={onClose} />
+        <LogbookDialog host="c017" onClose={onClose} {...extra} />
       </RoleContext>
     </DataSourceProvider>
   );
@@ -129,5 +132,20 @@ describe('LogbookDialog', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalled();
     expect(addLogbookEntry).not.toHaveBeenCalled();
+  });
+
+  it('fills What was done with initialText', () => {
+    const { field, add } = renderDialog(undefined, { initialText: 'PSU swapped' });
+    expect(field(/^What was done/)).toHaveValue('PSU swapped');
+    expect(add()).toBeEnabled();
+  });
+
+  it('calls onAdded once the store has the entry, and not on Cancel', () => {
+    const onAdded = vi.fn();
+    const first = renderDialog(undefined, { initialText: 'PSU swapped', onAdded });
+    fireEvent.click(first.dialog.getByRole('button', { name: 'Cancel' }));
+    expect(onAdded).not.toHaveBeenCalled();
+    fireEvent.click(first.add());
+    expect(onAdded).toHaveBeenCalledTimes(1);
   });
 });

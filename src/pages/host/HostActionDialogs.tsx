@@ -35,12 +35,25 @@ export type HostDialog =
 /** Asks for a dialog; `returnFocus` is where the focus goes back to when it closes. */
 export type OpenDialog = (kind: HostDialog, returnFocus?: RefObject<HTMLElement | null>) => void;
 
+/** Opens the logbook dialog with `text` as What was done; `onAdded` runs once the store has the entry. */
+export type OpenLogbook = (
+  text: string,
+  onAdded: () => void,
+  returnFocus?: RefObject<HTMLElement | null>
+) => void;
+
 /**
  * The page's one open dialog: one of its own, or a menu item's on the host, which the shared
  * dialogs serve. Hold it in state: `NodeActionDialogs` opens a new dialog for a new request.
  */
 export type DialogRequest =
-  | { kind: PageDialog; returnFocus?: RefObject<HTMLElement | null> }
+  | { kind: Exclude<PageDialog, 'logbook'>; returnFocus?: RefObject<HTMLElement | null> }
+  | {
+      kind: 'logbook';
+      returnFocus?: RefObject<HTMLElement | null>;
+      text?: string;
+      onAdded?: () => void;
+    }
   | ({ kind: 'item' } & NodeActionRequest);
 
 const selectNow = (s: Snapshot) => s.now;
@@ -207,5 +220,13 @@ export function HostActionDialogs({
     );
   }
 
-  return <LogbookDialog host={name} returnFocus={returnFocus} onClose={onClose} />;
+  return (
+    <LogbookDialog
+      host={name}
+      returnFocus={returnFocus}
+      initialText={request.kind === 'logbook' ? request.text : undefined}
+      onAdded={request.kind === 'logbook' ? request.onAdded : undefined}
+      onClose={onClose}
+    />
+  );
 }
