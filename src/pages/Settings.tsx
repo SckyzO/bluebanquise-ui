@@ -1,17 +1,11 @@
 import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
-import { useSearchParams } from 'react-router';
 import { ConfigurationTab } from './settings/ConfigurationTab';
+import { OLD_TABS } from './settings/oldTabs';
 import { PreferencesTab } from './settings/PreferencesTab';
-
-const TABS = ['preferences', 'configuration'] as const;
-type TabKey = (typeof TABS)[number];
-
-// Anything else, missing included, is the first tab.
-const tabOf = (param: string | null): TabKey => TABS.find((tab) => tab === param) ?? 'preferences';
+import { useTabParam } from './tabParam';
 
 export function Settings() {
-  const [params, setParams] = useSearchParams();
-  const tab = tabOf(params.get('tab'));
+  const [tab, setTab] = useTabParam(OLD_TABS);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -19,15 +13,7 @@ export function Settings() {
         title="Settings"
         description="Your preferences, and the cluster configuration for an admin"
       />
-      <Tabs
-        value={tab}
-        onChange={(next) => {
-          // The tab is a view of the page, not a place to come back to: the other parameters stay.
-          const merged = new URLSearchParams(params);
-          merged.set('tab', next);
-          setParams(merged, { replace: true });
-        }}
-      >
+      <Tabs value={tab} onChange={(next) => setTab(OLD_TABS.of(next))}>
         <Tabs.List>
           <Tabs.Trigger value="preferences">Preferences</Tabs.Trigger>
           <Tabs.Trigger value="configuration">Configuration</Tabs.Trigger>

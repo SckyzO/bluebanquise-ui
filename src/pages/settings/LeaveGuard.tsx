@@ -3,18 +3,18 @@ import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
 import { focusIsLost } from '../../app/focus';
 import { useRoleSwitchGuard } from '../../app/role';
+import type { TabSet } from '../tabParam';
 
-// Leaving is a change of page, or of the Settings tab away from the one the guard sits on
-// (anything but `configuration` is Preferences, as the page reads it). A hash or another
-// parameter on the same page (a link to a #section) is not.
-type Tab = 'preferences' | 'configuration';
-const tabOf = (search: string): Tab =>
-  new URLSearchParams(search).get('tab') === 'configuration' ? 'configuration' : 'preferences';
+// Leaving is a change of page, or of the ?tab= to one outside the tabs the draft lives on. A hash
+// or another parameter on the same page (a link to a #section) is not.
 const leaves = (
-  tab: Tab,
+  tabs: TabSet<string>,
+  within: readonly string[],
   current: { pathname: string },
   next: { pathname: string; search: string }
-) => current.pathname !== next.pathname || tabOf(next.search) !== tab;
+) =>
+  current.pathname !== next.pathname ||
+  !within.includes(tabs.of(new URLSearchParams(next.search).get('tab')));
 
 /**
  * Asks before the admin leaves with unsaved changes: a page or tab change goes through the
@@ -25,15 +25,18 @@ const leaves = (
 export function LeaveGuard({
   dirty,
   onDiscard,
-  tab = 'configuration',
+  tabs,
+  within = tabs.keys,
 }: {
   dirty: boolean;
   onDiscard: () => void;
-  /** The Settings tab the guarded draft lives on. */
-  tab?: Tab;
+  tabs: TabSet<string>;
+  /** The tabs the draft lives on; default: all of `tabs.keys`. */
+  within?: readonly string[];
 }) {
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => dirty && leaves(tab, currentLocation, nextLocation)
+    ({ currentLocation, nextLocation }) =>
+      dirty && leaves(tabs, within, currentLocation, nextLocation)
   );
 
   const roleSwitch = useRoleSwitchGuard(dirty);

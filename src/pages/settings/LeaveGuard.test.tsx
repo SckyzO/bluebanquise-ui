@@ -176,7 +176,7 @@ describe('switching the role with unsaved configuration changes', () => {
 
 describe('the tabs the guard knows', () => {
   const TABS = defineTabs(['a', 'b', 'c']);
-  function TabHarness({ within }: { within?: readonly string[] }) {
+  function TabHarness({ inside }: { inside?: readonly string[] }) {
     const router = useState(() =>
       createMemoryRouter(
         [
@@ -184,7 +184,7 @@ describe('the tabs the guard knows', () => {
             path: '/page',
             element: (
               <>
-                <LeaveGuard dirty onDiscard={() => {}} tabs={TABS} within={within} />
+                <LeaveGuard dirty onDiscard={() => {}} tabs={TABS} within={inside} />
                 <button type="button" onClick={() => void router.navigate('/page?tab=b')}>
                   go to b
                 </button>
@@ -206,13 +206,13 @@ describe('the tabs the guard knows', () => {
   }
 
   it('asks on a ?tab= outside within', () => {
-    render(<TabHarness within={['a', 'b']} />);
+    render(<TabHarness inside={['a', 'b']} />);
     fireEvent.click(screen.getByRole('button', { name: 'go to c' }));
     expect(asked()).toBeInTheDocument();
   });
 
   it('lets a ?tab= inside within through', () => {
-    render(<TabHarness within={['a', 'b']} />);
+    render(<TabHarness inside={['a', 'b']} />);
     fireEvent.click(screen.getByRole('button', { name: 'go to b' }));
     expect(asked()).toBeNull();
   });
