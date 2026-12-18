@@ -105,7 +105,7 @@ describe('noFreshData', () => {
     expect(noFreshData('operation', 1, when)).toBe('No fresh data from Operation since 10:02 UTC');
   });
 
-  it("says it pack first, for the band's titles", () => {
+  it("says it pack first, for the reason's prefill", () => {
     expect(noFreshData('supervision', null, when, 'title')).toBe('Supervision: never probed');
     expect(noFreshData('supervision', 1, when, 'title')).toBe(
       'Supervision: no fresh data, last pass at 10:02 UTC'

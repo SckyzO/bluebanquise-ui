@@ -198,7 +198,7 @@ describe('HostPageHeader', () => {
     ).toHaveAccessibleDescription('No data yet from Slurm');
   });
 
-  it("the pill gives Supervision's last pass, or Never probed, as the band and State do", () => {
+  it("the pill gives Supervision's last pass, or Never probed, as the next line and the tiles do", () => {
     const pill = () => screen.getByText('State unknown').closest('[aria-describedby]');
     mountInput(hostFixture('never-supervision'));
     expect(pill()).toHaveAccessibleDescription(

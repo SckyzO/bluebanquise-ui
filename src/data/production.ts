@@ -56,7 +56,7 @@ export function slurmReasonParts(reason: string): { by: string | null; reason: s
   return match === null ? { by: null, reason } : { by: match[1]!, reason: match[2]! };
 }
 
-/** Supervision says maintenance: the one test of it, for the pill's count and the band's row. */
+/** Supervision says maintenance: the one test of it, for the pill's count and the to-do card's steps. */
 export function inMaintenance(host: Host): boolean {
   return host.packs.supervision === 'maintenance';
 }
@@ -126,7 +126,7 @@ export function dataAt({ detail, sources }: HostDetailInput, pack: Pack): number
 /**
  * What a stale pack leaves of the host, in the words the pill's tooltip and the host tiles share:
  * "Never probed", "No data yet from Slurm", "No fresh data from Slurm since 10:02 UTC", "No fresh
- * data from Supervision, last pass at 09:40 UTC". The band's titles put the pack first (`title`):
+ * data from Supervision, last pass at 09:40 UTC". The reason's prefill puts the pack first (`title`):
  * "Supervision: never probed", "Slurm: no data yet", "Slurm: no fresh data since 10:02 UTC".
  */
 export function noFreshData(
