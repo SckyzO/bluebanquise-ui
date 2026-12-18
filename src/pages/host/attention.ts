@@ -80,7 +80,7 @@ const checksText = (checks: ProbeResult[]): string =>
 
 /**
  * The title of a row as one line of text, the prefill of a reason on the host page (spec §7): the
- * band's title, less its relative times ("15 min ago", "firing for 3 h"), which a reason kept in
+ * row's title, less its relative times ("15 min ago", "firing for 3 h"), which a reason kept in
  * the journal would outlive. Its absolute times stay, in `when`'s words.
  */
 export function attentionText(row: AttentionRow, when: (t: number) => string): string {

@@ -439,7 +439,7 @@ describe('the host page', () => {
       .getAllByRole('region')
       .map((r) => r.getAttribute('aria-labelledby'))
       .map((id) => document.getElementById(id!)!.textContent);
-    // c017 is out of production: the card heads the left column.
+    // c017 is out of production: the card, full width, follows the tiles.
     expect(regions).toEqual([
       'Systems',
       'Back to production',
@@ -542,7 +542,7 @@ describe('the host page', () => {
   );
 
   it('"Back to production on Overview" opens the Overview and focuses the card\'s heading', () => {
-    // c017, latched and drained, goes into maintenance too: none of its five steps is done.
+    // c017, latched and drained, goes into maintenance too: End maintenance is to do as well.
     const source = createSimulatorSource();
     source.act.maintStart(['c017'], 'disk swap', 'mlefevre');
     mount('/hosts/c017?range=6h&tab=logs', { source });

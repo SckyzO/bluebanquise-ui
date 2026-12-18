@@ -18,8 +18,8 @@ const TONE_TEXT = {
 /**
  * With no `view` the line is empty and takes no room. It has the height of its Stop from the start:
  * what holds it does not move when a run starts or ends. How the run ended is drawn beside the
- * words, which say it. `afterStop` says where the focus goes when the run ends under Stop:
- * line as its argument: by default the page's `h1`.
+ * words, which say it. When the run ends while Stop has the focus, `afterStop` moves it: by
+ * default to the page's `h1`.
  */
 export function RunLine({
   view,
