@@ -198,12 +198,13 @@ const openIdentity = () =>
 
 describe('the host page', () => {
   it("tints c330's verdict by hosts.verdictColor: danger by risk, warning under amber", () => {
+    // Cosmos's Badge draws its intent as classes on the element that holds the text.
+    const badge = () => screen.getByText(/^Out of production/).parentElement!;
     mount('/hosts/c330');
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'danger');
+    expect(badge()).toHaveClass('bg-red-100');
     cleanup();
     mount('/hosts/c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'warning');
-    expect(screen.getByText(/^Out of production/)).toHaveAttribute('data-intent', 'warning');
+    expect(badge()).toHaveClass('bg-amber-100');
   });
 
   it("gives the to-do card the verdict's colour: c330 danger, c017 warning, c330 warning under amber", () => {
@@ -398,18 +399,16 @@ describe('the host page', () => {
     }
   });
 
-  it("on a sub-page the next line is the header's last row, above the links row", () => {
+  it('on a sub-page the next line comes under the links row, out of the header', () => {
     mount('/hosts/c017/logs');
     const line = document.querySelector<HTMLElement>('[data-next-line]')!;
     const links = screen.getByRole('navigation', { name: 'Host sections' });
-    // The header's root is the container of its breadcrumb.
-    const header = screen
-      .getByRole('navigation', { name: /breadcrumb/i })
-      .closest<HTMLElement>('.\\@container')!;
-    expect(header).toContainElement(screen.getByRole('heading', { level: 1, name: 'c017' }));
-    expect(header).toContainElement(line);
-    expect(header).not.toContainElement(links);
-    expect(line.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const heading = screen.getByRole('heading', { level: 1, name: 'c017' });
+    const section = document.querySelector<HTMLElement>('[data-host-section]')!;
+    expect(heading.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(links.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section).not.toContainElement(line);
   });
 
   it('has no Needs attention band: the next line shows on the sections the card is not on', () => {
@@ -497,32 +496,25 @@ describe('the host page', () => {
     }
   );
 
-  it("the controls come in the spec's tab order: breadcrumb (Hosts, then c017), claim button, time range, Pause, Probe now, Power, Actions, the next line's link, the row of section links", () => {
+  it("the controls come in the spec's tab order: claim button, Open in, time range, Pause, Probe now, Power, Actions, the row of section links, then the next line's link", () => {
     mount('/hosts/c017/logs');
-    const breadcrumb = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole(
-      'link',
-      { name: 'Hosts' }
-    );
-    // On a sub-page the host's name is a crumb that goes back to the Overview.
-    const crumb = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole(
-      'link',
-      { name: 'c017' }
-    );
-    // mlefevre is on c017: the claim button is Take over, the very next stop.
+    // mlefevre is on c017: the claim button is Take over, the first stop of the header.
     const claim = screen.getByRole('button', { name: 'Take over' });
+    const openIn = ['Grafana', 'Loki', 'Prometheus', 'Alertmanager'].map((tool) =>
+      screen.getByRole('button', { name: `Open in ${tool}` })
+    );
     const controls = [
-      breadcrumb,
-      crumb,
       claim,
+      ...openIn,
       screen.getByLabelText('Time range'),
       screen.getByRole('button', { name: 'Pause' }),
       // The header's, first in the page: the card has its own for step 2.
       screen.getAllByRole('button', { name: 'Probe now' })[0]!,
       screen.getByRole('button', { name: 'Power' }),
       screen.getByRole('button', { name: /^Actions/ }),
-      // The link, or while a run goes its Stop, comes before the row.
-      nextLine().getByRole('link', { name: 'Back to production on Overview' }),
       selected(),
+      // The link, or while a run goes its Stop, comes under the row.
+      nextLine().getByRole('link', { name: 'Back to production on Overview' }),
     ];
     // The order is the DOM's: no control moves itself with a positive tabindex.
     const tabbable = [
@@ -532,8 +524,6 @@ describe('the host page', () => {
     const at = controls.map((el) => tabbable.indexOf(el));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(tabbable.indexOf(crumb)).toBe(tabbable.indexOf(breadcrumb) + 1);
-    expect(tabbable.indexOf(claim)).toBe(tabbable.indexOf(crumb) + 1);
   });
 
   it("the Overview puts the system tiles first, then the left column's cards, then the right column's", () => {

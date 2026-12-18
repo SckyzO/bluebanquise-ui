@@ -7,7 +7,7 @@ import {
   screen,
   within,
 } from '@testing-library/react';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
@@ -144,34 +144,10 @@ function mountInput(input: HostInput, jobs: SlurmJob[] = []) {
   );
 }
 
-/** The header with a `next` and a section of its own: the wrapper of the next line, if any. */
-function nextWrapper(section: 'overview' | 'logs', next: ReactNode) {
-  const input = hostFixture('stale-slurm');
-  const verdict = verdictOf(input, [], DEFAULT_CONFIG.hosts.verdictColor, () => '');
-  const real = createSimulatorSource();
-  const snapshot = { ...real.getSnapshot(), sources: input.sources };
-  const { container } = render(
-    <DataSourceProvider source={{ ...real, getSnapshot: () => snapshot }}>
-      <MemoryRouter>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-          <BatchRunner>
-            <HostPageHeader
-              input={input}
-              verdict={verdict}
-              paused={false}
-              onPaused={() => {}}
-              onOpen={() => {}}
-              onAction={() => {}}
-              section={section}
-              next={next}
-            />
-          </BatchRunner>
-        </RoleContext>
-      </MemoryRouter>
-    </DataSourceProvider>
-  );
-  return { container, wrapper: screen.queryByTestId('nx')?.parentElement ?? null };
-}
+/** Cosmos's Badge holds its text in a `bdi` and draws its intent as classes on the badge. */
+const verdictBadge = (text: string) => screen.getByText(text).parentElement!;
+const follows = (a: Element, b: Element) =>
+  (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 const openActions = () => {
   fireEvent.click(screen.getByRole('button', { name: /^Actions/ }));
@@ -181,31 +157,10 @@ const openPower = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Power' }));
   return within(screen.getByRole('menu', { name: 'Power actions' }));
 };
-describe('HostPageHeader next line', () => {
-  it("starts in the name's column on the Overview from 56 rem, as the why line and the meta do", () => {
-    const { wrapper } = nextWrapper('overview', <span data-testid="nx" />);
-    // Cosmos draws no layout in jsdom: the classes are what the e2e cannot hold (the run line only
-    // shows during a take-out run).
-    expect(wrapper).toHaveClass('@min-[56rem]:col-[2/-1]', '@min-[56rem]:row-start-5');
-  });
-
-  for (const section of ['overview', 'logs'] as const) {
-    it(`draws no empty wrapper for next={null} or false on ${section}`, () => {
-      for (const next of [null, false]) {
-        const { container, wrapper } = nextWrapper(section, next);
-        expect(wrapper).toBeNull();
-        expect(container.querySelector('.mt-1:empty')).toBeNull();
-        cleanup();
-      }
-    });
-  }
-});
-
 describe('HostPageHeader', () => {
   // A Cosmos Tooltip describes its trigger, shown or not.
-  it('shows the breadcrumb, the h1, the meta and the three controls, each with its tooltip', () => {
+  it('shows the h1, the meta and the three controls, each with its tooltip', () => {
     mount('c001');
-    expect(screen.getByRole('navigation', { name: /breadcrumb/i })).toHaveTextContent('Hosts');
     expect(screen.getByRole('heading', { level: 1, name: 'c001' })).toBeInTheDocument();
     expect(screen.getByText(/rack /)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Probe now' })).toHaveAccessibleDescription(
@@ -228,25 +183,30 @@ describe('HostPageHeader', () => {
     );
   });
 
-  it("says the verdict on the h1's row, then the why line, then the meta, as direction B", () => {
+  it('is the page header every page has: the name, the inventory, then the verdict, why, the claim and Open in', () => {
     mount('c017');
-    const heading = screen.getByRole('heading', { level: 1, name: 'c017' });
-    const verdict = screen.getByText('Out of production: 2 to fix');
-    expect(heading.parentElement).toContainElement(verdict);
-    expect(verdict.tagName).toBe('P');
-    expect(verdict).toHaveAttribute('data-intent', 'warning');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(heading.parentElement).toHaveTextContent(/mlefevre/);
-    expect(
-      screen.getByText(/^Kernel errors \(dmesg\) failed .+ ago; drained by supervision$/)
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
     expect(screen.getByText('fn_compute · os_rocky9 · rack r01 · 10.10.4.17')).toBeInTheDocument();
+    const badge = verdictBadge('Out of production: 2 to fix');
+    expect(badge).toHaveClass('bg-amber-100', 'text-amber-700');
+    const why = screen.getByText(/^Kernel errors \(dmesg\) failed .+ ago; drained by supervision$/);
+    const claim = screen.getByText(/^mlefevre is on it since/);
+    const grafana = screen.getByRole('button', { name: 'Open in Grafana' });
+    expect(follows(badge, why)).toBe(true);
+    expect(follows(why, claim)).toBe(true);
+    expect(follows(claim, grafana)).toBe(true);
+  });
+
+  it('has no breadcrumb and no verdict tile', () => {
+    mount('c017');
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByTestId('verdict-tile')).toBeNull();
   });
 
   it('reads In production with No job running on c001, and the running job with one', () => {
     mount('c001');
-    const verdict = screen.getByText('In production');
-    expect(verdict).toHaveAttribute('data-intent', 'success');
+    expect(verdictBadge('In production')).toHaveClass('bg-green-100', 'text-green-700');
     expect(screen.getByText('No job running')).toBeInTheDocument();
     cleanup();
     const job: SlurmJob = {
@@ -265,39 +225,24 @@ describe('HostPageHeader', () => {
     expect(screen.getByText(/^Running 1 job \(wrf, alice\)$/)).toBeInTheDocument();
   });
 
-  it('tints the icon tile by the intent: warning for c017, danger for c330', () => {
+  it("the badge's icon and tone follow the verdict: success, neutral, warning, danger", () => {
     mount('c001');
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'success');
-    expect(screen.getByTestId('verdict-tile').querySelector('.lucide-circle-check')).not.toBeNull();
+    expect(verdictBadge('In production').querySelector('.lucide-circle-check')).not.toBeNull();
     cleanup();
     mountInput(hostFixture('never-slurm'));
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'neutral');
-    expect(
-      screen.getByTestId('verdict-tile').querySelector('.lucide-circle-question-mark')
-    ).not.toBeNull();
+    const unknown = verdictBadge('State unknown');
+    expect(unknown).toHaveClass('bg-gray-100');
+    expect(unknown.querySelector('.lucide-circle-question-mark')).not.toBeNull();
     cleanup();
     mount('c017');
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'warning');
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('aria-hidden', 'true');
-    expect(
-      screen.getByTestId('verdict-tile').querySelector('.lucide-triangle-alert')
-    ).not.toBeNull();
+    const out = verdictBadge('Out of production: 2 to fix');
+    expect(out.querySelector('.lucide-triangle-alert')).not.toBeNull();
+    expect(out.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     cleanup();
     mount('c330');
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'danger');
-    expect(
-      screen.getByTestId('verdict-tile').querySelector('.lucide-octagon-alert')
-    ).not.toBeNull();
-    expect(screen.getByText('Out of production: 1 to fix')).toHaveAttribute(
-      'data-intent',
-      'danger'
-    );
-  });
-
-  it('the h1 and the verdict hold a divider, hidden from assistive tech', () => {
-    mount('c017');
-    const row = screen.getByRole('heading', { level: 1 }).parentElement!;
-    expect(row.querySelector('[aria-hidden="true"].w-px')).not.toBeNull();
+    const danger = verdictBadge('Out of production: 1 to fix');
+    expect(danger).toHaveClass('bg-red-100', 'text-red-700');
+    expect(danger.querySelector('.lucide-octagon-alert')).not.toBeNull();
   });
 
   it('has four Open in buttons, each toasting its target', () => {
@@ -348,7 +293,7 @@ describe('HostPageHeader', () => {
     const world = createWorld(Date.now());
     stale(world, 'slurm');
     mount('c098', { source: createSimulatorSource(world) });
-    expect(screen.getByText('State unknown')).toHaveAttribute('data-intent', 'neutral');
+    expect(verdictBadge('State unknown')).toHaveClass('bg-gray-100');
     expect(screen.getByText(/^No fresh data from Slurm since \d\d:\d\d/)).toBeInTheDocument();
   });
 

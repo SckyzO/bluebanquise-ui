@@ -172,6 +172,13 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     />
   );
 
+  // The next step, under the links row: the card holds the run's line on the Overview while it
+  // shows, one live region per screen.
+  const next =
+    (out || run.view !== null) && !(section === 'overview' && out) ? (
+      <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
+    ) : null;
+
   return (
     <div className="flex flex-col gap-4">
       <HostPageHeader
@@ -182,15 +189,9 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         onOpen={open}
         onAction={openItem}
         running={going?.kind ?? null}
-        section={section}
-        // The card holds the run's line on the Overview while it shows: one live region per screen.
-        next={
-          (out || run.view !== null) && !(section === 'overview' && out) ? (
-            <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
-          ) : undefined
-        }
       />
       {section !== 'overview' && links}
+      {next}
       <div data-host-section={section}>
         <Outlet
           context={
