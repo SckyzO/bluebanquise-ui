@@ -15,7 +15,7 @@ const selectNow = (s: Snapshot) => s.now;
 
 /**
  * The Overview, laid out by its own width (a container named `overview`; rem is 16 px), in three
- * blocks. The top: the four system tiles, then `todo`, the to-do card the page gives while the host
+ * blocks. The top: the four system tiles (one column on a phone, whose tiles are too narrow for a label), then `todo`, the to-do card the page gives while the host
  * is out of production; from 117.5rem with `todo`, the tiles take a third and the card the other
  * two, both as tall as the row. Then `links`, the row of section links. Then the cards, in one
  * column, in two from 48rem (the left two thirds wide, the right never under 18rem), in three
@@ -49,12 +49,15 @@ export function OverviewTab({
   return (
     <div className="@container/overview flex flex-col gap-4">
       {todo === undefined ? (
-        <SystemTiles input={input} className="grid-cols-2 @min-[48rem]/overview:grid-cols-4" />
+        <SystemTiles
+          input={input}
+          className="grid-cols-1 @min-[30rem]/overview:grid-cols-2 @min-[48rem]/overview:grid-cols-4"
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 @min-[117.5rem]/overview:grid-cols-3">
           <SystemTiles
             input={input}
-            className="grid-cols-2 @min-[48rem]/overview:grid-cols-4 @min-[117.5rem]/overview:grid-cols-2"
+            className="grid-cols-1 @min-[30rem]/overview:grid-cols-2 @min-[48rem]/overview:grid-cols-4 @min-[117.5rem]/overview:grid-cols-2"
           />
           <div className="min-w-0 @min-[117.5rem]/overview:col-span-2">{todo}</div>
         </div>

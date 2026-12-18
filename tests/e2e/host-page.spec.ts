@@ -191,7 +191,7 @@ test.describe('at 390 px', () => {
     }
   });
 
-  test("c330's tiles are two by two, the links row is under the card, and c211's tiles do not clip", async ({
+  test("c330's tiles are one column, the links row is under the card, and c211's tiles do not clip", async ({
     page,
   }) => {
     await page.goto('/hosts/c330');
@@ -199,8 +199,8 @@ test.describe('at 390 px', () => {
     const four = await Promise.all(
       TILE_NAMES.map(async (n) => box(tileOf(page, n).locator('xpath=./*').first()))
     );
-    expect(new Set(four.map((b) => Math.round(b.y))).size, 'two rows').toBe(2);
-    expect(new Set(four.map((b) => Math.round(b.x))).size, 'two columns').toBe(2);
+    expect(new Set(four.map((b) => Math.round(b.y))).size, 'four rows').toBe(4);
+    expect(new Set(four.map((b) => Math.round(b.x))).size, 'one column').toBe(1);
     const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
     const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
     expect(nav.y).toBeGreaterThanOrEqual(todo.y + todo.height - 1);
@@ -208,6 +208,7 @@ test.describe('at 390 px', () => {
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     ).toBe(true);
 
+    expect(await brokenLabels(page), 'c330 labels whole').toEqual([]);
     await page.goto('/hosts/c211');
     await expect(page.getByRole('region', { name: 'Systems' })).toBeVisible();
     for (const n of TILE_NAMES) expect(await clippedIn(tileOf(page, n)), n).toEqual([]);
@@ -483,6 +484,22 @@ const clippedIn = (l: Locator) =>
       .map((c) => `${c.tagName} ${c.scrollWidth}>${c.clientWidth}: ${c.textContent?.slice(0, 40)}`)
   );
 
+// The tiles whose label breaks inside a word, or runs over one line: a label is a word or two, whole.
+const brokenLabels = (page: Page) =>
+  page.getByRole('region', { name: 'Systems' }).evaluate((el) =>
+    [...el.querySelectorAll('span.uppercase > bdi')]
+      .map((b) => b.parentElement!)
+      .filter((label) => {
+        const style = getComputedStyle(label);
+        const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5;
+        return (
+          label.getBoundingClientRect().height > line * 1.5 ||
+          label.scrollWidth > label.clientWidth + 1
+        );
+      })
+      .map((label) => label.textContent)
+  );
+
 const TILE_NAMES = ['Supervision', 'Slurm', 'Power', 'Alerts'];
 const tileOf = (page: Page, name: string) =>
   page.getByRole('region', { name: 'Systems' }).getByRole('group', { name });
@@ -529,6 +546,22 @@ test.describe('at 2560 px', () => {
     expect(Math.abs(logs!.x - me!.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(id!.x - jo!.x)).toBeLessThanOrEqual(1);
     expect(jobs!.y).toBeGreaterThanOrEqual(pr!.y + pr!.height - 1);
+
+    // The Logs card's viewer scrolls sideways, and a classic scrollbar takes 15 px of its height
+    // (headless Chromium draws none): the lines must still fit above it, with no vertical scroll.
+    const scroller = page.getByRole('region', { name: 'Logs', exact: true }).getByRole('log');
+    expect(
+      await scroller.evaluate((el) => {
+        // scrollHeight is never under clientHeight: the content is its children and the padding.
+        const style = getComputedStyle(el);
+        const lines = [...el.children]
+          .filter((c) => getComputedStyle(c).position !== 'absolute')
+          .reduce((h, c) => h + c.getBoundingClientRect().height, 0);
+        return (
+          el.clientHeight - lines - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+        );
+      })
+    ).toBeGreaterThanOrEqual(15);
 
     const wide = await page.evaluate(() => {
       const out: string[] = [];
@@ -588,6 +621,12 @@ test.describe('at 1100 px', () => {
     );
     expect(new Set(tops).size).toBe(1);
     for (const n of TILE_NAMES) expect(await clippedIn(tileOf(page, n)), n).toEqual([]);
+  });
+
+  test('c017: no tile label breaks inside a word', async ({ page }) => {
+    await page.goto('/hosts/c017');
+    await expect(page.getByRole('region', { name: 'Systems' })).toBeVisible();
+    expect(await brokenLabels(page)).toEqual([]);
   });
 });
 
