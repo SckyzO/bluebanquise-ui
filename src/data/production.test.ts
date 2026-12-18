@@ -205,10 +205,10 @@ describe('productionSteps', () => {
     const c145 = bend(hostFixture('c145'), {
       events: [],
       host: { latched: false, slurmReasonAt: null },
-      // Its seeded NVMe swap would tick step 1: with no start time, any record counts.
-      logbook: [],
     });
     expect(leftProductionAt(c145)).toBeNull();
+    // Its seeded NVMe swap is older than 7 days: with no start time, it does not tick step 1.
+    expect(c145.detail.store.logbook.some((e) => c145.now - e.at > 7 * DAY)).toBe(true);
     expect(productionSteps(c145)[0]).toMatchObject({
       state: 'todo',
       hint: HINT,
@@ -301,7 +301,8 @@ describe('productionSteps', () => {
 
   it('with no start time, a record exactly 7 days old counts, 1 ms older does not', () => {
     const c330 = bend(hostFixture('c330'), { events: [] });
-    const at = c330.now - RECORD_WINDOW_MS;
+    expect(RECORD_WINDOW_MS).toBe(7 * DAY);
+    const at = c330.now - 7 * DAY;
     expect(productionRecord(bend(c330, { notes: [{ text: 'x', by: 'a', at }] }))).toMatchObject({
       at,
     });
