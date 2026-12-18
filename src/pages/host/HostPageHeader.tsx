@@ -18,7 +18,7 @@ import { NodeMenus } from '../../components/actions/NodeMenus';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
 import { useConfig } from '../../config';
-import type { Alert, SlurmJob } from '../../data/model';
+import type { SlurmJob } from '../../data/model';
 import { holdsClaim } from '../../data/production';
 import { verdictOf, type Verdict, type VerdictIntent } from '../../data/verdict';
 import { ClaimLine } from './ClaimLine';
@@ -54,8 +54,8 @@ const iconKey = ({ state, intent }: Verdict) =>
  * Something to be on, for the claim line: a state the Actions menu counts, or an alert that
  * holds a claim, silenced or not (`holdsClaim`, the store's rule for keeping one).
  */
-const somethingToHandle = (input: HostInput, alerts: Alert[]) =>
-  toHandle(input) > 0 || alerts.some(holdsClaim);
+const somethingToHandle = (input: HostInput) =>
+  toHandle(input) > 0 || input.alerts.some(holdsClaim);
 
 /**
  * The header of the host page, as the mockup draws it (direction B): the breadcrumb, then the
@@ -64,11 +64,10 @@ const somethingToHandle = (input: HostInput, alerts: Alert[]) =>
  * (Probe now, Power and Actions) at the end of the first row. A menu item goes to `onAction`,
  * Take over to `onOpen`: the dialogs are the page's (`HostActionDialogs`). `running`, the kind of
  * the page's run while one goes, disables Take out of production. `jobs` are the host's running
- * jobs, newest first. `alerts` are the host's own, whatever their state.
+ * jobs, newest first. `input.alerts` are the host's own, whatever their state.
  */
 export function HostPageHeader({
   input,
-  alerts,
   jobs,
   paused,
   onPaused,
@@ -77,7 +76,6 @@ export function HostPageHeader({
   running,
 }: {
   input: HostInput;
-  alerts: Alert[];
   jobs: SlurmJob[];
   paused: boolean;
   onPaused: (paused: boolean) => void;
@@ -127,7 +125,7 @@ export function HostPageHeader({
               claim={input.detail.store.claim}
               // A claim the store holds shows whatever the packs say: stale data makes the state
               // unknown, it does not say that nobody is on it. The store ends a claim on its own.
-              active={input.detail.store.claim !== null || somethingToHandle(input, alerts)}
+              active={input.detail.store.claim !== null || somethingToHandle(input)}
               onTakeOver={() => onOpen('takeOver')}
             />
           </div>

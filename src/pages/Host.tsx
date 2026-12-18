@@ -176,7 +176,6 @@ function HostPage({ detail }: { detail: HostDetail }) {
     <div className="flex flex-col gap-4">
       <HostPageHeader
         input={input}
-        alerts={alerts}
         jobs={running}
         paused={paused}
         onPaused={setPaused}

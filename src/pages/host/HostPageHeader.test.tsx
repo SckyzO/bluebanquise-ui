@@ -39,22 +39,22 @@ const stale = (world: World, pack: 'slurm' | 'operation') => {
 };
 
 /** The header and the page's one dialog, as the page wires them, with no reason prefilled. */
-function Page({ name, withAlerts = false }: { name: string; withAlerts?: boolean }) {
+function Page({ name }: { name: string }) {
   const detail = useHostDetail(name)!;
   const sources = useSnapshot(selectSources);
   const all = useSnapshot(selectAlerts);
   const own = all.filter((a) => a.host === name);
-  const alerts = withAlerts ? own : [];
   const now = useSnapshot(selectNow);
   const jobsOn = useMemo(() => createJobsOn(), []);
-  const jobs = useSnapshot(useCallback((s: Snapshot) => jobsOn(s.jobs.running, name), [jobsOn, name]));
+  const jobs = useSnapshot(
+    useCallback((s: Snapshot) => jobsOn(s.jobs.running, name), [jobsOn, name])
+  );
   const [request, setRequest] = useState<DialogRequest | null>(null);
   const onClose = useCallback(() => setRequest(null), []);
   return (
     <>
       <HostPageHeader
         input={{ detail, sources, alerts: own, events: [], now }}
-        alerts={alerts}
         jobs={jobs}
         paused={false}
         onPaused={() => {}}
@@ -80,9 +80,8 @@ function mount(
   {
     role = 'operator',
     source = createSimulatorSource(),
-    withAlerts = false,
     config = DEFAULT_CONFIG,
-  }: { role?: Role; source?: DataSource; withAlerts?: boolean; config?: Config } = {}
+  }: { role?: Role; source?: DataSource; config?: Config } = {}
 ) {
   const Harness = () => {
     const [r, setR] = useState<Role>(role);
@@ -92,7 +91,7 @@ function mount(
         <button onClick={() => setR('operator')}>Become operator</button>
         <button onClick={() => setR('admin')}>Become admin</button>
         <BatchRunner>
-          <Page name={name} withAlerts={withAlerts} />
+          <Page name={name} />
         </BatchRunner>
       </RoleContext>
     );
@@ -123,7 +122,6 @@ function mountInput(input: HostInput, jobs: SlurmJob[] = []) {
           <BatchRunner>
             <HostPageHeader
               input={input}
-              alerts={[]}
               jobs={jobs}
               paused={false}
               onPaused={() => {}}
@@ -172,7 +170,7 @@ describe('HostPageHeader', () => {
     );
   });
 
-  it('says the verdict on the h1\'s row, then the why line, then the meta, as direction B', () => {
+  it("says the verdict on the h1's row, then the why line, then the meta, as direction B", () => {
     mount('c017');
     const heading = screen.getByRole('heading', { level: 1, name: 'c017' });
     const verdict = screen.getByText('Out of production: 2 to fix');
@@ -210,19 +208,40 @@ describe('HostPageHeader', () => {
   });
 
   it('tints the icon tile by the intent: warning for c017, danger for c330, amber under config amber', () => {
+    mount('c001');
+    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'success');
+    expect(screen.getByTestId('verdict-tile').querySelector('.lucide-circle-check')).not.toBeNull();
+    cleanup();
+    mountInput(hostFixture('never-slurm'));
+    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'neutral');
+    expect(
+      screen
+        .getByTestId('verdict-tile')
+        .querySelector('.lucide-circle-question-mark, .lucide-circle-help')
+    ).not.toBeNull();
+    cleanup();
     mount('c017');
     expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'warning');
     expect(screen.getByTestId('verdict-tile')).toHaveAttribute('aria-hidden', 'true');
-    expect(screen.getByTestId('verdict-tile').querySelector('.lucide-triangle-alert')).not.toBeNull();
+    expect(
+      screen.getByTestId('verdict-tile').querySelector('.lucide-triangle-alert')
+    ).not.toBeNull();
     cleanup();
     mount('c330');
     expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'danger');
-    expect(screen.getByTestId('verdict-tile').querySelector('.lucide-octagon-alert')).not.toBeNull();
-    expect(screen.getByText('Out of production: 1 to fix')).toHaveAttribute('data-intent', 'danger');
+    expect(
+      screen.getByTestId('verdict-tile').querySelector('.lucide-octagon-alert')
+    ).not.toBeNull();
+    expect(screen.getByText('Out of production: 1 to fix')).toHaveAttribute(
+      'data-intent',
+      'danger'
+    );
     cleanup();
     mount('c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
     expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'warning');
-    expect(screen.getByTestId('verdict-tile').querySelector('.lucide-triangle-alert')).not.toBeNull();
+    expect(
+      screen.getByTestId('verdict-tile').querySelector('.lucide-triangle-alert')
+    ).not.toBeNull();
   });
 
   it('the h1 and the verdict hold a divider, hidden from assistive tech', () => {
@@ -315,7 +334,7 @@ describe('HostPageHeader', () => {
 
   it("offers I'm on it while a silenced alert holds the claim: svc4's NodeClockSkew", () => {
     // A silence mutes the alert, not the problem: the store's worker keeps a claim on it.
-    mount('svc4', { withAlerts: true });
+    mount('svc4');
     expect(screen.getByRole('button', { name: "I'm on it" })).toBeInTheDocument();
   });
 
@@ -409,7 +428,6 @@ describe('HostPageHeader', () => {
                   events: [],
                   now: snap.now,
                 }}
-                alerts={[]}
                 jobs={[]}
                 paused={false}
                 onPaused={() => {}}
