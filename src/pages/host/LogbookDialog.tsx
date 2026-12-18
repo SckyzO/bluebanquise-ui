@@ -100,7 +100,8 @@ export function LogbookDialog({
               // An empty field is not an error yet: Add entry is disabled, and the label says
               // what is expected.
               error={values[field].trim() === '' ? undefined : (errors[field] ?? undefined)}
-              ref={field === 'text' ? first : undefined}
+              // Text already in: the first thing left to ask is the part.
+              ref={field === (initialText ? 'part' : 'text') ? first : undefined}
               onChange={(e) => {
                 const { value } = e.target;
                 setValues((v) => ({ ...v, [field]: value }));

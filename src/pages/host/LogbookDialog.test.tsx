@@ -140,6 +140,11 @@ describe('LogbookDialog', () => {
     expect(add()).toBeEnabled();
   });
 
+  it('puts the first focus on Part when What was done is already filled in', () => {
+    const { field } = renderDialog(undefined, { initialText: 'PSU swapped' });
+    expect(field(/^Part/)).toHaveFocus();
+  });
+
   it('calls onAdded once the store has the entry, and not on Cancel', () => {
     const onAdded = vi.fn();
     const first = renderDialog(undefined, { initialText: 'PSU swapped', onAdded });

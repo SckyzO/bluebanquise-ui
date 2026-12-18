@@ -44,7 +44,9 @@ export function JournalPage({
         title="Journal"
         sub="Notes, logbook and events of this host"
         help={<DemoBadge what="notes and logbook entries" />}
-        action={
+      >
+        <div className="space-y-3">
+          <JournalAdd host={host} onLogbook={onLogbook} />
           <SegmentedControl
             aria-label="Show"
             size="sm"
@@ -52,10 +54,6 @@ export function JournalPage({
             value={filter}
             onChange={setFilter}
           />
-        }
-      >
-        <div className="space-y-3">
-          <JournalAdd host={host} onLogbook={onLogbook} />
           {lines.length === 0 ? (
             <EmptyState compact icon={History} title={EMPTY[filter]} />
           ) : (
