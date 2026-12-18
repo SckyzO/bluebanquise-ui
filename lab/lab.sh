@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# The lab's compose projects, driven by make. Usage: lab/lab.sh image | test | up | down | clean
+# The lab's compose projects, driven by make. Usage: lab/lab.sh image | test | test-slow | up | check | down | clean
 #
 #   image The site image built (make lab-image), under the tag compose runs.
-#   test  The lab tests (make lab-test): the lab under a project of this worktree's own, the tests
-#         from the runner on its network, then the project down, whatever happened. The exit
-#         status is the tests', or up's when the lab does not come up.
-#   up    The demo (make lab-up): the project bbui-lab, one per machine, on 127.0.0.1:18080.
+#   test  The lab tests (make lab-test): the lab under a project of this worktree's own, its health
+#         awaited, the tests from the runner on its network, then the project down, whatever
+#         happened. The exit status is the tests', or that of the step that failed first.
+#   test-slow The slow lab tests (make lab-test-slow): the same steps, with the slow config, the
+#         scenarios that wait for the rules' delays.
+#   up    The demo (make lab-up): the project bbui-lab, one per machine, on 127.0.0.1:18080. A
+#         render written again is read by Prometheus and Alertmanager (SIGHUP), and the lab's health
+#         awaited.
+#   check The render checked (make lab-check) by promtool and amtool, at the versions the lab runs
+#         and at the floors (the oldest the rules and the configuration must still load in). Every
+#         check runs; the exit status is 1 when one failed.
 #   down  The demo stopped, its volumes kept (make lab-down).
 #   clean The demo stopped and its volumes dropped (make lab-clean).
 #
@@ -22,7 +29,19 @@ LAB_GID=$(id -g)
 # requirement, sha256sum is not.
 worktree_hash=$(printf '%s' "$LAB_WORKTREE" | git hash-object --stdin | cut -c1-8)
 LAB_SITE_IMAGE=${LAB_SITE_IMAGE:-bluebanquise-ui-lab-site:$worktree_hash}
-export LAB_WORKTREE LAB_UID LAB_GID LAB_SITE_IMAGE
+# The tools' images, the ones the lab runs and the floors lab-check also loads the render in: one
+# place to bump them (Docker Hub, 2026-12-18).
+LAB_PROMETHEUS_IMAGE=prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+LAB_ALERTMANAGER_IMAGE=prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+PROMETHEUS_FLOOR_IMAGE=prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
+ALERTMANAGER_FLOOR_IMAGE=prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+export LAB_WORKTREE LAB_UID LAB_GID LAB_SITE_IMAGE LAB_PROMETHEUS_IMAGE LAB_ALERTMANAGER_IMAGE
+
+# The render (make lab-render): its compose file adds the site's host names. Up, run, exec and kill
+# read it; down does not, so that make lab-down and lab-clean work with no render.
+render_file=lab/.render/compose.yml
+# The health wait, in the site's container: the site's own check, which the lab's health answers.
+wait_healthy=(exec -T site node /app/dist-lab/main.js wait-healthy 60)
 
 # The compose client still running, if a signal cut its wait short.
 child=
@@ -39,18 +58,22 @@ spawn() {
 
 # The compose client of the demo. Its project name is the same for every worktree, which is why up
 # checks whose lab runs.
-demo=(docker compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml)
+demo=(docker compose -p bbui-lab -f lab/compose.yml -f "$render_file" -f lab/compose.demo.yml)
+demo_down=(docker compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml)
 
+# lab_test [runner command...]: the runner's own command (the quick config) when none is given.
 lab_test() {
   project="bbui-lab-test-$worktree_hash"
-  compose=(docker compose -p "$project" -f lab/compose.yml -f lab/compose.test.yml)
+  compose=(docker compose -p "$project" -f lab/compose.yml -f "$render_file" -f lab/compose.test.yml)
+  compose_down=(docker compose -p "$project" -f lab/compose.yml -f lab/compose.test.yml)
   trap test_down EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
 
   spawn "${compose[@]}" up -d --wait --wait-timeout 60 || exit
+  spawn "${compose[@]}" "${wait_healthy[@]}" || exit
   local status=0
-  spawn "${compose[@]}" run --rm runner || status=$?
+  spawn "${compose[@]}" run --rm runner "$@" || status=$?
   exit "$status"
 }
 
@@ -58,7 +81,7 @@ lab_test() {
 # that a runner a signal left behind goes too.
 test_down() {
   local status=$?
-  local down=("${compose[@]}" --profile runner down --volumes --remove-orphans)
+  local down=("${compose_down[@]}" --profile runner down --volumes --remove-orphans)
   if [ -n "$child" ]; then
     # A signal cut a client short. This down ends a run: it removes the runner's container. An up
     # that had not created the network and containers yet finds nothing removed, goes on and starts
@@ -91,21 +114,67 @@ lab_up() {
   fi
   export LAB_HTTP_PORT="$port"
   "${demo[@]}" up -d --wait --wait-timeout 60
+  # A render written again since the last up is not seen by the running tools until they reload it.
+  "${demo[@]}" kill -s SIGHUP prometheus alertmanager
+  "${demo[@]}" "${wait_healthy[@]}"
   local pack
   for pack in supervision operation slurm; do
     echo "http://127.0.0.1:$port/webui/$pack/"
   done
+  echo "http://127.0.0.1:$port/lab/api/health"
   echo "Logins: lab/users/users.yml"
+}
+
+# <image> -> its tag, without the digest.
+version() {
+  local tag=${1#*:}
+  echo "${tag%%@*}"
+}
+
+# promtool and amtool on the render, with each image: the one the lab runs, then the floor.
+lab_check() {
+  local render=${LAB_RENDER:-lab/.render}
+  if [ ! -f "$render/prometheus/prometheus.yml" ]; then
+    echo "lab-check: run make lab-render first" >&2
+    exit 1
+  fi
+  render=$(cd "$render" && pwd -P)
+  local failed=0 rules=() file image
+  while IFS= read -r file; do
+    rules+=("/etc/prometheus/${file#"$render"/prometheus/}")
+  done < <(find "$render/prometheus/rules" -name '*.yml' | LC_ALL=C sort)
+
+  for image in "$LAB_PROMETHEUS_IMAGE" "$PROMETHEUS_FLOOR_IMAGE"; do
+    echo "lab-check: promtool $(version "$image") check config"
+    docker run --rm -v "$render/prometheus:/etc/prometheus:ro" --entrypoint promtool "$image" \
+      check config /etc/prometheus/prometheus.yml || failed=1
+  done
+  for image in "$LAB_PROMETHEUS_IMAGE" "$PROMETHEUS_FLOOR_IMAGE"; do
+    echo "lab-check: promtool $(version "$image") check rules"
+    docker run --rm -v "$render/prometheus:/etc/prometheus:ro" --entrypoint promtool "$image" \
+      check rules "${rules[@]}" || failed=1
+  done
+  for image in "$LAB_ALERTMANAGER_IMAGE" "$ALERTMANAGER_FLOOR_IMAGE"; do
+    echo "lab-check: amtool $(version "$image") check-config"
+    docker run --rm -v "$render/alertmanager:/etc/alertmanager:ro" --entrypoint amtool "$image" \
+      check-config /etc/alertmanager/alertmanager.yml || failed=1
+  done
+  exit "$failed"
 }
 
 case "${1:-}" in
   image) docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile . ;;
   test) lab_test ;;
+  test-slow) lab_test pnpm vitest run --config lab/tests/vitest.slow.config.ts ;;
   up) lab_up ;;
-  down) "${demo[@]}" down ;;
-  clean) "${demo[@]}" down --volumes --remove-orphans ;;
+  check) lab_check ;;
+  # Prometheus and Alertmanager keep their data in their images' anonymous volumes, which a plain
+  # down would orphan and clean never removes. Until L4 names the volumes worth keeping, down drops
+  # them: drop --volumes from down once it does.
+  down) "${demo_down[@]}" down --volumes ;;
+  clean) "${demo_down[@]}" down --volumes --remove-orphans ;;
   *)
-    echo "usage: lab/lab.sh image | test | up | down | clean" >&2
+    echo "usage: lab/lab.sh image | test | test-slow | up | check | down | clean" >&2
     exit 2
     ;;
 esac

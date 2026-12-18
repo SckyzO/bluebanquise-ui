@@ -101,8 +101,26 @@ const gpuWave = (t: number) =>
 
 const isUp = (state: PowerState) => state !== 'off';
 
+/**
+ * How loaded the host is, in [0, 1]: the allocation of a Slurm node, 0.35 on a login host, 0.12 on
+ * the others. `shift` is the backfill's drift of the allocation.
+ */
+export function loadRatio(h: SimHost, shift = 0): number {
+  if (h.slurm === null) return h.group.id === 'fn_login' ? 0.35 : 0.12;
+  return Math.min(
+    1,
+    Math.max(
+      0,
+      // The backfill's wander is jobs starting and ending: a node with none, or out of
+      // production, has nothing to wander.
+      h.slurm.alloc / h.slurm.cpus +
+        (h.slurm.alloc > 0 && !h.slurm.drain && !h.slurm.down ? shift : 0)
+    )
+  );
+}
+
 /** The four host series at `t`, in HOST_METRICS order; the power is NaN while the BMC is mute. */
-function hostSample(
+export function hostSample(
   h: SimHost,
   i: number,
   t: number,
@@ -114,21 +132,7 @@ function hostSample(
   if (!isUp(h.power.state)) return [0, 0, 23 + n(2), 0];
   const gpus = h.group.gpus > 0;
   const login = h.group.id === 'fn_login';
-  const r =
-    h.slurm === null
-      ? login
-        ? 0.35
-        : 0.12
-      : Math.min(
-          1,
-          Math.max(
-            0,
-            // The backfill's wander is jobs starting and ending: a node with none, or out of
-            // production, has nothing to wander.
-            h.slurm.alloc / h.slurm.cpus +
-              (h.slurm.alloc > 0 && !h.slurm.drain && !h.slurm.down ? shift : 0)
-          )
-        );
+  const r = loadRatio(h, shift);
   const load =
     h.slurm !== null
       ? r * h.slurm.cpus * (0.9 + u(0) * 0.12)

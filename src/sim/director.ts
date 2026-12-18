@@ -2,14 +2,14 @@
 // world of the simulator. It is not part of the DataSource: phase 2 has no Director.
 import type { RangeMetric } from '../data/range';
 import type { ActionRequest } from '../data/runAction';
-import type { Identity, StoreActions } from '../data/source';
+import type { Identity } from '../data/source';
 import { measuredSince } from './history';
-import { SCENARIOS, type Scenario } from './scenarios';
+import { SCENARIOS, type Scenario, type ScenarioStore } from './scenarios';
 import { int, mulberry32 } from './rng';
 import { DEFAULT_SEED, after, freezeOperation, type World } from './world';
 
 /** The time between two steps on autoplay, on the world clock. */
-const AUTOPLAY_MS = 7000;
+export const AUTOPLAY_MS = 7000;
 
 export interface DirectorState {
   scenario: Scenario | null;
@@ -55,11 +55,12 @@ export interface Director {
 }
 
 /** What the Director needs of the simulator. */
-interface DirectorEnv {
+export interface DirectorEnv {
   world(): World;
   /** Sends an action through `runAction`: the job id. */
   run(request: ActionRequest, user: string): string;
-  store: StoreActions;
+  /** The writes the scenarios make; the browser passes its whole store, the lab three of them. */
+  store: ScenarioStore;
   /** The world changed: read it again. */
   publish(): void;
   /** Replace the world by a new one from the same seed. */
@@ -77,7 +78,7 @@ const INITIAL: DirectorState = {
   error: null,
 };
 
-export function createDirector(env: DirectorEnv): Director {
+export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Director {
   let state = INITIAL;
   const listeners = new Set<() => void>();
   // Bumped by everything that ends the autoplay chain: a manual step, a pause, a scenario switch
@@ -113,7 +114,7 @@ export function createDirector(env: DirectorEnv): Director {
 
   function schedule() {
     const mine = generation;
-    after(env.world(), AUTOPLAY_MS, () => {
+    after(env.world(), autoplayMs, () => {
       if (mine === generation && state.auto) next();
     });
   }

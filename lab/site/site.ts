@@ -3,36 +3,52 @@ import type { AddressInfo } from 'node:net';
 import type { StoredUser } from '../../server/auth/users';
 import { closeServer, listenOn } from '../../server/serve';
 import type { World } from '../../src/sim/world';
+import { createExporterHandler } from './http/exporters';
 import { OPERATION_ROUTES } from './http/operation';
 import { createPackHandler, oneLine } from './http/pack';
 import { SLURM_ROUTES } from './http/slurm';
 import { createSlurmrestdHandler, type SlurmrestdLogin } from './http/slurmrestd';
 import { SUPERVISION_ROUTES } from './http/supervision';
 
-// The site's listeners: one port per pack, as the packs' waitress servers listen on mg1, and one
-// for slurmrestd.
+// The site's listeners: one port per pack, as the packs' waitress servers listen on mg1, one for
+// slurmrestd, one per kind of exporter, and the control API's.
 
 export type SitePorts = {
   supervision: number;
   operation: number;
   slurm: number;
   slurmrestd: number;
+  node: number;
+  dcgm: number;
+  ipmi: number;
+  slurmExporter: number;
+  supervisionExporter: number;
+  /** The lab's control API. */
+  control: number;
 };
 
-/** The packs' default ports, and slurmrestd's. */
+/** The packs' default ports, slurmrestd's, the exporters' and the control API's. */
 export const SITE_PORTS: SitePorts = {
   supervision: 8091,
   operation: 8092,
   slurm: 8095,
   slurmrestd: 6820,
+  node: 9100,
+  dcgm: 9400,
+  ipmi: 9290,
+  slurmExporter: 9341,
+  supervisionExporter: 9810,
+  control: 8081,
 };
 
 export class SiteError extends Error {}
 
 type SiteDeps = {
-  world: World;
+  world(): World;
   users(): ReadonlyMap<string, StoredUser>;
   slurmrestd: SlurmrestdLogin;
+  /** The control API's handler: the site only gives it its port. */
+  control: RequestListener;
   host: string;
   ports: SitePorts;
   log(line: string): void;
@@ -69,8 +85,8 @@ async function listen(
 }
 
 /**
- * Opens the site's listeners: Supervision, Operation, Slurm, then slurmrestd. A port it cannot
- * listen on closes those already open, then rejects with a SiteError.
+ * Opens the site's listeners: Supervision, Operation, Slurm, slurmrestd, the exporters, then the control API. A port
+ * it cannot listen on closes those already open, then rejects with a SiteError.
  */
 export async function startSite(deps: SiteDeps): Promise<Site> {
   const { world, users, log, afterWrite } = deps;
@@ -80,6 +96,12 @@ export async function startSite(deps: SiteDeps): Promise<Site> {
     operation: createPackHandler({ ...pack, pack: 'operation', routes: OPERATION_ROUTES }),
     slurm: createPackHandler({ ...pack, pack: 'slurm', routes: SLURM_ROUTES }),
     slurmrestd: createSlurmrestdHandler({ world, login: deps.slurmrestd, log }),
+    node: createExporterHandler('node', { world, log }),
+    dcgm: createExporterHandler('dcgm', { world, log }),
+    ipmi: createExporterHandler('ipmi', { world, log }),
+    slurmExporter: createExporterHandler('slurm', { world, log }),
+    supervisionExporter: createExporterHandler('supervision', { world, log }),
+    control: deps.control,
   };
   const open: Server[] = [];
   const ports = { ...deps.ports };

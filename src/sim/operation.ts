@@ -88,7 +88,7 @@ function bootLines(h: SimHost, reason: 'on' | 'reset'): string[] {
 /**
  * Writes the console of a boot, a line every 260 ms, the first one `delayMs` + 260 ms from now, and
  * ends with the login prompt. A host powered off meanwhile writes no more. Gives the time, in ms
- * from now, at which the host is up.
+ * from now, at which the host is up, and records it as the host's `upAt`.
  */
 export function bootSequence(
   w: World,
@@ -102,7 +102,9 @@ export function bootSequence(
       if (h.power.state === 'on') consolePush(w, h, text);
     });
   });
-  return delayMs + lines.length * LINE_MS + SETTLE_MS;
+  const up = delayMs + lines.length * LINE_MS + SETTLE_MS;
+  h.upAt = w.now + up;
+  return up;
 }
 
 // The device of the next boot, as the result says it.

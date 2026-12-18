@@ -10,3 +10,4 @@ playwright-report/
 dist-server
 dist-lab
 .superpowers/
+lab/.render/

@@ -14,6 +14,13 @@ export const HTTP = setting('LAB_HTTP');
 /** The site's management host, where the packs and slurmrestd listen: `mg1`. */
 export const SITE = setting('LAB_SITE');
 
+/** Prometheus, on the lab's network: `http://prometheus:9090`. */
+export const PROMETHEUS = setting('LAB_PROMETHEUS');
+/** Alertmanager: `http://alertmanager:9093`. */
+export const ALERTMANAGER = setting('LAB_ALERTMANAGER');
+/** The site's control API host: `http://site:8081`; the API is under `/lab/api/`. */
+export const CONTROL = setting('LAB_CONTROL');
+
 /** The lab's accounts, from the header of lab/users/users.yml. */
 export const PASSWORDS: Record<'alice' | 'jdoe' | 'mlefevre' | 'akim', string> = {
   alice: 'alice-lab',
@@ -51,4 +58,109 @@ export function call(url: string, options: CallOptions = {}): Promise<Response> 
     headers['Content-Type'] = 'application/x-www-form-urlencoded';
   }
   return fetch(url, { method, headers, body });
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await call(url);
+  if (res.status !== 200) throw new Error(`GET ${url}: ${res.status} ${await res.text()}`);
+  return (await res.json()) as T;
+}
+
+/** The `data` of a Prometheus API answer. */
+async function promData<T>(path: string): Promise<T> {
+  const body = await getJson<{ status: string; data: T }>(`${PROMETHEUS}${path}`);
+  if (body.status !== 'success') throw new Error(`${path}: ${JSON.stringify(body)}`);
+  return body.data;
+}
+
+/** An instant query: the series it gives, with their labels and `[time, value]`. */
+export async function query(
+  expr: string
+): Promise<{ metric: Record<string, string>; value: [number, string] }[]> {
+  const data = await promData<{
+    result: { metric: Record<string, string>; value: [number, string] }[];
+  }>(`/api/v1/query?query=${encodeURIComponent(expr)}`);
+  return data.result;
+}
+
+export type ActiveTarget = {
+  labels: Record<string, string>;
+  scrapePool: string;
+  health: string;
+  lastError: string;
+};
+
+export async function activeTargets(): Promise<{ activeTargets: ActiveTarget[] }> {
+  return promData('/api/v1/targets?state=active');
+}
+
+export type PromRule = {
+  name: string;
+  type: string;
+  health: string;
+  lastError?: string;
+  state?: string;
+};
+export type PromGroup = { name: string; file: string; lastEvaluation: string; rules: PromRule[] };
+
+export async function promRules(): Promise<{ groups: PromGroup[] }> {
+  return promData('/api/v1/rules');
+}
+
+export async function promAlerts(): Promise<{
+  alerts: { labels: Record<string, string>; state: string }[];
+}> {
+  return promData('/api/v1/alerts');
+}
+
+export type AmAlert = {
+  fingerprint: string;
+  labels: Record<string, string>;
+  annotations: Record<string, string>;
+  startsAt: string;
+  endsAt: string;
+  status: { state: string; inhibitedBy: string[]; silencedBy: string[] };
+};
+
+/** Alertmanager's alerts, each matcher of `filter` (`alertname="X"`) a `filter` parameter. */
+export function amAlerts(filter: string[]): Promise<AmAlert[]> {
+  const q = filter.map((f) => `filter=${encodeURIComponent(f)}`).join('&');
+  return getJson(`${ALERTMANAGER}/api/v2/alerts${q === '' ? '' : `?${q}`}`);
+}
+
+/** Posts alerts to Alertmanager, as a Prometheus would. */
+export async function amPost(
+  alerts: {
+    labels: Record<string, string>;
+    annotations?: Record<string, string>;
+    startsAt: string;
+    endsAt: string;
+  }[]
+): Promise<void> {
+  const res = await call(`${ALERTMANAGER}/api/v2/alerts`, { method: 'POST', json: alerts });
+  if (res.status !== 200) throw new Error(`POST alerts: ${res.status} ${await res.text()}`);
+}
+
+/** The control API: a GET, or a POST of `json`. `path` is under `/lab/api/`, e.g. `state`. */
+export function control(path: string, json?: unknown): Promise<Response> {
+  const url = `${CONTROL}/lab/api/${path}`;
+  return json === undefined ? call(url) : call(url, { method: 'POST', json });
+}
+
+/** The notifications the receiver got at or after `t0` (ms since the epoch). */
+export async function notificationsSince(
+  t0: number
+): Promise<{ received_at: number; notification: unknown }[]> {
+  const res = await control('notifications');
+  if (res.status !== 200) throw new Error(`notifications: ${res.status}`);
+  const { notifications } = (await res.json()) as {
+    notifications: { received_at: number; notification: unknown }[];
+  };
+  return notifications.filter((n) => n.received_at >= t0);
+}
+
+/** Puts the site back to its seeded world. */
+export async function resetWorld(): Promise<void> {
+  const res = await control('reset', {});
+  if (res.status !== 200) throw new Error(`reset: ${res.status} ${await res.text()}`);
 }

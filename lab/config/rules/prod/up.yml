@@ -1,0 +1,57 @@
+---
+groups:
+  - name: up
+    rules:
+      # --- Alerting Rules ---
+
+      # Node Availability (Down & Reboot)
+      # Monitors if the instance is reachable and detects recent reboots.
+      - alert: HostInstanceDown
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Instance {{ $labels.instance }} down'
+          description: 'The job {{ $labels.job }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has been down for more than 5 minutes.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostInstanceDown'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      - alert: HostSystemReboot
+        expr: time() - node_boot_time_seconds < 600
+        for: 1m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'System rebooted on {{ $labels.instance }}'
+          description: 'Node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has just rebooted (uptime < 10 minutes).'
+          # runbook_url: 'https://wiki.company.local/runbook/HostSystemReboot'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # Instance Flapping Detection
+      # Fires when an instance toggles up/down more than 4 times in 30 minutes,
+      # excluding the first 10 minutes after boot to avoid false positives during startup.
+      - alert: HostInstanceFlapping
+        expr: changes(up[30m]) > 4 and (time() - node_boot_time_seconds > 600)
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'Instance flapping on {{ $labels.instance }}'
+          description: 'Job {{ $labels.job }} on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) has changed state {{ $value }} times in the last 30 minutes. Investigate network or process instability.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostInstanceFlapping'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # ==============================================================================
+      # LEGACY RULES (REFERENCE ONLY)
+      # The following rules are the original alerting definitions. They are kept here
+      # for historical reference and logic validation. Do not uncomment in production.
+      # ==============================================================================
+      # - alert: HostInstanceDown
+      # - alert: HostSystemReboot

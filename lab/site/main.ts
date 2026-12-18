@@ -3,12 +3,18 @@ import { join } from 'node:path';
 import { createUsersReader, USERS_DIR } from '../../server/auth/users';
 import { createWorld } from '../../src/sim/world';
 import { startClock } from './clock';
+import { createLabDirector } from './director';
+import { createControlHandler } from './http/control';
+import { checkHealth, unhealthyMessage, waitHealthy } from './health';
+import { createNotifications } from './notifications';
 import { readSlurmrestdLogin, type SlurmrestdLogin } from './http/slurmrestd';
 import { createJournalPrinter } from './journal';
 import { SITE_PORTS, SiteError, siteAnswers, startSite } from './site';
+import { createWorldRef } from './world';
 
-// The lab's site: `serve` (the default) runs the world on the real clock behind the packs' ports
-// and slurmrestd's; `healthcheck` is the image's health check.
+// The lab's site: `serve` (the default) runs the world on the real clock behind the packs' ports,
+// slurmrestd's, the exporters' and the control API's; `healthcheck` is the image's health check;
+// `wait-healthy <seconds>` waits for the control API's health to be 200.
 
 // The listeners go up first: as PID 1, Node drops a SIGTERM that arrives while the site starts,
 // and `docker stop` right after `docker run` would end in a kill (exit 137).
@@ -39,31 +45,58 @@ function readLogin(path: string): SlurmrestdLogin {
   }
 }
 
+function required(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value === '') throw new SiteError(`${name} is not set`);
+  return value;
+}
+
 async function serve(): Promise<number> {
+  const prometheus = required('LAB_PROMETHEUS_URL');
+  const alertmanager = required('LAB_ALERTMANAGER_URL');
+  const prodRules = required('LAB_PROD_RULES')
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '');
   const slurmrestd = readLogin(join(USERS_DIR, 'slurmrestd.yml'));
-  const world = createWorld(Date.now());
+  const ref = createWorldRef(createWorld(Date.now()));
+  const world = ref.get;
   const users = createUsersReader(USERS_DIR, log);
   const print = createJournalPrinter(world, (line) => process.stdout.write(`${line}\n`));
   // The clock starts once the site listens. A write that comes before has no clock to rearm: the
   // clock's first arming sees its timers.
   let rearm = (): void => {};
+  const afterWrite = (): void => {
+    rearm();
+    print();
+  };
+  const director = createLabDirector({ ref, now: Date.now, afterWrite });
+  const control = createControlHandler({
+    world,
+    director,
+    notifications: createNotifications(),
+    health: () => checkHealth({ world, now: Date.now, prometheus, alertmanager, prodRules }),
+    now: Date.now,
+    log,
+    afterWrite,
+  });
   const site = await startSite({
     world,
     users,
     slurmrestd,
+    control,
     host: '0.0.0.0',
     ports: SITE_PORTS,
     log,
-    afterWrite() {
-      rearm();
-      print();
-    },
+    afterWrite,
   });
   const clock = startClock(world, print, log);
   rearm = clock.rearm;
   const { supervision, operation, slurm, slurmrestd: rest } = site.ports;
+  const { node, dcgm, ipmi, slurmExporter, supervisionExporter } = site.ports;
+  const exporters = `${node}, ${dcgm}, ${ipmi}, ${slurmExporter} and ${supervisionExporter}`;
   log(
-    `Supervision on ${supervision}, Operation on ${operation}, Slurm on ${slurm}, slurmrestd on ${rest}, ${users().size} WebUI user(s)`
+    `Supervision on ${supervision}, Operation on ${operation}, Slurm on ${slurm}, slurmrestd on ${rest}, exporters on ${exporters}, control on ${site.ports.control}, ${users().size} WebUI user(s)`
   );
   await stopped;
   clock.stop();
@@ -71,9 +104,28 @@ async function serve(): Promise<number> {
   return 0;
 }
 
-async function run(command: string): Promise<number> {
+const HEALTH_URL = `http://127.0.0.1:${SITE_PORTS.control}/lab/api/health`;
+
+async function waitUntilHealthy(argument: string | undefined): Promise<number> {
+  const seconds = Number(argument);
+  if (argument === undefined || !Number.isFinite(seconds) || seconds <= 0) {
+    log('wait-healthy needs a number of seconds');
+    return 2;
+  }
+  const report = await waitHealthy(HEALTH_URL, seconds * 1000, {
+    now: Date.now,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    fetch,
+  });
+  if (report?.ok === true) return 0;
+  log(unhealthyMessage(report, seconds));
+  return 1;
+}
+
+async function run(command: string, argument: string | undefined): Promise<number> {
   try {
     if (command === 'serve') return await serve();
+    if (command === 'wait-healthy') return await waitUntilHealthy(argument);
     if (command === 'healthcheck') return (await siteAnswers('127.0.0.1', SITE_PORTS)) ? 0 : 1;
   } catch (error) {
     if (error instanceof SiteError) {
@@ -82,8 +134,8 @@ async function run(command: string): Promise<number> {
     }
     throw error;
   }
-  log(`unknown command "${command}": the commands are serve and healthcheck`);
+  log(`unknown command "${command}": the commands are serve, healthcheck and wait-healthy`);
   return 2;
 }
 
-process.exitCode = await run(process.argv[2] ?? 'serve');
+process.exitCode = await run(process.argv[2] ?? 'serve', process.argv[3]);

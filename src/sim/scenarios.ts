@@ -16,6 +16,8 @@ import { advance, after, host, type World } from './world';
 const PRESENTER = 'jdoe';
 const RACK = 'c[129-160]';
 const GPU_HOST = 'g042';
+/** The GPU that falls off the bus: GPU 2, as the Xid names it. */
+const GPU = 2;
 
 const supervision = (
   action: string,
@@ -34,11 +36,14 @@ const resumeRequest = (hosts: string[], reason: string): ActionRequest => ({
   send: (a) => a.resume(hosts, PRESENTER),
 });
 
+/** The store writes the scenarios make. */
+export type ScenarioStore = Pick<StoreActions, 'claim' | 'addLogbookEntry' | 'plan'>;
+
 interface ScenarioContext {
   w: World;
   /** Sends an action through `runAction` and returns the job id (a probe is not journalled). */
   run: (request: ActionRequest, user: string) => string;
-  store: StoreActions;
+  store: ScenarioStore;
   /**
    * Runs `run` in `ms` of world time, or at once when the next step comes first, so the step
    * always reaches its end state. Another scenario or a reset drops what is pending.
@@ -120,6 +125,7 @@ const gpu: Scenario = {
       run: (ctx) => {
         const { w } = ctx;
         const h = host(w, GPU_HOST);
+        h.xid[GPU] = 79;
         log(w, 'error', XID);
         consolePush(w, h, `[48211.402917] ${XID}`);
         consolePush(
@@ -190,6 +196,7 @@ const gpu: Scenario = {
         const h = host(w, GPU_HOST);
         for (const probe of Object.keys(GPU_FAULTS)) delete h.faults[probe];
         h.heat = 0;
+        h.xid[GPU] = 0;
         run(
           {
             name: actionName('operation', 'power reset'),

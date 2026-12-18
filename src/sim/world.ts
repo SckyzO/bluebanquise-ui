@@ -4,7 +4,7 @@ import type { ActionJob, ClusterEvent, InventoryHost, PowerState } from '../data
 import { baseline } from './baseline';
 import type { SimClaim, SimEntry, SimSilenceLink } from './bbui';
 import { GROUPS, INVENTORY, type Group } from './inventory';
-import { backfillMetrics, createMetricStore, type MetricStore } from './metrics';
+import { backfillMetrics, createMetricStore, hash, type MetricStore } from './metrics';
 import type { SimPlan } from './planner';
 import { int, mulberry32, type Rng } from './rng';
 
@@ -52,6 +52,10 @@ export interface SimHost {
   };
   /** The conman log of the host, at most `caps.console` lines, the oldest first. */
   console: string[];
+  /** When the last boot of the host ended, ms since 1970. */
+  upAt: number;
+  /** The last Xid of each GPU, 0 for none: one per GPU, empty on a host with no GPU. */
+  xid: number[];
   /** Degrees the GPUs run hotter than the load says, while a scenario heats the host. */
   heat: number;
   /** `detail` says why the BMC did not answer. */
@@ -307,7 +311,9 @@ export const DEFAULT_SEED = 20261211;
 export function createWorld(now: number, seed = DEFAULT_SEED): World {
   const rand = mulberry32(seed);
   const groups = new Map(GROUPS.map((g) => [g.id, g]));
-  const hosts = INVENTORY.map((inv): SimHost => {
+  // The start's UTC day: a world made again on the same day keeps every boot time.
+  const day = Math.floor(now / 86_400_000) * 86_400_000;
+  const hosts = INVENTORY.map((inv, i): SimHost => {
     const group = groups.get(inv.group)!;
     return {
       inv,
@@ -321,6 +327,11 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
         maintenance: null,
       },
       console: [],
+      upAt:
+        day -
+        (1 + Math.floor(hash(i, 13, 0) * 29)) * 86_400_000 -
+        Math.floor(hash(i, 14, 0) * 86_400) * 1000,
+      xid: new Array<number>(group.gpus).fill(0),
       heat: 0,
       power: { state: 'on', detail: '' },
       slurm:

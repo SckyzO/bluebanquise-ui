@@ -15,17 +15,29 @@ type Clock = {
 
 /**
  * Starts the clock. `onChange` runs after each tick and each pump. A tick or a timer that throws
- * gives `log` one line, and the clock goes on, as the browser's timers go on after a throw.
+ * gives `log` one line, and the clock goes on, as the browser's timers go on after a throw. It ticks
+ * the world `getWorld` gives; when that is another one (a reset's), it starts over from it.
  */
-export function startClock(world: World, onChange: () => void, log: (line: string) => void): Clock {
+export function startClock(getWorld: () => World, onChange: () => void, log: (line: string) => void): Clock {
   let interval: ReturnType<typeof setInterval> | undefined;
   let pump: ReturnType<typeof setTimeout> | undefined;
+  // The world the clock ticks.
+  let world = getWorld();
   // World time of the last tick: ticks are exactly TICK_MS apart in world time, whenever the real
   // timers fire.
   let lastTick = world.now;
 
+  /** Follows a renewed world: the ticks go on from its time, and the pump is armed on its timers. */
+  function follow(): void {
+    const current = getWorld();
+    if (current === world) return;
+    world = current;
+    lastTick = world.now;
+  }
+
   /** Runs the ticks due by `now`. */
   function tickTo(now: number) {
+    follow();
     try {
       lastTick = catchUp(world, lastTick, now);
     } catch (error) {
@@ -48,6 +60,7 @@ export function startClock(world: World, onChange: () => void, log: (line: strin
 
   // Work scheduled between two ticks (a drain step every 160 ms…) runs when it is due.
   function arm() {
+    follow();
     clearTimeout(pump);
     pump = undefined;
     const delay = pumpDelay(world, Date.now());

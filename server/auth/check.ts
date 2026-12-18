@@ -64,7 +64,7 @@ function credentials(header: string | undefined): { name: string; password: stri
     : { name: text.slice(0, colon), password: text.slice(colon + 1) };
 }
 
-function isJson(contentType: string | undefined): boolean {
+export function isJson(contentType: string | undefined): boolean {
   const media = (contentType ?? '').split(';')[0].trim().toLowerCase();
   return media === 'application/json' || /^application\/[^/]+\+json$/.test(media);
 }

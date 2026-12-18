@@ -28,7 +28,7 @@ export function packServer(pack: 'operation' | 'slurm', routes: readonly Route[]
       createPackHandler({
         pack,
         routes,
-        world: state.world,
+        world: () => state.world,
         users,
         log: (line) => state.log.push(line),
         afterWrite: () => {},

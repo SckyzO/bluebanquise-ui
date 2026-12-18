@@ -1,0 +1,30 @@
+# Exists: the role's default, with only route.group_by and inhibit_rules changed, so that a site
+# can diff this file against the role's default.
+prometheus_server_alertmanager_raw_configuration:
+  global:
+    smtp_smarthost: 'localhost:25'
+    smtp_from: 'alertmanager@your_domain'
+    smtp_require_tls: false
+  route:
+    # Changed: the rack, so that one rack gives one notification.
+    group_by: [alertname, cluster, rack]
+    group_wait: 1m
+    group_interval: 10m
+    repeat_interval: 3h
+    receiver: sys-admin-team
+  receivers:
+    - name: sys-admin-team
+      email_configs:
+        - to: 'sys-admin-team@bluebanquise.com'
+  inhibit_rules:
+    # The role's default rule, rewritten in matchers, with host added to equal: a critical alert
+    # then mutes the same alert's warning on its own host only, not on every host of the cluster.
+    # Changed from the role's default, proposed to the collection.
+    - source_matchers: ['severity="critical"']
+      target_matchers: ['severity="warning"']
+      equal: [alertname, cluster, service, host]
+    # What BBUI expects: a host down inhibits its error and its BMC. The host guard on the source
+    # keeps a site with no host label from muting every alert that has none.
+    - source_matchers: ['alertname="HostInstanceDown"', 'job=~".+_node_exporter"', 'host=~".+"']
+      target_matchers: ['alertname=~"BlueBanquiseHostError|IpmiExporterDown"']
+      equal: [host]

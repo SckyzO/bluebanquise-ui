@@ -58,7 +58,13 @@ export default defineConfig({
       },
       { test: { name: 'server', include: ['server/**/*.test.ts'], environment: 'node' } },
       // lab/tests/ is left out: those tests need the running lab.
-      { test: { name: 'lab', include: ['lab/site/**/*.test.ts'], environment: 'node' } },
+      {
+        test: {
+          name: 'lab',
+          include: ['lab/site/**/*.test.ts', 'lab/render/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
     ],
   },
 });

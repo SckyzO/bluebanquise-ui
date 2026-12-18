@@ -36,7 +36,7 @@ function same(given: string | string[] | undefined, wanted: string): boolean {
 const JOBS_PATH = '/slurm/v0.0.46/jobs';
 
 export function createSlurmrestdHandler(deps: {
-  world: World;
+  world(): World;
   login: SlurmrestdLogin;
   log(line: string): void;
 }): RequestListener {
@@ -44,6 +44,7 @@ export function createSlurmrestdHandler(deps: {
     const target = req.url ?? '';
     const cut = target.indexOf('?');
     const path = cut < 0 ? target : target.slice(0, cut);
+    const world = deps.world();
     // A throw in a request listener ends the process: the work is a promise guard() settles.
     guard(
       (async () => {
@@ -59,7 +60,7 @@ export function createSlurmrestdHandler(deps: {
           res.writeHead(401, { 'Content-Length': 0 }).end();
           return;
         }
-        const body = JSON.stringify(slurmrestdJobs(deps.world));
+        const body = JSON.stringify(slurmrestdJobs(world));
         res.writeHead(200, {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(body),
