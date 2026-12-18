@@ -517,6 +517,36 @@ describe('the Settings page', () => {
     expect(screen.getByText('Fix the fields in red to save')).toBeInTheDocument();
   });
 
+  it('Save with a same-look style and a red amber age opens Operations and focuses the age', () => {
+    localStorage.setItem(
+      'bbui.config',
+      JSON.stringify({
+        nodeMapStyle: {
+          preset: 'bluebanquise',
+          states: {
+            slurm: {
+              mix: { intent: 'violet', fill: 'solid', shape: 'square' },
+              idle: { intent: 'orange', fill: 'solid', shape: 'circle' },
+            },
+          },
+        },
+      })
+    );
+    show('admin', '/settings?tab=node-map');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Idle to the preset' }));
+    open('Operations');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Age turns amber at' }), {
+      target: { value: '120' },
+    });
+    open('General');
+    fireEvent.click(saveButton());
+    expect(selected('Operations')).toBe(true);
+    expect(document.activeElement).toBe(
+      screen.getByRole('spinbutton', { name: 'Age turns amber at' })
+    );
+    expect(saveButton()).toHaveAccessibleDescription('Fix the fields in red on Operations to save');
+  });
+
   it('tells an admin with a personal style that the site style is not on their maps', () => {
     const note =
       'You use your own style (Profile, Node map), so your maps do not show the site style.';

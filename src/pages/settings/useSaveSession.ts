@@ -44,7 +44,9 @@ export function useSaveSession(
   };
 
   const onSave = () => {
-    const target = firstErrorTab(errors);
+    // A style error has no red field to focus: a field in error elsewhere is opened first.
+    const fields = Object.fromEntries(Object.entries(errors).filter(([f]) => !isStyleField(f)));
+    const target = firstErrorTab(Object.keys(fields).length > 0 ? fields : errors);
     if (target !== null) {
       focusOn.current = target;
       setOutcome({ failedOn: target });
