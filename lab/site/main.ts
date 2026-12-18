@@ -64,8 +64,10 @@ async function serve(): Promise<number> {
   const clock = startClock(world, print, log);
   rearm = clock.rearm;
   const { supervision, operation, slurm, slurmrestd: rest } = site.ports;
+  const { node, dcgm, ipmi, slurmExporter, supervisionExporter } = site.ports;
+  const exporters = `${node}, ${dcgm}, ${ipmi}, ${slurmExporter} and ${supervisionExporter}`;
   log(
-    `Supervision on ${supervision}, Operation on ${operation}, Slurm on ${slurm}, slurmrestd on ${rest}, ${users().size} WebUI user(s)`
+    `Supervision on ${supervision}, Operation on ${operation}, Slurm on ${slurm}, slurmrestd on ${rest}, exporters on ${exporters}, ${users().size} WebUI user(s)`
   );
   await stopped;
   clock.stop();
