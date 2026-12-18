@@ -3,7 +3,7 @@ import { DEFAULT_OPERATIONS, type OperationsConfig } from '../../config';
 import type { Alert, Board, Host, HostDetail, Plan, Silence, Snapshot } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { host as simHost } from '../../sim/world';
-import { hostlessFiring, itemOfHost, itemsOf, untimedKeys } from './issues';
+import { alertOf, hostlessFiring, itemOfHost, itemsOf, untimedKeys } from './issues';
 import {
   HOUR,
   MINUTE,
@@ -197,6 +197,19 @@ describe('signals', () => {
     expect([...temps[0].signals.values()].map((s) => [s.host, s.at, s.summary])).toEqual([
       ['c301', NOW - 12 * MINUTE, 'CPU temperature 92 °C'],
       ['c303', NOW - 9 * MINUTE, 'CPU temperature 95 °C'],
+    ]);
+  });
+
+  it("alertOf reads the alert's name back from its cause, and null from any other cause", () => {
+    const items = itemsOfCase(sourcesCase());
+    expect(byNode(items).map((i) => alertOf(i.cause))).toEqual([
+      'NodeHighLoad',
+      'NodeDown',
+      'NodeTempHigh',
+      null,
+      null,
+      null,
+      null,
     ]);
   });
 

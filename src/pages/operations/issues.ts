@@ -98,6 +98,13 @@ function readsOf(snapshot: Snapshot, details: ReadonlyMap<string, HostDetail>): 
   };
 }
 
+// The cause of an alert: `alert:<name>`.
+const ALERT = 'alert:';
+
+/** The alert's name in a cause, `NodeDown` in `alert:NodeDown`; null for any other cause. */
+export const alertOf = (cause: string): string | null =>
+  cause.startsWith(ALERT) ? cause.slice(ALERT.length) : null;
+
 function alertSignal(a: Alert, label: string, silenceEnds: ReadonlyMap<string, number>): Raw {
   // Silenced until the last of the silences Alertmanager names for it ends. A time interval mutes
   // with no silence: no end to say.
@@ -107,7 +114,7 @@ function alertSignal(a: Alert, label: string, silenceEnds: ReadonlyMap<string, n
     if (end !== undefined && (until === null || end > until)) until = end;
   }
   return {
-    cause: `alert:${a.name}`,
+    cause: `${ALERT}${a.name}`,
     label,
     publicLabel: label,
     also: label,

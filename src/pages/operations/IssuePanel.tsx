@@ -44,7 +44,7 @@ import { useSnapshot, useSource, type DataSource } from '../../data/source';
 import { formatDuration } from './age';
 import { othersOn, useClaim } from './claim';
 import { factsOf } from './facts';
-import { itemOfHost } from './issues';
+import { alertOf, itemOfHost } from './issues';
 import { ChipBadge } from './ItemsTable';
 import { rowHolding } from './rowFocus';
 import { BACK_TITLE, holderNames } from './rows';
@@ -59,9 +59,6 @@ const selectSnapshot = (s: Snapshot) => s;
 // Muting an alert for the team, or ending a silence, is not taking the problem: they claim nothing.
 // Nor does Add note, whose dialog sends no action.
 const CLAIMS_NOTHING: ReadonlySet<SendKey> = new Set<SendKey>(['silence', 'expireSilence']);
-
-// The cause of an item on an alert: `alert:<name>`.
-const ALERT = 'alert:';
 
 const NONE_CHECKED: ReadonlySet<string> = new Set();
 
@@ -677,7 +674,7 @@ export function IssuePanel({
       </Drawer>
       <NodeActionDialogs
         request={request}
-        alertname={item?.cause.startsWith(ALERT) === true ? item.cause.slice(ALERT.length) : null}
+        alertname={item === null ? null : alertOf(item.cause)}
         context={context}
         prefill={context === null ? '' : `${context}, `}
         onClose={closeRequest}
