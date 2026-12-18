@@ -319,7 +319,7 @@ The layout follows the width of the page's content, not the window's, with a con
   - right: Journal, then Identity. The right column is at least 18 rem wide, which today's e2e check keeps.
 
 **Narrow: under 768 px**
-- One column: the tiles in a 2 × 2 grid, the to-do card, the section links (scrolling sideways inside their own row, never the page), then the cards in the medium left-then-right order.
+- One column: the tiles stack in one column on a phone (two from 30 rem, four from 48 rem: in 2 × 2 the chip leaves `SUPERVISION` too little room and it splits mid-word), the to-do card, the section links (scrolling sideways inside their own row, never the page), then the cards in the medium left-then-right order.
 
 **The cards**, cleaned. Their links go to the sub-page:
 - **Probes.** A badge reads `1 of 9 failed` or `9 of 9 passed`, and a link reads `All 9 →`.
@@ -511,7 +511,7 @@ Today's rules (§14 of the v2 spec) hold, card by card.
 
 **Changed**
 - `src/app/routes.tsx`;
-- `src/pages/Host.tsx` (it becomes the Overview, or goes into `HostLayout`);
+- `src/pages/Host.tsx` (it becomes the Overview; it stays the layout route);
 - `HostPageHeader.tsx`, `OverviewTab.tsx`, `ProbesSummary.tsx`, `MetricTiles.tsx`, `JobsCard.tsx`, `LatestLogs.tsx`, `IdentityCard.tsx`, `InventoryTab.tsx`, `TabLink.tsx` (it becomes a section link), `tabs.ts` (the section list and the old-tab map);
 - `src/data/production.ts`;
 - `src/pages/operations/JournalTab.tsx`;

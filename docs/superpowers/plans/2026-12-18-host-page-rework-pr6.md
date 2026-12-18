@@ -50,7 +50,7 @@
 ## Review Focus
 
 1. **The focus when the links row moves.** On the Overview the row is inside the section, on a sub-page above it, so each change of section mounts a new row. From Logs, the row's Overview link, Back and Forward each leave the focus on the new row's current link, with `main` at the top. A dialog open when Back changes the section keeps the focus. Pinned in Task 3 (`Host.test.tsx`, route focus on).
-2. **The longest tile word near a width step.** c211's Supervision tile reads `Maintenance`. With four tiles in a row from 768 px of content, and two on a phone, no tile may clip it or break it. Pinned in Task 3 (e2e at 390, 1100 and 1280 px on c211).
+2. **The longest tile word near a width step.** c211's Supervision tile reads `Maintenance`. With four tiles in a row from 768 px of content, one column on a phone and two from 30 rem, no tile may clip it or break it. Pinned in Task 3 (e2e at 390, 1100 and 1280 px on c211).
 3. **A to-do card taller or shorter than the tiles at 2560 px.** c330's six steps make a tall card, c098's one step a short one; tiles and card still share their top and bottom. Pinned in Task 3 (e2e).
 4. **A metric at its threshold.** Memory at 85.4 % shows `85 %`, and must not turn amber beside `warn above 85 %`. Pinned in Task 1 (`metrics.test.ts`).
 5. **The Logs card's window.** A line exactly 24 h old, `warning` next to `warn`, `err` and `crit`, and a host with info lines only (`No error in the last 24 h`). Pinned in Task 2 (`cardLogs.test.ts`).
