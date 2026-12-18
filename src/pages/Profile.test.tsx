@@ -207,7 +207,6 @@ describe('the Profile page', () => {
       if (sentences.length > 1) expect(text.endsWith('.'), text).toBe(true);
       else expect(text.endsWith('.'), text).toBe(false);
     };
-    let seen = 0;
     for (const tab of [
       'account',
       'appearance',
@@ -224,14 +223,11 @@ describe('the Profile page', () => {
         section.querySelector('h2')!.parentElement!.nextElementSibling?.textContent,
         ...[...section.querySelectorAll('[id$="-desc"]')].map((p) => p.textContent),
       ]);
-      for (const d of descriptions)
-        if (d) {
-          rule(d);
-          seen += 1;
-        }
+      const written = descriptions.filter((d): d is string => !!d);
+      for (const d of written) rule(d);
+      expect(written.length, `${tab} describes at least one card`).toBeGreaterThan(0);
       view.unmount();
     }
-    expect(seen).toBeGreaterThan(5);
   });
 
   it('leaving Profile with an unsaved own style asks first', () => {
@@ -857,5 +853,110 @@ describe('the Saved filters section', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Viewer' }));
     expect(asked()).not.toBeNull();
     expect(screen.getByTestId('role')).toHaveTextContent('operator');
+  });
+});
+
+describe('the Browser data tab', () => {
+  const PATH = '/profile?tab=browser-data';
+  const DEFAULTS = JSON.stringify(DEFAULT_APPEARANCE);
+  const seed = () => {
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({
+        version: 1,
+        times: 'utc',
+        notifications: { browser: false, sound: true, from: 'warning', group: false },
+        keyboard: { single: false },
+        charts: { defaultRange: '30m' },
+        savedFilters: [
+          { id: '1', page: 'alerts', name: 'Disk', search: 'state=firing&q=disk', createdAt: 1 },
+        ],
+        recentActions: 20,
+        nodeMapStyle: null,
+      })
+    );
+    localStorage.setItem(
+      'bbui.appearance',
+      JSON.stringify({ ...DEFAULT_APPEARANCE, accent: 'red' })
+    );
+    localStorage.setItem(AVATAR_KEY, 'data:image/png;base64,OLD');
+    localStorage.setItem('bbui.notified', '{"a":1}');
+    localStorage.setItem('bbui.slurm.partitionsLayout', 'table');
+    localStorage.setItem('bbui.config', '{"x":1}');
+    localStorage.setItem('bbui.sources', '{"y":1}');
+  };
+  const ask = (title: string) => screen.getByRole('alertdialog', { name: title });
+
+  it('Reset my preferences asks first, then restores the preferences and the appearance, and keeps the saved filters and the photo', () => {
+    seed();
+    show('admin', PATH);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset my preferences' }));
+    // Asking changes nothing.
+    expect(screen.getByTestId('times')).toHaveTextContent('utc');
+    fireEvent.click(within(ask('Reset your preferences?')).getByRole('button', { name: 'Reset' }));
+    expect(screen.getByTestId('times')).toHaveTextContent('local');
+    expect(screen.getByTestId('keyboard')).toHaveTextContent('{"single":true}');
+    expect(screen.getByTestId('notif')).toHaveTextContent(
+      '{"browser":false,"sound":false,"from":"critical","group":true}'
+    );
+    const stored = JSON.parse(localStorage.getItem('bbui.preferences')!);
+    expect(stored.recentActions).toBe(10);
+    expect(stored.nodeMapStyle).toBeNull();
+    expect(localStorage.getItem('bbui.appearance')).toBe(DEFAULTS);
+    expect(screen.getByTestId('saved')).toHaveTextContent('["Disk"]');
+    expect(localStorage.getItem(AVATAR_KEY)).toBe('data:image/png;base64,OLD');
+    expect(toast.success).toHaveBeenCalledWith('Preferences back to their defaults');
+  });
+
+  it('Reset with an unsaved own style drops the draft and its dot', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    show('admin', '/profile?tab=node-map');
+    fireEvent.click(screen.getByRole('radio', { name: /^My own style/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Browser data/ }));
+    expect(screen.getByRole('tab', { name: /^Node map\s?Unsaved changes$/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset my preferences' }));
+    fireEvent.click(within(ask('Reset your preferences?')).getByRole('button', { name: 'Reset' }));
+    expect(screen.queryByRole('tab', { name: /Unsaved changes/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Node map' }));
+    expect(screen.getByRole('radio', { name: /^My own style/ })).not.toBeChecked();
+  });
+
+  it('Clear browser data asks first, then removes what the UI wrote for itself, and keeps the config and the sources', () => {
+    seed();
+    show('admin', PATH);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear browser data' }));
+    expect(localStorage.getItem('bbui.notified')).not.toBeNull();
+    fireEvent.click(within(ask('Clear the browser data?')).getByRole('button', { name: 'Clear' }));
+    expect(localStorage.getItem('bbui.notified')).toBeNull();
+    expect(localStorage.getItem('bbui.slurm.partitionsLayout')).toBeNull();
+    expect(localStorage.getItem('bbui.config')).toBe('{"x":1}');
+    expect(localStorage.getItem('bbui.sources')).toBe('{"y":1}');
+    expect(toast.success).toHaveBeenCalledWith('Browser data cleared');
+  });
+
+  it('a storage error while clearing shows an error toast, not the success one', () => {
+    seed();
+    show('admin', PATH);
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear browser data' }));
+    fireEvent.click(within(ask('Clear the browser data?')).getByRole('button', { name: 'Clear' }));
+    expect(toast.error).toHaveBeenCalledWith('The browser data could not be cleared');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Reset my preferences', 'Reset your preferences?'],
+    ['Clear browser data', 'Clear the browser data?'],
+  ])('Cancel on %s changes nothing', (button, title) => {
+    seed();
+    const before = { ...localStorage };
+    show('admin', PATH);
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    fireEvent.click(within(ask(title)).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog', { name: title })).toBeNull();
+    expect({ ...localStorage }).toEqual(before);
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,91 @@
+import { Button, FormRow, Modal, toast } from '@sckyzo/cosmos-react';
+import { useState } from 'react';
+import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { NOTIFIED_KEY } from '../../app/notify/memory';
+import { DEFAULT_PREFERENCES } from '../../app/preferences';
+import { usePreferences } from '../../app/preferencesContext';
+import { PARTITIONS_LAYOUT_KEY } from '../slurm/partitionsLayout';
+import { SettingsSection } from '../settings/SettingsSection';
+
+// What the UI wrote for itself and can rebuild. The site config and the data sources are not here.
+const CLEARED_KEYS = [NOTIFIED_KEY, PARTITIONS_LAYOUT_KEY];
+
+/**
+ * Starting over, in two steps that each ask first: the preferences back to their defaults, and the
+ * small records the UI keeps for itself removed. The saved filters and the photo are kept by the
+ * first; the site config and the data sources by the second.
+ */
+export function BrowserDataTab({ onReset }: { onReset: () => void }) {
+  const { setPreference, setAppearance } = usePreferences();
+  const [asking, setAsking] = useState<'reset' | 'clear' | null>(null);
+  const close = () => setAsking(null);
+
+  const reset = () => {
+    setPreference('times', DEFAULT_PREFERENCES.times);
+    setPreference('notifications', DEFAULT_PREFERENCES.notifications);
+    setPreference('keyboard', DEFAULT_PREFERENCES.keyboard);
+    setPreference('charts', DEFAULT_PREFERENCES.charts);
+    setPreference('recentActions', DEFAULT_PREFERENCES.recentActions);
+    setPreference('nodeMapStyle', DEFAULT_PREFERENCES.nodeMapStyle);
+    setAppearance(DEFAULT_APPEARANCE);
+    onReset();
+    close();
+    toast.success('Preferences back to their defaults');
+  };
+
+  const clear = () => {
+    close();
+    try {
+      for (const key of CLEARED_KEYS) localStorage.removeItem(key);
+    } catch {
+      toast.error('The browser data could not be cleared');
+      return;
+    }
+    toast.success('Browser data cleared');
+  };
+
+  return (
+    <SettingsSection
+      id="browser-data"
+      title="Browser data"
+      description="What this browser keeps for you, and how to start over"
+    >
+      <FormRow
+        label="Preferences"
+        description="Times, notifications, keyboard, charts, appearance and node map style go back to their defaults. Saved filters and your photo stay."
+      >
+        <Button variant="secondary" onClick={() => setAsking('reset')}>
+          Reset my preferences
+        </Button>
+      </FormRow>
+      <FormRow
+        label="Stored records"
+        description="Forgets the alerts already notified and the Slurm partitions layout. The site config and the data sources stay."
+      >
+        <Button variant="secondary" onClick={() => setAsking('clear')}>
+          Clear browser data
+        </Button>
+      </FormRow>
+      <Modal.Alert
+        open={asking === 'reset'}
+        intent="danger"
+        title="Reset your preferences?"
+        message="They go back to their defaults at once. Your saved filters and your photo stay."
+        cancelLabel="Cancel"
+        labels={{ confirm: 'Reset' }}
+        onClose={close}
+        onConfirm={reset}
+      />
+      <Modal.Alert
+        open={asking === 'clear'}
+        intent="danger"
+        title="Clear the browser data?"
+        message="The alerts already notified are notified again, and the Slurm partitions layout is forgotten. The site config and the data sources stay."
+        cancelLabel="Cancel"
+        labels={{ confirm: 'Clear' }}
+        onClose={close}
+        onConfirm={clear}
+      />
+    </SettingsSection>
+  );
+}

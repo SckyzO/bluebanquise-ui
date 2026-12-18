@@ -10,6 +10,7 @@ import {
 import type { ElementType } from 'react';
 import { AccountTab } from './profile/AccountTab';
 import { AppearanceTab } from './profile/AppearanceTab';
+import { BrowserDataTab } from './profile/BrowserDataTab';
 import { useOwnStyleDraft } from './profile/useOwnStyleDraft';
 import { PROFILE_TABS, type ProfileTab } from './profile/profileTabs';
 import { KeyboardSection } from './settings/KeyboardSection';
@@ -54,7 +55,6 @@ export function Profile() {
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          {/* Browser data is filled in by its own task. */}
           <Tabs.Panel value="account" className="pt-6">
             <AccountTab />
           </Tabs.Panel>
@@ -73,7 +73,7 @@ export function Profile() {
             <SavedFiltersSection id="saved-filters" title="Saved filters" />
           </Tabs.Panel>
           <Tabs.Panel value="browser-data" className="pt-6">
-            {null}
+            <BrowserDataTab onReset={own.discard} />
           </Tabs.Panel>
         </Tabs>
       </div>
