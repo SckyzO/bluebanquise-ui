@@ -183,6 +183,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
   }
 
   const customLinks: CustomLink[] = [];
+  const leftOut: string[] = [];
   if (parsed.customLinks !== undefined) {
     if (!Array.isArray(parsed.customLinks)) {
       problems.push('customLinks must be a list');
@@ -191,7 +192,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
       items.slice(0, CUSTOM_LINKS_MAX).forEach((item, index) => {
         const at = `customLinks[${index}]`;
         if (!isRecord(item)) {
-          problems.push(`${at} must be an object`);
+          leftOut.push(`${at} must be an object`);
           return;
         }
         const { name, url, icon, operatorsOnly } = item;
@@ -199,13 +200,13 @@ export function validateConfig(parsed: unknown): LoadedConfig {
         // to viewers a link meant for operators.
         const strangers = Object.keys(item).filter((key) => !CUSTOM_LINK_KEYS.includes(key));
         if (strangers.length > 0) {
-          problems.push(`${at} has an unknown key: ${strangers.join(', ')}`);
+          leftOut.push(`${at} has an unknown key: ${strangers.join(', ')}`);
         } else if (typeof name !== 'string' || !isCustomLinkName(name)) {
-          problems.push(`${at}.name must be 1 to ${CUSTOM_LINK_NAME_MAX} characters`);
+          leftOut.push(`${at}.name must be 1 to ${CUSTOM_LINK_NAME_MAX} characters`);
         } else if (!isHttpUrl(url)) {
-          problems.push(`${at}.url must be an http(s) URL`);
+          leftOut.push(`${at}.url must be an http(s) URL`);
         } else if (operatorsOnly !== undefined && typeof operatorsOnly !== 'boolean') {
-          problems.push(`${at}.operatorsOnly must be true or false`);
+          leftOut.push(`${at}.operatorsOnly must be true or false`);
         } else {
           customLinks.push({
             name: name.trim(),
@@ -216,7 +217,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
         }
       });
       if (items.length > CUSTOM_LINKS_MAX) {
-        problems.push(`customLinks has more than ${CUSTOM_LINKS_MAX} links: the rest are dropped`);
+        leftOut.push(`customLinks has more than ${CUSTOM_LINKS_MAX} links: the rest are dropped`);
       }
     }
   }
@@ -335,8 +336,11 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     problems.length
       ? `config.json has invalid values (${problems.join('; ')}): the defaults are used for them.`
       : null,
+    leftOut.length
+      ? `${problems.length ? 'It also leaves' : 'config.json leaves'} custom links out (${leftOut.join('; ')}): they are not shown.`
+      : null,
     unknown.length
-      ? `${problems.length ? 'It also has' : 'config.json has'} unknown keys (${unknown.join(', ')}): they are ignored.`
+      ? `${problems.length || leftOut.length ? 'It also has' : 'config.json has'} unknown keys (${unknown.join(', ')}): they are ignored.`
       : null,
     ...identical,
   ].filter((sentence) => sentence !== null);

@@ -382,7 +382,7 @@ describe('loadConfig', () => {
       return loadConfig();
     };
     const dropped = (problem: string) =>
-      `config.json has invalid values (${problem}): the defaults are used for them.`;
+      `config.json leaves custom links out (${problem}): they are not shown.`;
 
     it('a missing key gives [] and no warning', async () => {
       respond('{}');
@@ -421,7 +421,9 @@ describe('loadConfig', () => {
     it('a value that is not a list gives [] and a warning', async () => {
       const { config, warning } = await load('x');
       expect(config.customLinks).toEqual([]);
-      expect(warning).toBe(dropped('customLinks must be a list'));
+      expect(warning).toBe(
+        'config.json has invalid values (customLinks must be a list): the defaults are used for them.'
+      );
     });
 
     it.each(['javascript:alert(1)', 'ftp://x', 'not a url'])(
