@@ -138,6 +138,26 @@ test('a ctrl-click on Logs opens a new page, and this one stays on the Overview'
   await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
 });
 
+// A sparkline leaves out a reference line that falls outside its scale: only a real render says
+// the line is there.
+test("c004's Memory and Temperature tiles draw their threshold, dashed, and Load and Power none", async ({
+  page,
+}) => {
+  await page.goto('/hosts/c004');
+  const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
+  const spark = (name: string) => metrics.getByRole('img', { name: `${name}, last 30 minutes` });
+  for (const name of ['Load (1 min)', 'Memory used', 'Temperature', 'Power (BMC)']) {
+    await expect(spark(name)).toBeVisible();
+  }
+  for (const name of ['Memory used', 'Temperature']) {
+    const line = spark(name).locator('.recharts-reference-line line');
+    await expect(line).toHaveCount(1);
+    await expect(line).toHaveAttribute('stroke-dasharray', '3 3');
+  }
+  await expect(spark('Load (1 min)').locator('.recharts-reference-line')).toHaveCount(0);
+  await expect(spark('Power (BMC)').locator('.recharts-reference-line')).toHaveCount(0);
+});
+
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

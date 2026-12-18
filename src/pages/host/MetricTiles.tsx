@@ -4,7 +4,7 @@ import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
-import { METRICS, overThreshold, smooth, type Metric } from './metrics';
+import { METRICS, overThreshold, smooth, tileScaleOf, type Metric } from './metrics';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
@@ -26,6 +26,7 @@ function Tile({
   const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
   // The line is the trend: the series averaged, the value stays raw.
   const data = smooth((chart.series?.points ?? []).map((p) => p.v));
+  const scale = tileScaleOf(metric);
   const last = current.series?.points.at(-1)?.v;
   const empty = last === undefined && current.series !== null ? metric.empty : undefined;
   const sub =
@@ -47,8 +48,13 @@ function Tile({
               data={data}
               variant="line"
               height={34}
-              min={metric.min}
-              max={metric.max}
+              min={scale.min}
+              max={scale.max}
+              referenceLines={
+                metric.warnAbove === undefined
+                  ? undefined
+                  : [{ value: metric.warnAbove, intent: 'warning', dashed: true }]
+              }
               label={metric.title}
               formatValue={metric.format}
               ariaLabel={`${metric.title}, ${phrase}`}

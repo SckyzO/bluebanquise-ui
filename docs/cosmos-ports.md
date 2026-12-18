@@ -1,6 +1,6 @@
 # Cosmos ports
 
-The UI is built on Cosmos 0.14.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0 and 0.14.0 closed. The short version is in the README, "Known limitations".
+The UI is built on Cosmos 0.16.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0, 0.14.0 and 0.16.0 closed. The short version is in the README, "Known limitations".
 
 Every entry was checked against the code: the workaround it names is gone, or it was never needed. Fifty-nine gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
 
@@ -34,6 +34,7 @@ Every entry was checked against the code: the workaround it names is gone, or it
 | `LineAreaChart` has no y-axis domain | Closed in 0.13.0 | `LineAreaChart` takes `min` and `max`. BB UI does not use them, see below. |
 | `LogViewer` has no click on a line | Closed in 0.13.0 | `LogViewer` takes `onLineClick`. `src/pages/Logs.tsx` opens the detail from a click on a line, and the expand step is gone. |
 | `Toggle` puts its description in the `<label>` | Closed in 0.13.0 | `Toggle` names the switch by its label alone and describes it with `aria-describedby`. There was nothing to remove. |
+| `Sparkline` draws no reference line | Closed in 0.16.0 | `Sparkline` takes `referenceLines`. The Memory and Temperature tiles of a host's Overview draw their threshold (`src/pages/host/MetricTiles.tsx`). A line outside the scale is not drawn, so the Temperature tile reads on 20 to 90 °C (`tileScale` in `src/pages/host/metrics.ts`). |
 
 ## Drawn wrong or not at all
 
