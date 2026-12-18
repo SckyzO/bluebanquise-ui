@@ -327,10 +327,12 @@ export function SilenceDialog({
     if (sent === null) return;
     const until = choice === UNTIL;
     // The silence stays if the store refuses the link: its 7-day end holds, as the result says.
+    // The result says the link too: only a refusal toasts.
     const linked =
       until &&
-      storeWrite(`Silence ${shortId(sent.id)} ends with the maintenance of ${fold(hosts)}`, () =>
-        source.store.linkSilence(sent.id, hosts)
+      storeWrite(
+        () => null,
+        () => source.store.linkSilence(sent.id, hosts)
       );
     setMade({
       id: sent.id,

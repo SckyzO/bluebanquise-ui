@@ -405,9 +405,8 @@ describe('ActionDialog', () => {
     expect(screen.getByRole('list', { name: 'Nodes' })).toHaveTextContent(
       `svc4Done: Silence ${short} expired`
     );
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Expire silence svc4', {
-      description: `Silence ${short} expired`,
-    });
+    // The result says it: no toast repeats it.
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('a note goes to the note dialog on the nodes of the item, and Edit inventory opens nothing', () => {

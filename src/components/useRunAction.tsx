@@ -20,8 +20,9 @@ const jobStarted = (id: string) => (
  * Runs an action of the data source through one gate: a role that lost the right to act sends
  * nothing, even from a handler made before the role changed. `request.send` starts the job, and
  * the action is written in the journal once the pack took it; the toast says `said` of the id that
- * `send` gave, by default that the job started, and the id is given back. Alertmanager starts no
- * job: a silence says its own words. An action the source refuses (invalid input, a busy host)
+ * `send` gave, by default that the job started, and the id is given back. A `said` that gives null
+ * toasts nothing: the screen that sent shows the result itself, as the silence dialogs do. An
+ * action the source refuses (invalid input, a busy host)
  * changes nothing, not even the journal, and its message goes to `onRefused`, for the screen to say
  * where it asked; with no `onRefused`, a toast says it. A journal that refuses after the pack
  * accepted keeps the action and warns. null when nothing went.
@@ -30,7 +31,7 @@ export function useRunAction(): (
   title: string,
   request: ActionRequest,
   onRefused?: (message: string) => void,
-  said?: (id: string) => ReactNode
+  said?: (id: string) => ReactNode | null
 ) => string | null {
   const { canAct } = useRole();
   const source = useSource();
@@ -52,7 +53,8 @@ export function useRunAction(): (
         else onRefused(e.message);
         return null;
       }
-      toast.success(title, { description: said(result.id) });
+      const description = said(result.id);
+      if (description !== null) toast.success(title, { description });
       if (result.journalError !== null) warnNotJournaled(result.journalError);
       return result.id;
     },

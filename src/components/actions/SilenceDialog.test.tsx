@@ -301,6 +301,8 @@ describe('SilenceDialog', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Silence 3f2a1b2c… created. It ends with the maintenance of c[211-212], on 24 Dec 11:21 UTC at the latest.'
     );
+    // The dialog says it: no toast over the panel repeats the silence or its link.
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('a link the store refuses keeps the silence, and says its 7-day end', () => {
@@ -311,9 +313,11 @@ describe('SilenceDialog', () => {
     fireEvent.click(confirm());
     expect(packs.silence).toHaveBeenCalledOnce();
     expect(packs.expireSilence).not.toHaveBeenCalled();
+    // A refused link is the one thing a toast says.
     expect(toast.error).toHaveBeenCalledWith('Not saved', {
       description: 'Unknown silence: 3f2a1b2c',
     });
+    expect(toast.success).not.toHaveBeenCalled();
     expect(screen.getByRole('status')).toHaveTextContent(
       'Silence 3f2a1b2c… created, ends 24 Dec 11:21 UTC.'
     );

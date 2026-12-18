@@ -70,7 +70,8 @@ export type SendNodeAction = (
  * Shell's runner starts maintenance once the drain ends. Probe now asks no reason and is not
  * journaled. Alertmanager starts no job: Silence sends its matchers with the reason as its
  * comment, Expire silence ends every active silence on the hosts as the snapshot has them at send,
- * and each writes one entry and is done on every host once Alertmanager answered. A refusal, the
+ * and each writes one entry and is done on every host once Alertmanager answered; neither toasts,
+ * since the dialog that sent it shows the result. A refusal, the
  * role's or the pack's, goes to `onRefused`, and only with no `onRefused` to a toast: the dialog
  * says it once, under Confirm.
  */
@@ -127,7 +128,8 @@ export function useNodeAction(): SendNodeAction {
               USER
             ),
         };
-        const id = run(title, request, onRefused, created);
+        // The dialog's result says it was created: no toast over it.
+        const id = run(title, request, onRefused, () => null);
         if (id === null) return null;
         return sentAs(id, Object.fromEntries(hosts.map((host) => [host, created(id)])));
       }
@@ -145,7 +147,8 @@ export function useNodeAction(): SendNodeAction {
             return ending[0]!.id;
           },
         };
-        const id = run(title, request, onRefused, () => expiredText(ending));
+        // The dialog's result says which ended: no toast over it.
+        const id = run(title, request, onRefused, () => null);
         if (id === null) return null;
         const answered = Object.fromEntries(
           hosts.map((host) => {

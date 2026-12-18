@@ -222,9 +222,8 @@ describe('useNodeAction', () => {
       maintenance: null,
       answered: { c301: 'Silence 3f2a1b2c… created', c302: 'Silence 3f2a1b2c… created' },
     });
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Silence c[301-302]', {
-      description: 'Silence 3f2a1b2c… created',
-    });
+    // The dialog's result says it: no toast.
+    expect(toast.success).not.toHaveBeenCalled();
 
     // Every alert of the nodes: no alertname matcher.
     send('silence', ['c145'], 'NVMe swap', { silence: { alertname: null, endsAt } });
@@ -276,9 +275,8 @@ describe('useNodeAction', () => {
       maintenance: null,
       answered: { c302: `Silence ${short(id)} expired`, svc4: `Silence ${short(svc4)} expired` },
     });
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
-      description: `Silences ${short(ended[0]!)}, ${short(ended[1]!)} expired`,
-    });
+    // The dialog's result says it: no toast.
+    expect(toast.success).not.toHaveBeenCalled();
 
     // No silence on the nodes: nothing is sent or written.
     const onRefused = vi.fn();
