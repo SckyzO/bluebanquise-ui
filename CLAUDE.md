@@ -10,7 +10,7 @@ Everything runs in containers. The host needs `docker`, `make`, `git` and `flock
 - Before every commit: `make check` (lint, typecheck, Vitest, `test-make`, build, `test-build`).
 - One test file: `./devctl run pnpm vitest run src/sim/scenarios.test.ts`.
 - End to end: `make test-e2e` (dev server) and `make test-e2e-image` (runtime image, built under a per-worktree tag `bluebanquise-ui:e2e-<hash>`, not `latest`; `make clean-e2e-image` removes it).
-- Lab: `make lab-render` (writes `lab/.render/` from `lab/reference/`), `make lab-check` (promtool and amtool on the render, the pinned versions and the floors), `make lab-test` (the simulated site behind Apache with Prometheus and Alertmanager, its own compose project, nothing published), `make lab-up` (the site on http://127.0.0.1:18080), `make lab-down`, `make lab-clean`.
+- Lab: `make lab-render` (writes `lab/.render/` from `lab/reference/`), `make lab-check` (promtool and amtool on the render, the pinned versions and the floors), `make lab-test` (the simulated site behind Apache with Prometheus and Alertmanager, its own compose project, nothing published), `make lab-test-slow` (the scenarios that wait for the rules' delays), `make lab-up` (the site on http://127.0.0.1:18080), `make lab-down`, `make lab-clean`.
 - Demo: `make run`, then http://localhost:8080/?director=1.
 
 ## Layout

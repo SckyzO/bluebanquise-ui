@@ -153,6 +153,15 @@ else
   fail "TERM during up: lab.sh did not end"
 fi
 
+# 5b. test-slow is the same flow, with the slow config as the runner's command: the same teardown and
+#     the same exit status.
+slow_run="$run pnpm vitest run --config lab/tests/vitest.slow.config.ts"
+: > "$FAKE_LOG"
+code=0
+FAKE_RUN_STATUS=3 lab/lab.sh test-slow > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 3 ] || fail "test-slow: the tests exit 3, lab.sh exits $code"
+expect_calls "test-slow: up, the health wait, run with the slow config, then down" "$up" "$exec" "$slow_run" "$down"
+
 # The demo: project bbui-lab, one per machine (Review Focus 4). The stand-in answers `docker ps` with
 # FAKE_PS, the worktrees whose lab runs.
 demo="compose -p bbui-lab -f lab/compose.yml $render -f lab/compose.demo.yml"

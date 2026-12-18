@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# The lab's compose projects, driven by make. Usage: lab/lab.sh image | test | up | check | down | clean
+# The lab's compose projects, driven by make. Usage: lab/lab.sh image | test | test-slow | up | check | down | clean
 #
 #   image The site image built (make lab-image), under the tag compose runs.
 #   test  The lab tests (make lab-test): the lab under a project of this worktree's own, its health
 #         awaited, the tests from the runner on its network, then the project down, whatever
 #         happened. The exit status is the tests', or that of the step that failed first.
+#   test-slow The slow lab tests (make lab-test-slow): the same steps, with the slow config, the
+#         scenarios that wait for the rules' delays.
 #   up    The demo (make lab-up): the project bbui-lab, one per machine, on 127.0.0.1:18080. A
 #         render written again is read by Prometheus and Alertmanager (SIGHUP), and the lab's health
 #         awaited.
@@ -59,6 +61,7 @@ spawn() {
 demo=(docker compose -p bbui-lab -f lab/compose.yml -f "$render_file" -f lab/compose.demo.yml)
 demo_down=(docker compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml)
 
+# lab_test [runner command...]: the runner's own command (the quick config) when none is given.
 lab_test() {
   project="bbui-lab-test-$worktree_hash"
   compose=(docker compose -p "$project" -f lab/compose.yml -f "$render_file" -f lab/compose.test.yml)
@@ -70,7 +73,7 @@ lab_test() {
   spawn "${compose[@]}" up -d --wait --wait-timeout 60 || exit
   spawn "${compose[@]}" "${wait_healthy[@]}" || exit
   local status=0
-  spawn "${compose[@]}" run --rm runner || status=$?
+  spawn "${compose[@]}" run --rm runner "$@" || status=$?
   exit "$status"
 }
 
@@ -162,12 +165,13 @@ lab_check() {
 case "${1:-}" in
   image) docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile . ;;
   test) lab_test ;;
+  test-slow) lab_test pnpm vitest run --config lab/tests/vitest.slow.config.ts ;;
   up) lab_up ;;
   check) lab_check ;;
   down) "${demo_down[@]}" down ;;
   clean) "${demo_down[@]}" down --volumes --remove-orphans ;;
   *)
-    echo "usage: lab/lab.sh image | test | up | check | down | clean" >&2
+    echo "usage: lab/lab.sh image | test | test-slow | up | check | down | clean" >&2
     exit 2
     ;;
 esac
