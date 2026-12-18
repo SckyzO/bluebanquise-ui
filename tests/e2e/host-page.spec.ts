@@ -894,3 +894,34 @@ test.describe('the to-do card at 1280 px', () => {
     }
   });
 });
+
+// The first baseline of an element: a zero-size inline-block sits on it, and its top is the line.
+const baselineOf = (l: Locator) =>
+  l.evaluate((el) => {
+    const probe = document.createElement('span');
+    probe.style.display = 'inline-block';
+    probe.style.width = '0';
+    probe.style.height = '0';
+    el.appendChild(probe);
+    const top = probe.getBoundingClientRect().top;
+    probe.remove();
+    return top;
+  });
+
+test.describe('the Journal line at 1920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1000 } });
+
+  for (const path of ['/hosts/c017', '/hosts/c017/journal']) {
+    test(`${path}: the source label sits on the text's baseline`, async ({ page }) => {
+      await page.goto(path);
+      const line = page
+        .getByRole('list', { name: 'Journal of c017' })
+        .getByRole('listitem')
+        .first();
+      await expect(line).toBeVisible();
+      const label = await baselineOf(line.locator('> span').first());
+      const text = await baselineOf(line.locator('p').first());
+      expect(Math.abs(label - text), 'label vs text baseline').toBeLessThanOrEqual(1);
+    });
+  }
+});
