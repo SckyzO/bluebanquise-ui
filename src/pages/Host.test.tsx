@@ -484,7 +484,6 @@ describe('the host page', () => {
       'Latest logs',
       'Journal',
       'Identity',
-      'Open in',
     ]);
   });
 

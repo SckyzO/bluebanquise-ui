@@ -177,6 +177,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
       <HostPageHeader
         input={input}
         alerts={alerts}
+        jobs={running}
         paused={paused}
         onPaused={setPaused}
         onOpen={open}

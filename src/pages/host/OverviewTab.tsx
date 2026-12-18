@@ -7,7 +7,6 @@ import { JobsCard } from './JobsCard';
 import { JournalCard } from './JournalCard';
 import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
-import { OpenIn } from './OpenIn';
 import type { HostInput } from './production';
 import { ProbesSummary } from './ProbesSummary';
 import { SystemTiles } from './SystemTiles';
@@ -64,7 +63,6 @@ export function OverviewTab({
             supervision={detail.supervision}
             onTab={onTab}
           />
-          <OpenIn host={name} />
         </div>
       </div>
     </div>
