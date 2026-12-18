@@ -26,6 +26,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -96,6 +97,36 @@ const STATE_WORDS: Record<ProductionStep['state'], string> = {
 };
 
 const selectNow = (s: Snapshot) => s.now;
+
+/**
+ * Notes which step's button held the focus as it left the page. `ref(id)` is the ref of a step's
+ * buttons, the same function at every render so that React does not detach and attach it again;
+ * `take` says the step, once.
+ */
+class FocusLoss {
+  private from: StepId | null = null;
+  private readonly refs = new Map<StepId, (el: HTMLElement | null) => (() => void) | void>();
+
+  ref(id: StepId) {
+    let ref = this.refs.get(id);
+    if (ref === undefined) {
+      ref = (el) => {
+        if (el === null) return;
+        return () => {
+          if (document.activeElement === el) this.from = id;
+        };
+      };
+      this.refs.set(id, ref);
+    }
+    return ref;
+  }
+
+  take(): StepId | null {
+    const id = this.from;
+    this.from = null;
+    return id;
+  }
+}
 
 /**
  * One row of the card, a step left to do: its mark, its title and a line under it, and
@@ -184,8 +215,7 @@ export function TodoCard({
   const next = nextStep(steps);
   const section = useRef<HTMLElement | null>(null);
   // The step whose button held the focus as it left the page, until the effect below has moved it.
-  const lostFrom = useRef<StepId | null>(null);
-  const trackers = useRef(new Map<StepId, (el: HTMLElement | null) => (() => void) | void>());
+  const [loss] = useState(() => new FocusLoss());
 
   // Where the focus goes when the button of a step is gone: the button of the next step that has
   // one, else Run, else the card's heading. Read from the page when it is needed. A step's first
@@ -209,14 +239,14 @@ export function TodoCard({
   };
   // The optional Start maintenance… goes once the maintenance has started: its dialog gives the
   // focus back to it while it is there, else to what comes after End maintenance.
-  const startMaintFocus: RefObject<HTMLElement | null> = {
+  const startMaintFocus = (): RefObject<HTMLElement | null> => ({
     get current() {
       return (
         section.current?.querySelector<HTMLElement>('[data-start-maint]') ?? focusAfter('endMaint')
       );
     },
     set current(_) {},
-  };
+  });
   const returnFocusFor = (id: StepId, action: string): RefObject<HTMLElement | null> => ({
     get current() {
       return stepButton(id, action) ?? focusAfter(id);
@@ -229,23 +259,9 @@ export function TodoCard({
   // The ref's cleanup runs as the button leaves, while it still has the focus. A dialog's result
   // closed before the pack shows the change gives the focus back to a button that goes a moment
   // later; Probe now, which has no dialog, goes the same way.
-  const tracked = (id: StepId) => {
-    let track = trackers.current.get(id);
-    if (track === undefined) {
-      track = (el) => {
-        if (el === null) return;
-        return () => {
-          if (document.activeElement === el) lostFrom.current = id;
-        };
-      };
-      trackers.current.set(id, track);
-    }
-    return track;
-  };
   useEffect(() => {
-    const id = lostFrom.current;
+    const id = loss.take();
     if (id === null) return;
-    lostFrom.current = null;
     if (focusIsLost()) focusAfter(id)?.focus();
   });
 
@@ -445,8 +461,8 @@ export function TodoCard({
                   size="sm"
                   icon={Wrench}
                   data-start-maint=""
-                  ref={tracked('endMaint')}
-                  onClick={() => onOpen('maintStart', startMaintFocus)}
+                  ref={loss.ref('endMaint')}
+                  onClick={() => onOpen('maintStart', startMaintFocus())}
                 >
                   {menuLabel('maintStart')}
                 </Button>
@@ -495,7 +511,7 @@ export function TodoCard({
                           icon={button.icon}
                           data-step-button={step.id}
                           data-step-action={actionOf(button)}
-                          ref={tracked(step.id)}
+                          ref={loss.ref(step.id)}
                           disabled={disabled}
                           aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
                           onClick={() => {

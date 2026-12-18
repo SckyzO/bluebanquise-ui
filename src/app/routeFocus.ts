@@ -38,8 +38,11 @@ function inHashTarget(hash: string): boolean {
  */
 export function useRouteFocus() {
   const { pathname, hash } = useLocation();
+  // The hash as of the last render, which the frame reads: the effect below is declared after.
   const hashNow = useRef(hash);
-  hashNow.current = hash;
+  useEffect(() => {
+    hashNow.current = hash;
+  });
   const previous = useRef(pathname);
   useEffect(() => {
     if (previous.current === pathname) return;
