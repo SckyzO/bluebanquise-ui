@@ -7,8 +7,8 @@ import { call, control, HTTP, PASSWORDS, query, resetWorld } from '../lab';
 
 beforeAll(resetWorld);
 
-// Four polls of 60 s or 90 s, one after the other, and the calls around them.
-const AGREE_TIMEOUT = 240_000;
+// Five polls one after the other, 60 + 60 + 60 + 90 + 90 = 360 s at worst, and the calls around them.
+const AGREE_TIMEOUT = 400_000;
 
 async function notAnswering(): Promise<string[]> {
   const res = await control('expected');
