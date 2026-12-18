@@ -67,16 +67,20 @@ export function JobsCard({
 }) {
   const { name } = input.detail.host;
   const rows = useMemo(() => jobs.slice(0, SHOWN), [jobs]);
+  // Cosmos gives a column 8 rem at least, and the widest `minWidth` to all the columns without a
+  // width: six would need 768 px, more than the card has at 2560 px or on a laptop. A length in
+  // `width` is kept as it is, so each column takes what its content needs.
   const columns = useMemo<ColumnDef<SlurmJob>[]>(
     () => [
-      { key: 'id', label: 'Job', render: (j) => <JobId id={j.id} /> },
-      { key: 'name', label: 'Name', render: (j) => j.name },
-      { key: 'user', label: 'User', render: (j) => j.user },
-      { key: 'partition', label: 'Partition', render: (j) => j.partition },
-      { key: 'cpus', label: 'Cores', align: 'end', render: (j) => j.cpus ?? '—' },
+      { key: 'id', label: 'Job', width: '5rem', render: (j) => <JobId id={j.id} /> },
+      { key: 'name', label: 'Name', width: '7rem', render: (j) => j.name },
+      { key: 'user', label: 'User', width: '5rem', render: (j) => j.user },
+      { key: 'partition', label: 'Partition', width: '6rem', render: (j) => j.partition },
+      { key: 'cpus', label: 'Cores', width: '4rem', align: 'end', render: (j) => j.cpus ?? '—' },
       {
         key: 'runtime',
         label: 'Runtime',
+        width: '5rem',
         align: 'end',
         render: (j) => (j.start === null ? '—' : formatDuration(now - j.start)),
       },
