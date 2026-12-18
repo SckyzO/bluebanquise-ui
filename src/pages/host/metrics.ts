@@ -17,6 +17,13 @@ export type Metric = {
    * leaves out a reference line outside its scale. A value beyond it widens it.
    */
   tileScale?: { min: number; max: number };
+  /**
+   * The step the Metrics section's value axis starts on, under the lowest point, for a metric with
+   * no `min`: from 0, its line would be flat.
+   */
+  axisStep?: number;
+  /** The top of the warning zone the Metrics section tints, for a metric with no `max`. */
+  warnTop?: number;
 };
 
 export const METRICS: Metric[] = [
@@ -38,12 +45,15 @@ export const METRICS: Metric[] = [
     warnAbove: 80,
     // The mockup's scale. The Metrics section keeps its scale fitted to the data.
     tileScale: { min: 20, max: 90 },
+    axisStep: 10,
+    warnTop: 90,
   },
   {
     key: 'powerW',
     title: 'Power (BMC)',
     format: (v) => `${v.toFixed(0)} W`,
     empty: 'No sample: the BMC does not answer',
+    axisStep: 50,
   },
 ];
 
@@ -59,6 +69,43 @@ export function overThreshold(metric: Metric, value: number | undefined): boolea
 /** The scale of a metric's Overview tile: its own `tileScale`, or the metric's `min` and `max`. */
 export function tileScaleOf(metric: Metric): { min?: number; max?: number } {
   return metric.tileScale ?? { min: metric.min, max: metric.max };
+}
+
+/** The lowest point, the average and the highest point of a series; nothing for no point. */
+export function rangeStats(values: number[]): { min: number; avg: number; max: number } | null {
+  if (values.length === 0) return null;
+  let min = Infinity;
+  let max = -Infinity;
+  let sum = 0;
+  for (const v of values) {
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+    sum += v;
+  }
+  return { min, avg: sum / values.length, max };
+}
+
+/**
+ * Where the Metrics section's value axis starts: the metric's `min`, else one `axisStep` under the
+ * lowest point, rounded down to the step and never under 0, else 0 (`LineAreaChart`'s own start).
+ */
+export function axisFloor(metric: Metric, values: number[]): number {
+  if (metric.min !== undefined) return metric.min;
+  const stats = rangeStats(values);
+  if (metric.axisStep === undefined || stats === null) return 0;
+  const step = metric.axisStep;
+  return Math.max(0, Math.floor(stats.min / step) * step - step);
+}
+
+/**
+ * The warning zone the Metrics section tints: from the threshold to the top of the zone (`max`,
+ * else `warnTop`), or to the highest point when it is higher, so a host past the zone's top is in
+ * it whole. None for a metric with no threshold.
+ */
+export function warnBand(metric: Metric, values: number[]): { from: number; to: number } | null {
+  if (metric.warnAbove === undefined) return null;
+  const top = metric.max ?? metric.warnTop ?? metric.warnAbove;
+  return { from: metric.warnAbove, to: Math.max(top, rangeStats(values)?.max ?? top) };
 }
 
 /** The most points a sparkline of the Overview draws. */
