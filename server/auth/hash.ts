@@ -9,7 +9,7 @@ const scryptAsync = promisify(scrypt) as (
   password: string,
   salt: string,
   keylen: number,
-  options: ScryptOptions,
+  options: ScryptOptions
 ) => Promise<Buffer>;
 const pbkdf2Async = promisify(pbkdf2);
 
@@ -59,7 +59,7 @@ function parseDecimal(text: string): number {
 export async function verifyPassword(
   hash: string,
   password: string,
-  log: (line: string) => void,
+  log: (line: string) => void
 ): Promise<boolean> {
   const first = hash.indexOf('$');
   const second = first < 0 ? -1 : hash.indexOf('$', first + 1);

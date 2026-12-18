@@ -1,5 +1,16 @@
 {
-  "made_with": "docker run --rm -i python:3.13-slim sh -c 'pip install --quiet --no-cache-dir werkzeug==3.1.9 && python -' (werkzeug.security.generate_password_hash over the cases of the task brief)",
+  "made_with": [
+    "docker run --rm -i python:3.13-slim sh -c 'pip install --quiet --no-cache-dir werkzeug==3.1.9 && python -' <<'EOF'",
+    "import json",
+    "from werkzeug.security import generate_password_hash as g",
+    "cases = [(\"correct horse battery\", \"scrypt\"), (\"pâté de foie\", \"scrypt:16384:8:1\"),",
+    "         (\"correct horse battery\", \"pbkdf2:sha256:1000\"), (\"pâté de foie\", \"pbkdf2:sha512:1000\"),",
+    "         (\"\", \"pbkdf2:sha256:1000\"), (\"unknown user\", \"scrypt\"),",
+    "         (\"alice-pw\", \"pbkdf2:sha256:1000\"), (\"jdoe-pw\", \"pbkdf2:sha256:1000\"), (\"akim-pw\", \"pbkdf2:sha256:1000\")]",
+    "print(json.dumps([{\"password\": p, \"method\": m, \"hash\": g(p, m)} for p, m in cases], ensure_ascii=False, indent=2))",
+    "EOF",
+    "The first five results are `hashes`; the sixth is UNKNOWN_USER_HASH in hash.ts."
+  ],
   "hashes": [
     {
       "password": "correct horse battery",

@@ -6,7 +6,7 @@ type Fixture = { password: string; method: string; hash: string };
 
 // Hashes made by Werkzeug 3.1.9 itself, see `made_with` in the file.
 const { hashes } = JSON.parse(
-  readFileSync(new URL('./fixtures/werkzeug.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('./fixtures/werkzeug.json', import.meta.url), 'utf8')
 ) as { hashes: Fixture[] };
 
 const INVALID = 'WebUI user has an invalid password_hash, see bluebanquise_webui_users';
@@ -19,17 +19,13 @@ async function check(hash: string, password: string) {
 }
 
 describe('verifyPassword', () => {
-  it.each(hashes.map((f) => [f.method, f] as const))('checks a Werkzeug %s hash', async (_m, f) => {
-    expect(await check(f.hash, f.password)).toEqual({ ok: true, lines: [] });
-    expect((await check(f.hash, 'wrong')).ok).toBe(false);
-  });
-
-  it('takes the empty password', async () => {
-    const empty = hashes.find((f) => f.password === '');
-    expect(empty).toBeDefined();
-    expect((await check(empty!.hash, '')).ok).toBe(true);
-    expect((await check(empty!.hash, 'x')).ok).toBe(false);
-  });
+  it.each(hashes.map((f) => [`${f.method} for "${f.password}"`, f] as const))(
+    'checks a Werkzeug hash: %s',
+    async (_n, f) => {
+      expect(await check(f.hash, f.password)).toEqual({ ok: true, lines: [] });
+      expect((await check(f.hash, 'wrong')).ok).toBe(false);
+    }
+  );
 
   it('applies the defaults of a bare scrypt method', async () => {
     const f = hashes[0]!;
@@ -54,14 +50,14 @@ describe('verifyPassword', () => {
     'logs the one line for the invalid hash %s',
     async (hash) => {
       expect(await check(hash, 'x')).toEqual({ ok: false, lines: [INVALID] });
-    },
+    }
   );
 
   // Review Focus 2: the derivation runs on the thread pool, so a timer fires before it ends.
   it('does not block the event loop', async () => {
     const order: string[] = [];
     const done = verifyPassword(hashes[0]!.hash, hashes[0]!.password, () => {}).then(() =>
-      order.push('check'),
+      order.push('check')
     );
     setTimeout(() => order.push('timer'), 0);
     await done;
