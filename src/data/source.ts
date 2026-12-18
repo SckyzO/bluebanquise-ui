@@ -68,8 +68,9 @@ export interface Actions {
    * Alertmanager: silence what the matchers say, from now to `endsAt`, with the comment given:
    * `alertname` equal, `hosts` one host (`host="c301"`) or several (`host=~"c301|c302"`, a host in
    * the list, never by prefix); a missing one matches any. An alert is silenced by both, nodes by
-   * `hosts` alone. Gives the id of the silence. Throws, and changes nothing, for no matcher
-   * (`hosts: []` is none), an `endsAt` not after now, a blank comment or no user.
+   * `hosts` alone. Gives the id of the silence. Throws, and changes nothing, for no matcher, a
+   * `hosts` list that names no node whatever the alertname, an `endsAt` that is not a date after
+   * now, a blank comment or no user.
    */
   silence(
     s: { alertname?: string; hosts?: string[]; endsAt: number; comment: string },

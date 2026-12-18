@@ -252,21 +252,36 @@ describe('silence', () => {
     expect(() => silence(w, { ...ok, endsAt: NOW - 1 }, 'jdoe')).toThrow(/endsAt/);
     expect(() => silence(w, { ...ok, endsAt: NOW }, 'jdoe')).toThrow(/endsAt/);
     expect(() => silence(w, { ...ok, endsAt: Number.NaN }, 'jdoe')).toThrow(/endsAt/);
+    // After now, but no date: Alertmanager's wire could not write it.
+    expect(() => silence(w, { ...ok, endsAt: Infinity }, 'jdoe')).toThrow(/endsAt/);
     expect(() => silence(w, { ...ok, comment: '' }, 'jdoe')).toThrow(/comment/i);
     expect(() => silence(w, { ...ok, comment: '  ' }, 'jdoe')).toThrow(/comment/i);
-    // No matcher at all, an empty host list among them, or no user.
+    // No matcher at all, or no user.
     expect(() => silence(w, { endsAt: ok.endsAt, comment: 'c' }, 'jdoe')).toThrow(/matcher/i);
-    expect(() => silence(w, { hosts: [], endsAt: ok.endsAt, comment: 'c' }, 'jdoe')).toThrow(
-      /matcher/i
-    );
-    expect(() => silence(w, { hosts: [''], endsAt: ok.endsAt, comment: 'c' }, 'jdoe')).toThrow(
-      /matcher/i
-    );
     expect(() => silence(w, ok, ' ')).toThrow(/user/i);
     expect(serialize(w, w.now).silences).toEqual(before);
     // A refusal draws no random number: the next silence takes the id a fresh world gives.
     const fresh = createWorld(NOW);
     expect(silence(w, ok, 'jdoe')).toBe(silence(fresh, ok, 'jdoe'));
+  });
+
+  it('refuses a node list that names no node, whatever the alertname', () => {
+    const w = createWorld(NOW);
+    const before = structuredClone(serialize(w, w.now).silences);
+    const revision = w.bbui.revision;
+    const end = { endsAt: until(w, 1), comment: 'c' };
+    // Dropped, the empty list would leave the alertname alone: NodeDown silenced on every host.
+    expect(() => silence(w, { alertname: 'NodeDown', hosts: [], ...end }, 'jdoe')).toThrow(/node/);
+    expect(() => silence(w, { alertname: 'NodeDown', hosts: [''], ...end }, 'jdoe')).toThrow(
+      /node/
+    );
+    expect(() => silence(w, { hosts: [], ...end }, 'jdoe')).toThrow(/node/);
+    expect(serialize(w, w.now).silences).toEqual(before);
+    expect(w.bbui.revision).toBe(revision);
+    expect(find(w, 'NodeDown', 'c212')?.state).toBe('firing');
+    // The same draw: the next silence takes the id a fresh world gives.
+    const ok = { alertname: 'NodeDown', hosts: ['c212'], ...end };
+    expect(silence(w, ok, 'jdoe')).toBe(silence(createWorld(NOW), ok, 'jdoe'));
   });
 });
 

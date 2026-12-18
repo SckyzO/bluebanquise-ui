@@ -149,9 +149,10 @@ export function suppressions(
 /**
  * Silences what the matchers say, as Alertmanager does: `alertname` equal, `hosts` one host or a
  * list, a missing one matching any, from now to `endsAt`, with the comment given. Gives the id of
- * the silence. Throws, and changes nothing, for no matcher at all (`hosts: []` is none), an
- * `endsAt` not after now, a blank comment or no user. The comment has no length limit, as in
- * Alertmanager: the dialog's 1000 characters are BBUI's.
+ * the silence. Throws, and changes nothing, for no matcher at all, a `hosts` list that names no
+ * node (an empty name is none) whatever the alertname, an `endsAt` that is not a date after now, a
+ * blank comment or no user. The comment has no length limit, as in Alertmanager: the dialog's 1000
+ * characters are BBUI's.
  */
 export function silence(
   w: World,
@@ -160,13 +161,20 @@ export function silence(
 ): string {
   if (user.trim() === '') throw new Error('A silence needs a user.');
   const hosts = [...new Set(s.hosts ?? [])].filter((name) => name !== '');
+  // Refused, not dropped: the alertname left alone would silence it on every host.
+  if (s.hosts !== undefined && hosts.length === 0) {
+    throw new Error('A silence on a node list needs a node.');
+  }
   const matchers = {
     ...(s.alertname !== undefined && s.alertname !== '' && { alertname: s.alertname }),
     ...(hosts.length > 0 && { hosts }),
   };
   if (Object.keys(matchers).length === 0)
     throw new Error('A silence needs a matcher: alertname or hosts.');
-  if (!(s.endsAt > w.now)) throw new RangeError(`endsAt must be after now, not ${s.endsAt}`);
+  // Infinity is after now, but no date: the wire could not write it.
+  if (!(s.endsAt > w.now) || Number.isNaN(new Date(s.endsAt).getTime())) {
+    throw new RangeError(`endsAt must be a date after now, not ${s.endsAt}`);
+  }
   if (s.comment.trim() === '') throw new Error('A silence needs a comment.');
   const made: SimSilence = {
     id: uuid(w.rand),
