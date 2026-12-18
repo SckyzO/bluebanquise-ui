@@ -98,7 +98,8 @@ function HostPage({ detail }: { detail: HostDetail }) {
     if (kind === 'run' || kind === 'logbook' || kind === 'takeOver') {
       return setRequest({ kind, returnFocus });
     }
-    // The band and the card show a button only while its action applies, as the menu does.
+    // The band and the card show a button only while its action applies, as the menu does:
+    // host/buttonItems.test.tsx checks that each state that shows a button gives its item.
     const item = menuItems([detail.host], { role, sources }).find((i) => i.key === kind);
     if (item !== undefined && item.disabled === null) openItem(item, returnFocus);
   };
