@@ -167,10 +167,8 @@ interface Reads {
   events: Map<string, ClusterEvent[]>;
 }
 
-function readsOf(snapshot: Snapshot, items: readonly Item[]): Reads {
-  const inMaintenance = new Set(
-    items.filter((i) => i.kind === 'maintenance').flatMap((i) => i.hosts)
-  );
+function readsOf(snapshot: Snapshot, hosts: Iterable<string>): Reads {
+  const inMaintenance = new Set(hosts);
   const alerts = new Map<string, Alert[]>();
   const events = new Map<string, ClusterEvent[]>();
   const add = <T>(map: Map<string, T[]>, host: string | null, value: T) => {
@@ -202,6 +200,30 @@ function stepsOf(name: string, details: StagesInput['details'], r: Reads): Produ
     sources: r.sources,
     now: r.now,
   });
+}
+
+/**
+ * The steps back of each of `hosts`, read as the rows of Now read them; a node whose detail is not
+ * there is left out. The issue panel's Cause reads them through this, not a copy.
+ */
+export function stepsOfHosts(
+  hosts: readonly string[],
+  snapshot: Snapshot,
+  details: ReadonlyMap<string, HostDetail>
+): Map<string, ProductionStep[]> {
+  const r = readsOf(snapshot, hosts);
+  const steps = new Map<string, ProductionStep[]>();
+  for (const name of hosts) {
+    const list = stepsOf(name, details, r);
+    if (list !== null) steps.set(name, list);
+  }
+  return steps;
+}
+
+/** The first step not done, with its place in the list; null when every step is. */
+export function nextStep(steps: readonly ProductionStep[]): { index: number; name: string } | null {
+  const index = steps.findIndex((s) => s.state !== 'done');
+  return index < 0 ? null : { index, name: STEP_NAMES[steps[index].id] };
 }
 
 /** The record written, then every probe passing, so only actions are left. */
@@ -303,16 +325,11 @@ function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Read
   let lastUpdate: LastUpdate | null = { kind: 'ready', ready, total: hosts.length };
   if (hosts.length === 1) {
     const only = steps[0];
-    const next = only?.findIndex((s) => s.state !== 'done') ?? -1;
+    const next = only === null ? null : nextStep(only);
     lastUpdate =
-      only === null || next < 0
+      only === null || next === null
         ? null
-        : {
-            kind: 'step',
-            step: next + 1,
-            total: only.length,
-            text: STEP_NAMES[only[next].id],
-          };
+        : { kind: 'step', step: next.index + 1, total: only.length, text: next.name };
   }
   return {
     stage: 'maintenance',
@@ -516,7 +533,10 @@ function split(row: Row, input: StagesInput, r: Reads): Row[] {
 
 /** The rows of Now, in the default order, split by Group by, and its counters. */
 export function stagesOf(input: StagesInput): Stages {
-  const r = readsOf(input.snapshot, input.items);
+  const r = readsOf(
+    input.snapshot,
+    input.items.filter((i) => i.kind === 'maintenance').flatMap((i) => i.hosts)
+  );
   const rows = [
     ...input.items.map((item) => itemRow(item, input, r)),
     ...input.back.map((b) => backRow(b, b.hosts, input.board)),

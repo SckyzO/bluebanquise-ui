@@ -37,10 +37,10 @@ import { NodeMenus } from '../../components/actions/NodeMenus';
 import type { SendKey, SentAction } from '../../components/actions/useBatches';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
-import type { Alert, Board, ClusterEvent, Host, Snapshot, SlurmJob } from '../../data/model';
+import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
-import { productionSteps, type ProductionStep } from '../../data/production';
-import { useSnapshot, useSource, type DataSource } from '../../data/source';
+import type { ProductionStep } from '../../data/production';
+import { useSnapshot, useSource } from '../../data/source';
 import { formatDuration } from './age';
 import { othersOn, useClaim } from './claim';
 import { factsOf } from './facts';
@@ -48,7 +48,7 @@ import { alertOf, itemOfHost } from './issues';
 import { ChipBadge } from './ItemsTable';
 import { rowHolding } from './rowFocus';
 import { BACK_TITLE, holderNames } from './rows';
-import { STEP_NAMES, whoOf } from './stages';
+import { nextStep, stepsOfHosts, whoOf } from './stages';
 import { TakeOverDialog } from './TakeOverDialog';
 import { Thread } from './Thread';
 import type { BackRow, Item } from './types';
@@ -124,45 +124,6 @@ function jobsPerHost(running: readonly SlurmJob[], hosts: readonly string[]): Ma
   return counts;
 }
 
-/**
- * The steps back to production of the nodes of a maintenance, as the host page reads them; a node
- * whose detail is not there has none. Times against the snapshot's, never the wall clock.
- */
-function stepsOn(
-  hosts: readonly string[],
-  snapshot: Snapshot,
-  hostDetail: DataSource['hostDetail']
-): Map<string, ProductionStep[]> {
-  const wanted = new Set(hosts);
-  const alerts = new Map<string, Alert[]>();
-  const events = new Map<string, ClusterEvent[]>();
-  const add = <T,>(map: Map<string, T[]>, host: string | null, value: T) => {
-    if (host === null || !wanted.has(host)) return;
-    const list = map.get(host);
-    if (list === undefined) map.set(host, [value]);
-    else list.push(value);
-  };
-  for (const a of snapshot.alerts) add(alerts, a.host, a);
-  for (const e of snapshot.events) add(events, e.host, e);
-  const steps = new Map<string, ProductionStep[]>();
-  for (const host of snapshot.hosts) {
-    if (!wanted.has(host.name)) continue;
-    const detail = hostDetail(host.name);
-    if (detail === null) continue;
-    steps.set(
-      host.name,
-      productionSteps({
-        detail: { ...detail, host },
-        alerts: alerts.get(host.name) ?? [],
-        events: events.get(host.name) ?? [],
-        sources: snapshot.sources,
-        now: snapshot.now,
-      })
-    );
-  }
-  return steps;
-}
-
 /** A node's cause: the words of its cell, and the whole of it in the cell's title. */
 interface Cause {
   text: string;
@@ -185,9 +146,8 @@ function causeOf(
 ): Cause | null {
   const said = (text: string, title = text): Cause => ({ text, title });
   const list = steps?.get(host.name);
-  const next = list?.findIndex((s) => s.state !== 'done') ?? -1;
-  if (list !== undefined && next >= 0)
-    return said(`Step ${next + 1}: ${STEP_NAMES[list[next].id]}`);
+  const next = list === undefined ? null : nextStep(list);
+  if (next !== null) return said(`Step ${next.index + 1}: ${next.name}`);
   const signal = item.signals.get(host.name);
   if (signal === undefined) return null;
   if (signal.cause.startsWith('check:') && host.latched && !signal.atIsFallback) {
@@ -216,26 +176,25 @@ function IssueNodes({
   item,
   hosts,
   board,
+  details,
   unchecked,
   onUncheck,
 }: {
   item: Item | null;
   hosts: string[];
   board: Board;
+  details: NowData['details'];
   unchecked: ReadonlySet<string>;
   onUncheck(hosts: ReadonlySet<string>): void;
 }) {
   const { canAct: canRead } = useRole();
   const snapshot = useSnapshot(selectSnapshot);
-  const source = useSource();
   const { now } = snapshot;
-  // Per snapshot, not per check: the steps read a host detail each, the jobs every running job.
+  // Per snapshot, not per check: the steps are Now's, read from its details; the jobs every
+  // running job.
   const steps = useMemo(
-    () =>
-      item?.kind === 'maintenance'
-        ? stepsOn(item.hosts, snapshot, (name) => source.hostDetail(name))
-        : null,
-    [item, snapshot, source]
+    () => (item?.kind === 'maintenance' ? stepsOfHosts(item.hosts, snapshot, details) : null),
+    [item, snapshot, details]
   );
   const jobs = useMemo(
     () => jobsPerHost(snapshot.jobs.running, hosts),
@@ -638,6 +597,7 @@ export function IssuePanel({
                   item={item}
                   hosts={hosts}
                   board={board}
+                  details={ops.details}
                   unchecked={off}
                   onUncheck={(left) => setUnchecked({ node, hosts: left })}
                 />

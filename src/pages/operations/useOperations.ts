@@ -46,6 +46,8 @@ export interface NowData {
   items: Item[];
   stages: Stages;
   board: Board;
+  /** The details of the nodes in maintenance: their steps back, which the issue panel reads too. */
+  details: ReadonlyMap<string, HostDetail>;
   /** The firing alerts about no host: in no item. */
   hostless: number;
   stale: StalePack[];
@@ -96,6 +98,7 @@ export function useOperations(
       items,
       stages,
       board,
+      details,
       hostless: hostlessFiring(snapshot),
       stale: staleOf(snapshot),
     };

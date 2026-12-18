@@ -13,6 +13,7 @@ import { createWorld, type World } from '../../sim/world';
 import { Operations } from '../Operations';
 import { HOUR, MINUTE, NOW } from './fixtures/ops';
 import { nowWrapper } from './fixtures/source';
+import { nextStep, stepsOfHosts } from './stages';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -290,6 +291,41 @@ describe('IssuePanel', () => {
     // By its place and its name, never against a count of steps: the host rework adds one.
     expect(cause('c211')).toHaveTextContent(/Step \d: End maintenance/);
     expect(cause('c212')).toHaveTextContent(/Step \d: Write down what was done/);
+  });
+
+  it("a node's Cause is the step Now's helper names, and the panel reads no host detail itself", () => {
+    const hostDetail = vi.fn();
+    let inner!: DataSource;
+    const source = renderAt('/operations?issue=c212', {
+      world: createWorld(NOW),
+      wrap: (real) => {
+        inner = real;
+        hostDetail.mockImplementation(real.hostDetail);
+        return { ...real, hostDetail };
+      },
+    });
+    const snapshot = source.getSnapshot();
+    const details = new Map(
+      ['c211', 'c212'].map((name) => [name, inner.hostDetail(name)!] as const)
+    );
+    const steps = stepsOfHosts(['c211', 'c212'], snapshot, details);
+    const table = nodesTable(screen.getByRole('dialog'));
+    for (const name of ['c211', 'c212']) {
+      const next = nextStep(steps.get(name)!)!;
+      expect(causeCell(table, name)).toHaveTextContent(`Step ${next.index + 1}: ${next.name}`);
+    }
+    // Now read each node of the maintenance once per snapshot; the panel adds none.
+    expect(hostDetail.mock.calls.filter(([name]) => name === 'c211')).toHaveLength(1);
+  });
+
+  it('a Slurm node in maintenance still taking jobs has Drain as its Cause, step 1', () => {
+    const world = createWorld(NOW);
+    Object.assign(simHost(world, 'c212').slurm!, { drain: false, reason: '', reasonAt: null });
+    renderAt('/operations?issue=c212', { world });
+    const table = nodesTable(screen.getByRole('dialog'));
+    expect(causeCell(table, 'c212')).toHaveTextContent('Step 1: Drain');
+    // Its neighbour, drained already, is further on.
+    expect(causeCell(table, 'c211')).not.toHaveTextContent('Step 1: Drain');
   });
 
   it("Drain… opens prefilled with the item's title and a comma", () => {
