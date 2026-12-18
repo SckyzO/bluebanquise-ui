@@ -16,6 +16,18 @@ describe('readReference', () => {
     expect(ref.alertmanager.route).toMatchObject({ receiver: 'sys-admin-team' });
   });
 
+  it("keeps the role's default Alertmanager global settings and receiver", () => {
+    const { alertmanager } = readReference(REAL);
+    expect(alertmanager.global).toEqual({
+      smtp_smarthost: 'localhost:25',
+      smtp_from: 'alertmanager@your_domain',
+      smtp_require_tls: false,
+    });
+    expect(alertmanager.receivers).toEqual([
+      { name: 'sys-admin-team', email_configs: [{ to: 'sys-admin-team@bluebanquise.com' }] },
+    ]);
+  });
+
   it('names the variable of a wrong type', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ref-'));
     mkdirSync(dir, { recursive: true });
