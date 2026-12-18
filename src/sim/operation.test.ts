@@ -329,3 +329,32 @@ describe('the console', () => {
     expect(answer.offset).toBe(new TextEncoder().encode(answer.text).length);
   });
 });
+
+describe('upAt', () => {
+  it.each([
+    ['c001', 5600],
+    ['g001', 6380],
+  ])('a reset of %s sets upAt at the end of its boot', (name, bootMs) => {
+    const w = createWorld(NOW);
+    const t0 = w.now;
+    power(w, [name], 'reset', 'jdoe');
+    advance(w, t0 + 1300);
+    expect(host(w, name).upAt).toBe(t0 + 1300 + bootMs);
+  });
+
+  it('a power on of c212 sets its upAt the same way', () => {
+    const w = createWorld(NOW);
+    const t0 = w.now;
+    power(w, ['c212'], 'on', 'jdoe');
+    advance(w, t0 + 1300);
+    expect(host(w, 'c212').upAt).toBe(t0 + 1300 + 5600);
+  });
+
+  it('a power off leaves upAt as it was', () => {
+    const w = createWorld(NOW);
+    const before = host(w, 'c002').upAt;
+    power(w, ['c002'], 'off', 'jdoe');
+    run(w);
+    expect(host(w, 'c002').upAt).toBe(before);
+  });
+});
