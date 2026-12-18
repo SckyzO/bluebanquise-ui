@@ -28,7 +28,8 @@ beforeEach(async () => {
   clock = NOW;
   logged = [];
   afterWrite = vi.fn();
-  health = () => Promise.resolve({ ok: true, parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }] });
+  health = () =>
+    Promise.resolve({ ok: true, parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }] });
   const now = () => clock;
   const director = createLabDirector({ ref, now, afterWrite: () => afterWrite() });
   server = createServer(
@@ -87,7 +88,12 @@ describe('the refusals', () => {
   });
 
   it('answers 413 for a body over 8 MiB', async () => {
-    const res = await call('POST', 'alertmanager', undefined, `{"alerts":[],"x":"${'a'.repeat(8 * 1024 * 1024)}"}`);
+    const res = await call(
+      'POST',
+      'alertmanager',
+      undefined,
+      `{"alerts":[],"x":"${'a'.repeat(8 * 1024 * 1024)}"}`
+    );
     expect(res.status).toBe(413);
   });
 
@@ -103,9 +109,15 @@ describe('the scenarios', () => {
     expect(list[0]).toMatchObject({ title: 'GPU failure on g042', steps: expect.any(Array) });
     expect(list[0].steps[0]).toEqual({ label: expect.any(String), view: expect.anything() });
     expect(list[0].steps[0].view).toBe('/webui/bbui/hosts/g042');
-    expect(list[2].steps.map((x: { view: unknown }) => x.view)).toContain('/webui/bbui/operations?tab=planned');
+    expect(list[2].steps.map((x: { view: unknown }) => x.view)).toContain(
+      '/webui/bbui/operations?tab=planned'
+    );
     const views = list.flatMap((s: { steps: { view: unknown }[] }) => s.steps.map((x) => x.view));
-    expect(views.every((v: unknown) => v === null || typeof v === 'string' && v.startsWith('/webui/bbui/'))).toBe(true);
+    expect(
+      views.every(
+        (v: unknown) => v === null || (typeof v === 'string' && v.startsWith('/webui/bbui/'))
+      )
+    ).toBe(true);
   });
 
   it('refuses next before any select', async () => {
@@ -228,7 +240,8 @@ describe('health', () => {
     const ok = await get('health');
     expect(ok.status).toBe(200);
     expect(ok.json().ok).toBe(true);
-    health = () => Promise.resolve({ ok: false, parts: [{ name: 'rules', ok: false, detail: 'x' }] });
+    health = () =>
+      Promise.resolve({ ok: false, parts: [{ name: 'rules', ok: false, detail: 'x' }] });
     const bad = await get('health');
     expect(bad.status).toBe(503);
     expect(bad.json().parts[0].name).toBe('rules');
@@ -270,7 +283,11 @@ describe('the webhook', () => {
   it('stores a 1 MiB body whole', async () => {
     const alerts = Array.from({ length: 1000 }, (_, i) => ({
       status: 'firing',
-      labels: { alertname: 'SlurmNodeCritical', host: `c${String(i).padStart(3, '0')}`, pad: 'x'.repeat(800) },
+      labels: {
+        alertname: 'SlurmNodeCritical',
+        host: `c${String(i).padStart(3, '0')}`,
+        pad: 'x'.repeat(800),
+      },
       annotations: { summary: 'y'.repeat(100) },
     }));
     const text = JSON.stringify({ version: '4', alerts });

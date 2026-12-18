@@ -51,7 +51,11 @@ describe('the lab Director', () => {
 
   it('plays one step every 45 s on the site clock', () => {
     expect(LAB_AUTOPLAY_MS).toBe(45_000);
-    const clock = startClock(ref.get, () => {}, () => {});
+    const clock = startClock(
+      ref.get,
+      () => {},
+      () => {}
+    );
     try {
       const director = createLabDirector({ ref, now: Date.now, afterWrite: clock.rearm });
       director.select('rack');

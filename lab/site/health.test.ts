@@ -26,7 +26,7 @@ function standIn(routes: Routes): Promise<string> {
       res.statusCode = route ? (route.status ?? 200) : 404;
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify(route?.body ?? {}));
-    }),
+    })
   );
 }
 
@@ -46,13 +46,19 @@ async function mute(): Promise<string> {
 const GOOD_RULE = { name: 'a', health: 'ok', lastError: '' };
 const file = (name: string) => `/etc/prometheus/rules/prod/${name}`;
 
-function promRoutes(over: { targets?: Array<{ health: string }>; rules?: unknown[]; files?: string[] } = {}): Routes {
+function promRoutes(
+  over: { targets?: Array<{ health: string }>; rules?: unknown[]; files?: string[] } = {}
+): Routes {
   const files = over.files ?? ['ntp.yml'];
   return {
     '/-/ready': { body: 'ready' },
-    '/api/v1/targets?state=active': { body: { data: { activeTargets: over.targets ?? [{ health: 'up' }, { health: 'down' }] } } },
+    '/api/v1/targets?state=active': {
+      body: { data: { activeTargets: over.targets ?? [{ health: 'up' }, { health: 'down' }] } },
+    },
     '/api/v1/rules': {
-      body: { data: { groups: files.map((f) => ({ file: file(f), rules: over.rules ?? [GOOD_RULE] })) } },
+      body: {
+        data: { groups: files.map((f) => ({ file: file(f), rules: over.rules ?? [GOOD_RULE] })) },
+      },
     },
   };
 }
@@ -101,8 +107,14 @@ describe('checkHealth', () => {
   });
 
   it('fails the targets when one was not scraped yet', async () => {
-    const report = await run({ prom: promRoutes({ targets: [{ health: 'up' }, { health: 'unknown' }] }) });
-    expect(part(report, 'targets')).toEqual({ name: 'targets', ok: false, detail: '1 target not scraped yet' });
+    const report = await run({
+      prom: promRoutes({ targets: [{ health: 'up' }, { health: 'unknown' }] }),
+    });
+    expect(part(report, 'targets')).toEqual({
+      name: 'targets',
+      ok: false,
+      detail: '1 target not scraped yet',
+    });
     expect(report.ok).toBe(false);
   });
 
@@ -116,8 +128,14 @@ describe('checkHealth', () => {
   });
 
   it('fails the rules while one was not evaluated yet', async () => {
-    const report = await run({ prom: promRoutes({ rules: [GOOD_RULE, { name: 'b', health: 'unknown', lastError: '' }] }) });
-    expect(part(report, 'rules')).toEqual({ name: 'rules', ok: false, detail: '1 rules not evaluated yet' });
+    const report = await run({
+      prom: promRoutes({ rules: [GOOD_RULE, { name: 'b', health: 'unknown', lastError: '' }] }),
+    });
+    expect(part(report, 'rules')).toEqual({
+      name: 'rules',
+      ok: false,
+      detail: '1 rules not evaluated yet',
+    });
   });
 
   it('fails the rules when a prod file is not loaded', async () => {
@@ -128,7 +146,7 @@ describe('checkHealth', () => {
     expect(rules.detail).not.toContain('ntp.yml');
   });
 
-  it("fails Alertmanager when its /-/ready answers 503", async () => {
+  it('fails Alertmanager when its /-/ready answers 503', async () => {
     const report = await run({ am: { '/-/ready': { status: 503 } } });
     expect(part(report, 'alertmanager').ok).toBe(false);
     expect(part(report, 'alertmanager').detail).toContain('503');
@@ -155,8 +173,14 @@ describe('checkHealth', () => {
 });
 
 describe('waitHealthy', () => {
-  const okReport: HealthReport = { ok: true, parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }] };
-  const badReport: HealthReport = { ok: false, parts: [{ name: 'site', ok: false, detail: 'lag 9000 ms' }] };
+  const okReport: HealthReport = {
+    ok: true,
+    parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }],
+  };
+  const badReport: HealthReport = {
+    ok: false,
+    parts: [{ name: 'site', ok: false, detail: 'lag 9000 ms' }],
+  };
 
   function fake(statuses: number[]) {
     let clock = 1_000_000;
@@ -191,7 +215,12 @@ describe('waitHealthy', () => {
 
   it('gives null when nothing was read', async () => {
     const f = fake([503]);
-    const deps = { ...f.deps, fetch: (async () => { throw new Error('refused'); }) as unknown as typeof fetch };
+    const deps = {
+      ...f.deps,
+      fetch: (async () => {
+        throw new Error('refused');
+      }) as unknown as typeof fetch,
+    };
     expect(await waitHealthy('http://lab/health', 2000, deps)).toBeNull();
   });
 });

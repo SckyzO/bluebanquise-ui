@@ -34,8 +34,10 @@ async function call(url: string, timeoutMs: number): Promise<Answer> {
 }
 
 function describeError(error: unknown, timeoutMs: number): string {
-  if (error instanceof Error && error.name === 'TimeoutError') return `timed out after ${timeoutMs} ms`;
-  const cause = error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : '';
+  if (error instanceof Error && error.name === 'TimeoutError')
+    return `timed out after ${timeoutMs} ms`;
+  const cause =
+    error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : '';
   return `${error instanceof Error ? error.message : String(error)}${cause}`;
 }
 
@@ -43,7 +45,7 @@ function describeError(error: unknown, timeoutMs: number): string {
 async function part(
   name: HealthPart['name'],
   timeoutMs: number,
-  check: () => Promise<{ ok: boolean; detail: string }>,
+  check: () => Promise<{ ok: boolean; detail: string }>
 ): Promise<HealthPart> {
   try {
     return { name, ...(await check()) };
@@ -54,27 +56,37 @@ async function part(
 
 async function ready(base: string, timeoutMs: number): Promise<{ ok: boolean; detail: string }> {
   const answer = await call(`${base}/-/ready`, timeoutMs);
-  return { ok: answer.status === 200, detail: answer.status === 200 ? 'ready' : `status ${answer.status}` };
+  return {
+    ok: answer.status === 200,
+    detail: answer.status === 200 ? 'ready' : `status ${answer.status}`,
+  };
 }
 
 type Target = { health: string };
 type Rule = { name: string; health: string; lastError?: string };
 type Group = { file: string; rules: Rule[] };
 
-async function targetsPart(base: string, timeoutMs: number): Promise<{ ok: boolean; detail: string }> {
+async function targetsPart(
+  base: string,
+  timeoutMs: number
+): Promise<{ ok: boolean; detail: string }> {
   const answer = await call(`${base}/api/v1/targets?state=active`, timeoutMs);
   if (answer.status !== 200) return { ok: false, detail: `status ${answer.status}` };
   const body = (await answer.json()) as { data: { activeTargets: Target[] } };
   const targets = body.data.activeTargets;
   const unknown = targets.filter((t) => t.health === 'unknown').length;
-  if (unknown > 0) return { ok: false, detail: `${unknown} ${unknown === 1 ? 'target' : 'targets'} not scraped yet` };
+  if (unknown > 0)
+    return {
+      ok: false,
+      detail: `${unknown} ${unknown === 1 ? 'target' : 'targets'} not scraped yet`,
+    };
   return { ok: true, detail: `${targets.length} targets` };
 }
 
 async function rulesPart(
   base: string,
   prodRules: readonly string[],
-  timeoutMs: number,
+  timeoutMs: number
 ): Promise<{ ok: boolean; detail: string }> {
   const answer = await call(`${base}/api/v1/rules`, timeoutMs);
   if (answer.status !== 200) return { ok: false, detail: `status ${answer.status}` };
@@ -112,7 +124,7 @@ export async function checkHealth(deps: Deps): Promise<HealthReport> {
 export async function waitHealthy(
   url: string,
   deadlineMs: number,
-  deps: { now(): number; sleep(ms: number): Promise<void>; fetch: typeof fetch },
+  deps: { now(): number; sleep(ms: number): Promise<void>; fetch: typeof fetch }
 ): Promise<HealthReport | null> {
   const end = deps.now() + deadlineMs;
   let last: HealthReport | null = null;

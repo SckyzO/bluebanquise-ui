@@ -73,7 +73,10 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
           id,
           title,
           desc,
-          steps: steps.map((s) => ({ label: s.label, view: s.view === undefined ? null : `/webui/bbui${s.view}` })),
+          steps: steps.map((s) => ({
+            label: s.label,
+            view: s.view === undefined ? null : `/webui/bbui${s.view}`,
+          })),
         }))
       ),
     health: async () => {
@@ -99,7 +102,10 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
       const known = director.scenarios.find((s) => s.id === id);
       if (known === undefined) {
         const ids = director.scenarios.map((s) => s.id).join(', ');
-        return refuse(400, `Unknown scenario ${typeof id === 'string' ? id : JSON.stringify(id)}: ${ids}`);
+        return refuse(
+          400,
+          `Unknown scenario ${typeof id === 'string' ? id : JSON.stringify(id)}: ${ids}`
+        );
       }
       director.select(known.id);
       return state();
@@ -107,7 +113,8 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
     'scenario/next'() {
       const { scenario, step } = director.getState();
       if (scenario === null) return refuse(409, SELECT_FIRST);
-      if (step >= scenario.steps.length - 1) return refuse(409, `${scenario.title} has no step left`);
+      if (step >= scenario.steps.length - 1)
+        return refuse(409, `${scenario.title} has no step left`);
       director.next();
       const { error } = director.getState();
       return error === null ? state() : refuse(409, error);
@@ -131,7 +138,10 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
     },
     alertmanager(body) {
       if (!isObject(body) || !Array.isArray(body.alerts)) {
-        return refuse(400, 'The body must be an Alertmanager webhook: a JSON object with an alerts array');
+        return refuse(
+          400,
+          'The body must be an Alertmanager webhook: a JSON object with an alerts array'
+        );
       }
       notifications.add(body, deps.now());
       return ok({});

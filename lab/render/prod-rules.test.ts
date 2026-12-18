@@ -18,10 +18,7 @@ const BASE_COMMIT = '00f2c4925b4a8130259267f1e3a8960f3fc2c300';
 const EXAMPLE_HOSTS = ['wiki.company.local', 'grafana.company.local'];
 
 const blobId = (bytes: Buffer) =>
-  createHash('sha1')
-    .update(`blob ${bytes.byteLength}\0`)
-    .update(bytes)
-    .digest('hex');
+  createHash('sha1').update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex');
 
 const source = readFileSync(join(DIR, 'SOURCE.md'), 'utf8');
 const rows = new Map<string, { commit: string; blob: string }>();
