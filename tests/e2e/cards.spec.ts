@@ -94,7 +94,10 @@ test('the Actions of a host draw no frame of their own', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Drain…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Reason').fill('disk swap');
-  await dialog.getByRole('button', { name: 'Drain', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Drain c001', exact: true }).click();
+  // The dialog turns into its result, over the page: Close gives the page back.
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expectNoFrame(page.getByRole('table', { name: 'Actions on this host' }));
 });
 

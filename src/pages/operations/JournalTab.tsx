@@ -347,6 +347,7 @@ function What({ entry }: { entry: JournalEntry }) {
     entry.part === null ? null : `part ${entry.part}`,
     entry.serial === null ? null : `serial ${entry.serial}`,
     entry.ticket,
+    entry.batches !== null && entry.batches > 1 ? `in ${entry.batches} batches` : null,
   ].filter((part) => part !== null && part !== '');
   return (
     <span className="break-words">

@@ -173,6 +173,7 @@ const toWire = (e: SimEntry): BbuiJournalEntry => ({
   serial: e.serial,
   ticket: e.ticket,
   plan: e.plan ?? null,
+  ...(e.batches === undefined ? {} : { batches: e.batches }),
   author: e.by,
   created_at: iso(e.at),
 });

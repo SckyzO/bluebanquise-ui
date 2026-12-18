@@ -1,0 +1,178 @@
+// What an action does to the nodes, said before it is sent: one line each, from the state now.
+// Pure: the dialog draws it. The idle nodes, the latched ones and the failing ones are each one
+// line, folded as a node set. A check reads "Kernel errors (dmesg)", plain text.
+import { checkLabel } from '../../data/checks';
+import { jobsOnHosts } from '../../data/jobsOnHosts';
+import type { Snapshot } from '../../data/model';
+import { fold } from '../../data/nodeset';
+import { joinNames } from '../../data/production';
+import type { NodeActionKey } from '../actionAsks';
+
+export interface ImpactLine {
+  text: string;
+  warning: boolean;
+}
+
+const line = (text: string, warning = false): ImpactLine => ({ text, warning });
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The words of a fixed sentence for one node, or for several: "this node", "these nodes". */
+const said = (hosts: string[], one: string, many: string) => (hosts.length === 1 ? one : many);
+
+/** The nodes of `names`, folded, with the verb in the number: "c303 is", "c[301-302] are". */
+function subject(names: string[], one: string, many: string): string {
+  return `${fold(names)} ${names.length === 1 ? one : many}`;
+}
+
+/** "6 running jobs of 4 users", or null when no running job is on the nodes. */
+function jobsText(hosts: string[], s: Pick<Snapshot, 'jobs'>): string | null {
+  const { jobs, users } = jobsOnHosts(s.jobs.running, hosts);
+  return jobs.length === 0
+    ? null
+    : `${count(jobs.length, 'running job')} of ${count(users.length, 'user')}`;
+}
+
+function drainLines(hosts: string[], s: Pick<Snapshot, 'hosts' | 'jobs'>): ImpactLine[] {
+  const jobs = jobsText(hosts, s);
+  const where = said(hosts, 'this node', 'these nodes');
+  const lines = [
+    line(
+      jobs === null
+        ? `No job runs on ${where}, and no new job starts on ${said(hosts, 'it', 'them')}.`
+        : `${jobs} ${/^1 /.test(jobs) ? 'keeps' : 'keep'} running. No new job starts on ${where}.`
+    ),
+  ];
+  const idle = inSet(hosts, s)
+    .filter((h) => h.slurm === 'idle')
+    .map((h) => h.name);
+  if (idle.length > 0) {
+    lines.push(
+      line(
+        `${subject(idle, 'is', 'are')} idle: ${idle.length === 1 ? 'it is' : 'they are'} drained at once.`
+      )
+    );
+  }
+  return lines;
+}
+
+/** "Kernel errors (dmesg)"; the id alone for a check with no label, the label alone when it has its own brackets. */
+function checkName(id: string): string {
+  const label = checkLabel(id);
+  return label === id || label.includes('(') ? label : `${label} (${id})`;
+}
+
+function inSet(hosts: string[], s: Pick<Snapshot, 'hosts'>) {
+  const wanted = new Set(hosts);
+  return s.hosts.filter((h) => wanted.has(h.name));
+}
+
+/** What `key` does to `hosts`, one line each; empty for an action with nothing to say. */
+export function impactOf(
+  key: NodeActionKey,
+  hosts: string[],
+  s: Pick<Snapshot, 'hosts' | 'jobs'>
+): ImpactLine[] {
+  const nodes = inSet(hosts, s);
+  switch (key) {
+    case 'drain':
+      return drainLines(hosts, s);
+    case 'takeOut':
+      // Maintenance waits on the drain: a node the drain failed on stays out of it.
+      return [
+        ...drainLines(hosts, s),
+        line(
+          said(
+            hosts,
+            'Then maintenance starts if the drain succeeds: the probe loop skips it.',
+            'Then maintenance starts on the nodes the drain took: the probe loop skips them.'
+          )
+        ),
+      ];
+    case 'maintStart': {
+      const lines = [
+        line(
+          said(
+            hosts,
+            'The probe loop skips it: no event and no action until the maintenance ends.',
+            'The probe loop skips them: no event and no action until it ends.'
+          )
+        ),
+      ];
+      const latched = nodes.filter((h) => h.latched).map((h) => h.name);
+      if (latched.length > 0) {
+        lines.push(
+          line(
+            `${fold(latched)} ${latched.length === 1 ? 'keeps its' : 'keep their'} latched error.`
+          )
+        );
+      }
+      return lines;
+    }
+    case 'maintStop': {
+      // One line for the nodes that failed the same checks.
+      const bySet = new Map<string, { names: string[]; checks: string[] }>();
+      for (const h of nodes.filter((n) => n.failed.length > 0)) {
+        const id = h.failed.join('\u0000');
+        const group = bySet.get(id) ?? { names: [], checks: h.failed };
+        group.names.push(h.name);
+        bySet.set(id, group);
+      }
+      return [
+        line(`The probe loop takes ${said(hosts, 'it', 'them')} back at once.`),
+        ...[...bySet.values()].map(({ names, checks }) =>
+          line(
+            `${subject(names, 'failed', 'failed')} ${joinNames(checks.map(checkName))} at ${names.length === 1 ? 'its' : 'their'} last pass: the next pass will latch an error.`
+          )
+        ),
+      ];
+    }
+    case 'ack': {
+      const latched = nodes.filter((h) => h.latched).length;
+      const failing = nodes.filter((h) => h.failed.length > 0).map((h) => h.name);
+      return [
+        line(
+          latched === 0
+            ? 'No node has a latched error.'
+            : `Clears the latched error on ${count(latched, 'node')}.`
+        ),
+        ...(failing.length > 0
+          ? [
+              line(
+                `${subject(failing, 'still fails', 'still fail')}: the next pass writes a new error.`
+              ),
+            ]
+          : []),
+      ];
+    }
+    case 'resume': {
+      const latched = nodes.filter((h) => h.latched).map((h) => h.name);
+      return [
+        line(`${count(hosts.length, 'node')} take${hosts.length === 1 ? 's' : ''} jobs again.`),
+        ...(latched.length > 0
+          ? [line(`${subject(latched, 'still has a', 'still have a')} latched error.`, true)]
+          : []),
+      ];
+    }
+    case 'powerOff':
+    case 'powerReset': {
+      const jobs = jobsText(hosts, s);
+      return [
+        line(
+          jobs === null
+            ? `No job runs on ${said(hosts, 'this node', 'these nodes')}.`
+            : `Kills ${jobs}.`
+        ),
+      ];
+    }
+    case 'powerOn':
+      return [line(`Powers on ${count(hosts.length, 'node')}.`)];
+    case 'bootPxe':
+      return [line(`Sets the next boot of ${count(hosts.length, 'node')} to the network (PXE).`)];
+    case 'bootDisk':
+      return [line(`Sets the next boot of ${count(hosts.length, 'node')} to the disk.`)];
+    case 'bootBios':
+      return [line(`Sets the next boot of ${count(hosts.length, 'node')} to the BIOS setup.`)];
+    case 'note':
+    case 'editInventory':
+      return [];
+  }
+}

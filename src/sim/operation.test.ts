@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromWire } from '../data/normalize';
 import { expand } from '../data/nodeset';
+import type { PowerAction } from '../data/model';
 import { powerPackState } from '../data/rules';
 import { INVENTORY } from './inventory';
 import { bootSequence, consoleOf, power } from './operation';
@@ -158,6 +159,29 @@ describe('boot device', () => {
 });
 
 describe('the job', () => {
+  it('reports each host in a sentence: what it did, or that nothing was to do', () => {
+    const w = createWorld(NOW);
+    // c001 is on, c212 is off.
+    const detailsOf = (action: PowerAction) => {
+      const job = power(w, ['c001', 'c212'], action, 'jdoe');
+      run(w);
+      return [job.results.c001.detail, job.results.c212.detail];
+    };
+    expect(detailsOf('pxe')).toEqual([
+      'next boot set to the network (PXE)',
+      'next boot set to the network (PXE)',
+    ]);
+    expect(detailsOf('disk')).toEqual(['next boot set to the disk', 'next boot set to the disk']);
+    expect(detailsOf('bios')).toEqual([
+      'next boot set to the BIOS setup',
+      'next boot set to the BIOS setup',
+    ]);
+    expect(detailsOf('on')).toEqual(['already on', 'powered on']);
+    expect(detailsOf('off')).toEqual(['powered off', 'powered off']);
+    expect(detailsOf('off')).toEqual(['already off', 'already off']);
+    expect(detailsOf('reset')).toEqual(['reset sent, booting', 'reset sent, booting']);
+  });
+
   it('a BMC error host fails the job with "BMC error: no answer"', () => {
     const w = createWorld(NOW);
     const job = power(w, ['c001', 'c330'], 'on', 'jdoe');
@@ -200,7 +224,10 @@ describe('the job', () => {
     expect(wire()).toMatchObject({
       state: 'success',
       message: '2 hosts: all ok',
-      results: { c001: { ok: true, detail: 'off' }, c002: { ok: true, detail: 'off' } },
+      results: {
+        c001: { ok: true, detail: 'powered off' },
+        c002: { ok: true, detail: 'powered off' },
+      },
     });
     expect(snapshot(w).actions.find((a) => a.id === job.id)).toMatchObject({
       pack: 'operation',

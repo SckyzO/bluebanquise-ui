@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
+import { BatchRunner } from '../../components/actions/BatchRunner';
 import type { Snapshot } from '../../data/model';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -19,7 +20,6 @@ import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
 import { hostFixture } from './fixtures/hosts';
 import { HostPageHeader } from './HostPageHeader';
 import { productionOf, type HostInput } from './production';
-import { useDirectAction } from './useDirectAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -35,7 +35,7 @@ const stale = (world: World, pack: 'slurm' | 'operation') => {
   world.packs[pack].asOf = world.now - 4 * world.packs[pack].refresh * 1000;
 };
 
-/** The header and the page's one dialog, as the page wires them. */
+/** The header and the page's one dialog, as the page wires them, with no reason prefilled. */
 function Page({ name, withAlerts = false }: { name: string; withAlerts?: boolean }) {
   const detail = useHostDetail(name)!;
   const sources = useSnapshot(selectSources);
@@ -43,7 +43,6 @@ function Page({ name, withAlerts = false }: { name: string; withAlerts?: boolean
   const alerts = withAlerts ? all.filter((a) => a.host === name) : [];
   const [request, setRequest] = useState<DialogRequest | null>(null);
   const onClose = useCallback(() => setRequest(null), []);
-  const direct = useDirectAction(name);
   return (
     <>
       <HostPageHeader
@@ -51,8 +50,8 @@ function Page({ name, withAlerts = false }: { name: string; withAlerts?: boolean
         alerts={alerts}
         paused={false}
         onPaused={() => {}}
-        onOpen={(kind, returnFocus) => setRequest({ kind, returnFocus })}
-        onDirect={direct}
+        onOpen={() => setRequest({ kind: 'takeOver' })}
+        onAction={(item, returnFocus) => setRequest({ kind: 'item', item, returnFocus })}
       />
       <HostActionDialogs
         detail={detail}
@@ -60,6 +59,7 @@ function Page({ name, withAlerts = false }: { name: string; withAlerts?: boolean
         production={productionOf({ detail, sources }).state}
         record={null}
         request={request}
+        prefill=""
         onClose={onClose}
         onRun={() => {}}
       />
@@ -81,7 +81,10 @@ function mount(
       <RoleContext value={{ role: r, setRole: setR, canAct: r !== 'viewer' }}>
         <button onClick={() => setR('viewer')}>Become viewer</button>
         <button onClick={() => setR('operator')}>Become operator</button>
-        <Page name={name} withAlerts={withAlerts} />
+        <button onClick={() => setR('admin')}>Become admin</button>
+        <BatchRunner>
+          <Page name={name} withAlerts={withAlerts} />
+        </BatchRunner>
       </RoleContext>
     );
   };
@@ -95,20 +98,27 @@ function mount(
   return source;
 }
 
-/** The header alone on a fixture's data: a pack that never answered cannot be had from the world. */
+/**
+ * The header alone on a fixture's data: a pack that never answered cannot be had from the world.
+ * The snapshot tells the fixture's time of each pack's data, as the page reads it for the menus.
+ */
 function mountInput(input: HostInput) {
+  const real = createSimulatorSource();
+  const snapshot = { ...real.getSnapshot(), sources: input.sources };
   render(
-    <DataSourceProvider source={createSimulatorSource()}>
+    <DataSourceProvider source={{ ...real, getSnapshot: () => snapshot }}>
       <MemoryRouter>
         <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-          <HostPageHeader
-            input={input}
-            alerts={[]}
-            paused={false}
-            onPaused={() => {}}
-            onOpen={() => {}}
-            onDirect={() => {}}
-          />
+          <BatchRunner>
+            <HostPageHeader
+              input={input}
+              alerts={[]}
+              paused={false}
+              onPaused={() => {}}
+              onOpen={() => {}}
+              onAction={() => {}}
+            />
+          </BatchRunner>
         </RoleContext>
       </MemoryRouter>
     </DataSourceProvider>
@@ -307,15 +317,17 @@ describe('HostPageHeader', () => {
       <DataSourceProvider source={source}>
         <MemoryRouter>
           <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
-            <HostPageHeader
-              input={{ detail: source.hostDetail('c001')!, sources: snap.sources }}
-              alerts={[]}
-              paused={false}
-              onPaused={() => {}}
-              onOpen={() => {}}
-              onDirect={() => {}}
-              running="back"
-            />
+            <BatchRunner>
+              <HostPageHeader
+                input={{ detail: source.hostDetail('c001')!, sources: snap.sources }}
+                alerts={[]}
+                paused={false}
+                onPaused={() => {}}
+                onOpen={() => {}}
+                onAction={() => {}}
+                running="back"
+              />
+            </BatchRunner>
           </RoleContext>
         </MemoryRouter>
       </DataSourceProvider>
@@ -392,15 +404,15 @@ describe('HostPageHeader', () => {
     expect(menu.getByRole('menuitem', { name: 'Power reset…' })).toHaveAccessibleDescription(
       'Running jobs on it are killed. Asks first.'
     );
-    expect(menu.getByRole('menuitem', { name: 'Network (PXE)' })).toHaveAccessibleDescription(
+    expect(menu.getByRole('menuitem', { name: 'Network (PXE)…' })).toHaveAccessibleDescription(
       'Reinstalls the node at its next boot.'
     );
   });
 
-  it('Power on is disabled with "Already on." on c001', () => {
+  it('Power on… is disabled with "Already on." on c001', () => {
     mount('c001');
     const menu = openPower();
-    const on = menu.getByRole('menuitem', { name: 'Power on' });
+    const on = menu.getByRole('menuitem', { name: 'Power on…' });
     expect(on).toBeDisabled();
     expect(on).toHaveAccessibleDescription('Already on.');
     expect(menu.getByRole('menuitem', { name: 'Power off…' })).toBeEnabled();
@@ -412,7 +424,7 @@ describe('HostPageHeader', () => {
     const off = menu.getByRole('menuitem', { name: 'Power off…' });
     expect(off).toBeDisabled();
     expect(off).toHaveAccessibleDescription('Already off.');
-    expect(menu.getByRole('menuitem', { name: 'Power on' })).toBeEnabled();
+    expect(menu.getByRole('menuitem', { name: 'Power on…' })).toBeEnabled();
   });
 
   it('disables nothing in Power when Operation has no fresh data', () => {
@@ -420,7 +432,7 @@ describe('HostPageHeader', () => {
     stale(world, 'operation');
     mount('c001', { source: createSimulatorSource(world) });
     const menu = openPower();
-    expect(menu.getByRole('menuitem', { name: 'Power on' })).toBeEnabled();
+    expect(menu.getByRole('menuitem', { name: 'Power on…' })).toBeEnabled();
     expect(menu.getByRole('menuitem', { name: 'Power off…' })).toBeEnabled();
   });
 
@@ -429,13 +441,16 @@ describe('HostPageHeader', () => {
     const ack = vi.fn(real.act.ack);
     mount('c017', { source: { ...real, act: { ...real.act, ack } } as DataSource });
     fireEvent.click(openActions().getByRole('menuitem', { name: /Acknowledge error…/ }));
-    const dialog = within(screen.getByRole('dialog'));
-    fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+    const dialog = screen.getByRole('dialog', { name: 'Acknowledge error on c017' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Reason/ }), {
       target: { value: 'fixed' },
     });
-    fireEvent.click(dialog.getByRole('button', { name: 'Acknowledge error' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Acknowledge error on c017' }));
     expect(ack).toHaveBeenCalledWith(['c017'], 'fixed', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('Acknowledge error c017', expect.anything());
+    // The dialog stays, turned into its result: Close ends it.
+    expect(dialog).toHaveAccessibleName(/^Acknowledge error on c017: \d of 1 done$/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -450,7 +465,7 @@ describe('HostPageHeader', () => {
     fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
       target: { value: 'fixed' },
     });
-    fireEvent.click(dialog.getByRole('button', { name: 'Acknowledge error' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Acknowledge error on c017' }));
     expect(recordAction).toHaveBeenCalledWith(
       { hosts: ['c017'], action: 'Acknowledge error', text: 'fixed' },
       'jdoe'
@@ -482,23 +497,78 @@ describe('HostPageHeader', () => {
     expect(dialog.getByRole('button', { name: 'Add note' })).toBeDisabled();
   });
 
-  it('Power off… asks first', () => {
+  it('Power off… asks first: a reason, and its impact', () => {
     const real = createSimulatorSource();
     const power = vi.fn(real.act.power);
     mount('c001', { source: { ...real, act: { ...real.act, power } } as DataSource });
     fireEvent.click(openPower().getByRole('menuitem', { name: 'Power off…' }));
     expect(power).not.toHaveBeenCalled();
-    const dialog = within(screen.getByRole('alertdialog'));
-    expect(dialog.getByText('Power off c001?')).toBeInTheDocument();
-    fireEvent.click(dialog.getByRole('button', { name: 'Power off' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Power off c001' }));
+    expect(dialog.getByRole('list', { name: 'Impact' })).toBeInTheDocument();
+    const confirm = dialog.getByRole('button', { name: 'Power off c001' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(dialog.getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'PSU swap' },
+    });
+    fireEvent.click(confirm);
     expect(power).toHaveBeenCalledWith(['c001'], 'off', 'jdoe');
   });
 
-  it('runs a direct item without asking: Network (PXE)', () => {
+  it('Power on asks a reason', () => {
+    const real = createSimulatorSource();
+    const power = vi.fn(real.act.power);
+    mount('c212', { source: { ...real, act: { ...real.act, power } } as DataSource });
+    fireEvent.click(openPower().getByRole('menuitem', { name: /^Power on/ }));
+    expect(power).not.toHaveBeenCalled();
+    const dialog = within(screen.getByRole('dialog', { name: 'Power on c212' }));
+    expect(dialog.getByText('Kept in the BBUI journal, signed jdoe.')).toBeInTheDocument();
+    const confirm = dialog.getByRole('button', { name: 'Power on c212' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(dialog.getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'PSU swapped' },
+    });
+    fireEvent.click(confirm);
+    expect(power).toHaveBeenCalledWith(['c212'], 'on', 'jdoe');
+  });
+
+  it('Resume asks a reason and writes it in the journal', () => {
+    const real = createSimulatorSource();
+    const resume = vi.fn(real.act.resume);
+    const recordAction = vi.fn(real.store.recordAction);
+    mount('c017', {
+      source: {
+        ...real,
+        act: { ...real.act, resume },
+        store: { ...real.store, recordAction },
+      } as DataSource,
+    });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /^Resume/ }));
+    expect(resume).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog', { name: 'Resume c017' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'fan replaced' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Resume c017' }));
+    expect(resume).toHaveBeenCalledWith(['c017'], 'jdoe');
+    expect(recordAction).toHaveBeenCalledWith(
+      expect.objectContaining({ hosts: ['c017'], action: 'Resume', text: 'fan replaced' }),
+      'jdoe'
+    );
+    // The dialog turns into its result, node by node.
+    expect(dialog).toHaveAccessibleName(/^Resume c017: \d of 1 done$/);
+  });
+
+  it('Network (PXE)… asks a reason too, then sets the next boot', () => {
     const real = createSimulatorSource();
     const power = vi.fn(real.act.power);
     mount('c001', { source: { ...real, act: { ...real.act, power } } as DataSource });
-    fireEvent.click(openPower().getByRole('menuitem', { name: 'Network (PXE)' }));
+    fireEvent.click(openPower().getByRole('menuitem', { name: 'Network (PXE)…' }));
+    expect(power).not.toHaveBeenCalled();
+    const dialog = within(screen.getByRole('dialog', { name: 'Next boot: network (PXE) on c001' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'reinstall' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Next boot: network (PXE) on c001' }));
     expect(power).toHaveBeenCalledWith(['c001'], 'pxe', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('Next boot: network (PXE) c001', expect.anything());
   });
@@ -520,6 +590,22 @@ describe('HostPageHeader', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: /^Actions/ })).toHaveFocus();
+  });
+
+  it('a role change closes the take-out dialog, and sends nothing', () => {
+    const real = createSimulatorSource();
+    const drain = vi.fn(real.act.drain);
+    mount('c001', { source: { ...real, act: { ...real.act, drain } } as DataSource });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /^Take out of production…/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Take c001 out of production' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'PSU swap' },
+    });
+    // An operator who becomes an admin can still act: the dialog closes all the same, as every
+    // action dialog does on a role change.
+    fireEvent.click(screen.getByText('Become admin'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(drain).not.toHaveBeenCalled();
   });
 
   it('does not reopen a dialog closed by a downgrade when the role comes back', () => {

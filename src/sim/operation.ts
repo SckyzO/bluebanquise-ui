@@ -105,11 +105,23 @@ export function bootSequence(
   return delayMs + lines.length * LINE_MS + SETTLE_MS;
 }
 
-// What bluebanquise-power does to one host, and what it reports (`detail`).
+// The device of the next boot, as the result says it.
+const BOOT_DEVICES: Record<'pxe' | 'disk' | 'bios', string> = {
+  pxe: 'the network (PXE)',
+  disk: 'the disk',
+  bios: 'the BIOS setup',
+};
+
+// What bluebanquise-power does to one host, and what it reports (`detail`): what it did, or that
+// there was nothing to do, after the host's name in the result.
 function apply(w: World, h: SimHost, action: PowerAction): { ok: boolean; detail: string } {
   if (h.power.state === 'bmc') return { ok: false, detail: 'BMC error: no answer' };
   // The summary tells the state as the host is now, unless the worker is stuck: then it reads nothing.
   if (!w.packs.operation.frozen) w.packs.operation.asOf = w.now;
+  if (action === 'pxe' || action === 'disk' || action === 'bios') {
+    return { ok: true, detail: `next boot set to ${BOOT_DEVICES[action]}` };
+  }
+  const was = h.power.state;
   if (action === 'off' && h.power.state !== 'off') {
     h.power = { state: 'off', detail: '' };
     if (h.slurm !== null) loseNode(w, h);
@@ -125,7 +137,8 @@ function apply(w: World, h: SimHost, action: PowerAction): { ok: boolean; detail
       });
     }
   }
-  return { ok: true, detail: action };
+  if (action === 'reset') return { ok: true, detail: 'reset sent, booting' };
+  return { ok: true, detail: was === action ? `already ${action}` : `powered ${action}` };
 }
 
 /**

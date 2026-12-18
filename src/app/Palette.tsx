@@ -1,4 +1,4 @@
-import { CommandPalette, Modal } from '@sckyzo/cosmos-react';
+import { CommandPalette } from '@sckyzo/cosmos-react';
 import {
   Bookmark,
   CirclePause,
@@ -9,24 +9,19 @@ import {
   Server,
   Settings,
   Wrench,
+  type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import {
-  CONFIRM_ASKS,
-  DIRECT_ASKS,
-  REASON_ASKS,
-  actionToast,
-  menuLabel,
-  requestOf,
-} from '../components/actionAsks';
-import { ReasonDialog } from '../components/ReasonDialog';
-import { useRunAction } from '../components/useRunAction';
+import { menuLabel, type NodeActionKey } from '../components/actionAsks';
+import { menuItems, type MenuItem } from '../components/actions/menuItems';
+import { NodeActionDialogs, type NodeActionRequest } from '../components/actions/NodeActionDialogs';
+import { useNodeAction } from '../components/actions/useNodeAction';
 import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useSnapshot } from '../data/source';
 import { parseNodeset } from '../data/validate';
-import { focusIfLost, focusPageHeading } from './focus';
+import { focusPageHeading } from './focus';
 import { keepsFocus } from './routeFocus';
 import { PAGES, operatorOnly } from './pages';
 import { usePreferences } from './preferencesContext';
@@ -34,16 +29,24 @@ import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
 import { useRole } from './role';
 
 const selectHosts = (s: Snapshot) => s.hosts;
+const selectSources = (s: Snapshot) => s.sources;
 // Hosts listed for what is typed: enough to pick from, few enough to read.
 const HOST_LIMIT = 8;
 const HOTKEY = 'mod+k';
 
-type Ask =
-  { kind: 'drain' | 'maintStart'; hosts: string[] } | { kind: 'powerReset'; hosts: string[] };
+/** The node actions the palette offers on a set, in its order, and the words cmdk filters on. */
+const SET_ACTIONS: { key: NodeActionKey; icon: LucideIcon; words: string }[] = [
+  { key: 'drain', icon: CirclePause, words: 'drain' },
+  { key: 'maintStart', icon: Wrench, words: 'start maintenance' },
+  { key: 'powerReset', icon: RotateCw, words: 'power reset' },
+];
 
 /**
  * The command palette: the pages, the hosts that match what is typed, and, for a node set, the
- * actions an operator can run on it. A viewer gets the pages that open for them and nothing else.
+ * actions an operator can run on it. They are the node menus' items, so the palette bypasses no
+ * guard: an item that acts on none of the nodes, or that the role may not send, is disabled with
+ * why, and an enabled one opens the shared action dialog. A viewer gets the pages that open for
+ * them and nothing else.
  */
 export function Palette({
   open,
@@ -55,13 +58,16 @@ export function Palette({
   onShowShortcuts: () => void;
 }) {
   const hosts = useSnapshot(selectHosts);
-  const { canAct } = useRole();
+  const sources = useSnapshot(selectSources);
+  const { role, canAct } = useRole();
   const { preferences } = usePreferences();
-  const run = useRunAction();
+  const send = useNodeAction();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [query, setQuery] = useState('');
-  const [ask, setAsk] = useState<Ask | null>(null);
+  // The item picked, held until its dialog closes: a new request would open a new dialog.
+  const [request, setRequest] = useState<NodeActionRequest | null>(null);
+  const closeRequest = useCallback(() => setRequest(null), []);
 
   const byName = new Map(hosts.map((h) => [h.name, h]));
   const text = query.trim().toLowerCase();
@@ -81,7 +87,20 @@ export function Palette({
     (f) => canAct || !operatorOnly(FILTER_PATHS[f.page])
   );
   const set = 'hosts' in parsed ? parsed.hosts : null;
-  const slurmSet = set !== null && set.every((name) => byName.get(name)?.slurm !== null);
+  // The set's items as the node menus give them: a parsed set names inventory hosts only.
+  const items =
+    set === null
+      ? []
+      : menuItems(
+          set.map((name) => byName.get(name)!),
+          { role, sources }
+        );
+  // One node gets the host page's menu: Drain only while it is not drained or down, Start
+  // maintenance only while it is not in maintenance.
+  const offered = SET_ACTIONS.flatMap(({ key, icon, words }) => {
+    const item = items.find((i) => i.key === key);
+    return item === undefined ? [] : [{ item, icon, words }];
+  });
 
   // Cosmos gives the focus back to what had it when the palette opened, and so does a dialog that
   // an item opens. Two cases are left to the palette.
@@ -110,10 +129,6 @@ export function Palette({
     if (target === pathname && !keepsFocus()) focusPageHeading();
   }, [pathname]);
 
-  // Power reset's confirmation gives the focus back as the reason dialogs do, and when nothing had
-  // it before the palette, the page heading takes it as it does after them.
-  useEffect(() => (ask?.kind === 'powerReset' ? focusIfLost : undefined), [ask]);
-
   const close = () => {
     onOpenChange(false);
     setQuery('');
@@ -131,13 +146,33 @@ export function Palette({
     };
     close();
   };
-  const choose = (next: Ask) => {
-    afterClose.current = () => setAsk(next);
+  const choose = (item: MenuItem) => {
+    afterClose.current = () => setRequest({ item });
     close();
   };
 
   // The value is what cmdk filters on: the typed set stays in it, so the actions never vanish.
   const valueOf = (what: string) => `${query} ${what}`;
+
+  // cmdk moves the enabled items of a group to its end as it sorts what is typed, and leaves the
+  // disabled ones where they were, so in one group a disabled action would rise above the others.
+  // The disabled ones go in a group of their own, after the enabled ones (docs/cosmos-ports.md).
+  const usable = offered.filter(({ item }) => item.disabled === null);
+  const unusable = offered.filter(({ item }) => item.disabled !== null);
+  const nodesText = set === null ? '' : `${set.length} node${set.length > 1 ? 's' : ''}: `;
+  const setItem = ({ item, icon, words }: (typeof offered)[number]) => (
+    <CommandPalette.Item
+      key={item.key}
+      icon={icon}
+      value={valueOf(words)}
+      // cmdk skips a disabled item on the arrow keys and never selects it.
+      disabled={item.disabled !== null}
+      description={item.disabled ?? undefined}
+      onSelect={() => choose(item)}
+    >
+      {item.label}
+    </CommandPalette.Item>
+  );
 
   return (
     <>
@@ -174,7 +209,14 @@ export function Palette({
           )}
           {set !== null && (
             <CommandPalette.Group
-              heading={`${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`}
+              value="node set"
+              // The caption is drawn in capitals: the set keeps its own case.
+              heading={
+                <>
+                  {nodesText}
+                  <span className="font-mono normal-case">{fold(set)}</span>
+                </>
+              }
             >
               {/* The first match of a typed set: a bare Enter changes nothing, it shows the hosts. */}
               <CommandPalette.Item
@@ -189,34 +231,25 @@ export function Palette({
                 value={valueOf('probe')}
                 onSelect={() => {
                   close();
-                  run(actionToast(DIRECT_ASKS.probe.name, set), requestOf(DIRECT_ASKS.probe, set));
+                  send('probe', set, '');
                 }}
               >
-                {DIRECT_ASKS.probe.name}
+                {menuLabel('probe')}
               </CommandPalette.Item>
-              {slurmSet && (
-                <CommandPalette.Item
-                  icon={CirclePause}
-                  value={valueOf('drain')}
-                  onSelect={() => choose({ kind: 'drain', hosts: set })}
-                >
-                  {menuLabel('drain')}
-                </CommandPalette.Item>
-              )}
-              <CommandPalette.Item
-                icon={Wrench}
-                value={valueOf('start maintenance')}
-                onSelect={() => choose({ kind: 'maintStart', hosts: set })}
-              >
-                {menuLabel('maintStart')}
-              </CommandPalette.Item>
-              <CommandPalette.Item
-                icon={RotateCw}
-                value={valueOf('power reset')}
-                onSelect={() => choose({ kind: 'powerReset', hosts: set })}
-              >
-                {menuLabel('powerReset')}
-              </CommandPalette.Item>
+              {usable.map(setItem)}
+            </CommandPalette.Group>
+          )}
+          {unusable.length > 0 && set !== null && (
+            <CommandPalette.Group
+              value="node set, disabled"
+              // The eye reads the disabled actions as the set's, its caption right above them. A
+              // screen reader browsing the list hears this group's own name, said in its own case.
+              className="[&_[cmdk-group-heading]]:sr-only"
+              heading={
+                <span className="normal-case">{`${nodesText}${fold(set)}, not available`}</span>
+              }
+            >
+              {unusable.map(setItem)}
             </CommandPalette.Group>
           )}
           {(pages.length > 0 || showSettings) && (
@@ -275,45 +308,9 @@ export function Palette({
           )}
         </CommandPalette.List>
       </CommandPalette>
-      {canAct && ask !== null && ask.kind !== 'powerReset' && (
-        <ReasonDialog
-          title={REASON_ASKS[ask.kind].title(ask.hosts)}
-          text={REASON_ASKS[ask.kind].text}
-          label={REASON_ASKS[ask.kind].field}
-          max={REASON_ASKS[ask.kind].max}
-          noLeadingDash={REASON_ASKS[ask.kind].noLeadingDash}
-          intent={REASON_ASKS[ask.kind].danger ? 'danger' : undefined}
-          confirmLabel={REASON_ASKS[ask.kind].confirm}
-          onClose={() => setAsk(null)}
-          onConfirm={(reason) => {
-            const { kind, hosts: names } = ask;
-            setAsk(null);
-            run(
-              actionToast(REASON_ASKS[kind].name, names),
-              requestOf(REASON_ASKS[kind], names, reason)
-            );
-          }}
-        />
-      )}
-      {canAct && ask?.kind === 'powerReset' && (
-        <Modal.Alert
-          open
-          intent="danger"
-          title={CONFIRM_ASKS.powerReset.title(ask.hosts)}
-          message={CONFIRM_ASKS.powerReset.text(ask.hosts)}
-          cancelLabel="Cancel"
-          labels={{ confirm: CONFIRM_ASKS.powerReset.confirm }}
-          onClose={() => setAsk(null)}
-          onConfirm={() => {
-            const { hosts: names } = ask;
-            setAsk(null);
-            run(
-              actionToast(CONFIRM_ASKS.powerReset.name, names),
-              requestOf(CONFIRM_ASKS.powerReset, names)
-            );
-          }}
-        />
-      )}
+      {/* Opened from the palette, the dialog has no context and its reason starts empty. It gives
+          the focus back as the palette does, and to the page heading when nothing had it. */}
+      <NodeActionDialogs request={request} context={null} prefill="" onClose={closeRequest} />
     </>
   );
 }
