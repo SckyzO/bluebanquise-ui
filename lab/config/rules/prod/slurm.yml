@@ -1,0 +1,277 @@
+---
+groups:
+  - name: slurm
+    rules:
+      # --- Recording Rules (Optimized Metrics) ---
+
+      # Cluster-wide job failure ratio over 15 minutes, from sdiag counters.
+      # slurm_scheduler_jobs_* are gauges (no `_total` suffix since exporter
+      # v1.8.2) that reset on slurmctld restart or `scontrol reconfigure`, so
+      # rate() dips at each reset; the `for: 15m` of the alerts absorbs it.
+      # The `> 0` guard avoids 0/0 NaN on idle clusters.
+      - record: cluster:slurm_job_failure_rate:ratio15m
+        expr: >
+          rate(slurm_scheduler_jobs_failed[15m])
+          / (rate(slurm_scheduler_jobs_submitted[15m]) > 0)
+
+      # --- Alerting Rules ---
+
+      # Slurm Node Status (Warning & Critical)
+      # Monitors if nodes are down, failed, drained or in maintenance in Slurm.
+      - alert: SlurmNodeCritical
+        expr: >
+          max by (node, cluster, env, instance, status) (
+            slurm_node_cpu_total{status=~"down.*|fail.*|err.*"}
+          ) > 0
+        for: 2m
+        labels:
+          severity: critical
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'Slurm node {{ $labels.node }} critical'
+          description: 'Node {{ $labels.node }} (cluster {{ $labels.cluster }}) is in CRITICAL state in Slurm: {{ $labels.status }}.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmNodeCritical'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-node={{ $labels.node }}'
+
+      - alert: SlurmNodeWarning
+        expr: >
+          max by (node, cluster, env, instance, status) (
+            slurm_node_cpu_total{status=~"drain.*|maint.*"}
+          ) > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'Slurm node {{ $labels.node }} unavailable'
+          description: 'Node {{ $labels.node }} (cluster {{ $labels.cluster }}) is unavailable in Slurm: {{ $labels.status }}.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmNodeWarning'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-node={{ $labels.node }}'
+
+      # Slurm Pending Jobs (Warning & Critical)
+      # A large pending queue indicates resource starvation or scheduler backlog.
+      - alert: SlurmJobsPendingHigh
+        expr: slurm_jobs_pending > 500
+        for: 15m
+        labels:
+          severity: warning
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'High Slurm pending job queue on cluster {{ $labels.cluster }}'
+          description: 'Cluster {{ $labels.cluster }} has {{ $value }} pending jobs (threshold: 500) for more than 15 minutes. Resource contention or scheduler backlog suspected.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmJobsPendingHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      - alert: SlurmJobsPendingHigh
+        expr: slurm_jobs_pending > 1000
+        for: 15m
+        labels:
+          severity: critical
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'Critical Slurm pending job queue on cluster {{ $labels.cluster }}'
+          description: 'Cluster {{ $labels.cluster }} has {{ $value }} pending jobs (threshold: 1000) for more than 15 minutes. Severe resource starvation — immediate investigation required.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmJobsPendingHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      # Slurm Scheduler Cycle Time (Warning & Critical)
+      # Long scheduler cycles delay job dispatch and degrade overall cluster throughput.
+      - alert: SlurmSchedulerCycleSlow
+        expr: slurm_scheduler_last_cycle > 5000000
+        for: 5m
+        labels:
+          severity: warning
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'Slurm scheduler cycle slow on cluster {{ $labels.cluster }}'
+          description: 'Slurm scheduler on cluster {{ $labels.cluster }} last cycle took {{ printf "%.0f" $value }}µs (threshold: 5s). Job dispatch may be delayed.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmSchedulerCycleSlow'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      - alert: SlurmSchedulerCycleSlow
+        expr: slurm_scheduler_last_cycle > 30000000
+        for: 5m
+        labels:
+          severity: critical
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'Slurm scheduler cycle critical on cluster {{ $labels.cluster }}'
+          description: 'Slurm scheduler on cluster {{ $labels.cluster }} last cycle took {{ printf "%.0f" $value }}µs (threshold: 30s). Scheduler is effectively stalled — immediate slurmctld investigation required.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmSchedulerCycleSlow'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      # Slurm DBD Queue Depth
+      # A growing DBD queue means accounting records are not being flushed to the database.
+      - alert: SlurmSchedulerDBDQueueHigh
+        expr: slurm_scheduler_dbd_queue_size > 100
+        for: 5m
+        labels:
+          severity: warning
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'Slurm DBD queue high on cluster {{ $labels.cluster }}'
+          description: 'Slurm DBD queue on cluster {{ $labels.cluster }} has {{ $value }} pending records (threshold: 100). SlurmDBD may be unreachable or overloaded.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmSchedulerDBDQueueHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      # Slurm GPU Availability
+      # Alerts when no GPUs are idle despite the cluster having GPUs configured.
+      - alert: SlurmNoGPUsAvailable
+        expr: slurm_gpus_idle == 0 and slurm_gpus_total > 0
+        for: 30m
+        labels:
+          severity: warning
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'No idle GPUs on cluster {{ $labels.cluster }}'
+          description: 'Cluster {{ $labels.cluster }} has no idle GPUs for more than 30 minutes. GPU demand is fully saturating available resources.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmNoGPUsAvailable'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      - alert: SlurmNoGPUsAvailable
+        expr: slurm_gpus_idle == 0 and slurm_gpus_total > 0 and slurm_jobs_pending > 10
+        for: 30m
+        labels:
+          severity: critical
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'No idle GPUs and pending GPU jobs on cluster {{ $labels.cluster }}'
+          description: 'Cluster {{ $labels.cluster }} has no idle GPUs and pending GPU jobs for more than 30 minutes. Users are being blocked — consider node expansion or draining non-essential jobs.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmNoGPUsAvailable'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      # Slurm Job Failure Rate (Warning)
+      # High failure rate across submitted jobs may indicate environment or software issues.
+      - alert: SlurmJobFailureRateHigh
+        expr: cluster:slurm_job_failure_rate:ratio15m > 0.1
+        for: 15m
+        labels:
+          severity: warning
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'High Slurm job failure rate on cluster {{ $labels.cluster }}'
+          description: 'Cluster {{ $labels.cluster }} has a job failure rate of {{ printf "%.1f" $value }}% over the last 15 minutes (threshold: 10%). Investigate common job errors or environment issues.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmJobFailureRateHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      - alert: SlurmJobFailureRateHigh
+        expr: cluster:slurm_job_failure_rate:ratio15m > 0.25
+        for: 15m
+        labels:
+          severity: critical
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'Critical Slurm job failure rate on cluster {{ $labels.cluster }}'
+          description: 'Cluster {{ $labels.cluster }} has a critical job failure rate of {{ printf "%.1f" $value }}% over the last 15 minutes (threshold: 25%). Systemic failure — jobs are unable to run successfully.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmJobFailureRateHigh'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      # Slurm Partition Nodes Down
+      # A significant number of down nodes in a partition reduces its available capacity.
+      - alert: SlurmPartitionNodesDown
+        expr: slurm_nodes_down > 0
+        for: 10m
+        labels:
+          severity: warning
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'Slurm partition nodes down on cluster {{ $labels.cluster }}'
+          description: '{{ $value }} nodes are in DOWN state on cluster {{ $labels.cluster }} (partition {{ $labels.partition }}). Partition capacity is reduced.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmPartitionNodesDown'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      - alert: SlurmPartitionNodesDown
+        expr: slurm_nodes_down > 5
+        for: 10m
+        labels:
+          severity: critical
+          component: hpc
+          team: hpc-ops
+        annotations:
+          summary: 'Many Slurm nodes down on cluster {{ $labels.cluster }}'
+          description: '{{ $value }} nodes are in DOWN state on cluster {{ $labels.cluster }} (partition {{ $labels.partition }}). Significant capacity loss — escalate to hardware team.'
+          # runbook_url: 'https://wiki.company.local/runbook/SlurmPartitionNodesDown'
+          # dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      # Slurm License Exhaustion (Warning & Critical)
+      # Uncomment and adapt if software licenses are tracked in Slurm.
+      # Requires slurm_license_total and slurm_license_used metrics from the exporter.
+      # - alert: SlurmLicenseExhausted
+      #   expr: (slurm_license_used / slurm_license_total) > 0.9
+      #   for: 5m
+      #   labels:
+      #     severity: warning
+      #     component: hpc
+      #     team: hpc-ops
+      #   annotations:
+      #     summary: 'Slurm license near exhaustion: {{ $labels.license }} on {{ $labels.cluster }}'
+      #     description: 'License {{ $labels.license }} on cluster {{ $labels.cluster }} is {{ printf "%.1f" $value }}% utilized. Jobs requiring this license will soon queue.'
+      #     runbook_url: 'https://wiki.company.local/runbook/SlurmLicenseExhausted'
+      #     dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+      #
+      # - alert: SlurmLicenseExhausted
+      #   expr: slurm_license_used >= slurm_license_total
+      #   for: 30m
+      #   labels:
+      #     severity: critical
+      #     component: hpc
+      #     team: hpc-ops
+      #   annotations:
+      #     summary: 'Slurm license fully exhausted: {{ $labels.license }} on {{ $labels.cluster }}'
+      #     description: 'License {{ $labels.license }} on cluster {{ $labels.cluster }} is fully exhausted ({{ $value }} in use for >30m). All jobs requiring this license are blocked.'
+      #     runbook_url: 'https://wiki.company.local/runbook/SlurmLicenseExhausted'
+      #     dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      # Slurm CPU Efficiency
+      # Uncomment if the sacct efficiency collector is enabled in the exporter.
+      # slurm_job_cpu_efficiency_avg is a percentage (0-100) per account/user.
+      # Low efficiency may indicate memory-bound jobs or poor parallelism.
+      # - alert: SlurmLowCPUEfficiency
+      #   expr: slurm_job_cpu_efficiency_avg < 20
+      #   for: 1h
+      #   labels:
+      #     severity: warning
+      #     component: hpc
+      #     team: hpc-ops
+      #   annotations:
+      #     summary: 'Low Slurm CPU efficiency on cluster {{ $labels.cluster }}'
+      #     description: 'CPU efficiency on cluster {{ $labels.cluster }} is {{ printf "%.1f" $value }}% (threshold: 20%) over the last hour. Jobs may be memory-bound or poorly parallelized.'
+      #     runbook_url: 'https://wiki.company.local/runbook/SlurmLowCPUEfficiency'
+      #     dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+      #
+      # - alert: SlurmLowCPUEfficiency
+      #   expr: slurm_job_cpu_efficiency_avg < 10
+      #   for: 1h
+      #   labels:
+      #     severity: critical
+      #     component: hpc
+      #     team: hpc-ops
+      #   annotations:
+      #     summary: 'Critical Slurm CPU efficiency on cluster {{ $labels.cluster }}'
+      #     description: 'CPU efficiency on cluster {{ $labels.cluster }} is critically low at {{ printf "%.1f" $value }}% (threshold: 10%) over the last hour. Significant resource waste — review job profiles.'
+      #     runbook_url: 'https://wiki.company.local/runbook/SlurmLowCPUEfficiency'
+      #     dashboard_url: 'https://grafana.company.local/d/hpc/slurm?var-cluster={{ $labels.cluster }}'
+
+      # ==============================================================================
+      # LEGACY RULES (REFERENCE ONLY)
+      # The following rules are the original alerting definitions. They are kept here
+      # for historical reference and logic validation. Do not uncomment in production.
+      # ==============================================================================
+      # Recording rule (pre-exporter v0.x metric names):
+      # - record: cluster:slurm_job_failure_rate:ratio15m
+      #   expr: rate(slurm_jobs_failed_total[15m]) / (rate(slurm_jobs_total[15m]) > 0)
+      #
+      # - alert: SlurmNodeCritical
+      # - alert: SlurmNodeWarning

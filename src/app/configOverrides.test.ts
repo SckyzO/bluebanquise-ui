@@ -226,6 +226,85 @@ describe('config overrides', () => {
     expect(validateConfig(written)).toEqual({ config, warning: null });
   });
 
+  describe('customLinks overrides', () => {
+    beforeEach(() => localStorage.clear());
+
+    const wiki = { name: 'Wiki', url: 'https://wiki.example.org', operatorsOnly: true };
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      customLinks: [{ name: 'Deployed', url: 'https://d.example' }],
+    };
+
+    it('round-trips through saveOverrides and loadOverrides', () => {
+      saveOverrides({ customLinks: [wiki] });
+      expect(loadOverrides().customLinks).toEqual([wiki]);
+    });
+
+    it('loadOverrides drops customLinks that is not a list', () => {
+      localStorage.setItem('bbui.config', JSON.stringify({ customLinks: 'x' }));
+      expect(loadOverrides().customLinks).toBeUndefined();
+    });
+
+    it('a valid override replaces the deployed list, an empty one clears it', () => {
+      expect(applyOverrides(deployed, { customLinks: [wiki] }).customLinks).toEqual([wiki]);
+      expect(applyOverrides(deployed, { customLinks: [] }).customLinks).toEqual([]);
+    });
+
+    it('no override keeps the deployed list', () => {
+      expect(applyOverrides(deployed, {}).customLinks).toEqual(deployed.customLinks);
+    });
+
+    it('a list with an invalid item falls back to the deployed list', () => {
+      const bad = { name: 'Bad', url: 'ftp://x' };
+      expect(applyOverrides(deployed, { customLinks: [wiki, bad] }).customLinks).toEqual(
+        deployed.customLinks
+      );
+    });
+
+    it('an override item with an unknown key (operatorOnly) never replaces the deployed list', () => {
+      const typo = { name: 'Typo', url: 'https://t.example', operatorOnly: true };
+      expect(applyOverrides(deployed, { customLinks: [typo] }).customLinks).toEqual(
+        deployed.customLinks
+      );
+    });
+
+    it('an override with operatorsOnly "yes" keeps the deployed list', () => {
+      const yes = { name: 'Yes', url: 'https://y.example', operatorsOnly: 'yes' };
+      const links = [yes] as unknown as Parameters<typeof applyOverrides>[1]['customLinks'];
+      expect(applyOverrides(deployed, { customLinks: links }).customLinks).toEqual(
+        deployed.customLinks
+      );
+    });
+
+    it.each([[''], ['   '], ['x'.repeat(41)]])(
+      'an override with the name %j keeps the deployed list',
+      (name) => {
+        expect(
+          applyOverrides(deployed, { customLinks: [{ name, url: 'https://n.example' }] })
+            .customLinks
+        ).toEqual(deployed.customLinks);
+      }
+    );
+
+    it('an override with javascript:alert(1) never replaces the deployed list', () => {
+      const evil = { name: 'Evil', url: 'javascript:alert(1)' };
+      expect(applyOverrides(deployed, { customLinks: [evil] }).customLinks).toEqual(
+        deployed.customLinks
+      );
+    });
+
+    it('configFile writes customLinks after links, and round-trips with no warning', () => {
+      const config = applyOverrides(DEFAULT_CONFIG, { customLinks: [wiki] });
+      const text = configFile(config);
+      const written = JSON.parse(text);
+      expect(written.customLinks).toEqual([wiki]);
+      expect(Object.keys(written).indexOf('customLinks')).toBe(
+        Object.keys(written).indexOf('links') + 1
+      );
+      expect(validateConfig(written)).toEqual({ config, warning: null });
+    });
+  });
+
   describe('hosts.verdictColor', () => {
     it('an override applies', () => {
       const merged = applyOverrides(DEFAULT_CONFIG, { hosts: { verdictColor: 'worst' } });

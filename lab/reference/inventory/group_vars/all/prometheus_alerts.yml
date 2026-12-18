@@ -1,0 +1,19 @@
+# Planned: the choice of the alerts repository's generic files, with the role's variable.
+prometheus_server_additional_alerts:
+  [up, cpu, memory, hwmon, ipmi_exporter, slurm, prometheus-alert]
+
+# Proposed: a `bluebanquise` file in the role. `!unsafe` keeps Ansible from reading
+# `{{ $labels.host }}` as Jinja.
+prometheus_server_custom_alerts: !unsafe |
+  groups:
+    - name: bluebanquise
+      rules:
+        - alert: BlueBanquiseHostError
+          expr: bluebanquise_supervision_host_state{state="error"} == 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: '{{ $labels.host }} is in error in Supervision'
+        - record: instance:node_memory_used:percent
+          expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)

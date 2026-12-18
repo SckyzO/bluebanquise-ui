@@ -40,8 +40,8 @@ export function SettingsForm({
     draft,
     errors,
     edit,
-    pick: (field, value) => {
-      edited(null);
+    pick: (field, value, focusField) => {
+      edited(focusField ?? null);
       set(field, value);
     },
     text: (field, width, expression) => (

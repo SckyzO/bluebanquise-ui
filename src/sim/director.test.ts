@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createDirector } from './director';
 import { sampleMetrics } from './metrics';
-import { createWorld } from './world';
+import { advance, createWorld } from './world';
 
 describe('director testSource', () => {
   const world = createWorld(Date.UTC(2026, 11, 14));
@@ -96,5 +96,43 @@ describe('director setIdentity', () => {
     });
     director.setIdentity({ user: 'jdoe', role: 'viewer' });
     expect(identify).toHaveBeenCalledWith({ user: 'jdoe', role: 'viewer' });
+  });
+});
+
+describe('director autoplay interval', () => {
+  const NOW = Date.UTC(2026, 11, 14, 8);
+  function rack(autoplayMs?: number) {
+    const world = createWorld(NOW);
+    const director = createDirector(
+      {
+        world: () => world,
+        run: () => 'job-1',
+        store: { claim: vi.fn(), addLogbookEntry: vi.fn(), plan: vi.fn() },
+        publish: () => {},
+        rebuild: () => {},
+        identify: () => {},
+      },
+      autoplayMs,
+    );
+    director.select('rack');
+    director.autoplay(true);
+    return { world, director };
+  }
+
+  it('waits the given interval between two steps', () => {
+    const { world, director } = rack(45_000);
+    expect(director.getState().step).toBe(0);
+    advance(world, NOW + 44_999);
+    expect(director.getState().step).toBe(0);
+    advance(world, NOW + 45_000);
+    expect(director.getState().step).toBe(1);
+  });
+
+  it('waits 7 s without an argument', () => {
+    const { world, director } = rack();
+    advance(world, NOW + 6_999);
+    expect(director.getState().step).toBe(0);
+    advance(world, NOW + 7_000);
+    expect(director.getState().step).toBe(1);
   });
 });

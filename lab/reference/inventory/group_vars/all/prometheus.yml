@@ -1,0 +1,37 @@
+# The reference configuration, written as BlueBanquise inventory variables (lab spec, section 9).
+# Each variable says whether it exists in the prometheus_server role, is planned or is proposed.
+
+# Exists.
+prometheus_server_configuration_global: { scrape_interval: 15s, evaluation_interval: 15s }
+# Exists.
+prometheus_server_prometheus_host: prometheus
+# Exists.
+prometheus_server_alertmanager_host: alertmanager
+# Exists.
+prometheus_server_ipmi_exporter_host: mg1
+# Planned: file_sd targets in place of static_configs.
+prometheus_server_scrape_mode: file_sd
+# Planned: the alertmanager job.
+prometheus_server_scrape_alertmanager: true
+# Planned: labels added to every target.
+prometheus_additional_labels: { cluster: atlas }
+# Proposed, new: the inventory labels of each host target, default [].
+prometheus_target_inventory_labels: [host, fn, rack]
+# Exists.
+prometheus_exporters_to_scrape:
+  - { name: slurm_exporter, address: mg1, port: 9341, scrape_interval: 30s }
+  - { name: bluebanquise_supervision, address: mg1, port: 9810 }
+# Exists.
+prometheus_exporters_groups_to_scrape:
+  fn_compute: [{ name: node_exporter, port: 9100 }]
+  fn_gpu: [{ name: node_exporter, port: 9100 }, { name: dcgm_exporter, port: 9400 }]
+  fn_management: [{ name: node_exporter, port: 9100 }]
+  fn_login: [{ name: node_exporter, port: 9100 }]
+  fn_storage: [{ name: node_exporter, port: 9100 }]
+  fn_service: [{ name: node_exporter, port: 9100 }]
+# Exists.
+prometheus_ipmi_scrape_hardware_groups:
+  - { name: hw_supermicro_as2125 }
+  - { name: hw_dell_xe8640 }
+  - { name: hw_dell_r660 }
+  - { name: hw_dell_r760xd2 }

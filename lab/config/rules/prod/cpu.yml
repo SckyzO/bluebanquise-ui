@@ -1,0 +1,122 @@
+---
+groups:
+  - name: cpu
+    rules:
+      # --- Recording Rules (Optimized Metrics) ---
+
+      # Pre-calculate CPU usage percentage
+      - record: instance:node_cpu_utilization:percent
+        expr: 100 - (avg by(instance,job,cluster) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100)
+
+      # Pre-calculate CPU iowait percentage
+      - record: instance:node_cpu_iowait:percent
+        expr: avg by (instance,job,cluster) (rate(node_cpu_seconds_total{mode="iowait"}[5m])) * 100
+
+      # Pre-calculate System Load per core ratio
+      # `on (instance, cluster)` is REQUIRED: node_load15 carries extra labels
+      # (job, env, ...) that the right-hand count() drops, so an implicit match
+      # finds no pairs and the rule yields nothing. Pin the join to the shared
+      # labels so the division produces one ratio per node.
+      - record: instance:node_load15_per_core:ratio
+        expr: node_load15 / on (instance, cluster) count by (instance, cluster) (node_cpu_seconds_total{mode="idle"})
+
+      # --- Alerting Rules ---
+
+      # CPU Utilization (Warning & Critical)
+      # Checks if the overall CPU load is too high.
+      - alert: HostHighCpuLoad
+        expr: instance:node_cpu_utilization:percent > 85
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'CPU load high on {{ $labels.instance }}'
+          description: 'CPU load on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is currently {{ printf "%.2f" $value }}%. This may impact performance.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostHighCpuLoad'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      - alert: HostHighCpuLoad
+        expr: instance:node_cpu_utilization:percent > 95
+        for: 10m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'CPU load critical on {{ $labels.instance }}'
+          description: 'CPU load on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is critical at {{ printf "%.2f" $value }}%. Immediate action may be required.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostHighCpuLoad'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # High CPU IOwait (Warning & Critical)
+      # Indicates the system is disk or network bound.
+      - alert: HostCpuHighIowait
+        expr: instance:node_cpu_iowait:percent > 20
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'High CPU iowait on {{ $labels.instance }}'
+          description: 'CPU iowait on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is {{ printf "%.2f" $value }}%. The system might be disk or network bound.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostCpuHighIowait'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      - alert: HostCpuHighIowait
+        expr: instance:node_cpu_iowait:percent > 40
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'Critical CPU iowait on {{ $labels.instance }}'
+          description: 'CPU iowait on node {{ $labels.instance }} (cluster {{ $labels.cluster }}) is critical at {{ printf "%.2f" $value }}%. Severe I/O bottleneck — disk or network throughput is exhausted.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostCpuHighIowait'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # System Saturation (Warning & Critical)
+      # Load ratio > 2 means the run queue is twice the CPU count (Brendan Gregg saturation model).
+      - alert: HostSystemSaturation
+        expr: instance:node_load15_per_core:ratio >= 2
+        for: 5m
+        labels:
+          severity: warning
+          component: system
+          team: infra
+        annotations:
+          summary: 'System saturation on {{ $labels.instance }}'
+          description: 'The 15m load average on {{ $labels.instance }} (cluster {{ $labels.cluster }}) is {{ printf "%.2f" $value }}x the number of CPU cores. The system is overloaded.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostSystemSaturation'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      - alert: HostSystemSaturation
+        expr: instance:node_load15_per_core:ratio >= 3
+        for: 5m
+        labels:
+          severity: critical
+          component: system
+          team: infra
+        annotations:
+          summary: 'System saturation critical on {{ $labels.instance }}'
+          description: 'The 15m load average on {{ $labels.instance }} (cluster {{ $labels.cluster }}) is {{ printf "%.2f" $value }}x the number of CPU cores. The system is critically overloaded.'
+          # runbook_url: 'https://wiki.company.local/runbook/HostSystemSaturation'
+          # dashboard_url: 'https://grafana.company.local/d/node-exporter-full/node-exporter-full?var-instance={{ $labels.instance }}&var-job={{ $labels.job }}'
+
+      # ==============================================================================
+      # LEGACY RULES (REFERENCE ONLY)
+      # The following rules are the original alerting definitions before being
+      # optimized with Recording Rules. They are kept here for historical reference
+      # and logic validation. Do not uncomment these in production.
+      # ==============================================================================
+      # - alert: HostHighCpuLoad
+      #   expr: 100 - (avg by(instance,cluster) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 90
+      # - alert: HostHighCpuLoad
+      #   expr: 100 - (avg by(instance,cluster) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 95
+      # - alert: HostCpuHighIowait
+      #   expr: avg by (instance,cluster) (rate(node_cpu_seconds_total{mode="iowait"}[5m])) * 100 > 5
+      # - alert: HostSystemSaturation
+      #   expr: node_load15 / count by (instance, cluster) (node_cpu_seconds_total{mode="idle"}) >= 2

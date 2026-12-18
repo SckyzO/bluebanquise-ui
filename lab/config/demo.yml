@@ -1,0 +1,35 @@
+groups:
+  - name: demo
+    rules:
+      - alert: DemoGPUThermalThrottling
+        expr: DCGM_FI_DEV_GPU_TEMP_CELSIUS > 85
+        for: 20s
+        labels:
+          severity: warning
+          demo: 'true'
+        annotations:
+          summary: 'GPU {{ $labels.gpu }} of {{ $labels.host }} throttles at {{ printf "%.0f" $value }} °C'
+      - alert: DemoGPUXidError
+        expr: DCGM_FI_DEV_XID_ERROR != 0
+        for: 10s
+        labels:
+          severity: critical
+          demo: 'true'
+        annotations:
+          summary: 'Xid {{ $value }} on {{ $labels.host }} GPU {{ $labels.gpu }}'
+      - alert: DemoHostDown
+        expr: up{job=~".+_node_exporter"} == 0
+        for: 15s
+        labels:
+          severity: critical
+          demo: 'true'
+        annotations:
+          summary: '{{ $labels.host }} is not answering (node_exporter down)'
+      - alert: DemoBMCDown
+        expr: ipmi_up{collector="bmc"} == 0
+        for: 15s
+        labels:
+          severity: warning
+          demo: 'true'
+        annotations:
+          summary: 'BMC of {{ $labels.host }} does not answer'

@@ -715,3 +715,47 @@ describe('the Director', () => {
     unsubscribe();
   });
 });
+
+describe('upAt and xid', () => {
+  it('the GPU scenario sets the Xid of GPU 2 of g042, and the swap clears it', () => {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const unsubscribe = source.subscribe(() => {});
+    source.director.select('gpu');
+    for (let i = 0; i < 2; i++) {
+      source.director.next();
+      vi.advanceTimersByTime(20_000);
+    }
+    expect(simHost(world, 'g042').xid).toEqual([0, 0, 79, 0]);
+    for (let i = 0; i < 4; i++) {
+      source.director.next();
+      vi.advanceTimersByTime(20_000);
+    }
+    expect(simHost(world, 'g042').xid).toEqual([0, 0, 0, 0]);
+    unsubscribe();
+  });
+
+  it(
+    'the rack scenario boots the rack again: every upAt is later than the step',
+    () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select('rack');
+      for (let i = 0; i < 2; i++) {
+        source.director.next();
+        vi.advanceTimersByTime(20_000);
+      }
+      const before = expand('c[129-160]').map((n) => simHost(world, n).upAt);
+      const stepAt = world.now;
+      source.director.next();
+      vi.advanceTimersByTime(20_000);
+      expand('c[129-160]').forEach((n, i) => {
+        expect(simHost(world, n).upAt).toBeGreaterThan(stepAt);
+        expect(simHost(world, n).upAt).toBeGreaterThan(before[i]);
+      });
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+});

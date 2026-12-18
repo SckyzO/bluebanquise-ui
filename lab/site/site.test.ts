@@ -8,7 +8,18 @@ import { SiteError, siteAnswers, startSite, type Site, type SitePorts } from './
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const HOST = '127.0.0.1';
-const ANY_PORTS: SitePorts = { supervision: 0, operation: 0, slurm: 0, slurmrestd: 0 };
+const ANY_PORTS: SitePorts = {
+  supervision: 0,
+  operation: 0,
+  slurm: 0,
+  slurmrestd: 0,
+  node: 0,
+  dcgm: 0,
+  ipmi: 0,
+  slurmExporter: 0,
+  supervisionExporter: 0,
+  control: 0,
+};
 const LOGIN = { user: 'slurm', token: 'site-test-token' };
 const users = createUsersReader(join(__dirname, '../../server/auth/fixtures/users'), () => {});
 
@@ -32,10 +43,12 @@ async function start(ports: SitePorts = ANY_PORTS): Promise<Site> {
   afterWrite = vi.fn();
   logged = [];
   made.length = 0;
+  const w = createWorld(NOW);
   running = await startSite({
-    world: createWorld(NOW),
+    world: () => w,
     users,
     slurmrestd: LOGIN,
+    control: (_req, res) => res.end('control'),
     host: HOST,
     ports,
     log: (line) => logged.push(line),
@@ -90,6 +103,15 @@ describe('the site', () => {
       headers: { 'X-SLURM-USER-NAME': LOGIN.user, 'X-SLURM-USER-TOKEN': LOGIN.token },
     });
     expect(res.status).toBe(200);
+  });
+
+  it('opens ten listeners, and answers on them all', async () => {
+    const { ports } = await start();
+    const open = Object.values(ports);
+    expect(open).toHaveLength(10);
+    expect(new Set(open).size).toBe(10);
+    expect(open.every((p) => p > 0)).toBe(true);
+    expect(await siteAnswers(HOST, ports)).toBe(true);
   });
 
   it('calls afterWrite once for a write', async () => {
@@ -151,17 +173,24 @@ describe('the site', () => {
     const holder = createServer();
     const taken = await listen(holder, 0);
     try {
-      const [supervision, operation, slurmrestd] = await freePorts(3);
+      const [supervision, operation, slurmrestd, ...exporters] = await freePorts(9);
+      const [node, dcgm, ipmi, slurmExporter, supervisionExporter, control] = exporters;
       const error: unknown = await start({
         supervision,
         operation,
         slurm: taken,
         slurmrestd,
+        node,
+        dcgm,
+        ipmi,
+        slurmExporter,
+        supervisionExporter,
+        control,
       }).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(SiteError);
       expect((error as Error).message).toBe(`port ${taken} is already taken`);
       // Listening again on the site's other ports succeeds.
-      for (const port of [supervision, operation, slurmrestd]) {
+      for (const port of [supervision, operation, slurmrestd, ...exporters]) {
         const again = createServer();
         await listen(again, port);
         await close(again);
@@ -173,10 +202,12 @@ describe('the site', () => {
 
   it('names the address it cannot listen on', async () => {
     // 192.0.2.1 is a documentation address (RFC 5737): no machine has it.
+    const w = createWorld(NOW);
     const error: unknown = await startSite({
-      world: createWorld(NOW),
+      world: () => w,
       users,
       slurmrestd: LOGIN,
+      control: () => {},
       host: '192.0.2.1',
       ports: ANY_PORTS,
       log: () => {},

@@ -164,8 +164,11 @@ describe('the host page', () => {
       />
     );
     const metrics = within(screen.getByRole('region', { name: 'Metrics' }));
-    expect(metrics.getByText('Prometheus, last 6 hours')).toBeInTheDocument();
-    expect((await metrics.findAllByText('6 h ago')).length).toBeGreaterThan(0);
+    expect(
+      metrics.getByText('Prometheus, last 6 hours · min, average and max over the range')
+    ).toBeInTheDocument();
+    // Each chart is named with its range, and its time axis is the 6 hours'.
+    expect(await metrics.findByLabelText('Load (1 min), last 6 hours')).toBeInTheDocument();
     // Each card asks for the range, and for the last 30 s that its value is read from.
     const asked = queryRange.mock.calls.map(([q]) => q);
     const charts = asked.filter((q) => q.end - q.start === 6 * 3_600_000);
@@ -333,7 +336,10 @@ describe('the host page', () => {
   it('Add note… writes to the store, and the Notes panel lists the note', () => {
     const source = createSimulatorSource();
     const addNote = vi.fn(source.store.addNote);
-    renderHost('c017', 'operator', { ...source, store: { ...source.store, addNote } } as DataSource);
+    renderHost('c017', 'operator', {
+      ...source,
+      store: { ...source.store, addNote },
+    } as DataSource);
     fireEvent.click(button('Add note…'));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox'), {

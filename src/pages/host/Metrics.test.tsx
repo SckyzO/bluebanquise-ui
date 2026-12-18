@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../../app/directorContext';
 import type { DataSource } from '../../data/source';
 import type { Director } from '../../sim/director';
@@ -9,6 +10,34 @@ import { createSimulatorSource } from '../../sim';
 import { hostSeries } from '../../sim/metrics';
 import { createWorld } from '../../sim/world';
 import { Metrics } from './Metrics';
+import { axisFloor, METRICS, overThreshold, rangeStats, warnBand } from './metrics';
+
+/** The props each chart got, by its series' name (the metric's title). */
+const charts = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+
+vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@sckyzo/cosmos-charts')>();
+  return {
+    ...actual,
+    LineAreaChart: (props: ComponentProps<typeof actual.LineAreaChart>) => {
+      charts.set(props.series[0]!.name, props);
+      return <actual.LineAreaChart {...props} />;
+    },
+  };
+});
+
+afterEach(() => charts.clear());
+
+type ChartProps = {
+  series: { name: string; data: number[] }[];
+  min?: number;
+  max?: number;
+  referenceLines?: unknown;
+  referenceBands?: unknown;
+};
+const chartOf = (title: string) => charts.get(title) as ChartProps;
+const metricOf = (title: string) => METRICS.find((m) => m.title === title)!;
+const TITLES = METRICS.map((m) => m.title);
 
 const NOW = Date.UTC(2026, 11, 14, 9, 0, 0);
 
@@ -22,9 +51,82 @@ function mount(source: DataSource, host: string, url: string, paused = false) {
   );
 }
 
-const card = (title: string) => screen.getByText(title).parentElement!.parentElement!;
+const card = (title: string) =>
+  screen.getByRole('heading', { level: 3, name: title }).closest<HTMLElement>('[data-metric]')!;
+
+/** Mounts c001's metrics and waits until each of the four series has drawn its chart. */
+async function drawn(host = 'c001', world = createWorld(NOW + 1234)) {
+  mount(createSimulatorSource(world), host, '/?range=30m');
+  await waitFor(() => expect(charts.size).toBe(4));
+}
 
 describe('the host metrics', () => {
+  it('draws a dashed warning line and its band on Memory and Temperature, none on Load and Power', async () => {
+    await drawn();
+    for (const [title, label] of [
+      ['Memory used', 'warn above 85 %'],
+      ['Temperature', 'warn above 80 °C'],
+    ] as const) {
+      const chart = chartOf(title);
+      const metric = metricOf(title);
+      expect(chart.referenceLines, title).toEqual([
+        { value: metric.warnAbove, label, intent: 'warning', dashed: true },
+      ]);
+      expect(chart.referenceBands, title).toEqual([
+        { ...warnBand(metric, chart.series[0]!.data)!, intent: 'warning' },
+      ]);
+    }
+    for (const title of ['Load (1 min)', 'Power (BMC)']) {
+      expect(chartOf(title).referenceLines, title).toBeUndefined();
+      expect(chartOf(title).referenceBands, title).toBeUndefined();
+    }
+  });
+
+  it('sets each axis: Memory from 0 to 100, the others from their floor up to the data', async () => {
+    await drawn();
+    for (const title of TITLES) {
+      const chart = chartOf(title);
+      const metric = metricOf(title);
+      expect(chart.min, title).toBe(axisFloor(metric, chart.series[0]!.data));
+      expect(chart.max, title).toBe(metric.max);
+    }
+    expect(chartOf('Memory used')).toMatchObject({ min: 0, max: 100 });
+  });
+
+  it("writes the min, the average and the max of the chart's points under each title", async () => {
+    await drawn();
+    for (const title of TITLES) {
+      const metric = metricOf(title);
+      const stats = rangeStats(chartOf(title).series[0]!.data)!;
+      expect(card(title)).toHaveTextContent(
+        `min ${metric.format(stats.min)} · avg ${metric.format(stats.avg)} · max ${metric.format(stats.max)}`
+      );
+    }
+  });
+
+  it('says the value in the warning colour above the threshold, and in none below or without one', async () => {
+    const world = createWorld(NOW + 1234);
+    const memory = metricOf('Memory used');
+    const above = world.hosts
+      .map((h) => h.inv.name)
+      .find((n) => overThreshold(memory, hostSeries(world, n, 'memory').at(-1)![1]))!;
+    await drawn(above, world);
+    const value = (title: string) => card(title).querySelector('b')!;
+    await waitFor(() => expect(value('Memory used')).toHaveAttribute('data-intent', 'warning'));
+    expect(value('Load (1 min)')).not.toHaveAttribute('data-intent');
+  });
+
+  it('writes no statistics line for a series it could not read', async () => {
+    const source = createSimulatorSource(createWorld(NOW));
+    const failing = {
+      ...source,
+      queryRange: () => Promise.reject(new Error('Prometheus is down')),
+    };
+    mount(failing as DataSource, 'c001', '/?range=30m');
+    expect((await screen.findAllByText('Prometheus is down')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^min /)).toBeNull();
+  });
+
   it('shows the newest measured sample as the value at every range', async () => {
     // On the 5 s grid, so that the newest sample is a step of its own.
     const world = createWorld(NOW + 600_000);

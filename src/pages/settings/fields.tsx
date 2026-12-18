@@ -7,8 +7,12 @@ export type SettingsFields = {
   errors: Record<string, string>;
   /** Sets a typed value, and remembers the field for the focus after Save or Discard. */
   edit: (field: string, value: string) => void;
-  /** Sets a value from a choice control, and forgets the field last edited. */
-  pick: (field: string, value: string) => void;
+  /**
+   * Sets a value from a choice control, and forgets the field last edited. `focusField` names the
+   * input to keep the focus on, for a value typed inside a composite field such as a list of rows
+   * (`customLinks-0-url` for `config-customLinks-0-url`).
+   */
+  pick: (field: string, value: string, focusField?: string) => void;
   /** One text field, `expression` for a PromQL one. */
   text: (field: string, width?: string, expression?: boolean) => ReactNode;
 };

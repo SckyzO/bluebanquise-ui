@@ -219,4 +219,37 @@ describe('pack data', () => {
     const later = NOW + 3 * 3600e3;
     expect(host(w, later, 'c001').packs.supervision).toBe('unknown');
   });
+
+  describe('boot time and Xid', () => {
+    const DAY = 86_400_000;
+    const START = Date.UTC(2026, 11, 11);
+
+    it('gives every host a whole-second upAt 1 to 30 days before the start day', () => {
+      for (const h of createWorld(NOW).hosts) {
+        expect(h.upAt % 1000).toBe(0);
+        expect(h.upAt).toBeGreaterThan(START - 30 * DAY);
+        expect(h.upAt).toBeLessThanOrEqual(START - DAY);
+      }
+    });
+
+    it('keeps every upAt when the world is made again the same day', () => {
+      const a = createWorld(NOW).hosts.map((h) => h.upAt);
+      const b = createWorld(NOW + 3_600_000).hosts.map((h) => h.upAt);
+      expect(b).toEqual(a);
+    });
+
+    it('gives the GPU nodes one Xid of 0 per GPU, and the others none', () => {
+      for (const h of createWorld(NOW).hosts) {
+        const gpu = /^g0(0[1-9]|[1-5]\d|6[0-4])$/.test(h.inv.name);
+        expect(h.xid).toEqual(gpu ? [0, 0, 0, 0] : []);
+      }
+    });
+
+    it('draws nothing more from the seed than before', () => {
+      const w = createWorld(NOW);
+      expect([w.rand(), w.rand(), w.rand()]).toEqual([
+        0.6099142706952989, 0.8632761200424284, 0.5412846973631531,
+      ]);
+    });
+  });
 });
