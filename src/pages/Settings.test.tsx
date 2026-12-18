@@ -725,6 +725,24 @@ describe('the Settings page', () => {
     }
   });
 
+  it('Back to the deployed config is its own red card, last on Data', () => {
+    show('admin', '/settings?tab=data');
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles.at(-1)).toBe('Reset');
+    expect(titles.indexOf('Reset')).toBeGreaterThan(titles.indexOf('config.json'));
+    const card = screen.getByRole('heading', { name: 'Reset' }).closest('section')!;
+    expect(card.querySelector('svg[aria-hidden="true"]')!.parentElement!.className).toContain(
+      'red'
+    );
+    expect(
+      within(card).getByRole('button', { name: 'Back to the deployed config' })
+    ).toBeInTheDocument();
+    const file = screen.getByRole('heading', { name: 'config.json' }).closest('section')!;
+    expect(
+      within(file).queryByRole('button', { name: 'Back to the deployed config' })
+    ).not.toBeInTheDocument();
+  });
+
   it('Back to the deployed config asks first, clears the overrides and keeps the sources', () => {
     show('admin');
     type('Cluster name', 'orion');
@@ -991,6 +1009,16 @@ describe('the Operations thresholds', () => {
     expect(number(RED).value).toBe('120');
     expect(localStorage.getItem('bbui.config')).toBeNull();
     expect(document.activeElement).toBe(number(RED));
+  });
+
+  it('a number that parses to the value already there reads it plainly once the field is left', () => {
+    show('admin', OPERATIONS);
+    typeNumber(GROUP, '7.0');
+    fireEvent.blur(number(GROUP));
+    expect(number(GROUP).value).toBe('7');
+    typeNumber(RED, '1e2');
+    fireEvent.blur(number(RED));
+    expect(number(RED).value).toBe('100');
   });
 
   it('an emptied field saves what it shows once left: never empty, nor below its range', () => {
