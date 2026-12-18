@@ -140,8 +140,8 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     } else {
       const link = row.current?.querySelector<HTMLElement>('[aria-current="page"]');
       link?.focus({ preventScroll: true });
-      // A row that has just mounted starts at its left end: bring the link into the row's own
-      // view, and only there, so the page stays at the top.
+      // A link the row scrolled away from (Back, Forward, a card's link) may be out of the row's
+      // own view: bring it in, and only there, so the page stays at the top.
       if (row.current !== null && link != null) {
         const nav = row.current.getBoundingClientRect();
         const at = link.getBoundingClientRect();
@@ -240,9 +240,10 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
 }
 
 /**
- * The host page's layout, at `/hosts/<name>` and its sections: one host's header with the next step in it, the
- * row of section links, and the section the URL names in the outlet. The run, the dialogs and the
- * pause stay here, so they go on from one section to the next.
+ * The host page's layout, at `/hosts/<name>` and its sections: one host's header, its four system
+ * tiles, the row of section links and the next step, the same on every section, then the section
+ * the URL names in the outlet. The run, the dialogs and the pause stay here, so they go on from
+ * one section to the next.
  */
 export function Host() {
   const { name = '', '*': rest } = useParams();
