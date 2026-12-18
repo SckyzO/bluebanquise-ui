@@ -1,6 +1,6 @@
 import { DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
 import { Briefcase } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { JobId } from '../../components/JobId';
 import { formatDuration } from '../operations/age';
@@ -11,6 +11,18 @@ import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
 
 const SHOWN = 3;
+
+/**
+ * A text cell of the table is fixed-width: a longer value ends in an ellipsis, and the whole of it
+ * is the title, so it never spills into the next cell.
+ */
+function Clipped({ text, children }: { text: string; children?: ReactNode }) {
+  return (
+    <span className="block min-w-0 truncate" title={text}>
+      {children ?? text}
+    </span>
+  );
+}
 
 /**
  * Why no job runs on the host, past that none does; undefined when there is no more to say. With no
@@ -72,10 +84,24 @@ export function JobsCard({
   // `width` is kept as it is, so each column takes what its content needs.
   const columns = useMemo<ColumnDef<SlurmJob>[]>(
     () => [
-      { key: 'id', label: 'Job', width: '5rem', render: (j) => <JobId id={j.id} /> },
-      { key: 'name', label: 'Name', width: '7rem', render: (j) => j.name },
-      { key: 'user', label: 'User', width: '5rem', render: (j) => j.user },
-      { key: 'partition', label: 'Partition', width: '6rem', render: (j) => j.partition },
+      {
+        key: 'id',
+        label: 'Job',
+        width: '6rem',
+        render: (j) => (
+          <Clipped text={String(j.id)}>
+            <JobId id={j.id} />
+          </Clipped>
+        ),
+      },
+      { key: 'name', label: 'Name', width: '7rem', render: (j) => <Clipped text={j.name} /> },
+      { key: 'user', label: 'User', width: '5rem', render: (j) => <Clipped text={j.user} /> },
+      {
+        key: 'partition',
+        label: 'Partition',
+        width: '6rem',
+        render: (j) => <Clipped text={j.partition} />,
+      },
       { key: 'cpus', label: 'Cores', width: '4rem', align: 'end', render: (j) => j.cpus ?? '—' },
       {
         key: 'runtime',
