@@ -79,7 +79,8 @@ describe('HostPageHeader, compact', () => {
     );
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
     const badge = screen.getByText('Out of production: 2 to fix');
-    expect(badge.closest('[data-intent]')).toHaveAttribute('data-intent', 'warning');
+    // Cosmos's Badge draws its intent as classes, on the element that holds the text.
+    expect(badge.parentElement).toHaveClass('bg-amber-100', 'text-amber-700');
     const claim = screen.getByText(/^mlefevre is on it since/);
     const next = screen.getByTestId('next');
     expect(claim.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

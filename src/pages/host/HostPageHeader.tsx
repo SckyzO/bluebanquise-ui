@@ -139,11 +139,9 @@ export function HostPageHeader({
             <h1 className="text-[22px] leading-7 font-semibold text-(--color-text-primary)">
               <bdi>{host.name}</bdi>
             </h1>
-            <span data-intent={verdict.intent}>
-              <Badge intent={verdict.intent} size="lg" icon={Icon}>
-                {verdict.text}
-              </Badge>
-            </span>
+            <Badge intent={verdict.intent} size="lg" icon={Icon}>
+              {verdict.text}
+            </Badge>
             {claim}
           </div>
           <div className="flex flex-wrap items-center gap-2 @min-[56rem]:col-2 @min-[56rem]:row-start-1">

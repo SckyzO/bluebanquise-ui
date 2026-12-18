@@ -396,16 +396,18 @@ describe('the host page', () => {
     }
   });
 
-  it('on a sub-page the next line is the last row of the header, above the links row', () => {
+  it("on a sub-page the next line is the header's last row, above the links row", () => {
     mount('/hosts/c017/logs');
     const line = document.querySelector<HTMLElement>('[data-next-line]')!;
-    const heading = screen.getByRole('heading', { level: 1, name: 'c017' });
     const links = screen.getByRole('navigation', { name: 'Host sections' });
-    expect(heading.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The header's root is the container of its breadcrumb.
+    const header = screen
+      .getByRole('navigation', { name: /breadcrumb/i })
+      .closest<HTMLElement>('.\\@container')!;
+    expect(header).toContainElement(screen.getByRole('heading', { level: 1, name: 'c017' }));
+    expect(header).toContainElement(line);
+    expect(header).not.toContainElement(links);
     expect(line.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(line.parentElement?.parentElement).toContainElement(
-      screen.getByRole('button', { name: 'Power' })
-    );
   });
 
   it('has no Needs attention band: the next line shows on the sections the card is not on', () => {
