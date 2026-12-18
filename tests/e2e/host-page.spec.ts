@@ -22,6 +22,24 @@ test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page
   await expect(page.getByText('swapped the fan, watching it')).toHaveCount(0);
 });
 
+test('the header says the verdict and why', async ({ page }) => {
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  await expect(page.getByText('Out of production: 2 to fix')).toBeVisible();
+  await expect(page.getByText(/Kernel errors \(dmesg\) failed/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Open in Loki' }).click();
+  await expect(page.getByText(/^Would open /)).toBeVisible();
+});
+
+test('at 390 px the header wraps and nothing scrolls sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/hosts/c017');
+  await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+  await expect(page.getByText('Out of production: 2 to fix')).toBeVisible();
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(390);
+});
+
 test('a logbook entry written from the Journal shows its part and ticket', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
@@ -140,12 +158,14 @@ test.describe('at 390 px', () => {
   });
 });
 
-// The width of the approved mockup's render: its header holds the name and its pill, the meta and
-// the claim line on three lines, with the controls at the end of the first.
-test.describe('at 1340 px', () => {
-  test.use({ viewport: { width: 1340, height: 1000 } });
+// A wide page, where the header holds the tile, the name, the verdict and the claim line on one row,
+// the why line under it, then the meta with Open in at its end, and the controls at the end of the
+// first line. At 1340 px the verdict and the claim wrap to their own lines (the row's flex-wrap), so
+// the one-row claims are not pinned there.
+test.describe('at 1920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1000 } });
 
-  test("the header has the mockup's lines: the name and its pill, the meta, the claim line", async ({
+  test("the header has the mockup's rows: the name and its verdict, why, the meta", async ({
     page,
   }) => {
     await page.goto('/hosts/c017');
@@ -157,23 +177,28 @@ test.describe('at 1340 px', () => {
     const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
 
     const name = await box(h1);
-    const pill = await box(
-      page.getByText(/^(In production|Out of production|State unknown)/).first()
-    );
-    expect(Math.abs(middle(pill) - middle(name)), 'the pill on the name line').toBeLessThan(4);
-
-    const meta = await box(page.getByText(/^fn_compute, .*, rack r01$/));
-    expect(meta.height, 'the meta on one line').toBeLessThan(24);
-    expect(meta.y, 'the meta under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+    const verdict = await box(page.getByText('Out of production: 2 to fix', { exact: true }));
+    expect(Math.abs(middle(verdict) - middle(name)), 'the verdict on the name line').toBeLessThan(4);
 
     const holder = await box(page.getByText(/ on it since /).first());
     const button = await box(claim);
     expect(Math.abs(middle(button) - middle(holder)), 'the claim line on one line').toBeLessThan(4);
-    expect(holder.y, 'the claim line under the meta').toBeGreaterThanOrEqual(meta.y + meta.height);
+    expect(Math.abs(middle(button) - middle(name)), 'the claim on the name line').toBeLessThan(4);
+
+    const why = await box(page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/));
+    expect(why.y, 'the why under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+
+    const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
+    expect(meta.height, 'the meta on one line').toBeLessThan(24);
+    expect(meta.y, 'the meta under the why').toBeGreaterThanOrEqual(why.y + why.height - 1);
+
+    const openIn = await box(page.getByRole('button', { name: 'Open in Grafana' }));
+    expect(Math.abs(middle(openIn) - middle(meta)), 'Open in on the meta line').toBeLessThan(12);
+    expect(openIn.x, 'Open in at its end').toBeGreaterThan(meta.x + meta.width);
 
     const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
     expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
-    expect(probe.x, 'the controls at its end').toBeGreaterThan(pill.x + pill.width);
+    expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
   });
 });
 
@@ -212,7 +237,7 @@ test.describe('the band at 390 px', () => {
 });
 
 test.describe('the band at 1340 px', () => {
-  test.use({ viewport: { width: 1340, height: 1000 } });
+  test.use({ viewport: { width: 1920, height: 1000 } });
 
   test('its chips make one column, the text and the actions beside them on one line', async ({
     page,
@@ -466,7 +491,7 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
   await expect(card(page)).toContainText('In maintenance since');
   await expect(page.getByText(/^Out of production/).first()).toBeVisible();
   await expect(card(page)).toContainText('Drained in Slurm', { timeout: 40_000 });
-  await expect(page.getByText('Out of production: 2 to handle')).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText('Out of production: 2 to fix')).toBeVisible({ timeout: 40_000 });
 
   // And back: write the record, run the steps.
   await writeNote(page, 'PSU swapped');
