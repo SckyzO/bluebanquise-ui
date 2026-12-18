@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { chooseOwnStyle, expectNoSidewaysScroll } from './helpers';
 
 const saved = (page: Page) =>
   page.evaluate(
@@ -143,18 +144,16 @@ test('Rename a saved filter, and the palette finds it by its new name', async ({
   await expect(page.getByRole('button', { name: 'Rename Full disks' })).toBeVisible();
 
   await page.keyboard.press('Control+k');
-  const palette = page.getByRole('combobox');
+  const dialog = page.getByRole('dialog');
+  const palette = dialog.getByRole('combobox');
   await expect(palette).toBeVisible();
   await palette.fill('Full disks');
-  await expect(page.getByRole('option', { name: /Full disks/ })).toBeVisible();
+  await expect(dialog.getByRole('option', { name: /Full disks/ })).toBeVisible();
+  // The old name finds the new one, and only that: the list has settled on it before the absence is read.
   await palette.fill('Disk');
-  await expect(page.getByRole('option', { name: /^Disk\b/ })).toHaveCount(0);
+  await expect(dialog.getByRole('option', { name: /Full disks/ })).toBeVisible();
+  await expect(dialog.getByRole('option', { name: /^Disk\b/ })).toHaveCount(0);
 });
-
-// A viewer or an operator can do this: the section reads no role.
-async function chooseOwnStyle(page: Page) {
-  await page.getByText('My own style', { exact: true }).click();
-}
 
 test('a personal style shows after a reload, and a fresh browser context still has the site style', async ({
   page,
@@ -223,33 +222,6 @@ test('leaving Profile with an unsaved own style asks first, and a tab switch doe
     .click();
   await expect(page).toHaveURL(/\/alerts/);
 });
-
-// The app scrolls inside the shell, not the document: every ancestor of the section that holds
-// more than the screen, no box of the section ending past the screen, and the open panel in it.
-async function expectNoSidewaysScroll(section: Locator, panel: Locator) {
-  const wide = await section.evaluate((el) => {
-    const out: string[] = [];
-    for (let e: Element | null = el; e; e = e.parentElement) {
-      if (e.scrollWidth > e.clientWidth + 1) {
-        out.push(`${e.tagName.toLowerCase()} ${e.scrollWidth} > ${e.clientWidth}`);
-      }
-    }
-    // A table scrolls sideways on its own, in its own box (as phone.spec.ts allows), with all it holds.
-    for (const box of el.querySelectorAll('*')) {
-      if (box.closest('table') !== null) continue;
-      const r = box.getBoundingClientRect();
-      if (r.width > 1 && r.right > window.innerWidth + 0.5) {
-        out.push(`${box.tagName.toLowerCase()} ends at ${Math.round(r.right)}`);
-      }
-    }
-    return out.slice(0, 8);
-  });
-  expect(wide).toEqual([]);
-  const box = await panel.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-}
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
