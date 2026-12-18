@@ -170,6 +170,8 @@ So c017 gives 2 and c330 gives 1, as the mockups say.
 
 ### 3. The header
 
+> Amended by `2026-12-18-host-page-adjustments-design.md`: the header is Cosmos's `PageHeader` on every section, with no breadcrumb, tile or compact form, and the tiles and the section links row sit under it on every section.
+
 **The Overview header** (direction B) has four rows:
 
 1. **The breadcrumb and the actions.**
@@ -301,6 +303,8 @@ The to-do card shows on the Overview only, when `productionOf(input).state` is `
 - Step 1's `Logbook entry…` action still opens `LogbookDialog`.
 
 ### 6. The Overview layout
+
+> Amended by `2026-12-18-host-page-adjustments-design.md`: the tiles are a row of four over every section, and out of production the to-do card opens the Overview under the section links row, at every width.
 
 The layout follows the width of the page's content, not the window's, with a container query (my call: the app's sidebar can be open or closed).
 
