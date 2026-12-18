@@ -1041,6 +1041,15 @@ describe('the Operations thresholds', () => {
     expect(document.activeElement).toBe(number(RED));
   });
 
+  it('12.5 in Group the same cause within reads 13 once the field is left, and the draft holds 13', () => {
+    show('admin', OPERATIONS);
+    typeNumber(GROUP, '12.5');
+    fireEvent.blur(number(GROUP));
+    expect(number(GROUP).value).toBe('13');
+    fireEvent.click(saveButton());
+    expect(saved()).toEqual({ stormWindowMin: 13 });
+  });
+
   it('a number that parses to the value already there reads it plainly once the field is left', () => {
     show('admin', OPERATIONS);
     typeNumber(GROUP, '7.0');
