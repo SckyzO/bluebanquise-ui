@@ -158,6 +158,25 @@ test("c004's Memory and Temperature tiles draw their threshold, dashed, and Load
   await expect(spark('Power (BMC)').locator('.recharts-reference-line')).toHaveCount(0);
 });
 
+test("c004's Metrics section draws four charts with axes, and the thresholds of Memory and Temperature", async ({
+  page,
+}) => {
+  await page.goto('/hosts/c004/metrics');
+  for (const [key, threshold] of [
+    ['cpu', false],
+    ['memory', true],
+    ['temperature', true],
+    ['powerW', false],
+  ] as const) {
+    const card = page.locator(`[data-metric="${key}"]`);
+    await expect(card.locator('.recharts-yAxis'), key).toHaveCount(1);
+    await expect(card.locator('.recharts-xAxis'), key).toHaveCount(1);
+    await expect(card.getByText(/^min .+ · avg .+ · max .+$/), key).toBeVisible();
+    await expect(card.locator('.recharts-reference-line'), key).toHaveCount(threshold ? 1 : 0);
+    await expect(card.locator('.recharts-reference-area'), key).toHaveCount(threshold ? 1 : 0);
+  }
+});
+
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
