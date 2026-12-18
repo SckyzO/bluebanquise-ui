@@ -809,3 +809,88 @@ test('Stop from the next line: start on c211, open Journal, press Stop, then rea
     { timeout: 30_000 }
   );
 });
+
+// The to-do card reads its own width: the action under the text on a phone, the sub-line on the
+// title's line from 64 rem, the reason left of Run.
+const stepsOf = (page: Page) => card(page).getByRole('list', { name: 'Steps' });
+
+test.describe('the to-do card at 390 px', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('c330: each action is under its text, the done line gives its facts the whole column', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c330');
+    await expect(card(page)).toBeVisible();
+    const list = await box(stepsOf(page));
+    const rows = stepsOf(page).getByRole('listitem');
+    const n = await rows.count();
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const row = rows.nth(i);
+      const title = await box(row.locator('span.block').first());
+      const button = await box(row.getByRole('button').first());
+      expect(button.y, `row ${i}: the button under the title`).toBeGreaterThanOrEqual(
+        title.y + title.height - 1
+      );
+    }
+    const facts = await box(cardDone(page));
+    const optional = await box(card(page).getByText('optional', { exact: true }));
+    expect(optional.y, 'optional under the facts').toBeGreaterThanOrEqual(
+      facts.y + facts.height - 1
+    );
+    expect(facts.width).toBeGreaterThanOrEqual(list.width * 0.7);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+  });
+});
+
+test.describe('the to-do card at 1920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1000 } });
+
+  test('c017: the sub-line is on its title line, the reason is left of Run on one row', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    await expect(card(page)).toBeVisible();
+    const rows = stepsOf(page).getByRole('listitem');
+    const n = await rows.count();
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const row = rows.nth(i);
+      const title = await box(row.locator('span.block').first());
+      const line = await box(row.locator('span[id]').first());
+      expect(
+        line.y + line.height / 2,
+        `row ${i}: the sub-line's middle in the title's box`
+      ).toBeGreaterThanOrEqual(title.y);
+      expect(line.y + line.height / 2).toBeLessThanOrEqual(title.y + title.height);
+    }
+    const reason = await box(card(page).getByText('Write down what was done first (step 2).'));
+    const run = await box(card(page).getByRole('button', { name: 'Run the remaining steps' }));
+    expect(reason.x + reason.width, 'the reason ends left of Run').toBeLessThanOrEqual(run.x + 1);
+    expect(
+      Math.abs(reason.y + reason.height / 2 - (run.y + run.height / 2)),
+      'on one row'
+    ).toBeLessThanOrEqual(4);
+  });
+});
+
+test.describe('the to-do card at 1280 px', () => {
+  test.use({ viewport: { width: 1280, height: 1000 } });
+
+  test('c017: a card under 64 rem keeps each sub-line under its title', async ({ page }) => {
+    await page.goto('/hosts/c017');
+    await expect(card(page)).toBeVisible();
+    expect((await box(card(page))).width / 16, 'a card narrower than 64 rem').toBeLessThan(64);
+    const rows = stepsOf(page).getByRole('listitem');
+    const n = await rows.count();
+    for (let i = 0; i < n; i++) {
+      const row = rows.nth(i);
+      const title = await box(row.locator('span.block').first());
+      const line = await box(row.locator('span[id]').first());
+      expect(line.y, `row ${i}`).toBeGreaterThanOrEqual(title.y + title.height - 1);
+    }
+  });
+});

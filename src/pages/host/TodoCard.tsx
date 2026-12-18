@@ -150,23 +150,27 @@ function Row({
   action?: ReactNode;
 }) {
   return (
-    <li className="py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2.5">
+    <li className="py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5 @min-[40rem]/todo:grid-cols-[1.5rem_minmax(0,1fr)_auto] @min-[40rem]/todo:items-center">
       {mark}
-      <div className="min-w-0">
+      <div className="min-w-0 @min-[64rem]/todo:flex @min-[64rem]/todo:flex-wrap @min-[64rem]/todo:items-baseline @min-[64rem]/todo:gap-x-2">
         <span className="block text-sm">{title}</span>
         {line !== null && line !== undefined && (
           <>
             {' '}
             <span
               id={lineId}
-              className={`mt-0.5 block text-xs ${danger ? 'text-red-700 dark:text-red-400' : 'text-(--color-text-secondary)'}`}
+              className={`mt-0.5 block text-xs @min-[64rem]/todo:mt-0 ${danger ? 'text-red-700 dark:text-red-400' : 'text-(--color-text-secondary)'}`}
             >
               {line}
             </span>
           </>
         )}
       </div>
-      {action}
+      {action !== undefined && (
+        <div className="col-start-2 mt-2 @min-[40rem]/todo:col-start-3 @min-[40rem]/todo:row-start-1 @min-[40rem]/todo:mt-0">
+          {action}
+        </div>
+      )}
     </li>
   );
 }
@@ -397,7 +401,7 @@ export function TodoCard({
   const maintOptional = !isStale(input, 'supervision') && !inMaintenance(host);
 
   return (
-    <div ref={sectionRef} className="h-full">
+    <div ref={sectionRef} className="@container/todo h-full">
       <SectionCard
         className="h-full"
         id="back-to-production"
@@ -413,7 +417,12 @@ export function TodoCard({
           </span>
         }
         action={
-          <div className="flex flex-col items-end gap-1">
+          <div className="flex flex-wrap-reverse items-center justify-end gap-x-3 gap-y-1">
+            {blocked !== null && view?.going !== true && (
+              <p id={reasonId} className="text-xs text-(--color-text-secondary)">
+                {blocked}
+              </p>
+            )}
             {!going && (
               <Button
                 variant="soft"
@@ -427,22 +436,17 @@ export function TodoCard({
               </Button>
             )}
             <RunLine view={view} onStop={onStop} afterStop={afterStop} />
-            {blocked !== null && view?.going !== true && (
-              <p id={reasonId} className="text-xs text-(--color-text-secondary)">
-                {blocked}
-              </p>
-            )}
           </div>
         }
       >
         {doneSteps.length > 0 && (
           <div
-            className={`py-row-8 flex flex-wrap items-center gap-x-2.5 gap-y-1 ${doneSteps.length < steps.length ? 'border-b border-gray-100 dark:border-white/5' : ''}`}
+            className={`py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5 @min-[40rem]/todo:grid-cols-[1.5rem_minmax(0,1fr)_auto] @min-[40rem]/todo:items-center ${doneSteps.length < steps.length ? 'border-b border-gray-100 dark:border-white/5' : ''}`}
           >
             <StepMark tone="done">
               <Check className="size-3.5" strokeWidth={2.5} />
             </StepMark>
-            <p className="min-w-0 flex-1 text-sm text-(--color-text-secondary)">
+            <p className="min-w-0 text-sm text-(--color-text-secondary)">
               <span className="sr-only">Done: </span>
               {doneSteps
                 .map((step) => ({ id: step.id, fact: factOf(step) }))
@@ -455,7 +459,7 @@ export function TodoCard({
                 ))}
             </p>
             {maintOptional && (
-              <div className="flex items-center gap-1.5">
+              <div className="col-start-2 mt-1 flex items-center gap-1.5 @min-[40rem]/todo:col-start-3 @min-[40rem]/todo:row-start-1 @min-[40rem]/todo:mt-0">
                 <span className="text-xs text-(--color-text-secondary)">optional</span>
                 <Button
                   variant="ghost"
@@ -498,9 +502,8 @@ export function TodoCard({
                   lineId={`${reasonBase}-${step.id}`}
                   danger={step.state === 'failed' && !inFlight}
                   action={
-                    // Step 1's two buttons stack on a phone, as wide as one, so the title keeps its
-                    // room.
-                    <div className="flex flex-col gap-2 sm:flex-row">
+                    // Step 1's two buttons sit side by side and wrap.
+                    <div className="flex flex-wrap gap-2">
                       {BUTTONS[step.id].map((button) => (
                         <Button
                           key={actionOf(button)}
