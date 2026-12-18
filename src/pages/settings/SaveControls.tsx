@@ -1,5 +1,4 @@
 import { Button, StatefulSaveButton, UnsavedIndicator, type SaveState } from '@sckyzo/cosmos-react';
-import { useLayoutEffect, useRef } from 'react';
 
 const REASON_ID = 'save-reason';
 
@@ -20,14 +19,6 @@ export function SaveControls({
   onSave: () => void;
   onDiscard: () => void;
 }) {
-  const save = useRef<HTMLButtonElement>(null);
-  // StatefulSaveButton takes no aria-describedby: it goes on the button it renders.
-  useLayoutEffect(() => {
-    const button = save.current;
-    if (button === null) return;
-    if (reason === null) button.removeAttribute('aria-describedby');
-    else button.setAttribute('aria-describedby', REASON_ID);
-  }, [reason]);
   return (
     <>
       {reason !== null ? (
@@ -43,8 +34,8 @@ export function SaveControls({
         </Button>
       )}
       <StatefulSaveButton
-        ref={save}
         state={state}
+        aria-describedby={reason === null ? undefined : REASON_ID}
         onClick={onSave}
         labels={{ retry: 'Save Changes' }}
       />
