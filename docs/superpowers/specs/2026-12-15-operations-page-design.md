@@ -444,7 +444,7 @@ The names, descriptions and limits stay in the host spec's `actionAsks.ts` (host
 
 **Take out of production on several nodes.** The host spec's chaining (section 7 there), on the set: Drain, then Start maintenance on the nodes whose drain succeeded, as soon as the drain job ends. The failed nodes are listed with Retry.
 
-**Acting claims the nodes** (my call, from the mocked "The item moves to Taken, owned by jdoe"). An action sent from the panel claims the nodes it acted on that nobody holds. Silence, Expire silence and Add note do not: muting an alert for the team is not taking the problem. The host page and Hosts do not claim on an action.
+**Acting claims the nodes** (my call, from the mocked "The item moves to Taken, owned by jdoe"). An action sent from the panel claims the nodes it acted on that nobody holds. Probe now, Silence, Expire silence and Add note do not: a probe changes nothing, and muting an alert for the team is not taking the problem. Nor does any action from a Back today row: its nodes are back in production. The host page and Hosts do not claim on an action.
 
 **The silence dialog.** The same frame, with:
 
@@ -946,7 +946,7 @@ The tab list shows only the tabs that exist: Journal from 10.1, Now from 10.2 (i
 11. A silenced alert still makes an item, marked silenced; an inhibited one never names it.
 12. A partial claim keeps the item whole and Taken.
 13. Take it takes the free nodes; Take over only when every node is someone else's.
-14. An action sent from the panel claims the free nodes it acted on, except Silence, Expire silence and Add note.
+14. An action sent from the panel claims the free nodes it acted on, except Probe now, Silence, Expire silence and Add note. A Back today row's actions claim nothing.
 15. Age colors apply to Detected and Taken only.
 16. The last visit moves only with Mark as read; my own writes are not news; no record means 24 hours.
 17. Viewers can mark as read.
