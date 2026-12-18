@@ -49,6 +49,7 @@ describe('renderTemplate', () => {
       BBUI_THANOS_URL: 'http://mg1:10902',
       BBUI_SLURM_PARTITIONS_LAYOUT: 'auto',
       BBUI_SLURM_PARTITIONS_CARDS_MAX: '4',
+      BBUI_HOST_VERDICT_COLOR: 'risk',
       BBUI_NODE_MAP_PRESET: 'bluebanquise',
     });
     expect(JSON.parse(rendered)).toEqual({
@@ -61,6 +62,7 @@ describe('renderTemplate', () => {
         thanos: 'http://mg1:10902',
       },
       slurm: { partitionsLayout: 'auto', partitionsCardsMax: '4' },
+      hosts: { verdictColor: 'risk' },
       nodeMapStyle: { preset: 'bluebanquise' },
     });
   });

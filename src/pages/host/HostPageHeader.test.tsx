@@ -7,15 +7,19 @@ import {
   screen,
   within,
 } from '@testing-library/react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
-import type { Snapshot } from '../../data/model';
+import { formatWhen, useTimeZone } from '../../app/time';
+import { ConfigContext, DEFAULT_CONFIG, useConfig, type Config } from '../../config';
+import { verdictOf } from '../../data/verdict';
+import type { Snapshot, SlurmJob } from '../../data/model';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld, type World } from '../../sim/world';
+import { createJobsOn } from './jobsOn';
 import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
 import { hostFixture } from './fixtures/hosts';
 import { HostPageHeader } from './HostPageHeader';
@@ -30,24 +34,34 @@ afterEach(() => vi.clearAllMocks());
 
 const selectSources = (s: Snapshot) => s.sources;
 const selectAlerts = (s: Snapshot) => s.alerts;
+const selectNow = (s: Snapshot) => s.now;
 
 const stale = (world: World, pack: 'slurm' | 'operation') => {
   world.packs[pack].asOf = world.now - 4 * world.packs[pack].refresh * 1000;
 };
 
 /** The header and the page's one dialog, as the page wires them, with no reason prefilled. */
-function Page({ name, withAlerts = false }: { name: string; withAlerts?: boolean }) {
+function Page({ name }: { name: string }) {
   const detail = useHostDetail(name)!;
   const sources = useSnapshot(selectSources);
   const all = useSnapshot(selectAlerts);
-  const alerts = withAlerts ? all.filter((a) => a.host === name) : [];
+  const own = all.filter((a) => a.host === name);
+  const now = useSnapshot(selectNow);
+  const jobsOn = useMemo(() => createJobsOn(), []);
+  const jobs = useSnapshot(
+    useCallback((s: Snapshot) => jobsOn(s.jobs.running, name), [jobsOn, name])
+  );
+  const { hosts } = useConfig();
+  const timeZone = useTimeZone();
+  const input = { detail, sources, alerts: own, events: [], now };
+  const verdict = verdictOf(input, jobs, hosts.verdictColor, (t) => formatWhen(t, now, timeZone));
   const [request, setRequest] = useState<DialogRequest | null>(null);
   const onClose = useCallback(() => setRequest(null), []);
   return (
     <>
       <HostPageHeader
-        input={{ detail, sources }}
-        alerts={alerts}
+        input={input}
+        verdict={verdict}
         paused={false}
         onPaused={() => {}}
         onOpen={() => setRequest({ kind: 'takeOver' })}
@@ -72,8 +86,8 @@ function mount(
   {
     role = 'operator',
     source = createSimulatorSource(),
-    withAlerts = false,
-  }: { role?: Role; source?: DataSource; withAlerts?: boolean } = {}
+    config = DEFAULT_CONFIG,
+  }: { role?: Role; source?: DataSource; config?: Config } = {}
 ) {
   const Harness = () => {
     const [r, setR] = useState<Role>(role);
@@ -83,17 +97,19 @@ function mount(
         <button onClick={() => setR('operator')}>Become operator</button>
         <button onClick={() => setR('admin')}>Become admin</button>
         <BatchRunner>
-          <Page name={name} withAlerts={withAlerts} />
+          <Page name={name} />
         </BatchRunner>
       </RoleContext>
     );
   };
   render(
-    <DataSourceProvider source={source}>
-      <MemoryRouter>
-        <Harness />
-      </MemoryRouter>
-    </DataSourceProvider>
+    <ConfigContext value={{ config, warning: null }}>
+      <DataSourceProvider source={source}>
+        <MemoryRouter>
+          <Harness />
+        </MemoryRouter>
+      </DataSourceProvider>
+    </ConfigContext>
   );
   return source;
 }
@@ -102,7 +118,10 @@ function mount(
  * The header alone on a fixture's data: a pack that never answered cannot be had from the world.
  * The snapshot tells the fixture's time of each pack's data, as the page reads it for the menus.
  */
-function mountInput(input: HostInput) {
+function mountInput(input: HostInput, jobs: SlurmJob[] = []) {
+  const verdict = verdictOf(input, jobs, DEFAULT_CONFIG.hosts.verdictColor, (t) =>
+    formatWhen(t, input.now, undefined)
+  );
   const real = createSimulatorSource();
   const snapshot = { ...real.getSnapshot(), sources: input.sources };
   render(
@@ -112,7 +131,7 @@ function mountInput(input: HostInput) {
           <BatchRunner>
             <HostPageHeader
               input={input}
-              alerts={[]}
+              verdict={verdict}
               paused={false}
               onPaused={() => {}}
               onOpen={() => {}}
@@ -160,53 +179,145 @@ describe('HostPageHeader', () => {
     );
   });
 
-  it("puts the pill on the h1's line, and the meta in one line of text, as the mockup", () => {
+  it("says the verdict on the h1's row, then the why line, then the meta, as direction B", () => {
     mount('c017');
-    // The h1's line holds the pill, and nothing of the meta.
-    const line = screen.getByRole('heading', { level: 1, name: 'c017' }).parentElement!;
-    expect(line).toContainElement(screen.getByText('Out of production: 2 to handle'));
-    expect(line).not.toHaveTextContent(/rack/);
+    const heading = screen.getByRole('heading', { level: 1, name: 'c017' });
+    const verdict = screen.getByText('Out of production: 2 to fix');
+    expect(heading.parentElement).toContainElement(verdict);
+    expect(verdict.tagName).toBe('P');
+    expect(verdict).toHaveAttribute('data-intent', 'warning');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(heading.parentElement).toHaveTextContent(/mlefevre/);
     expect(
-      screen.getByText('fn_compute, hw_supermicro_as2125, os_rocky9 · 10.10.4.17, rack r01')
+      screen.getByText(/^Kernel errors \(dmesg\) failed .+ ago; drained by supervision$/)
     ).toBeInTheDocument();
+    expect(screen.getByText('fn_compute · os_rocky9 · rack r01 · 10.10.4.17')).toBeInTheDocument();
   });
 
-  it('the pill reads In production on c001', () => {
+  it('reads In production with No job running on c001, and the running job with one', () => {
     mount('c001');
-    expect(screen.getByText('In production')).toBeInTheDocument();
+    const verdict = screen.getByText('In production');
+    expect(verdict).toHaveAttribute('data-intent', 'success');
+    expect(screen.getByText('No job running')).toBeInTheDocument();
+    cleanup();
+    const job: SlurmJob = {
+      id: 1,
+      name: 'wrf',
+      user: 'alice',
+      account: 'ops',
+      partition: 'cpu',
+      nodes: 'c001',
+      cpus: 8,
+      start: Date.now() - 3_600_000,
+      submit: Date.now() - 7_200_000,
+      reason: 'None',
+    };
+    mountInput(hostFixture('c001'), [job]);
+    expect(screen.getByText(/^Running 1 job \(wrf, alice\)$/)).toBeInTheDocument();
   });
 
-  it('the pill reads Out of production: 2 to handle on c017', () => {
+  it('tints the icon tile by the intent: warning for c017, danger for c330', () => {
+    mount('c001');
+    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'success');
+    expect(screen.getByTestId('verdict-tile').querySelector('.lucide-circle-check')).not.toBeNull();
+    cleanup();
+    mountInput(hostFixture('never-slurm'));
+    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'neutral');
+    expect(
+      screen.getByTestId('verdict-tile').querySelector('.lucide-circle-question-mark')
+    ).not.toBeNull();
+    cleanup();
     mount('c017');
-    expect(screen.getByText('Out of production: 2 to handle')).toBeInTheDocument();
+    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'warning');
+    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('aria-hidden', 'true');
+    expect(
+      screen.getByTestId('verdict-tile').querySelector('.lucide-triangle-alert')
+    ).not.toBeNull();
+    cleanup();
+    mount('c330');
+    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'danger');
+    expect(
+      screen.getByTestId('verdict-tile').querySelector('.lucide-octagon-alert')
+    ).not.toBeNull();
+    expect(screen.getByText('Out of production: 1 to fix')).toHaveAttribute(
+      'data-intent',
+      'danger'
+    );
   });
 
-  it('the pill reads State unknown with its reason on stale-slurm', () => {
+  it('the h1 and the verdict hold a divider, hidden from assistive tech', () => {
+    mount('c017');
+    const row = screen.getByRole('heading', { level: 1 }).parentElement!;
+    expect(row.querySelector('[aria-hidden="true"].w-px')).not.toBeNull();
+  });
+
+  it('has four Open in buttons, each toasting its target', () => {
+    mount('c017');
+    const names = ['Grafana', 'Loki', 'Prometheus', 'Alertmanager'].map((n) => `Open in ${n}`);
+    for (const name of names) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Grafana' }));
+    expect(toast).toHaveBeenLastCalledWith('Grafana', {
+      description: expect.stringContaining('var-host=c017'),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Alertmanager' }));
+    expect(toast).toHaveBeenLastCalledWith('Alertmanager', {
+      description: expect.stringContaining('c017'),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Prometheus' }));
+    expect(toast).toHaveBeenLastCalledWith('Prometheus', {
+      description: expect.stringContaining('/query?g0.expr='),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Loki' }));
+    expect(toast).toHaveBeenLastCalledWith('Loki', {
+      description: expect.stringContaining('/explore?panes='),
+    });
+  });
+
+  it('each Open in button has its tooltip, on focus', async () => {
+    mount('c017');
+    const said = {
+      Grafana: 'Open in Grafana',
+      Loki: "Opens the host's logs in Grafana Explore.",
+      Prometheus: 'Open in Prometheus',
+      Alertmanager: 'Open in Alertmanager',
+    };
+    for (const [tool, text] of Object.entries(said)) {
+      const button = screen.getByRole('button', { name: `Open in ${tool}` });
+      await reactAct(async () => button.focus());
+      expect(button).toHaveAccessibleDescription(text);
+    }
+  });
+
+  it('the Actions menu still draws every group it has: Supervision and Slurm on c017', () => {
+    mount('c017');
+    const menu = openActions();
+    expect(menu.getByRole('menuitem', { name: /^Acknowledge error…/ })).toBeInTheDocument();
+    expect(menu.getByRole('menuitem', { name: /^Resume/ })).toBeInTheDocument();
+  });
+
+  it('says State unknown with its reason on the why line on stale-slurm', () => {
     const world = createWorld(Date.now());
     stale(world, 'slurm');
     mount('c098', { source: createSimulatorSource(world) });
-    expect(
-      screen.getByText('State unknown').closest('[aria-describedby]')
-    ).toHaveAccessibleDescription(/^No fresh data from Slurm since \d\d:\d\d/);
+    expect(screen.getByText('State unknown')).toHaveAttribute('data-intent', 'neutral');
+    expect(screen.getByText(/^No fresh data from Slurm since \d\d:\d\d/)).toBeInTheDocument();
   });
 
-  it('the pill reads State unknown, "No data yet from Slurm", when Slurm never answered', () => {
+  it('says "No data yet from Slurm" when Slurm never answered', () => {
     mountInput(hostFixture('never-slurm'));
     expect(screen.queryByText('In production')).toBeNull();
-    expect(
-      screen.getByText('State unknown').closest('[aria-describedby]')
-    ).toHaveAccessibleDescription('No data yet from Slurm');
+    expect(screen.getByText('State unknown')).toBeInTheDocument();
+    expect(screen.getByText('No data yet from Slurm')).toBeInTheDocument();
   });
 
-  it("the pill gives Supervision's last pass, or Never probed, as the next line and the tiles do", () => {
-    const pill = () => screen.getByText('State unknown').closest('[aria-describedby]');
+  it("gives Supervision's last pass, or Never probed, on the why line", () => {
     mountInput(hostFixture('never-supervision'));
-    expect(pill()).toHaveAccessibleDescription(
-      /^No fresh data from Supervision, last pass at (\d+ \w+ )?\d\d:\d\d/
-    );
+    expect(
+      screen.getByText(/^No fresh data from Supervision, last pass at (\d+ \w+ )?\d\d:\d\d/)
+    ).toBeInTheDocument();
     cleanup();
     mountInput(hostFixture('never-probed'));
-    expect(pill()).toHaveAccessibleDescription('Never probed');
+    expect(screen.getByText('Never probed')).toBeInTheDocument();
   });
 
   it('shows a claim while the state is unknown, and no line without one', () => {
@@ -232,7 +343,7 @@ describe('HostPageHeader', () => {
 
   it("offers I'm on it while a silenced alert holds the claim: svc4's NodeClockSkew", () => {
     // A silence mutes the alert, not the problem: the store's worker keeps a claim on it.
-    mount('svc4', { withAlerts: true });
+    mount('svc4');
     expect(screen.getByRole('button', { name: "I'm on it" })).toBeInTheDocument();
   });
 
@@ -313,14 +424,22 @@ describe('HostPageHeader', () => {
     // A run back ends as the host reads in production: for that moment, the item says why.
     const source = createSimulatorSource();
     const snap = source.getSnapshot();
+    const input = {
+      detail: source.hostDetail('c001')!,
+      sources: snap.sources,
+      alerts: [],
+      events: [],
+      now: snap.now,
+    };
+    const verdict = verdictOf(input, [], DEFAULT_CONFIG.hosts.verdictColor, () => '');
     render(
       <DataSourceProvider source={source}>
         <MemoryRouter>
           <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
             <BatchRunner>
               <HostPageHeader
-                input={{ detail: source.hostDetail('c001')!, sources: snap.sources }}
-                alerts={[]}
+                input={input}
+                verdict={verdict}
                 paused={false}
                 onPaused={() => {}}
                 onOpen={() => {}}

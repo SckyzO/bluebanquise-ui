@@ -6,10 +6,12 @@ import { focusHeading } from '../app/focus';
 import { useRole } from '../app/role';
 import { formatWhen, useTimeZone } from '../app/time';
 import { Console } from '../components/Console';
+import { useConfig } from '../config';
 import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { useNodeAction } from '../components/actions/useNodeAction';
 import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot } from '../data/source';
+import { verdictOf } from '../data/verdict';
 import { attentionRows, attentionText } from './host/attention';
 import {
   HostActionDialogs,
@@ -67,11 +69,15 @@ function HostPage({ detail }: { detail: HostDetail }) {
   );
   const input = { detail, alerts, events, sources, now };
   const timeZone = useTimeZone();
+  const { hosts } = useConfig();
   const { role } = useRole();
 
   // The way back to production, computed from the state, and the page's one run: it goes on
   // whatever the tab, and the next line and the card read it.
   const production = productionOf(input).state;
+  const verdict = verdictOf(input, running, hosts.verdictColor, (t) =>
+    formatWhen(t, now, timeZone)
+  );
   const out = production === 'out';
   const steps = productionSteps(input);
   const run = useStepRun(
@@ -165,7 +171,7 @@ function HostPage({ detail }: { detail: HostDetail }) {
     <div className="flex flex-col gap-4">
       <HostPageHeader
         input={input}
-        alerts={alerts}
+        verdict={verdict}
         paused={paused}
         onPaused={setPaused}
         onOpen={open}

@@ -25,6 +25,7 @@ import { RoleContext, USER, type Role } from '../app/role';
 import { useRouteFocus } from '../app/routeFocus';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { formatWhen } from '../app/time';
+import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import { drainReasonMax } from '../data/validate';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -122,7 +123,8 @@ function mount(
     source = createSimulatorSource(),
     role = 'operator',
     routeFocus = false,
-  }: { source?: DataSource; role?: Role; routeFocus?: boolean } = {}
+    config = DEFAULT_CONFIG,
+  }: { source?: DataSource; role?: Role; routeFocus?: boolean; config?: Config } = {}
 ) {
   const Frame = routeFocus ? RouteFocus : Fragment;
   function Harness() {
@@ -153,18 +155,20 @@ function mount(
     );
   }
   render(
-    <DataSourceProvider source={source}>
-      <PreferencesContext
-        value={{
-          preferences: DEFAULT_PREFERENCES,
-          setPreference: () => {},
-          appearance: DEFAULT_APPEARANCE,
-          setAppearance: () => {},
-        }}
-      >
-        <Harness />
-      </PreferencesContext>
-    </DataSourceProvider>
+    <ConfigContext value={{ config, warning: null }}>
+      <DataSourceProvider source={source}>
+        <PreferencesContext
+          value={{
+            preferences: DEFAULT_PREFERENCES,
+            setPreference: () => {},
+            appearance: DEFAULT_APPEARANCE,
+            setAppearance: () => {},
+          }}
+        >
+          <Harness />
+        </PreferencesContext>
+      </DataSourceProvider>
+    </ConfigContext>
   );
 }
 
@@ -187,6 +191,15 @@ const openActions = () => {
 const TABS = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Journal', 'Logs', 'Console', 'Inventory'];
 
 describe('the host page', () => {
+  it("tints c330's verdict by hosts.verdictColor: danger by risk, warning under amber", () => {
+    mount('/hosts/c330');
+    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'danger');
+    cleanup();
+    mount('/hosts/c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
+    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'warning');
+    expect(screen.getByText(/^Out of production/)).toHaveAttribute('data-intent', 'warning');
+  });
+
   it('the tabs come in order, Probes with "1/9" when a check fails and Jobs with the running jobs', () => {
     const source = createSimulatorSource();
     mount('/hosts/c017', { source });
@@ -449,7 +462,6 @@ describe('the host page', () => {
       'Latest logs',
       'Journal',
       'Identity',
-      'Open in',
     ]);
   });
 
