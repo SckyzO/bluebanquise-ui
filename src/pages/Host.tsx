@@ -135,9 +135,16 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     if (section === 'overview' && hash === '#back-to-production' && out) {
       focusHeading(cardHeading.current);
     } else {
-      row.current
-        ?.querySelector<HTMLElement>('[aria-current="page"]')
-        ?.focus({ preventScroll: true });
+      const link = row.current?.querySelector<HTMLElement>('[aria-current="page"]');
+      link?.focus({ preventScroll: true });
+      // A row that has just mounted starts at its left end: bring the link into the row's own
+      // view, and only there, so the page stays at the top.
+      if (row.current !== null && link != null) {
+        const nav = row.current.getBoundingClientRect();
+        const at = link.getBoundingClientRect();
+        if (at.left < nav.left) row.current.scrollLeft += at.left - nav.left;
+        else if (at.right > nav.right) row.current.scrollLeft += at.right - nav.right;
+      }
     }
   }, [section, hash, out]);
 
