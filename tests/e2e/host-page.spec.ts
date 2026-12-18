@@ -244,6 +244,26 @@ async function expectColumns(page: Page) {
 
 // The approved mockup's width: the verdict on the name's line, the claim line on the next one (the
 // row wraps), then the why line, and the meta with Open in at its end.
+test("at 390 px, a section picked from the Overview keeps its link in the row's view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/hosts/c017');
+  const nav = page.getByRole('navigation', { name: 'Host sections' });
+  await nav.getByRole('link', { name: /^Inventory/ }).click();
+  await expect(page).toHaveURL(/\/hosts\/c017\/inventory/);
+  const link = page.getByRole('navigation', { name: 'Host sections' }).getByRole('link', {
+    name: /^Inventory/,
+  });
+  await expect(link).toBeFocused();
+  const [l, n] = [
+    await box(link),
+    await box(page.getByRole('navigation', { name: 'Host sections' })),
+  ];
+  expect(l.x, 'the link starts inside the row').toBeGreaterThanOrEqual(n.x - 1);
+  expect(l.x + l.width, 'the link ends inside the row').toBeLessThanOrEqual(n.x + n.width + 1);
+});
+
 test.describe('at 1340 px', () => {
   test.use({ viewport: { width: 1340, height: 1000 } });
 
@@ -504,6 +524,37 @@ const TILE_NAMES = ['Supervision', 'Slurm', 'Power', 'Alerts'];
 const tileOf = (page: Page, name: string) =>
   page.getByRole('region', { name: 'Systems' }).getByRole('group', { name });
 
+/** The bottom edge of the lowest of the four system tiles. */
+const tilesBottom = async (page: Page) =>
+  Math.max(
+    ...(await Promise.all(
+      TILE_NAMES.map(async (n) => {
+        const b = await box(tileOf(page, n).locator('xpath=./*').first());
+        return b.y + b.height;
+      })
+    ))
+  );
+
+/** Whether the Jobs table of a host scrolls sideways: its Runtime column is cut off. */
+const jobsScrollsSideways = (page: Page, host: string) =>
+  page.getByRole('table', { name: `Jobs on ${host}` }).evaluate((table) => {
+    for (let el: Element | null = table; el; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') {
+        return true;
+      }
+    }
+    return false;
+  });
+
+for (const width of [1280, 1440, 2560]) {
+  test(`c004's Jobs table shows all six columns at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1440 });
+    await page.goto('/hosts/c004');
+    await expect(page.getByRole('table', { name: 'Jobs on c004' })).toBeVisible();
+    expect(await jobsScrollsSideways(page, 'c004')).toBe(false);
+  });
+}
+
 test.describe('at 2560 px', () => {
   test.use({ viewport: { width: 2560, height: 1440 } });
 
@@ -517,8 +568,8 @@ test.describe('at 2560 px', () => {
     const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
     expect(Math.abs(tiles.y - todo.y), 'the same top').toBeLessThanOrEqual(1);
     expect(
-      Math.abs(tiles.y + tiles.height - (todo.y + todo.height)),
-      'the same bottom'
+      Math.abs((await tilesBottom(page)) - (todo.y + todo.height)),
+      'the lowest tile ends with the card'
     ).toBeLessThanOrEqual(1);
     expect(tiles.x + tiles.width, 'the tiles left of the card').toBeLessThanOrEqual(todo.x + 1);
     const ratio = todo.width / tiles.width;
@@ -599,7 +650,8 @@ test.describe('at 2560 px', () => {
       const tiles = await box(page.getByRole('region', { name: 'Systems' }));
       const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
       expect(Math.abs(tiles.y - todo.y)).toBeLessThanOrEqual(1);
-      expect(Math.abs(tiles.y + tiles.height - (todo.y + todo.height))).toBeLessThanOrEqual(1);
+      // The tiles' own bottom edge, not the section's: the grid stretches the section.
+      expect(Math.abs((await tilesBottom(page)) - (todo.y + todo.height))).toBeLessThanOrEqual(1);
     });
   }
 });
