@@ -158,6 +158,52 @@ test.describe('at 390 px', () => {
   });
 });
 
+// The approved mockup's width: the verdict on the name's line, the claim line on the next one (the
+// row wraps), then the why line, and the meta with Open in at its end.
+test.describe('at 1340 px', () => {
+  test.use({ viewport: { width: 1340, height: 1000 } });
+
+  test("the header has the mockup's rows: the name and its verdict, the claim, why, the meta", async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    const h1 = page.getByRole('heading', { name: 'c017', level: 1 });
+    await expect(h1).toBeVisible();
+    const claim = page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
+    await expect(claim).toBeVisible();
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+
+    const name = await box(h1);
+    const verdict = await box(page.getByText('Out of production: 2 to fix', { exact: true }));
+    expect(Math.abs(middle(verdict) - middle(name)), 'the verdict on the name line').toBeLessThan(
+      4
+    );
+
+    const holder = await box(page.getByText(/ on it since /).first());
+    const button = await box(claim);
+    expect(Math.abs(middle(button) - middle(holder)), 'the claim line on one line').toBeLessThan(4);
+
+    const why = await box(
+      page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)
+    );
+    expect(holder.y, 'the claim line before the why').toBeLessThan(why.y);
+    expect(why.y, 'the why under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+
+    const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
+    expect(meta.height, 'the meta on one line').toBeLessThan(24);
+    expect(meta.y, 'the meta under the why').toBeGreaterThanOrEqual(why.y + why.height - 1);
+
+    const openIn = await box(page.getByRole('button', { name: 'Open in Alertmanager' }));
+    expect(Math.abs(middle(openIn) - middle(meta)), 'Open in on the meta line').toBeLessThan(12);
+    expect(openIn.x, 'Open in at the end of the row').toBeGreaterThan(meta.x + meta.width);
+
+    const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
+    expect(probe.y, 'the controls on the first line').toBeLessThan(name.y);
+    expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
+  });
+});
+
 // A wide page, where the header holds the tile, the name, the verdict and the claim line on one row,
 // the why line under it, then the meta with Open in at its end, and the controls at the end of the
 // first line. At 1340 px the verdict and the claim wrap to their own lines (the row's flex-wrap), so
@@ -178,14 +224,18 @@ test.describe('at 1920 px', () => {
 
     const name = await box(h1);
     const verdict = await box(page.getByText('Out of production: 2 to fix', { exact: true }));
-    expect(Math.abs(middle(verdict) - middle(name)), 'the verdict on the name line').toBeLessThan(4);
+    expect(Math.abs(middle(verdict) - middle(name)), 'the verdict on the name line').toBeLessThan(
+      4
+    );
 
     const holder = await box(page.getByText(/ on it since /).first());
     const button = await box(claim);
     expect(Math.abs(middle(button) - middle(holder)), 'the claim line on one line').toBeLessThan(4);
     expect(Math.abs(middle(button) - middle(name)), 'the claim on the name line').toBeLessThan(4);
 
-    const why = await box(page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/));
+    const why = await box(
+      page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)
+    );
     expect(why.y, 'the why under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
 
     const meta = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
@@ -237,7 +287,7 @@ test.describe('the band at 390 px', () => {
 });
 
 test.describe('the band at 1340 px', () => {
-  test.use({ viewport: { width: 1920, height: 1000 } });
+  test.use({ viewport: { width: 1340, height: 1000 } });
 
   test('its chips make one column, the text and the actions beside them on one line', async ({
     page,
