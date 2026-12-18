@@ -83,9 +83,9 @@ function Mark({ state }: { state: RowState }) {
 
 /**
  * What an action sent from the dialog did, node by node, read from its pack jobs as they report:
- * done with the pack's detail, failed with its Retry, or not done yet. The tally is read once, when
- * no node is left to wait for. "Retry the N failed" and "Open c304" come then, but not on c304's
- * own page. Closing stops nothing: the jobs go on.
+ * done with the pack's detail, failed, or not done yet. The tally is read once, when no node is
+ * left to wait for. Each failed row's Retry, "Retry the N failed" and "Open c304" come then, but
+ * not "Open c304" on c304's own page. Closing stops nothing: the jobs go on.
  */
 export function ResultView({
   sent,
@@ -146,7 +146,9 @@ export function ResultView({
                   </span>
                   {row.text}
                 </span>
-                {row.state === 'failed' && (
+                {/* A retry is a new result: while a node is left to wait for, or a batch to send,
+                    it would hide the one being watched. */}
+                {finished && row.state === 'failed' && (
                   <Button
                     variant="secondary"
                     size="xs"

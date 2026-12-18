@@ -77,7 +77,7 @@ const row = (host: string) =>
     .find((li) => li.firstChild?.textContent === host)!;
 
 describe('ResultView', () => {
-  it('a row per node: done with its detail, failed with Retry, a spinner while running', () => {
+  it('a row per node: done with its detail, failed, a spinner while running; Retry once all ended', () => {
     const { publish, onRetry } = mountResult();
     publish({ c301: DRAINED, c302: REFUSED });
     expect(screen.getByRole('dialog', { name: 'Drain 4 nodes: 1 of 4 done' })).toBeInTheDocument();
@@ -85,12 +85,41 @@ describe('ResultView', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
 
     expect(row('c301')).toHaveTextContent('c301Done: drained, 2 jobs still running');
-    expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}Retry`);
+    expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}`);
+    // A retry is a new result: while c303 and c304 run, it would hide the one being watched.
+    expect(within(row('c302')).queryByRole('button')).not.toBeInTheDocument();
     expect(row('c303')).toHaveTextContent('c303Not done yet');
     expect(within(row('c303')).queryByRole('button')).not.toBeInTheDocument();
 
+    publish({ c301: DRAINED, c302: REFUSED, c303: DRAINED, c304: DRAINED });
+    expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}Retry`);
     fireEvent.click(within(row('c302')).getByRole('button', { name: 'Retry c302' }));
     expect(onRetry).toHaveBeenCalledExactlyOnceWith(['c302']);
+  });
+
+  it('a batched power change offers no Retry while a batch is left to go', () => {
+    vi.useFakeTimers();
+    const { publish } = mountSent(itemOf('powerReset', names(17)), 'Power reset 17 nodes', '17');
+    const reset = { ok: true, detail: 'reset' };
+    const bmc = { ok: false, detail: 'the BMC does not answer' };
+    const batch1 = jobOf('j-power-1', names(8), {
+      ...Object.fromEntries(names(8).map((h) => [h, reset])),
+      c001: bmc,
+    });
+    act(() => publish([batch1]));
+    expect(row('c001')).toHaveTextContent('c001Failed: the BMC does not answer');
+    expect(row('c009')).toHaveTextContent('c009Not done yet: Batch 2 of 3');
+    // The batches go on in the Shell: a Retry now would swap their progress for its own result.
+    expect(within(row('c001')).queryByRole('button')).not.toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(2 * BATCH_GAP_MS));
+    const rest = (id: string, hosts: string[]) =>
+      jobOf(id, hosts, Object.fromEntries(hosts.map((h) => [h, reset])));
+    act(() => publish([batch1, rest('j-power-2', names(8, 9)), rest('j-power-3', names(1, 17))]));
+    expect(
+      screen.getByRole('dialog', { name: 'Power reset 17 nodes: 16 of 17 done' })
+    ).toBeInTheDocument();
+    expect(within(row('c001')).getByRole('button', { name: 'Retry c001' })).toBeInTheDocument();
   });
 
   it('Retry the 2 failed sends them with the same reason', () => {
