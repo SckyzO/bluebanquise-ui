@@ -738,6 +738,17 @@ describe('the Saved filters section', () => {
       expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Disks","Boot"]');
     });
 
+    it('a blur because the window lost the focus keeps the field open and saves nothing', () => {
+      seedTwo();
+      show('operator', '/profile?tab=saved-filters');
+      const field = edit('Disk');
+      fireEvent.change(field, { target: { value: 'Dis' } });
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      fireEvent.blur(field);
+      expect(screen.getByRole('textbox', { name: 'Name of Disk' })).toHaveValue('Dis');
+      expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Disk","Boot"]');
+    });
+
     it('Escape cancels and gives the focus back to Rename', () => {
       seedTwo();
       show('operator', '/profile?tab=saved-filters');

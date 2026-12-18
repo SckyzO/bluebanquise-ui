@@ -107,7 +107,10 @@ export function SavedFiltersSection(identity: SectionIdentity) {
                   error={editing.error}
                   autoFocus
                   onChange={(e) => setEditing({ id: f.id, draft: e.target.value })}
-                  onBlur={() => save(false)}
+                  onBlur={() => {
+                    // Switching windows blurs the field too: a half-typed name is not saved then.
+                    if (document.hasFocus()) save(false);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       // The key press that follows would otherwise land on Rename, which the focus
