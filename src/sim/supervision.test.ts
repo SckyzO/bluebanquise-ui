@@ -7,6 +7,8 @@ import { STEPS } from './steps';
 import { advance, createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+// A job id as request_probe of the pack writes it: uuid.uuid4, lower case, 8-4-4-4-12.
+const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const snapshot = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1);
 const kinds = (w: World, name: string) =>
@@ -268,8 +270,43 @@ describe('actions', () => {
       done: 1,
     });
     expect(w.journal[0].line).toBe(
-      `AUDIT user="jdoe" pack="supervision" action="acknowledge" hosts="c017" result="ok" job="${job.id}" message="c017 acknowledged (disk replaced)"`
+      'AUDIT user="jdoe" pack="supervision" action="acknowledge" hosts="c017" result="ok" job="" message="c017 acknowledged (disk replaced)"'
     );
+  });
+
+  // lib/common.py of the pack, through result() of its API: the message, then the reason in
+  // parentheses. job is the X-BlueBanquise-Job header, which BBUI does not send. The simulated
+  // server runs in UTC: now() writes +00:00.
+  it('writes the AUDIT lines of the pack, word for word, refusals included', () => {
+    const w = createWorld(NOW);
+    maintStart(w, ['c001'], 'DIMM swap', 'jdoe');
+    maintStart(w, ['c001'], 'again', 'mlefevre');
+    maintStop(w, ['c001'], 'done', 'jdoe');
+    maintStop(w, ['c001'], 'again', 'jdoe');
+    ack(w, ['c017'], 'disk replaced', 'jdoe');
+    ack(w, ['c017'], 'again', 'jdoe');
+    const line = (user: string, action: string, h: string, result: string, message: string) =>
+      `AUDIT user="${user}" pack="supervision" action="${action}" hosts="${h}" result="${result}" job="" message="${message}"`;
+    expect(w.journal.map((l) => l.line).reverse()).toEqual([
+      line('jdoe', 'maintenance.start', 'c001', 'ok', 'c001 is now in maintenance (DIMM swap)'),
+      line(
+        'mlefevre',
+        'maintenance.start',
+        'c001',
+        'failed',
+        'c001 is already in maintenance (since 2026-12-11T09:00:00+00:00, by jdoe) (again)'
+      ),
+      line('jdoe', 'maintenance.stop', 'c001', 'ok', 'c001 is no longer in maintenance (done)'),
+      line('jdoe', 'maintenance.stop', 'c001', 'failed', 'c001 is not in maintenance (again)'),
+      line('jdoe', 'acknowledge', 'c017', 'ok', 'c017 acknowledged (disk replaced)'),
+      line(
+        'jdoe',
+        'acknowledge',
+        'c017',
+        'failed',
+        'c017 is not in error, nothing to acknowledge (again)'
+      ),
+    ]);
   });
 
   it('what a screen reads went through the wire: events, jobs and AUDIT lines', () => {
@@ -289,13 +326,25 @@ describe('actions', () => {
   it('a probe job writes its AUDIT line when it starts, with the job id', () => {
     const w = createWorld(NOW);
     const job = probe(w, ['c001', 'c002', 'c003', 'c004', 'c005'], 'jdoe');
+    // request_probe of the pack names the job with uuid.uuid4.
+    expect(job.id).toMatch(UUID4);
     expect(w.journal[0].line).toContain(
-      `action="probe" hosts="c[001-005]" result="ok" job="${job.id}"`
+      `action="probe" hosts="c[001-005]" result="ok" job="" message="Probe requested, job ${job.id}"`
     );
     advance(w, NOW + 90);
     expect(job).toMatchObject({ state: 'running', done: 4 });
     advance(w, NOW + 180);
     expect(job).toMatchObject({ state: 'success', done: 5 });
+  });
+
+  it('each job draws six numbers of the world: what the world draws next stays the same', () => {
+    const w = createWorld(NOW);
+    const same = createWorld(NOW);
+    ack(w, ['c017'], 'disk replaced', 'jdoe');
+    maintStart(w, ['c001'], 'DIMM swap', 'jdoe');
+    probe(w, ['c002'], 'jdoe');
+    for (let i = 0; i < 3 * 6; i++) same.rand();
+    expect(w.rand()).toBe(same.rand());
   });
 
   it('ack with a multi-line reason throws and changes nothing', () => {

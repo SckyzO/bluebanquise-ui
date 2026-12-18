@@ -170,7 +170,6 @@ function write(w: World, hosts: string[], user: string, a: Write) {
     action: a.action.replace(' ', '.'),
     hosts,
     result: job.state === 'success' ? 'ok' : 'failed',
-    job: job.id,
     message: `${refused.length === 0 ? a.done : refused.join('; ')} (${a.text})`,
   });
   return job;
@@ -210,11 +209,13 @@ export function maintStart(w: World, hosts: string[], reason: string, user: stri
   return write(w, list, user, {
     action: 'maintenance start',
     text,
-    done: `${fold(list)} in maintenance`,
+    done: `${fold(list)} is now in maintenance`,
     apply: (h) => {
       const current = h.sup.maintenance;
       if (current !== null) {
-        const since = new Date(current.since).toISOString();
+        // As now() of the pack writes it, to the second with the offset: the simulated server runs
+        // in UTC.
+        const since = `${new Date(current.since).toISOString().slice(0, 19)}+00:00`;
         return {
           ok: false,
           detail: `${h.inv.name} is already in maintenance (since ${since}, by ${current.by})`,
@@ -234,7 +235,7 @@ export function maintStop(w: World, hosts: string[], reason: string, user: strin
   return write(w, list, user, {
     action: 'maintenance stop',
     text,
-    done: `${fold(list)} no longer in maintenance`,
+    done: `${fold(list)} is no longer in maintenance`,
     apply: (h) => {
       if (h.sup.maintenance === null) {
         return { ok: false, detail: `${h.inv.name} is not in maintenance` };
@@ -273,7 +274,6 @@ export function probe(w: World, hosts: string[], user: string) {
     action: 'probe',
     hosts: list,
     result: 'ok',
-    job: job.id,
     message: `Probe requested, job ${job.id}`,
   });
   return job;
