@@ -454,7 +454,8 @@ describe('JournalCard', () => {
   it('writes an event as its source in capitals, then its words', () => {
     const { region } = card(lines(1), noStore);
     const item = region.getByRole('listitem');
-    expect(item).toHaveTextContent('SUPERVISIONError: event number 1');
+    expect(within(item).getByText('SUPERVISION')).toBeInTheDocument();
+    expect(within(item).getByText('Error: event number 1')).toBeInTheDocument();
   });
 
   it('lists 8 of 10 lines of the last 24 h', () => {
@@ -487,8 +488,10 @@ describe('JournalCard', () => {
     }));
     const item = region.getByRole('listitem');
     expect(item).toHaveTextContent('LOGBOOKPSU swapped');
-    expect(item).toHaveTextContent('part PSU 800 W · serial S1 · ticket RMA-1');
-    expect(item).toHaveTextContent(/jdoe, 2 hours ago/);
+    expect(
+      within(item).getByText('jdoe · part PSU 800 W · serial S1 · ticket RMA-1')
+    ).toBeInTheDocument();
+    expect(within(item).getByText('2 hours ago')).toBeInTheDocument();
   });
 
   it('says "Nothing happened in 24 h" when 24 h hold no line', () => {

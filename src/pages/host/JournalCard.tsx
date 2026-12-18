@@ -1,12 +1,10 @@
-import { EmptyState, SectionCard } from '@sckyzo/cosmos-react';
-import { History } from 'lucide-react';
-import { useId } from 'react';
 import { DemoBadge } from '../../components/DemoBadge';
 import { cardLines, journalOf } from '../../data/hostJournal';
 import type { HostInput } from '../../data/production';
 import type { OpenLogbook } from './HostActionDialogs';
 import { JournalAdd } from './JournalAdd';
 import { JournalLines } from './JournalLines';
+import { CardMeta, OverviewCard } from './OverviewCard';
 import { TabLink } from './TabLink';
 import type { HostTab } from './tabs';
 
@@ -25,29 +23,27 @@ export function JournalCard({
 }) {
   const host = input.detail.host.name;
   const lines = cardLines(journalOf(input), input.now);
-  const id = useId();
   return (
-    <SectionCard
-      id={id}
-      as="h2"
+    <OverviewCard
       title="Journal"
-      desc="notes, logbook, events · 24 h"
-      icon={History}
-      badge={<DemoBadge what="notes and logbook entries" />}
+      meta={<CardMeta>notes, logbook, events · 24 h</CardMeta>}
       action={
-        <TabLink tab="journal" onTab={onTab} aria-label="All journal lines">
-          All
-        </TabLink>
+        <span className="flex items-center gap-2">
+          <DemoBadge what="notes and logbook entries" />
+          <TabLink tab="journal" onTab={onTab} aria-label="All journal lines">
+            All
+          </TabLink>
+        </span>
       }
     >
       <div className="space-y-3">
         <JournalAdd host={host} onLogbook={onLogbook} />
         {lines.length === 0 ? (
-          <EmptyState compact icon={History} title="Nothing happened in 24 h" />
+          <p className="text-sm text-(--color-text-secondary)">Nothing happened in 24 h</p>
         ) : (
           <JournalLines host={host} lines={lines} now={input.now} />
         )}
       </div>
-    </SectionCard>
+    </OverviewCard>
   );
 }

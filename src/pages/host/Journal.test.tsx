@@ -140,12 +140,15 @@ describe('JournalLines', () => {
     expect(items).toHaveLength(3);
     expect(items[0]).toHaveTextContent('NOTE');
     expect(items[0]).toHaveTextContent('rack swap');
-    expect(items[0]).toHaveTextContent('jdoe on c[017-018], 1 hour ago');
+    // The author, then ` on <set>`, under the text; the time apart from both.
+    expect(within(items[0]!).getByText('jdoe on c[017-018]')).toBeInTheDocument();
+    expect(within(items[0]!).getByText('1 hour ago')).toBeInTheDocument();
     expect(items[1]).toHaveTextContent('LOGBOOK');
-    expect(items[1]).toHaveTextContent('part PSU · ticket RMA-1');
+    expect(within(items[1]!).getByText('mlefevre · part PSU · ticket RMA-1')).toBeInTheDocument();
     expect(items[1]).not.toHaveTextContent('serial');
     expect(items[2]).toHaveTextContent('ALERTS');
-    expect(items[2]).toHaveTextContent('Error: Failed: dmesg3 hours ago');
+    expect(within(items[2]!).getByText('Error: Failed: dmesg')).toBeInTheDocument();
+    expect(within(items[2]!).getByText('3 hours ago')).toBeInTheDocument();
     expect(items[2]).not.toHaveTextContent(' on ');
   });
 });

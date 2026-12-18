@@ -50,6 +50,7 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
   return (
     <form onSubmit={add} className="flex items-start gap-2">
       <Select
+        size="sm"
         aria-label="Kind of line"
         fullWidth={false}
         options={KINDS}
@@ -61,6 +62,7 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
       />
       <div className="grow">
         <Input
+          size="sm"
           aria-label={FIELD[kind].name}
           placeholder={FIELD[kind].placeholder}
           value={text}
@@ -72,7 +74,7 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
           }}
         />
       </div>
-      <Button type="submit" variant="secondary">
+      <Button type="submit" variant="secondary" size="sm">
         Add
       </Button>
     </form>
