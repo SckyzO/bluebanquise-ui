@@ -1,6 +1,5 @@
 import type { Params, RouteObject } from 'react-router';
 import { Alerts } from '../pages/Alerts';
-import { Host } from '../pages/Host';
 import { HostOldPage } from '../pages/host-old/HostOldPage';
 import { Hosts } from '../pages/Hosts';
 import { Logs } from '../pages/Logs';
@@ -9,6 +8,7 @@ import { Operations } from '../pages/Operations';
 import { Overview } from '../pages/Overview';
 import { Settings } from '../pages/Settings';
 import { Slurm } from '../pages/Slurm';
+import { hostRoute } from './hostRoute';
 import { RequireOperator } from './RoleProvider';
 import { Shell } from './Shell';
 
@@ -43,15 +43,7 @@ export const routes: RouteObject[] = [
         ),
         handle: titled('Logs'),
       },
-      {
-        path: 'hosts/:name',
-        element: (
-          <RequireOperator what="Host pages">
-            <Host />
-          </RequireOperator>
-        ),
-        handle: { title: (params) => params.name ?? 'Host' } satisfies RouteHandle,
-      },
+      hostRoute,
       {
         path: 'hosts_oldpage/:name',
         element: (

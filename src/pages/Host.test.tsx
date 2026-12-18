@@ -1,4 +1,4 @@
-import { toast } from '@sckyzo/cosmos-react';
+import { LinkProvider, toast } from '@sckyzo/cosmos-react';
 import {
   act as reactAct,
   cleanup,
@@ -8,19 +8,13 @@ import {
   within,
 } from '@testing-library/react';
 import { Fragment, useState, type ReactNode } from 'react';
-import {
-  MemoryRouter,
-  Route,
-  Routes,
-  useLocation,
-  useNavigate,
-  useNavigationType,
-} from 'react-router';
+import { MemoryRouter, useLocation, useNavigate, useNavigationType, useRoutes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
-import { RequireOperator } from '../app/RoleProvider';
+import { AppLink } from '../app/AppLink';
+import { hostRoute } from '../app/hostRoute';
 import { RoleContext, USER, type Role } from '../app/role';
 import { useRouteFocus } from '../app/routeFocus';
 import { BatchRunner } from '../components/actions/BatchRunner';
@@ -33,7 +27,6 @@ import { silence } from '../sim/alerts';
 import { addNote } from '../sim/bbui';
 import { probePass } from '../sim/supervision';
 import { createWorld } from '../sim/world';
-import { Host } from './Host';
 import { createJobsOn } from './host/jobsOn';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -101,6 +94,7 @@ function Location() {
       <output data-testid="at">{location.pathname + location.search}</output>
       <output data-testid="how">{type}</output>
       <button onClick={() => void navigate(-1)}>Back</button>
+      <button onClick={() => void navigate(1)}>Forward</button>
       <button onClick={() => void navigate('/hosts/c018')}>Open c018</button>
       <button onClick={() => void navigate('/hosts/c017#back-to-production')}>Finish c017</button>
     </>
@@ -114,6 +108,11 @@ const how = () => screen.getByTestId('how').textContent;
 function RouteFocus({ children }: { children: ReactNode }) {
   useRouteFocus();
   return <main>{children}</main>;
+}
+
+/** The app's routes for the host page, with a list page to come back to. */
+function HostRoutes() {
+  return useRoutes([{ path: '/hosts', element: <p>Hosts list</p> }, hostRoute]);
 }
 
 /** The page at `url`, behind the operator lock as the app routes it, with a role switch. */
@@ -135,20 +134,12 @@ function mount(
         {/* The Shell's batches, which the actions on nodes go through. */}
         <BatchRunner>
           <MemoryRouter initialEntries={['/hosts', url]} initialIndex={1}>
-            <Location />
-            <Frame>
-              <Routes>
-                <Route path="/hosts" element={<p>Hosts list</p>} />
-                <Route
-                  path="/hosts/:name"
-                  element={
-                    <RequireOperator what="Host pages">
-                      <Host />
-                    </RequireOperator>
-                  }
-                />
-              </Routes>
-            </Frame>
+            <LinkProvider component={AppLink}>
+              <Location />
+              <Frame>
+                <HostRoutes />
+              </Frame>
+            </LinkProvider>
           </MemoryRouter>
         </BatchRunner>
       </RoleContext>
@@ -172,8 +163,11 @@ function mount(
   );
 }
 
-const tab = (name: string | RegExp) => screen.getByRole('tab', { name });
-const selected = () => screen.getByRole('tab', { selected: true });
+const sections = () => within(screen.getByRole('navigation', { name: 'Host sections' }));
+/** A link of the row of section links. */
+const tab = (name: string | RegExp) => sections().getByRole('link', { name });
+/** The row's current link. */
+const selected = () => sections().getByRole('link', { current: 'page' });
 const nextLine = () => within(document.querySelector<HTMLElement>('[data-next-line]')!);
 /** The live regions that say the run: one on the screen, in the card or in the next line. */
 const runStatus = (message: RegExp) =>
@@ -212,20 +206,22 @@ describe('the host page', () => {
     expect(band()).toHaveClass('bg-amber-600');
   });
 
-  it('the tabs come in order, Probes with "1/9" when a check fails and Jobs with the running jobs', () => {
+  it('the row has the sections in order, Probes with "1/9" when a check fails, Jobs with the running jobs, Journal with the lines of 24 h', () => {
     const source = createSimulatorSource();
     mount('/hosts/c017', { source });
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent?.replace(/\d.*$/, ''))).toEqual(TABS);
+    const links = sections().getAllByRole('link');
+    expect(links.map((l) => l.textContent?.replace(/\d.*$/, ''))).toEqual(TABS);
     // The count is read out as a sentence, not as "1/9".
     expect(within(tab(/^Probes/)).getByText('1/9')).toBeInTheDocument();
     expect(tab(/^Probes/)).toHaveAccessibleName('Probes: 1 of 9 failed');
-    for (const other of ['Overview', 'Metrics', 'Journal', 'Logs', 'Console', 'Inventory']) {
+    // The simulator is deterministic: c017 has 2 lines in the last 24 h, c001 none.
+    expect(tab(/^Journal/)).toHaveAccessibleName('Journal: 2 in 24 h');
+    for (const other of ['Overview', 'Metrics', 'Logs', 'Console', 'Inventory']) {
       expect(tab(other)).toHaveAccessibleName(other);
     }
     cleanup();
 
-    // g042 runs jobs: the tab counts what the Jobs card and the Jobs tab list.
+    // g042 runs jobs: the link counts what the Jobs card and the Jobs page list.
     const running = createJobsOn()(source.getSnapshot().jobs.running, 'g042').length;
     expect(running).toBeGreaterThan(0);
     mount('/hosts/g042', { source });
@@ -236,6 +232,7 @@ describe('the host page', () => {
     // Every check passes on c001: Probes has no count.
     mount('/hosts/c001', { source });
     expect(tab('Probes')).toHaveAccessibleName('Probes');
+    expect(tab(/^Journal/)).toHaveAccessibleName('Journal');
   });
 
   it('the Overview has the four system tiles and no "Federated state"', () => {
@@ -244,51 +241,103 @@ describe('the host page', () => {
     expect(screen.queryByText('Federated state')).toBeNull();
   });
 
-  it('?tab=probes opens Probes; ?tab=nope opens the Overview', () => {
-    mount('/hosts/c017?tab=probes');
-    expect(selected()).toHaveAccessibleName(/^Probes/);
-    expect(screen.getByRole('group', { name: 'Probes' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Systems' })).toBeNull();
-    cleanup();
-
-    mount('/hosts/c017?tab=nope');
+  it('each sub-page renders at its URL, with its link current and its panel', () => {
+    const panels = [
+      ['probes', () => screen.getByRole('group', { name: 'Probes' })],
+      ['metrics', () => screen.getByRole('heading', { name: 'Metrics' })],
+      ['jobs', () => screen.getByRole('region', { name: 'Jobs' })],
+      ['journal', () => screen.getByRole('region', { name: 'Actions' })],
+      ['logs', () => screen.getByLabelText('Logs of c017')],
+      ['console', () => screen.getByLabelText('Console of c017')],
+      ['inventory', () => screen.getByRole('region', { name: 'Drift' })],
+    ] as const;
+    for (const [section, panel] of panels) {
+      mount(`/hosts/c017/${section}`);
+      expect(selected(), section).toHaveAccessibleName(
+        new RegExp(`^${section[0]!.toUpperCase()}${section.slice(1)}`)
+      );
+      expect(panel(), section).toBeInTheDocument();
+      expect(document.querySelector('[data-host-section]')).toHaveAttribute(
+        'data-host-section',
+        section
+      );
+      expect(screen.queryByRole('region', { name: 'Systems' }), section).toBeNull();
+      cleanup();
+    }
+    mount('/hosts/c017');
     expect(selected()).toHaveAccessibleName('Overview');
     expect(screen.getByRole('region', { name: 'Systems' })).toBeInTheDocument();
   });
 
-  it('?tab=events opens the Journal tab and keeps the range', () => {
-    mount('/hosts/c001?tab=events&range=6h');
-    expect(selected()).toHaveAccessibleName('Journal');
-    expect(screen.getByRole('region', { name: 'Journal' })).toBeInTheDocument();
-    expect(at()).toContain('range=6h');
-  });
-
-  it('a tab change replaces the URL entry and keeps range; the Overview leaves tab out', () => {
-    mount('/hosts/c017?range=6h');
-    fireEvent.click(tab(/^Probes/));
-    expect(at()).toBe('/hosts/c017?range=6h&tab=probes');
+  it('an old ?tab= link replaces its entry with the section, keeping the range', () => {
+    mount('/hosts/c017?tab=probes&range=6h');
+    expect(at()).toBe('/hosts/c017/probes?range=6h');
     expect(how()).toBe('REPLACE');
-    fireEvent.click(tab('Overview'));
-    expect(at()).toBe('/hosts/c017?range=6h');
-    // No entry was added: one step back is the page before the host's.
+    expect(selected()).toHaveAccessibleName(/^Probes/);
+    // The old address left no entry: one step back is the page before the host's.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(at()).toBe('/hosts');
+    cleanup();
+
+    mount('/hosts/c001?tab=events&range=6h');
+    expect(at()).toBe('/hosts/c001/journal?range=6h');
+    expect(selected()).toHaveAccessibleName(/^Journal/);
+    cleanup();
+
+    mount('/hosts/c017?tab=nope');
+    expect(at()).toBe('/hosts/c017');
+    expect(selected()).toHaveAccessibleName('Overview');
   });
 
-  it('All 9, Metrics tab, Jobs tab, Logs tab, All journal lines and the drift row open their tab and focus its trigger', () => {
+  it('an unknown segment replaces its entry with the Overview, keeping the range', () => {
+    for (const rest of ['nope', 'overview', 'logs/x']) {
+      mount(`/hosts/c017/${rest}?range=6h`);
+      expect(at(), rest).toBe('/hosts/c017?range=6h');
+      expect(how(), rest).toBe('REPLACE');
+      expect(selected(), rest).toHaveAccessibleName('Overview');
+      cleanup();
+    }
+  });
+
+  it('?tab=overview#back-to-production lands on the Overview and focuses the card', () => {
+    mount('/hosts/c017?tab=overview#back-to-production');
+    expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+  });
+
+  it('an unknown host has no row of links, on the Overview or on a sub-page', () => {
+    mount('/hosts/nope/logs');
+    expect(screen.getByText('No host named nope')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Host sections' })).toBeNull();
+  });
+
+  it('a link of the row pushes its entry and keeps the range, so Back comes back', () => {
+    mount('/hosts/c017?range=6h');
+    fireEvent.click(tab(/^Logs/));
+    expect(at()).toBe('/hosts/c017/logs?range=6h');
+    expect(how()).toBe('PUSH');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(at()).toBe('/hosts/c017?range=6h');
+  });
+
+  it('All 9, Metrics, Jobs, Logs, All journal lines and the drift row open their section and focus its link in the row', () => {
     const links = [
-      ['All 9', /^Probes/, '?tab=probes'],
-      ['Metrics tab', 'Metrics', '?tab=metrics'],
-      ['Jobs tab', /^Jobs/, '?tab=jobs'],
-      ['Logs tab', 'Logs', '?tab=logs'],
-      ['All journal lines', 'Journal', '?tab=journal'],
+      ['All 9', /^Probes/, '/probes'],
+      ['Metrics', 'Metrics', '/metrics'],
+      ['Jobs', /^Jobs/, '/jobs'],
+      ['Logs', 'Logs', '/logs'],
+      ['All journal lines', /^Journal/, '/journal'],
     ] as const;
-    for (const [name, target, search] of links) {
+    for (const [name, target, path] of links) {
       mount('/hosts/c017');
-      fireEvent.click(screen.getByRole('link', { name }));
+      // The card's link, not the row's of the same name.
+      fireEvent.click(
+        within(document.querySelector<HTMLElement>('[data-host-section]')!).getByRole('link', {
+          name,
+        })
+      );
       expect(selected(), name).toHaveAccessibleName(target);
       expect(selected(), name).toHaveFocus();
-      expect(at()).toBe(`/hosts/c017${search}`);
+      expect(at()).toBe(`/hosts/c017${path}`);
       cleanup();
     }
 
@@ -301,31 +350,27 @@ describe('the host page', () => {
     fireEvent.click(screen.getByRole('link', { name: /^Differs: 1 finding/ }));
     expect(selected()).toHaveAccessibleName('Inventory');
     expect(selected()).toHaveFocus();
-    expect(at()).toBe('/hosts/c001?tab=inventory');
+    expect(at()).toBe('/hosts/c001/inventory');
     expect(screen.getByRole('region', { name: 'Drift' })).toBeInTheDocument();
   });
 
-  it('a link to a tab keeps the range in its href, so a middle-click opens that tab on the same range', () => {
+  it("a link to a section keeps the range in its href; a ctrl-click is the browser's", () => {
     const world = createWorld(Date.now());
     const c001 = world.byName.get('c001')!;
     c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
     probePass(world, c001, world.now);
     mount('/hosts/c001?range=6h', { source: createSimulatorSource(world) });
-    const hrefs = [
-      'All 9',
-      'Metrics tab',
-      'Jobs tab',
-      'Logs tab',
-      'All journal lines',
-      /^Differs/,
-    ].map((name) => screen.getByRole('link', { name }).getAttribute('href'));
+    const card = within(document.querySelector<HTMLElement>('[data-host-section]')!);
+    const hrefs = ['All 9', 'Metrics', 'Jobs', 'Logs', 'All journal lines', /^Differs/].map(
+      (name) => card.getByRole('link', { name }).getAttribute('href')
+    );
     expect(hrefs).toEqual(
       ['probes', 'metrics', 'jobs', 'logs', 'journal', 'inventory'].map(
-        (t) => `/hosts/c001?range=6h&tab=${t}`
+        (t) => `/hosts/c001/${t}?range=6h`
       )
     );
-    // A plain click stays on the page; a click with a modifier is the browser's, as on any link.
-    const logs = screen.getByRole('link', { name: 'Logs tab' });
+    // A plain click moves; a click with a modifier is the browser's, as on any link.
+    const logs = card.getByRole('link', { name: 'Logs' });
     let prevented: boolean | null = null;
     const after = (e: MouseEvent) => {
       prevented = e.defaultPrevented;
@@ -336,29 +381,44 @@ describe('the host page', () => {
       fireEvent.click(logs, { ctrlKey: true });
       expect(prevented).toBe(false);
       expect(selected()).toHaveAccessibleName('Overview');
+      expect(at()).toBe('/hosts/c001?range=6h');
       fireEvent.click(logs);
-      expect(prevented).toBe(true);
-      expect(at()).toBe('/hosts/c001?range=6h&tab=logs');
+      expect(at()).toBe('/hosts/c001/logs?range=6h');
     } finally {
       document.removeEventListener('click', after);
     }
   });
 
-  it('has no Needs attention band: the next line shows on the tabs the card is not on', () => {
+  it("on a sub-page the next line is the header's last row, above the links row", () => {
+    mount('/hosts/c017/logs');
+    const line = document.querySelector<HTMLElement>('[data-next-line]')!;
+    const links = screen.getByRole('navigation', { name: 'Host sections' });
+    // The header's root is the container of its breadcrumb.
+    const header = screen
+      .getByRole('navigation', { name: /breadcrumb/i })
+      .closest<HTMLElement>('.\\@container')!;
+    expect(header).toContainElement(screen.getByRole('heading', { level: 1, name: 'c017' }));
+    expect(header).toContainElement(line);
+    expect(header).not.toContainElement(links);
+    expect(line.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('has no Needs attention band: the next line shows on the sections the card is not on', () => {
     mount('/hosts/c017');
     expect(screen.queryByRole('region', { name: 'Needs attention' })).toBeNull();
     // On the Overview the card holds the steps, and the next line stays out.
     expect(document.querySelector('[data-next-line]')).toBeNull();
     for (const name of TABS.slice(1)) {
       fireEvent.click(tab(new RegExp(`^${name}`)));
+      expect(at()).toBe(`/hosts/c017/${name.toLowerCase()}`);
       expect(nextLine().getByText('Next')).toBeInTheDocument();
       expect(nextLine().getByText('Repair it, then write down what was done')).toBeInTheDocument();
       expect(nextLine().getByText('2 of 6 done')).toBeInTheDocument();
       expect(screen.queryByRole('region', { name: 'Needs attention' })).toBeNull();
     }
-    // A healthy node has nothing next, on any tab.
+    // A healthy node has nothing next, on any section.
     cleanup();
-    mount('/hosts/c001?tab=logs');
+    mount('/hosts/c001/logs');
     expect(document.querySelector('[data-next-line]')).toBeNull();
   });
 
@@ -399,42 +459,51 @@ describe('the host page', () => {
     expect(toast.success).toHaveBeenCalledWith('Resume c098', expect.anything());
   });
 
-  it('a failed action on the host offers no "Open c330": its page is the one open', () => {
-    vi.useFakeTimers();
-    try {
-      // c330's BMC does not answer: Operation fails it.
-      mount('/hosts/c330');
-      fireEvent.click(screen.getByRole('button', { name: 'Power' }));
-      fireEvent.click(
-        within(screen.getByRole('menu', { name: 'Power actions' })).getByRole('menuitem', {
-          name: 'Power reset…',
-        })
-      );
-      const dialog = within(screen.getByRole('dialog', { name: 'Power reset c330' }));
-      fireEvent.change(dialog.getByRole('textbox', { name: /^Reason/ }), {
-        target: { value: 'hung' },
-      });
-      fireEvent.click(dialog.getByRole('button', { name: 'Power reset c330' }));
-      play(5_000);
-      expect(screen.getByRole('dialog')).toHaveAccessibleName('Power reset c330: 0 of 1 done');
-      expect(dialog.getByRole('button', { name: 'Retry c330' })).toBeInTheDocument();
-      expect(dialog.queryByRole('button', { name: 'Open c330' })).toBeNull();
-      expect(dialog.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
+  it.each(['/hosts/c330', '/hosts/c330/logs'])(
+    'a failed action on the host offers no "Open c330", at %s: its page is the one open',
+    (url) => {
+      vi.useFakeTimers();
+      try {
+        // c330's BMC does not answer: Operation fails it.
+        mount(url);
+        fireEvent.click(screen.getByRole('button', { name: 'Power' }));
+        fireEvent.click(
+          within(screen.getByRole('menu', { name: 'Power actions' })).getByRole('menuitem', {
+            name: 'Power reset…',
+          })
+        );
+        const dialog = within(screen.getByRole('dialog', { name: 'Power reset c330' }));
+        fireEvent.change(dialog.getByRole('textbox', { name: /^Reason/ }), {
+          target: { value: 'hung' },
+        });
+        fireEvent.click(dialog.getByRole('button', { name: 'Power reset c330' }));
+        play(5_000);
+        expect(screen.getByRole('dialog')).toHaveAccessibleName('Power reset c330: 0 of 1 done');
+        expect(dialog.getByRole('button', { name: 'Retry c330' })).toBeInTheDocument();
+        expect(dialog.queryByRole('button', { name: 'Open c330' })).toBeNull();
+        expect(dialog.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
     }
-  });
+  );
 
-  it("the controls come in the spec's tab order: breadcrumb, claim button, time range, Pause, Probe now, Power, Actions, the next line's link, tab list", () => {
-    mount('/hosts/c017?tab=logs');
+  it("the controls come in the spec's tab order: breadcrumb (Hosts, then c017), claim button, time range, Pause, Probe now, Power, Actions, the next line's link, the row of section links", () => {
+    mount('/hosts/c017/logs');
     const breadcrumb = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole(
       'link',
       { name: 'Hosts' }
+    );
+    // On a sub-page the host's name is a crumb that goes back to the Overview.
+    const crumb = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole(
+      'link',
+      { name: 'c017' }
     );
     // mlefevre is on c017: the claim button is Take over, the very next stop.
     const claim = screen.getByRole('button', { name: 'Take over' });
     const controls = [
       breadcrumb,
+      crumb,
       claim,
       screen.getByLabelText('Time range'),
       screen.getByRole('button', { name: 'Pause' }),
@@ -442,7 +511,7 @@ describe('the host page', () => {
       screen.getAllByRole('button', { name: 'Probe now' })[0]!,
       screen.getByRole('button', { name: 'Power' }),
       screen.getByRole('button', { name: /^Actions/ }),
-      // The link, or while a run goes its Stop, comes before the tabs.
+      // The link, or while a run goes its Stop, comes before the row.
       nextLine().getByRole('link', { name: 'Back to production on Overview' }),
       selected(),
     ];
@@ -454,12 +523,13 @@ describe('the host page', () => {
     const at = controls.map((el) => tabbable.indexOf(el));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(tabbable.indexOf(claim)).toBe(tabbable.indexOf(breadcrumb) + 1);
+    expect(tabbable.indexOf(crumb)).toBe(tabbable.indexOf(breadcrumb) + 1);
+    expect(tabbable.indexOf(claim)).toBe(tabbable.indexOf(crumb) + 1);
   });
 
   it("the Overview puts the system tiles first, then the left column's cards, then the right column's", () => {
     mount('/hosts/c017');
-    const panel = screen.getByRole('tabpanel');
+    const panel = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
     const regions = within(panel)
       .getAllByRole('region')
       .map((r) => r.getAttribute('aria-labelledby'))
@@ -478,7 +548,7 @@ describe('the host page', () => {
   });
 
   it(
-    'a run survives a tab switch: its progress and Stop show in the next line on the Logs tab',
+    'a run survives a change of section: its progress and Stop show in the next line on Logs',
     () => {
       vi.useFakeTimers();
       try {
@@ -488,6 +558,7 @@ describe('the host page', () => {
         expect(acts.probe).toHaveBeenCalledWith(['c211'], 'jdoe');
 
         fireEvent.click(tab('Logs'));
+        expect(at()).toBe('/hosts/c211/logs');
         expect(screen.queryByRole('region', { name: 'Back to production' })).toBeNull();
         // One live region on the screen, in the next line.
         const live = runStatus(/^Back to production/);
@@ -517,11 +588,11 @@ describe('the host page', () => {
     () => {
       vi.useFakeTimers();
       try {
-        // Stop, from the next line on the Journal tab: the probe in flight ends, nothing follows it.
+        // Stop, from the next line on the Journal: the probe in flight ends, nothing follows it.
         let { source, acts } = c211Repaired();
         mount('/hosts/c211', { source });
         runSteps('Run 3 steps');
-        fireEvent.click(tab('Journal'));
+        fireEvent.click(tab(/^Journal/));
         fireEvent.click(nextLine().getByRole('button', { name: 'Stop' }));
         play(5_000);
         expect(nextLine().getByRole('status')).toHaveTextContent(
@@ -569,7 +640,7 @@ describe('the host page', () => {
     // c017, latched and drained, goes into maintenance too: End maintenance is to do as well.
     const source = createSimulatorSource();
     source.act.maintStart(['c017'], 'disk swap', 'mlefevre');
-    mount('/hosts/c017?range=6h&tab=logs', { source });
+    mount('/hosts/c017/logs?range=6h', { source });
     const link = nextLine().getByRole('link', { name: 'Back to production on Overview' });
     // A middle-click opens the Overview on the same range, at the card.
     expect(link).toHaveAttribute('href', '/hosts/c017?range=6h#back-to-production');
@@ -597,19 +668,84 @@ describe('the host page', () => {
     expect(document.body).toHaveFocus();
     cleanup();
 
-    // Another tab: the card is not on the page, and the hash waits for none.
-    mount('/hosts/c017?tab=logs#back-to-production');
+    // Another section: the card is not on the page, and the hash waits for none.
+    mount('/hosts/c017/logs#back-to-production');
     expect(screen.queryByRole('heading', { name: 'Back to production' })).toBeNull();
     expect(document.body).toHaveFocus();
   });
 
   it("#back-to-production reached from another page in the app ends on the card's heading", async () => {
     // The route focus waits one animation frame, then would take the focus to the h1.
-    mount('/hosts/c018?tab=logs', { routeFocus: true });
+    mount('/hosts/c018/logs', { routeFocus: true });
     fireEvent.click(screen.getByRole('button', { name: 'Finish c017' }));
     await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
     await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
     expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+  });
+
+  describe('focus and scroll on a section change', () => {
+    const frames = async () => {
+      await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+      await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    };
+    /** A scrolled `<main>`: jsdom's `scrollTop` keeps what is written to it. */
+    const scrolled = () => {
+      let top = 300;
+      Object.defineProperty(document.querySelector('main')!, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+        set: (v: number) => {
+          top = v;
+        },
+      });
+      return () => top;
+    };
+
+    it('a card link puts the focus on the row link, and scrolls to the top', async () => {
+      mount('/hosts/c017', { routeFocus: true });
+      const top = scrolled();
+      fireEvent.click(screen.getByRole('link', { name: 'All 9' }));
+      await frames();
+      expect(tab(/^Probes/)).toHaveFocus();
+      expect(top()).toBe(0);
+    });
+
+    it('a row link keeps the focus on itself, and scrolls to the top', async () => {
+      mount('/hosts/c017', { routeFocus: true });
+      const top = scrolled();
+      fireEvent.click(tab('Logs'));
+      await frames();
+      expect(tab('Logs')).toHaveFocus();
+      expect(top()).toBe(0);
+    });
+
+    it('Back and Forward leave the focus on the row link of the section shown', async () => {
+      mount('/hosts/c017', { routeFocus: true });
+      fireEvent.click(tab('Logs'));
+      await frames();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      await frames();
+      expect(at()).toBe('/hosts/c017');
+      expect(tab('Overview')).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
+      await frames();
+      expect(at()).toBe('/hosts/c017/logs');
+      expect(tab('Logs')).toHaveFocus();
+    });
+
+    it('another host still focuses its h1', async () => {
+      mount('/hosts/c017/logs', { routeFocus: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Open c018' }));
+      await frames();
+      expect(screen.getByRole('heading', { name: 'c018', level: 1 })).toHaveFocus();
+    });
+
+    it("the Next line's link keeps the card's heading focused", async () => {
+      mount('/hosts/c017/logs', { routeFocus: true });
+      fireEvent.click(nextLine().getByRole('link', { name: 'Back to production on Overview' }));
+      await frames();
+      expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+    });
   });
 
   it('a page loaded with #back-to-production in production leaves the focus alone when the node goes out', () => {
@@ -1181,7 +1317,7 @@ describe('the host page', () => {
     expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Timeline' })).toBeNull();
     cleanup();
-    mount('/hosts/c211?tab=inventory');
+    mount('/hosts/c211/inventory');
     expect(screen.getByRole('region', { name: 'Inventory' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Logbook' })).toBeNull();
     expect(screen.queryByRole('table', { name: 'Logbook of c211' })).toBeNull();
@@ -1287,5 +1423,47 @@ describe('the host page', () => {
     mount('/hosts/zz9');
     expect(screen.getByText('No host named zz9')).toBeInTheDocument();
     expect(screen.getByText('It is not in the inventory.')).toBeInTheDocument();
+  });
+
+  it('a dialog stays open when Back leaves the section it was opened on', () => {
+    mount('/hosts/c330');
+    fireEvent.click(tab('Logs'));
+    fireEvent.click(openActions().getByRole('menuitem', { name: /^Drain…/ }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const field = within(screen.getByRole('dialog')).getByRole('textbox');
+    expect(field).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(at()).toBe('/hosts/c330');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // The section effect leaves the focus where the dialog holds it.
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('a section address with a trailing slash shows the section, at the address without it', () => {
+    mount('/hosts/c017/logs/?range=6h');
+    expect(at()).toBe('/hosts/c017/logs?range=6h');
+    expect(tab('Logs')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('a stray tab on a sub-page is not carried by the row: Overview stays on the Overview', () => {
+    mount('/hosts/c017/logs?tab=probes&range=6h');
+    expect(at()).toBe('/hosts/c017/logs?tab=probes&range=6h');
+    expect(tab('Overview')).toHaveAttribute('href', '/hosts/c017?range=6h');
+    fireEvent.click(tab('Overview'));
+    expect(at()).toBe('/hosts/c017?range=6h');
+    expect(tab('Overview')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('the Actions menu lists the same items on a sub-page as on the Overview', () => {
+    const names = () =>
+      openActions()
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent);
+    mount('/hosts/c017');
+    const onOverview = names();
+    expect(onOverview.length).toBeGreaterThan(0);
+    cleanup();
+    mount('/hosts/c017/logs');
+    expect(names()).toEqual(onOverview);
   });
 });

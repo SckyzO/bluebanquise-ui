@@ -88,9 +88,14 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
   return lines.sort((a, b) => b.at - a.at);
 }
 
+/** The lines of the last 24 h, all of them: the count of the links row. */
+export function lastDay(lines: JournalLine[], now: number): JournalLine[] {
+  return lines.filter((l) => l.at >= now - JOURNAL_DAY_MS);
+}
+
 /** The lines of the last 24 h, at most eight. */
 export function cardLines(lines: JournalLine[], now: number): JournalLine[] {
-  return lines.filter((l) => l.at >= now - JOURNAL_DAY_MS).slice(0, JOURNAL_CARD_MAX);
+  return lastDay(lines, now).slice(0, JOURNAL_CARD_MAX);
 }
 
 export function filterLines(lines: JournalLine[], filter: JournalFilter): JournalLine[] {

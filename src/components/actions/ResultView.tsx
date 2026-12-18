@@ -136,8 +136,9 @@ export function ResultView({
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const navigate = useNavigate();
-  // The host whose page is open, if any: "Open c017" there would open the page already shown.
-  const here = useMatch('/hosts/:name')?.params.name ?? null;
+  // The host whose page is open, whatever its section, if any: "Open c017" there would open the
+  // page already shown.
+  const here = useMatch('/hosts/:name/*')?.params.name ?? null;
   const jobs = useMemo(() => new Map(actions.map((job) => [job.id, job])), [actions]);
   const rows = rowsOf(sent, jobs, timeZone);
   const done = rows.filter((row) => row.state === 'done').length;

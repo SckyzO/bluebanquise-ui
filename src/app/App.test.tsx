@@ -48,9 +48,18 @@ describe('App', () => {
   it('opens the new host page for an operator at /hosts/c017, titled "c017"', () => {
     renderAt('/hosts/c017');
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+    const sections = within(screen.getByRole('navigation', { name: 'Host sections' }));
+    expect(sections.getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
     expect(within(screen.getByRole('banner')).getByText('c017', { exact: true })).toBeVisible();
     expect(screen.queryByText('c017 (old page)')).toBeNull();
+  });
+
+  it('titles a section of the host page "c017 · Logs"', () => {
+    renderAt('/hosts/c017/logs');
+    expect(within(screen.getByRole('banner')).getByText('c017 · Logs')).toBeVisible();
   });
 
   it('shows the old host page at /hosts_oldpage/c017, titled "c017 (old page)"', () => {

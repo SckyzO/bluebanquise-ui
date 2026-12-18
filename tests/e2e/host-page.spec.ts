@@ -3,7 +3,11 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // The new host page at /hosts/:name. What the unit tests cannot say: a reload, real widths, and
 // where the focus lands in a real browser.
 
-const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) });
+// A link of the row of section links: a section is a route, the current link is aria-current.
+const tab = (page: Page, name: string) =>
+  page
+    .getByRole('navigation', { name: 'Host sections' })
+    .getByRole('link', { name: new RegExp(`^${name}`) });
 
 test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page }) => {
   await page.goto('/hosts/c017');
@@ -51,9 +55,21 @@ test('a logbook entry written from the Journal shows its part and ticket', async
   await expect(field).toHaveValue('');
 });
 
-test('?tab=events opens the Journal', async ({ page }) => {
+// Bookmarks and links shared in tickets carry ?tab=: they land on the section, and replace the
+// entry, so Back goes to the page before.
+test('a bookmarked ?tab=probes link lands on /probes, replacing its entry', async ({ page }) => {
+  await page.goto('/hosts');
+  await page.goto('/hosts/c017?tab=probes&range=6h');
+  await expect(page).toHaveURL(/\/hosts\/c017\/probes\?range=6h$/);
+  await expect(tab(page, 'Probes')).toHaveAttribute('aria-current', 'page');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/hosts$/);
+});
+
+test('a bookmarked ?tab=events link lands on the Journal', async ({ page }) => {
   await page.goto('/hosts/c001?tab=events');
-  await expect(tab(page, 'Journal')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\/hosts\/c001\/journal$/);
+  await expect(tab(page, 'Journal')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('region', { name: 'Actions', exact: true })).toBeVisible();
 });
 
@@ -88,24 +104,42 @@ test(`on c017, take over mlefevre's claim (it asks first), then "I'm done", then
   await expect(done).toBeFocused();
 });
 
-test('?tab=probes survives a reload; All 9 moves the focus to the Probes tab', async ({ page }) => {
-  await page.goto('/hosts/c017?tab=probes');
-  await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');
+test('/probes survives a reload, and All 9 opens it', async ({ page }) => {
+  await page.goto('/hosts/c017/probes');
+  await expect(tab(page, 'Probes')).toHaveAttribute('aria-current', 'page');
   await page.reload();
-  await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'Probes')).toHaveAttribute('aria-current', 'page');
 
   await page.goto('/hosts/c017');
-  await expect(tab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
   await page.getByRole('link', { name: 'All 9' }).click();
-  await expect(page).toHaveURL(/tab=probes/);
-  await expect(tab(page, 'Probes')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\/hosts\/c017\/probes$/);
+  await expect(tab(page, 'Probes')).toHaveAttribute('aria-current', 'page');
+  // A change of section within the host leaves the focus on the row's link, and the page at the top.
   await expect(tab(page, 'Probes')).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+  await page.goBack();
+  await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
+  await expect(tab(page, 'Overview')).toBeFocused();
+});
+
+test('a ctrl-click on Logs opens a new page, and this one stays on the Overview', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/hosts/c017');
+  const opened = context.waitForEvent('page');
+  await tab(page, 'Logs').click({ modifiers: ['Control'] });
+  const other = await opened;
+  await other.waitForURL(/\/hosts\/c017\/logs$/);
+  await expect(page).toHaveURL(/\/hosts\/c017$/);
+  await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
 });
 
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('every tab has no horizontal scroll, and the verdict and the header buttons are visible', async ({
+  test('every section has no horizontal scroll, and the verdict and the header buttons are visible', async ({
     page,
   }) => {
     await page.goto('/hosts/c017');
@@ -117,7 +151,7 @@ test.describe('at 390 px', () => {
     await expect(
       page.getByRole('heading', { name: 'c017', level: 1 }).locator('xpath=..').locator('.w-px')
     ).toBeHidden();
-    const tabs = [
+    const sections = [
       'Overview',
       'Probes',
       'Metrics',
@@ -127,10 +161,10 @@ test.describe('at 390 px', () => {
       'Console',
       'Inventory',
     ];
-    for (const name of tabs) {
+    for (const name of sections) {
       await tab(page, name).click();
-      await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
-      // The page itself never scrolls sideways: the tab strip scrolls inside its own box.
+      await expect(tab(page, name)).toHaveAttribute('aria-current', 'page');
+      // The page itself never scrolls sideways: the row of links scrolls inside its own box.
       const wide = await page.evaluate(() => {
         const out: string[] = [];
         if (document.documentElement.scrollWidth > window.innerWidth) out.push('html');
@@ -140,7 +174,7 @@ test.describe('at 390 px', () => {
         return out;
       });
       expect(wide, `${name}: elements wider than the screen`).toEqual([]);
-      // The header is above the tabs: a click on a tab may have scrolled it out of sight.
+      // The header is above the row: a click on a link may have scrolled it out of sight.
       await page
         .getByRole('heading', { name: 'c017', level: 1 })
         .evaluate((h) => h.scrollIntoView());
@@ -277,6 +311,26 @@ test.describe('at 1920 px', () => {
     expect(probe.x, 'the controls at its end').toBeGreaterThan(verdict.x + verdict.width);
     await expectColumns(page);
   });
+
+  test('on a sub-page the header is compact: the next line ends it, above the row of links', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017/logs');
+    const h1 = page.getByRole('heading', { name: 'c017', level: 1 });
+    await expect(h1).toBeVisible();
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const name = await box(h1);
+    const next = await box(page.locator('[data-next-line]'));
+    const links = await box(page.getByRole('navigation', { name: 'Host sections' }));
+    expect(next.y, 'the next line under the name').toBeGreaterThanOrEqual(name.y + name.height - 1);
+    expect(next.y + next.height, 'the next line above the links').toBeLessThanOrEqual(links.y + 1);
+    const badge = await box(page.getByText('Out of production: 2 to fix', { exact: true }));
+    expect(
+      Math.abs(badge.y + badge.height / 2 - (name.y + name.height / 2)),
+      'the badge on the name line'
+    ).toBeLessThan(4);
+    await expect(page.getByRole('button', { name: 'Open in Grafana' })).toHaveCount(0);
+  });
 });
 
 for (const width of [1280, 1440]) {
@@ -287,7 +341,7 @@ for (const width of [1280, 1440]) {
       page,
     }) => {
       await page.goto('/hosts/c017');
-      const overview = page.getByRole('tabpanel');
+      const overview = page.locator('[data-host-section="overview"]');
       // The system tiles are a full-width row above the two columns, not a card of either.
       const cards = overview.locator(
         'xpath=.//*[contains(concat(" ", @class, " "), " rounded-2xl ")][not(ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")])][not(ancestor::section[@aria-labelledby="system-tiles-title"])]'
@@ -356,7 +410,7 @@ for (const width of [1280, 1440]) {
       );
       expect(new Set(tops).size).toBe(width >= 1440 ? 1 : 2);
       const firstCard = await page
-        .getByRole('tabpanel')
+        .locator('[data-host-section="overview"]')
         .locator(
           'xpath=.//*[contains(concat(" ", @class, " "), " rounded-2xl ")][not(ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")])][not(ancestor::section[@aria-labelledby="system-tiles-title"])]'
         )
@@ -405,7 +459,7 @@ test('Resume… from the card on c098 prefills the reason; once the card is gone
 // named "Steps": the card is scoped by its heading.
 const card = (page: Page) => page.getByRole('region', { name: 'Back to production', exact: true });
 // The steps done are one folded line of facts, the steps left a list: each is read by its words.
-// The next line, above the tabs: on every tab but the Overview while the card shows.
+// The next line, above the row of links: on every section but the Overview while the card shows.
 const nextLine = (page: Page) => page.locator('[data-next-line]');
 const cardDone = (page: Page) =>
   card(page)
@@ -425,7 +479,7 @@ async function writeNote(page: Page, text: string, from: 'card' | 'menu' = 'card
   await expect(dialog).toBeHidden();
 }
 
-test('c211 back to production: a note, then the remaining steps, followed from the Logs tab', async ({
+test('c211 back to production: a note, then the remaining steps, followed from Logs', async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -450,9 +504,9 @@ test('c211 back to production: a note, then the remaining steps, followed from t
   );
   await expect(nextLine(page)).toHaveCount(0);
 
-  // On another tab the next line follows the run.
+  // On another section the next line follows the run.
   await tab(page, 'Logs').click();
-  await expect(tab(page, 'Logs')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'Logs')).toHaveAttribute('aria-current', 'page');
   // The run may already be over: its last line stays in the status until the state moves.
   await expect(nextLine(page).getByRole('status')).toContainText(
     /Back to production: step \d+ of \d+|c211 is back in production/

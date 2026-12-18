@@ -15,11 +15,13 @@ const paramsOf = (query: string) =>
 
 /**
  * Whether the app shows a step's view already. A bare path is its page, whatever the parameters,
- * so a host page keeps its tab; a view that names parameters (a tab, a stage) is that URL.
+ * so a host page keeps its tab; a view that names parameters (a tab, a stage) is that URL. A bare
+ * host view, `/hosts/c017`, is shown on every section of that host, so the Director keeps it.
  */
 function onView(view: string, here: { pathname: string; search: string }): boolean {
   const [path, query = ''] = view.split('#')[0].split('?');
-  if (path !== here.pathname) return false;
+  const onHost = /^\/hosts\/[^/]+$/.test(path) && here.pathname.startsWith(`${path}/`);
+  if (path !== here.pathname && !(query === '' && onHost)) return false;
   return query === '' || paramsOf(query) === paramsOf(here.search);
 }
 

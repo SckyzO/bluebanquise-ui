@@ -19,7 +19,9 @@ async function setRole(page: Page, role: Role, { behindDialog = false } = {}) {
 
 const lock = (page: Page, what: string) => page.getByText(`${what} need the operator level`);
 
-test('viewer sees the lock on /hosts/c017, /hosts_oldpage/c017, /slurm and /logs', async ({ page }) => {
+test('viewer sees the lock on /hosts/c017, /hosts_oldpage/c017, /slurm and /logs', async ({
+  page,
+}) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
 
@@ -44,7 +46,7 @@ test('viewer sees the lock on /hosts/c017, /hosts_oldpage/c017, /slurm and /logs
 test('switching to viewer with the Drain dialog open closes it and sends nothing', async ({
   page,
 }) => {
-  await page.goto('/hosts/c001?tab=journal');
+  await page.goto('/hosts/c001/journal');
   // The jobs of the host, newest first: a job sent would take the first row, whatever the cap.
   const jobIds = () =>
     page
