@@ -157,6 +157,13 @@ describe('verdictOf', () => {
     );
   });
 
+  it('a running job with no name is named by its id', () => {
+    const c001 = hostFixture('c001');
+    expect(verdictOf(c001, [job(42, '', 'fpetit')], 'risk', when).why).toBe(
+      'Running 1 job (42, fpetit)'
+    );
+  });
+
   it('stale Slurm: no Slurm cause, no still takes jobs, and risk does not read it', () => {
     const stale = (input: HostInput): HostInput => ({
       ...input,

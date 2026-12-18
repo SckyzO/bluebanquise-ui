@@ -83,7 +83,7 @@ function jobsWhy(running: SlurmJob[]): string {
   const [first] = running;
   if (first === undefined) return 'No job running';
   const more = running.length > 1 ? ` + ${running.length - 1} more` : '';
-  return `Running ${running.length} ${running.length === 1 ? 'job' : 'jobs'} (${first.name}, ${first.user}${more})`;
+  return `Running ${running.length} ${running.length === 1 ? 'job' : 'jobs'} (${first.name === '' ? first.id : first.name}, ${first.user}${more})`;
 }
 
 /**
