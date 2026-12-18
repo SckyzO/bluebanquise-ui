@@ -598,7 +598,7 @@ describe('TodoCard', () => {
     );
   });
 
-  it('leaves the focus to the band once a failed direct action is behind: no steal', () => {
+  it("moves no focus a step's button did not hold as it went", () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
@@ -615,13 +615,13 @@ describe('TodoCard', () => {
     fireEvent.click(probe);
     // The action fails: the step and its button stay.
     again([...todo]);
-    // The band's Resume takes the focus, then goes with its row, and the page focus is lost.
-    const band = document.createElement('button');
-    document.body.append(band);
-    band.focus();
+    // The focus moves on to a control outside the card, which then goes, and the page has none.
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
     again([...todo]);
-    band.remove();
-    // Someone else did the step: the card's button goes. The band decides where the focus goes.
+    outside.remove();
+    // Someone else did the step: Probe now goes without the focus. It takes none.
     again([record, { id: 'probe', state: 'done' }, { id: 'ack', state: 'todo' }]);
     expect(document.activeElement).toBe(document.body);
   });

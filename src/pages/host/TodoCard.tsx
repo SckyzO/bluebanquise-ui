@@ -181,8 +181,9 @@ export function TodoCard({
   const blocked = runBlockedReason(steps, view?.going === true && view.kind === 'takeOut');
   const next = steps.find((s) => s.state !== 'done');
   const section = useRef<HTMLElement | null>(null);
-  const pending = useRef<StepId | null>(null);
-  const stateAtClick = useRef<ProductionStep['state'] | null>(null);
+  // The step whose button held the focus as it left the page, until the effect below has moved it.
+  const lostFrom = useRef<StepId | null>(null);
+  const trackers = useRef(new Map<StepId, (el: HTMLElement | null) => (() => void) | void>());
 
   // Where the focus goes when the button of a step is gone: the button of the next step that has
   // one, else Run, else the card's heading. Read from the page when it is needed. A step's first
@@ -204,6 +205,16 @@ export function TodoCard({
       null
     );
   };
+  // The optional Start maintenance… goes once the maintenance has started: its dialog gives the
+  // focus back to it while it is there, else to what comes after End maintenance.
+  const startMaintFocus: RefObject<HTMLElement | null> = {
+    get current() {
+      return (
+        section.current?.querySelector<HTMLElement>('[data-start-maint]') ?? focusAfter('endMaint')
+      );
+    },
+    set current(_) {},
+  };
   const returnFocusFor = (id: StepId, action: string): RefObject<HTMLElement | null> => ({
     get current() {
       return stepButton(id, action) ?? focusAfter(id);
@@ -211,24 +222,28 @@ export function TodoCard({
     set current(_) {},
   });
 
-  // Probe now asks nothing, so no dialog gives the focus back: when its step is done and its button
-  // goes, the focus would fall to the page, so it moves on.
-  useEffect(() => {
-    const id = pending.current;
-    if (id === null) return;
-    const button = stepButton(id);
-    if (button !== null) {
-      // The button stays: the action failed, or the step is not done yet. Once the focus has left
-      // it, or the step is no longer what was clicked, the page owns the focus again.
-      if (
-        document.activeElement !== button ||
-        stateAtClick.current !== steps.find((s) => s.id === id)?.state
-      ) {
-        pending.current = null;
-      }
-      return;
+  // A step's button that holds the focus as it goes, because its row folds or the optional button
+  // is no longer offered, would drop the focus to the page: it moves on as the rule above says.
+  // The ref's cleanup runs as the button leaves, while it still has the focus. A dialog's result
+  // closed before the pack shows the change gives the focus back to a button that goes a moment
+  // later; Probe now, which has no dialog, goes the same way.
+  const tracked = (id: StepId) => {
+    let track = trackers.current.get(id);
+    if (track === undefined) {
+      track = (el) => {
+        if (el === null) return;
+        return () => {
+          if (document.activeElement === el) lostFrom.current = id;
+        };
+      };
+      trackers.current.set(id, track);
     }
-    pending.current = null;
+    return track;
+  };
+  useEffect(() => {
+    const id = lostFrom.current;
+    if (id === null) return;
+    lostFrom.current = null;
     if (focusIsLost()) focusAfter(id)?.focus();
   });
 
@@ -422,7 +437,9 @@ export function TodoCard({
                   variant="ghost"
                   size="sm"
                   icon={Wrench}
-                  onClick={(e) => onOpen('maintStart', { current: e.currentTarget })}
+                  data-start-maint=""
+                  ref={tracked('endMaint')}
+                  onClick={() => onOpen('maintStart', startMaintFocus)}
                 >
                   {menuLabel('maintStart')}
                 </Button>
@@ -471,14 +488,13 @@ export function TodoCard({
                           icon={button.icon}
                           data-step-button={step.id}
                           data-step-action={actionOf(button)}
+                          ref={tracked(step.id)}
                           disabled={disabled}
                           aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
                           onClick={() => {
                             if ('dialog' in button) {
                               onOpen(button.dialog, returnFocusFor(step.id, button.dialog));
                             } else {
-                              pending.current = step.id;
-                              stateAtClick.current = step.state;
                               onProbe();
                             }
                           }}

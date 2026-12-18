@@ -7,7 +7,7 @@ import {
   screen,
   within,
 } from '@testing-library/react';
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import {
   MemoryRouter,
   Route,
@@ -22,6 +22,7 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RequireOperator } from '../app/RoleProvider';
 import { RoleContext, type Role } from '../app/role';
+import { useRouteFocus } from '../app/routeFocus';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { formatWhen } from '../app/time';
 import { drainReasonMax } from '../data/validate';
@@ -100,6 +101,7 @@ function Location() {
       <output data-testid="how">{type}</output>
       <button onClick={() => void navigate(-1)}>Back</button>
       <button onClick={() => void navigate('/hosts/c018')}>Open c018</button>
+      <button onClick={() => void navigate('/hosts/c017#back-to-production')}>Finish c017</button>
     </>
   );
 }
@@ -107,11 +109,22 @@ function Location() {
 const at = () => screen.getByTestId('at').textContent;
 const how = () => screen.getByTestId('how').textContent;
 
+/** The app's route focus, inside a `<main>` as the Shell has it. */
+function RouteFocus({ children }: { children: ReactNode }) {
+  useRouteFocus();
+  return <main>{children}</main>;
+}
+
 /** The page at `url`, behind the operator lock as the app routes it, with a role switch. */
 function mount(
   url: string,
-  { source = createSimulatorSource(), role = 'operator' }: { source?: DataSource; role?: Role } = {}
+  {
+    source = createSimulatorSource(),
+    role = 'operator',
+    routeFocus = false,
+  }: { source?: DataSource; role?: Role; routeFocus?: boolean } = {}
 ) {
+  const Frame = routeFocus ? RouteFocus : Fragment;
   function Harness() {
     const [r, setR] = useState<Role>(role);
     return (
@@ -121,17 +134,19 @@ function mount(
         <BatchRunner>
           <MemoryRouter initialEntries={['/hosts', url]} initialIndex={1}>
             <Location />
-            <Routes>
-              <Route path="/hosts" element={<p>Hosts list</p>} />
-              <Route
-                path="/hosts/:name"
-                element={
-                  <RequireOperator what="Host pages">
-                    <Host />
-                  </RequireOperator>
-                }
-              />
-            </Routes>
+            <Frame>
+              <Routes>
+                <Route path="/hosts" element={<p>Hosts list</p>} />
+                <Route
+                  path="/hosts/:name"
+                  element={
+                    <RequireOperator what="Host pages">
+                      <Host />
+                    </RequireOperator>
+                  }
+                />
+              </Routes>
+            </Frame>
           </MemoryRouter>
         </BatchRunner>
       </RoleContext>
@@ -564,6 +579,34 @@ describe('the host page', () => {
     expect(document.body).toHaveFocus();
   });
 
+  it("#back-to-production reached from another page in the app ends on the card's heading", async () => {
+    // The route focus waits one animation frame, then would take the focus to the h1.
+    mount('/hosts/c018?tab=logs', { routeFocus: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Finish c017' }));
+    await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+  });
+
+  it('a page loaded with #back-to-production in production leaves the focus alone when the node goes out', () => {
+    vi.useFakeTimers();
+    try {
+      const source = createSimulatorSource();
+      mount('/hosts/c001#back-to-production', { source });
+      expect(screen.getByText('In production')).toBeInTheDocument();
+      // The Journal field is where the user is typing when the node goes out.
+      const field = screen.getAllByRole('textbox')[0]!;
+      reactAct(() => field.focus());
+      reactAct(() => void source.act.drain(['c001'], 'disk swap', 'jdoe'));
+      reactAct(() => void source.act.maintStart(['c001'], 'disk swap', 'jdoe'));
+      play(60_000);
+      expect(screen.getByRole('region', { name: 'Back to production' })).toBeInTheDocument();
+      expect(field).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('the run dialog is prefilled from step 1 and says whose record and when', () => {
     const { source, acts } = c211Repaired();
     mount('/hosts/c211', { source });
@@ -851,6 +894,64 @@ describe('the host page', () => {
         expect(doneLine()).toHaveTextContent(/Written .* by jdoe: Kernel updated/);
         expect(card().getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
         expect(card().getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+    RUN_TIMEOUT
+  );
+
+  it(
+    "a dialog step's button that folds after its result was closed hands the focus to the next step's button",
+    () => {
+      vi.useFakeTimers();
+      try {
+        // c330 still takes jobs: Drain… is the first step. Its result is closed at once, before
+        // Slurm shows the drain, so the focus goes back to Drain…; the row folds at Slurm's next
+        // read, with the focus on the button.
+        mount('/hosts/c330');
+        const drain = card().getByRole('button', { name: 'Drain…' });
+        reactAct(() => drain.focus());
+        fireEvent.click(drain);
+        const dialog = within(screen.getByRole('dialog'));
+        fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+          target: { value: 'bmc swap' },
+        });
+        fireEvent.click(dialog.getByRole('button', { name: 'Drain c330' }));
+        fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+        expect(card().getByRole('button', { name: 'Drain…' })).toHaveFocus();
+        play(60_000);
+        expect(card().queryByRole('button', { name: 'Drain…' })).toBeNull();
+        expect(card().getByRole('button', { name: 'Add note…' })).toHaveFocus();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+    RUN_TIMEOUT
+  );
+
+  it(
+    "the optional Start maintenance… that goes once the maintenance starts hands the focus to the card's next button",
+    () => {
+      vi.useFakeTimers();
+      try {
+        mount('/hosts/c017');
+        const start = card().getByRole('button', { name: 'Start maintenance…' });
+        reactAct(() => start.focus());
+        fireEvent.click(start);
+        const dialog = within(screen.getByRole('dialog'));
+        fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+          target: { value: 'disk swap' },
+        });
+        fireEvent.click(dialog.getByRole('button', { name: /^Start maintenance/ }));
+        fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+        play(60_000);
+        expect(card().queryByRole('button', { name: 'Start maintenance…' })).toBeNull();
+        // The card stays, and so does the focus in it.
+        const active = document.activeElement as HTMLElement;
+        expect(active).not.toBe(document.body);
+        expect(active.tagName).not.toBe('H1');
+        expect(screen.getByRole('region', { name: 'Back to production' })).toContainElement(active);
       } finally {
         vi.useRealTimers();
       }

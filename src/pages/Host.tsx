@@ -139,16 +139,18 @@ function HostPage({ detail }: { detail: HostDetail }) {
     else tabList.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   });
 
-  // A link to #back-to-production, on the Overview and out of production: once the card has
-  // rendered, its heading takes the focus, which brings it into view. Once only: the card going and
-  // coming back does not call the focus again.
+  // A link to #back-to-production, to a host out of production: once the card has rendered on the
+  // Overview, its heading takes the focus, which brings it into view. The hash is settled at the
+  // first render: a host not out then ignores it for good, so that it does not take the focus later,
+  // when the node goes out. Once only: the card going and coming back does not call the focus again.
   const { hash } = useLocation();
+  const [hashAtLoad] = useState(() => hash === '#back-to-production' && out);
   const hashFocused = useRef(false);
   useEffect(() => {
-    if (hashFocused.current || hash !== '#back-to-production' || tab !== 'overview' || !out) return;
+    if (!hashAtLoad || hashFocused.current || tab !== 'overview' || !out) return;
     hashFocused.current = true;
     focusHeading(cardHeading.current);
-  }, [hash, tab, out]);
+  }, [hashAtLoad, tab, out]);
 
   const { probes } = detail.supervision;
   const failed = probes.filter((p) => p.ok === false).length;
