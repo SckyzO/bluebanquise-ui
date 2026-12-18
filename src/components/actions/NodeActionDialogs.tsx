@@ -14,12 +14,12 @@ export interface NodeActionRequest {
 }
 
 /**
- * The dialog of a menu item, whoever opened it: the action dialog, the silence dialog, or the
- * note dialog on the item's nodes. Edit inventory, which is not there yet, opens nothing. `onConfirm`, when given,
- * takes the reason in place of sending: the host page runs Take out of production as its own run.
- * Without it, the dialog sends the take-out's drain, and the Shell's runner chains Start
- * maintenance. Any change of the role closes the dialog and sends nothing (spec §12): an admin who
- * becomes an operator no longer powers several nodes.
+ * The dialog of a menu item, whoever opened it: the action dialog, the silence dialog, or the note
+ * dialog on the item's nodes. Edit inventory, which is not there yet, opens nothing. `onConfirm`,
+ * when given, takes the reason in place of sending: the host page runs Take out of production as
+ * its own run. Without it, the dialog sends the take-out's drain, and the Shell's runner chains
+ * Start maintenance. Any change of the role closes the dialog and sends nothing (spec §12): an
+ * admin who becomes an operator no longer powers several nodes.
  *
  * Hold the request in state: a new request object, even for the same item, opens a new dialog and
  * drops what was typed.

@@ -71,9 +71,8 @@ export type SendNodeAction = (
  * journaled. Alertmanager starts no job: Silence sends its matchers with the reason as its
  * comment, Expire silence ends every active silence on the hosts as the snapshot has them at send,
  * and each writes one entry and is done on every host once Alertmanager answered; neither toasts,
- * since the dialog that sent it shows the result. A refusal, the
- * role's or the pack's, goes to `onRefused`, and only with no `onRefused` to a toast: the dialog
- * says it once, under Confirm.
+ * since the dialog that sent it shows the result. A refusal, the role's or the pack's, goes to
+ * `onRefused`, and only with no `onRefused` to a toast: the dialog says it once, under Confirm.
  */
 export function useNodeAction(): SendNodeAction {
   const source = useSource();

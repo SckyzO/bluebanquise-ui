@@ -22,10 +22,10 @@ const jobStarted = (id: string) => (
  * the action is written in the journal once the pack took it; the toast says `said` of the id that
  * `send` gave, by default that the job started, and the id is given back. A `said` that gives null
  * toasts nothing: the screen that sent shows the result itself, as the silence dialogs do. An
- * action the source refuses (invalid input, a busy host)
- * changes nothing, not even the journal, and its message goes to `onRefused`, for the screen to say
- * where it asked; with no `onRefused`, a toast says it. A journal that refuses after the pack
- * accepted keeps the action and warns. null when nothing went.
+ * action the source refuses (invalid input, a busy host) changes nothing, not even the journal, and
+ * its message goes to `onRefused`, for the screen to say where it asked; with no `onRefused`, a
+ * toast says it. A journal that refuses after the pack accepted keeps the action and warns. null
+ * when nothing went.
  */
 export function useRunAction(): (
   title: string,
