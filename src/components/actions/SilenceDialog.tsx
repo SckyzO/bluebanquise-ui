@@ -3,6 +3,7 @@
 import { Button, DatePicker, Input, Modal, RadioGroup, TimePicker } from '@sckyzo/cosmos-react';
 import { TriangleAlert } from 'lucide-react';
 import {
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -80,6 +81,25 @@ function matcherLines(alertname: string | null, hosts: readonly string[]): strin
     ...(alertname === null ? [] : [`alertname = ${alertname}`]),
     `host ${host.isRegex ? '=~' : '='} ${host.value}`,
   ];
+}
+
+/**
+ * A matcher line that a long `host =~` wraps after its pipes, between two names: a break
+ * opportunity after each `|`. A name alone too long for the line still breaks (`break-words`).
+ */
+function MatcherLine({ line }: { line: string }) {
+  const parts = line.split('|');
+  const last = parts.length - 1;
+  return (
+    <li className="break-words">
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i < last ? `${part}|` : part}
+          {i < last && <wbr />}
+        </Fragment>
+      ))}
+    </li>
+  );
 }
 
 /** The alerts firing on `hosts` that the scope holds, by name: what the silence mutes now. */
@@ -405,9 +425,7 @@ export function SilenceDialog({
                     className="rounded-lg border border-(--color-border) px-3 py-2 font-mono text-xs"
                   >
                     {matcherLines(scopeName, hosts).map((line) => (
-                      <li key={line} className="break-all">
-                        {line}
-                      </li>
+                      <MatcherLine key={line} line={line} />
                     ))}
                   </ul>
                 </div>

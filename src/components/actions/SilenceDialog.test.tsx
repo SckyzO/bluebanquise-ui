@@ -116,6 +116,21 @@ describe('SilenceDialog', () => {
     expect(matchers()).toEqual(['host = c301']);
   });
 
+  it('a long host matcher breaks after its pipes, never inside a name', () => {
+    mount(['c301', 'c302', 'c303', 'c304'], { alertname: 'HostHighTemperature' });
+    const host = within(screen.getByRole('list', { name: 'Matchers' })).getAllByRole(
+      'listitem'
+    )[1]!;
+    expect(host).toHaveTextContent('host =~ c301|c302|c303|c304');
+    // A break opportunity after each pipe, and words broken only when one alone is too long.
+    expect(host.querySelectorAll('wbr')).toHaveLength(3);
+    expect(
+      [...host.querySelectorAll('wbr')].map((wbr) => wbr.previousSibling?.textContent)
+    ).toEqual(['host =~ c301|', 'c302|', 'c303|']);
+    expect(host).toHaveClass('break-words');
+    expect(host).not.toHaveClass('break-all');
+  });
+
   it('says what it mutes now, and what still notifies', () => {
     mount(['c330', 'c017'], { alertname: 'BlueBanquiseHostError' });
     const impact = within(screen.getByRole('list', { name: 'Impact' }));
