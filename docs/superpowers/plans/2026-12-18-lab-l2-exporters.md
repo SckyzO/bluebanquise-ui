@@ -1,24 +1,27 @@
 # The lab, L2: exporters, Prometheus and Alertmanager. Implementation plan
 
-**Goal:** `make lab-test` runs the simulated site with its exporters, a real Prometheus that scrapes one target per host and per exporter, and a real Alertmanager that groups, inhibits and notifies the site's webhook. The lab's tests 1 to 3, 7 and 8 prove the chain end to end, from a rack that loses power in the world to one Alertmanager notification. `make lab-up` keeps the same chain running on `127.0.0.1:18080`, and the control API drives the scenarios. `make lab-check` checks the rendered configuration with the pinned tools and with the floor versions the rewrite targets.
+**Goal:** The lab runs the simulated site with its exporters, a real Prometheus that scrapes one target per host and per exporter, and a real Alertmanager that groups, inhibits and notifies the site's webhook. The lab's tests 1 to 3 and 7 to 9 prove the chain end to end, from a rack that loses power in the world to one Alertmanager notification. They run at two levels: `make lab-test` runs the quick ones in about two minutes, and `make lab-test-slow` runs the scenarios that wait for the rules' real delays. `make lab-up` keeps the same chain running on `127.0.0.1:18080`, and the control API drives the scenarios. `make lab-check` checks the rendered configuration with the pinned tools and with the floor versions the rewrite targets.
 
 **Architecture:** The world gains two facts it lacked: `upAt`, when each host's last boot ended, and `xid`, the last Xid of each GPU. Pure exporter views in `src/sim/serialize/exporters.ts` write the world in the Prometheus text format, as node_exporter, dcgm-exporter, ipmi_exporter, slurm_exporter and the Supervision exporter would. They take their noise from the hash of `metrics.ts`, never from `w.rand`, and they hold the lab's "host answers" predicate. The site listens on one port per kind of exporter and tells the hosts apart by the `Host` header: a host that does not answer gets its connection closed with no response, so Prometheus records `up` 0. A render (`lab/render/`, built by Vite and run in the dev image) turns the reference inventory variables of `lab/reference/` and the simulator's inventory into `lab/.render/`: the file_sd targets, `prometheus.yml`, the rules, `alertmanager.yml`, and a compose override that gives the site its 488 host names. The prod rules come from my alerts repository, copied unchanged, with their source and git blob ids in `SOURCE.md`. The site reads its world through a reference that a reset renews, runs the Director with a 45 s autoplay, and serves the control API on port 8081, behind Apache at `/lab/`: scenarios, reset, freeze, the expected state, Alertmanager's webhook and the lab's health.
 
 **Tech Stack:** Node 26 (`node:http`, `node:net`, `node:crypto`), TypeScript, Vite 8 SSR builds (the site, and the render through the CLI's `--ssr` and `--outDir`), Vitest 5 (`expect.poll`), `yaml` 2.9.1 (already a dependency; its `customTags` read Ansible's `!unsafe`), Prometheus 3.17.0 and promtool, Alertmanager 0.35.1 and amtool, promtool 2.55.1 and amtool 0.28.1 (the floors), Apache httpd 2.4.72, Docker Compose.
 
-**Spec:** `docs/superpowers/specs/2026-12-16-lab-design.md`, corrected on 2026-12-18 while planning this PR: "Constraints", sections 1 (topology), 2 (what the world gains, the site's world), 3 (the routes the site serves), 4 (exporters and Prometheus), 5 (`BlueBanquiseHostError`), 7 (rules and Alertmanager), 9 (the reference configuration), 10 (the control API, not the page), 11 and 12 (profiles, make targets), "Tests" (unit tests, lab tests 1 to 3, 7 and 8), "Files", and "Delivery" (row L2). The role's `prometheus.yml.j2` and README (`collections/infrastructure/roles/prometheus` in `bluebanquise/bluebanquise`) for job names, the IPMI relabeling and the variables. The prod rules: `SckyzO/alerts_prometheus` at `00f2c4925b4a8130259267f1e3a8960f3fc2c300`, still its head on 2026-12-18.
+**Spec:** `docs/superpowers/specs/2026-12-16-lab-design.md`, corrected on 2026-12-18 while planning this PR: "Constraints", sections 1 (topology), 2 (what the world gains, the site's world), 3 (the routes the site serves), 4 (exporters and Prometheus), 5 (`BlueBanquiseHostError`), 7 (rules and Alertmanager), 9 (the reference configuration), 10 (the control API, not the page), 11 and 12 (profiles, make targets), "Tests" (unit tests, lab tests 1 to 3 and 7 to 9, and their two levels), "Files", "Delivery" (row L2), and the maintainer's answers 10 to 13 (2026-12-18). The role's `prometheus.yml.j2` and README (`collections/infrastructure/roles/prometheus` in `bluebanquise/bluebanquise`) for job names, the IPMI relabeling and the variables. The prod rules come from `SckyzO/alerts_prometheus`:
+- six files at `00f2c4925b4a8130259267f1e3a8960f3fc2c300`, still its head on 2026-12-18;
+- `slurm.yml` at the commit that merges its failure-rate fix (answer 11). The fix brings it in line with `monitoring/prometheus/rules.yml` of the maintainer's slurm_exporter (`16609d6` on 2026-12-18).
 
 ## Global Constraints
 
 - L1 is merged (#93): this plan extends its site (`lab/site/`), its compose files, `lab/lab.sh`, `tests/make/lab.sh` and its lab tests.
 - Everything runs in containers: `make …` and `./devctl run …`, never pnpm or node on the host.
-- **Heavy runs take turns.** `make check`, `make lab-test`, `make lab-check`, `make lab-image` and `make lab-up` run one at a time on a machine: `flock "$BUILD_LOCK" make …`, where `BUILD_LOCK` is the lock the machine's heavy runs share. Never an outer flock on `/tmp/bbui-e2e.lock` itself: `lab-test` takes that one, and it would wait on itself.
+- **Heavy runs take turns.** `make check`, `make lab-test`, `make lab-test-slow`, `make lab-check`, `make lab-image` and `make lab-up` run one at a time on a machine: `flock "$BUILD_LOCK" make …`, where `BUILD_LOCK` is the lock the machine's heavy runs share. Never an outer flock on `/tmp/bbui-e2e.lock` itself: `lab-test` and `lab-test-slow` take that one, and they would wait on themselves.
+- **Task 7 waits on the alerts repository.** It starts once the pull request that fixes `slurm.yml`'s failure-rate rule is merged there (maintainer, answer 11). Tasks 1 to 6 do not need it.
 - The simulator stays deterministic: no `Date.now`, `Math.random`, `setTimeout` or `setInterval` in `src/sim/` outside `index.ts`. The exporter views read `w.now` and the hash, never `w.rand`. The site's clock and `Date.now()` stay in `lab/site/`.
 - The browser demo does not change: `index.test.ts`, the scenario tests and `derivedAlerts` stay as they are and pass.
 - No code without a user by the end of the PR. Not in this PR: the syslog sender, Alloy, Loki, the `loki.yml` reference variables, the health's log check (L3); the control page, Grafana, the other published ports, the named volumes, `lab-scenario`, `lab-reset`, `lab-logs` and the README's "The lab" section (L4); `lab/reference/README.md` and `docs/monitoring-requirements.md` (L5); the `bbui` service.
 - No new dependency. The supply-chain settings are not touched.
 - Tests publish no host port, and port 8080 is never used. Lab tests wait on conditions with `expect.poll`, with deadlines taken from the rule's `for` plus one scrape (15 s), one evaluation (15 s) and, for a notification, `group_wait` (45 s). None sleeps.
-- Prod rules are copied as they are: never edited, renamed or reformatted (`.prettierignore` holds their directory).
+- Prod rules are copied as they are: never edited, renamed or reformatted (`.prettierignore` holds their directory). That includes their commented example links on `wiki.company.local` and `grafana.company.local` (maintainer, answer 10).
 - No client name, hostname, address, internal URL or file in the repository. The source repository's client directories are never read into it.
 - Pinned images:
   - Prometheus `prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c`;
@@ -33,7 +36,8 @@
 2. **Alertmanager's webhook refused for its size.** Alerts whose series carry no `rack`, such as `SlurmNodeCritical` and `BlueBanquiseHostError`, group cluster-wide. At about 1 KiB an alert, two racks down make one notification near the 64 KiB the packs accept, and a row of racks well past it. A 413 makes Alertmanager retry and count failures, and the notification never shows. The control API takes bodies up to 8 MiB. Test: Task 12 (a 1 MiB webhook body is stored).
 3. **A reset that leaves part of the site on the old world.** The site holds the world in the packs, slurmrestd, the exporters, the clock and the journal printer. One of them left on the old world answers from a dead cluster while the others move on, or ticks a world nobody reads. Every consumer reads the world through one reference, and the clock and the printer start over from a new world. Test: Task 5.
 4. **A changed reference not applied by `make lab-up`.** `lab-render` rewrites `lab/.render/` in place, but a running Prometheus or Alertmanager reads its configuration and rules once: compose sees no change in its own files and keeps the containers. `lab-up` sends SIGHUP to both after `up`. Test: Task 13 (`tests/make/lab.sh`).
-5. **A health check that hangs on a mute tool.** `lab-up`, `lab-test` and the control page wait on `/lab/api/health`. A Prometheus that accepts and never answers (starting, swapping, paused) would hold the check, and so the whole wait, past its deadline. Every call of the check has a 2 s timeout, and a part that times out says so. Test: Task 11.
+5. **A health check that hangs on a mute tool.** `lab-up`, `lab-test`, `lab-test-slow` and the control page wait on `/lab/api/health`. A Prometheus that accepts and never answers (starting, swapping, paused) would hold the check, and so the whole wait, past its deadline. Every call of the check has a 2 s timeout, and a part that times out says so. Test: Task 11.
+6. **A critical alert that hides warnings on other hosts.** The role's default inhibition compares `alertname`, `cluster` and `service`, not the host. One host at critical then mutes the same alert's warning on every host of the cluster, and those hosts never notify. The reference adds `host` to `equal` (maintainer). Test: Task 9 (the rendered rule), Task 16 (test 9, through the real Alertmanager).
 
 ## File Structure
 
@@ -52,8 +56,9 @@
 | `lab/site/health.ts`, test | 11 | The lab's health |
 | `lab/site/director.ts`, `notifications.ts`, `http/control.ts`, tests; `server/auth/check.ts`, `site.ts`, `main.ts`, `Dockerfile` | 12 | The lab's Director and the control API |
 | `lab/compose.yml`, `compose.test.yml`, `lab/config/apache/`, `lab/lab.sh`, `tests/make/lab.sh`, `Makefile`, `README.md`, `CLAUDE.md` | 13 | Prometheus, Alertmanager, the render in compose, `lab-check` |
-| `lab/tests/lab.ts`, `chain.test.ts`, `rules.test.ts`, `agree.test.ts` | 14 | Lab tests 1, 7 and 8 |
-| `lab/tests/rack.test.ts`, `bmc.test.ts`, `lab/compose.yml` | 15 | Lab tests 2 and 3, the memory limits |
+| `lab/tests/lab.ts`, `chain.test.ts`, `rules.test.ts`, `vitest.config.ts` | 14 | The quick lab tests, 1 and 7, in `make lab-test` |
+| `lab/tests/vitest.slow.config.ts`, `lab/tests/slow/bmc.test.ts`, `slow/agree.test.ts`, `lab/lab.sh`, `tests/make/lab.sh`, `Makefile`, `README.md`, `CLAUDE.md` | 15 | `make lab-test-slow`, with tests 3 and 8 |
+| `lab/tests/slow/rack.test.ts`, `slow/inhibit.test.ts`, `lab/compose.yml` | 16 | Tests 2 and 9, the memory limits |
 
 ---
 
@@ -166,6 +171,7 @@
 
 **Interfaces:**
 - `slurmExporterMetrics(w: World): string`, the series of section 4, as the maintainer's slurm_exporter writes them with `--no-collector.nodes.feature-set`: `slurm_nodes_*` carry `partition` only (my call: the spec's label list; the exporter's default adds `active_feature_set`).
+- **No `slurm_scheduler_jobs_*`.** No lab test and no demo step needs `SlurmJobFailureRateHigh`, and the simulator keeps no scheduler statistics, so the view serves neither `slurm_scheduler_jobs_failed` nor `_submitted`: the fixed failure-rate rule loads, stays healthy and yields nothing (test 7).
 - `supervisionExporterMetrics(w: World): string`, the five metrics of the Supervision README.
 - Label values escape `\` as `\\`, `"` as `\"` and a line feed as `\n`, in every view.
 
@@ -308,9 +314,11 @@
 - Modify: `.prettierignore` (`lab/config/rules/prod/`: `make format` would rewrite them), `vite.config.ts` (the `lab` project includes `lab/render/**/*.test.ts`)
 
 **Interfaces:**
-- Produces the seven files the render copies (Task 9), and `SOURCE.md` with one table row per file: `` | `<file>` | `<git blob id at the commit>` | <why the lab loads it> | ``.
+- Produces the seven files the render copies (Task 9), and `SOURCE.md` with one table row per file: `` | `<file>` | `<commit>` | `<git blob id at that commit>` | <why the lab loads it> | ``.
 
-**The files, and why each one** (spec section 7: the domains whose metrics the lab serves):
+**When it starts.** Once the pull request that fixes `slurm.yml` in `SckyzO/alerts_prometheus` is merged (maintainer, answer 11). The fix brings `slurm.yml`'s `cluster:slurm_job_failure_rate:ratio15m` in line with `monitoring/prometheus/rules.yml` of the maintainer's slurm_exporter: `rate(slurm_scheduler_jobs_failed[15m]) / (rate(slurm_scheduler_jobs_submitted[15m]) > 0)`. At `00f2c49` it reads `slurm_scheduler_jobs_failed_total` and `_submitted_total`, which slurm_exporter dropped in v1.8.2. `FIX` below is the commit that merges it, which the maintainer gives.
+
+**The files, and why each one** (spec section 7: the domains whose metrics the lab serves). Six come from `00f2c49`, and `slurm.yml` from `FIX` (maintainer):
 
 | File | Blob at `00f2c49` | Why |
 |---|---|---|
@@ -319,20 +327,26 @@
 | `memory.yml` | `278d57c361933b5b26c22bf60980c564caa4baee` | `HostOutOfMemory` on full nodes |
 | `hwmon.yml` | `4807b326185379ecd55d9f5bc1a04869dfd1e63e` | `HostPhysicalComponentTooHot` on `node_hwmon_temp_celsius`, which the GPU scenario's heat moves |
 | `ipmi_exporter.yml` | `eb719c0fec1d0a8210fc4867dea1c8a445c3dfa1` | `IpmiExporterDown` (once per collector) and `IpmiChassisPowerOff` |
-| `slurm.yml` | `96f63f1983394d6bab3fdb1e08a7babab84f1bbc` | `SlurmNodeCritical`, `SlurmNodeWarning`, `SlurmPartitionNodesDown` |
+| `slurm.yml` | Not taken from `00f2c49` (`96f63f1983394d6bab3fdb1e08a7babab84f1bbc` there). Its blob at `FIX` goes in `SOURCE.md`, filled in by the builder | `SlurmNodeCritical`, `SlurmNodeWarning`, `SlurmPartitionNodesDown` |
 | `prometheus-alert.yml` | `b3639cc3eff932d3b44ab58635347d1b5880ab9f` | The pipeline's own health, the dead man switch, and the `prometheus_master` and `alertmanager` jobs it expects |
 
-- [ ] **Step 1: Take the source, outside the worktree.** `gh repo clone SckyzO/alerts_prometheus "$ALERTS" -- --depth 1`, with `ALERTS` a scratch directory outside the worktree. `git -C "$ALERTS" rev-parse HEAD` gives `00f2c4925b4a8130259267f1e3a8960f3fc2c300`. If the head has moved, stop and ask the maintainer which commit to copy.
-- [ ] **Step 2: Review each file before copying.** Read the seven files in `$ALERTS/alerts/` in full, then run these checks. Each must find nothing:
-  - the names of the source's client directories, which stay out of this repository: `for name in $(ls "$ALERTS/client"); do grep -il -- "$name" "$ALERTS"/alerts/{up,cpu,memory,hwmon,ipmi_exporter,slurm,prometheus-alert}.yml; done`;
-  - `git -C "$ALERTS" hash-object alerts/<file>` for each file equals the table above;
-  - the patterns of step 3's test, run with `grep -nE` on the seven files: only the two placeholder hosts match.
+- [ ] **Step 1: Take the source, outside the worktree.** `gh repo clone SckyzO/alerts_prometheus "$ALERTS"`, with `ALERTS` a scratch directory outside the worktree, and its whole history. Then lay out the seven files in `$PICK`, another scratch directory:
+  - `git -C "$ALERTS" show 00f2c4925b4a8130259267f1e3a8960f3fc2c300:alerts/<file> > "$PICK/<file>"` for the six;
+  - `git -C "$ALERTS" show "$FIX:alerts/slurm.yml" > "$PICK/slurm.yml"`.
 
-  On 2026-12-18 the review found no client name, address or e-mail. Every file has commented `runbook_url` and `dashboard_url` lines on `wiki.company.local` and `grafana.company.local`: placeholders that point nowhere. They are copied as they are, and the test allows those two hosts only.
+  `git -C "$ALERTS" merge-base --is-ancestor 00f2c49 "$FIX"` exits 0, and `git -C "$ALERTS" diff --stat 00f2c49 "$FIX"` names what else the fix changed. If `FIX` is missing or the pull request is not merged, stop and ask the maintainer.
+- [ ] **Step 2: Review each file before copying.** Read the seven files in `$PICK` in full, `slurm.yml` again since the fix changed it, then run these checks. Each must find nothing:
+  - the names of the source's client directories, which stay out of this repository: `for name in $(git -C "$ALERTS" ls-tree --name-only "$FIX" client/ | xargs -n1 basename); do grep -il -- "$name" "$PICK"/*.yml; done`;
+  - `git hash-object "$PICK/<file>"` for each of the six equals the table above;
+  - `grep -nE 'slurm_scheduler_jobs_[a-z]+_total' "$PICK/slurm.yml"`: the fix leaves none;
+  - the patterns of step 3's test, run with `grep -nE` on the seven files: only the two example hosts match.
+
+  On 2026-12-18 the review of `00f2c49` found no client name, address or e-mail. Every file has commented `runbook_url` and `dashboard_url` lines on `wiki.company.local` and `grafana.company.local`, example values that point nowhere. They are copied as they are, and the test allows those two hosts only (maintainer, answer 10).
 - [ ] **Step 3: Write the failing test** `lab/render/prod-rules.test.ts`:
   - the directory holds exactly the seven files and `SOURCE.md`;
   - each file's git blob id, `sha1('blob ' + byteLength + '\0' + bytes)`, equals its row in `SOURCE.md`;
-  - `SOURCE.md` names `SckyzO/alerts_prometheus` and `00f2c4925b4a8130259267f1e3a8960f3fc2c300`;
+  - `SOURCE.md` names `SckyzO/alerts_prometheus`. Its commit column is `00f2c4925b4a8130259267f1e3a8960f3fc2c300` for the six, and another full commit id for `slurm.yml`;
+  - `slurm.yml` holds `slurm_scheduler_jobs_failed[` and `slurm_scheduler_jobs_submitted[`, and no `slurm_scheduler_jobs_<name>_total`: a copy taken again from `00f2c49` fails here;
   - no line of the seven files holds:
     - an IPv4 address, `\b(\d{1,3}\.){3}\d{1,3}\b`;
     - an e-mail address, `[\w.+-]+@[\w-]+(\.[\w-]+)+`;
@@ -340,13 +354,14 @@
     - a dotted name, `\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(local|lan|internal|intra|corp|home|com|net|org|fr|eu|io)\b`, other than those two;
   - each file parses with `yaml` into a `groups` list, each group with a `name` and `rules`.
 - [ ] **Step 4: Run.** `./devctl run pnpm vitest run lab/render/prod-rules.test.ts`. Expected: FAIL, nothing is copied yet.
-- [ ] **Step 5: Copy** the seven files with `cp`, and write `SOURCE.md`, in my voice:
-  - where the files come from: the repository, the commit, and its date (2026-07-09);
+- [ ] **Step 5: Copy** the seven files from `$PICK` with `cp`, and write `SOURCE.md`, in my voice:
+  - where the files come from: the repository, and both commits with their dates (`00f2c49`, 2026-07-09, for six files; `FIX` for `slurm.yml`);
+  - why `slurm.yml` comes from a later commit: its failure-rate rule read the names slurm_exporter dropped in v1.8.2;
   - that I authorize this use of my generic rules, and that nothing is fetched at run time;
-  - the table above;
-  - the review of step 2, the two placeholder hosts included;
+  - the table, with its commit column;
+  - the review of step 2, the two example hosts included;
   - how to update them: copy again from a newer commit, in a pull request of its own, then change the table and run `make check`.
-- [ ] **Step 6: Run** the test, then `flock "$BUILD_LOCK" make check`. Expected: PASS, and `git diff --no-index "$ALERTS/alerts/up.yml" lab/config/rules/prod/up.yml`, and the same for the six others, shows nothing.
+- [ ] **Step 6: Run** the test, then `flock "$BUILD_LOCK" make check`. Expected: PASS, and `git diff --no-index "$PICK/up.yml" lab/config/rules/prod/up.yml`, and the same for the six others, shows nothing.
 - [ ] **Step 7: Commit.** `chore(lab): copy the generic prod rules from my alerts repository, with their source`
 
 ### Task 8: The reference inventory and the Prometheus render
@@ -488,7 +503,10 @@ services:
 **The reference,** `alertmanager.yml`: the role's default `prometheus_server_alertmanager_raw_configuration`, with only `route.group_by` and `inhibit_rules` changed (my call: a site can diff it against the role's default):
 - `global` (`smtp_smarthost: 'localhost:25'`, `smtp_from: 'alertmanager@your_domain'`, `smtp_require_tls: false`), and the receiver `sys-admin-team` with its e-mail, as the role ships them;
 - `route`: `group_by: [alertname, cluster, rack]`, `group_wait: 1m`, `group_interval: 10m`, `repeat_interval: 3h`, `receiver: sys-admin-team`;
-- `inhibit_rules`: the two of section 7. The role's default rule rewritten in `*_matchers`, then `HostInstanceDown` with `job=~".+_node_exporter"` and `host=~".+"`, inhibiting `BlueBanquiseHostError|IpmiExporterDown` with `equal: [host]`.
+- `inhibit_rules`: the two of section 7:
+  - the role's default rule, rewritten in `*_matchers`, with `host` added: `source_matchers: ['severity="critical"']`, `target_matchers: ['severity="warning"']`, `equal: [alertname, cluster, service, host]`. A critical alert then mutes the same alert's warning on its own host only (maintainer). L5 proposes this to the collection. A comment above the rule says what it changes from the role's default and why;
+  - then `HostInstanceDown` with `job=~".+_node_exporter"` and `host=~".+"`, inhibiting `BlueBanquiseHostError|IpmiExporterDown` with `equal: [host]`.
+- **What `host` does not reach.** An alert with no `host` label compares an empty value, so the fix leaves those as before. In the copied rules, `cpu.yml` aggregates its recording rules `by (instance, job, cluster)`: `HostHighCpuLoad`, `HostCpuHighIowait` and `HostSystemSaturation` carry `instance` but no `host`. A critical one still mutes their warning on every host. The lab keeps the rule as decided. The report brings this to the maintainer for L5, since `instance` in `equal`, or `host` kept by those recording rules, would cover them.
 
 **The lab's inhibition,** `LAB_INHIBIT`: `source_matchers: ['alertname="DemoHostDown"', 'host=~".+"']`, `target_matchers: ['alertname=~"BlueBanquiseHostError|IpmiExporterDown|DemoBMCDown"']`, `equal: [host]`.
 
@@ -505,7 +523,7 @@ services:
   - **`alertmanager.test.ts`,** on the real reference:
     - `route.receiver` is `lab-webhook`, `group_by` `[alertname, cluster, rack]`, `group_wait` `45s`, `group_interval` `1m`, and `repeat_interval` `3h`, the reference's;
     - `receivers` is `[LAB_RECEIVER]`;
-    - `inhibit_rules` is the reference's two, then `LAB_INHIBIT`;
+    - `inhibit_rules` is the reference's two, then `LAB_INHIBIT`. The first one's `equal` is exactly `[alertname, cluster, service, host]`;
     - the reference object is unchanged afterward (a deep copy taken before, compared).
   - **`render.test.ts`:**
     - **the names:** `compose.yml`'s aliases are the 488 inventory names, unique, `mg1` among them, and `LAB_PROD_RULES` is the list above;
@@ -706,7 +724,7 @@ A call that times out gives `timed out after 2000 ms`. L3 adds Loki and Alloy, a
   - `command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=2d]`;
   - `depends_on: site: condition: service_healthy`, so the first scrape finds the site;
   - a healthcheck `['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9090/-/ready']` every 2 s. The image is busybox, with `wget`;
-  - `mem_limit: 1024m`, provisional until Task 15 measures it.
+  - `mem_limit: 1024m`, provisional until Task 16 measures it.
 - **`alertmanager`:**
   - `image: ${LAB_ALERTMANAGER_IMAGE:?}`, `read_only: true`;
   - `./.render/alertmanager:/etc/alertmanager:ro`;
@@ -734,7 +752,7 @@ A call that times out gives `timed out after 2000 ms`. L3 adds Loki and Alloy, a
 - [ ] **Step 4: Docs.**
   - **README, Development:**
     - two rows, `make lab-render` and `make lab-check`. The render runs in the dev image on the installed dependencies, so `make build-image install` comes first, as for the other targets;
-    - `lab-test` now runs Prometheus and Alertmanager on the rendered configuration, and its tests last about ten minutes;
+    - `lab-test` now runs Prometheus and Alertmanager on the rendered configuration, and stays at about two minutes (Task 15 adds `lab-test-slow` for the rest);
     - `lab-up` waits for the lab's health and prints its URL.
   - **CLAUDE.md:**
     - Commands: `make lab-render` and `make lab-check`;
@@ -745,18 +763,32 @@ A call that times out gives `timed out after 2000 ms`. L3 adds Loki and Alloy, a
   - `make lab-down`, then `make lab-clean`: no container is left, and `lab/.render/` is gone.
 - [ ] **Step 6: Commit.** `feat(lab): run Prometheus and Alertmanager on the render, with make lab-check`
 
-### Task 14: Lab tests 1, 7 and 8
+### Task 14: The quick lab tests, 1 and 7
+
+**The two levels** (maintainer, answer 13). A test that waits only on scrapes and rule evaluations is quick: it runs in `make lab-test`, which stays at about two minutes, the lab's start included. A test that waits for an alert to fire, through a rule's `for`, or for a notification, through `group_wait`, is slow: it runs in `make lab-test-slow` (Task 15). So:
+
+| Test | Level | What it waits on |
+|---|---|---|
+| 1, the chain is up | `lab-test` | One scrape of every target |
+| 7, the prod rules | `lab-test` | Two evaluations |
+| 5, 6 and the direct checks of L1 | `lab-test` | A pack job |
+| 3, a dead BMC | `lab-test-slow` | `DemoBMCDown`'s `for` |
+| 8, the world and the chain agree | `lab-test-slow` | `DemoHostDown`'s `for`, three times |
+| 2, an alert travels the real chain | `lab-test-slow` | `for`, `group_wait`, a reboot |
+| 9, the default inhibition holds per host | `lab-test-slow` | `group_wait` |
 
 **Files:**
-- Create: `lab/tests/chain.test.ts` (test 1), `lab/tests/rules.test.ts` (test 7), `lab/tests/agree.test.ts` (test 8)
-- Modify: `lab/tests/lab.ts`
+- Create: `lab/tests/chain.test.ts` (test 1), `lab/tests/rules.test.ts` (test 7)
+- Modify: `lab/tests/lab.ts`, `lab/tests/vitest.config.ts` (`include: ['lab/tests/*.test.ts']`: the top level only, so `lab/tests/slow/` stays out)
 
 **Interfaces,** in `lab/tests/lab.ts`:
 - `PROMETHEUS`, `ALERTMANAGER` and `CONTROL`, from `LAB_PROMETHEUS`, `LAB_ALERTMANAGER` and `LAB_CONTROL`. A missing one throws, as L1's settings do;
 - `query(expr: string): Promise<{ metric: Record<string, string>; value: [number, string] }[]>`, from `/api/v1/query`;
 - `activeTargets()`, `promRules()` and `promAlerts()`, the `data` of `/api/v1/targets?state=active`, `/api/v1/rules` and `/api/v1/alerts`;
 - `amAlerts(filter: string[]): Promise<AmAlert[]>`, `GET /api/v2/alerts` with each matcher as a `filter`;
+- `amPost(alerts: { labels: Record<string, string>; annotations?: Record<string, string>; startsAt: string; endsAt: string }[]): Promise<void>`, `POST /api/v2/alerts`, which throws unless 200;
 - `control(path: string, json?: unknown): Promise<Response>`, a `GET`, or a `POST` of `json`;
+- `notificationsSince(t0: number)`, the control API's `notifications` whose `received_at` is at or after `t0`;
 - `resetWorld(): Promise<void>`, `POST reset`.
 
 Each file runs `resetWorld()` in `beforeAll` (my call: the files share one lab, and Vitest does not run them in a set order).
@@ -772,52 +804,83 @@ Each file runs `resetWorld()` in `beforeAll` (my call: the files share one lab, 
     - **who is down.** `expect.poll`, within 60 s: the `host` labels of `up{job=~".+_node_exporter"} == 0` equal `/lab/api/expected`'s `not_answering`, and both are `['c212']`. `up{job=~"ipmi_.+|fn_gpu_dcgm_exporter"} == 0` is empty.
   - **`rules.test.ts`, test 7:**
     - **the groups.** Each file of `lab/config/rules/prod/` (read with `yaml` from the workspace) has its groups in `/api/v1/rules`, with `file` `/etc/prometheus/rules/prod/<file>`. So do `bluebanquise` and `demo`;
-    - **two evaluations.** Note each group's `lastEvaluation`. `expect.poll`, within 60 s, until every group has a later one; then every rule's `health` is `ok`;
+    - **two evaluations.** Note each group's `lastEvaluation`. `expect.poll`, within 60 s, until every group has a later one; then every rule's `health` is `ok`. That includes `cluster:slurm_job_failure_rate:ratio15m`, which has no data in the lab (Task 3);
     - **the CPU rules.** Within 60 s, `instance:node_cpu_utilization:percent` and `instance:node_load15_per_core:ratio` each give 12 series, `login[1-4]:9100` and `svc[1-8]:9100`;
     - **BBUI's recording rule.** `instance:node_memory_used:percent` gives 487 series, every host but c212.
-  - **`agree.test.ts`, test 8,** explicit timeout 240 000:
+- [ ] **Step 2: Run.** `flock "$BUILD_LOCK" make lab-test`. Expected: FAIL on the new files, L1's tests passing.
+- [ ] **Step 3: Implement** the helpers, and correct what the tests find in Tasks 1 to 13, each fix with its own failing unit test first.
+- [ ] **Step 4: Run** `flock "$BUILD_LOCK" make check`, then `time flock "$BUILD_LOCK" make lab-test`, with the image and the render already built. Expected: PASS in about two minutes, the lab's start included (maintainer). Past three, find the slow wait before going on. The 488 aliases work (spec, "Left to the builder"). If they do not, stop and bring the failure to the maintainer before moving to `extra_hosts`.
+- [ ] **Step 5: Commit.** `test(lab): the chain is up and the prod rules load`
+
+### Task 15: `make lab-test-slow`, with tests 3 and 8
+
+**Files:**
+- Create: `lab/tests/vitest.slow.config.ts`, `lab/tests/slow/bmc.test.ts` (test 3), `lab/tests/slow/agree.test.ts` (test 8)
+- Modify: `lab/lab.sh`, `tests/make/lab.sh`, `Makefile`, `README.md`, `CLAUDE.md`
+
+**Interfaces:**
+- `lab/tests/vitest.slow.config.ts` takes the quick config's `test` settings and sets `include: ['lab/tests/slow/*.test.ts']`, one file at a time, as the quick set. It spreads them rather than calling `mergeConfig`, which would append the two `include` lists.
+- **`lab/lab.sh test-slow`:** the same steps as `test`, with the runner's command `pnpm vitest run --config lab/tests/vitest.slow.config.ts`: `run --rm runner pnpm vitest run --config lab/tests/vitest.slow.config.ts`. One function runs both, so the teardown and the exit code stay L1's.
+- **The Makefile:** `lab-test-slow: lab-image lab-render ## The slow lab tests: the scenarios that wait for the rules' delays (no host port, under the e2e lock)` runs `tests/e2e-lock.sh lab/lab.sh test-slow` (maintainer: both levels take the e2e lock).
+
+- [ ] **Step 1: Write the failing tests.**
+  - **`tests/make/lab.sh`, test-slow:** the calls are exactly `up`, `exec -T site node /app/dist-lab/main.js wait-healthy 60`, `run --rm runner pnpm vitest run --config lab/tests/vitest.slow.config.ts`, `down`. With `FAKE_RUN_STATUS=3`, it exits 3 and `down` is called.
+  - **`slow/bmc.test.ts`, test 3:**
+    - within 60 s, `ipmi_up{host="c330"}` gives four series at 0, while `up{job="fn_compute_node_exporter",host="c330"}` is 1;
+    - within 90 s, `DemoBMCDown` with `host="c330"` is active in Alertmanager. At that point, `/api/v1/alerts` holds no `DemoHostDown` on c330, pending or firing.
+  - **`slow/agree.test.ts`, test 8,** explicit timeout 240 000:
     - **at the baseline:** `expect.poll`, within 60 s (`for` 15 s, a scrape, an evaluation, and margin), until the hosts of `ALERTS{alertname="DemoHostDown",alertstate="firing"}` equal `expected.not_answering`: `['c212']`;
     - **a host off.** `jdoe` posts `{"hosts":"c001","action":"off"}` to `${HTTP}/webui/operation/api/power`, and gets 202. Within 60 s, `not_answering` is `['c001', 'c212']`, and the firing `DemoHostDown` are on the same hosts;
     - **a host back.** `jdoe` powers c001 on. Right after the 202, `not_answering` still holds c001: off until the job's batch, then booting. Within 90 s, both are back to `['c212']`.
-- [ ] **Step 2: Run.** `flock "$BUILD_LOCK" make lab-test`. Expected: FAIL on the new files, L1's tests passing.
-- [ ] **Step 3: Implement** the helpers, and correct what the tests find in Tasks 1 to 13, each fix with its own failing unit test first.
-- [ ] **Step 4: Run** `flock "$BUILD_LOCK" make check`, then `flock "$BUILD_LOCK" make lab-test`. Expected: PASS. The 488 aliases work (spec, "Left to the builder"). If they do not, stop and bring the failure to the maintainer before moving to `extra_hosts`.
-- [ ] **Step 5: Commit.** `test(lab): the chain is up, the prod rules load, and the world and the chain agree`
+- [ ] **Step 2: Run.** `tests/make/lab.sh`, then `flock "$BUILD_LOCK" make lab-test-slow`. Expected: FAIL, `test-slow` is unknown.
+- [ ] **Step 3: Implement** the config, `lab.sh test-slow` and the target, then what the tests find, each fix with its own failing unit test first.
+- [ ] **Step 4: Docs.**
+  - **README, Development:** a row for `make lab-test-slow`: the scenarios that wait for the rules' real delays, a few minutes each; and the `flock` paragraph names it next to `make lab-test`.
+  - **CLAUDE.md, Commands:** `make lab-test-slow` next to `make lab-test`.
+- [ ] **Step 5: Run** `flock "$BUILD_LOCK" make check`, then `flock "$BUILD_LOCK" make lab-test`, then `flock "$BUILD_LOCK" make lab-test-slow`. Expected: PASS. `make lab-test` runs neither file of `lab/tests/slow/`.
+- [ ] **Step 6: Commit.** `test(lab): add make lab-test-slow, with a dead BMC and the world and the chain agreeing`
 
-### Task 15: Lab tests 2 and 3, and the memory limits
+### Task 16: Tests 2 and 9, and the memory limits
 
 **Files:**
-- Create: `lab/tests/rack.test.ts` (test 2), `lab/tests/bmc.test.ts` (test 3)
+- Create: `lab/tests/slow/rack.test.ts` (test 2), `lab/tests/slow/inhibit.test.ts` (test 9)
 - Modify: `lab/compose.yml` (`mem_limit`), `lab/compose.test.yml` (the runner's, if it moved)
 
 **Interfaces:** consumes Task 14's helpers, and `expand` from `src/data/nodeset`.
 
+**Test 9 posts its alerts to Alertmanager** (my call). The difference shows between two hosts at two severities of one alert. No copied rule gives that quickly: every alert of the prod set at both severities waits 5 minutes or more, and the CPU ones carry no `host`. The test sends what Prometheus would send, under an alert name of its own, `LabInhibitionCheck`, which no rule and no other inhibition matches. With the role's default rule, the warning on c041 below would be muted too.
+
 - [ ] **Step 1: Write the failing tests.**
-  - **`rack.test.ts`, test 2,** explicit timeout 420 000:
+  - **`slow/rack.test.ts`, test 2,** explicit timeout 420 000:
     1. **The rack goes.** Read `state.now` as `t0`, then `select` rack and `next`.
     2. **One alert per host, within 90 s.** Alertmanager's `DemoHostDown` with `rack="r05"` are exactly the 32 hosts of `c[129-160]`, each with `demo="true"`; outside r05, only c212.
     3. **Inhibited, within 150 s** (`for` 1 min, a scrape, an evaluation, and margin). For each of the 32:
        - its `BlueBanquiseHostError` and its `DemoBMCDown` have `status.state` `suppressed`;
        - their `status.inhibitedBy` holds the fingerprint of that host's `DemoHostDown`.
-    4. **One notification, within 150 s.** Among the notifications received after `t0`, the first `firing` one whose `groupLabels` are `{ alertname: 'DemoHostDown', cluster: 'atlas', rack: 'r05' }` holds 32 alerts, exactly `c[129-160]`.
+    4. **One notification, within 150 s.** Among `notificationsSince(t0)`, the first `firing` one whose `groupLabels` are `{ alertname: 'DemoHostDown', cluster: 'atlas', rack: 'r05' }` holds 32 alerts, exactly `c[129-160]`.
     5. **Power back.** `next` (step 2), then `next` (step 3). At that moment, that notification is still the only firing one of its group.
     6. **Resolved, within 90 s.** Alertmanager holds no active `DemoHostDown` with `rack="r05"`.
     7. **Rebooted, within 150 s** (`for` 1 min). Prometheus has `HostSystemReboot` firing for the 32 instances `c129:9100` to `c160:9100`.
-  - **`bmc.test.ts`, test 3:**
-    - within 60 s, `ipmi_up{host="c330"}` gives four series at 0, while `up{job="fn_compute_node_exporter",host="c330"}` is 1;
-    - within 90 s, `DemoBMCDown` with `host="c330"` is active in Alertmanager. At that point, `/api/v1/alerts` holds no `DemoHostDown` on c330, pending or firing.
-- [ ] **Step 2: Run.** `flock "$BUILD_LOCK" make lab-test`. Expected: FAIL on the new files.
-- [ ] **Step 3: Implement** what they find, each fix with its own failing unit test first.
+  - **`slow/inhibit.test.ts`, test 9 (maintainer),** explicit timeout 180 000:
+    1. **Three alerts.** Note the time as `t0`. `amPost` three alerts with `alertname: 'LabInhibitionCheck'`, `cluster: 'atlas'` and `rack: 'r02'`: `critical` on c040, `warning` on c040, `warning` on c041. `startsAt` is now, and `endsAt` 10 minutes later, so that they end on their own if the test stops.
+    2. **Muted on its own host only, within 60 s.** In `amAlerts(['alertname="LabInhibitionCheck"'])`:
+       - the warning on c040 is `suppressed`, and its `inhibitedBy` is exactly the fingerprint of the critical on c040;
+       - the warning on c041 is `active`, with an empty `inhibitedBy`;
+       - the critical is `active`.
+    3. **Notified, within 120 s** (`group_wait` 45 s and margin). The first `firing` notification since `t0` whose `groupLabels` are `{ alertname: 'LabInhibitionCheck', cluster: 'atlas', rack: 'r02' }` holds exactly two alerts: the critical on c040 and the warning on c041.
+    4. **Cleanup,** in `afterAll`: the same three, posted again with `endsAt` now.
+- [ ] **Step 2: Run.** `flock "$BUILD_LOCK" make lab-test-slow`. Expected: FAIL on the new files.
+- [ ] **Step 3: Implement** what they find, each fix with its own failing unit test first. To check that test 9 tells the two rules apart, take `host` out of the reference's rule once, by hand (`make lab-test-slow` renders again, so the rendered file cannot be edited): `flock "$BUILD_LOCK" make lab-test-slow` fails in test 9 at step 2, on c041, and nowhere else. Then `git checkout` the reference.
 - [ ] **Step 4: Memory limits,** as L1 measured them.
   1. `make lab-up`.
   2. Read `docker stats --no-stream`, and each container's `/sys/fs/cgroup/memory.peak`:
      - after 10 minutes at rest;
      - during a rack scenario run with `curl -X POST -H 'Content-Type: application/json' -d '{"id":"rack"}' http://127.0.0.1:18080/lab/api/scenario`, then `-d '{}'` to `…/scenario/next`;
-     - during a `make lab-test` under its own project.
+     - during a `make lab-test-slow` under its own project.
   3. Each service gets `mem_limit` at about twice its highest reading, rounded up to 64 MiB. The site's comment in `lab/compose.yml` is measured again, as it asks.
-  4. `make lab-test` again: PASS.
-- [ ] **Step 5: Run** `flock "$BUILD_LOCK" make check`, then `flock "$BUILD_LOCK" make lab-test`. Expected: PASS, and `docker ps -a --filter label=com.docker.compose.project=<the test project>` empty afterward.
-- [ ] **Step 6: Commit.** `test(lab): an alert travels the real chain, and a dead BMC is told from a dead host`
+  4. `make lab-test` and `make lab-test-slow` again: PASS.
+- [ ] **Step 5: Run** `flock "$BUILD_LOCK" make check`, then `flock "$BUILD_LOCK" make lab-test`, then `flock "$BUILD_LOCK" make lab-test-slow`. Expected: PASS, and `docker ps -a --filter label=com.docker.compose.project=<the test project>` empty after each.
+- [ ] **Step 6: Commit.** `test(lab): an alert travels the real chain, and a critical alert mutes its own host's warning only`
 
 ---
 
@@ -843,14 +906,19 @@ Each file runs `resetWorld()` in `beforeAll` (my call: the files share one lab, 
 13. **The cluster is `atlas`,** BBUI's default cluster name.
 14. **The tools' images, current and floor, live in `lab.sh`.** Compose reads the current ones from its environment.
 15. **`lab-down` and `lab-clean` use the base files only.** `make lab-clean` removes `lab/.render/`, and `lab.sh` never does, so `make test-make` leaves a developer's render alone.
-16. **`lab-up` and `lab-test` wait for the health from inside the site's container** (`wait-healthy`), since the host has no HTTP client among its requirements. `lab-up` sends SIGHUP to Prometheus and Alertmanager after `up`.
+16. **`lab-up`, `lab-test` and `lab-test-slow` wait for the health from inside the site's container** (`wait-healthy`), since the host has no HTTP client among its requirements. `lab-up` sends SIGHUP to Prometheus and Alertmanager after `up`.
 17. **The health's `targets` part asks that every target was scraped once,** not that all are up: c212 is off at the baseline. The spec is corrected to say so.
 18. **The control API answers each write with the state.** It answers 409 with no scenario and past the last step, and takes bodies up to 8 MiB. It keeps the last 100 notifications.
 19. **`lab-check` runs every check** and fails once at the end, and it reads `LAB_RENDER`.
 20. **Prometheus and Alertmanager keep their images' anonymous volumes in the demo** until L4 names them. The test profile mounts `tmpfs`.
 21. **Each lab test file resets the world first,** and test 8 also powers c001 off and on through the Operation pack.
-22. **The prod rules' provenance is a test:** git blob ids against `SOURCE.md`, and a content check that allows only the two placeholder hosts. The client names are checked when the files are copied, outside the repository, so that no list of them lands here.
+22. **The prod rules' provenance is a test:** git blob ids against `SOURCE.md`, and a content check that allows only the two example hosts, whose commented links are copied as they are (maintainer). The client names are checked when the files are copied, outside the repository, so that no list of them lands here.
 23. **Heavy runs take a shared lock,** `$BUILD_LOCK`, never `/tmp/bbui-e2e.lock` from outside.
+24. **Two levels of lab tests** (maintainer). `make lab-test` keeps the tests that wait on scrapes and evaluations, in about two minutes. `make lab-test-slow` keeps those that wait for an alert's `for` or a notification's `group_wait`: tests 2, 3, 8 and 9. Both take the e2e lock. The slow files live in `lab/tests/slow/`, with a config of their own.
+25. **`slurm.yml` comes from the alerts repository's fix,** the six other files from `00f2c49`, and `SOURCE.md` names both commits (maintainer). The lab serves no `slurm_scheduler_jobs_*`, since nothing it shows needs `SlurmJobFailureRateHigh` (my call).
+26. **The reference's default inhibition compares the host** (maintainer), and L5 proposes it to the collection. Alerts with no `host`, such as the CPU alerts of the copied rules, are not covered, and the report says so.
+27. **Test 9 posts its own alerts to Alertmanager,** under a name no rule uses, since no copied rule gives two severities of one alert on two hosts within minutes.
+28. **A floor that refuses a copied prod file** is dropped for that file only. `lab.sh check` leaves the file out of that floor's `check rules`, with the tool's message in a comment, and the pull request says so (my call).
 
 ## What I could not check
 
@@ -863,9 +931,11 @@ Each file runs `resetWorld()` in `beforeAll` (my call: the files share one lab, 
   - dcgm-exporter 4.10.0: `etc/default-counters.csv` and `internal/pkg/metriclabels/labels.go`;
   - slurm_exporter: `docs/metrics.md` and `docs/metrics-examples.md`.
 - **Whether 488 network aliases on one container work.** Test 1 decides, as the spec says.
-- **Whether promtool 2.55.1 and amtool 0.28.1 accept the render.** In particular the copied prod rules, which cannot be changed. `lab-check` decides. If a floor refuses a prod file, the maintainer decides between dropping that floor and that file.
+- **Whether promtool 2.55.1 and amtool 0.28.1 accept the render.** In particular the copied prod rules, which cannot be changed. `lab-check` decides. If a floor refuses a prod file, that floor is dropped for that file (call 28).
+- **What the alerts repository's fix holds,** besides the failure-rate rule. Task 7 reviews `slurm.yml` at `FIX` again before copying it.
 - **What ipmi_exporter answers for an unknown module:** a 400, or its default module. The lab chooses 400.
 - **Whether slurm_exporter writes `slurm_nodes_<state>` at 0** for a partition with no node in that state.
 - **Docker's default `tmpfs` mode (1777)** for Prometheus and Alertmanager running as `nobody`. `make lab-test` shows it.
+- **Checked, not assumed:** Alertmanager v0.35.1's `GET /api/v2/alerts` works out each alert's silence and inhibition when it is read (`predictAlertStatus` in `api/v2/api.go`), not from the last notification. Test 9 sees the inhibition before `group_wait`.
 - **Whether Go's HTTP client retries a GET once** on a closed kept-alive connection. Either way, `up` is 0.
 - **Whether the loki role keeps Ansible's `!unsafe` in the variables it renders.** That matters for L3 only.
