@@ -22,7 +22,7 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import { focusHeading, focusIsLost } from '../../app/focus';
+import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { USER, useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { cellState, slurmCellState } from '../../components/mapLayers';
@@ -389,13 +389,17 @@ export function IssuePanel({
   const { board } = ops;
   const { now } = snapshot;
 
-  // The whole item, whatever part of it the row was; else the return of the window (D11).
-  const item = itemOfHost(ops.items, node) ?? null;
-  const back =
-    item === null
-      ? (ops.stages.rows.find((row) => row.back?.hosts.includes(node) === true)?.back ?? null)
-      : null;
-  const hosts = item?.hosts ?? back?.hosts ?? null;
+  // The whole item, whatever part of it the row was; else the return of the window (D11). Its
+  // nodes as a set too, once per snapshot: the checks below run over every host of the cluster.
+  const { item, back, hosts, held } = useMemo(() => {
+    const item = itemOfHost(ops.items, node) ?? null;
+    const back =
+      item === null
+        ? (ops.stages.rows.find((row) => row.back?.hosts.includes(node) === true)?.back ?? null)
+        : null;
+    const hosts = item?.hosts ?? back?.hosts ?? null;
+    return { item, back, hosts, held: new Set(hosts) };
+  }, [ops.items, ops.stages.rows, node]);
 
   // The last title it showed on this node, for "This issue is over": the public one for a viewer.
   const titles =
@@ -423,13 +427,11 @@ export function IssuePanel({
     hosts: NONE_CHECKED,
   });
   const off = unchecked.node === node ? unchecked.hosts : NONE_CHECKED;
-  if (hosts !== null && [...off].some((name) => !hosts.includes(name))) {
-    setUnchecked({ node, hosts: new Set([...off].filter((name) => hosts.includes(name))) });
+  if (hosts !== null && [...off].some((name) => !held.has(name))) {
+    setUnchecked({ node, hosts: new Set([...off].filter((name) => held.has(name))) });
   }
   // In inventory order, as the item lists them.
-  const checked = snapshot.hosts.filter(
-    (h) => hosts?.includes(h.name) === true && !off.has(h.name)
-  );
+  const checked = snapshot.hosts.filter((h) => held.has(h.name) && !off.has(h.name));
 
   // Where the focus goes: the panel's heading, and the row that holds the node.
   const body = useRef<HTMLDivElement>(null);
@@ -454,6 +456,10 @@ export function IssuePanel({
   );
   // The heading takes the focus as the panel opens, and as a click on a row moves it.
   useLayoutEffect(() => focusHeading(heading()), [node, heading]);
+  // Closed with no row to go back to (a filter or another page of the table hides it, or its item
+  // ended), the page heading takes the focus rather than <body>: after the drawer's own return,
+  // which runs as the drawer leaves the page, before this cleanup.
+  useEffect(() => () => focusIfLost(), []);
   // An item that ends under the panel takes its controls with it: the heading keeps the focus,
   // unless a dialog over the panel has it.
   const over = hosts === null;

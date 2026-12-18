@@ -94,6 +94,8 @@ const openActions = (dialog: HTMLElement) => {
 };
 const claimsOf = (source: DataSource) =>
   RACK.map((host) => source.getSnapshot().board.claimByHost.get(host)?.by ?? null);
+const pageHeading = () => screen.getByRole('heading', { level: 1, name: 'Operations' });
+const simHost = (world: World, name: string) => world.hosts.find((h) => h.inv.name === name)!;
 
 describe('IssuePanel', () => {
   it('a row click opens it with ?issue=c330; Escape closes it and focuses the row', () => {
@@ -142,6 +144,20 @@ describe('IssuePanel', () => {
     expect(panel()).toHaveTextContent('On the 4 checked nodes: c[301-304].');
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(rowOf('c[302-304]')).toHaveFocus();
+  });
+
+  it('Escape on a panel whose row is not on the page gives the focus to the page heading', () => {
+    // Opened from the address, on a node the stage filter leaves out of the table.
+    renderAt('/operations?stage=taken&issue=c330', { world: createWorld(NOW) });
+    expect(
+      within(screen.getByRole('table', { name: 'Items' })).queryByText('c330', {
+        selector: '.font-mono',
+      })
+    ).toBeNull();
+    expect(headingOf(screen.getByRole('dialog'))).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(where()).toBe('?stage=taken');
+    expect(pageHeading()).toHaveFocus();
   });
 
   it('the header reads "4 nodes, since 11:08 (12 min), nobody on it", or "mlefevre is on 3 of 4 nodes since 09:10"', () => {
@@ -319,6 +335,21 @@ describe('IssuePanel', () => {
     expect(screen.queryByText(/are now yours/)).toBeNull();
   });
 
+  it('Probe now from the panel claims nothing: it changes nothing on the nodes', () => {
+    let probe = vi.fn();
+    const source = renderAt('/operations?issue=c301', {
+      wrap: (real) => {
+        probe = vi.fn(real.act.probe);
+        return { ...real, act: { ...real.act, probe } };
+      },
+    });
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Probe now' }));
+    expect(probe).toHaveBeenCalledOnce();
+    expect(probe.mock.calls[0][0]).toEqual(RACK);
+    expect(claimsOf(source)).toEqual([null, null, null, null]);
+    expect(within(panel()).getByRole('button', { name: 'Take it' })).toBeInTheDocument();
+  });
+
   it('the thread, oldest first; a comment is a note on every node of the item', async () => {
     const world = rackWorld();
     // Before the item started: not in its thread.
@@ -379,6 +410,27 @@ describe('IssuePanel', () => {
     });
   });
 
+  it('an item with no start of its own reads its whole thread', async () => {
+    // A check that fails with no Error event, and no first-seen time yet: no start of its own.
+    const world = rackWorld();
+    simHost(world, 'c305').sup.failed = { dmesg: 'EDAC MC0: 1 CE memory read error' };
+    addNote(world, ['c305'], 'DIMM A1 reseated', 'bob', AT - 3 * 24 * HOUR);
+    let queryThread = vi.fn();
+    renderAt('/operations?issue=c305', {
+      world,
+      wrap: (real) => {
+        queryThread = vi.fn(real.queryThread);
+        return { ...real, queryThread };
+      },
+    });
+    const dialog = screen.getByRole('dialog');
+    // No age to say, and no lower bound to the thread.
+    expect(dialog).toHaveTextContent('1 node, nobody on it');
+    expect(queryThread).toHaveBeenCalledWith(['c305'], 0);
+    const thread = await within(dialog).findByRole('list', { name: 'Thread' });
+    expect(thread).toHaveTextContent('DIMM A1 reseated');
+  });
+
   it('?issue=nope says "This issue is over"; an issue that ends keeps its last title', () => {
     renderAt('/operations?issue=nope');
     let dialog = panel('nope');
@@ -398,6 +450,22 @@ describe('IssuePanel', () => {
     expect(dialog).toHaveTextContent('This issue is over');
     expect(within(dialog).queryByRole('table', { name: 'Nodes' })).toBeNull();
     expect(headingOf(dialog)).toHaveFocus();
+    // No row holds c301 now: Close gives the focus to the page heading, not to <body>.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close drawer' }));
+    expect(where()).toBe('');
+    expect(pageHeading()).toHaveFocus();
+  });
+
+  it("a viewer's issue that ends keeps its public title", () => {
+    const world = createWorld(NOW);
+    const source = renderAt('/operations?issue=c098', { world, role: 'viewer' });
+    expect(panel('Slurm: drained')).toBeInTheDocument();
+    // c098 is resumed.
+    Object.assign(simHost(world, 'c098').slurm!, { drain: false, reason: '', reasonAt: null });
+    act(() => void source.store.markRead('alice'));
+    const dialog = panel('Slurm: drained');
+    expect(dialog).toHaveTextContent('This issue is over');
+    expect(dialog).not.toHaveTextContent(/IB link flapping/);
   });
 
   it('a viewer has no thread, and the actions are disabled with "Operator role needed."', () => {
@@ -439,5 +507,27 @@ describe('IssuePanel', () => {
         .getAllByRole('listitem')
         .map((li) => li.textContent)
     ).toEqual([expect.stringMatching(/Fan replaced$/), expect.stringMatching(/Resume$/)]);
+  });
+
+  it("a Back today row's actions claim nothing: its nodes are back in production", async () => {
+    const world = createWorld(NOW);
+    const drain = vi.fn((hosts: string[]) => {
+      const done = Object.fromEntries(hosts.map((host) => [host, { ok: true, detail: '' }]));
+      world.actions.unshift(
+        jobOf('j-drain-1', hosts, done, { started: NOW, ended: NOW, by: 'jdoe' })
+      );
+      return 'j-drain-1';
+    });
+    const source = renderAt('/operations?issue=c088', {
+      world,
+      wrap: (real) => ({ ...real, act: { ...real.act, drain } }),
+    });
+    fireEvent.click(openActions(panel('Fan replaced')).getByRole('menuitem', { name: /^Drain…/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Drain c088' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drain c088' }));
+    await screen.findByRole('dialog', { name: /^Drain c088: / });
+    expect(drain).toHaveBeenCalledOnce();
+    expect(source.getSnapshot().board.claimByHost.has('c088')).toBe(false);
+    expect(screen.queryByText(/now yours/)).toBeNull();
   });
 });

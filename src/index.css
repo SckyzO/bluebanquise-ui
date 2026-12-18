@@ -12,10 +12,10 @@
 @import '@sckyzo/cosmos-theme/vars';
 @import '@sckyzo/cosmos-theme/fonts';
 
-/* A page change moves the focus to the page's h1 (or to <main> on a page with none) through
-   tabindex="-1". The heading is no control: it takes the focus for a screen reader and the next
-   Tab, and draws no ring. */
-h1[tabindex='-1']:focus,
+/* A page change moves the focus to the page's h1 (or to <main> on a page with none), and a panel
+   or a section that opens or changes moves it to its h2, through tabindex="-1". The heading is no
+   control: it takes the focus for a screen reader and the next Tab, and draws no ring. */
+:is(h1, h2)[tabindex='-1']:focus,
 main[tabindex='-1']:focus {
   outline: none;
 }
