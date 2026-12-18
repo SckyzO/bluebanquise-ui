@@ -277,6 +277,15 @@ describe('TodoCard', () => {
     expect(doneLine()).toHaveTextContent('Written 20 minutes ago by jdoe: DIMM B2 replaced');
     expect(hasRow(1)).toBe(false);
   });
+  it('the blocked reason comes before Run in the DOM, and Run is described by it', () => {
+    show('c017');
+    const run = screen.getByRole('button', { name: 'Run the remaining steps' });
+    const reason = screen.getByText('Write down what was done first (step 2).');
+    expect(reason.tagName).toBe('P');
+    expect(reason.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(run).toHaveAttribute('aria-describedby', reason.id);
+  });
+
   it('Run is disabled with "Write down what was done first (step 2)."', () => {
     show('c017');
     const run = screen.getByRole('button', { name: 'Run the remaining steps' });

@@ -188,7 +188,9 @@ test('a source tile shows its summary whole at 390 px', async ({ page }) => {
 
 test('the Probes badge stays on one line at 390 px', async ({ page }) => {
   await page.goto('/hosts/c017');
-  const badge = page.getByRole('region', { name: 'Probes' }).getByText(/^(\d+ failed|All passed)$/);
+  const badge = page
+    .getByRole('region', { name: 'Probes' })
+    .getByText(/^\d+ of \d+ (failed|passed)$/);
   await expect(badge).toBeVisible();
   // One line of the badge is under 26 px high; two lines are over 40.
   const box = await badge.boundingBox();

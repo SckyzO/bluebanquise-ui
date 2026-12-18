@@ -10,6 +10,8 @@ export type Metric = {
   max?: number;
   /** Said when the series has no point. */
   empty: string;
+  /** The value above which the host is worth a look, in the unit of `format`. */
+  warnAbove?: number;
 };
 
 export const METRICS: Metric[] = [
@@ -21,12 +23,14 @@ export const METRICS: Metric[] = [
     min: 0,
     max: 100,
     empty: 'No sample',
+    warnAbove: 85,
   },
   {
     key: 'temperature',
     title: 'Temperature',
     format: (v) => `${v.toFixed(0)} °C`,
     empty: 'No sample',
+    warnAbove: 80,
   },
   {
     key: 'powerW',
@@ -35,6 +39,15 @@ export const METRICS: Metric[] = [
     empty: 'No sample: the BMC does not answer',
   },
 ];
+
+/** Whether the value, as a tile shows it (a whole unit), is above the metric's threshold. */
+export function overThreshold(metric: Metric, value: number | undefined): boolean {
+  return (
+    metric.warnAbove !== undefined &&
+    value !== undefined &&
+    Number(value.toFixed(0)) > metric.warnAbove
+  );
+}
 
 /** The most points a sparkline of the Overview draws. */
 export const SPARK_POINTS = 30;

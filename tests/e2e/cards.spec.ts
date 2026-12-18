@@ -72,6 +72,10 @@ test('the Drift findings draw no frame of their own', async ({ page }) => {
   // The steps follow their views: the probe that finds the drift brings the page back to g042's
   // Overview, where Identity says it, and its link opens the Inventory tab with the findings.
   const differs = page.getByRole('link', { name: /^Differs: / });
+  // Identity starts folded: its toggle is opened on each step, before looking for the drift.
+  const identity = page.getByRole('region', { name: 'Identity' }).getByRole('button', {
+    name: /Toggle/,
+  });
   // The Director's steps: out of production, the host's Back to production card has its own.
   const steps = page
     .getByRole('region', { name: 'Director' })
@@ -82,6 +86,14 @@ test('the Drift findings draw no frame of their own', async ({ page }) => {
     if (await next.isDisabled()) break;
     await next.click();
     await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
+    if (
+      (await identity.count()) > 0 &&
+      (await identity.getAttribute('aria-expanded')) === 'false'
+    ) {
+      // The Director's panel floats over the right column: the keyboard opens it, a click would land on the panel.
+      await identity.focus();
+      await page.keyboard.press('Enter');
+    }
   }
   await differs.click();
   await expectNoFrame(page.getByRole('table', { name: 'Drift findings' }));
