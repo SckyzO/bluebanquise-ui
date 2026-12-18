@@ -66,7 +66,10 @@ function SettingsPage({
   const { changed } = configDraft;
   const session = useSaveSession(configDraft, tab, setTab);
   return (
-    <PageContainer>
+    // The Shell already pads the page, and Cosmos PageContainer has no flush option: below `lg`
+    // this one drops its own padding (important, since its classes are joined without merging),
+    // and from `lg` it keeps its `lg:p-8`, as the approved layout has it.
+    <PageContainer className="max-lg:p-0!">
       <div className="flex flex-col gap-6">
         <PageHeader
           as="h1"
