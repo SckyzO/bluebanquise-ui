@@ -1,5 +1,6 @@
 // Action jobs and the AUDIT lines of the pack APIs. A job runs host by host on the world clock; the
 // AUDIT line is the one every write action prints to the journal of its pack.
+import { auditLine, type AuditResult } from '../../server/auth/audit';
 import type { ActionJob } from '../data/model';
 import { fold } from '../data/nodeset';
 import { uuid, uuidFromSix } from './rng';
@@ -66,22 +67,17 @@ export function startJob(w: World, spec: JobSpec): ActionJob {
   return job;
 }
 
-// A value quoted as JSON, as Python's json.dumps writes it: everything but ASCII stays readable,
-// the rest is escaped, so no text can write a fake second line.
-const quote = (value: string) =>
-  JSON.stringify(value).replace(
-    /[\u0080-￿]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
-  );
-
 interface AuditEntry {
   user: string;
   pack: ActionJob['pack'];
   /** `maintenance.start`, `acknowledge`… */
   action: string;
   hosts: string[];
-  /** `ok` (done) or `failed` (refused by the pack: not in maintenance…). */
-  result: 'ok' | 'failed';
+  /**
+   * `ok` (done), `failed` (refused by the pack: not in maintenance…) or `refused` (not allowed:
+   * the login check or the level).
+   */
+  result: AuditResult;
   message: string;
 }
 
@@ -90,16 +86,8 @@ interface AuditEntry {
  * is the X-BlueBanquise-Job header of the request, which Automation sends and BBUI does not: empty.
  */
 export function audit(w: World, e: AuditEntry): void {
-  const line = [
-    `user=${quote(e.user)}`,
-    `pack=${quote(e.pack)}`,
-    `action=${quote(e.action)}`,
-    `hosts=${quote(fold(e.hosts))}`,
-    `result=${quote(e.result)}`,
-    'job=""',
-    `message=${quote(e.message)}`,
-  ].join(' ');
-  pushJournal(w, e.pack, `AUDIT ${line}`);
+  const line = auditLine({ ...e, hosts: fold(e.hosts), job: '' });
+  pushJournal(w, e.pack, line);
 }
 
 /** The hosts among these that a running job of the pack holds. */
