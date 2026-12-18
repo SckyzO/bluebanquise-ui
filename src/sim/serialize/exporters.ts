@@ -1,8 +1,13 @@
 // The views of the exporters a BlueBanquise site runs, as Prometheus scrapes them: node_exporter and
-// dcgm-exporter on each host, ipmi_exporter once for all the BMCs. Pure functions of the world:
+// dcgm-exporter on each host, ipmi_exporter once for all the BMCs, slurm_exporter and the
+// Supervision exporter once for the cluster. Pure functions of the world:
 // every value reads the world clock and the hash of `metrics.ts`, and nothing draws.
+import { partitionsOf } from '../inventory';
 import { hash, hostSample, loadRatio } from '../metrics';
+import { slurmState } from '../slurm';
+import { supervisionState } from '../supervision';
 import { host, type SimHost, type World } from '../world';
+import { slurmHosts } from './slurm';
 
 /** The text format of client_golang. */
 export const TEXT_FORMAT = 'text/plain; version=0.0.4; charset=utf-8';
@@ -25,8 +30,12 @@ const COLLECTORS = ['bmc', 'chassis', 'dcmi', 'ipmi'];
 type Labels = Record<string, string>;
 type Sample = readonly [Labels, number];
 
+// A label value escapes `\\`, `"` and the line feed, whatever the view.
+const escapeValue = (v: string): string =>
+  v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+
 const labelsText = (labels: Labels): string => {
-  const pairs = Object.entries(labels).map(([k, v]) => `${k}="${v}"`);
+  const pairs = Object.entries(labels).map(([k, v]) => `${k}="${escapeValue(v)}"`);
   return pairs.length === 0 ? '' : `{${pairs.join(',')}}`;
 };
 
@@ -171,5 +180,142 @@ export function ipmiMetrics(w: World, target: string): string {
     family('ipmi_dcmi_power_consumption_watts', 'Current power consumption in watts.', 'gauge', [
       [{}, on ? watts : 0],
     ]),
+  ]);
+}
+
+const SLURM_STATES = ['alloc', 'idle', 'mix', 'down', 'drain'] as const;
+
+/**
+ * The slurm_exporter view of the cluster, with `--no-collector.nodes.feature-set`. It serves no
+ * `slurm_scheduler_jobs_*`: the simulator keeps no scheduler statistics.
+ */
+export function slurmExporterMetrics(w: World): string {
+  const nodes = w.hosts.filter((h) => h.slurm !== null);
+  const sum = (hs: SimHost[], f: (h: SimHost) => number) => hs.reduce((n, h) => n + f(h), 0);
+  const inService = nodes.filter((h) => !h.slurm!.down && !h.slurm!.drain);
+  const status = new Map(slurmHosts(w).hosts.map((n) => [n.host, n.slurm_state]));
+  const one = (v: number): Sample[] => [[{}, v]];
+
+  const partitions = new Map<string, Record<(typeof SLURM_STATES)[number], number>>();
+  const cpuTotal: Sample[] = [];
+  const drainReason: Sample[] = [];
+  const drainSince: Sample[] = [];
+  for (const h of nodes) {
+    const node = h.slurm!;
+    const name = h.inv.name;
+    for (const partition of partitionsOf(name, h.group)) {
+      let counts = partitions.get(partition);
+      if (counts === undefined) {
+        counts = { alloc: 0, idle: 0, mix: 0, down: 0, drain: 0 };
+        partitions.set(partition, counts);
+      }
+      counts[slurmState(node)]++;
+      cpuTotal.push([{ node: name, status: status.get(name)!, partition }, node.cpus]);
+    }
+    if (node.reason !== '') drainReason.push([{ node: name, reason: node.reason }, 1]);
+    if (node.reasonAt !== null) {
+      drainSince.push([{ node: name }, Math.floor(node.reasonAt / 1000)]);
+    }
+  }
+  const perState = SLURM_STATES.map((state) =>
+    family(
+      `slurm_nodes_${state}`,
+      `Number of nodes in the ${state} state, by partition.`,
+      'gauge',
+      [...partitions].map(([partition, counts]) => [{ partition }, counts[state]])
+    )
+  );
+  return text([
+    family('slurm_cpus_alloc', 'Allocated CPUs.', 'gauge', one(sum(nodes, (h) => h.slurm!.alloc))),
+    family(
+      'slurm_cpus_idle',
+      'Idle CPUs.',
+      'gauge',
+      one(sum(inService, (h) => h.slurm!.cpus - h.slurm!.alloc))
+    ),
+    family('slurm_cpus_total', 'Total CPUs.', 'gauge', one(sum(nodes, (h) => h.slurm!.cpus))),
+    family(
+      'slurm_gpus_alloc',
+      'Allocated GPUs.',
+      'gauge',
+      one(sum(nodes, (h) => h.slurm!.gpuAlloc))
+    ),
+    family(
+      'slurm_gpus_idle',
+      'Idle GPUs.',
+      'gauge',
+      one(sum(inService, (h) => h.slurm!.gpus - h.slurm!.gpuAlloc))
+    ),
+    family('slurm_gpus_total', 'Total GPUs.', 'gauge', one(sum(nodes, (h) => h.slurm!.gpus))),
+    ...perState,
+    family('slurm_node_cpu_total', 'Total CPUs of a node, by partition.', 'gauge', cpuTotal),
+    family(
+      'slurm_node_drain_reason_info',
+      'Reason a node is drained or down.',
+      'gauge',
+      drainReason
+    ),
+    family(
+      'slurm_node_drain_since_timestamp_seconds',
+      'When the reason of a node was set, in unixtime.',
+      'gauge',
+      drainSince
+    ),
+    family('slurm_jobs_pending', 'Pending jobs.', 'gauge', one(w.pending.length)),
+    family('slurm_jobs_running', 'Running jobs.', 'gauge', one(w.running.size)),
+  ]);
+}
+
+const SUPERVISION_STATES = ['ok', 'error', 'maintenance', 'unknown'] as const;
+
+/** The view of bluebanquise-supervision-exporter: the five metrics of the Supervision README. */
+export function supervisionExporterMetrics(w: World): string {
+  const state: Sample[] = [];
+  const latched: Sample[] = [];
+  const maintenance: Sample[] = [];
+  const last: Sample[] = [];
+  const probes: Sample[] = [];
+  for (const h of w.hosts) {
+    const id = { host: h.inv.name, group: h.inv.group };
+    const now = supervisionState(h);
+    for (const s of SUPERVISION_STATES) state.push([{ ...id, state: s }, s === now ? 1 : 0]);
+    latched.push([id, h.sup.latched ? 1 : 0]);
+    maintenance.push([id, h.sup.maintenance !== null ? 1 : 0]);
+    if (h.sup.probed) last.push([id, Math.floor(h.sup.last / 1000)]);
+    for (const p of h.inv.probes) {
+      probes.push([{ ...id, probe: p.id }, h.sup.failed[p.id] !== undefined ? 0 : 1]);
+    }
+  }
+  return text([
+    family(
+      'bluebanquise_supervision_host_state',
+      'State of a host, 1 for the current one.',
+      'gauge',
+      state
+    ),
+    family(
+      'bluebanquise_supervision_host_latched',
+      'An error not acknowledged yet.',
+      'gauge',
+      latched
+    ),
+    family(
+      'bluebanquise_supervision_host_maintenance',
+      'The host is in maintenance.',
+      'gauge',
+      maintenance
+    ),
+    family(
+      'bluebanquise_supervision_host_last_probe_timestamp_seconds',
+      'End of the last probe pass, in unixtime.',
+      'gauge',
+      last
+    ),
+    family(
+      'bluebanquise_supervision_probe_ok',
+      'A probe passed in the last pass.',
+      'gauge',
+      probes
+    ),
   ]);
 }

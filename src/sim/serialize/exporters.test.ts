@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { computeAlerts } from '../alerts';
 import { hostSample } from '../metrics';
 import { power } from '../operation';
-import { advance, createWorld, host, type World } from '../world';
+import { mulberry32 } from '../rng';
+import { STEPS } from '../steps';
+import { advance, createWorld, host, tick, type World } from '../world';
+import { slurmHosts } from './slurm';
 import {
   bmcName,
   dcgmMetrics,
   hostAnswers,
   ipmiMetrics,
   nodeExporterMetrics,
+  slurmExporterMetrics,
+  supervisionExporterMetrics,
 } from './exporters';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -184,10 +189,12 @@ describe('ipmi_exporter view', () => {
   });
 });
 
+// A sample line of the text format.
+const SAMPLE =
+  /^[a-zA-Z_:][a-zA-Z0-9_:]*(\{[a-zA-Z_][a-zA-Z0-9_]*="(\\.|[^"\\\n])*"(,[a-zA-Z_][a-zA-Z0-9_]*="(\\.|[^"\\\n])*")*\})? (NaN|[-+]?[0-9.e+-]+)$/;
+
 describe('the text format', () => {
   const w = createWorld(NOW);
-  const SAMPLE =
-    /^[a-zA-Z_:][a-zA-Z0-9_:]*(\{[a-zA-Z_][a-zA-Z0-9_]*="(\\.|[^"\\\n])*"(,[a-zA-Z_][a-zA-Z0-9_]*="(\\.|[^"\\\n])*")*\})? (NaN|[-+]?[0-9.e+-]+)$/;
   const views = {
     node: nodeExporterMetrics(w, 'login1')!,
     dcgm: dcgmMetrics(w, 'g042')!,
@@ -214,4 +221,131 @@ describe('the text format', () => {
     }
     expect(seen.size).toBeGreaterThan(0);
   });
+});
+
+describe('slurm_exporter view', () => {
+  const w = createWorld(NOW);
+  const m = samples(slurmExporterMetrics(w));
+
+  it('totals the CPUs and GPUs of the cluster', () => {
+    expect(m.get('slurm_cpus_total')).toBe(55296);
+    expect(m.get('slurm_gpus_total')).toBe(256);
+    expect(m.get('slurm_cpus_alloc')! + m.get('slurm_cpus_idle')!).toBeLessThanOrEqual(55296);
+    expect(m.get('slurm_gpus_idle')!).toBeLessThanOrEqual(256 - m.get('slurm_gpus_alloc')!);
+  });
+
+  it('gives a down node in every partition it belongs to', () => {
+    for (const partition of ['cpu', 'preempt']) {
+      expect(
+        m.get(`slurm_node_cpu_total{node="c145",status="down*",partition="${partition}"}`)
+      ).toBe(128);
+    }
+    expect(m.get('slurm_nodes_down{partition="cpu"}')).toBe(1);
+    expect(m.get('slurm_nodes_down{partition="bigmem"}')).toBe(0);
+  });
+
+  it('gives the reason and the time of a drain', () => {
+    expect(
+      m.get(
+        'slurm_node_drain_reason_info{node="c098",reason="[mlefevre] IB link flapping, investigating"}'
+      )
+    ).toBe(1);
+    expect(m.get('slurm_node_drain_since_timestamp_seconds{node="c098"}')).toBe(
+      Math.floor((NOW - 26 * 3_600_000) / 1000)
+    );
+  });
+
+  it('gives each node the status of its slurm_state', () => {
+    const status = new Map<string, string>();
+    for (const k of m.keys()) {
+      const r = /^slurm_node_cpu_total\{node="([^"]+)",status="([^"]+)"/.exec(k);
+      if (r) status.set(r[1], r[2]);
+    }
+    const nodes = slurmHosts(w).hosts;
+    expect(status.size).toBe(nodes.length);
+    for (const n of nodes) expect(status.get(n.host)).toBe(n.slurm_state);
+  });
+
+  it('counts the jobs', () => {
+    expect(m.get('slurm_jobs_pending')).toBe(w.pending.length);
+    expect(m.get('slurm_jobs_running')).toBe(w.running.size);
+  });
+
+  it('serves no scheduler job statistics', () => {
+    expect(slurmExporterMetrics(w)).not.toContain('slurm_scheduler_jobs');
+  });
+
+  it('escapes the label values (Review Focus 1)', () => {
+    const x = createWorld(NOW);
+    const node = host(x, 'c001').slurm!;
+    node.drain = true;
+    node.reason = '[jdoe] say "hi" \\ back';
+    node.reasonAt = x.now;
+    const t = slurmExporterMetrics(x);
+    expect(t).toContain(
+      'slurm_node_drain_reason_info{node="c001",reason="[jdoe] say \\"hi\\" \\\\ back"} 1'
+    );
+    node.reason = 'a\nb';
+    expect(slurmExporterMetrics(x)).toContain('reason="a\\nb"');
+    for (const line of t.split('\n')) {
+      if (line !== '' && !line.startsWith('#')) expect(line).toMatch(SAMPLE);
+    }
+  });
+});
+
+describe('Supervision exporter view', () => {
+  const w = createWorld(NOW);
+  const m = samples(supervisionExporterMetrics(w));
+  const state = (h: string, g: string, s: string) =>
+    m.get(`bluebanquise_supervision_host_state{host="${h}",group="${g}",state="${s}"}`);
+
+  it('has one state set per host', () => {
+    expect(state('c017', 'fn_compute', 'error')).toBe(1);
+    expect(state('c017', 'fn_compute', 'ok')).toBe(0);
+    expect(state('c211', 'fn_compute', 'maintenance')).toBe(1);
+    expect(m.get('bluebanquise_supervision_host_maintenance{host="c211",group="fn_compute"}')).toBe(
+      1
+    );
+    expect(m.get('bluebanquise_supervision_host_latched{host="c145",group="fn_compute"}')).toBe(1);
+  });
+
+  it('gives the probes of a host', () => {
+    const p = (probe: string) =>
+      m.get(`bluebanquise_supervision_probe_ok{host="c017",group="fn_compute",probe="${probe}"}`);
+    expect(p('dmesg')).toBe(0);
+    expect(p('ssh')).toBe(1);
+  });
+
+  it('gives the time of the last probe', () => {
+    const c001 = host(w, 'c001');
+    expect(
+      m.get(
+        'bluebanquise_supervision_host_last_probe_timestamp_seconds{host="c001",group="fn_compute"}'
+      )
+    ).toBe(Math.floor(c001.sup.last / 1000));
+  });
+});
+
+describe('a scrape', () => {
+  it('never moves the world', () => {
+    const a = createWorld(NOW);
+    const b = createWorld(NOW);
+    const pick = mulberry32(7);
+    const names = a.hosts.map((h) => h.inv.name);
+    for (let i = 0; i < 1000; i++) {
+      if (pick() < 0.3) {
+        tick(a, a.now + 1000, STEPS);
+        tick(b, b.now + 1000, STEPS);
+      }
+      const name = names[Math.floor(pick() * names.length)];
+      const view = Math.floor(pick() * 5);
+      if (view === 0) nodeExporterMetrics(a, name);
+      else if (view === 1) dcgmMetrics(a, name);
+      else if (view === 2) ipmiMetrics(a, bmcName(name));
+      else if (view === 3) slurmExporterMetrics(a);
+      else supervisionExporterMetrics(a);
+    }
+    for (let k = 0; k < 5; k++) expect(a.rand()).toBe(b.rand());
+    expect(slurmHosts(a)).toEqual(slurmHosts(b));
+  }, 30_000);
 });
