@@ -4,7 +4,7 @@ import { UNKNOWN_USER_HASH } from './hash';
 // The login check of the BlueBanquise packs, as `webui_auth.check_request` runs it. It does no
 // I/O beyond its deps and returns the whole answer of a refusal, so the HTTP handler only sends it.
 
-export const REALM = 'BlueBanquise';
+const REALM = 'BlueBanquise';
 export const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
 export type AuthRequest = {

@@ -78,6 +78,22 @@ function oneLine(error: unknown): string {
   return text.replace(/\s*[\r\n]\s*/g, ' ');
 }
 
+/**
+ * Turns a rejection of `work`, an answer in the making, into a 500 (unless one was sent) and one
+ * log line, so that nothing a request does ends the process.
+ */
+export function guard(
+  work: Promise<void>,
+  res: ServerResponse,
+  what: string,
+  log: (line: string) => void
+): void {
+  void work.catch((error: unknown) => {
+    if (!res.headersSent) sendJson(res, { status: 500, body: { error: 'Internal error' } });
+    log(`${what} failed: ${oneLine(error)}`);
+  });
+}
+
 export function createPackHandler(deps: PackDeps): RequestListener {
   const prefix = `/webui/${deps.pack}`;
   const auth: AuthDeps = {
@@ -172,9 +188,6 @@ export function createPackHandler(deps: PackDeps): RequestListener {
     const path = full.startsWith(`${prefix}/`) ? full.slice(prefix.length) : null;
     const query = cut < 0 ? '' : target.slice(cut + 1);
     // A throw in a request listener ends the process: answer() turns every one into a rejection.
-    void answer(req, res, method, path, query).catch((error: unknown) => {
-      if (!res.headersSent) sendJson(res, { status: 500, body: { error: 'Internal error' } });
-      deps.log(`${method} ${path ?? full} failed: ${oneLine(error)}`);
-    });
+    guard(answer(req, res, method, path, query), res, `${method} ${path ?? full}`, deps.log);
   };
 }
