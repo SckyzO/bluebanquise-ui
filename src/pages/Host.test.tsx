@@ -193,6 +193,12 @@ describe('the host page', () => {
     expect(tab('Probes')).toHaveAccessibleName('Probes');
   });
 
+  it('the Overview has the four system tiles and no "Federated state"', () => {
+    mount('/hosts/c017');
+    expect(screen.getByRole('region', { name: 'Systems' })).toBeInTheDocument();
+    expect(screen.queryByText('Federated state')).toBeNull();
+  });
+
   it('?tab=probes opens Probes; ?tab=nope opens the Overview', () => {
     mount('/hosts/c017?tab=probes');
     expect(selected()).toHaveAccessibleName(/^Probes/);

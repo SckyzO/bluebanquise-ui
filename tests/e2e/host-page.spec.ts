@@ -255,7 +255,7 @@ for (const width of [1280, 1440]) {
       expect(clipped).toEqual([]);
     });
 
-    test('the four system tiles share one row above the columns, none clipped', async ({
+    test('the four system tiles sit above the columns, in the grid rows of the width, none clipped', async ({
       page,
     }) => {
       await page.goto('/hosts/c017');
@@ -266,6 +266,28 @@ for (const width of [1280, 1440]) {
       }
       const box = await tiles.boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
+      // The grid sets the rows: four in one from 1440 px, two by two at 1280 px, whose content is
+      // under the grid's 60 rem step. Either way the tiles end above the first column's first card.
+      const tops = await Promise.all(
+        ['Supervision', 'Slurm', 'Power', 'Alerts'].map(async (name) => {
+          // The group is `display: contents`, with no box: its card is the tile.
+          const tile = await tiles
+            .getByRole('group', { name })
+            .locator('xpath=./*')
+            .first()
+            .boundingBox();
+          return tile!.y;
+        })
+      );
+      expect(new Set(tops).size).toBe(width >= 1440 ? 1 : 2);
+      const firstCard = await page
+        .getByRole('tabpanel')
+        .locator(
+          'xpath=.//*[contains(concat(" ", @class, " "), " rounded-2xl ")][not(ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")])][not(ancestor::section[@aria-labelledby="system-tiles-title"])]'
+        )
+        .first()
+        .boundingBox();
+      expect(box!.y + box!.height).toBeLessThanOrEqual(firstCard!.y + 0.5);
       // The visually hidden h2 is a 1 px box by design: it is not what clips.
       const clipped = await tiles.evaluate((el) =>
         [...el.querySelectorAll('*:not(.sr-only)')]

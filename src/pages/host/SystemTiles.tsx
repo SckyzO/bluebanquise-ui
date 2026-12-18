@@ -40,41 +40,42 @@ export function SystemTiles({ input }: { input: HostInput }) {
           const state = states[id];
           const Mark = markIcon(lookOf(style, layer, state.mark));
           return (
-            <KpiCard
-              key={id}
-              label={label}
-              icon={icon}
-              variant="tinted"
-              intent={state.intent}
-              href={
-                id === 'alerts'
-                  ? `/alerts?q=${encodeURIComponent(input.detail.host.name)}`
-                  : undefined
-              }
-              labelTrailing={
-                state.at === null ? undefined : (
-                  <span className="text-xs font-normal tracking-normal text-(--color-text-secondary) normal-case">
-                    <RelativeTime value={state.at} now={now} />
-                  </span>
-                )
-              }
-              value={
-                <span className="inline-flex items-center gap-2">
-                  <Mark className="size-5" />
-                  {state.value}
-                </span>
-              }
-              sub={
-                <>
-                  <span className="block text-(--color-text-secondary)">{state.reason}</span>
-                  {state.detail !== null && (
-                    <span className="block text-xs text-(--color-text-secondary)">
-                      {state.detail}
+            <div key={id} role="group" aria-label={label} className="contents">
+              <KpiCard
+                label={label}
+                icon={icon}
+                variant="tinted"
+                intent={state.intent}
+                href={
+                  id === 'alerts'
+                    ? `/alerts?q=${encodeURIComponent(input.detail.host.name)}`
+                    : undefined
+                }
+                labelTrailing={
+                  state.at === null ? undefined : (
+                    <span className="text-xs font-normal tracking-normal text-(--color-text-secondary) normal-case">
+                      <RelativeTime value={state.at} now={now} />
                     </span>
-                  )}
-                </>
-              }
-            />
+                  )
+                }
+                value={
+                  <span className="inline-flex items-center gap-2">
+                    <Mark className="size-5" />
+                    {state.value}
+                  </span>
+                }
+                sub={
+                  <>
+                    <span className="block text-(--color-text-secondary)">{state.reason}</span>
+                    {state.detail !== null && (
+                      <span className="block text-xs text-(--color-text-secondary)">
+                        {state.detail}
+                      </span>
+                    )}
+                  </>
+                }
+              />
+            </div>
           );
         })}
       </KpiGrid>

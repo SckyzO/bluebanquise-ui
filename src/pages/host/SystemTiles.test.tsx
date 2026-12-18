@@ -154,8 +154,11 @@ describe('SystemTiles', () => {
     expect(card('Slurm')).toHaveTextContent('Not a Slurm node');
   });
 
-  it('has no "Federated state"', () => {
+  it('names each tile as a group, for a screen reader', () => {
     tiles('c017');
-    expect(screen.queryByText('Federated state')).toBeNull();
+    const section = within(screen.getByRole('region', { name: 'Systems' }));
+    for (const name of ['Supervision', 'Slurm', 'Power', 'Alerts']) {
+      expect(section.getByRole('group', { name })).toBeInTheDocument();
+    }
   });
 });
