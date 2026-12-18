@@ -184,6 +184,18 @@ const openActions = () => {
 
 const TABS = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Journal', 'Logs', 'Console', 'Inventory'];
 
+/** A card's link in the section, not the row's of the same name: on the Overview the row is in the section. */
+const cardLink = (name: string | RegExp) =>
+  within(document.querySelector<HTMLElement>('[data-host-section]')!)
+    .getAllByRole('link', { name })
+    .find((el) => el.closest('nav[aria-label="Host sections"]') === null)!;
+
+/** Identity starts folded: the drift row is out of the page until its toggle is used. */
+const openIdentity = () =>
+  fireEvent.click(
+    within(screen.getByRole('region', { name: 'Identity' })).getByRole('button', { name: /Toggle/ })
+  );
+
 describe('the host page', () => {
   it("tints c330's verdict by hosts.verdictColor: danger by risk, warning under amber", () => {
     mount('/hosts/c330');
@@ -330,11 +342,7 @@ describe('the host page', () => {
     for (const [name, target, path] of links) {
       mount('/hosts/c017');
       // The card's link, not the row's of the same name.
-      fireEvent.click(
-        within(document.querySelector<HTMLElement>('[data-host-section]')!).getByRole('link', {
-          name,
-        })
-      );
+      fireEvent.click(cardLink(name));
       expect(selected(), name).toHaveAccessibleName(target);
       expect(selected(), name).toHaveFocus();
       expect(at()).toBe(`/hosts/c017${path}`);
@@ -347,6 +355,7 @@ describe('the host page', () => {
     c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
     probePass(world, c001, world.now);
     mount('/hosts/c001', { source: createSimulatorSource(world) });
+    openIdentity();
     fireEvent.click(screen.getByRole('link', { name: /^Differs: 1 finding/ }));
     expect(selected()).toHaveAccessibleName('Inventory');
     expect(selected()).toHaveFocus();
@@ -360,9 +369,9 @@ describe('the host page', () => {
     c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
     probePass(world, c001, world.now);
     mount('/hosts/c001?range=6h', { source: createSimulatorSource(world) });
-    const card = within(document.querySelector<HTMLElement>('[data-host-section]')!);
+    openIdentity();
     const hrefs = ['All 9', 'Metrics', 'Jobs', 'Logs', 'All journal lines', /^Differs/].map(
-      (name) => card.getByRole('link', { name }).getAttribute('href')
+      (name) => cardLink(name).getAttribute('href')
     );
     expect(hrefs).toEqual(
       ['probes', 'metrics', 'jobs', 'logs', 'journal', 'inventory'].map(
@@ -370,7 +379,7 @@ describe('the host page', () => {
       )
     );
     // A plain click moves; a click with a modifier is the browser's, as on any link.
-    const logs = card.getByRole('link', { name: 'Logs' });
+    const logs = cardLink('Logs');
     let prevented: boolean | null = null;
     const after = (e: MouseEvent) => {
       prevented = e.defaultPrevented;
@@ -541,7 +550,7 @@ describe('the host page', () => {
       'Probes',
       'Metrics',
       'Jobs',
-      'Latest logs',
+      'Logs',
       'Journal',
       'Identity',
     ]);
@@ -681,6 +690,67 @@ describe('the host page', () => {
     await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
     await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
     expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+  });
+
+  describe("the links row's place", () => {
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it('on the Overview of a host out of production it comes after the tiles and the card, before the cards', () => {
+      mount('/hosts/c017');
+      const nav = screen.getByRole('navigation', { name: 'Host sections' });
+      const overview = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
+      expect(overview).toContainElement(nav);
+      expect(follows(screen.getByRole('region', { name: 'Systems' }), nav)).toBe(true);
+      expect(follows(screen.getByRole('region', { name: 'Back to production' }), nav)).toBe(true);
+      expect(follows(nav, screen.getByRole('region', { name: 'Probes' }))).toBe(true);
+    });
+
+    it('on the Overview of a host in production it comes after the tiles, before the cards', () => {
+      mount('/hosts/c004');
+      const nav = screen.getByRole('navigation', { name: 'Host sections' });
+      expect(follows(screen.getByRole('region', { name: 'Systems' }), nav)).toBe(true);
+      expect(follows(nav, screen.getByRole('region', { name: 'Probes' }))).toBe(true);
+    });
+
+    it('on a sub-page it stays before the section, outside it', () => {
+      mount('/hosts/c017/logs');
+      const nav = screen.getByRole('navigation', { name: 'Host sections' });
+      const section = document.querySelector<HTMLElement>('[data-host-section="logs"]')!;
+      expect(section).not.toContainElement(nav);
+      expect(follows(nav, section)).toBe(true);
+    });
+
+    it('Overview from a scrolled sub-page focuses its link in the moved row, at the top; Back focuses Logs', async () => {
+      const frames = async () => {
+        await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+        await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+      };
+      mount('/hosts/c017/logs', { routeFocus: true });
+      let top = 300;
+      Object.defineProperty(document.querySelector('main')!, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+        set: (v: number) => {
+          top = v;
+        },
+      });
+      fireEvent.click(tab('Overview'));
+      await frames();
+      const overview = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
+      const link = within(overview)
+        .getByRole('navigation', { name: 'Host sections' })
+        .querySelector<HTMLElement>('[aria-current="page"]')!;
+      expect(link).toHaveTextContent('Overview');
+      expect(link).toHaveFocus();
+      expect(top).toBe(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      await frames();
+      expect(tab('Logs')).toHaveFocus();
+      expect(document.querySelector('[data-host-section="logs"]')).not.toContainElement(
+        tab('Logs')
+      );
+    });
   });
 
   describe('focus and scroll on a section change', () => {

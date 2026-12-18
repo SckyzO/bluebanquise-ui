@@ -1,4 +1,4 @@
-import { KpiCard, KpiGrid, RelativeTime } from '@sckyzo/cosmos-react';
+import { KpiCard, RelativeTime } from '@sckyzo/cosmos-react';
 import { Bell, Cpu, Power, Shield } from 'lucide-react';
 import type { ElementType } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -23,25 +23,29 @@ const SYSTEMS: readonly { id: SystemId; label: string; icon: ElementType; layer:
 /**
  * The four systems of the host as tiles: Supervision, Slurm, Power and Alerts, each with its
  * state's mark and word, the reason under it and the age of its data. The rules are
- * `systemStates`'; this only draws them.
+ * `systemStates`'; this only draws them. A grid of its own, not `KpiGrid`, whose cards are 14 rem at
+ * least (docs/cosmos-ports.md): `className` sets its columns. Each tile is a container, and its
+ * value takes the size its width allows: each step is the width where `Maintenance`, the longest
+ * value, still fits on one line.
  */
-export function SystemTiles({ input }: { input: HostInput }) {
+export function SystemTiles({ input, className }: { input: HostInput; className?: string }) {
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { style } = useNodeMapStyle();
   const states = systemStates(input, (t) => formatWhen(t, now, timeZone));
   return (
-    <section aria-labelledby="system-tiles-title">
+    <section aria-labelledby="system-tiles-title" className="h-full">
       <h2 id="system-tiles-title" className="sr-only">
         Systems
       </h2>
-      <KpiGrid>
+      <div className={`grid h-full auto-rows-fr gap-4 ${className ?? ''}`}>
         {SYSTEMS.map(({ id, label, icon, layer }) => {
           const state = states[id];
           const Mark = markIcon(lookOf(style, layer, state.mark));
           return (
-            <div key={id} role="group" aria-label={label} className="contents">
+            <div key={id} role="group" aria-label={label} className="@container/tile min-w-0">
               <KpiCard
+                className="h-full"
                 label={label}
                 icon={icon}
                 variant="tinted"
@@ -59,7 +63,7 @@ export function SystemTiles({ input }: { input: HostInput }) {
                   )
                 }
                 value={
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex items-center gap-2 text-base @min-[11.5rem]/tile:text-lg @min-[12.5rem]/tile:text-xl @min-[14rem]/tile:text-2xl @min-[16rem]/tile:text-3xl">
                     <Mark className="size-5" />
                     {state.value}
                   </span>
@@ -78,7 +82,7 @@ export function SystemTiles({ input }: { input: HostInput }) {
             </div>
           );
         })}
-      </KpiGrid>
+      </div>
     </section>
   );
 }

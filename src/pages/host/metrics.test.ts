@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { smooth } from './metrics';
+import { METRICS, overThreshold, smooth } from './metrics';
 
 describe('smooth', () => {
   it('keeps a series of at most `buckets` points as it is', () => {
@@ -26,5 +26,26 @@ describe('smooth', () => {
 
   it('gives nothing for nothing', () => {
     expect(smooth([])).toEqual([]);
+  });
+});
+
+describe('overThreshold', () => {
+  const by = (key: string) => METRICS.find((m) => m.key === key)!;
+
+  it('Memory: the value as shown, rounded, above 85', () => {
+    expect(overThreshold(by('memory'), 85)).toBe(false);
+    expect(overThreshold(by('memory'), 85.4)).toBe(false);
+    expect(overThreshold(by('memory'), 85.5)).toBe(true);
+  });
+
+  it('Temperature: above 80', () => {
+    expect(overThreshold(by('temperature'), 80)).toBe(false);
+    expect(overThreshold(by('temperature'), 80.6)).toBe(true);
+  });
+
+  it('Load and Power have no threshold, and no value is none', () => {
+    expect(overThreshold(by('cpu'), 1e6)).toBe(false);
+    expect(overThreshold(by('powerW'), 1e6)).toBe(false);
+    expect(overThreshold(by('memory'), undefined)).toBe(false);
   });
 });

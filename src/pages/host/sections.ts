@@ -1,3 +1,15 @@
+import {
+  Briefcase,
+  ChartLine,
+  FileText,
+  History as HistoryIcon,
+  IdCard,
+  LayoutGrid,
+  Shield,
+  Terminal,
+  type LucideIcon,
+} from 'lucide-react';
+
 export const HOST_SECTIONS = [
   'overview',
   'probes',
@@ -20,6 +32,18 @@ export const SECTION_LABELS: Record<HostSection, string> = {
   logs: 'Logs',
   console: 'Console',
   inventory: 'Inventory',
+};
+
+/** The icon of each section, in the links row and before the title of its card. */
+export const SECTION_ICONS: Record<HostSection, LucideIcon> = {
+  overview: LayoutGrid,
+  probes: Shield,
+  metrics: ChartLine,
+  jobs: Briefcase,
+  journal: HistoryIcon,
+  logs: FileText,
+  console: Terminal,
+  inventory: IdCard,
 };
 
 /** The sub-pages: every section but the Overview, which is the host's own URL. */

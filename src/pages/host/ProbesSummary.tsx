@@ -1,41 +1,39 @@
 import { Badge, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
-import { ClipboardCheck } from 'lucide-react';
-import { useState } from 'react';
+import { Check, CircleCheck, ClipboardCheck } from 'lucide-react';
 import type { HostDetail, ProbeResult } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
+import { SECTION_ICONS } from './sections';
 
 /**
- * One check, on one line from a card width of 32rem: its status, its label and id, what it said and
- * the time of the pass, each in a column of the list. Narrower, what it said goes under them. What
- * it said is cut at the card's edge, whole in the DOM and in its `title`.
+ * A check that did not pass. A failed one: `Critical`, its label and id, the time of the last run
+ * at the end, and under them its whole output, as the probe wrote it. One that never ran: `Unknown`
+ * and the label, with nothing to show.
  */
 function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number; now: number }) {
-  const status =
-    probe.ok === false ? (
-      <Badge intent="danger">Critical</Badge>
-    ) : probe.ok === true ? (
-      <Badge intent="success">OK</Badge>
-    ) : (
-      <Badge>Unknown</Badge>
-    );
-  const said =
-    probe.ok === false ? probe.output.split('\n')[0] : probe.ok === null ? 'not run yet' : 'passed';
+  const failed = probe.ok === false;
   return (
-    <li className="py-row-6 col-span-full grid grid-cols-subgrid items-baseline gap-y-0.5 text-sm">
-      <span>{status}</span>
-      <span>
-        {probe.label} <span className="font-mono text-(--color-text-secondary)">{probe.id}</span>
-      </span>
-      <span
-        title={probe.ok === false ? said : undefined}
-        className="col-span-full row-start-2 truncate text-(--color-text-secondary) @lg:col-span-1 @lg:row-start-auto"
-      >
-        {said}
-      </span>
-      <span className="col-start-3 row-start-1 text-end text-xs text-(--color-text-secondary) @lg:col-start-auto @lg:row-start-auto">
-        <RelativeTime value={lastProbe} now={now} />
-      </span>
+    <li className="py-row-6 text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+        {failed ? <Badge intent="danger">Critical</Badge> : <Badge>Unknown</Badge>}
+        <span className="min-w-0">
+          {probe.label} <span className="font-mono text-(--color-text-secondary)">{probe.id}</span>
+        </span>
+        <span className="ms-auto text-xs text-(--color-text-secondary)">
+          {failed ? (
+            <>
+              last run <RelativeTime value={lastProbe} now={now} />
+            </>
+          ) : (
+            'not run yet'
+          )}
+        </span>
+      </div>
+      {failed && (
+        <pre className="mt-1.5 overflow-x-auto rounded-lg border border-(--color-border) bg-(--color-bg-base) px-2.5 py-1.5 font-mono text-xs break-words whitespace-pre-wrap">
+          {probe.output}
+        </pre>
+      )}
     </li>
   );
 }
@@ -49,14 +47,13 @@ export function ProbesSummary({
   now: number;
 }) {
   const { lastProbe, probes } = supervision;
-  const [open, setOpen] = useState(false);
   const failed = probes.filter((p) => p.ok === false);
   const unknown = probes.filter((p) => p.ok === null);
   const passed = probes.filter((p) => p.ok === true);
   const action = <SectionLink section="probes">All {probes.length}</SectionLink>;
   if (lastProbe === null) {
     return (
-      <OverviewCard title="Probes" action={action}>
+      <OverviewCard title="Probes" icon={SECTION_ICONS.probes} action={action} fill>
         <EmptyState
           compact
           icon={ClipboardCheck}
@@ -66,18 +63,25 @@ export function ProbesSummary({
       </OverviewCard>
     );
   }
+  const allPassed = failed.length + unknown.length === 0;
   return (
     <OverviewCard
       title="Probes"
+      icon={SECTION_ICONS.probes}
+      fill
       meta={
         <>
           {failed.length > 0 ? (
-            <Badge intent="danger">{failed.length} failed</Badge>
+            <Badge intent="danger">
+              {failed.length} of {probes.length} failed
+            </Badge>
           ) : (
-            <Badge intent="success">All passed</Badge>
+            <Badge intent={allPassed ? 'success' : 'neutral'}>
+              {passed.length} of {probes.length} passed
+            </Badge>
           )}
-          {/* Each row ends with the time of the pass; with no row, the header says it. */}
-          {failed.length + unknown.length === 0 && (
+          {/* Each failed row says its last run; with none, the header says the time of the pass. */}
+          {allPassed && (
             <CardMeta>
               Last pass <RelativeTime value={lastProbe} now={now} />
             </CardMeta>
@@ -86,29 +90,44 @@ export function ProbesSummary({
       }
       action={action}
     >
-      <div className="@container">
-        <ul className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 divide-y divide-(--color-border) @lg:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
-          {[...failed, ...unknown].map((p) => (
-            <Row key={p.id} probe={p} lastProbe={lastProbe} now={now} />
-          ))}
+      {allPassed ? (
+        <div className="@container">
+          <ul
+            aria-label="Checks"
+            className="grid grid-cols-2 gap-x-2.5 gap-y-1 text-sm @xl:grid-cols-3"
+          >
+            {passed.map((p) => (
+              <li key={p.id} className="flex items-baseline gap-1.5">
+                <Check
+                  aria-hidden
+                  className="size-3.5 shrink-0 self-center text-green-600 dark:text-green-400"
+                />
+                {p.label}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <>
+          <ul className="divide-y divide-(--color-border)">
+            {[...failed, ...unknown].map((p) => (
+              <Row key={p.id} probe={p} lastProbe={lastProbe} now={now} />
+            ))}
+          </ul>
           {passed.length > 0 && (
-            <li className="py-row-6 col-span-full text-sm">
-              <button
-                type="button"
-                aria-expanded={open}
-                onClick={() => setOpen(!open)}
-                className="text-brand-600 dark:text-brand-400 text-start hover:underline"
-              >
-                {passed.length} passed: {passed.map((p) => p.label).join(', ')}
-                <span aria-hidden="true" className="ms-1">
-                  {open ? '▾' : '▸'}
-                </span>
-              </button>
-            </li>
+            <p className="py-row-6 flex items-baseline gap-1.5 text-sm text-(--color-text-secondary)">
+              <CircleCheck
+                aria-hidden
+                className="size-4 shrink-0 self-center text-green-600 dark:text-green-400"
+              />
+              <span>
+                {passed.length} {passed.length === 1 ? 'other passes' : 'others pass'}:{' '}
+                {passed.map((p) => p.label).join(', ')}
+              </span>
+            </p>
           )}
-          {open && passed.map((p) => <Row key={p.id} probe={p} lastProbe={lastProbe} now={now} />)}
-        </ul>
-      </div>
+        </>
+      )}
     </OverviewCard>
   );
 }
