@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_OPERATIONS } from '../../config';
-import type { Alert, Claim, ClusterEvent, Host, Silence, SlurmJob } from '../../data/model';
+import type {
+  Alert,
+  Claim,
+  ClusterEvent,
+  Host,
+  HostDetail,
+  Silence,
+  SlurmJob,
+} from '../../data/model';
 import { expand } from '../../data/nodeset';
 import { SILENCE_UNTIL_MAINTENANCE_MS, hostMatcher } from '../../data/silences';
 import { type Fact, factsOf } from './facts';
@@ -10,6 +18,7 @@ import {
   MINUTE,
   NOW,
   errorEvent,
+  maintenanceDetail,
   makeAlert,
   makeBoard,
   makeHost,
@@ -31,20 +40,33 @@ interface Case {
   silences?: Silence[];
   jobs?: SlurmJob[];
   claims?: Claim[];
+  /** The nodes in maintenance, with their detail. */
+  maintenance?: Record<string, { since: number; by: string; reason: string }>;
 }
 
 /** The facts of the item that holds `node`, among the items of a snapshot by hand. */
 function factsOn(node: string, c: Case, canRead = true): Fact[] {
+  const maint = c.maintenance ?? {};
+  const hosts = c.hosts.map((h) =>
+    maint[h.name] === undefined
+      ? h
+      : { ...h, packs: { ...h.packs, supervision: 'maintenance' as const } }
+  );
+  const details = new Map<string, HostDetail>(
+    hosts
+      .filter((h) => maint[h.name] !== undefined)
+      .map((h) => [h.name, maintenanceDetail(h, maint[h.name])])
+  );
   const board = makeBoard({ claims: c.claims ?? [] });
   const snapshot = makeSnapshot({
-    hosts: c.hosts,
+    hosts,
     alerts: c.alerts ?? [],
     events: c.events ?? [],
     silences: c.silences ?? [],
     jobs: { running: c.jobs ?? [], pending: [] },
     board,
   });
-  const items = itemsOf(snapshot, board, new Map(), DEFAULT_OPERATIONS);
+  const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
   return factsOf(itemOfHost(items, node)!, snapshot, items, board, canRead, ZONE);
 }
 
@@ -184,6 +206,21 @@ describe('factsOf', () => {
     );
   });
 
+  it('spreads over the nodes with a time of their own, never over a stand-in one', () => {
+    const hosts = ['c001', 'c002', 'c003'].map((name) => makeHost(name, KERNEL));
+    // c003's check fails with no Error event naming it, and nobody saw it yet: it stands at NOW,
+    // within the window of c001's, so in its item.
+    const events = [
+      errorEvent('c001', NOW - 3 * MINUTE, ['dmesg']),
+      errorEvent('c002', NOW - MINUTE, ['dmesg']),
+    ];
+    expect(ofKind(factsOn('c003', { hosts, events }), 'when')).toEqual([
+      'Started within 2 min of each other',
+    ]);
+    // One node with a time of its own: nothing to compare it with.
+    expect(ofKind(factsOn('c003', { hosts, events: events.slice(0, 1) }), 'when')).toEqual([]);
+  });
+
   it('names the partitions every node is in, and the running jobs on the nodes with their users', () => {
     const slurm = (partitions: [string[], string[]], jobs: SlurmJob[] = []) =>
       ofKind(
@@ -252,6 +289,67 @@ describe('factsOf', () => {
     expect(fromC017.filter((text) => text.includes(' c017,'))).toEqual([]);
   });
 
+  it('names a shared cause by its label, never by the rack that names the other item', () => {
+    const r05 = expand('c[129-160]');
+    const down = {
+      hosts: [makeHost('c017'), ...makeHosts('c[129-160]', { rack: 'r05' })],
+      alerts: [
+        makeAlert({ name: 'NodeDown', severity: 'critical', host: 'c017', since: NOW - HOUR }),
+        ...r05.map((host) =>
+          makeAlert({ name: 'NodeDown', severity: 'critical', host, since: NOW - 10 * MINUTE })
+        ),
+      ],
+    };
+    // The other item is "Rack r05 is down".
+    for (const canRead of [true, false]) {
+      expect(ofKind(factsOn('c017', down, canRead), 'elsewhere')).toEqual([
+        'Node down also on c[129-160], for 10 min, nobody on it',
+      ]);
+    }
+    // "Slurm: down, cable cut in rack r05", "Slurm: down in rack r05" for a viewer.
+    const cut = (at: number): Partial<Host> => ({
+      slurm: 'down',
+      slurmReason: 'cable cut',
+      slurmReasonAt: at,
+    });
+    const slurm = {
+      hosts: [
+        makeHost('c017', cut(NOW - HOUR)),
+        ...makeHosts('c[129-160]', { rack: 'r05', ...cut(NOW - 10 * MINUTE) }),
+      ],
+    };
+    expect(ofKind(factsOn('c017', slurm), 'elsewhere')).toEqual([
+      'Slurm: down, cable cut also on c[129-160], for 10 min, nobody on it',
+    ]);
+    expect(ofKind(factsOn('c017', slurm, false), 'elsewhere')).toEqual([
+      'Slurm: down also on c[129-160], for 10 min, nobody on it',
+    ]);
+  });
+
+  it('a maintenance nobody claims reads as in its Who column: started by whoever started it', () => {
+    const dimm = (since: number) => ({ since, by: 'jdoe', reason: 'DIMM B2 swap' });
+    const c: Case = {
+      hosts: makeHosts('c[211-214]'),
+      maintenance: {
+        c211: dimm(NOW - 3 * HOUR),
+        c212: dimm(NOW - 3 * HOUR),
+        c213: dimm(NOW - HOUR),
+        c214: dimm(NOW - HOUR),
+      },
+      // jdoe reads it, and holds the first two.
+      claims: [makeClaim('c-1', ['c211', 'c212'], 'jdoe')],
+    };
+    expect(ofKind(factsOn('c211', c), 'elsewhere')).toEqual([
+      'DIMM B2 swap also on c[213-214], for 1 h, started by jdoe',
+    ]);
+    expect(ofKind(factsOn('c213', c), 'elsewhere')).toEqual([
+      'DIMM B2 swap also on c[211-212], for 3 h, you are on it',
+    ]);
+    expect(ofKind(factsOn('c211', c, false), 'elsewhere')).toEqual([
+      'In maintenance also on c[213-214], for 1 h, started by jdoe',
+    ]);
+  });
+
   it("a viewer's facts hold no free text: the other item by its public title, a silence with no comment", () => {
     const drained = (since: number): Partial<Host> => ({
       slurm: 'drain',
@@ -277,10 +375,12 @@ describe('factsOf', () => {
       ['elsewhere', 'Slurm: drained also on c098, for 1 d 2 h, alice is on it'],
       ['silence', 'Silenced until 15:00 UTC by akim'],
     ]);
-    for (const { text } of viewer) {
-      expect(text).not.toContain('IB link');
-      expect(text).not.toContain('chrony');
-    }
+    // Nowhere in a fact, its silence included.
+    for (const fact of viewer) expect(JSON.stringify(fact)).not.toMatch(/IB link|chrony/);
+    expect(viewer.find((f) => f.kind === 'silence')!.silence).toMatchObject({
+      id: 's-1',
+      comment: null,
+    });
   });
 
   it("a viewer's silence fact has no comment", () => {
@@ -292,7 +392,9 @@ describe('factsOf', () => {
     expect(silences(true).map((f) => f.text)).toEqual([
       'Silenced until 13:00 UTC by akim: chrony rework on svc4',
     ]);
-    expect(silences(false).map((f) => f.text)).toEqual(['Silenced until 13:00 UTC by akim']);
+    expect(silences(false).map((f) => [f.text, f.silence!.comment])).toEqual([
+      ['Silenced until 13:00 UTC by akim', null],
+    ]);
     // The silence itself, for Expire…, and the same end as the row's "Silenced until".
     const [fact] = silences(true);
     expect(fact.silence).toBe(snapshot.silences.find((s) => s.comment === 'chrony rework on svc4'));

@@ -23,7 +23,7 @@ const ORDER = ['maint:', 'alert:NodeDown', 'check:', 'alert:', 'slurm:down:', 's
 const orderOf = (cause: string) => ORDER.findIndex((prefix) => cause.startsWith(prefix));
 
 // A signal before its time is settled: `at` is null when it has none of its own.
-type Raw = Omit<Signal, 'host' | 'at'> & { at: number | null };
+type Raw = Omit<Signal, 'host' | 'at' | 'atIsFallback'> & { at: number | null };
 // A maintenance signal carries who and why, for its item.
 type Found = Raw & { maintenance?: Item['maintenance'] };
 
@@ -220,8 +220,6 @@ interface Node {
   host: Host;
   index: number;
   signal: Signal;
-  /** The signal's time is the snapshot's: none from the packs, none seen yet. */
-  fallback: boolean;
   others: Raw[];
   maintenance: Item['maintenance'];
 }
@@ -325,7 +323,7 @@ function itemOf(
     racks,
     outside: racks.length === 0 ? 0 : nodes.filter((n) => !named.has(n.host.rack)).length,
     start: first.signal.at,
-    startIsFallback: first.fallback,
+    startIsFallback: first.signal.atIsFallback,
     signals: new Map(nodes.map((n) => [n.host.name, n.signal])),
     also: alsoOf(nodes),
     // Silenced while every node is, until the first of their silences ends.
@@ -358,8 +356,12 @@ export function itemsOf(
     const node: Node = {
       host,
       index,
-      signal: { ...raw, host: host.name, at: known ?? snapshot.now },
-      fallback: known === undefined,
+      signal: {
+        ...raw,
+        host: host.name,
+        at: known ?? snapshot.now,
+        atIsFallback: known === undefined,
+      },
       others,
       maintenance,
     };
@@ -377,7 +379,9 @@ export function itemsOf(
     // On a tie, a node with a time of its own goes first: it starts the group.
     nodes.sort(
       (a, b) =>
-        a.signal.at - b.signal.at || Number(a.fallback) - Number(b.fallback) || a.index - b.index
+        a.signal.at - b.signal.at ||
+        Number(a.signal.atIsFallback) - Number(b.signal.atIsFallback) ||
+        a.index - b.index
     );
     let group: Node[] = [];
     for (const node of nodes) {

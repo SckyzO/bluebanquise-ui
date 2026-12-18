@@ -528,6 +528,17 @@ describe('grouping', () => {
       [['c003'], NOW, true],
       [['c004'], NOW - 15 * MINUTE, false],
     ]);
+    // Each node's signal says so too: a first-seen time is its own, the snapshot's is not.
+    expect(
+      items.flatMap((i) => [...i.signals.values()].map((s) => [s.host, s.at, s.atIsFallback]))
+    ).toEqual(
+      expect.arrayContaining([
+        ['c001', NOW - 40 * MINUTE, false],
+        ['c002', NOW - 38 * MINUTE, false],
+        ['c003', NOW, true],
+        ['c004', NOW - 15 * MINUTE, false],
+      ])
+    );
   });
 
   it("a viewer's untimed signal starts at the snapshot's time, said to be a fallback", () => {

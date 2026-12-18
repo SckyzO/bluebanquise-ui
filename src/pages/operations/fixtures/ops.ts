@@ -240,12 +240,14 @@ export function makeBoard(parts: BoardParts = {}): Board {
 
 /**
  * An item by hand: by default c001's Kernel errors, detected an hour before NOW. Each of its hosts
- * gets the item's cause as its signal, at its start, unless `over` gives the signals.
+ * gets the item's cause as its signal, at its start (a stand-in when the start is one), unless
+ * `over` gives the signals.
  */
 export function makeItem(over: Partial<Item> = {}): Item {
   const hosts = over.hosts ?? ['c001'];
   const cause = over.cause ?? 'check:dmesg';
   const start = over.start ?? NOW - HOUR;
+  const startIsFallback = over.startIsFallback ?? false;
   const signal = (host: string): Signal => ({
     host,
     cause,
@@ -255,6 +257,7 @@ export function makeItem(over: Partial<Item> = {}): Item {
     chip: 'Error',
     rank: 1,
     at: start,
+    atIsFallback: startIsFallback,
     silencedUntil: null,
     summary: null,
   });
@@ -269,7 +272,7 @@ export function makeItem(over: Partial<Item> = {}): Item {
     racks: [],
     outside: 0,
     start,
-    startIsFallback: false,
+    startIsFallback,
     signals: new Map(hosts.map((h) => [h, signal(h)])),
     also: [],
     silencedUntil: null,

@@ -1,13 +1,15 @@
 // What the nodes of an item have in common, the issue panel's facts (spec §6): where they are,
 // when they started, what Slurm runs on them, their other signals, the same cause on other nodes,
 // and the silences on them. Computed from the snapshot and the items, never stored. A viewer reads
-// no free text: another item by its public title, a silence without its comment.
+// no free text: another item's cause by its public label, a silence without its comment.
 import { formatWhen } from '../../app/time';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Silence, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { hostsOf, silencesOn } from '../../data/silences';
 import { formatDuration } from './age';
+import { holderNames } from './rows';
+import { whoOf } from './stages';
 import type { Item } from './types';
 
 const MINUTE = 60_000;
@@ -17,8 +19,8 @@ const HOUR = 60 * MINUTE;
 export interface Fact {
   kind: 'where' | 'when' | 'slurm' | 'also' | 'elsewhere' | 'silence';
   text: string;
-  /** The silence a `silence` fact is about. */
-  silence?: Silence;
+  /** The silence a `silence` fact is about. Its comment is free text: null for a viewer. */
+  silence?: Omit<Silence, 'comment'> & { comment: string | null };
 }
 
 /** "1 user", "4 users". */
@@ -52,11 +54,14 @@ function whereOf(nodes: readonly Host[], snapshot: Snapshot): Fact[] {
   return facts;
 }
 
-/** How far apart the nodes' signals started: rounded up within the hour, so "within" holds. */
+/**
+ * How far apart the nodes' signals started, over the nodes with a time of their own: a stand-in
+ * is the snapshot's time, not a start. Rounded up within the hour, so "within" holds.
+ */
 function whenOf(item: Item): Fact[] {
-  // One node has nothing to compare; with no time of their own, the times are the snapshot's.
-  if (item.hosts.length < 2 || item.startIsFallback) return [];
-  const times = [...item.signals.values()].map((s) => s.at);
+  const times = [...item.signals.values()].filter((s) => !s.atIsFallback).map((s) => s.at);
+  // One time has nothing to compare with.
+  if (times.length < 2) return [];
   const spread = Math.max(...times) - Math.min(...times);
   const text =
     spread === 0
@@ -91,30 +96,20 @@ function alsoOf(item: Item): Fact[] {
 }
 
 /**
- * Who holds these nodes, most nodes first, then by name, the reader as "you": "mlefevre is on
- * it", "alice and you are on it", "alice, bob and 2 more are on it", "nobody on it".
+ * Who is on an item, by the rule of its Who column (`whoOf`): "mlefevre is on it", "alice and you
+ * are on it", "alice, bob and 2 more are on it". Held by nobody: "started by jdoe" for a
+ * maintenance whose detail is read, else "nobody on it".
  */
-function whoIsOn(hosts: readonly string[], board: Board): string {
-  const held = new Map<string, number>();
-  for (const name of hosts) {
-    const by = board.claimByHost.get(name)?.by;
-    if (by !== undefined) held.set(by, (held.get(by) ?? 0) + 1);
-  }
-  const names = [...held]
-    .sort(([a, n], [b, m]) => m - n || (a < b ? -1 : a > b ? 1 : 0))
-    .map(([user]) => (user === board.me.user ? 'you' : user));
-  if (names.length === 0) return 'nobody on it';
-  if (names.length === 1) return names[0] === 'you' ? 'you are on it' : `${names[0]} is on it`;
-  const list =
-    names.length === 2
-      ? names.join(' and ')
-      : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
-  return `${list} are on it`;
+function whoIsOn(item: Item, board: Board): string {
+  const { holders, startedBy } = whoOf(item, item.hosts, board);
+  if (holders.length === 0) return startedBy === null ? 'nobody on it' : `started by ${startedBy}`;
+  const one = holders.length === 1 && !holders[0].mine;
+  return `${holderNames(holders)} ${one ? 'is' : 'are'} on it`;
 }
 
 /**
  * The other items of the same cause, in the items' order: "Kernel errors (dmesg) also on c017,
- * for 3 h, mlefevre is on it". A viewer reads the other item's public title.
+ * for 3 h, mlefevre is on it".
  */
 function elsewhereOf(
   item: Item,
@@ -129,11 +124,14 @@ function elsewhereOf(
     (other) => other.cause === item.cause && !other.hosts.some((h) => mine.has(h))
   );
   return others.map((other): Fact => {
-    const title = canRead ? other.title : other.publicTitle;
+    // The cause's own label, which its nodes share, never the other item's title: a rack may name
+    // that one ("Rack r05 is down"). A viewer reads the public label.
+    const [signal] = other.signals.values();
+    const label = canRead ? signal.label : signal.publicLabel;
     // No time of its own yet: no age to say, as on its row.
     const age = other.startIsFallback ? '' : `, for ${formatDuration(now - other.start)}`;
-    const who = whoIsOn(other.hosts, board);
-    return { kind: 'elsewhere', text: `${title} also on ${fold(other.hosts)}${age}, ${who}` };
+    const who = whoIsOn(other, board);
+    return { kind: 'elsewhere', text: `${label} also on ${fold(other.hosts)}${age}, ${who}` };
   });
 }
 
@@ -141,7 +139,7 @@ function elsewhereOf(
  * The active silences on the item's nodes, by their host matchers (`data/silences.ts`): "Silenced
  * until 15:00 by akim: chrony rework on svc4", "on c301" when it holds some of the nodes only. Its
  * end is the silence's own, so one "until the maintenance ends" reads its 7-day end. The comment
- * is free text: a viewer reads who and until when.
+ * is free text: a viewer reads who and until when, and the fact's silence has no comment.
  */
 function silencesOf(
   item: Item,
@@ -154,7 +152,8 @@ function silencesOf(
     const where = on.length < item.hosts.length ? ` on ${fold(on)}` : '';
     const until = formatWhen(silence.endsAt, snapshot.now, timeZone);
     const head = `Silenced${where} until ${until} by ${silence.createdBy}`;
-    const comment = canRead ? silence.comment.trim() : '';
+    if (!canRead) return { kind: 'silence', text: head, silence: { ...silence, comment: null } };
+    const comment = silence.comment.trim();
     return { kind: 'silence', text: comment === '' ? head : `${head}: ${comment}`, silence };
   });
 }

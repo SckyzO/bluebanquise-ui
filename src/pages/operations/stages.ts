@@ -207,8 +207,8 @@ function stepsOf(name: string, details: StagesInput['details'], r: Reads): Produ
 const isReady = (steps: ProductionStep[] | null) =>
   steps !== null && steps[0]?.state === 'done' && steps[1]?.state === 'done';
 
-/** Who is on the row's nodes: the item's, or a part of them. */
-function whoOf(item: Item, hosts: readonly string[], board: Board): Who {
+/** Who is on the row's nodes: the item's, or a part of them. The panel's facts read it too. */
+export function whoOf(item: Item, hosts: readonly string[], board: Board): Who {
   const held = new Map<string, string[]>();
   for (const name of hosts) {
     const claim = board.claimByHost.get(name);
