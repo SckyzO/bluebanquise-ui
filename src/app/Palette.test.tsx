@@ -290,6 +290,23 @@ describe('the command palette', () => {
     expect(item(/^Power reset…/)).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('names the group of the disabled set actions after the set, for a screen reader only', () => {
+    open();
+    type('c[001-017]');
+    // Browsed, the disabled actions are not read outside the set they belong to.
+    const group = screen.getByRole('group', { name: '17 nodes: c[001-017], not available' });
+    expect(within(group).getByRole('option', { name: /^Power reset…/ })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    // The eye reads them as the set's: its own caption is right above.
+    const heading = document.getElementById(group.getAttribute('aria-labelledby')!)!;
+    expect(heading.closest('[cmdk-group]')).toHaveClass('[&_[cmdk-group-heading]]:sr-only');
+    expect(within(heading).getByText('17 nodes: c[001-017], not available')).toHaveClass(
+      'normal-case'
+    );
+  });
+
   it("captions the node set in its own case: '17 nodes', then c[001-017]", () => {
     open();
     type('c[001-017]');
