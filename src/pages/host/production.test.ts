@@ -114,8 +114,10 @@ describe('runBlockedReason', () => {
     );
     expect(runBlockedReason(noted, false)).toBeNull();
     expect(runBlockedReason(noted, true)).toBe('Taking out of production is still running.');
+    // A note written now does step 1: with no start time, only a recent one counts.
+    const staleSlurm = hostFixture('stale-slurm');
     const stale = productionSteps(
-      bend(hostFixture('stale-slurm'), { notes: [{ text: 'x', by: 'a', at: 1 }] })
+      bend(staleSlurm, { notes: [{ text: 'x', by: 'a', at: staleSlurm.now }] })
     );
     expect(runBlockedReason(stale, false)).toBe(
       'Slurm has no fresh data: the steps cannot be checked.'
