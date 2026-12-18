@@ -74,7 +74,16 @@ test.describe('at 390 px', () => {
   }) => {
     await page.goto('/hosts/c017');
     await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
-    const tabs = ['Overview', 'Probes', 'Metrics', 'Jobs', 'Events', 'Logs', 'Console', 'Inventory'];
+    const tabs = [
+      'Overview',
+      'Probes',
+      'Metrics',
+      'Jobs',
+      'Events',
+      'Logs',
+      'Console',
+      'Inventory',
+    ];
     for (const name of tabs) {
       await tab(page, name).click();
       await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
@@ -89,7 +98,9 @@ test.describe('at 390 px', () => {
       });
       expect(wide, `${name}: elements wider than the screen`).toEqual([]);
       // The header is above the tabs: a click on a tab may have scrolled it out of sight.
-      await page.getByRole('heading', { name: 'c017', level: 1 }).evaluate((h) => h.scrollIntoView());
+      await page
+        .getByRole('heading', { name: 'c017', level: 1 })
+        .evaluate((h) => h.scrollIntoView());
       for (const button of ['Probe now', 'Power', 'Actions']) {
         // The header's, first on the page: on the Overview, the Back to production card has its
         // own Probe now.
@@ -202,8 +213,9 @@ for (const width of [1280, 1440]) {
     }) => {
       await page.goto('/hosts/c017');
       const overview = page.getByRole('tabpanel');
+      // The system tiles are a full-width row above the two columns, not a card of either.
       const cards = overview.locator(
-        'xpath=.//*[contains(concat(" ", @class, " "), " rounded-2xl ")][not(ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")])]'
+        'xpath=.//*[contains(concat(" ", @class, " "), " rounded-2xl ")][not(ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")])][not(ancestor::section[@aria-labelledby="system-tiles-title"])]'
       );
       await expect(cards.first()).toBeVisible();
       const n = await cards.count();
@@ -239,6 +251,26 @@ for (const width of [1280, 1440]) {
         els
           .filter((el) => el.scrollWidth > el.clientWidth + 1)
           .map((el) => el.querySelector('h2,h3')?.textContent ?? '?')
+      );
+      expect(clipped).toEqual([]);
+    });
+
+    test('the four system tiles share one row above the columns, none clipped', async ({
+      page,
+    }) => {
+      await page.goto('/hosts/c017');
+      const tiles = page.getByRole('region', { name: 'Systems' });
+      await expect(tiles).toBeVisible();
+      for (const name of ['Supervision', 'Slurm', 'Power', 'Alerts']) {
+        await expect(tiles.getByText(name, { exact: true })).toBeVisible();
+      }
+      const box = await tiles.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
+      // The visually hidden h2 is a 1 px box by design: it is not what clips.
+      const clipped = await tiles.evaluate((el) =>
+        [...el.querySelectorAll('*:not(.sr-only)')]
+          .filter((c) => c.scrollWidth > c.clientWidth + 1)
+          .map((c) => c.tagName)
       );
       expect(clipped).toEqual([]);
     });
@@ -329,7 +361,9 @@ test('c211 back to production: a note, then the remaining steps, followed from t
     /Back to production: step \d+ of \d+|c211 is back in production/
   );
 
-  await expect(page.getByRole('status').filter({ hasText: 'c211 is back in production' }).first()).toBeVisible({
+  await expect(
+    page.getByRole('status').filter({ hasText: 'c211 is back in production' }).first()
+  ).toBeVisible({
     timeout: 45_000,
   });
   await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
@@ -388,8 +422,13 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
   // And back: write the record, run the steps.
   await writeNote(page, 'PSU swapped');
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /^Run \d+ steps?$/ }).click();
-  await expect(page.getByText('c001 is back in production').first()).toBeVisible({ timeout: 45_000 });
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Run \d+ steps?$/ })
+    .click();
+  await expect(page.getByText('c001 is back in production').first()).toBeVisible({
+    timeout: 45_000,
+  });
   await expect(card(page)).toHaveCount(0);
   await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
 });
@@ -404,7 +443,10 @@ test('Stop from the band: start on c211, open Events, press Stop, then read the 
   // with Probe now and is still going when Stop lands.
   await writeNote(page, 'replaced the DIMM', 'menu');
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /^Run \d+ steps?$/ }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Run \d+ steps?$/ })
+    .click();
 
   await tab(page, 'Events').click();
   const band = page.getByRole('region', { name: 'Needs attention' });
