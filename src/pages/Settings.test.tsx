@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
 import { DirectorProvider } from '../app/directorContext';
 import { Palette } from '../app/Palette';
+import { BatchRunner } from '../components/actions/BatchRunner';
 import { useGlobalShortcuts } from '../app/shortcuts';
 import { DataSourceProvider } from '../data/source';
 import { CustomizerContext } from '../app/customizerContext';
@@ -74,17 +75,18 @@ function Probe() {
   );
 }
 
-// What the Shell mounts: the palette, which a test opens with its button, and the global keys.
+// What the Shell mounts: the palette, which a test opens with its button, inside the batches its
+// actions go to, and the global keys.
 function Navigation() {
   const [open, setOpen] = useState(false);
   useGlobalShortcuts(() => {});
   return (
-    <>
+    <BatchRunner>
       <button type="button" onClick={() => setOpen(true)}>
         open palette
       </button>
       <Palette open={open} onOpenChange={setOpen} onShowShortcuts={() => {}} />
-    </>
+    </BatchRunner>
   );
 }
 
