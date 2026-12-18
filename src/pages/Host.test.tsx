@@ -95,6 +95,7 @@ function Location() {
       <output data-testid="at">{location.pathname + location.search}</output>
       <output data-testid="how">{type}</output>
       <button onClick={() => void navigate(-1)}>Back</button>
+      <button onClick={() => void navigate(1)}>Forward</button>
       <button onClick={() => void navigate('/hosts/c018')}>Open c018</button>
       <button onClick={() => void navigate('/hosts/c017#back-to-production')}>Finish c017</button>
     </>
@@ -663,6 +664,71 @@ describe('the host page', () => {
     await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
     await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
     expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+  });
+
+  describe('focus and scroll on a section change', () => {
+    const frames = async () => {
+      await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+      await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    };
+    /** A scrolled `<main>`: jsdom's `scrollTop` keeps what is written to it. */
+    const scrolled = () => {
+      let top = 300;
+      Object.defineProperty(document.querySelector('main')!, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+        set: (v: number) => {
+          top = v;
+        },
+      });
+      return () => top;
+    };
+
+    it('a card link puts the focus on the row link, and scrolls to the top', async () => {
+      mount('/hosts/c017', { routeFocus: true });
+      const top = scrolled();
+      fireEvent.click(screen.getByRole('link', { name: 'All 9' }));
+      await frames();
+      expect(tab(/^Probes/)).toHaveFocus();
+      expect(top()).toBe(0);
+    });
+
+    it('a row link keeps the focus on itself, and scrolls to the top', async () => {
+      mount('/hosts/c017', { routeFocus: true });
+      const top = scrolled();
+      fireEvent.click(tab('Logs'));
+      await frames();
+      expect(tab('Logs')).toHaveFocus();
+      expect(top()).toBe(0);
+    });
+
+    it('Back and Forward leave the focus on the row link of the section shown', async () => {
+      mount('/hosts/c017', { routeFocus: true });
+      fireEvent.click(tab('Logs'));
+      await frames();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      await frames();
+      expect(at()).toBe('/hosts/c017');
+      expect(tab('Overview')).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
+      await frames();
+      expect(at()).toBe('/hosts/c017/logs');
+      expect(tab('Logs')).toHaveFocus();
+    });
+
+    it('another host still focuses its h1', async () => {
+      mount('/hosts/c017/logs', { routeFocus: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Open c018' }));
+      await frames();
+      expect(screen.getByRole('heading', { name: 'c018', level: 1 })).toHaveFocus();
+    });
+
+    it("the Next line's link keeps the card's heading focused", async () => {
+      mount('/hosts/c017/logs', { routeFocus: true });
+      fireEvent.click(nextLine().getByRole('link', { name: 'Back to production on Overview' }));
+      await frames();
+      expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
+    });
   });
 
   it('a page loaded with #back-to-production in production leaves the focus alone when the node goes out', () => {

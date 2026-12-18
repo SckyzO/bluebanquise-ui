@@ -3,6 +3,7 @@ import { CircleHelp } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router';
 import { focusHeading } from '../app/focus';
+import { scrollToTop } from '../app/routeFocus';
 import { useRole } from '../app/role';
 import { formatWhen, useTimeZone } from '../app/time';
 import { useConfig } from '../config';
@@ -126,10 +127,15 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   useEffect(() => {
     if (shown.current === section) return;
     shown.current = section;
+    // The scroll first, so that the link takes the focus without moving the page again.
+    const main = document.querySelector<HTMLElement>('main');
+    if (main !== null) scrollToTop(main);
     if (section === 'overview' && hash === '#back-to-production' && out) {
       focusHeading(cardHeading.current);
     } else {
-      row.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+      row.current
+        ?.querySelector<HTMLElement>('[aria-current="page"]')
+        ?.focus({ preventScroll: true });
     }
   }, [section, hash, out]);
 

@@ -79,6 +79,8 @@ export function SectionLinks({
     <nav
       ref={ref}
       aria-label="Host sections"
+      // The route focus leaves a change of section within the host alone, and the focus on this row.
+      data-keep-focus=""
       // `w-0 min-w-full`: the row asks for no width of its own, so its links never widen the page.
       // `relative`: the screen-reader words of a count are absolute, and stay inside the scroll box.
       className="relative flex w-0 min-w-full gap-1 overflow-x-auto rounded-xl border border-(--color-border) p-1"

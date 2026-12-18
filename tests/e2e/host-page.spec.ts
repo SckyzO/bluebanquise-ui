@@ -115,7 +115,25 @@ test('/probes survives a reload, and All 9 opens it', async ({ page }) => {
   await page.getByRole('link', { name: 'All 9' }).click();
   await expect(page).toHaveURL(/\/hosts\/c017\/probes$/);
   await expect(tab(page, 'Probes')).toHaveAttribute('aria-current', 'page');
-  // Where the focus lands is the route focus's, and a later change's.
+  // A change of section within the host leaves the focus on the row's link, and the page at the top.
+  await expect(tab(page, 'Probes')).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+  await page.goBack();
+  await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
+  await expect(tab(page, 'Overview')).toBeFocused();
+});
+
+test('a ctrl-click on Logs opens a new page, and this one stays on the Overview', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/hosts/c017');
+  const opened = context.waitForEvent('page');
+  await tab(page, 'Logs').click({ modifiers: ['Control'] });
+  const other = await opened;
+  await other.waitForURL(/\/hosts\/c017\/logs$/);
+  await expect(page).toHaveURL(/\/hosts\/c017$/);
+  await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
 });
 
 test.describe('at 390 px', () => {
