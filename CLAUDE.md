@@ -40,7 +40,7 @@ Everything runs in containers. The host needs `docker`, `make`, `git` and `flock
 
 - Repository: `SckyzO/bluebanquise-ui` (public). Branch from `main`, open a pull request to `main`, merge once CI is green. Squash merges keep the conventional subject followed by ` (#N)`, and the commit body.
 - Conventional commits. Commits, pull requests and docs are in English, written in the maintainer's voice, with no tool attribution and no trailer.
-- Push, merge, tag and release only with the maintainer's go-ahead.
+- Push your branch and open its pull request freely. Squash-merge a code or docs pull request yourself once CI is green, the review is clean and, for a UI change, the screenshots match the approved mockup. Tags, releases, dependency bumps, a deliberate gap from the approved mockup and anything destructive wait for the maintainer's go-ahead.
 - `release.yml` publishes `ghcr.io/sckyzo/bluebanquise-ui` on `v*` tags, with `latest` on every tag, pre-releases included. That is the maintainer's choice while the UI runs on the simulator. Once real sources replace it and the BlueBanquise developers have approved the plan, `latest` goes to final releases only. The version in `package.json` matches the tag.
 
 ## Documents
