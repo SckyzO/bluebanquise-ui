@@ -8,6 +8,7 @@ import {
   fromBbuiBoard,
   fromBbuiHost,
   fromBbuiJournal,
+  fromBbuiThread,
   fromPromRange,
   fromSupervisionHost,
   fromWire,
@@ -19,6 +20,7 @@ import {
   addLogbookEntry,
   addNote,
   claimHosts,
+  linkSilence,
   markRead,
   recordAction,
   releaseHosts,
@@ -26,7 +28,7 @@ import {
 } from './bbui';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { bbuiHost, boardOf, journalPage } from './serialize/bbui';
+import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
@@ -170,7 +172,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     drain: (hosts, reason, user) => refusable(() => drain(world, hosts, reason, user).id),
     resume: (hosts, user) => refusable(() => resume(world, hosts, user).id),
     power: (hosts, action, user) => refusable(() => power(world, hosts, action, user).id),
-    silence: (matchers, hours, user) => done(silence(world, matchers, hours, user)),
+    silence: (s, user) => done(silence(world, s, user)),
     expireSilence: (id) => {
       expireSilence(world, id);
       publish();
@@ -213,6 +215,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       publish();
     },
     addLogbookEntry: (host, entry, user) => done(addLogbookEntry(world, host, entry, user).id),
+    // The board shows no link: nothing to publish.
+    linkSilence: (silenceId, hosts) => linkSilence(world, silenceId, hosts),
   };
 
   // The Director is built before the source object, so `run` reads it once it exists.
@@ -280,6 +284,11 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       identity.role === 'viewer'
         ? Promise.reject(new Error('The journal holds notes and reasons: operators only.'))
         : Promise.resolve(fromBbuiJournal(journalPage(world.bbui.entries, q))),
+    // The thread reads the journal's text: a viewer is refused the same way.
+    queryThread: (hosts, since) =>
+      identity.role === 'viewer'
+        ? Promise.reject(new Error('The thread holds notes and reasons: operators only.'))
+        : Promise.resolve(fromBbuiThread(threadOf(world.bbui.entries, hosts, since))),
     setTimeZone(zone) {
       if (zone === timeZone) return;
       timeZone = zone;

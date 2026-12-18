@@ -1,5 +1,42 @@
 import { SectionCard } from '@sckyzo/cosmos-react';
-import type { ReactNode, Ref } from 'react';
+import {
+  Bell,
+  Clock,
+  Database,
+  FileJson,
+  Filter,
+  Gauge,
+  Keyboard,
+  LayoutGrid,
+  Link,
+  Palette,
+  Server,
+  Settings2,
+  Sigma,
+  SquareStack,
+} from 'lucide-react';
+import type { ComponentType, ReactNode, Ref } from 'react';
+
+type CardIcon = ComponentType<{ className?: string }>;
+type CardTone = NonNullable<Parameters<typeof SectionCard>[0]['iconTone']>;
+
+/** The icon and tone of each card, by section id. A card with no entry has no icon. */
+const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
+  time: [Clock, 'blue'],
+  notifications: [Bell, 'amber'],
+  keyboard: [Keyboard, 'violet'],
+  'saved-filters': [Filter, 'gray'],
+  'node-map-style': [LayoutGrid, 'green'],
+  appearance: [Palette, 'violet'],
+  cluster: [Settings2, 'brand'],
+  slurm: [SquareStack, 'blue'],
+  'host-page': [Server, 'red'],
+  operations: [Gauge, 'amber'],
+  links: [Link, 'blue'],
+  'tile-expressions': [Sigma, 'violet'],
+  'data-sources': [Database, 'green'],
+  'config-file': [FileJson, 'gray'],
+};
 
 /** What a tab says once about a section: the list on the left and the section itself take it. */
 export type SectionIdentity = { id: string; title: string };
@@ -24,8 +61,18 @@ export function SettingsSection({
   headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
+  const [icon, iconTone] = SECTION_ICONS[id] ?? [];
   return (
-    <SectionCard id={id} as="h2" title={title} titleRef={headingRef} desc={description} badge={badge}>
+    <SectionCard
+      id={id}
+      as="h2"
+      title={title}
+      titleRef={headingRef}
+      desc={description}
+      badge={badge}
+      icon={icon}
+      iconTone={iconTone}
+    >
       <div className="divide-y divide-(--color-border) [&>*]:py-3 [&>:first-child]:pt-0 [&>:last-child]:pb-0">
         {children}
       </div>

@@ -134,4 +134,22 @@ describe('fromSilences', () => {
       },
     ]);
   });
+
+  // A pin, not a failing-first test: the normalizer kept `isRegex` before silences on node lists.
+  it('keeps a regex matcher as a regex: host=~"c301|c302"', () => {
+    const silence: AmSilenceV2 = {
+      id: '0b1c2d3e-4f50-4617-8829-3a4b5c6d7e8f',
+      status: { state: 'active' },
+      updatedAt: '2026-11-15T09:30:00.000Z',
+      matchers: [{ name: 'host', value: 'c301|c302', isRegex: true, isEqual: true }],
+      startsAt: '2026-11-15T09:30:00.000Z',
+      endsAt: '2026-11-22T09:30:00.000Z',
+      createdBy: 'jdoe',
+      comment: 'rack r10',
+      annotations: {},
+    };
+    expect(fromSilences([silence])[0].matchers).toEqual([
+      { name: 'host', value: 'c301|c302', isRegex: true, isEqual: true },
+    ]);
+  });
 });

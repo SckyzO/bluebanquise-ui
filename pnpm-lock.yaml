@@ -9,14 +9,14 @@ importers:
   .:
     dependencies:
       '@sckyzo/cosmos-charts':
-        specifier: 0.15.0
-        version: 0.15.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@17.0.2)(react@19.3.1)(redux@5.0.1)
+        specifier: 0.16.0
+        version: 0.16.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@17.0.2)(react@19.3.1)(redux@5.0.1)
       '@sckyzo/cosmos-react':
-        specifier: 0.15.0
-        version: 0.15.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(embla-carousel@8.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.16.0
+        version: 0.16.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(embla-carousel@8.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@sckyzo/cosmos-theme':
-        specifier: 0.15.0
-        version: 0.15.0
+        specifier: 0.16.0
+        version: 0.16.0
       lucide-react:
         specifier: 1.90.0
         version: 1.90.0(@types/react@19.3.3)(react@19.3.1)
@@ -698,14 +698,14 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@sckyzo/cosmos-charts@0.15.0':
-    resolution: {integrity: sha512-ki15QWRAS+tm9LZe7lYV8FxxGaJsb8BPd0gANeulwRxRnE+px60uQVavl+iFy/T3d5DmhYO+E6pFsHStKbETog==}
+  '@sckyzo/cosmos-charts@0.16.0':
+    resolution: {integrity: sha512-Rah8Ve80tYwYDdwVb8/CnEFShubpaweLLQlhrP3jXXT3R1JAQTF2rZEfqW2jclRa+zObeURl+s2Fn2cMbp5v1g==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@sckyzo/cosmos-react@0.15.0':
-    resolution: {integrity: sha512-BfMEHNmjB44FGTPemuBNrG1uKDZVIzyiisnXHLzB3ZdQRTsfOdaCV4QndAuqkDIX7tgRjnodLgl2JmtNZsTDtw==}
+  '@sckyzo/cosmos-react@0.16.0':
+    resolution: {integrity: sha512-QP/V5A1IW1V/snr3OVL7PLHrou7K2eIrto2TXzSIQOpqwR/G4tJ3ojI83IuMcy3JS3lItmDr9TytnaHGm/pOQQ==}
     peerDependencies:
       '@tiptap/core': ^3.32.0
       '@tiptap/extension-image': ^3.32.0
@@ -741,8 +741,8 @@ packages:
       shiki:
         optional: true
 
-  '@sckyzo/cosmos-theme@0.15.0':
-    resolution: {integrity: sha512-SJD1LqLg3BrFW0qmKI5fLRAwFIRg64GaV6GE8olXG0HVnnWohy3wKqF1m81+8rGBtk+zAe/cuGAoTrcF33EbTw==}
+  '@sckyzo/cosmos-theme@0.16.0':
+    resolution: {integrity: sha512-v12xp1/oafDHJNJeWAlbteadYglO+DucXnAe7nRpcuWDocK/IQUdtL4W4OtuPDLExmdo/LNGz5TURKvkHBwP7A==}
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -2692,7 +2692,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@sckyzo/cosmos-charts@0.15.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@17.0.2)(react@19.3.1)(redux@5.0.1)':
+  '@sckyzo/cosmos-charts@0.16.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@17.0.2)(react@19.3.1)(redux@5.0.1)':
     dependencies:
       '@types/topojson-specification': 1.0.5
       d3-geo: 3.1.2
@@ -2705,7 +2705,7 @@ snapshots:
       - react-is
       - redux
 
-  '@sckyzo/cosmos-react@0.15.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(embla-carousel@8.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@sckyzo/cosmos-react@0.16.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(embla-carousel@8.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@dnd-kit/abstract': 0.5.3
       '@dnd-kit/dom': 0.5.3
@@ -2713,7 +2713,7 @@ snapshots:
       '@dnd-kit/react': 0.5.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-accordion': 1.3.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-slider': 1.6.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@sckyzo/cosmos-theme': 0.15.0
+      '@sckyzo/cosmos-theme': 0.16.0
       clsx: 2.1.1
       cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       embla-carousel-autoplay: 8.6.0(embla-carousel@8.6.0)
@@ -2728,7 +2728,7 @@ snapshots:
       - '@types/react-dom'
       - embla-carousel
 
-  '@sckyzo/cosmos-theme@0.15.0':
+  '@sckyzo/cosmos-theme@0.16.0':
     dependencies:
       '@fontsource-variable/ibm-plex-sans': 5.3.1
       '@fontsource-variable/inter': 5.3.1

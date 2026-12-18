@@ -1,12 +1,14 @@
 // What an action does to the nodes, said before it is sent: one line each, from the state now.
-// Pure: the dialog draws it. The idle nodes, the latched ones and the failing ones are each one
+// Pure: the dialogs draw it. The idle nodes, the latched ones and the failing ones are each one
 // line, folded as a node set. A check reads "Kernel errors (dmesg)", plain text.
 import { checkLabel } from '../../data/checks';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
-import type { Snapshot } from '../../data/model';
+import type { Silence, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { joinNames } from '../../data/production';
+import { hostsOf, silencesOn } from '../../data/silences';
 import type { NodeActionKey } from '../actionAsks';
+import { shortId } from './actionText';
 
 export interface ImpactLine {
   text: string;
@@ -65,11 +67,92 @@ function inSet(hosts: string[], s: Pick<Snapshot, 'hosts'>) {
   return s.hosts.filter((h) => wanted.has(h.name));
 }
 
-/** What `key` does to `hosts`, one line each; empty for an action with nothing to say. */
+// The alert a firing NodeDown stands for: it inhibits the others of its host, and a silence of
+// another alert leaves it notifying.
+const NODE_DOWN = 'NodeDown';
+
+/**
+ * What a silence on `hosts` mutes now: the alerts firing there, of the one name `scope` or of every
+ * name; then, for one name, what still notifies.
+ */
+function silenceLines(
+  hosts: string[],
+  s: Pick<Snapshot, 'alerts'>,
+  scope: string | null
+): ImpactLine[] {
+  const wanted = new Set(hosts);
+  const firing = s.alerts.filter(
+    (a) =>
+      a.state === 'firing' &&
+      a.host !== null &&
+      wanted.has(a.host) &&
+      (scope === null || a.name === scope)
+  ).length;
+  const where = said(hosts, 'this node', 'these nodes');
+  const first =
+    firing > 0
+      ? `Mutes ${count(firing, 'firing alert')} now.`
+      : scope === null
+        ? `No alert fires on ${where} now: the silence mutes them once they do.`
+        : `${scope} does not fire on ${where} now: the silence mutes it once it does.`;
+  if (scope === null) return [line(first)];
+  return [
+    line(first),
+    line(
+      scope === NODE_DOWN
+        ? `The other alerts on ${where} still notify.`
+        : `${NODE_DOWN} and the other alerts on ${where} still notify.`
+    ),
+  ];
+}
+
+/** "every alert", or the alert names a silence's matchers hold, as they are written. */
+function mutedBy(silence: Silence): string {
+  const names = silence.matchers.filter((m) => m.name === 'alertname');
+  if (names.length === 0) return 'every alert';
+  const op = (m: Silence['matchers'][number]) =>
+    m.isRegex ? (m.isEqual ? '=~' : '!~') : m.isEqual ? '=' : '!=';
+  return names.map((m) => (op(m) === '=' ? m.value : `alertname ${op(m)} ${m.value}`)).join(', ');
+}
+
+/**
+ * What expiring the silences on `hosts` does: the alerts no other silence still holds notify again,
+ * then each silence it ends, with every node it is on, past the set too.
+ */
+function expireLines(
+  hosts: string[],
+  s: Pick<Snapshot, 'hosts' | 'alerts' | 'silences'>
+): ImpactLine[] {
+  const ending = silencesOn(s.silences, hosts);
+  const ids = new Set(ending.map((x) => x.id));
+  const back = s.alerts.filter((a) => {
+    const by = a.silencedBy ?? [];
+    return by.length > 0 && by.every((id) => ids.has(id));
+  }).length;
+  const names = s.hosts.map((h) => h.name);
+  return [
+    line(
+      back === 0
+        ? 'No alert notifies again: none is muted by these silences alone.'
+        : `${count(back, 'alert')} ${back === 1 ? 'notifies' : 'notify'} again.`
+    ),
+    ...ending.map((x) =>
+      line(
+        `Ends silence ${shortId(x.id)} on ${fold(hostsOf(x, names))}: ${mutedBy(x)}, by ${x.createdBy}, "${x.comment}".`
+      )
+    ),
+  ];
+}
+
+/**
+ * What `key` does to `hosts`, one line each; empty for an action with nothing to say. `scope` is a
+ * silence's: the one alert name it mutes, or null for every alert of the nodes.
+ */
 export function impactOf(
   key: NodeActionKey,
   hosts: string[],
-  s: Pick<Snapshot, 'hosts' | 'jobs'>
+  s: Pick<Snapshot, 'hosts' | 'jobs' | 'alerts' | 'silences'>,
+  scope: string | null = null
 ): ImpactLine[] {
   const nodes = inSet(hosts, s);
   switch (key) {
@@ -171,6 +254,10 @@ export function impactOf(
       return [line(`Sets the next boot of ${count(hosts.length, 'node')} to the disk.`)];
     case 'bootBios':
       return [line(`Sets the next boot of ${count(hosts.length, 'node')} to the BIOS setup.`)];
+    case 'silence':
+      return silenceLines(hosts, s, scope);
+    case 'expireSilence':
+      return expireLines(hosts, s);
     case 'note':
     case 'editInventory':
       return [];

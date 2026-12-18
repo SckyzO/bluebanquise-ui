@@ -28,6 +28,10 @@ const NAMES: Record<ActionJob['pack'], Record<string, string>> = {
 /** The take-out's drain is filed under this name, not under "Drain": a take-out is a maintenance. */
 export const TAKE_OUT_OF_PRODUCTION = 'Take out of production';
 
+/** Alertmanager's actions, as the journal records them, whoever sends them: a user or the store. */
+export const SILENCE = 'Silence';
+export const EXPIRE_SILENCE = 'Expire silence';
+
 /** The one name of an action, everywhere. An action it does not know is returned as written. */
 export function actionName(pack: ActionJob['pack'], action: string): string {
   return NAMES[pack][action] ?? action;

@@ -7,7 +7,7 @@ import {
   screen,
   within,
 } from '@testing-library/react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
@@ -144,6 +144,35 @@ function mountInput(input: HostInput, jobs: SlurmJob[] = []) {
   );
 }
 
+/** The header with a `next` and a section of its own: the wrapper of the next line, if any. */
+function nextWrapper(section: 'overview' | 'logs', next: ReactNode) {
+  const input = hostFixture('stale-slurm');
+  const verdict = verdictOf(input, [], DEFAULT_CONFIG.hosts.verdictColor, () => '');
+  const real = createSimulatorSource();
+  const snapshot = { ...real.getSnapshot(), sources: input.sources };
+  const { container } = render(
+    <DataSourceProvider source={{ ...real, getSnapshot: () => snapshot }}>
+      <MemoryRouter>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <BatchRunner>
+            <HostPageHeader
+              input={input}
+              verdict={verdict}
+              paused={false}
+              onPaused={() => {}}
+              onOpen={() => {}}
+              onAction={() => {}}
+              section={section}
+              next={next}
+            />
+          </BatchRunner>
+        </RoleContext>
+      </MemoryRouter>
+    </DataSourceProvider>
+  );
+  return { container, wrapper: screen.queryByTestId('nx')?.parentElement ?? null };
+}
+
 const openActions = () => {
   fireEvent.click(screen.getByRole('button', { name: /^Actions/ }));
   return within(screen.getByRole('menu', { name: 'Host actions' }));
@@ -152,6 +181,26 @@ const openPower = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Power' }));
   return within(screen.getByRole('menu', { name: 'Power actions' }));
 };
+describe('HostPageHeader next line', () => {
+  it("starts in the name's column on the Overview from 56 rem, as the why line and the meta do", () => {
+    const { wrapper } = nextWrapper('overview', <span data-testid="nx" />);
+    // Cosmos draws no layout in jsdom: the classes are what the e2e cannot hold (the run line only
+    // shows during a take-out run).
+    expect(wrapper).toHaveClass('@min-[56rem]:col-[2/-1]', '@min-[56rem]:row-start-5');
+  });
+
+  for (const section of ['overview', 'logs'] as const) {
+    it(`draws no empty wrapper for next={null} or false on ${section}`, () => {
+      for (const next of [null, false]) {
+        const { container, wrapper } = nextWrapper(section, next);
+        expect(wrapper).toBeNull();
+        expect(container.querySelector('.mt-1:empty')).toBeNull();
+        cleanup();
+      }
+    });
+  }
+});
+
 describe('HostPageHeader', () => {
   // A Cosmos Tooltip describes its trigger, shown or not.
   it('shows the breadcrumb, the h1, the meta and the three controls, each with its tooltip', () => {
@@ -166,7 +215,7 @@ describe('HostPageHeader', () => {
       'Operation runs bluebanquise-power through the BMC. Off and reset kill the running jobs.'
     );
     expect(screen.getByRole('button', { name: 'Actions' })).toHaveAccessibleDescription(
-      'Supervision, Slurm and inventory actions on this host.'
+      'Alertmanager, Supervision, Slurm and inventory actions on this host.'
     );
   });
 
@@ -175,7 +224,7 @@ describe('HostPageHeader', () => {
     expect(
       screen.getByRole('button', { name: 'Actions, 2 to handle' })
     ).toHaveAccessibleDescription(
-      'Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
+      'Alertmanager, Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
     );
   });
 
@@ -383,6 +432,8 @@ describe('HostPageHeader', () => {
     expect(menu.queryByText('Edit inventory')).toBeNull();
     const names = [
       'Take out of production…',
+      'Silence…',
+      'Expire silence…',
       'Acknowledge error…',
       'Start maintenance…',
       'Add note…',
@@ -392,7 +443,7 @@ describe('HostPageHeader', () => {
     expect(items).toHaveLength(names.length);
     items.forEach((el, i) => expect(el).toHaveAccessibleName(names[i]));
     // A line between two groups, none before the first or after the last.
-    expect(menu.getAllByRole('separator')).toHaveLength(2);
+    expect(menu.getAllByRole('separator')).toHaveLength(3);
   });
 
   it('the Production group shows on a Slurm node in production only', () => {
@@ -476,7 +527,7 @@ describe('HostPageHeader', () => {
     expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Inventory' })).toBeInTheDocument();
     expect(menu.queryByRole('group', { name: 'Slurm' })).toBeNull();
-    expect(menu.getAllByRole('separator')).toHaveLength(1);
+    expect(menu.getAllByRole('separator')).toHaveLength(2);
     expect(menu.getByRole('menuitem', { name: /End maintenance….*to handle/ })).toBeInTheDocument();
     expect(menu.queryByRole('menuitem', { name: /Start maintenance/ })).toBeNull();
     const edit = menu.getByRole('menuitem', { name: /Edit inventory/ });

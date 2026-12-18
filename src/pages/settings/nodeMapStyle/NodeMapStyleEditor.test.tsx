@@ -278,7 +278,7 @@ describe('NodeMapStyleEditor', () => {
 
   it('draws the preview of the layer it edits', () => {
     renderEditor();
-    expect(screen.getByRole('heading', { name: 'Preview, sample nodes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Preview' })).toBeInTheDocument();
     expect(screen.getByLabelText('Preview of the Slurm layer')).toBeInTheDocument();
     layer('Power');
     expect(screen.getByLabelText('Preview of the Power layer')).toBeInTheDocument();

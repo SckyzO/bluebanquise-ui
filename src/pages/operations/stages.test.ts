@@ -26,7 +26,7 @@ import {
   stagesInput,
 } from './fixtures/stages';
 import { filterRows, freeHosts } from './rows';
-import { stagesOf, type Row, type StagesInput } from './stages';
+import { nextStep, stagesOf, stepsOfHosts, type Row, type StagesInput } from './stages';
 
 // The GPU scenario runs the 488 hosts for minutes of simulated time: past Vitest's 5 s on a GitHub
 // runner.
@@ -322,6 +322,21 @@ describe('ready to finish', () => {
     });
     const [row] = stagesOf(input).rows;
     expect(row.ready).toBe(2);
+  });
+
+  it('a Slurm node still taking jobs reads Drain first, step 1 of 6', () => {
+    const taking = maintenanceNode('c214', maintenance, {});
+    taking.host = { ...taking.host, slurm: 'idle', slurmReason: '', slurmReasonAt: null };
+    taking.detail = { ...taking.detail, host: taking.host };
+    const input = stagesInput({
+      items: [makeItem({ hosts: ['c214'], kind: 'maintenance', maintenance, start: since })],
+      snapshot: makeSnapshot({ hosts: [taking.host] }),
+      details: new Map<string, HostDetail>([['c214', taking.detail]]),
+    });
+    const [row] = stagesOf(input).rows;
+    expect(row.lastUpdate).toEqual({ kind: 'step', step: 1, total: 6, text: 'Drain' });
+    const steps = stepsOfHosts(['c214'], input.snapshot, input.details).get('c214')!;
+    expect(nextStep(steps)).toMatchObject({ index: 0, name: 'Drain' });
   });
 
   it('one node reads its first step not done, by its name', () => {

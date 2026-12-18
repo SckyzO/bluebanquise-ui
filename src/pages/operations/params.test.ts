@@ -80,6 +80,7 @@ describe('operations params', () => {
       groupby: 'rack',
       q: 'c01',
       sinceVisit: true,
+      issue: null,
     });
   });
 
@@ -90,6 +91,7 @@ describe('operations params', () => {
       groupby: 'cause',
       q: '',
       sinceVisit: false,
+      issue: null,
     });
     expect(nowParams(q(''))).toEqual({
       stage: null,
@@ -97,7 +99,28 @@ describe('operations params', () => {
       groupby: 'cause',
       q: '',
       sinceVisit: false,
+      issue: null,
     });
+  });
+
+  it('?issue is kept with the other parameters', () => {
+    // Whatever it names: the panel says what it finds, "This issue is over" for a node in no item.
+    expect(nowParams(q('stage=taken&issue=c330&q=c3'))).toMatchObject({
+      stage: 'taken',
+      q: 'c3',
+      issue: 'c330',
+    });
+    expect(nowParams(q('issue=nope')).issue).toBe('nope');
+    expect(nowParams(q('issue=')).issue).toBeNull();
+    // A filter change keeps it: the panel stays open over the table.
+    expect(withTab(q('issue=c330&stage=taken'), 'now').toString()).toBe('issue=c330&stage=taken');
+  });
+
+  it('withTab closes the issue panel when it leaves Now, as it closes the plan panel', () => {
+    expect(withTab(q('issue=c330&stage=taken'), 'journal').toString()).toBe(
+      'stage=taken&tab=journal'
+    );
+    expect(withTab(q('issue=c330'), 'planned').toString()).toBe('tab=planned');
   });
 
   it("?group= is the Journal's filter and does not set Now's grouping", () => {

@@ -59,10 +59,10 @@ export function JournalLines({
         return (
           <li
             key={line.id}
-            className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-0.5 py-2 text-sm @[24rem]:grid-cols-[6.5rem_1fr_auto]"
+            className="grid grid-cols-[6.5rem_1fr] items-baseline gap-x-2 gap-y-0.5 py-2 text-sm @[24rem]:grid-cols-[6.5rem_1fr_auto]"
           >
             <span
-              className={`text-2xs pt-0.5 font-semibold tracking-wide uppercase ${LABEL_COLOUR[line.source]}`}
+              className={`text-2xs font-semibold tracking-wide uppercase ${LABEL_COLOUR[line.source]}`}
             >
               {JOURNAL_LABELS[line.source]}
             </span>
@@ -70,7 +70,7 @@ export function JournalLines({
               <p className="break-words">{line.text}</p>
               {by !== '' && <p className="text-xs text-(--color-text-secondary)">{by}</p>}
             </div>
-            <span className="col-start-2 text-xs whitespace-nowrap text-(--color-text-secondary) @[24rem]:col-start-3 @[24rem]:row-start-1 @[24rem]:pt-0.5 @[24rem]:text-right">
+            <span className="col-start-2 text-xs whitespace-nowrap text-(--color-text-secondary) @[24rem]:col-start-3 @[24rem]:row-start-1 @[24rem]:text-right">
               <RelativeTime value={line.at} now={now} timeZone={timeZone} tooltip />
             </span>
           </li>

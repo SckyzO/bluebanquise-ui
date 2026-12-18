@@ -10,6 +10,13 @@ export type Metric = {
   max?: number;
   /** Said when the series has no point. */
   empty: string;
+  /** The value above which the host is worth a look, in the unit of `format`. */
+  warnAbove?: number;
+  /**
+   * The scale of the Overview tile, when the metric's own does not hold its threshold: a sparkline
+   * leaves out a reference line outside its scale. A value beyond it widens it.
+   */
+  tileScale?: { min: number; max: number };
 };
 
 export const METRICS: Metric[] = [
@@ -21,12 +28,16 @@ export const METRICS: Metric[] = [
     min: 0,
     max: 100,
     empty: 'No sample',
+    warnAbove: 85,
   },
   {
     key: 'temperature',
     title: 'Temperature',
     format: (v) => `${v.toFixed(0)} °C`,
     empty: 'No sample',
+    warnAbove: 80,
+    // The mockup's scale. The Metrics section keeps its scale fitted to the data.
+    tileScale: { min: 20, max: 90 },
   },
   {
     key: 'powerW',
@@ -35,6 +46,20 @@ export const METRICS: Metric[] = [
     empty: 'No sample: the BMC does not answer',
   },
 ];
+
+/** Whether the value, as a tile shows it (a whole unit), is above the metric's threshold. */
+export function overThreshold(metric: Metric, value: number | undefined): boolean {
+  return (
+    metric.warnAbove !== undefined &&
+    value !== undefined &&
+    Number(value.toFixed(0)) > metric.warnAbove
+  );
+}
+
+/** The scale of a metric's Overview tile: its own `tileScale`, or the metric's `min` and `max`. */
+export function tileScaleOf(metric: Metric): { min?: number; max?: number } {
+  return metric.tileScale ?? { min: metric.min, max: metric.max };
+}
 
 /** The most points a sparkline of the Overview draws. */
 export const SPARK_POINTS = 30;

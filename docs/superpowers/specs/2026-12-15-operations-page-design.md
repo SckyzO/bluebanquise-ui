@@ -144,7 +144,9 @@ The entry records what was sent; the result stays in the pack's job.
 - The silence durations and the power dialog without Stop are the maintainer's later answers.
 - "Take out of production" keeps the host spec's behavior and text: maintenance starts once the drain job succeeds, not "once its jobs end".
 - The journal line of the result names the nodes it was sent to, not only those that succeeded. A Retry writes its own line.
-- The panel's node table has no temperature column; its Cause column shows the alert summary.
+- The panel's node table has no temperature column. Its Cause column shows the cause's label on one line, the alert's name for an alert, and the alert's summary is the cell's title, which an operator reads on hover (section 6).
+- The panel names the checked nodes in a line under its controls, "On the 4 checked nodes: c[301-304].", not in the first line of the Actions menu as A2 draws it (section 6).
+- The Actions menu keeps the host page's group order: Production, Alertmanager, Supervision, Slurm. A2 puts Alertmanager first, then Slurm and Supervision (section 7).
 - A journal row opens the node's Events tab, not "the right date": the host page has no time travel.
 - The Planned tab follows the Times preference, not always UTC. Racks hold 32 compute nodes, as in the simulator, not 96.
 - The mockup's caption has the plan's detail list "the Slurm jobs that end before the window". The model has no job end times (Out of scope), so the panel shows the nodes and their state, and the dialog counts the running jobs.
@@ -318,7 +320,7 @@ A node is "ready to finish" when steps 1 and 2 of its Back to production are don
 
 ### 6. The detail panel
 
-A Cosmos `Drawer`, side `end`, size `lg`, non-modal. It opens on a row click and its node is in the URL (`?issue=c301`). Escape or Close removes the parameter and gives the focus back to the row.
+A Cosmos `Drawer`, side `end`, non-modal, 45rem wide (720 px) as O3 draws it, past Cosmos' largest size, `lg` (28rem), and never wider than the screen. It opens on a row click and its node is in the URL (`?issue=c301`). Escape or Close removes the parameter and gives the focus back to the row.
 
 **Header:**
 
@@ -328,12 +330,12 @@ A Cosmos `Drawer`, side `end`, size `lg`, non-modal. It opens on a row click and
 - Then the host page's three controls for the checked nodes: "Probe now", "Power ▾", "Actions ▾ (N)" (section 7).
 - Under them: "On the 4 checked nodes: c[301-304]."
 
-**Nodes.** A `DataTable`, `selectable`, every node checked when the panel opens. The check state is not in the URL (my call).
+**Nodes.** A `DataTable`, `selectable`, every node checked when the panel opens. The check state is not in the URL (my call). One line per node, every node on one page: an item is a rack or a storm group at most. Each column is as wide as what it shows, Cause takes the rest, and Node stays in view when the table scrolls sideways.
 
 | Column | Content |
 |---|---|
 | Node | Link to `/hosts/<node>` |
-| Cause | The node's own signal: the alert summary, "Kernel errors (`dmesg`) latched 15 min ago", the Slurm reason. In maintenance: the Back to production step |
+| Cause | The node's own signal, on one line: the alert's name, "Kernel errors (`dmesg`) latched 15 min ago", the Slurm state and reason. An operator reads the alert's summary on hover. In maintenance: the Back to production step. A Back today row has no Cause column |
 | Slurm | The `SLURM_LOOKS` badge, or "Not a Slurm node" |
 | Jobs | Running Slurm jobs on the node |
 | Power | The Operation look |
@@ -367,7 +369,7 @@ One set of pieces in `src/components/actions/`, used by the panel, the host page
 | `useBatches.ts`, `BatchRunner` in the `Shell` | Sends power batches 10 s apart, across page changes |
 | `src/data/runAction.ts` | Sends an action through `act`, then writes its journal entry (section 11). The Director uses it too |
 
-The names, descriptions and limits stay in the host spec's `actionAsks.ts` (host spec, section 2). The menus are the host spec's (section 3), applied to the checked nodes (maintainer).
+The names, descriptions and limits stay in the host spec's `actionAsks.ts` (host spec, section 2). The menus are the host spec's (section 3), applied to the checked nodes (maintainer). On more than one node, a description that names its node reads in the plural: "These nodes take jobs again." A disabled item on two nodes says "Both are already on.", on more "All 4 are already on.".
 
 **The menus,** for a list of nodes. An item applies to the nodes it can act on; disabled, it says why (maintainer).
 
@@ -444,7 +446,7 @@ The names, descriptions and limits stay in the host spec's `actionAsks.ts` (host
 
 **Take out of production on several nodes.** The host spec's chaining (section 7 there), on the set: Drain, then Start maintenance on the nodes whose drain succeeded, as soon as the drain job ends. The failed nodes are listed with Retry.
 
-**Acting claims the nodes** (my call, from the mocked "The item moves to Taken, owned by jdoe"). An action sent from the panel claims the nodes it acted on that nobody holds. Silence, Expire silence and Add note do not: muting an alert for the team is not taking the problem. The host page and Hosts do not claim on an action.
+**Acting claims the nodes** (my call, from the mocked "The item moves to Taken, owned by jdoe"). An action sent from the panel claims the nodes it acted on that nobody holds. Probe now, Silence, Expire silence and Add note do not: a probe changes nothing, and muting an alert for the team is not taking the problem. Nor does any action from a Back today row: its nodes are back in production. The host page and Hosts do not claim on an action.
 
 **The silence dialog.** The same frame, with:
 
@@ -785,7 +787,7 @@ The guards are fixed by the maintainer and are not settings: the count above 16,
 ### 14. Narrow screens, keyboard, times
 
 - **390 px:** the counters stack (`PipelineStages` does it below `sm`), the filters wrap, the table uses `DataTable`'s cards, the panel and the dialogs take the full width, Planned shows its list. No horizontal scroll.
-- **1280 to 1440 px**, sidebar open: the table has its seven columns. The panel, `lg`, covers its right part, and Who and Last update stay readable once it closes.
+- **1280 to 1440 px**, sidebar open: the table has its seven columns. The panel, 45rem wide, covers its right part, and Who and Last update stay readable once it closes.
 - **Keyboard:** Enter opens a row. The panel takes the focus on its heading, and Escape gives it back to the row. Menus and dialogs follow the host spec's section 13. When an action resolves the item, the panel says "This issue is over" and keeps the focus on its heading. No single-key shortcut (maintainer).
 - **Live regions:** the result's "3 of 4 done" is a `role="status"`, read once at the end, not at every node.
 - **Times:** the host spec's section 15, with `formatWhen`.
@@ -946,7 +948,7 @@ The tab list shows only the tabs that exist: Journal from 10.1, Now from 10.2 (i
 11. A silenced alert still makes an item, marked silenced; an inhibited one never names it.
 12. A partial claim keeps the item whole and Taken.
 13. Take it takes the free nodes; Take over only when every node is someone else's.
-14. An action sent from the panel claims the free nodes it acted on, except Silence, Expire silence and Add note.
+14. An action sent from the panel claims the free nodes it acted on, except Probe now, Silence, Expire silence and Add note. A Back today row's actions claim nothing.
 15. Age colors apply to Detected and Taken only.
 16. The last visit moves only with Mark as read; my own writes are not news; no record means 24 hours.
 17. Viewers can mark as read.

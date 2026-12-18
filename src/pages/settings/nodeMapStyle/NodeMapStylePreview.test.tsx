@@ -9,9 +9,35 @@ import { PREVIEW_HOSTS, PREVIEW_PARTITIONS, PREVIEW_SAMPLE } from './previewSamp
 const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
 
 describe('NodeMapStylePreview', () => {
-  it('is labelled as a sample', () => {
+  it('frames the preview and says the nodes are a sample', () => {
     render(<NodeMapStylePreview style={DEFAULT_NODE_MAP_STYLE} layer="slurm" />);
-    expect(screen.getByRole('heading', { name: 'Preview, sample nodes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Preview' })).toBeInTheDocument();
+    expect(screen.getByText('Sample nodes, not live data')).toBeInTheDocument();
+  });
+
+  it('draws the grid as a card', () => {
+    render(<NodeMapStylePreview style={DEFAULT_NODE_MAP_STYLE} layer="slurm" />);
+    const grid = screen.getByLabelText('Preview of the Slurm layer');
+    // In jsdom `card` only shows as the frame classes on the grid group: no extra role or heading.
+    expect(grid).toHaveAttribute('role', 'group');
+    expect(grid.className).toMatch(/\brounded-2xl\b/);
+    expect(grid.className).toMatch(/\bborder\b/);
+  });
+
+  it('lets the partition bars take the full width', () => {
+    const { container } = render(
+      <NodeMapStylePreview style={DEFAULT_NODE_MAP_STYLE} layer="slurm" />
+    );
+    // The totals below carry the test; this only guards the capped width.
+    expect(container.querySelector('.max-w-72')).toBeNull();
+    const rows = within(screen.getByRole('list', { name: 'Sample partitions' })).getAllByRole(
+      'listitem'
+    );
+    expect(rows).toHaveLength(PREVIEW_PARTITIONS.length);
+    PREVIEW_PARTITIONS.forEach((p, i) => {
+      const total = Object.values(p.counts).reduce((a, b) => a + b, 0);
+      expect(rows[i].lastElementChild?.textContent).toMatch(new RegExp(`^${total} nodes$`));
+    });
   });
 
   it.each(LAYERS)('shows every state of the %s layer at least once', (layer) => {

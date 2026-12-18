@@ -172,16 +172,16 @@ describe('NowTab', () => {
     expect(rowOf('c145')).toHaveTextContent(/, yours/);
   });
 
-  it('after Take it, the focus goes to the page heading, as the button goes with the row', () => {
+  it('after Take it, the focus goes to the row that holds the node, as the button goes with it', () => {
     renderNow();
     const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
     button.focus();
     fireEvent.click(button);
     expect(screen.queryByRole('button', { name: 'Take it c145' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Operations' })).toHaveFocus();
+    expect(rowOf('c145')).toHaveFocus();
   });
 
-  it('after Take over…, the focus goes to the page heading too', async () => {
+  it('after Take over…, the focus goes to the row too', async () => {
     renderNow();
     const button = within(rowOf('c017')).getByRole('button', { name: 'Take over… c017' });
     button.focus();
@@ -190,6 +190,16 @@ describe('NowTab', () => {
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
     );
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(rowOf('c017')).toHaveFocus();
+  });
+
+  it('after Take it, a row the filters no longer show leaves the focus to the page heading', () => {
+    renderNow('/operations?stage=detected');
+    const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
+    button.focus();
+    fireEvent.click(button);
+    // Taken now: out of Detected.
+    expect(shown()).not.toContain('c145');
     expect(screen.getByRole('heading', { level: 1, name: 'Operations' })).toHaveFocus();
   });
 

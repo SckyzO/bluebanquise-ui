@@ -1,11 +1,11 @@
-import { render as rtlRender, screen, within } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
-import type { ClusterEvent, HostDetail } from '../../data/model';
+import type { ClusterEvent, HostDetail, InventoryHost } from '../../data/model';
 import type { HostInput } from '../../data/production';
 import { RoleContext } from '../../app/role';
 import { createSimulatorSource } from '../../sim';
@@ -59,10 +59,34 @@ function supervisionWith(probes: HostDetail['supervision']['probes']): HostDetai
 
 const DRIFT = { id: 'drift', label: 'Inventory drift', args: '', ok: true, output: '' } as const;
 
+const PARTITIONS = ['gpu', 'debug'];
+const identity = (
+  inventory: InventoryHost,
+  supervision: HostDetail['supervision'],
+  partitions: string[] = PARTITIONS
+) => <IdentityCard inventory={inventory} supervision={supervision} partitions={partitions} />;
+const open = () =>
+  fireEvent.click(
+    within(screen.getByRole('region', { name: 'Identity' })).getByRole('button', { name: /Toggle/ })
+  );
+
 describe('IdentityCard', () => {
+  it('is folded to start with, and has no term until it is opened', () => {
+    const { inventory, supervision } = detailOf('c017');
+    render(identity(inventory, supervision));
+    const toggle = within(screen.getByRole('region', { name: 'Identity' })).getByRole('button', {
+      name: /Toggle/,
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryAllByRole('term')).toHaveLength(0);
+    open();
+    expect(screen.getAllByRole('term').length).toBeGreaterThan(0);
+  });
+
   it('lists the groups in mono one per line, the address, the BMC and the rack', () => {
     const { inventory, supervision } = detailOf('c017');
-    render(<IdentityCard inventory={inventory} supervision={supervision} />);
+    render(identity(inventory, supervision));
+    open();
     const groups = screen.getByRole('list', { name: 'Groups' });
     expect(
       within(groups)
@@ -75,9 +99,10 @@ describe('IdentityCard', () => {
     expect(screen.getByText(inventory.rack)).toBeInTheDocument();
   });
 
-  it('pairs each label with its value, as a description list', () => {
+  it('pairs each label with its value, partitions joined by ", "', () => {
     const { inventory, supervision } = detailOf('c017');
-    render(<IdentityCard inventory={inventory} supervision={supervision} />);
+    render(identity({ ...inventory, ibIp: '10.20.0.17' }, supervision));
+    open();
     const terms = screen.getAllByRole('term');
     expect(terms.map((t) => t.textContent)).toEqual([
       'Groups',
@@ -85,6 +110,7 @@ describe('IdentityCard', () => {
       'InfiniBand',
       'BMC',
       'Rack',
+      'Partitions',
       'Drift',
     ]);
     const value = (label: string) => {
@@ -93,30 +119,35 @@ describe('IdentityCard', () => {
       return dd as HTMLElement;
     };
     expect(value('Address')).toHaveTextContent(inventory.ip);
-    expect(value('InfiniBand')).toHaveTextContent(inventory.ibIp!);
+    expect(value('InfiniBand')).toHaveTextContent('10.20.0.17');
     expect(value('BMC')).toHaveTextContent(`c017-bmc, ${inventory.bmcIp}`);
     expect(value('Rack')).toHaveTextContent(inventory.rack);
+    expect(value('Partitions')).toHaveTextContent(PARTITIONS.join(', '));
+  });
+
+  it('drops the Partitions row when the node has none', () => {
+    const { inventory, supervision } = detailOf('c017');
+    render(identity(inventory, supervision, []));
+    open();
+    expect(screen.queryByText('Partitions')).not.toBeInTheDocument();
   });
 
   it('shows InfiniBand only when the host has ib0', () => {
     const withIb = { ...detailOf('c017').inventory, ibIp: '10.20.0.17' };
-    const { rerender } = render(
-      <IdentityCard inventory={withIb} supervision={supervisionWith([])} />
-    );
+    const { rerender } = render(identity(withIb, supervisionWith([])));
+    open();
     expect(screen.getByText('InfiniBand')).toBeInTheDocument();
     expect(screen.getByText('10.20.0.17')).toBeInTheDocument();
-    rerender(
-      <IdentityCard inventory={{ ...withIb, ibIp: null }} supervision={supervisionWith([])} />
-    );
+    rerender(identity({ ...withIb, ibIp: null }, supervisionWith([])));
     expect(screen.queryByText('InfiniBand')).not.toBeInTheDocument();
   });
 
   it('says the drift in its four ways, and "Differs: 2 findings" links to the Inventory section', () => {
     const { inventory } = detailOf('c017');
-    const show = (probes: HostDetail['supervision']['probes']) => (
-      <IdentityCard inventory={inventory} supervision={supervisionWith(probes)} />
-    );
+    const show = (probes: HostDetail['supervision']['probes']) =>
+      identity(inventory, supervisionWith(probes));
     const { rerender } = render(show([DRIFT]));
+    open();
     expect(screen.getByText('Matches the inventory').closest('span')!.className).toMatch(/green/);
     rerender(show([]));
     expect(screen.getByText('No drift check')).toBeInTheDocument();
@@ -222,11 +253,15 @@ describe('JournalCard', () => {
 });
 
 describe('the right column', () => {
-  it('names each card by an h2 in its words as written, the capitals coming from CSS', () => {
+  it('names each card by an h2', () => {
     const { detail } = hostFixture('c098');
     render(
       <InUtc now={Date.now()}>
-        <IdentityCard inventory={detail.inventory} supervision={detail.supervision} />
+        <IdentityCard
+          inventory={detail.inventory}
+          supervision={detail.supervision}
+          partitions={detail.host.partitions}
+        />
         <JournalCard input={hostFixture('c098')} onLogbook={() => {}} />
       </InUtc>
     );

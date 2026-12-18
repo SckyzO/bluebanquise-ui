@@ -4,6 +4,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // where the focus lands in a real browser.
 
 // A link of the row of section links: a section is a route, the current link is aria-current.
+const box = async (l: Locator) => (await l.boundingBox())!;
+
 const tab = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: 'Host sections' })
@@ -136,8 +138,40 @@ test('a ctrl-click on Logs opens a new page, and this one stays on the Overview'
   await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
 });
 
+// A sparkline leaves out a reference line that falls outside its scale: only a real render says
+// the line is there.
+test("c004's Memory and Temperature tiles draw their threshold, dashed, and Load and Power none", async ({
+  page,
+}) => {
+  await page.goto('/hosts/c004');
+  const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
+  const spark = (name: string) => metrics.getByRole('img', { name: `${name}, last 30 minutes` });
+  for (const name of ['Load (1 min)', 'Memory used', 'Temperature', 'Power (BMC)']) {
+    await expect(spark(name)).toBeVisible();
+  }
+  for (const name of ['Memory used', 'Temperature']) {
+    const line = spark(name).locator('.recharts-reference-line line');
+    await expect(line).toHaveCount(1);
+    await expect(line).toHaveAttribute('stroke-dasharray', '3 3');
+  }
+  await expect(spark('Load (1 min)').locator('.recharts-reference-line')).toHaveCount(0);
+  await expect(spark('Power (BMC)').locator('.recharts-reference-line')).toHaveCount(0);
+});
+
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test('a sub-page has no horizontal scroll, and its header shows the state badge', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017/probes');
+    await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= 390),
+      'no sideways scroll'
+    ).toBe(true);
+    await expect(page.getByText('Out of production: 2 to fix')).toBeInViewport({ ratio: 1 });
+  });
 
   test('every section has no horizontal scroll, and the verdict and the header buttons are visible', async ({
     page,
@@ -188,6 +222,29 @@ test.describe('at 390 px', () => {
       }
     }
   });
+
+  test("c330's tiles are one column, the links row is under the card, and c211's tiles do not clip", async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c330');
+    await expect(page.getByRole('region', { name: 'Probes', exact: true })).toBeVisible();
+    const four = await Promise.all(
+      TILE_NAMES.map(async (n) => box(tileOf(page, n).locator('xpath=./*').first()))
+    );
+    expect(new Set(four.map((b) => Math.round(b.y))).size, 'four rows').toBe(4);
+    expect(new Set(four.map((b) => Math.round(b.x))).size, 'one column').toBe(1);
+    const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
+    const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
+    expect(nav.y).toBeGreaterThanOrEqual(todo.y + todo.height - 1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+
+    expect(await brokenLabels(page), 'c330 labels whole').toEqual([]);
+    await page.goto('/hosts/c211');
+    await expect(page.getByRole('region', { name: 'Systems' })).toBeVisible();
+    for (const n of TILE_NAMES) expect(await clippedIn(tileOf(page, n)), n).toEqual([]);
+  });
 });
 
 /**
@@ -219,6 +276,26 @@ async function expectColumns(page: Page) {
 
 // The approved mockup's width: the verdict on the name's line, the claim line on the next one (the
 // row wraps), then the why line, and the meta with Open in at its end.
+test("at 390 px, a section picked from the Overview keeps its link in the row's view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/hosts/c017');
+  const nav = page.getByRole('navigation', { name: 'Host sections' });
+  await nav.getByRole('link', { name: /^Inventory/ }).click();
+  await expect(page).toHaveURL(/\/hosts\/c017\/inventory/);
+  const link = page.getByRole('navigation', { name: 'Host sections' }).getByRole('link', {
+    name: /^Inventory/,
+  });
+  await expect(link).toBeFocused();
+  const [l, n] = [
+    await box(link),
+    await box(page.getByRole('navigation', { name: 'Host sections' })),
+  ];
+  expect(l.x, 'the link starts inside the row').toBeGreaterThanOrEqual(n.x - 1);
+  expect(l.x + l.width, 'the link ends inside the row').toBeLessThanOrEqual(n.x + n.width + 1);
+});
+
 test.describe('at 1340 px', () => {
   test.use({ viewport: { width: 1340, height: 1000 } });
 
@@ -395,11 +472,10 @@ for (const width of [1280, 1440]) {
       }
       const box = await tiles.boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
-      // The grid sets the rows: four in one from 1440 px, two by two at 1280 px, whose content is
-      // under the grid's 60 rem step. Either way the tiles end above the first column's first card.
+      // The tiles are one row at both widths, and end above the first column's first card.
       const tops = await Promise.all(
         ['Supervision', 'Slurm', 'Power', 'Alerts'].map(async (name) => {
-          // The group is `display: contents`, with no box: its card is the tile.
+          // The group is the tile's cell: its first child is the card.
           const tile = await tiles
             .getByRole('group', { name })
             .locator('xpath=./*')
@@ -408,7 +484,7 @@ for (const width of [1280, 1440]) {
           return tile!.y;
         })
       );
-      expect(new Set(tops).size).toBe(width >= 1440 ? 1 : 2);
+      expect(new Set(tops).size).toBe(1);
       const firstCard = await page
         .locator('[data-host-section="overview"]')
         .locator(
@@ -425,8 +501,248 @@ for (const width of [1280, 1440]) {
       );
       expect(clipped).toEqual([]);
     });
+
+    test('the card is under the tiles, the links row under the card, and the columns are 1.72 to 1', async ({
+      page,
+    }) => {
+      await page.goto('/hosts/c017');
+      await expect(page.getByRole('region', { name: 'Probes', exact: true })).toBeVisible();
+      const tiles = await box(page.getByRole('region', { name: 'Systems' }));
+      const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
+      const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
+      expect(todo.y, 'the card under the tiles').toBeGreaterThanOrEqual(tiles.y + tiles.height - 1);
+      expect(Math.abs(todo.x - tiles.x), 'the card at the tiles x').toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(todo.width - tiles.width),
+        'the card as wide as the tiles'
+      ).toBeLessThanOrEqual(1);
+      expect(nav.y, 'the links row under the card').toBeGreaterThanOrEqual(
+        todo.y + todo.height - 1
+      );
+      const left = await box(page.getByRole('region', { name: 'Probes', exact: true }));
+      const right = await box(page.getByRole('region', { name: 'Journal', exact: true }));
+      expect(nav.y + nav.height, 'the cards under the links row').toBeLessThanOrEqual(left.y + 1);
+      expect(Math.abs(left.width / right.width - 1.72)).toBeLessThanOrEqual(0.06);
+      expect(right.width).toBeGreaterThanOrEqual(288);
+    });
   });
 }
+
+// Whether a tile has a descendant wider than itself: a clipped word.
+const clippedIn = (l: Locator) =>
+  l.evaluate((el) =>
+    [...el.querySelectorAll('*')]
+      .filter((c) => c.scrollWidth > c.clientWidth + 1)
+      .map((c) => `${c.tagName} ${c.scrollWidth}>${c.clientWidth}: ${c.textContent?.slice(0, 40)}`)
+  );
+
+// The tiles whose label breaks inside a word, or runs over one line: a label is a word or two, whole.
+const brokenLabels = (page: Page) =>
+  page.getByRole('region', { name: 'Systems' }).evaluate((el) =>
+    [...el.querySelectorAll('span.uppercase > bdi')]
+      .map((b) => b.parentElement!)
+      .filter((label) => {
+        const style = getComputedStyle(label);
+        const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5;
+        return (
+          label.getBoundingClientRect().height > line * 1.5 ||
+          label.scrollWidth > label.clientWidth + 1
+        );
+      })
+      .map((label) => label.textContent)
+  );
+
+const TILE_NAMES = ['Supervision', 'Slurm', 'Power', 'Alerts'];
+const tileOf = (page: Page, name: string) =>
+  page.getByRole('region', { name: 'Systems' }).getByRole('group', { name });
+
+/** The bottom edge of the lowest of the four system tiles. */
+const tilesBottom = async (page: Page) =>
+  Math.max(
+    ...(await Promise.all(
+      TILE_NAMES.map(async (n) => {
+        const b = await box(tileOf(page, n).locator('xpath=./*').first());
+        return b.y + b.height;
+      })
+    ))
+  );
+
+/** Whether the Jobs table of a host scrolls sideways: its Runtime column is cut off. */
+const jobsScrollsSideways = (page: Page, host: string) =>
+  page.getByRole('table', { name: `Jobs on ${host}` }).evaluate((table) => {
+    for (let el: Element | null = table; el; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') {
+        return true;
+      }
+    }
+    return false;
+  });
+
+for (const width of [1280, 1440, 2560]) {
+  test(`c004's Jobs table shows all six columns at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1440 });
+    await page.goto('/hosts/c004');
+    await expect(page.getByRole('table', { name: 'Jobs on c004' })).toBeVisible();
+    expect(await jobsScrollsSideways(page, 'c004')).toBe(false);
+  });
+}
+
+test("c004's Jobs cells keep their text inside, and a clipped one carries its full text as a title", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1440 });
+  await page.goto('/hosts/c004');
+  const row = page.getByRole('table', { name: 'Jobs on c004' }).locator('tbody tr').first();
+  await expect(row).toBeVisible();
+  const cells = await row.locator('td').count();
+  expect(cells).toBe(6);
+  // The first four columns carry text: each has a title equal to its text.
+  for (let i = 0; i < 4; i++) {
+    const text = row.locator('td').nth(i).locator('> span');
+    expect(await text.getAttribute('title'), `column ${i}`).toBe(await text.textContent());
+  }
+  // Long values, as a job id of 8 digits or a long name would be.
+  const long = ['12345678', 'openfoam_les_restart', 'adupont_longname', 'partition_long_name'];
+  const crossing = await row.evaluate((tr, values) => {
+    const out: string[] = [];
+    values.forEach((v, i) => {
+      const cell = tr.querySelectorAll('td')[i]!;
+      const text = cell.firstElementChild as HTMLElement;
+      text.textContent = v;
+      const [t, c] = [text.getBoundingClientRect(), cell.getBoundingClientRect()];
+      if (t.right > c.right + 0.5) out.push(`${i}: ${v}`);
+    });
+    return out;
+  }, long);
+  expect(crossing, 'text crossing its cell').toEqual([]);
+});
+
+test.describe('at 2560 px', () => {
+  test.use({ viewport: { width: 2560, height: 1440 } });
+
+  test('c017: the tiles and the card side by side, then three columns of cards', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    const probes = page.getByRole('region', { name: 'Probes', exact: true });
+    await expect(probes).toBeVisible();
+    const tiles = await box(page.getByRole('region', { name: 'Systems' }));
+    const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
+    expect(Math.abs(tiles.y - todo.y), 'the same top').toBeLessThanOrEqual(1);
+    expect(
+      Math.abs((await tilesBottom(page)) - (todo.y + todo.height)),
+      'the lowest tile ends with the card'
+    ).toBeLessThanOrEqual(1);
+    expect(tiles.x + tiles.width, 'the tiles left of the card').toBeLessThanOrEqual(todo.x + 1);
+    const ratio = todo.width / tiles.width;
+    expect(ratio, 'the card twice the tiles').toBeGreaterThanOrEqual(1.9);
+    expect(ratio).toBeLessThanOrEqual(2.1);
+    const four = await Promise.all(
+      TILE_NAMES.map(async (n) => box(tileOf(page, n).locator('xpath=./*').first()))
+    );
+    expect(new Set(four.map((b) => Math.round(b.y))).size, 'two rows').toBe(2);
+    expect(new Set(four.map((b) => Math.round(b.x))).size, 'two columns').toBe(2);
+
+    const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
+    expect(nav.y).toBeGreaterThanOrEqual(tiles.y + tiles.height - 1);
+    expect(nav.y).toBeGreaterThanOrEqual(todo.y + todo.height - 1);
+
+    const by = async (name: string) => box(page.getByRole('region', { name, exact: true }));
+    const [pr, me, jo, jobs, logs, id] = await Promise.all(
+      ['Probes', 'Metrics', 'Journal', 'Jobs', 'Logs', 'Identity'].map(by)
+    );
+    expect(pr!.x).toBeLessThan(me!.x);
+    expect(me!.x).toBeLessThan(jo!.x);
+    expect(Math.abs(pr!.width - me!.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(me!.width - jo!.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(jobs!.x - pr!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(logs!.x - me!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(id!.x - jo!.x)).toBeLessThanOrEqual(1);
+    expect(jobs!.y).toBeGreaterThanOrEqual(pr!.y + pr!.height - 1);
+
+    // The Logs card's viewer scrolls sideways, and a classic scrollbar takes 15 px of its height
+    // (headless Chromium draws none): the lines must still fit above it, with no vertical scroll.
+    const scroller = page.getByRole('region', { name: 'Logs', exact: true }).getByRole('log');
+    expect(
+      await scroller.evaluate((el) => {
+        // scrollHeight is never under clientHeight: the content is its children and the padding.
+        const style = getComputedStyle(el);
+        const lines = [...el.children]
+          .filter((c) => getComputedStyle(c).position !== 'absolute')
+          .reduce((h, c) => h + c.getBoundingClientRect().height, 0);
+        return (
+          el.clientHeight - lines - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+        );
+      })
+    ).toBeGreaterThanOrEqual(15);
+
+    const wide = await page.evaluate(() => {
+      const out: string[] = [];
+      if (document.documentElement.scrollWidth > window.innerWidth) out.push('html');
+      for (let el = document.querySelector('main'); el; el = el.parentElement) {
+        if (el.scrollWidth > window.innerWidth) out.push(el.tagName.toLowerCase());
+      }
+      return out;
+    });
+    expect(wide).toEqual([]);
+  });
+
+  test('c004: one row of tiles, the links row under it, the same three columns', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c004');
+    await expect(page.getByRole('region', { name: 'Probes', exact: true })).toBeVisible();
+    const four = await Promise.all(
+      TILE_NAMES.map(async (n) => box(tileOf(page, n).locator('xpath=./*').first()))
+    );
+    expect(new Set(four.map((b) => Math.round(b.y))).size, 'one row').toBe(1);
+    const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
+    expect(nav.y).toBeGreaterThanOrEqual(Math.max(...four.map((b) => b.y + b.height)) - 1);
+    const by = async (name: string) => box(page.getByRole('region', { name, exact: true }));
+    const [pr, me, jo] = await Promise.all(['Probes', 'Metrics', 'Journal'].map(by));
+    expect(pr!.x).toBeLessThan(me!.x);
+    expect(me!.x).toBeLessThan(jo!.x);
+    expect(Math.abs(pr!.width - me!.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(me!.width - jo!.width)).toBeLessThanOrEqual(2);
+  });
+
+  for (const host of ['c330', 'c098']) {
+    test(`${host}: the tiles and the card share their top and their bottom`, async ({ page }) => {
+      await page.goto(`/hosts/${host}`);
+      const tiles = await box(page.getByRole('region', { name: 'Systems' }));
+      const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
+      expect(Math.abs(tiles.y - todo.y)).toBeLessThanOrEqual(1);
+      // The tiles' own bottom edge, not the section's: the grid stretches the section.
+      expect(Math.abs((await tilesBottom(page)) - (todo.y + todo.height))).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+test.describe('at 1100 px', () => {
+  test.use({ viewport: { width: 1100, height: 1000 } });
+
+  test('the Overview is medium wide, and c211 has its four tiles in one row, none clipped', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c211');
+    const overview = page.locator('[data-host-section="overview"]');
+    await expect(overview).toBeVisible();
+    const { width } = await box(overview);
+    expect(width).toBeGreaterThanOrEqual(768);
+    expect(width).toBeLessThanOrEqual(1879);
+    const tops = await Promise.all(
+      TILE_NAMES.map(async (n) => (await box(tileOf(page, n).locator('xpath=./*').first())).y)
+    );
+    expect(new Set(tops).size).toBe(1);
+    for (const n of TILE_NAMES) expect(await clippedIn(tileOf(page, n)), n).toEqual([]);
+  });
+
+  test('c017: no tile label breaks inside a word', async ({ page }) => {
+    await page.goto('/hosts/c017');
+    await expect(page.getByRole('region', { name: 'Systems' })).toBeVisible();
+    expect(await brokenLabels(page)).toEqual([]);
+  });
+});
 
 test('Resume… from the card on c098 prefills the reason; once the card is gone, the h1 has the focus', async ({
   page,
@@ -606,4 +922,120 @@ test('Stop from the next line: start on c211, open Journal, press Stop, then rea
     /^Stopped by you after (Probe now|End maintenance|Resume)\.$/,
     { timeout: 30_000 }
   );
+});
+
+// The to-do card reads its own width: the action under the text on a phone, the sub-line on the
+// title's line from 64 rem, the reason left of Run.
+const stepsOf = (page: Page) => card(page).getByRole('list', { name: 'Steps' });
+
+test.describe('the to-do card at 390 px', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('c330: each action is under its text, the done line gives its facts the whole column', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c330');
+    await expect(card(page)).toBeVisible();
+    const list = await box(stepsOf(page));
+    const rows = stepsOf(page).getByRole('listitem');
+    const n = await rows.count();
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const row = rows.nth(i);
+      const title = await box(row.locator('span.block').first());
+      const button = await box(row.getByRole('button').first());
+      expect(button.y, `row ${i}: the button under the title`).toBeGreaterThanOrEqual(
+        title.y + title.height - 1
+      );
+    }
+    const facts = await box(cardDone(page));
+    const optional = await box(card(page).getByText('optional', { exact: true }));
+    expect(optional.y, 'optional under the facts').toBeGreaterThanOrEqual(
+      facts.y + facts.height - 1
+    );
+    expect(facts.width).toBeGreaterThanOrEqual(list.width * 0.7);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+  });
+});
+
+test.describe('the to-do card at 1920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1000 } });
+
+  test('c017: the sub-line is on its title line, the reason is left of Run on one row', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    await expect(card(page)).toBeVisible();
+    const rows = stepsOf(page).getByRole('listitem');
+    const n = await rows.count();
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const row = rows.nth(i);
+      const title = await box(row.locator('span.block').first());
+      const line = await box(row.locator('span[id]').first());
+      expect(
+        line.y + line.height / 2,
+        `row ${i}: the sub-line's middle in the title's box`
+      ).toBeGreaterThanOrEqual(title.y);
+      expect(line.y + line.height / 2).toBeLessThanOrEqual(title.y + title.height);
+    }
+    const reason = await box(card(page).getByText('Write down what was done first (step 2).'));
+    const run = await box(card(page).getByRole('button', { name: 'Run the remaining steps' }));
+    expect(reason.x + reason.width, 'the reason ends left of Run').toBeLessThanOrEqual(run.x + 1);
+    expect(
+      Math.abs(reason.y + reason.height / 2 - (run.y + run.height / 2)),
+      'on one row'
+    ).toBeLessThanOrEqual(4);
+  });
+});
+
+test.describe('the to-do card at 1280 px', () => {
+  test.use({ viewport: { width: 1280, height: 1000 } });
+
+  test('c017: a card under 64 rem keeps each sub-line under its title', async ({ page }) => {
+    await page.goto('/hosts/c017');
+    await expect(card(page)).toBeVisible();
+    expect((await box(card(page))).width / 16, 'a card narrower than 64 rem').toBeLessThan(64);
+    const rows = stepsOf(page).getByRole('listitem');
+    const n = await rows.count();
+    for (let i = 0; i < n; i++) {
+      const row = rows.nth(i);
+      const title = await box(row.locator('span.block').first());
+      const line = await box(row.locator('span[id]').first());
+      expect(line.y, `row ${i}`).toBeGreaterThanOrEqual(title.y + title.height - 1);
+    }
+  });
+});
+
+// The first baseline of an element: a zero-size inline-block sits on it, and its top is the line.
+const baselineOf = (l: Locator) =>
+  l.evaluate((el) => {
+    const probe = document.createElement('span');
+    probe.style.display = 'inline-block';
+    probe.style.width = '0';
+    probe.style.height = '0';
+    el.appendChild(probe);
+    const top = probe.getBoundingClientRect().top;
+    probe.remove();
+    return top;
+  });
+
+test.describe('the Journal line at 1920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1000 } });
+
+  for (const path of ['/hosts/c017', '/hosts/c017/journal']) {
+    test(`${path}: the source label sits on the text's baseline`, async ({ page }) => {
+      await page.goto(path);
+      const line = page
+        .getByRole('list', { name: 'Journal of c017' })
+        .getByRole('listitem')
+        .first();
+      await expect(line).toBeVisible();
+      const label = await baselineOf(line.locator('> span').first());
+      const text = await baselineOf(line.locator('p').first());
+      expect(Math.abs(label - text), 'label vs text baseline').toBeLessThanOrEqual(1);
+    });
+  }
 });

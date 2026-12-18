@@ -1,15 +1,24 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
+import type { ActionJob } from '../../data/model';
+import { inMaintenance } from '../../data/production';
 import { DataSourceProvider, type Actions, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { askOf } from '../actionAsks';
 import { BatchRunner } from './BatchRunner';
-import type { SendKey, SentAction } from './useBatches';
-import { TAKE_OUT_ONE_BY_ONE, useNodeAction } from './useNodeAction';
+import { dialogSource, jobOf } from './fixtures/dialog';
+import {
+  NOT_SENT_ROLE,
+  useBatches,
+  type Batches,
+  type SendKey,
+  type SentAction,
+} from './useBatches';
+import { useNodeAction, type SendNodeAction } from './useNodeAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -111,7 +120,7 @@ describe('useNodeAction', () => {
   it('each request goes through runAction with its reason', () => {
     const packs = stubAct();
     const { send, recordAction } = mount('operator', { act: packs });
-    const keys: Exclude<SendKey, 'takeOut' | 'probe'>[] = [
+    const keys: Exclude<SendKey, 'takeOut' | 'probe' | 'silence' | 'expireSilence'>[] = [
       'ack',
       'maintStart',
       'maintStop',
@@ -172,36 +181,6 @@ describe('useNodeAction', () => {
     expect(recordAction).not.toHaveBeenCalled();
   });
 
-  it('Take out on several nodes sends nothing in this version, and says why', () => {
-    const packs = stubAct();
-    const { send, recordAction } = mount('operator', { act: packs });
-    const onRefused = vi.fn();
-    expect(send('takeOut', ['c001', 'c002', 'c003', 'c004'], 'cooling', { onRefused })).toBeNull();
-    for (const call of Object.values(packs)) expect(call).not.toHaveBeenCalled();
-    expect(recordAction).not.toHaveBeenCalled();
-    expect(onRefused).toHaveBeenCalledExactlyOnceWith(TAKE_OUT_ONE_BY_ONE);
-    expect(TAKE_OUT_ONE_BY_ONE).not.toContain('\n');
-    expect(toast.error).not.toHaveBeenCalled();
-    expect(send('takeOut', ['c001', 'c002', 'c003', 'c004'], 'cooling')).toBeNull();
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      'Take out of production c[001-004]: refused',
-      { description: TAKE_OUT_ONE_BY_ONE }
-    );
-  });
-
-  it("Take out on one node is not sent here either: it is the host page's run", () => {
-    const packs = stubAct();
-    const { send, recordAction } = mount('operator', { act: packs });
-    const onRefused = vi.fn();
-    expect(send('takeOut', ['c001'], 'cooling', { onRefused })).toBeNull();
-    for (const call of Object.values(packs)) expect(call).not.toHaveBeenCalled();
-    expect(recordAction).not.toHaveBeenCalled();
-    expect(onRefused).toHaveBeenCalledExactlyOnceWith(TAKE_OUT_ONE_BY_ONE);
-    expect(TAKE_OUT_ONE_BY_ONE).toBe(
-      'Take out of production runs from the host page, one node at a time.'
-    );
-  });
-
   it('a power change on more than 8 nodes goes in batches, the first one at once', () => {
     const packs = stubAct();
     const { send } = mount('admin', { act: packs });
@@ -210,9 +189,341 @@ describe('useNodeAction', () => {
     expect(sent?.batches?.map((b) => b.hosts)).toEqual([names(8), ['c009']]);
   });
 
+  it('Silence sends its matchers, its end and the comment, with no job and no toast', () => {
+    const packs = stubAct();
+    const id = '3f2a1b2c-5d6e-4f70-8a9b-0c1d2e3f4a5b';
+    vi.mocked(packs.silence).mockReturnValue(id);
+    const { send, recordAction } = mount('operator', { act: packs });
+    const endsAt = Date.UTC(2026, 11, 17, 15, 20);
+    const sent = send('silence', ['c301', 'c302'], 'cooling, jdoe on it', {
+      silence: { alertname: 'HostHighTemperature', endsAt },
+    });
+    expect(packs.silence).toHaveBeenCalledExactlyOnceWith(
+      {
+        alertname: 'HostHighTemperature',
+        hosts: ['c301', 'c302'],
+        endsAt,
+        comment: 'cooling, jdoe on it',
+      },
+      'jdoe'
+    );
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: ['c301', 'c302'], action: 'Silence', text: 'cooling, jdoe on it' },
+      'jdoe'
+    );
+    // Alertmanager starts no job: every node is done once it answered.
+    expect(sent).toMatchObject({
+      id,
+      key: 'silence',
+      hosts: ['c301', 'c302'],
+      reason: 'cooling, jdoe on it',
+      jobs: [],
+      batches: null,
+      maintenance: null,
+      answered: { c301: 'Silence 3f2a1b2c… created', c302: 'Silence 3f2a1b2c… created' },
+    });
+    // The dialog's result says it: no toast.
+    expect(toast.success).not.toHaveBeenCalled();
+
+    // Every alert of the nodes: no alertname matcher.
+    send('silence', ['c145'], 'NVMe swap', { silence: { alertname: null, endsAt } });
+    expect(packs.silence).toHaveBeenLastCalledWith(
+      { hosts: ['c145'], endsAt, comment: 'NVMe swap' },
+      'jdoe'
+    );
+    // An operator silences any number of nodes; a viewer none.
+    expect(
+      send('silence', names(17), 'rack r01', { silence: { alertname: null, endsAt } })
+    ).not.toBeNull();
+    const viewer = mount('viewer', { act: packs });
+    const onRefused = vi.fn();
+    expect(
+      viewer.send('silence', ['c145'], 'NVMe swap', {
+        onRefused,
+        silence: { alertname: null, endsAt },
+      })
+    ).toBeNull();
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('Operator role needed.');
+    expect(packs.silence).toHaveBeenCalledTimes(3);
+  });
+
+  it('Expire silence ends every active silence on the nodes, read at send, with one entry', () => {
+    const real = createSimulatorSource();
+    const now = real.getSnapshot().now;
+    const id = real.act.silence(
+      { alertname: 'NodeDown', hosts: ['c301', 'c302'], endsAt: now + 3600e3, comment: 'PSU' },
+      'akim'
+    );
+    const svc4 = real.getSnapshot().silences.find((x) => x.id !== id)!.id;
+    const short = (x: string) => `${x.slice(0, 8)}…`;
+    const packs = stubAct();
+    const { send, recordAction } = mount('operator', { act: packs, source: real });
+
+    const sent = send('expireSilence', ['c302', 'svc4'], 'done with it');
+    // Both, in the snapshot's order, each once.
+    const ended = vi.mocked(packs.expireSilence).mock.calls.map(([x]) => x);
+    expect(ended).toHaveLength(2);
+    expect(ended).toEqual(expect.arrayContaining([svc4, id]));
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: ['c302', 'svc4'], action: 'Expire silence', text: 'done with it' },
+      'jdoe'
+    );
+    expect(sent).toMatchObject({
+      id: ended[0],
+      key: 'expireSilence',
+      jobs: [],
+      maintenance: null,
+      answered: { c302: `Silence ${short(id)} expired`, svc4: `Silence ${short(svc4)} expired` },
+    });
+    // The dialog's result says it: no toast.
+    expect(toast.success).not.toHaveBeenCalled();
+
+    // No silence on the nodes: nothing is sent or written.
+    const onRefused = vi.fn();
+    expect(send('expireSilence', ['c001'], 'done', { onRefused })).toBeNull();
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('No silence on these nodes.');
+    expect(packs.expireSilence).toHaveBeenCalledTimes(2);
+    expect(recordAction).toHaveBeenCalledTimes(1);
+  });
+
   it('says when it was sent on the world clock, not the browser clock', () => {
     const at = Date.UTC(2026, 0, 5, 9, 30);
     const { send } = mount('operator', { source: createSimulatorSource(createWorld(at)) });
     expect(send('bootDisk', ['c001'], 'back to disk')?.sentAt).toBe(at);
+  });
+});
+
+describe('take-outs', () => {
+  const FOUR = ['c301', 'c302', 'c303', 'c304'];
+  const DRAINED = { ok: true, detail: 'drained' };
+  const REFUSED = { ok: false, detail: 'Slurm refused: the node is in reservation maint_r04' };
+  const DRAIN_ENDED = { c301: DRAINED, c302: REFUSED, c303: DRAINED, c304: DRAINED };
+  const TAKEN = ['c301', 'c303', 'c304'];
+
+  /**
+   * A screen that sends through `useNodeAction`, under the Shell's runner, with packs that answer a
+   * job id and jobs the test publishes. `close` takes the screen away, as a dialog closing does,
+   * and leaves the runner; `setRole` changes the role. `now` reads the action as the runner holds
+   * it.
+   */
+  function mountChain(role: Role = 'operator') {
+    const harness = dialogSource();
+    const seen: { send?: SendNodeAction; batches?: Batches } = {};
+    function Screen() {
+      seen.send = useNodeAction();
+      seen.batches = useBatches();
+      return null;
+    }
+    // What stays once the screen went: it reads the runner, and sends nothing.
+    function Reader() {
+      seen.batches = useBatches();
+      return null;
+    }
+    let open = true;
+    let current = role;
+    const { rerender } = render(harness.wrap(<Screen />, current));
+    const show = () => rerender(harness.wrap(open ? <Screen /> : <Reader />, current));
+    return {
+      ...harness,
+      send(...args: Parameters<SendNodeAction>) {
+        let sent: SentAction | null = null;
+        act(() => {
+          sent = seen.send!(...args);
+        });
+        return sent;
+      },
+      close() {
+        open = false;
+        show();
+      },
+      setRole(next: Role) {
+        current = next;
+        show();
+      },
+      publishNow: (jobs: ActionJob[]) => act(() => harness.publish(jobs)),
+      now: (id: string) => seen.batches!.get(id),
+    };
+  }
+
+  it('Take out on 4 nodes chains Start maintenance after the dialog closed', () => {
+    const { packs, send, close, publishNow, now } = mountChain();
+    const sent = send('takeOut', FOUR, 'cooling');
+    expect(packs.drain).toHaveBeenCalledExactlyOnceWith(FOUR, 'cooling', 'jdoe');
+    expect(sent).toMatchObject({
+      id: 'j-drain-1',
+      key: 'takeOut',
+      hosts: FOUR,
+      jobs: ['j-drain-1'],
+    });
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      'Take out of production c[301-304]',
+      expect.anything()
+    );
+
+    // The dialog goes: the Shell's runner follows the drain.
+    close();
+    publishNow([jobOf('j-drain-1', FOUR, { c301: DRAINED, c302: REFUSED, c303: DRAINED })]);
+    expect(packs.maintStart).not.toHaveBeenCalled();
+    publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
+    expect(packs.maintStart).toHaveBeenCalledExactlyOnceWith(TAKEN, 'cooling', 'jdoe');
+    expect(toast.success).toHaveBeenLastCalledWith(
+      'Start maintenance c[301,303-304]',
+      expect.anything()
+    );
+    expect(now('j-drain-1')).toMatchObject({
+      jobs: ['j-drain-1', 'j-maint-start-2'],
+      maintenance: { job: 'j-maint-start-2', refused: null },
+    });
+
+    // Sent once: the next snapshots send nothing more.
+    publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
+    expect(packs.maintStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('a take-out writes one journal entry, under its own name: Start maintenance writes none', () => {
+    const { send, recordAction, publishNow, packs } = mountChain();
+    send('takeOut', FOUR, 'cooling');
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: FOUR, action: 'Take out of production', text: 'cooling' },
+      'jdoe'
+    );
+    publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
+    expect(packs.maintStart).toHaveBeenCalledTimes(1);
+    expect(recordAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("a job that reuses the drain's id starts maintenance only as a drain, on the take-out's nodes", () => {
+    const { packs, send, close, publishNow } = mountChain();
+    send('takeOut', FOUR, 'cooling');
+    close();
+    // Ids can repeat after the Director's Reset cluster: a Resume under the drain's id is not it.
+    publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED, { action: 'resume' })]);
+    publishNow([
+      jobOf('j-drain-1', FOUR, DRAIN_ENDED, { pack: 'supervision', action: 'maintenance start' }),
+    ]);
+    expect(packs.maintStart).not.toHaveBeenCalled();
+    // A drain under that id, on other nodes too: maintenance keeps to the take-out's.
+    publishNow([
+      jobOf('j-drain-1', ['c301', 'c305', 'c306'], {
+        c301: DRAINED,
+        c305: DRAINED,
+        c306: DRAINED,
+      }),
+    ]);
+    expect(packs.maintStart).toHaveBeenCalledExactlyOnceWith(['c301'], 'cooling', 'jdoe');
+  });
+
+  it('a drain refused on every node sends no maintenance', () => {
+    const { send, publishNow, packs, recordAction, now } = mountChain();
+    send('takeOut', ['c301', 'c302'], 'cooling');
+    publishNow([jobOf('j-drain-1', ['c301', 'c302'], { c301: REFUSED, c302: REFUSED })]);
+    expect(packs.maintStart).not.toHaveBeenCalled();
+    expect(recordAction).toHaveBeenCalledTimes(1);
+    expect(now('j-drain-1')!.maintenance).toEqual({ job: null, refused: null });
+  });
+
+  it('a role lost between the drain and maintenance: maintenance is not sent, and the journal says so', () => {
+    const { send, close, setRole, publishNow, packs, recordAction, now } = mountChain();
+    send('takeOut', FOUR, 'cooling');
+    close();
+    setRole('viewer');
+    publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
+    expect(packs.maintStart).not.toHaveBeenCalled();
+    expect(now('j-drain-1')!.maintenance).toEqual({ job: null, refused: NOT_SENT_ROLE });
+    // The take-out's entry named every node: a second one names those maintenance never reached.
+    expect(recordAction).toHaveBeenCalledTimes(2);
+    expect(recordAction).toHaveBeenLastCalledWith(
+      { hosts: TAKEN, action: 'Start maintenance not sent', text: 'the role changed' },
+      'jdoe'
+    );
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      'Start maintenance c[301,303-304]: not sent',
+      {
+        description: 'Your role changed.',
+      }
+    );
+  });
+
+  it('a maintenance the pack refuses is not sent, and the journal and a toast say why', () => {
+    const { send, close, publishNow, packs, recordAction, now } = mountChain();
+    vi.mocked(packs.maintStart).mockImplementation(() => {
+      throw new Error('Already in a running job, wait for its end: c303');
+    });
+    send('takeOut', FOUR, 'cooling');
+    close();
+    publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
+    expect(now('j-drain-1')!.maintenance).toEqual({
+      job: null,
+      refused: 'Already in a running job, wait for its end: c303',
+    });
+    expect(recordAction).toHaveBeenLastCalledWith(
+      {
+        hosts: TAKEN,
+        action: 'Start maintenance not sent',
+        text: 'Already in a running job, wait for its end: c303',
+      },
+      'jdoe'
+    );
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      'Start maintenance c[301,303-304]: refused',
+      {
+        description: 'Already in a running job, wait for its end: c303',
+      }
+    );
+  });
+
+  it('a viewer sends no take-out', () => {
+    const { send, packs, recordAction } = mountChain('viewer');
+    const onRefused = vi.fn();
+    expect(send('takeOut', FOUR, 'cooling', { onRefused })).toBeNull();
+    expect(packs.drain).not.toHaveBeenCalled();
+    expect(recordAction).not.toHaveBeenCalled();
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('Operator role needed.');
+  });
+
+  it('on the simulator, the nodes end drained and in maintenance, under one entry', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const source = createSimulatorSource();
+    const { send, recordAction } = mount('operator', { source });
+    const hosts = source
+      .getSnapshot()
+      .hosts.filter((h) => h.slurm === 'idle' && !inMaintenance(h))
+      .slice(0, 3)
+      .map((h) => h.name);
+    expect(hosts).toHaveLength(3);
+    const sent = send('takeOut', hosts, 'cooling');
+    expect(sent).not.toBeNull();
+    // The drain takes a node every 160 ms, then maintenance starts on them: a few ticks.
+    act(() => void vi.advanceTimersByTime(5_000));
+    const now = source.getSnapshot();
+    for (const name of hosts) {
+      const host = now.hosts.find((h) => h.name === name)!;
+      expect(host.slurm, name).toBe('drain');
+      expect(inMaintenance(host), name).toBe(true);
+    }
+    const maintenance = now.actions.find(
+      (job) => job.action === 'maintenance start' && job.hosts.join() === hosts.join()
+    );
+    expect(maintenance?.state).toBe('success');
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts, action: 'Take out of production', text: 'cooling' },
+      'jdoe'
+    );
+  });
+
+  it('a drain the pack refuses sends nothing and follows nothing', () => {
+    const { send, packs, recordAction, publishNow } = mountChain();
+    vi.mocked(packs.drain).mockImplementation(() => {
+      throw new Error('Slurm refused: the node is in reservation maint_r04');
+    });
+    const onRefused = vi.fn();
+    expect(send('takeOut', FOUR, 'cooling', { onRefused })).toBeNull();
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith(
+      'Slurm refused: the node is in reservation maint_r04'
+    );
+    expect(recordAction).not.toHaveBeenCalled();
+    publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
+    expect(packs.maintStart).not.toHaveBeenCalled();
   });
 });

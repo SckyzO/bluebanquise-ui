@@ -1,4 +1,4 @@
-import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { render as rtlRender, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +13,7 @@ import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
 import { ProbesSummary } from './ProbesSummary';
 import { createJobsOn } from './jobsOn';
+import { formatDuration } from '../operations/age';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
@@ -35,20 +36,41 @@ describe('ProbesSummary', () => {
     return { supervision: detail.supervision };
   };
 
-  it('lists the failed checks first (Critical, label, id in mono, first line, time), then the unknown ones, then "8 passed: SSH reachable, …"', () => {
+  it('c017: "1 of 9 failed", the failed check with its whole output, then one line of the 8 others', () => {
     const { detail } = hostFixture('c017');
     const failing = detail.supervision.probes.find((p) => p.ok === false)!;
     const { supervision } = show('c017');
+    expect(screen.getByText('1 of 9 failed')).toBeInTheDocument();
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Critical');
     expect(items[0]).toHaveTextContent(failing.label);
+    expect(items[0]).toHaveTextContent(failing.id);
     expect(within(items[0]!).getByText(failing.id)).toHaveClass('font-mono');
-    expect(items[0]).toHaveTextContent(failing.output.split('\n')[0]!);
-    expect(items[0]).toHaveTextContent(/ago/);
+    expect(items[0]).toHaveTextContent('last run');
+    const pre = items[0]!.querySelector('pre');
+    expect(pre).not.toBeNull();
+    expect(pre!.textContent).toBe(failing.output);
     const passed = supervision.probes.filter((p) => p.ok === true);
+    expect(passed).toHaveLength(8);
     expect(
-      screen.getByRole('button', { name: new RegExp(`^${passed.length} passed: SSH reachable`) })
+      screen.getByText(`8 others pass: ${passed.map((p) => p.label).join(', ')}`)
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('link', { name: 'All 9' })).toHaveAttribute(
+      'href',
+      '/hosts/c017/probes'
+    );
+  });
+
+  it('says "1 other passes" when exactly one check passes', () => {
+    const { detail } = hostFixture('c017');
+    const base = detail.supervision;
+    const keep = base.probes.find((p) => p.ok === true)!;
+    const probes = base.probes.map((p) =>
+      p.ok === true && p !== keep ? { ...p, ok: false, output: 'bad' } : p
+    );
+    render(<ProbesSummary supervision={{ ...base, probes }} now={base.lastProbe!} />);
+    expect(screen.getByText(`1 other passes: ${keep.label}`)).toBeInTheDocument();
   });
 
   it('puts the checks that never ran after the failed ones', () => {
@@ -66,45 +88,16 @@ describe('ProbesSummary', () => {
     expect(failed).toBeGreaterThanOrEqual(0);
     expect(unknown).toBeGreaterThan(failed);
     expect(items[unknown]).toHaveTextContent('Unknown');
+    expect(screen.getByText('1 of 9 failed')).toBeInTheDocument();
   });
 
-  it("keeps the failed check's whole first line in the DOM, and gives it to the mouse", () => {
-    const { detail } = hostFixture('c017');
-    const first = detail.supervision.probes.find((p) => p.ok === false)!.output.split('\n')[0]!;
+  it('says the time of the pass on the failed row, not in the header', () => {
     show('c017');
-    const [failed] = screen.getAllByRole('listitem');
-    expect(within(failed!).getByText(first)).toHaveAttribute('title', first);
+    expect(screen.queryByText(/^Last pass/)).toBeNull();
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/last run .*ago/);
   });
 
-  it('the passed line is a disclosure that lists them in place', () => {
-    const { supervision } = show('c017');
-    const passed = supervision.probes.filter((p) => p.ok === true);
-    const names = passed.map((p) => p.label).join(', ');
-    // The arrow after the list is drawn for the eye: the name ends at the last check.
-    const toggle = screen.getByRole('button', { name: `${passed.length} passed: ${names}` });
-    const arrow = () => toggle.querySelector('[aria-hidden="true"]');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(arrow()).toHaveTextContent('▸');
-    const before = screen.getAllByRole('listitem').length;
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(arrow()).toHaveTextContent('▾');
-    expect(screen.getAllByRole('listitem').length).toBe(before + passed.length);
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('heads with "1 failed" or "All passed", and "All 9" links to the Probes section', () => {
-    const { supervision } = show('c017');
-    const failed = supervision.probes.filter((p) => p.ok === false).length;
-    expect(screen.getByText(`${failed} failed`)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: `All ${supervision.probes.length}` })).toHaveAttribute(
-      'href',
-      '/hosts/c017/probes'
-    );
-  });
-
-  it('heads with "All passed" when every check passed', () => {
+  it('all passed: "9 of 9 passed", a list named Checks with the 9 labels in order, and "Last pass"', () => {
     const { detail } = hostFixture('c001');
     const supervision = {
       ...detail.supervision,
@@ -112,16 +105,15 @@ describe('ProbesSummary', () => {
       probes: detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' })),
     };
     render(<ProbesSummary supervision={supervision} now={NOW} />);
-    expect(screen.getByText('All passed')).toBeInTheDocument();
-    expect(screen.queryByText(/failed$/)).toBeNull();
-    // No row shows the time of the pass: the header does.
+    expect(screen.getByText('9 of 9 passed')).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Checks' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual(supervision.probes.map((p) => p.label));
     expect(screen.getByText(/^Last pass/)).toBeInTheDocument();
-  });
-
-  it('says the time of the pass once: on the rows when a check failed, not in the header too', () => {
-    show('c017');
-    expect(screen.queryByText(/^Last pass/)).toBeNull();
-    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/ago$/);
+    expect(screen.queryByText(/failed$/)).toBeNull();
   });
 
   it('says "Never probed" with its sentence', () => {
@@ -130,7 +122,7 @@ describe('ProbesSummary', () => {
     expect(
       screen.getByText('The loop has not reached this host yet. Probe now runs its checks.')
     ).toBeInTheDocument();
-    expect(screen.queryByText('All passed')).toBeNull();
+    expect(screen.queryByText(/ of \d+ (passed|failed)$/)).toBeNull();
   });
 });
 
@@ -158,6 +150,14 @@ describe('MetricTiles', () => {
     );
   });
 
+  it('says the threshold under Memory used and Temperature, and none under Load or Power', async () => {
+    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/hosts/c001?range=30m');
+    await screen.findAllByRole('img', { name: /, last 30 minutes$/ });
+    expect(screen.getByText('warn above 85 %')).toBeInTheDocument();
+    expect(screen.getByText('warn above 80 °C')).toBeInTheDocument();
+    expect(screen.getAllByText(/^warn above/)).toHaveLength(2);
+  });
+
   it('says "No sample: the BMC does not answer" on c330', async () => {
     mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c330', '/hosts/c330?range=30m');
     expect(await screen.findByText('No sample: the BMC does not answer')).toBeInTheDocument();
@@ -172,36 +172,62 @@ describe('JobsCard', () => {
   const now = snap.now;
   const g042 = { detail: source.hostDetail('g042')!, sources: snap.sources };
 
-  it('reads "48107 train_llm, cnguyen, … ago" for g042, at most three jobs, then "Jobs"', () => {
+  it("draws g042's jobs in a table: Job, Name, User, Partition, Cores and Runtime, at most three rows", () => {
     const jobs = jobsOn(snap.jobs.running, 'g042');
     expect(jobs.length).toBeGreaterThan(0);
     render(<JobsCard input={g042} jobs={jobs} now={now} />);
-    const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(Math.min(3, jobs.length));
-    expect(items[0]).toHaveTextContent(
-      new RegExp(`^${jobs[0]!.id} ${jobs[0]!.name}, ${jobs[0]!.user}, .* ago$`)
-    );
-    expect(within(items[0]!).getByText(String(jobs[0]!.id))).toHaveClass('font-mono');
+    const table = screen.getByRole('table', { name: 'Jobs on g042' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent?.trim())
+    ).toEqual(['Job', 'Name', 'User', 'Partition', 'Cores', 'Runtime']);
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(Math.min(3, jobs.length));
+    const first = jobs[0]!;
+    const cells = within(rows[0]!)
+      .getAllByRole('cell')
+      .map((c) => c.textContent?.trim());
+    expect(cells).toEqual([
+      String(first.id),
+      first.name,
+      first.user,
+      first.partition,
+      first.cpus === null ? '—' : String(first.cpus),
+      first.start === null ? '—' : formatDuration(now - first.start),
+    ]);
+    expect(screen.getByText('running on g042')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText(String(first.id))).toHaveClass('font-mono');
     expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/hosts/c017/jobs');
   });
 
-  it('ends a job with no start at its user, with no trailing comma', () => {
-    const job = { ...snap.jobs.running[0]!, id: 7, name: 'pending_io', user: 'jdoe', start: null };
+  it('shows — in Cores and Runtime for a job with no cpus and no start', () => {
+    const job = {
+      ...snap.jobs.running[0]!,
+      id: 7,
+      name: 'pending_io',
+      user: 'jdoe',
+      start: null,
+      cpus: null,
+    };
     render(<JobsCard input={g042} jobs={[job]} now={now} />);
-    expect(screen.getByRole('listitem')).toHaveTextContent(/^7 pending_io, jdoe$/);
+    const cells = within(screen.getAllByRole('row')[1]!).getAllByRole('cell');
+    expect(cells[4]).toHaveTextContent('—');
+    expect(cells[5]).toHaveTextContent('—');
   });
 
-  it('caps the list at three jobs', () => {
+  it('caps the table at three jobs', () => {
     const base = snap.jobs.running[0]!;
     const jobs = [1, 2, 3, 4].map((id) => ({ ...base, id, start: now - id * 60_000 }));
     render(<JobsCard input={g042} jobs={jobs} now={now} />);
-    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getAllByRole('row')).toHaveLength(4);
   });
 
   // With no job, one line of text, as the mockup has it; the Jobs tab keeps its empty state.
-  it('says "No job: c017 is drained." in one line', () => {
+  it('says "No job: c017 is drained, Slurm sends it none." in one line, with no meta', () => {
     render(<JobsCard input={hostFixture('c017')} jobs={[]} now={now} />);
-    expect(screen.getByText('No job: c017 is drained.')).toBeInTheDocument();
+    expect(screen.getByText('No job: c017 is drained, Slurm sends it none.')).toBeInTheDocument();
+    expect(screen.queryByText(/^running on/)).toBeNull();
   });
 
   it("says io01's sentence: not a Slurm node", () => {
@@ -229,39 +255,47 @@ describe('JobsCard', () => {
 });
 
 describe('LatestLogs', () => {
-  const line = (n: number, text: string): LogLine => ({
+  const line = (n: number, text: string, level: string | null = 'error'): LogLine => ({
     id: `l${n}`,
     ts: NOW - (10 - n) * 60_000,
     host: 'c017',
     unit: 'kernel',
-    level: null,
+    level,
     text,
   });
 
-  it('shows the three newest lines, newest first, with time, unit and text', () => {
-    const logs = [line(1, 'one'), line(2, 'two'), line(3, 'three'), line(4, 'four')];
-    render(<LatestLogs host="c017" logs={logs} />);
-    const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(3);
-    expect(items[0]).toHaveTextContent('four');
-    expect(items[2]).toHaveTextContent('two');
-    expect(items[0]).toHaveTextContent('kernel');
-    expect(items[0]).toHaveTextContent(/\d\d:\d\d/);
-    expect(screen.getByRole('link', { name: 'Logs' })).toHaveAttribute('href', '/hosts/c017/logs');
+  it('is titled Logs, with the warnings and errors in a log named for the host', () => {
+    render(<LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} now={NOW} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Logs' })).toBeInTheDocument();
+    expect(screen.getByText(/warning and above, 24 h/)).toBeInTheDocument();
+    const log = screen.getByRole('log', { name: 'Warnings and errors of c017' });
+    expect(log).toHaveTextContent('two');
+    expect(log).toHaveTextContent('kernel');
+    expect(
+      within(screen.getByRole('region', { name: 'Logs' })).getByRole('link', { name: 'Logs' })
+    ).toHaveAttribute('href', '/hosts/c017/logs');
   });
 
-  it('writes each entry as one line, "time unit text", whole in its title', () => {
-    const long = `EXT4-fs error (device nvme0n1p3): ${'x'.repeat(300)}`;
-    render(<LatestLogs host="c017" logs={[line(1, long)]} />);
-    const item = screen.getByRole('listitem');
-    expect(item).toHaveTextContent(/^\d\d:\d\d:\d\d kernel EXT4-fs error/);
-    expect(item).toHaveAttribute('title', item.textContent);
-    expect(item.textContent).toContain(long);
-  });
+  const DAY = 24 * 60 * 60 * 1000;
+  const info = (n: number, age: number): LogLine => ({ ...line(n, 'one', 'info'), ts: NOW - age });
 
-  it('says "No line from c017 in what Loki holds now."', () => {
-    render(<LatestLogs host="c017" logs={[]} />);
+  it('says no line from the host, neutrally, when Loki holds none', () => {
+    render(<LatestLogs host="c017" logs={[]} now={NOW} />);
     expect(screen.getByText('No line from c017 in what Loki holds now.')).toBeInTheDocument();
+    expect(screen.queryByText(/last 24 h/)).toBeNull();
+    expect(screen.queryByRole('log')).toBeNull();
+  });
+
+  it('claims no 24 h when the lines held reach back less than that', () => {
+    render(<LatestLogs host="c017" logs={[info(1, 60_000)]} now={NOW} />);
+    expect(screen.getByText('No warning or error in what Loki holds now.')).toBeInTheDocument();
+    expect(screen.queryByText('No error in the last 24 h')).toBeNull();
+  });
+
+  it('says "No error in the last 24 h" when the lines held reach back 24 h and none is above info', () => {
+    render(<LatestLogs host="c017" logs={[info(1, DAY), info(2, 60_000)]} now={NOW} />);
+    expect(screen.getByText('No error in the last 24 h')).toBeInTheDocument();
+    expect(screen.queryByRole('log')).toBeNull();
   });
 
   const inZone = (times: 'local' | 'utc') =>
@@ -274,17 +308,13 @@ describe('LatestLogs', () => {
           setAppearance: () => {},
         }}
       >
-        <LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} />
+        <LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} now={NOW} />
       </PreferencesContext>
     );
 
-  it('says "Times in UTC." once under the title in UTC, and no line carries " UTC"', () => {
+  it('says "Times in UTC." once under the title in UTC', () => {
     inZone('utc');
     expect(screen.getAllByText(/Times in UTC\./)).toHaveLength(1);
-    for (const item of screen.getAllByRole('listitem')) {
-      expect(item).not.toHaveTextContent(' UTC');
-      expect(item).toHaveTextContent(/\d\d:\d\d:\d\d/);
-    }
   });
 
   it('has no UTC note in local time', () => {

@@ -18,8 +18,8 @@ export function tabOf(tab: string | null): OperationsTab {
 const DROPPED_ON_TAB_CHANGE = ['since'] as const;
 
 /**
- * The parameters with this tab chosen; the others stay, but those a tab change drops, and the plan
- * panel's `?plan=`, which closes as Planned is left.
+ * The parameters with this tab chosen; the others stay, but those a tab change drops, and the
+ * panels' `?plan=` and `?issue=`, which close as Planned and Now are left.
  */
 export function withTab(params: URLSearchParams, tab: OperationsTab): URLSearchParams {
   const next = new URLSearchParams(params);
@@ -27,6 +27,7 @@ export function withTab(params: URLSearchParams, tab: OperationsTab): URLSearchP
   if (tab === OPERATIONS_TABS[0]) next.delete('tab');
   else next.set('tab', tab);
   if (tab !== 'planned') next.delete('plan');
+  if (tab !== 'now') next.delete('issue');
   return next;
 }
 
@@ -92,6 +93,11 @@ export interface NowFilters {
   q: string;
   /** `?since=visit`: the window opens at the last visit. */
   sinceVisit: boolean;
+  /**
+   * `?issue=`, a node of the item whose panel is open: kept whatever it is, as the panel says what
+   * it finds.
+   */
+  issue: string | null;
 }
 
 /** The Now tab's filters: a value this does not read is the filter's default, never an error. */
@@ -105,6 +111,7 @@ export function nowParams(params: URLSearchParams): NowFilters {
     groupby: NOW_GROUPS.find((g) => g === groupby) ?? NOW_GROUPS[0],
     q: params.get('q') ?? '',
     sinceVisit: params.get('since') === 'visit',
+    issue: params.get('issue') || null,
   };
 }
 

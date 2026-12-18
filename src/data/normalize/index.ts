@@ -5,7 +5,7 @@ import { fedState, hasHiddenError } from '../rules';
 import type { WireBundle } from '../wire';
 import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
 import { fromAudit } from './audit';
-import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal } from './bbui';
+import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './bbui';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromClusterMetrics, fromPromRange } from './metrics';
@@ -14,7 +14,14 @@ import { fromSlurmHosts } from './slurmNodes';
 import { fromSummaries, packTile, powerOf, slurmOf } from './summaries';
 import { byNewest, fromSupervisionEvents, fromSupervisionHost } from './supervision';
 
-export { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromPromRange, fromSupervisionHost };
+export {
+  fromBbuiBoard,
+  fromBbuiHost,
+  fromBbuiJournal,
+  fromBbuiThread,
+  fromPromRange,
+  fromSupervisionHost,
+};
 
 /**
  * Everything the screens read, from one read of every source, but the board: the source reads it

@@ -32,11 +32,13 @@ import { useStepRun } from './host/useStepRun';
 
 const selectNow = (s: Snapshot) => s.now;
 const selectSources = (s: Snapshot) => s.sources;
+const selectSilences = (s: Snapshot) => s.silences;
 
 function HostPage({ detail, section }: { detail: HostDetail; section: HostSection }) {
   const { name } = detail.host;
   const now = useSnapshot(selectNow);
   const sources = useSnapshot(selectSources);
+  const silences = useSnapshot(selectSilences);
   const alerts = useSnapshot(
     useCallback((s: Snapshot) => s.alerts.filter((a) => a.host === name), [name])
   );
@@ -89,7 +91,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     }
     // The card shows a button only while its action applies, as the menu does:
     // host/buttonItems.test.tsx checks that each state that shows a button gives its item.
-    const item = menuItems([detail.host], { role, sources }).find((i) => i.key === kind);
+    const item = menuItems([detail.host], { role, sources, silences }).find((i) => i.key === kind);
     if (item !== undefined && item.disabled === null) openItem(item, returnFocus);
   };
   const openLogbook: OpenLogbook = useCallback(
@@ -135,9 +137,16 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     if (section === 'overview' && hash === '#back-to-production' && out) {
       focusHeading(cardHeading.current);
     } else {
-      row.current
-        ?.querySelector<HTMLElement>('[aria-current="page"]')
-        ?.focus({ preventScroll: true });
+      const link = row.current?.querySelector<HTMLElement>('[aria-current="page"]');
+      link?.focus({ preventScroll: true });
+      // A row that has just mounted starts at its left end: bring the link into the row's own
+      // view, and only there, so the page stays at the top.
+      if (row.current !== null && link != null) {
+        const nav = row.current.getBoundingClientRect();
+        const at = link.getBoundingClientRect();
+        if (at.left < nav.left) row.current.scrollLeft += at.left - nav.left;
+        else if (at.right > nav.right) row.current.scrollLeft += at.right - nav.right;
+      }
     }
   }, [section, hash, out]);
 
@@ -150,6 +159,18 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // A comma goes on from it.
   const prefill =
     rows.length === 0 ? '' : `${attentionText(rows[0]!, (t) => formatWhen(t, now, timeZone))}, `;
+
+  // The row sits under the header on a sub-page, and on the Overview after the tiles and the card.
+  const links = (
+    <SectionLinks
+      ref={row}
+      current={section}
+      failed={failed}
+      total={probes.length}
+      running={running.length}
+      journal={journal}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -169,14 +190,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
           ) : undefined
         }
       />
-      <SectionLinks
-        ref={row}
-        current={section}
-        failed={failed}
-        total={probes.length}
-        running={running.length}
-        journal={journal}
-      />
+      {section !== 'overview' && links}
       <div data-host-section={section}>
         <Outlet
           context={
@@ -201,6 +215,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
                   headingRef={cardHeading}
                 />
               ) : undefined,
+              links: section === 'overview' ? links : undefined,
             } satisfies HostOutlet
           }
         />

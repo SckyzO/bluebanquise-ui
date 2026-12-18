@@ -3,7 +3,7 @@ import {
   DataTable,
   EmptyState,
   SegmentedControl,
-  nodeGridStateClass,
+  NodeStateBar,
   type ColumnDef,
   type MarkStyle,
 } from '@sckyzo/cosmos-react';
@@ -28,34 +28,25 @@ const OPTIONS: { value: PartitionsLayout; label: string }[] = [
   { value: 'table', label: 'Table' },
 ];
 
-/** The nodes of a partition in one bar, a segment per non-zero state, and each state in words. */
+/**
+ * The nodes of a partition in one bar, a segment per non-zero state, and each state in words.
+ * It is as wide as its parent up to 18 rem, or all of it with `fill`.
+ */
 export function StateBar({
   states,
   lookOf,
+  fill,
 }: {
   states: PartitionRow['states'];
   lookOf: (id: string) => MarkStyle;
+  fill?: boolean;
 }) {
   return (
-    <div
-      role="img"
-      aria-label={states
-        .filter((e) => e.count > 0)
-        .map((e) => `${e.label} ${e.count}`)
-        .join(', ')}
-      className="flex h-3 w-full max-w-72 gap-0.5 overflow-hidden rounded-full"
-    >
-      {states
-        .filter((e) => e.count > 0)
-        .map((e) => (
-          <div
-            key={e.key}
-            // The color is the data: forced colors leave it alone, as they leave the map's marks.
-            className={`forced-color-adjust-none ${nodeGridStateClass(lookOf(e.key))}`}
-            style={{ flexGrow: e.count }}
-          />
-        ))}
-    </div>
+    <NodeStateBar
+      states={states.map((e) => ({ id: e.key, label: e.label, ...lookOf(e.key) }))}
+      counts={Object.fromEntries(states.map((e) => [e.key, e.count]))}
+      className={fill ? undefined : 'max-w-72'}
+    />
   );
 }
 

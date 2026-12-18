@@ -6,6 +6,7 @@ import { JournalAdd } from './JournalAdd';
 import { JournalLines } from './JournalLines';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
+import { SECTION_ICONS } from './sections';
 
 /**
  * The host's Journal on the Overview: the add field, then the lines of the last 24 h, eight at
@@ -17,6 +18,7 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
   return (
     <OverviewCard
       title="Journal"
+      icon={SECTION_ICONS.journal}
       meta={<CardMeta>notes, logbook, events · 24 h</CardMeta>}
       action={
         <span className="flex items-center gap-2">

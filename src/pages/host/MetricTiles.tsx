@@ -1,12 +1,13 @@
 import { Sparkline } from '@sckyzo/cosmos-charts';
-import { ErrorState } from '@sckyzo/cosmos-react';
+import { ErrorState, KpiCard } from '@sckyzo/cosmos-react';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
-import { METRICS, smooth, type Metric } from './metrics';
+import { METRICS, overThreshold, smooth, tileScaleOf, type Metric } from './metrics';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
+import { SECTION_ICONS } from './sections';
 
 function Tile({
   metric,
@@ -25,35 +26,43 @@ function Tile({
   const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
   // The line is the trend: the series averaged, the value stays raw.
   const data = smooth((chart.series?.points ?? []).map((p) => p.v));
+  const scale = tileScaleOf(metric);
   const last = current.series?.points.at(-1)?.v;
+  const empty = last === undefined && current.series !== null ? metric.empty : undefined;
+  const sub =
+    metric.warnAbove === undefined ? empty : `warn above ${metric.format(metric.warnAbove)}`;
   return (
-    <div className="py-row-8 min-w-0 rounded-xl border border-(--color-border) px-2.5">
-      <div className="text-xs text-(--color-text-secondary)">{metric.title}</div>
-      <div className="text-lg leading-tight font-semibold tabular-nums">
-        {last === undefined ? '—' : metric.format(last)}
-      </div>
-      {chart.error !== null ? (
-        <ErrorState compact title="Could not read this series" description={chart.error} />
-      ) : last === undefined ? (
-        // No answer yet: say nothing, rather than that the series is empty.
-        current.series !== null && (
-          <p className="mt-1 text-xs text-(--color-text-secondary)">{metric.empty}</p>
+    <KpiCard
+      label={metric.title}
+      value={last === undefined ? '—' : metric.format(last)}
+      // No answer yet: say nothing, rather than that the series is empty.
+      sub={sub}
+      intent={overThreshold(metric, last) ? 'warning' : 'neutral'}
+      chart={
+        chart.error !== null ? (
+          <ErrorState compact title="Could not read this series" description={chart.error} />
+        ) : (
+          last !== undefined &&
+          data.length > 0 && (
+            <Sparkline
+              data={data}
+              variant="line"
+              height={34}
+              min={scale.min}
+              max={scale.max}
+              referenceLines={
+                metric.warnAbove === undefined
+                  ? undefined
+                  : [{ value: metric.warnAbove, intent: 'warning', dashed: true }]
+              }
+              label={metric.title}
+              formatValue={metric.format}
+              ariaLabel={`${metric.title}, ${phrase}`}
+            />
+          )
         )
-      ) : (
-        data.length > 0 && (
-          <Sparkline
-            data={data}
-            variant="line"
-            height={34}
-            min={metric.min}
-            max={metric.max}
-            label={metric.title}
-            formatValue={metric.format}
-            ariaLabel={`${metric.title}, ${phrase}`}
-          />
-        )
-      )}
-    </div>
+      }
+    />
   );
 }
 
@@ -70,6 +79,8 @@ export function MetricTiles({ host, paused }: { host: string; paused: boolean })
   return (
     <OverviewCard
       title="Metrics"
+      icon={SECTION_ICONS.metrics}
+      fill
       meta={
         // The note is about the range's history: on a narrow card the two wrap together.
         <span className="inline-flex items-center gap-1.5">
