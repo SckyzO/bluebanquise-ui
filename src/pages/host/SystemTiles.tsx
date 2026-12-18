@@ -38,7 +38,7 @@ export function SystemTiles({ input, className }: { input: HostInput; className?
       <h2 id="system-tiles-title" className="sr-only">
         Systems
       </h2>
-      <div className={`grid auto-rows-fr gap-4 ${className ?? ''}`}>
+      <div className={`grid h-full auto-rows-fr gap-4 ${className ?? ''}`}>
         {SYSTEMS.map(({ id, label, icon, layer }) => {
           const state = states[id];
           const Mark = markIcon(lookOf(style, layer, state.mark));
