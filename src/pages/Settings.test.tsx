@@ -1087,18 +1087,26 @@ describe('the Operations thresholds', () => {
     expect(document.activeElement).toBe(number(RED));
   });
 
-  it('Enter in a NumberInput saves once, with the value typed', () => {
-    // NumberInput commits on Enter itself now, and the form's Enter handler saves as well.
+  // Typed values that only the commit of NumberInput turns into a whole number in range: neither
+  // reaches the draft as typed, so a save that ran before the commit would keep the old value.
+  it.each([
+    ['240.4', 240],
+    ['9999', 2880],
+  ])('Enter on %s in a NumberInput saves %i, once', async (typed, stored) => {
     const write = vi.spyOn(Storage.prototype, 'setItem');
     vi.mocked(toast.success).mockClear();
     show('admin', OPERATIONS);
     number(RED).focus();
-    typeNumber(RED, '240');
+    typeNumber(RED, typed);
     fireEvent.keyDown(number(RED), { key: 'Enter' });
+    await waitFor(() => expect(saved()).toEqual({ ageRedMin: stored }));
+    // Let every render and effect that follow run: a second save would write or toast again.
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(write.mock.calls.filter(([key]) => key === 'bbui.config')).toHaveLength(1);
-    expect(saved()).toEqual({ ageRedMin: 240 });
     expect(toast.success).toHaveBeenCalledTimes(1);
-    expect(number(RED).value).toBe('240');
+    expect(number(RED).value).toBe(String(stored));
   });
 
   it('the admin edits Operations and saves', () => {
