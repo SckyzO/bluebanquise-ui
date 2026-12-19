@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   axisFloor,
+  formatTick,
   METRICS,
   overThreshold,
   rangeStats,
   smooth,
   tileScaleOf,
+  timeTicks,
   warnBand,
 } from './metrics';
 
@@ -125,5 +127,73 @@ describe('warnBand', () => {
   it('is none for a metric with no threshold', () => {
     expect(warnBand(metric('cpu'), [117])).toBeNull();
     expect(warnBand(metric('powerW'), [800])).toBeNull();
+  });
+});
+
+describe('timeTicks', () => {
+  const UTC = 'UTC';
+  const at = (iso: string) => Date.parse(iso);
+  const every = (from: string, count: number, stepMs: number) =>
+    Array.from({ length: count }, (_, i) => at(from) + i * stepMs);
+  const clocks = (ts: number[], zone = UTC) => ts.map((t) => formatTick(t, 1_800_000, zone));
+
+  it('labels every round 5 minutes of half an hour sampled every 5 seconds', () => {
+    const times = every('2026-12-18T10:47:35Z', 360, 5000);
+    expect(clocks(timeTicks(times, 1_800_000, UTC))).toEqual([
+      '10:50',
+      '10:55',
+      '11:00',
+      '11:05',
+      '11:10',
+      '11:15',
+    ]);
+  });
+
+  it('labels a point that falls on the round time itself, the first one included', () => {
+    const times = every('2026-12-18T10:50:00Z', 360, 5000);
+    expect(clocks(timeTicks(times, 1_800_000, UTC))[0]).toBe('10:50');
+  });
+
+  it('labels every hour of 6 hours, and the first point after midnight of each day of 7', () => {
+    const six = every('2026-12-18T06:20:00Z', 360, 60_000);
+    expect(timeTicks(six, 21_600_000, UTC).map((t) => formatTick(t, 21_600_000, UTC))).toEqual([
+      '07:00',
+      '08:00',
+      '09:00',
+      '10:00',
+      '11:00',
+      '12:00',
+    ]);
+    const week = every('2026-12-11T13:00:00Z', 360, 1_680_000);
+    const days = timeTicks(week, 604_800_000, UTC);
+    expect(days.map((t) => formatTick(t, 604_800_000, UTC))).toEqual([
+      'Sat',
+      'Sun',
+      'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+    ]);
+    // Each is the first point of its day: the one before it is still the day before.
+    for (const t of days)
+      expect(formatTick(t - 1_680_000, 604_800_000, UTC)).not.toBe(formatTick(t, 604_800_000, UTC));
+  });
+
+  it('rounds on the wall clock of the zone, half-hour offsets included', () => {
+    // Kolkata is UTC+5:30: 10:47:35 UTC is 16:17:35 there.
+    const times = every('2026-12-18T10:47:35Z', 360, 5000);
+    expect(clocks(timeTicks(times, 1_800_000, 'Asia/Kolkata'), 'Asia/Kolkata')).toEqual([
+      '16:20',
+      '16:25',
+      '16:30',
+      '16:35',
+      '16:40',
+      '16:45',
+    ]);
+  });
+
+  it('gives nothing for no point', () => {
+    expect(timeTicks([], 1_800_000, UTC)).toEqual([]);
   });
 });
