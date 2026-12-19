@@ -1,6 +1,6 @@
-// The next step above the section links (spec section 3): out of production, the step to do next and how far
-// the way back has gone, with a link to the card that holds the steps. While a run has a view, its
-// line takes the place of all that. The page puts it in the header, as its last row.
+// The next step under the section links: out of production, the step to do next and how far the
+// way back has gone, with a link to the card that holds the steps. While a run has a view, its line
+// takes the place of all that. The page puts it under the row, on every section the card is not on.
 import { Badge } from '@sckyzo/cosmos-react';
 import { StepMark } from '../../components/StepMark';
 import { RunLine } from './RunLine';

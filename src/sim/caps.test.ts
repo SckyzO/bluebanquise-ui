@@ -8,6 +8,10 @@ import { ack, maintStart, maintStop, probe } from './supervision';
 import { createWorld, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+// Through the source, every tick, action and timer rebuilds the whole snapshot: 2280 of them over
+// the 100 rounds. CPU bound, that takes about 9 s on a workstation, 22 s with the CPU capped to a
+// GitHub runner's (--cpus=0.45), and more when make check runs it beside the other files.
+const SOURCE_CHURN_TIMEOUT = 60_000;
 
 // What a busy demo asks for every 5 s: c001 goes off and comes back and is acknowledged, four hosts start or
 // end maintenance, one is probed, the store records each action but the probe, as runAction does, and
@@ -82,38 +86,42 @@ describe('caps', () => {
       vi.useRealTimers();
     });
 
-    it('hold in the snapshot: logs, events, jobs, notifications', () => {
-      const world = createWorld(NOW);
-      const source = createSimulatorSource(world);
-      source.subscribe(() => {});
-      for (let round = 1; round <= 100; round++) {
-        churn(
-          {
-            ...source.act,
-            addNote: source.store.addNote,
-            addLogbookEntry: (host, text, user) =>
-              void source.store.addLogbookEntry(
-                host,
-                { text, part: null, serial: null, ticket: null },
-                user
-              ),
-            // DataSource has no recordAction: the churn records into the world.
-            recordAction: (record, user) => void recordAction(world, record, user),
-          },
-          round
-        );
-        vi.advanceTimersByTime(5000);
-      }
-      expect(world.now).toBe(NOW + 500_000);
-      expectWorldCaps(world); // 509 entries written, the seeds included
+    it(
+      'hold in the snapshot: logs, events, jobs, notifications',
+      () => {
+        const world = createWorld(NOW);
+        const source = createSimulatorSource(world);
+        source.subscribe(() => {});
+        for (let round = 1; round <= 100; round++) {
+          churn(
+            {
+              ...source.act,
+              addNote: source.store.addNote,
+              addLogbookEntry: (host, text, user) =>
+                void source.store.addLogbookEntry(
+                  host,
+                  { text, part: null, serial: null, ticket: null },
+                  user
+                ),
+              // DataSource has no recordAction: the churn records into the world.
+              recordAction: (record, user) => void recordAction(world, record, user),
+            },
+            round
+          );
+          vi.advanceTimersByTime(5000);
+        }
+        expect(world.now).toBe(NOW + 500_000);
+        expectWorldCaps(world); // 509 entries written, the seeds included
 
-      const s = source.getSnapshot();
-      expect(s.logs).toHaveLength(2000);
-      expect(s.actions).toHaveLength(60);
-      expect(s.events).toHaveLength(400);
-      expect(s.events.some((e) => e.kind === 'Firing')).toBe(true);
-      expect(s.events.some((e) => e.kind === 'Resolved')).toBe(true);
-      expect(s.notifications).toHaveLength(40);
-    }, 30_000);
+        const s = source.getSnapshot();
+        expect(s.logs).toHaveLength(2000);
+        expect(s.actions).toHaveLength(60);
+        expect(s.events).toHaveLength(400);
+        expect(s.events.some((e) => e.kind === 'Firing')).toBe(true);
+        expect(s.events.some((e) => e.kind === 'Resolved')).toBe(true);
+        expect(s.notifications).toHaveLength(40);
+      },
+      SOURCE_CHURN_TIMEOUT
+    );
   });
 });
