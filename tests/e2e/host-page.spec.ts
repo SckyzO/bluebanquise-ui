@@ -174,7 +174,18 @@ test("c004's Metrics section draws four charts with axes, and the thresholds of 
     await expect(card.getByText(/^min .+ · avg .+ · max .+$/), key).toBeVisible();
     await expect(card.locator('.recharts-reference-line'), key).toHaveCount(threshold ? 1 : 0);
     await expect(card.locator('.recharts-reference-area'), key).toHaveCount(threshold ? 1 : 0);
+    // The time axis reads round 5 minutes over the default 30.
+    const ticks = card.locator('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value');
+    // Half an hour holds five or six round 5 minutes; a 1012 px card shows them all.
+    expect(await ticks.count(), key).toBeGreaterThanOrEqual(4);
+    for (const text of await ticks.allTextContents()) expect(text, key).toMatch(/^\d\d:\d[05]$/);
   }
+  // The tooltip still says the full time of the point under the pointer.
+  // Below the header, the tiles and the links row: hover scrolls it into view first.
+  await page.locator('[data-metric="cpu"] .recharts-surface').first().hover();
+  await expect(
+    page.locator('[data-metric="cpu"] .recharts-tooltip-wrapper [role="status"]')
+  ).toHaveText(/^\d\d:\d\d:\d\d/);
 });
 
 test.describe('at 390 px', () => {
