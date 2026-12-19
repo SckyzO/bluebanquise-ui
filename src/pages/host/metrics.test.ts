@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { formatAxis } from '../../app/time';
+import { RANGES } from '../../app/timeRange';
+import { stepFor } from '../../data/range';
 import {
   axisFloor,
   formatTick,
@@ -195,5 +198,24 @@ describe('timeTicks', () => {
 
   it('gives nothing for no point', () => {
     expect(timeTicks([], 1_800_000, UTC)).toEqual([]);
+  });
+
+  it('labels three to eight points of every range, on points whose category is theirs alone', () => {
+    const end = at('2026-12-18T10:47:35Z');
+    for (const range of RANGES) {
+      // The points of a series: the multiples of the range's step, up to its end.
+      const step = stepFor(range.ms);
+      const last = Math.floor(end / step) * step;
+      const times = Array.from(
+        { length: Math.floor(range.ms / step) },
+        (_, i) => last - i * step
+      ).reverse();
+      const ticks = timeTicks(times, range.ms, UTC);
+      expect(ticks.length, range.value).toBeGreaterThanOrEqual(3);
+      expect(ticks.length, range.value).toBeLessThanOrEqual(8);
+      // The axis finds a tick by its category: no two points of the series share one.
+      const categories = times.map((t) => formatAxis(t, range.ms, UTC));
+      expect(new Set(categories).size, range.value).toBe(categories.length);
+    }
   });
 });

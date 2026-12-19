@@ -124,7 +124,9 @@ const TICK_STEPS: [rangeMs: number, stepMs: number][] = [
 /**
  * The points of `times` the time axis labels: the first point of each step of the wall clock in
  * `timeZone` (every round 5 minutes over 30 minutes, every hour over 6 hours, each day over 7), so
- * the labels read as round times. The first point is labelled only when it falls on one.
+ * the labels read as round times. The first point is labelled only when it falls on one. A label
+ * sits on the first point at or after its round time, up to one step of the series later over a
+ * day or a week; the tooltip says the point's own time.
  */
 export function timeTicks(
   times: number[],
