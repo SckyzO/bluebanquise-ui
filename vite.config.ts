@@ -12,8 +12,13 @@ export default defineConfig({
         // The big libraries get a chunk each, their dependencies included, so no chunk passes
         // Vite's 500 kB (tests/build/chunk-size.sh) and a release that changes only the app leaves
         // them cached. Route splitting would not do it: the Overview, the landing page, draws
-        // charts, and the shell needs React, React Router and Cosmos on every page. Four groups:
+        // charts, and the shell needs React, React Router and Cosmos on every page. Five groups:
         // - react: React, React DOM, React Router;
+        // - lucide: the lucide icons of the first load, Cosmos's included, and createLucideIcon.
+        //   `$initial` keeps out the full set the link icons load on demand
+        //   (src/app/linkIcons.ts): without it the group would take it in, and without the group
+        //   the lazy set would split the app's icons into chunks every page preloads
+        //   (tests/build/icon-chunk.sh);
         // - cosmos-forms: Cosmos's form fields, with the date picker's react-day-picker and
         //   date-fns. Cosmos in one chunk passed 500 kB once the plan dialog used DatePicker;
         // - cosmos: the rest of Cosmos;
@@ -25,6 +30,12 @@ export default defineConfig({
             {
               name: 'react',
               test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/,
+              priority: 5,
+            },
+            {
+              name: 'lucide',
+              test: /node_modules[\\/]lucide-react[\\/]/,
+              tags: ['$initial'],
               priority: 4,
             },
             {
