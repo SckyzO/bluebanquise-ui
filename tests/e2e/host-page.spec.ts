@@ -921,7 +921,9 @@ test('Stop from the next line: start on c211, open Journal, press Stop, then rea
   // with Probe now.
   await writeNote(page, 'replaced the DIMM', 'menu');
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  // pauseAt refuses a time already past: 5 s ahead leaves room for a slow round trip, and the
+  // jump only moves the world on before the run starts.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /^Run \d+ steps?$/ })
