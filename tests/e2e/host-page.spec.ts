@@ -174,7 +174,18 @@ test("c004's Metrics section draws four charts with axes, and the thresholds of 
     await expect(card.getByText(/^min .+ · avg .+ · max .+$/), key).toBeVisible();
     await expect(card.locator('.recharts-reference-line'), key).toHaveCount(threshold ? 1 : 0);
     await expect(card.locator('.recharts-reference-area'), key).toHaveCount(threshold ? 1 : 0);
+    // The time axis reads round 5 minutes over the default 30.
+    const ticks = card.locator('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value');
+    // Half an hour holds five or six round 5 minutes; a 1012 px card shows them all.
+    expect(await ticks.count(), key).toBeGreaterThanOrEqual(4);
+    for (const text of await ticks.allTextContents()) expect(text, key).toMatch(/^\d\d:\d[05]$/);
   }
+  // The tooltip still says the full time of the point under the pointer.
+  // Below the header, the tiles and the links row: hover scrolls it into view first.
+  await page.locator('[data-metric="cpu"] .recharts-surface').first().hover();
+  await expect(
+    page.locator('[data-metric="cpu"] .recharts-tooltip-wrapper [role="status"]')
+  ).toHaveText(/^\d\d:\d\d:\d\d/);
 });
 
 test.describe('at 390 px', () => {
@@ -900,12 +911,19 @@ test('Stop from the next line: start on c211, open Journal, press Stop, then rea
   page,
 }) => {
   test.setTimeout(60_000);
+  // The run moves on the simulator's snapshots, which tick in the page. With the page's clock
+  // paused from the start of the run until Stop has landed, the run holds its first step, Probe
+  // now, however slow the browser is: it cannot end before Stop is pressed.
+  await page.clock.install();
   await page.goto('/hosts/c211');
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
   // The seeded logbook entry ticks step 1. A newer note asks for a new pass, so the run starts
-  // with Probe now and is still going when Stop lands.
+  // with Probe now.
   await writeNote(page, 'replaced the DIMM', 'menu');
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  // pauseAt refuses a time already past: 5 s ahead leaves room for a slow round trip, and the
+  // jump only moves the world on before the run starts.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /^Run \d+ steps?$/ })
@@ -913,9 +931,9 @@ test('Stop from the next line: start on c211, open Journal, press Stop, then rea
 
   await tab(page, 'Journal').click();
   await nextLine(page).getByRole('button', { name: 'Stop' }).click();
-  // The step in flight when Stop lands is a probe, an end of maintenance or a resume.
+  await page.clock.resume();
   await expect(nextLine(page).getByRole('status')).toHaveText(
-    /^Stopped by you after (Probe now|End maintenance|Resume)\.$/,
+    /^Stopped by you after Probe now\.$/,
     { timeout: 30_000 }
   );
 });

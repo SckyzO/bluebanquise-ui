@@ -93,6 +93,25 @@ describe('the host metrics', () => {
     expect(chartOf('Memory used')).toMatchObject({ min: 0, max: 100 });
   });
 
+  it('labels the time axis every round 5 minutes over 30 minutes; the tooltip keeps the full time', async () => {
+    await drawn();
+    for (const title of TITLES) {
+      const chart = charts.get(title) as unknown as {
+        categories: string[];
+        xTicks: string[];
+        formatXTick: (category: string) => string;
+      };
+      // Half an hour holds five or six round 5 minutes.
+      expect(chart.xTicks.length, title).toBeGreaterThanOrEqual(5);
+      for (const tick of chart.xTicks) {
+        expect(chart.categories, title).toContain(tick);
+        expect(chart.formatXTick(tick), title).toMatch(/^\d\d:\d[05]$/);
+      }
+      // The categories are what the tooltip writes: they keep their seconds.
+      for (const category of chart.categories) expect(category).toMatch(/^\d\d:\d\d:\d\d$/);
+    }
+  });
+
   it("writes the min, the average and the max of the chart's points under each title", async () => {
     await drawn();
     for (const title of TITLES) {

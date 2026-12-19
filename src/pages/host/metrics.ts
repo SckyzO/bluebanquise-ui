@@ -1,3 +1,4 @@
+import { wallClock } from '../../data/day';
 import type { HostMetric } from '../../data/range';
 
 // The four series of the Metrics section and of the Overview tiles: one list for both.
@@ -106,6 +107,61 @@ export function warnBand(metric: Metric, values: number[]): { from: number; to: 
   if (metric.warnAbove === undefined) return null;
   const top = metric.max ?? metric.warnTop ?? metric.warnAbove;
   return { from: metric.warnAbove, to: Math.max(top, rangeStats(values)?.max ?? top) };
+}
+
+const DAY_MS = 86_400_000;
+
+/** The time between two labels of a Metrics chart's axis, by range: six or so labels a chart. */
+const TICK_STEPS: [rangeMs: number, stepMs: number][] = [
+  [300_000, 60_000],
+  [900_000, 120_000],
+  [1_800_000, 300_000],
+  [3_600_000, 600_000],
+  [21_600_000, 3_600_000],
+  [DAY_MS, 10_800_000],
+];
+
+/**
+ * The points of `times` the time axis labels: the first point of each step of the wall clock in
+ * `timeZone` (every round 5 minutes over 30 minutes, every hour over 6 hours, each day over 7), so
+ * the labels read as round times. The first point is labelled only when it falls on one. A label
+ * sits on the first point at or after its round time, up to one step of the series later over a
+ * day or a week; the tooltip says the point's own time.
+ */
+export function timeTicks(
+  times: number[],
+  rangeMs: number,
+  timeZone: string | undefined
+): number[] {
+  const step = TICK_STEPS.find(([range]) => rangeMs <= range)?.[1] ?? DAY_MS;
+  const ticks: number[] = [];
+  let previous: number | undefined;
+  for (const t of times) {
+    const wall = wallClock(t, timeZone);
+    const bucket = Math.floor(wall / step);
+    if (previous === undefined ? wall % step === 0 : bucket !== previous) ticks.push(t);
+    previous = bucket;
+  }
+  return ticks;
+}
+
+const tickFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** A label of the time axis: `HH:MM` up to 24 hours, the weekday beyond, as `timeTicks` steps by day there. */
+export function formatTick(t: number, rangeMs: number, timeZone: string | undefined): string {
+  const byDay = rangeMs > DAY_MS;
+  const key = `${byDay ? 'd' : 'm'}/${timeZone ?? ''}`;
+  let format = tickFormats.get(key);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat(
+      'en-GB',
+      byDay
+        ? { weekday: 'short', timeZone }
+        : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }
+    );
+    tickFormats.set(key, format);
+  }
+  return format.format(t);
 }
 
 /** The most points a sparkline of the Overview draws. */

@@ -1,6 +1,6 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { ErrorState } from '@sckyzo/cosmos-react';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
@@ -10,7 +10,16 @@ import { useConfig } from '../../config';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
-import { axisFloor, METRICS, overThreshold, rangeStats, warnBand, type Metric } from './metrics';
+import {
+  axisFloor,
+  formatTick,
+  METRICS,
+  overThreshold,
+  rangeStats,
+  timeTicks,
+  warnBand,
+  type Metric,
+} from './metrics';
 
 const DAY_MS = 86_400_000;
 
@@ -41,6 +50,23 @@ function MetricCard({
   const categories = useMemo(
     () => points.map((p) => formatAxis(p.t, rangeMs, timeZone)),
     [points, rangeMs, timeZone]
+  );
+  // The axis labels round times (every 5 minutes over 30); the tooltip writes the full category.
+  const ticks = useMemo(
+    () =>
+      new Map(
+        timeTicks(
+          points.map((p) => p.t),
+          rangeMs,
+          timeZone
+        ).map((t) => [formatAxis(t, rangeMs, timeZone), formatTick(t, rangeMs, timeZone)])
+      ),
+    [points, rangeMs, timeZone]
+  );
+  const xTicks = useMemo(() => [...ticks.keys()], [ticks]);
+  const formatXTick = useCallback(
+    (category: string | number) => ticks.get(String(category)) ?? String(category),
+    [ticks]
   );
   const last = current.series?.points.at(-1)?.v;
   const stats = chart.error === null && last !== undefined ? rangeStats(data) : null;
@@ -95,6 +121,8 @@ function MetricCard({
             <LineAreaChart
               series={[{ name: metric.title, data }]}
               categories={categories}
+              xTicks={xTicks}
+              formatXTick={formatXTick}
               variant="area"
               height={240}
               min={axisFloor(metric, data)}
