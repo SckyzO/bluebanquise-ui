@@ -7,6 +7,13 @@ import { createSimulatorSource } from '../sim';
 import { App } from './App';
 import { routes } from './routes';
 
+// The full icon set is about 2,500 modules (linkIcons.test.tsx loads it): one is enough here.
+vi.mock('./lucideIcons.a-l', async () => {
+  const { AArrowDown } = await import('lucide-react');
+  return { default: { '/node_modules/lucide-react/dist/esm/icons/a-arrow-down.mjs': AArrowDown } };
+});
+vi.mock('./lucideIcons.m-z', () => ({ default: {} }));
+
 const renderAt = (path: string, config = DEFAULT_CONFIG) =>
   render(
     <DataSourceProvider source={createSimulatorSource()}>
