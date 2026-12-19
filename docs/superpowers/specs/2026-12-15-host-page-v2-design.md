@@ -518,7 +518,7 @@ In PR 9.2:
 
 **1280 to 1440 px**, sidebar open: the main column is about 1000 to 1150 px.
 - Overview has its two columns from `xl` (1280 px): the left one about 650 to 760 px, the right one about 330 to 380 px. A right card is never narrower than 18rem.
-- The header holds on one line at 1440 px. At 1280 px the controls may wrap under the title, never over it.
+- The header holds on one line at 1440 px. At 1280 px the controls may wrap under the title, never over it. (Amended 2026-12-19: the controls end the title's line; the meta is a line of its own under them, which holds on one line from 1920 px, and below that Open in alone may drop one line.)
 - The metric tiles go four across from a card width of 36rem.
 - Below `xl`, one column.
 
