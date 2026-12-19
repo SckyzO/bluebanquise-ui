@@ -1351,6 +1351,39 @@ describe('the Custom links card', () => {
     });
   });
 
+  it('each row has an icon button named Icon, {row}, and a pick changes the draft', () => {
+    show('admin');
+    fireEvent.click(add());
+    fireEvent.click(add());
+    // A new row starts on Link; the trigger is named by the row, then the icon.
+    expect(screen.getByRole('button', { name: 'Icon, Link 1 link' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name, Link 2' }), {
+      target: { value: 'Wiki' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'URL, Wiki' }), {
+      target: { value: 'https://wiki.example.org' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name, Link 1' }), {
+      target: { value: 'Tickets' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'URL, Tickets' }), {
+      target: { value: 'https://tickets.example.org' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Icon, Wiki link' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Icon, Wiki' })).getByRole('button', {
+        name: 'book-open',
+      })
+    );
+    expect(screen.getByRole('button', { name: 'Icon, Wiki book-open' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Icon, Tickets link' })).toBeInTheDocument();
+    fireEvent.click(saveButton());
+    expect(loadOverrides().customLinks).toEqual([
+      { name: 'Tickets', url: 'https://tickets.example.org', icon: 'link', operatorsOnly: false },
+      { name: 'Wiki', url: 'https://wiki.example.org', icon: 'book-open', operatorsOnly: false },
+    ]);
+  });
+
   it('a name can hold a space while it is typed, and is saved trimmed', () => {
     show('admin');
     fireEvent.click(add());

@@ -154,9 +154,9 @@ There is no `BBUI_*` variable for them: a deployment sets `operations` in its ow
 
 ### Custom links
 
-`config.json` also takes a `customLinks` list: more links for the Tools of the sidebar, after the five services. Each is a `name` (1 to 40 characters), a `url` (`http` or `https` only) and, if you want it, `operatorsOnly: true`, which hides the link from viewers. These are the only keys an entry accepts (and `icon`, which is not used yet). There can be at most 20. A bad entry shows the warning banner and is left out.
+`config.json` also takes a `customLinks` list: more links for the Tools of the sidebar, after the five services. Each is a `name` (1 to 40 characters), a `url` (`http` or `https` only) and, if you want them, an `icon` and `operatorsOnly: true`, which hides the link from viewers. These are the only keys an entry accepts. The `icon` is a [lucide](https://lucide.dev/icons/) icon name in kebab-case, such as `book-open`; with none, or one this build does not know, the link shows the `link` icon. There can be at most 20. A bad entry shows the warning banner and is left out.
 
-There is no `BBUI_*` variable for them. Set them in your own template, mounted as for `kpis` above, or in Settings, General, where an admin adds and removes links under "Custom links" and then downloads the file. In the demo, a click shows a "Would open" toast, as the services do.
+There is no `BBUI_*` variable for them. Set them in your own template, mounted as for `kpis` above, or in Settings, General, where an admin adds and removes links under "Custom links", picks each one's icon (30 at hand, every lucide icon behind All icons) and then downloads the file. In the demo, a click shows a "Would open" toast, as the services do.
 
 <!-- prettier-ignore -->
 ```jsonc
@@ -164,7 +164,7 @@ There is no `BBUI_*` variable for them. Set them in your own template, mounted a
   "clusterName": "${BBUI_CLUSTER_NAME}",
   // The other keys of docker/config.json.template stay, as they are.
   "customLinks": [
-    { "name": "Wiki", "url": "https://wiki.example.org/cluster" },
+    { "name": "Wiki", "url": "https://wiki.example.org/cluster", "icon": "book-open" },
     { "name": "Ticketing", "url": "https://tickets.example.org", "operatorsOnly": true }
   ]
 }

@@ -1,5 +1,6 @@
-import { FormRow, Input, Repeater, Toggle } from '@sckyzo/cosmos-react';
+import { FormRow, IconPicker, Input, Repeater, Toggle } from '@sckyzo/cosmos-react';
 import type { Ref } from 'react';
+import { DEFAULT_LINK_ICON, LINK_ICONS, loadAllIcons } from '../../../app/linkIcons';
 import { CUSTOM_LINKS_MAX, type Config, type CustomLink } from '../../../config';
 import type { SettingsFields } from '../fields';
 import { SettingsSection } from '../SettingsSection';
@@ -72,15 +73,25 @@ export function GeneralTab({
         >
           {(link, { index, label, update }) => (
             <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2 border-b border-gray-100 pb-3 sm:border-b-0 sm:pb-0 dark:border-white/5">
-              <div className="w-full sm:w-40">
-                <Input
-                  id={`config-${CUSTOM_LINKS}-${index}-name`}
-                  aria-label={`Name, ${label}`}
-                  placeholder="Name"
-                  value={link.name}
-                  error={errors[`${CUSTOM_LINKS}.${index}.name`]}
-                  onChange={(e) => edit(index, 'name', e.target.value)}
+              <div className="flex w-full items-start gap-2 sm:w-auto">
+                {/* Named by the row; Cosmos adds the picked icon's name: "Icon, Wiki book-open". */}
+                <IconPicker
+                  aria-label={`Icon, ${label}`}
+                  value={link.icon ?? DEFAULT_LINK_ICON}
+                  icons={LINK_ICONS}
+                  loadMore={loadAllIcons}
+                  onChange={(icon) => update({ ...link, icon })}
                 />
+                <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
+                  <Input
+                    id={`config-${CUSTOM_LINKS}-${index}-name`}
+                    aria-label={`Name, ${label}`}
+                    placeholder="Name"
+                    value={link.name}
+                    error={errors[`${CUSTOM_LINKS}.${index}.name`]}
+                    onChange={(e) => edit(index, 'name', e.target.value)}
+                  />
+                </div>
               </div>
               <div className="min-w-0 flex-1 basis-full sm:basis-64">
                 <Input

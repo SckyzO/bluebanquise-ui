@@ -69,8 +69,9 @@ test-e2e: ## Playwright e2e against the dev server (compose network, no host por
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
 
-test-build: ## Check that no JavaScript chunk in dist/ passes 500 kB (run after make build)
+test-build: ## Check dist/: no JavaScript chunk passes 500 kB, the full icon set loads on demand (run after make build)
 	tests/build/chunk-size.sh
+	tests/build/icon-chunk.sh
 
 check: lint typecheck test test-make build test-build ## lint + typecheck + test + test-make + build + test-build
 
