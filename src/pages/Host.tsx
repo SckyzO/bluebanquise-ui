@@ -26,6 +26,7 @@ import { NextLine } from './host/NextLine';
 import { TodoCard } from './host/TodoCard';
 import { productionOf, productionSteps, runStepsOf } from './host/production';
 import { SectionLinks } from './host/SectionLinks';
+import { SystemTiles } from './host/SystemTiles';
 import { redirectOf, sectionOf, type HostSection } from './host/sections';
 import type { HostOutlet } from './host/SectionPage';
 import { useStepRun } from './host/useStepRun';
@@ -139,8 +140,8 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     } else {
       const link = row.current?.querySelector<HTMLElement>('[aria-current="page"]');
       link?.focus({ preventScroll: true });
-      // A row that has just mounted starts at its left end: bring the link into the row's own
-      // view, and only there, so the page stays at the top.
+      // A link the row scrolled away from (Back, Forward, a card's link) may be out of the row's
+      // own view: bring it in, and only there, so the page stays at the top.
       if (row.current !== null && link != null) {
         const nav = row.current.getBoundingClientRect();
         const at = link.getBoundingClientRect();
@@ -160,17 +161,12 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const prefill =
     rows.length === 0 ? '' : `${attentionText(rows[0]!, (t) => formatWhen(t, now, timeZone))}, `;
 
-  // The row sits under the header on a sub-page, and on the Overview after the tiles and the card.
-  const links = (
-    <SectionLinks
-      ref={row}
-      current={section}
-      failed={failed}
-      total={probes.length}
-      running={running.length}
-      journal={journal}
-    />
-  );
+  // The next step, under the links row: the card holds the run's line on the Overview while it
+  // shows, one live region per screen.
+  const next =
+    (out || run.view !== null) && !(section === 'overview' && out) ? (
+      <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
+    ) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -182,15 +178,25 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         onOpen={open}
         onAction={openItem}
         running={going?.kind ?? null}
-        section={section}
-        // The card holds the run's line on the Overview while it shows: one live region per screen.
-        next={
-          (out || run.view !== null) && !(section === 'overview' && out) ? (
-            <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
-          ) : undefined
-        }
       />
-      {section !== 'overview' && links}
+      {/* The top stays the same on every section: the header, the tiles and the links row. The
+          tiles read the page's width (rem is 16 px): one column on a phone, whose tiles are too
+          narrow for a label, two from 30 rem, four from 48 rem. */}
+      <div className="@container/top">
+        <SystemTiles
+          input={input}
+          className="grid-cols-1 @min-[30rem]/top:grid-cols-2 @min-[48rem]/top:grid-cols-4"
+        />
+      </div>
+      <SectionLinks
+        ref={row}
+        current={section}
+        failed={failed}
+        total={probes.length}
+        running={running.length}
+        journal={journal}
+      />
+      {next}
       <div data-host-section={section}>
         <Outlet
           context={
@@ -215,7 +221,6 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
                   headingRef={cardHeading}
                 />
               ) : undefined,
-              links: section === 'overview' ? links : undefined,
             } satisfies HostOutlet
           }
         />
@@ -235,9 +240,10 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
 }
 
 /**
- * The host page's layout, at `/hosts/<name>` and its sections: one host's header with the next step in it, the
- * row of section links, and the section the URL names in the outlet. The run, the dialogs and the
- * pause stay here, so they go on from one section to the next.
+ * The host page's layout, at `/hosts/<name>` and its sections: one host's header, its four system
+ * tiles, the row of section links and the next step, the same on every section, then the section
+ * the URL names in the outlet. The run, the dialogs and the pause stay here, so they go on from
+ * one section to the next.
  */
 export function Host() {
   const { name = '', '*': rest } = useParams();
