@@ -496,22 +496,23 @@ describe('the host page', () => {
     }
   );
 
-  it("the controls come in the spec's tab order: claim button, Open in, time range, Pause, Probe now, Power, Actions, the Alerts tile, the row of section links, then the next line's link", () => {
+  it("the controls come in the order they are drawn: time range, Pause, Probe now, Power, Actions, then the meta line under them (claim button, Open in), the Alerts tile, the row of section links, then the next line's link", () => {
     mount('/hosts/c017/logs');
-    // mlefevre is on c017: the claim button is Take over, the first stop of the header.
+    // mlefevre is on c017: the claim button is Take over, the first stop of the meta line.
     const claim = screen.getByRole('button', { name: 'Take over' });
     const openIn = ['Grafana', 'Loki', 'Prometheus', 'Alertmanager'].map((tool) =>
       screen.getByRole('button', { name: `Open in ${tool}` })
     );
     const controls = [
-      claim,
-      ...openIn,
       screen.getByLabelText('Time range'),
       screen.getByRole('button', { name: 'Pause' }),
       // The header's, first in the page: the card has its own for step 2.
       screen.getAllByRole('button', { name: 'Probe now' })[0]!,
       screen.getByRole('button', { name: 'Power' }),
       screen.getByRole('button', { name: /^Actions/ }),
+      // The meta is a line of its own under the controls, read after them.
+      claim,
+      ...openIn,
       // The Alerts tile links to the host's alerts: the tiles come before the row.
       within(screen.getByRole('region', { name: 'Systems' })).getByRole('link'),
       selected(),

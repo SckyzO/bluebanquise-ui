@@ -263,12 +263,14 @@ test.describe('at 390 px', () => {
 });
 
 /**
- * The header is Cosmos's PageHeader, as every page has it: the inventory line under the name, then
- * the meta (the verdict badge, why, the claim line, Open in), all from the name's x, in the title's
- * column; the controls end the first line, and nothing of the title's column runs under them.
+ * The header of c017 at a desktop width: the name, then the inventory under it, from the name's x;
+ * the controls end the first line; the meta (the verdict badge, why, the claim line, Open in) is a
+ * line of its own under both, from the name's x, and Open in ends where the controls end. On a 1340
+ * px screen the meta is too long for one line: Open in alone goes to the next one, at its end.
  */
-async function expectColumns(page: Page) {
+async function expectColumns(page: Page, oneLine: boolean) {
   const box = async (l: Locator) => (await l.boundingBox())!;
+  const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
   const name = await box(page.getByRole('heading', { name: 'c017', level: 1 }));
   const inventory = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
   // The badge itself, around its text: its icon comes first.
@@ -279,22 +281,37 @@ async function expectColumns(page: Page) {
   expect(inventory.y, 'the inventory under the name').toBeGreaterThanOrEqual(
     name.y + name.height - 1
   );
+  const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
+  const actions = await box(page.getByRole('button', { name: /^Actions/ }).first());
+  expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
   expect(Math.abs(badge.x - name.x), 'the badge at the name').toBeLessThan(2);
   expect(badge.y, 'the meta under the inventory').toBeGreaterThanOrEqual(
     inventory.y + inventory.height - 1
   );
-  const controls = await box(page.getByLabel('Time range'));
-  const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
-  expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
+  expect(badge.y, 'the meta under the controls').toBeGreaterThanOrEqual(
+    actions.y + actions.height - 1
+  );
   for (const [what, l] of [
     ['why', page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)],
     ['claim', page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ })],
-    ['Open in', page.getByRole('button', { name: 'Open in Alertmanager' })],
+    ...(oneLine
+      ? ([['Open in', page.getByRole('button', { name: 'Open in Alertmanager' })]] as const)
+      : []),
   ] as const) {
-    const b = await box(l);
-    expect(b.x + b.width, `${what} left of the controls`).toBeLessThan(controls.x);
-    expect(b.y, `${what} in the meta`).toBeGreaterThanOrEqual(badge.y - 4);
+    expect(
+      Math.abs(middle(await box(l)) - middle(badge)),
+      `${what} on the meta's line`
+    ).toBeLessThan(6);
   }
+  const openIn = await box(page.getByRole('button', { name: 'Open in Alertmanager' }));
+  if (!oneLine) {
+    expect(openIn.y, 'Open in on the next line').toBeGreaterThanOrEqual(badge.y + badge.height - 1);
+    expect(openIn.y, 'Open in one line down, no more').toBeLessThan(badge.y + 2 * badge.height + 8);
+  }
+  expect(
+    Math.abs(openIn.x + openIn.width - (actions.x + actions.width)),
+    'Open in ends under the controls'
+  ).toBeLessThan(2);
 }
 
 test("at 390 px, a section picked from the Overview keeps its link in the row's view", async ({
@@ -329,22 +346,7 @@ for (const width of [1340, 1920, 2560]) {
       await expect(
         page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ })
       ).toBeVisible();
-      await expectColumns(page);
-      if (width === 2560) {
-        // The mockup's width: the meta holds on one line.
-        const middle = async (l: Locator) => {
-          const b = (await l.boundingBox())!;
-          return b.y + b.height / 2;
-        };
-        const at = await middle(page.getByText('Out of production: 2 to fix', { exact: true }));
-        for (const l of [
-          page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/),
-          page.getByRole('button', { name: 'Take over' }),
-          page.getByRole('button', { name: 'Open in Grafana' }),
-        ]) {
-          expect(Math.abs((await middle(l)) - at)).toBeLessThan(6);
-        }
-      }
+      await expectColumns(page, width > 1340);
     });
   });
 }

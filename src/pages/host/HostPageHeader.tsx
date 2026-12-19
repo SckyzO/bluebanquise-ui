@@ -76,6 +76,9 @@ export function HostPageHeader({
       as="h1"
       title={host.name}
       description={`${h.group} · ${h.os} · rack ${h.rack} · ${h.ip}`}
+      // The meta runs long (the verdict, why, the claim, Open in): a line of its own under the
+      // controls, Open in at its end, under them.
+      metaPosition="below"
       meta={
         <>
           <Badge intent={verdict.intent} size="lg" icon={VERDICT_ICONS[iconKey(verdict)]}>
@@ -121,16 +124,14 @@ export function HostPageHeader({
         </>
       }
       actions={
-        // PageHeader's actions hold one line: on a phone, where they take the width, they wrap
-        // here, as the Logs and Alerts pages' do.
-        <div className="flex flex-wrap items-center gap-2">
+        <>
           <TimeRangeControls paused={paused} onPaused={onPaused} />
           <NodeMenus
             hosts={[host]}
             onOpen={onAction}
             running={running ? stillRunning(running) : null}
           />
-        </div>
+        </>
       }
     />
   );
