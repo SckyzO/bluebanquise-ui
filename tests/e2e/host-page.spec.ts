@@ -911,12 +911,17 @@ test('Stop from the next line: start on c211, open Journal, press Stop, then rea
   page,
 }) => {
   test.setTimeout(60_000);
+  // The run moves on the simulator's snapshots, which tick in the page. With the page's clock
+  // paused from the start of the run until Stop has landed, the run holds its first step, Probe
+  // now, however slow the browser is: it cannot end before Stop is pressed.
+  await page.clock.install();
   await page.goto('/hosts/c211');
   await expect(page.getByRole('heading', { name: 'c211', level: 1 })).toBeVisible();
   // The seeded logbook entry ticks step 1. A newer note asks for a new pass, so the run starts
-  // with Probe now and is still going when Stop lands.
+  // with Probe now.
   await writeNote(page, 'replaced the DIMM', 'menu');
   await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /^Run \d+ steps?$/ })
@@ -924,9 +929,9 @@ test('Stop from the next line: start on c211, open Journal, press Stop, then rea
 
   await tab(page, 'Journal').click();
   await nextLine(page).getByRole('button', { name: 'Stop' }).click();
-  // The step in flight when Stop lands is a probe, an end of maintenance or a resume.
+  await page.clock.resume();
   await expect(nextLine(page).getByRole('status')).toHaveText(
-    /^Stopped by you after (Probe now|End maintenance|Resume)\.$/,
+    /^Stopped by you after Probe now\.$/,
     { timeout: 30_000 }
   );
 });
