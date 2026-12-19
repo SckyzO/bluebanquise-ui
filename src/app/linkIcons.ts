@@ -18,7 +18,7 @@ import {
   LifeBuoy,
   Link,
   Mail,
-  Map,
+  Map as MapIcon,
   MessageSquare,
   Network,
   Package,
@@ -68,7 +68,7 @@ export const LINK_ICONS: Record<string, LucideIcon> = {
   folder: Folder,
   package: Package,
   gauge: Gauge,
-  map: Map,
+  map: MapIcon,
   clock: Clock,
   search: Search,
   'external-link': ExternalLink,
@@ -81,69 +81,108 @@ const toPascal = (name: string): string =>
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join('');
 
-// One name per icon: lucide's own, not an alias. A module path of the glob gives a name, an alias's
-// module gives the icon it stands for, and the icon's displayName is its own name in PascalCase.
-// "arrow-down-01", an alias, and "arrow-down-0-1" both read ArrowDown01: the first in order stays.
-const byName = (modules: Record<string, LinkIcon>[]): Record<string, LinkIcon> => {
+// The full set, two ways. `icons`, for the picker's grid: one name per icon, lucide's own, not an
+// alias. `names`, for reading a stored name: every name, aliases included, to its lucide name, so
+// `bar-chart-3` (an alias) draws chart-column, as does a name lucide later turns into an alias.
+// A module path of the glob gives a name, an alias's module gives the icon it stands for, and the
+// icon's displayName is its own name in PascalCase. "arrow-down-01", an alias, and
+// "arrow-down-0-1" both read ArrowDown01: the first in order is the lucide name.
+type FullSet = { icons: Record<string, LinkIcon>; names: Map<string, string> };
+
+const fullSetOf = (modules: Record<string, LinkIcon>[]): FullSet => {
   const named = modules
     .flatMap((icons) => Object.entries(icons))
     .map(([path, icon]) => [path.slice(path.lastIndexOf('/') + 1, -'.mjs'.length), icon] as const)
-    .filter(([name, icon]) => toPascal(name) === icon.displayName)
     .sort(([a], [b]) => (a < b ? -1 : 1));
-  const seen = new Set<LinkIcon>();
+  const nameOf = new Map<LinkIcon, string>();
   const icons: Record<string, LinkIcon> = {};
   for (const [name, icon] of named) {
-    if (seen.has(icon)) continue;
-    seen.add(icon);
+    if (toPascal(name) !== icon.displayName || nameOf.has(icon)) continue;
+    nameOf.set(icon, name);
     icons[name] = icon;
   }
-  return icons;
+  const names = new Map<string, string>();
+  for (const [name, icon] of named) {
+    const own = nameOf.get(icon);
+    if (own !== undefined) names.set(name, own);
+  }
+  return { icons, names };
 };
 
-let allIcons: Record<string, LinkIcon> | undefined;
-let pending: Promise<Record<string, LinkIcon>> | undefined;
+let fullSet: FullSet | undefined;
+let pendingSet: Promise<FullSet> | undefined;
+let pendingIcons: Promise<Record<string, LinkIcon>> | undefined;
 
-/**
- * Every lucide icon, in two chunks of their own loaded on first call. The import runs once,
- * however many pickers and sidebar items ask; a failed one is tried again on the next call.
- */
-export function loadAllIcons(): Promise<Record<string, LinkIcon>> {
-  pending ??= Promise.all([import('./lucideIcons.a-l'), import('./lucideIcons.m-z')]).then(
+const loadFullSet = (): Promise<FullSet> => {
+  pendingSet ??= Promise.all([import('./lucideIcons.a-l'), import('./lucideIcons.m-z')]).then(
     (halves) => {
-      allIcons = byName(halves.map((half) => half.default));
-      return allIcons;
+      fullSet = fullSetOf(halves.map((half) => half.default));
+      return fullSet;
     },
     (error: unknown) => {
-      pending = undefined;
+      pendingSet = undefined;
       throw error;
     }
   );
-  return pending;
-}
+  return pendingSet;
+};
 
 /**
- * The icon of a custom link. A short-list name draws at once. Any other name draws Link until
- * the full set arrives, then its icon; a name lucide does not have stays Link.
+ * Every lucide icon, one name each, in two chunks of their own loaded on first call: the
+ * picker's `loadMore`. The import runs once, however many pickers and sidebar items ask; a failed
+ * one is tried again on the next call.
  */
-export function useLinkIcon(name: string | undefined): LinkIcon {
-  const short = name !== undefined && Object.hasOwn(LINK_ICONS, name) ? LINK_ICONS[name] : null;
-  const [all, setAll] = useState(allIcons);
-  const needsAll = name !== undefined && short === null && all === undefined;
+export function loadAllIcons(): Promise<Record<string, LinkIcon>> {
+  pendingIcons ??= loadFullSet().then(
+    (set) => set.icons,
+    (error: unknown) => {
+      pendingIcons = undefined;
+      throw error;
+    }
+  );
+  return pendingIcons;
+}
+
+// The full set once loaded, when `needed`. A failed load leaves undefined, so the caller keeps its
+// fallback; the next component to mount with such a name tries again.
+function useFullSet(needed: boolean): FullSet | undefined {
+  const [set, setSet] = useState(fullSet);
+  const load = needed && set === undefined;
   useEffect(() => {
-    if (!needsAll) return;
+    if (!load) return;
     let live = true;
-    // A failed load leaves Link, the icon of a link with no icon: the sidebar still works, and
-    // the next item to mount with such a name tries again.
-    loadAllIcons().then(
-      (icons) => {
-        if (live) setAll(icons);
+    loadFullSet().then(
+      (loaded) => {
+        if (live) setSet(loaded);
       },
       () => undefined
     );
     return () => {
       live = false;
     };
-  }, [needsAll]);
+  }, [load]);
+  return set;
+}
+
+const isShort = (name: string): boolean => Object.hasOwn(LINK_ICONS, name);
+
+/**
+ * The icon of a custom link. A short-list name draws at once. Any other name draws Link until
+ * the full set arrives, then its icon, an alias's included; a name lucide does not have stays Link.
+ */
+export function useLinkIcon(name: string | undefined): LinkIcon {
+  const short = name !== undefined && isShort(name) ? LINK_ICONS[name] : null;
+  const set = useFullSet(name !== undefined && short === null);
   if (short) return short;
-  return (name !== undefined && all && Object.hasOwn(all, name) ? all[name] : undefined) ?? Link;
+  const own = name === undefined ? undefined : set?.names.get(name);
+  return own === undefined ? Link : (set?.icons[own] ?? Link);
+}
+
+/**
+ * A stored icon name as the picker knows it: an alias becomes its lucide name once the full set
+ * is loaded, so the picker shows and presses its icon. Any other name comes back as it is.
+ */
+export function useIconName(name: string): string {
+  const set = useFullSet(name !== '' && !isShort(name));
+  return set?.names.get(name) ?? name;
 }

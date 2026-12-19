@@ -69,6 +69,26 @@ describe('link icons', () => {
     expect(result.current).toBe(Link);
   });
 
+  it('an alias draws the icon of its lucide name once the full set is loaded', async () => {
+    const { useLinkIcon } = await fresh();
+    const { result } = renderHook(() => [useLinkIcon('bar-chart-3'), useLinkIcon('chart-column')]);
+    expect(result.current[0]).toBe(Link);
+    await waitFor(() => expect(result.current[0]).toBe(ChartColumn));
+    expect(result.current[1]).toBe(ChartColumn);
+  });
+
+  it('useIconName gives an alias its lucide name once loaded, other names as they are', async () => {
+    const { useIconName } = await fresh();
+    const { result } = renderHook(() => [
+      useIconName('bar-chart-3'),
+      useIconName('no-such-icon'),
+      useIconName('link'),
+    ]);
+    expect(result.current).toEqual(['bar-chart-3', 'no-such-icon', 'link']);
+    await waitFor(() => expect(result.current[0]).toBe('chart-column'));
+    expect(result.current.slice(1)).toEqual(['no-such-icon', 'link']);
+  });
+
   it('loadAllIcons imports once, however many pickers call it', async () => {
     const { loadAllIcons } = await fresh();
     const first = loadAllIcons();
@@ -90,7 +110,7 @@ describe('link icons', () => {
     async () => {
       vi.doUnmock('./lucideIcons.a-l');
       vi.doUnmock('./lucideIcons.m-z');
-      const { loadAllIcons, LINK_ICONS } = await fresh();
+      const { loadAllIcons, LINK_ICONS, useLinkIcon } = await fresh();
       const all = await loadAllIcons();
       const names = Object.keys(all);
       expect(names.length).toBeGreaterThan(1500);
@@ -99,7 +119,9 @@ describe('link icons', () => {
       for (const [name, icon] of Object.entries(LINK_ICONS)) {
         expect(all[name]?.displayName).toBe(icon.displayName);
       }
-      // One name per icon: lucide's, not an alias.
+      // One name per icon in the grid: lucide's, not an alias. An alias still draws its icon.
+      const { result } = renderHook(() => useLinkIcon('bar-chart-3'));
+      await waitFor(() => expect(result.current.displayName).toBe('ChartColumn'));
       expect(all).not.toHaveProperty(['bar-chart-3']);
       expect(all).toHaveProperty(['arrow-down-0-1']);
       expect(all).not.toHaveProperty(['arrow-down-01']);
