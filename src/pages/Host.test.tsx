@@ -198,12 +198,13 @@ const openIdentity = () =>
 
 describe('the host page', () => {
   it("tints c330's verdict by hosts.verdictColor: danger by risk, warning under amber", () => {
+    // Cosmos's Badge draws its intent as classes on the element that holds the text.
+    const badge = () => screen.getByText(/^Out of production/).parentElement!;
     mount('/hosts/c330');
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'danger');
+    expect(badge()).toHaveClass('bg-red-100');
     cleanup();
     mount('/hosts/c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
-    expect(screen.getByTestId('verdict-tile')).toHaveAttribute('data-intent', 'warning');
-    expect(screen.getByText(/^Out of production/)).toHaveAttribute('data-intent', 'warning');
+    expect(badge()).toHaveClass('bg-amber-100');
   });
 
   it("gives the to-do card the verdict's colour: c330 danger, c017 warning, c330 warning under amber", () => {
@@ -273,7 +274,7 @@ describe('the host page', () => {
         'data-host-section',
         section
       );
-      expect(screen.queryByRole('region', { name: 'Systems' }), section).toBeNull();
+      expect(screen.getByRole('region', { name: 'Systems' }), section).toBeInTheDocument();
       cleanup();
     }
     mount('/hosts/c017');
@@ -398,18 +399,16 @@ describe('the host page', () => {
     }
   });
 
-  it("on a sub-page the next line is the header's last row, above the links row", () => {
+  it('on a sub-page the next line comes under the links row, out of the header', () => {
     mount('/hosts/c017/logs');
     const line = document.querySelector<HTMLElement>('[data-next-line]')!;
     const links = screen.getByRole('navigation', { name: 'Host sections' });
-    // The header's root is the container of its breadcrumb.
-    const header = screen
-      .getByRole('navigation', { name: /breadcrumb/i })
-      .closest<HTMLElement>('.\\@container')!;
-    expect(header).toContainElement(screen.getByRole('heading', { level: 1, name: 'c017' }));
-    expect(header).toContainElement(line);
-    expect(header).not.toContainElement(links);
-    expect(line.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const heading = screen.getByRole('heading', { level: 1, name: 'c017' });
+    const section = document.querySelector<HTMLElement>('[data-host-section]')!;
+    expect(heading.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(links.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section).not.toContainElement(line);
   });
 
   it('has no Needs attention band: the next line shows on the sections the card is not on', () => {
@@ -497,32 +496,28 @@ describe('the host page', () => {
     }
   );
 
-  it("the controls come in the spec's tab order: breadcrumb (Hosts, then c017), claim button, time range, Pause, Probe now, Power, Actions, the next line's link, the row of section links", () => {
+  it("the controls come in the order they are drawn: time range, Pause, Probe now, Power, Actions, then the meta line under them (claim button, Open in), the Alerts tile, the row of section links, then the next line's link", () => {
     mount('/hosts/c017/logs');
-    const breadcrumb = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole(
-      'link',
-      { name: 'Hosts' }
-    );
-    // On a sub-page the host's name is a crumb that goes back to the Overview.
-    const crumb = within(screen.getByRole('navigation', { name: /breadcrumb/i })).getByRole(
-      'link',
-      { name: 'c017' }
-    );
-    // mlefevre is on c017: the claim button is Take over, the very next stop.
+    // mlefevre is on c017: the claim button is Take over, the first stop of the meta line.
     const claim = screen.getByRole('button', { name: 'Take over' });
+    const openIn = ['Grafana', 'Loki', 'Prometheus', 'Alertmanager'].map((tool) =>
+      screen.getByRole('button', { name: `Open in ${tool}` })
+    );
     const controls = [
-      breadcrumb,
-      crumb,
-      claim,
       screen.getByLabelText('Time range'),
       screen.getByRole('button', { name: 'Pause' }),
       // The header's, first in the page: the card has its own for step 2.
       screen.getAllByRole('button', { name: 'Probe now' })[0]!,
       screen.getByRole('button', { name: 'Power' }),
       screen.getByRole('button', { name: /^Actions/ }),
-      // The link, or while a run goes its Stop, comes before the row.
-      nextLine().getByRole('link', { name: 'Back to production on Overview' }),
+      // The meta is a line of its own under the controls, read after them.
+      claim,
+      ...openIn,
+      // The Alerts tile links to the host's alerts: the tiles come before the row.
+      within(screen.getByRole('region', { name: 'Systems' })).getByRole('link'),
       selected(),
+      // The link, or while a run goes its Stop, comes under the row.
+      nextLine().getByRole('link', { name: 'Back to production on Overview' }),
     ];
     // The order is the DOM's: no control moves itself with a positive tabindex.
     const tabbable = [
@@ -532,20 +527,17 @@ describe('the host page', () => {
     const at = controls.map((el) => tabbable.indexOf(el));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(tabbable.indexOf(crumb)).toBe(tabbable.indexOf(breadcrumb) + 1);
-    expect(tabbable.indexOf(claim)).toBe(tabbable.indexOf(crumb) + 1);
   });
 
-  it("the Overview puts the system tiles first, then the left column's cards, then the right column's", () => {
+  it("the Overview starts with the to-do card, then the left column's cards, then the right column's", () => {
     mount('/hosts/c017');
     const panel = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
     const regions = within(panel)
       .getAllByRole('region')
       .map((r) => r.getAttribute('aria-labelledby'))
       .map((id) => document.getElementById(id!)!.textContent);
-    // c017 is out of production: the card, full width, follows the tiles.
+    // c017 is out of production: the card opens the section; the tiles are above, on every section.
     expect(regions).toEqual([
-      'Systems',
       'Back to production',
       'Probes',
       'Metrics',
@@ -696,32 +688,37 @@ describe('the host page', () => {
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-    it('on the Overview of a host out of production it comes after the tiles and the card, before the cards', () => {
+    for (const path of [
+      '/hosts/c017',
+      '/hosts/c004',
+      '/hosts/c017/probes',
+      '/hosts/c017/metrics',
+      '/hosts/c017/logs',
+    ]) {
+      it(`on ${path}: the header, the tiles, the links row, then the section, none of them inside it`, () => {
+        mount(path);
+        const heading = screen.getByRole('heading', { level: 1 });
+        const tiles = screen.getByRole('region', { name: 'Systems' });
+        const nav = screen.getByRole('navigation', { name: 'Host sections' });
+        const section = document.querySelector<HTMLElement>('[data-host-section]')!;
+        expect(follows(heading, tiles)).toBe(true);
+        expect(follows(tiles, nav)).toBe(true);
+        expect(follows(nav, section)).toBe(true);
+        for (const top of [heading, tiles, nav]) expect(section).not.toContainElement(top);
+      });
+    }
+
+    it('out of production, the to-do card is the first block of the Overview, under the links row', () => {
       mount('/hosts/c017');
       const nav = screen.getByRole('navigation', { name: 'Host sections' });
+      const card = screen.getByRole('region', { name: 'Back to production' });
       const overview = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
-      expect(overview).toContainElement(nav);
-      expect(follows(screen.getByRole('region', { name: 'Systems' }), nav)).toBe(true);
-      expect(follows(screen.getByRole('region', { name: 'Back to production' }), nav)).toBe(true);
-      expect(follows(nav, screen.getByRole('region', { name: 'Probes' }))).toBe(true);
+      expect(follows(nav, card)).toBe(true);
+      expect(within(overview).getAllByRole('region')[0]).toBe(card);
+      expect(follows(card, screen.getByRole('region', { name: 'Probes' }))).toBe(true);
     });
 
-    it('on the Overview of a host in production it comes after the tiles, before the cards', () => {
-      mount('/hosts/c004');
-      const nav = screen.getByRole('navigation', { name: 'Host sections' });
-      expect(follows(screen.getByRole('region', { name: 'Systems' }), nav)).toBe(true);
-      expect(follows(nav, screen.getByRole('region', { name: 'Probes' }))).toBe(true);
-    });
-
-    it('on a sub-page it stays before the section, outside it', () => {
-      mount('/hosts/c017/logs');
-      const nav = screen.getByRole('navigation', { name: 'Host sections' });
-      const section = document.querySelector<HTMLElement>('[data-host-section="logs"]')!;
-      expect(section).not.toContainElement(nav);
-      expect(follows(nav, section)).toBe(true);
-    });
-
-    it('Overview from a scrolled sub-page focuses its link in the moved row, at the top; Back focuses Logs', async () => {
+    it('Overview from a scrolled sub-page focuses its link in the row, at the top; Back focuses Logs', async () => {
       const frames = async () => {
         await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
         await reactAct(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
@@ -737,8 +734,7 @@ describe('the host page', () => {
       });
       fireEvent.click(tab('Overview'));
       await frames();
-      const overview = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
-      const link = within(overview)
+      const link = screen
         .getByRole('navigation', { name: 'Host sections' })
         .querySelector<HTMLElement>('[aria-current="page"]')!;
       expect(link).toHaveTextContent('Overview');
@@ -1039,6 +1035,12 @@ describe('the host page', () => {
         /^Taking out of production: Drain…$/
       );
       expect(nextLine().getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+      // On the Overview too, it comes under the links row, before the cards.
+      const line = document.querySelector<HTMLElement>('[data-next-line]')!;
+      const after = (a: Element, b: Element) =>
+        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(after(screen.getByRole('navigation', { name: 'Host sections' }), line)).toBe(true);
+      expect(after(line, document.querySelector('[data-host-section="overview"]')!)).toBe(true);
 
       // The drain job ends in 160 ms: Start maintenance goes on it, before Slurm shows it.
       play(1_000);

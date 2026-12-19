@@ -113,10 +113,10 @@ export function Alerts() {
         title="Alerts"
         description="Alertmanager, with the Prometheus rules and the BlueBanquise Supervision exporter"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <SavedFilters page="alerts" />
             <ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links)} />
-          </div>
+          </>
         }
       />
       <AlertFilters filter={filter} onChange={setFilter} />

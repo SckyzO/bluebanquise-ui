@@ -123,11 +123,11 @@ export function Logs() {
         title="Logs"
         description="Loki, with the systemd journal of every host"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <TimeRangeControls paused={paused} onPaused={setPaused} />
             <SavedFilters page="logs" />
             <ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />
-          </div>
+          </>
         }
       />
       <Panel
