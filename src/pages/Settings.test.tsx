@@ -1087,8 +1087,9 @@ describe('the Operations thresholds', () => {
     expect(document.activeElement).toBe(number(RED));
   });
 
-  // Typed values that only the commit of NumberInput turns into a whole number in range: neither
-  // reaches the draft as typed, so a save that ran before the commit would keep the old value.
+  // 240.4 guards the commit of NumberInput 0.17 on Enter: `integer` keeps it out of the draft, so
+  // only the commit turns it into 240 (on 0.16 it was stored as 240.4). 9999 guards the clamp on
+  // Enter: it already passed on 0.16, through the form's blur. Each must write and toast once.
   it.each([
     ['240.4', 240],
     ['9999', 2880],

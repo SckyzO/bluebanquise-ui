@@ -95,6 +95,8 @@ test('Enter in a field saves, says so, and the focus stays on the field', async 
   await expect(name).toBeFocused();
 });
 
+// 240.4 guards the commit of NumberInput 0.17 on Enter (`integer`: only the commit makes it 240).
+// 9999 guards the clamp on Enter, which already held on 0.16 through the form's blur.
 for (const [typed, stored] of [
   ['240.4', 240],
   ['9999', 2880],
@@ -119,10 +121,11 @@ for (const [typed, stored] of [
     await expect(page.getByText('Configuration saved')).toHaveCount(1);
     await expect(red).toHaveValue(String(stored));
     await expect(red).toBeFocused();
-    // The saved config and the number of writes, read once the toast says it is saved.
-    expect(
-      await page.evaluate(() => (window as unknown as { configWrites: number }).configWrites)
-    ).toBe(1);
+    // A second save would come in a later render: the count must stay at one, and so the toast.
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { configWrites: number }).configWrites))
+      .toBe(1);
+    await expect(page.getByText('Configuration saved')).toHaveCount(1);
     expect(
       await page.evaluate(() => JSON.parse(localStorage.getItem('bbui.config') ?? '{}').operations)
     ).toEqual({ ageRedMin: stored });
