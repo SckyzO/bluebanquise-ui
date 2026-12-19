@@ -74,30 +74,43 @@ export const LINK_ICONS: Record<string, LucideIcon> = {
   'external-link': ExternalLink,
 };
 
-// lucide's `icons` export is keyed in PascalCase; its names are kebab-case. Checked against every
-// name of lucide-react 1.90 in linkIcons.test.tsx: "Grid2x2" gives grid-2x2, "ArrowDownAZ"
-// arrow-down-a-z, and "ArrowDown01" arrow-down-01, which lucide also takes (an alias).
-const toKebab = (name: string): string =>
+// "chart-column" gives ChartColumn, as lucide names its components.
+const toPascal = (name: string): string =>
   name
-    .replace(/(?<=[a-z])(?=[A-Z])/g, '-')
-    .replace(/(?<=[A-Z])(?=[A-Z])/g, '-')
-    .replace(/(?<=[0-9])(?=[A-Z])/g, '-')
-    .replace(/(?<=[A-Z]|(?<![0-9])[a-z])(?=[0-9])/g, '-')
-    .toLowerCase();
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+
+// One name per icon: lucide's own, not an alias. A module path of the glob gives a name, an alias's
+// module gives the icon it stands for, and the icon's displayName is its own name in PascalCase.
+// "arrow-down-01", an alias, and "arrow-down-0-1" both read ArrowDown01: the first in order stays.
+const byName = (modules: Record<string, LinkIcon>[]): Record<string, LinkIcon> => {
+  const named = modules
+    .flatMap((icons) => Object.entries(icons))
+    .map(([path, icon]) => [path.slice(path.lastIndexOf('/') + 1, -'.mjs'.length), icon] as const)
+    .filter(([name, icon]) => toPascal(name) === icon.displayName)
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  const seen = new Set<LinkIcon>();
+  const icons: Record<string, LinkIcon> = {};
+  for (const [name, icon] of named) {
+    if (seen.has(icon)) continue;
+    seen.add(icon);
+    icons[name] = icon;
+  }
+  return icons;
+};
 
 let allIcons: Record<string, LinkIcon> | undefined;
 let pending: Promise<Record<string, LinkIcon>> | undefined;
 
 /**
- * Every lucide icon, in a chunk of its own loaded on first call. The import runs once, however
- * many pickers and sidebar items ask; a failed one is tried again on the next call.
+ * Every lucide icon, in two chunks of their own loaded on first call. The import runs once,
+ * however many pickers and sidebar items ask; a failed one is tried again on the next call.
  */
 export function loadAllIcons(): Promise<Record<string, LinkIcon>> {
-  pending ??= import('lucide-react').then(
-    ({ icons }) => {
-      allIcons = Object.fromEntries(
-        Object.entries(icons).map(([name, icon]) => [toKebab(name), icon])
-      );
+  pending ??= Promise.all([import('./lucideIcons.a-l'), import('./lucideIcons.m-z')]).then(
+    (halves) => {
+      allIcons = byName(halves.map((half) => half.default));
       return allIcons;
     },
     (error: unknown) => {

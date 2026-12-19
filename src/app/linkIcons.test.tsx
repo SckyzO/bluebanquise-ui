@@ -39,7 +39,8 @@ describe('link icons', () => {
     const { useLinkIcon } = await fresh();
     const { result } = renderHook(() => useLinkIcon('a-arrow-down'));
     expect(result.current).toBe(Link);
-    await waitFor(() => expect(result.current).toBe(AArrowDown));
+    // The full set comes through its own module paths: the same icon, maybe not the same object.
+    await waitFor(() => expect(result.current.displayName).toBe(AArrowDown.displayName));
   });
 
   it('an unknown name stays Link', async () => {
@@ -62,6 +63,13 @@ describe('link icons', () => {
     const names = Object.keys(all);
     expect(names.length).toBeGreaterThan(1500);
     expect(names.filter((name) => !(name in dynamicIconImports))).toEqual([]);
-    for (const [name, icon] of Object.entries(LINK_ICONS)) expect(all[name]).toBe(icon);
+    for (const [name, icon] of Object.entries(LINK_ICONS)) {
+      expect(all[name]?.displayName).toBe(icon.displayName);
+    }
+    // One name per icon: lucide's, not an alias.
+    expect(all).not.toHaveProperty(['bar-chart-3']);
+    expect(all).toHaveProperty(['arrow-down-0-1']);
+    expect(all).not.toHaveProperty(['arrow-down-01']);
+    expect(new Set(Object.values(all).map((icon) => icon.displayName)).size).toBe(names.length);
   });
 });
