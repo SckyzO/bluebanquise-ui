@@ -24,6 +24,21 @@ import { DEFAULT_CONFIG, useConfig } from '../config';
 import { createSimulatorSource } from '../sim';
 import { Settings } from './Settings';
 
+// A few icons in the shape of the full set (src/app/linkIcons.test.tsx loads the real one), an
+// alias included: bar-chart-3 stands for chart-column.
+vi.mock('../app/lucideIcons.a-l', async () => {
+  const { AArrowDown, ChartColumn } = await import('lucide-react');
+  const at = '/node_modules/lucide-react/dist/esm/icons';
+  return {
+    default: {
+      [`${at}/a-arrow-down.mjs`]: AArrowDown,
+      [`${at}/bar-chart-3.mjs`]: ChartColumn,
+      [`${at}/chart-column.mjs`]: ChartColumn,
+    },
+  };
+});
+vi.mock('../app/lucideIcons.m-z', () => ({ default: {} }));
+
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
   applyAppearance: vi.fn(),
@@ -1349,6 +1364,77 @@ describe('the Custom links card', () => {
         { name: 'Wiki', url: 'https://wiki.example.org', icon: 'link', operatorsOnly: true },
       ],
     });
+  });
+
+  it('each row has an icon button named Icon, {row}, and a pick changes the draft', () => {
+    show('admin');
+    fireEvent.click(add());
+    fireEvent.click(add());
+    // A new row starts on Link; the trigger is named by the row, then the icon.
+    expect(screen.getByRole('button', { name: 'Icon, Link 1 link' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name, Link 2' }), {
+      target: { value: 'Wiki' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'URL, Wiki' }), {
+      target: { value: 'https://wiki.example.org' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name, Link 1' }), {
+      target: { value: 'Tickets' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'URL, Tickets' }), {
+      target: { value: 'https://tickets.example.org' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Icon, Wiki link' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Icon, Wiki' })).getByRole('button', {
+        name: 'book-open',
+      })
+    );
+    expect(screen.getByRole('button', { name: 'Icon, Wiki book-open' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Icon, Tickets link' })).toBeInTheDocument();
+    fireEvent.click(saveButton());
+    expect(loadOverrides().customLinks).toEqual([
+      { name: 'Tickets', url: 'https://tickets.example.org', icon: 'link', operatorsOnly: false },
+      { name: 'Wiki', url: 'https://wiki.example.org', icon: 'book-open', operatorsOnly: false },
+    ]);
+  });
+
+  it('a row stored with an alias shows the icon of its lucide name, picked in the grid', async () => {
+    localStorage.setItem(
+      'bbui.config',
+      JSON.stringify({
+        customLinks: [{ name: 'Charts', url: 'https://charts.example.org', icon: 'bar-chart-3' }],
+      })
+    );
+    show('admin');
+    const trigger = await screen.findByRole('button', { name: 'Icon, Charts chart-column' });
+    expect(trigger.querySelector('svg')?.getAttribute('class')).toContain('lucide-chart-column');
+    fireEvent.click(trigger);
+    const grid = within(screen.getByRole('dialog', { name: 'Icon, Charts' }));
+    expect(grid.getByRole('button', { name: 'chart-column' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    // Shown under its lucide name, the alias stays in the draft until another icon is picked.
+    expect(tab('General')).toHaveAccessibleName('General');
+  });
+
+  it('picking an icon on a saved row marks the draft unsaved', () => {
+    localStorage.setItem(
+      'bbui.config',
+      JSON.stringify({ customLinks: [{ name: 'Wiki', url: 'https://wiki.example.org' }] })
+    );
+    show('admin');
+    expect(tab('General')).toHaveAccessibleName('General');
+    expect(unsaved()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Icon, Wiki link' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Icon, Wiki' })).getByRole('button', {
+        name: 'book-open',
+      })
+    );
+    expect(tab('General')).toHaveAccessibleName(/^General\s*Unsaved changes$/);
+    expect(unsaved()).not.toHaveLength(0);
   });
 
   it('a name can hold a space while it is typed, and is saved trimmed', () => {

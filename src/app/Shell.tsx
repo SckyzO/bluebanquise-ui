@@ -17,7 +17,6 @@ import {
   Database,
   Eye,
   Flame,
-  Link,
   Search,
   ShieldCheck,
   Settings,
@@ -30,7 +29,7 @@ import {
 import { useMemo, useState } from 'react';
 import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { BatchRunner } from '../components/actions/BatchRunner';
-import { useConfig, type Config } from '../config';
+import { useConfig, type Config, type CustomLink } from '../config';
 import { useReportFirstSeen } from '../pages/operations/useReportFirstSeen';
 import { useAvatar } from './avatar';
 import { DEFAULT_APPEARANCE } from './appearance';
@@ -38,6 +37,7 @@ import { ConfigBanner } from './ConfigBanner';
 import { CustomizerContext } from './customizerContext';
 import { useDirector } from './directorContext';
 import { DirectorHost } from './DirectorHost';
+import { useLinkIcon } from './linkIcons';
 import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
@@ -66,6 +66,17 @@ const TOOLS: {
   { label: 'Thanos', link: 'thanos', icon: Database, operatorOnly: false },
   { label: 'Loki', link: 'explore', icon: Search, operatorOnly: true },
 ];
+
+// A custom link of the Tools, with its icon. A component of its own: useLinkIcon is a hook.
+function CustomLinkItem({ link }: { link: CustomLink }) {
+  return (
+    <Sidebar.Item
+      icon={useLinkIcon(link.icon)}
+      label={link.name}
+      onClick={() => toast(link.name, { description: `Would open ${link.url}` })}
+    />
+  );
+}
 
 const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [
   { role: 'viewer', label: 'Viewer', hint: 'Overview, Hosts and Alerts, read only', icon: Eye },
@@ -221,12 +232,7 @@ export function Shell() {
               {config.customLinks
                 .filter((custom) => canAct || !custom.operatorsOnly)
                 .map((custom, index) => (
-                  <Sidebar.Item
-                    key={`custom-${index}`}
-                    icon={Link}
-                    label={custom.name}
-                    onClick={() => toast(custom.name, { description: `Would open ${custom.url}` })}
-                  />
+                  <CustomLinkItem key={`custom-${index}`} link={custom} />
                 ))}
             </Sidebar.Section>
           </Sidebar>

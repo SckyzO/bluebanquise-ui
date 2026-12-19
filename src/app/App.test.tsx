@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG } from '../config';
@@ -6,6 +6,13 @@ import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { App } from './App';
 import { routes } from './routes';
+
+// The full icon set is about 2,500 modules (linkIcons.test.tsx loads it): one is enough here.
+vi.mock('./lucideIcons.a-l', async () => {
+  const { AArrowDown } = await import('lucide-react');
+  return { default: { '/node_modules/lucide-react/dist/esm/icons/a-arrow-down.mjs': AArrowDown } };
+});
+vi.mock('./lucideIcons.m-z', () => ({ default: {} }));
 
 const renderAt = (path: string, config = DEFAULT_CONFIG) =>
   render(
@@ -251,6 +258,26 @@ describe('App', () => {
       fireEvent.click(screen.getByRole('menuitem', { name: /^Operator/ }));
       expect(sidebar().getByRole('button', { name: 'Tickets' })).toBeInTheDocument();
       expect(sidebar().getByRole('button', { name: 'Wiki' })).toBeInTheDocument();
+    });
+
+    it('the sidebar draws each link with its icon, and Link for an unknown name', async () => {
+      renderAt('/', {
+        ...DEFAULT_CONFIG,
+        customLinks: [
+          { name: 'Wiki', url: 'https://wiki.example.org', icon: 'book-open' },
+          { name: 'Fonts', url: 'https://fonts.example.org', icon: 'a-arrow-down' },
+          { name: 'Odd', url: 'https://odd.example.org', icon: 'no-such-icon' },
+          { name: 'Plain', url: 'https://plain.example.org' },
+        ],
+      });
+      const icon = (name: string) =>
+        sidebar().getByRole('button', { name }).querySelector('svg')?.getAttribute('class');
+      expect(icon('Wiki')).toContain('lucide-book-open');
+      expect(icon('Plain')).toContain('lucide-link');
+      // A full-set name draws Link until the full set arrives.
+      expect(icon('Fonts')).toContain('lucide-link');
+      await waitFor(() => expect(icon('Fonts')).toContain('lucide-a-arrow-down'));
+      expect(icon('Odd')).toContain('lucide-link');
     });
   });
 });

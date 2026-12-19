@@ -73,6 +73,26 @@ test('a viewer sees the plain link and never the operators-only one', async ({ p
   await expect(page.getByText('Ticketing', { exact: true })).toHaveCount(0);
 });
 
+test('All icons loads the full set and a picked full-set icon shows in the sidebar after Save', async ({
+  page,
+}) => {
+  await openSettings(page, 'general');
+  const card = await addLinks(page);
+  await card.getByRole('button', { name: /^Icon, Wiki/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Icon, Wiki' });
+  await expect(panel.getByRole('button', { name: 'a-arrow-down' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'All icons' }).click();
+  await panel.getByRole('button', { name: 'a-arrow-down' }).click();
+  await expect(card.getByRole('button', { name: 'Icon, Wiki a-arrow-down' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+  const wiki = page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('button', { name: 'Wiki' });
+  await expect(wiki.locator('svg.lucide-a-arrow-down')).toBeVisible();
+});
+
 test.describe('custom links on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

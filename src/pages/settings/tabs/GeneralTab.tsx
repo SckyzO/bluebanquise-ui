@@ -1,5 +1,6 @@
-import { FormRow, Input, Repeater, Toggle } from '@sckyzo/cosmos-react';
+import { FormRow, IconPicker, Input, Repeater, Toggle } from '@sckyzo/cosmos-react';
 import type { Ref } from 'react';
+import { DEFAULT_LINK_ICON, LINK_ICONS, loadAllIcons, useIconName } from '../../../app/linkIcons';
 import { CUSTOM_LINKS_MAX, type Config, type CustomLink } from '../../../config';
 import type { SettingsFields } from '../fields';
 import { SettingsSection } from '../SettingsSection';
@@ -18,6 +19,31 @@ const LINKS: { key: keyof Config['links']; label: string }[] = [
   { key: 'prometheus', label: 'Prometheus' },
   { key: 'thanos', label: 'Thanos' },
 ];
+
+/**
+ * A row's icon. Named by the row; Cosmos adds the picked icon's name: "Icon, Wiki book-open". A
+ * stored alias shows as its lucide name, so its icon draws and is pressed in the grid; the draft
+ * keeps the alias until another icon is picked.
+ */
+function LinkIconPicker({
+  label,
+  icon,
+  onChange,
+}: {
+  label: string;
+  icon: string;
+  onChange: (icon: string) => void;
+}) {
+  return (
+    <IconPicker
+      aria-label={`Icon, ${label}`}
+      value={useIconName(icon)}
+      icons={LINK_ICONS}
+      loadMore={loadAllIcons}
+      onChange={onChange}
+    />
+  );
+}
 
 /** The cluster's name, the services the UI links to, and the custom links of the sidebar. */
 export function GeneralTab({
@@ -72,15 +98,22 @@ export function GeneralTab({
         >
           {(link, { index, label, update }) => (
             <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2 border-b border-gray-100 pb-3 sm:border-b-0 sm:pb-0 dark:border-white/5">
-              <div className="w-full sm:w-40">
-                <Input
-                  id={`config-${CUSTOM_LINKS}-${index}-name`}
-                  aria-label={`Name, ${label}`}
-                  placeholder="Name"
-                  value={link.name}
-                  error={errors[`${CUSTOM_LINKS}.${index}.name`]}
-                  onChange={(e) => edit(index, 'name', e.target.value)}
+              <div className="flex w-full items-start gap-2 sm:w-auto">
+                <LinkIconPicker
+                  label={label}
+                  icon={link.icon ?? DEFAULT_LINK_ICON}
+                  onChange={(icon) => update({ ...link, icon })}
                 />
+                <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
+                  <Input
+                    id={`config-${CUSTOM_LINKS}-${index}-name`}
+                    aria-label={`Name, ${label}`}
+                    placeholder="Name"
+                    value={link.name}
+                    error={errors[`${CUSTOM_LINKS}.${index}.name`]}
+                    onChange={(e) => edit(index, 'name', e.target.value)}
+                  />
+                </div>
               </div>
               <div className="min-w-0 flex-1 basis-full sm:basis-64">
                 <Input
