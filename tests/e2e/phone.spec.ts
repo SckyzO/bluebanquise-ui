@@ -249,3 +249,13 @@ test('Profile is padded once at 390 px, its title where the title of Alerts is',
   const alerts = await titleX('/alerts', 'Alerts');
   expect(await titleX('/profile', 'Profile')).toBe(alerts);
 });
+
+test('Settings is padded once at 390 px, its title where the title of Alerts is', async ({
+  page,
+}) => {
+  await page.goto('/alerts');
+  const alerts = (await page.getByRole('heading', { name: 'Alerts', level: 1 }).boundingBox())!.x;
+  await openSettings(page, 'general');
+  const title = page.getByRole('heading', { name: 'Settings', level: 1 });
+  expect((await title.boundingBox())!.x).toBe(alerts);
+});

@@ -1041,6 +1041,15 @@ describe('the Operations thresholds', () => {
     expect(document.activeElement).toBe(number(RED));
   });
 
+  it('12.5 in Group the same cause within reads 13 once the field is left, and the draft holds 13', () => {
+    show('admin', OPERATIONS);
+    typeNumber(GROUP, '12.5');
+    fireEvent.blur(number(GROUP));
+    expect(number(GROUP).value).toBe('13');
+    fireEvent.click(saveButton());
+    expect(saved()).toEqual({ stormWindowMin: 13 });
+  });
+
   it('a number that parses to the value already there reads it plainly once the field is left', () => {
     show('admin', OPERATIONS);
     typeNumber(GROUP, '7.0');
@@ -1076,6 +1085,29 @@ describe('the Operations thresholds', () => {
     expect(saved()).toEqual({ ageRedMin: 240 });
     expect(toast.success).toHaveBeenCalledWith('Configuration saved');
     expect(document.activeElement).toBe(number(RED));
+  });
+
+  // 240.4 guards the commit of NumberInput 0.17 on Enter: `integer` keeps it out of the draft, so
+  // only the commit turns it into 240 (on 0.16 it was stored as 240.4). 9999 guards the clamp on
+  // Enter: it already passed on 0.16, through the form's blur. Each must write and toast once.
+  it.each([
+    ['240.4', 240],
+    ['9999', 2880],
+  ])('Enter on %s in a NumberInput saves %i, once', async (typed, stored) => {
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    vi.mocked(toast.success).mockClear();
+    show('admin', OPERATIONS);
+    number(RED).focus();
+    typeNumber(RED, typed);
+    fireEvent.keyDown(number(RED), { key: 'Enter' });
+    await waitFor(() => expect(saved()).toEqual({ ageRedMin: stored }));
+    // Let every render and effect that follow run: a second save would write or toast again.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(write.mock.calls.filter(([key]) => key === 'bbui.config')).toHaveLength(1);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(number(RED).value).toBe(String(stored));
   });
 
   it('the admin edits Operations and saves', () => {
