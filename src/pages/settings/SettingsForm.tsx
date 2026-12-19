@@ -1,6 +1,5 @@
 import { Tabs } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { flushSync } from 'react-dom';
 import { SOURCES, type SourceKey } from '../../app/sources';
 import { TextField, type SettingsFields } from './fields';
 import { DataTab } from './tabs/DataTab';
@@ -57,8 +56,8 @@ export function SettingsForm({
   };
 
   // Save is a plain button: Enter in a one-line field saves, while a text area keeps its new line.
-  // A number field commits what it shows only on blur, clamped: Enter leaves it first, then comes
-  // back, and the Save waits for the next render, which reads the committed draft.
+  // A number field commits what it shows on Enter, clamped, before the form hears the key: the Save
+  // waits for the next render, which reads the committed draft.
   const [saveRequests, setSaveRequests] = useState(0);
   const savesDone = useRef(0);
   useEffect(() => {
@@ -74,11 +73,6 @@ export function SettingsForm({
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || NOT_TEXT.has(input.type)) return;
     event.preventDefault();
-    if (input.type === 'number') {
-      flushSync(() => input.blur());
-      // The field may have been drawn again on blur: the focus goes back to it by its id.
-      document.getElementById(input.id)?.focus();
-    }
     setSaveRequests((n) => n + 1);
   };
 
