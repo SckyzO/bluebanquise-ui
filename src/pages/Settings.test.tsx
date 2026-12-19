@@ -1419,6 +1419,24 @@ describe('the Custom links card', () => {
     expect(tab('General')).toHaveAccessibleName('General');
   });
 
+  it('picking an icon on a saved row marks the draft unsaved', () => {
+    localStorage.setItem(
+      'bbui.config',
+      JSON.stringify({ customLinks: [{ name: 'Wiki', url: 'https://wiki.example.org' }] })
+    );
+    show('admin');
+    expect(tab('General')).toHaveAccessibleName('General');
+    expect(unsaved()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Icon, Wiki link' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Icon, Wiki' })).getByRole('button', {
+        name: 'book-open',
+      })
+    );
+    expect(tab('General')).toHaveAccessibleName(/^General\s*Unsaved changes$/);
+    expect(unsaved()).not.toHaveLength(0);
+  });
+
   it('a name can hold a space while it is typed, and is saved trimmed', () => {
     show('admin');
     fireEvent.click(add());
