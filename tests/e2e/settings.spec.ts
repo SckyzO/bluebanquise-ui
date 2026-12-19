@@ -95,6 +95,43 @@ test('Enter in a field saves, says so, and the focus stays on the field', async 
   await expect(name).toBeFocused();
 });
 
+// 240.4 guards the commit of NumberInput 0.17 on Enter (`integer`: only the commit makes it 240).
+// 9999 guards the clamp on Enter, which already held on 0.16 through the form's blur.
+for (const [typed, stored] of [
+  ['240.4', 240],
+  ['9999', 2880],
+] as const) {
+  test(`Enter on ${typed} in an Operations number field saves ${stored}, once`, async ({
+    page,
+  }) => {
+    await openSettings(page, 'operations');
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      (window as unknown as { configWrites: number }).configWrites = 0;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'bbui.config')
+          (window as unknown as { configWrites: number }).configWrites += 1;
+        original.call(this, key, value);
+      };
+    });
+
+    const red = page.getByRole('spinbutton', { name: 'Age turns red at' });
+    await red.fill(typed);
+    await red.press('Enter');
+    await expect(page.getByText('Configuration saved')).toHaveCount(1);
+    await expect(red).toHaveValue(String(stored));
+    await expect(red).toBeFocused();
+    // A second save would come in a later render: the count must stay at one, and so the toast.
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { configWrites: number }).configWrites))
+      .toBe(1);
+    await expect(page.getByText('Configuration saved')).toHaveCount(1);
+    expect(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('bbui.config') ?? '{}').operations)
+    ).toEqual({ ageRedMin: stored });
+  });
+}
+
 test('Keep editing after the palette gives the focus back to the field that had it', async ({
   page,
 }) => {

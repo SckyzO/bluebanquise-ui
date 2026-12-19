@@ -1,5 +1,5 @@
 import { FormRow, NumberInput } from '@sckyzo/cosmos-react';
-import { useState, type FocusEvent, type Ref } from 'react';
+import type { Ref } from 'react';
 import { OPERATIONS_RANGES, type OperationsConfig } from '../../../config';
 import type { SettingsFields } from '../fields';
 import { SettingsSection } from '../SettingsSection';
@@ -53,17 +53,6 @@ export function OperationsTab({
 
 function Thresholds({ list, fields }: { list: Threshold[]; fields: SettingsFields }) {
   const { draft, errors, edit } = fields;
-  // NumberInput keeps the text typed while it stays the value it passed: "5.4" in a field at 5
-  // passes 5.4, rounded to the 5 already there, and would still read 5.4 once left. Drawing the
-  // field again then shows what the draft holds.
-  const [redraws, setRedraws] = useState<Partial<Record<string, number>>>({});
-  const onBlur = (field: string) => (event: FocusEvent<HTMLDivElement>) => {
-    if (!(event.target instanceof HTMLInputElement)) return;
-    const typed = parseFloat(event.target.value);
-    if (Number.isFinite(typed) && !Number.isInteger(typed)) {
-      setRedraws((current) => ({ ...current, [field]: (current[field] ?? 0) + 1 }));
-    }
-  };
   return (
     <>
       {list.map(({ key, label, rule }) => {
@@ -73,19 +62,17 @@ function Thresholds({ list, fields }: { list: Threshold[]; fields: SettingsField
         const description = errors[field] ?? (rule === undefined ? range : `${range}, ${rule}`);
         return (
           <FormRow key={key} label={label} description={description}>
-            <div onBlur={onBlur(field)}>
-              <NumberInput
-                key={redraws[field] ?? 0}
-                id={inputId(field)}
-                value={Number(draft[field])}
-                min={min}
-                max={max}
-                unit={key === PERCENT ? '%' : 'min'}
-                controlWidth="w-44"
-                error={errors[field] !== undefined}
-                onChange={(v) => edit(field, String(Math.round(v)))}
-              />
-            </div>
+            <NumberInput
+              id={inputId(field)}
+              value={Number(draft[field])}
+              min={min}
+              max={max}
+              integer
+              unit={key === PERCENT ? '%' : 'min'}
+              controlWidth="w-44"
+              error={errors[field] !== undefined}
+              onChange={(v) => edit(field, String(v))}
+            />
           </FormRow>
         );
       })}
