@@ -30,4 +30,5 @@ services:
       LAB_PROMETHEUS: http://prometheus:9090
       LAB_ALERTMANAGER: http://alertmanager:9093
       LAB_CONTROL: http://site:8081
+      LAB_LOKI: http://loki:3100
     command: [pnpm, vitest, run, --config, lab/tests/vitest.config.ts]

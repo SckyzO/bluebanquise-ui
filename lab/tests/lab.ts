@@ -1,5 +1,7 @@
+import type { LokiQueryResponse } from '../../src/data/wire';
+
 // What the lab tests share. `make lab-test` runs them in the runner of lab/compose.test.yml, on the
-// lab's network, which sets LAB_HTTP and LAB_SITE.
+// lab's network, which sets the LAB_ variables below.
 
 function setting(name: string): string {
   const value = process.env[name];
@@ -20,6 +22,8 @@ export const PROMETHEUS = setting('LAB_PROMETHEUS');
 export const ALERTMANAGER = setting('LAB_ALERTMANAGER');
 /** The site's control API host: `http://site:8081`; the API is under `/lab/api/`. */
 export const CONTROL = setting('LAB_CONTROL');
+/** Loki: `http://loki:3100`. */
+export const LOKI = setting('LAB_LOKI');
 
 /** The lab's accounts, from the header of lab/users/users.yml. */
 export const PASSWORDS: Record<'alice' | 'jdoe' | 'mlefevre' | 'akim', string> = {
@@ -139,6 +143,27 @@ export async function amPost(
 ): Promise<void> {
   const res = await call(`${ALERTMANAGER}/api/v2/alerts`, { method: 'POST', json: alerts });
   if (res.status !== 200) throw new Error(`POST alerts: ${res.status} ${await res.text()}`);
+}
+
+/**
+ * The lines of a LogQL `query` that Loki stored from `sinceMs` (ms since the epoch) to now: one entry
+ * per value of every stream, with the stream's labels, each stream's oldest first, at most 1000.
+ */
+export async function lokiLines(
+  query: string,
+  sinceMs: number
+): Promise<{ labels: Record<string, string>; line: string }[]> {
+  // Nanoseconds are written from the milliseconds, never computed as numbers past 2^53.
+  const params = new URLSearchParams({
+    query,
+    start: `${sinceMs}000000`,
+    limit: '1000',
+    direction: 'forward',
+  });
+  const body = await getJson<LokiQueryResponse>(`${LOKI}/loki/api/v1/query_range?${params}`);
+  return body.data.result.flatMap(({ stream, values }) =>
+    values.map((value) => ({ labels: stream, line: value[1] }))
+  );
 }
 
 /** The control API: a GET, or a POST of `json`. `path` is under `/lab/api/`, e.g. `state`. */
