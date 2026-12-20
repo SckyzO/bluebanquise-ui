@@ -11,6 +11,13 @@
 # and the healthcheck starts a Node process of its own. Measured with the limit lifted (docker update
 # -m 1g, then a restart), 8 parallel `curl -u akim:akim-lab` on the three /webui/<pack>/api/summary,
 # rounds repeated for 30 s: memory.peak 220 MiB, all answers 200. 2 x 220 rounds up to 448m.
+# Loki and Alloy, measured the same way (2026-12-20, load under 11) over 10 minutes at rest, the GPU
+# scenario through its steps, and a make lab-test under its own project. The Loki image has no cat:
+# its memory.peak is read from the host's cgroup namespace (docker run --cgroupns=host, then
+# /sys/fs/cgroup/docker/<id>/memory.peak). Highest peaks: Loki 287 MiB (2 x 287 rounds up to 576m),
+# Alloy 256 MiB, the limit it had then (512m), the site 108 MiB. Most of Alloy's peak is the page
+# cache of its 440 MiB binary, which the limit reclaims: with the limit lifted (docker update -m 1g,
+# then a restart), the GPU scenario and a make lab-test, it peaked at 220 MiB.
 # The runner's limit is in compose.test.yml. Measure again after a change to the site.
 services:
   # The site: the simulator on the real clock, answering as the packs and slurmrestd on mg1.
@@ -88,8 +95,7 @@ services:
   loki:
     image: ${LAB_LOKI_IMAGE:?}
     read_only: true
-    # Provisional, until measured as the others are.
-    mem_limit: 512m
+    mem_limit: 576m
     volumes:
       - ./config/loki.yml:/etc/loki/config.yml:ro
     command: [-config.file=/etc/loki/config.yml]
@@ -104,8 +110,7 @@ services:
     read_only: true
     # The syslog source keeps nothing worth a restart.
     tmpfs: [/var/lib/alloy/data:mode=1777]
-    # Provisional, until measured as the others are.
-    mem_limit: 256m
+    mem_limit: 512m
     volumes:
       - ./.render/alloy:/etc/alloy:ro
     command:
