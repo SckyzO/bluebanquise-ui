@@ -10,7 +10,7 @@ import type { HostInput } from '../../data/production';
 import { RoleContext } from '../../app/role';
 import { createSimulatorSource } from '../../sim';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName } from './fixtures/hosts';
+import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
 import { IdentityCard } from './IdentityCard';
 import { JournalCard } from './JournalCard';
 

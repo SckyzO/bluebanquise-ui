@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostFixture } from '../pages/host/fixtures/hosts';
+import { hostFixture } from './fixtures/hosts';
 import type { ClusterEvent, HostNote, LogbookEntry } from './model';
 import type { HostInput } from './production';
 import {

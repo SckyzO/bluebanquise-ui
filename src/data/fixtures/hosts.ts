@@ -1,12 +1,12 @@
 // Test helper: the hosts the host page's tests read, taken from the seeded simulator and bent
 // where a case needs it: through the world and the wire formats, never by patching the model.
-import type { Snapshot } from '../../../data/model';
-import { fromWire } from '../../../data/normalize';
-import { createSimulatorSource } from '../../../sim';
-import { INVENTORY } from '../../../sim/inventory';
-import { serialize } from '../../../sim/serialize';
-import { createWorld } from '../../../sim/world';
-import type { HostInput } from '../production';
+import type { Snapshot } from '../model';
+import { fromWire } from '../normalize';
+import { createSimulatorSource } from '../../sim';
+import { INVENTORY } from '../../sim/inventory';
+import { serialize } from '../../sim/serialize';
+import { createWorld } from '../../sim/world';
+import type { HostInput } from '../../pages/host/production';
 
 export type FixtureName =
   | 'c017'

@@ -10,7 +10,7 @@ import type { ActionJob, LogLine, SlurmJob } from '../../data/model';
 import { RoleContext } from '../../app/role';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture } from '../../data/fixtures/hosts';
 import { HostLogs } from './HostLogs';
 import { InventoryTab } from './InventoryTab';
 import { JobsTab } from './JobsTab';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatWhen } from '../app/time';
-import { hostFixture } from '../pages/host/fixtures/hosts';
+import { hostFixture } from './fixtures/hosts';
 import { durationText } from './age';
 import type { Alert, Host } from './model';
 import { dataAt, noFreshData, type HostInput } from './production';

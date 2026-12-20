@@ -50,10 +50,27 @@ beforeEach(() => {
   // The tab list scrolls the picked tab into view, and cmdk its pick; jsdom has no layout.
   Element.prototype.scrollIntoView = vi.fn();
 });
+const objectUrlRestores: (() => void)[] = [];
 afterEach(() => {
+  for (const restore of objectUrlRestores.splice(0)) restore();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+/** jsdom has no object URLs; put back the originals before the next test. */
+function mockObjectUrls() {
+  const create = vi.fn(() => 'blob:config');
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+  objectUrlRestores.push(() => {
+    if (originalCreate) URL.createObjectURL = originalCreate;
+    else Reflect.deleteProperty(URL, 'createObjectURL');
+    if (originalRevoke) URL.revokeObjectURL = originalRevoke;
+    else Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+  return create;
+}
 
 // What the rest of the UI sees of the config, and where the router is, next to the page.
 function Probe() {
@@ -821,8 +838,7 @@ describe('the Settings page', () => {
   });
 
   it('Download config.json produces the saved config', async () => {
-    const create = vi.fn(() => 'blob:config');
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const create = mockObjectUrls();
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin');
     type('Cluster name', 'orion');
@@ -937,8 +953,7 @@ describe('the Tile expressions section', () => {
   });
 
   it('Download config.json carries the saved expressions', async () => {
-    const create = vi.fn(() => 'blob:config');
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const create = mockObjectUrls();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin', DATA);
     type('GPU allocated', 'avg(gpu_util)');
@@ -1158,8 +1173,7 @@ describe('the Operations thresholds', () => {
   });
 
   it('Download config.json carries the saved thresholds', async () => {
-    const create = vi.fn(() => 'blob:config');
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const create = mockObjectUrls();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin', OPERATIONS);
     typeNumber('No update after', '60');
