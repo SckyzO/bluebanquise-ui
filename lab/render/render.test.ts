@@ -45,6 +45,13 @@ describe('render: the names', () => {
   });
 });
 
+describe('render: the files', () => {
+  it('writes the Alloy config among 28 files', () => {
+    expect(out.has('alloy/config.alloy')).toBe(true);
+    expect(out.size).toBe(28);
+  });
+});
+
 describe('render: the rules', () => {
   it('writes the prod rules as they are, with no header', () => {
     expect(prodRules.size).toBe(7);
@@ -98,13 +105,17 @@ describe('render: refusals', () => {
 });
 
 describe('render: the files', () => {
-  it('starts each generated file with the header, and every file parses', () => {
+  it('starts each generated file with the header, and every YAML file parses', () => {
     const verbatim = (p: string) =>
       p.startsWith('prometheus/rules/prod/') || p.endsWith('demo.yml');
     expect(out.has('prometheus/prometheus.yml')).toBe(true);
     expect(out.has('alertmanager/alertmanager.yml')).toBe(true);
     expect(out.has('prometheus/targets/fn_gpu_dcgm_exporter/bb_targets.yml')).toBe(true);
     for (const [path, text] of out) {
+      if (path.endsWith('.alloy')) {
+        expect(text.startsWith(`// ${HEADER.slice(2)}\n`), path).toBe(true);
+        continue;
+      }
       expect(() => parse(text), path).not.toThrow();
       if (!verbatim(path)) expect(text.startsWith(`${HEADER}\n`), path).toBe(true);
     }

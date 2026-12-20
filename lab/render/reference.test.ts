@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -39,5 +39,19 @@ describe('readReference', () => {
     );
     expect(() => readReference(dir)).toThrow(RenderError);
     expect(() => readReference(dir)).toThrow(/prometheus_server_configuration_global/);
+  });
+
+  it('names the loki variable that is missing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ref-'));
+    for (const file of ['prometheus.yml', 'prometheus_alerts.yml', 'alertmanager.yml']) {
+      copyFileSync(join(REAL, file), join(dir, file));
+    }
+    const loki = readFileSync(join(REAL, 'loki.yml'), 'utf8')
+      .split('\n')
+      .filter((line) => !line.startsWith('loki_group_label'))
+      .join('\n');
+    writeFileSync(join(dir, 'loki.yml'), loki);
+    expect(() => readReference(dir)).toThrow(RenderError);
+    expect(() => readReference(dir)).toThrow('loki.yml: loki_group_label is missing');
   });
 });

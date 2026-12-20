@@ -39,6 +39,13 @@ export type Reference = {
   prometheus: PrometheusVars;
   alerts: { additional: string[]; custom: string };
   alertmanager: Record<string, unknown>;
+  loki: {
+    loki_syslog_ip: string;
+    loki_syslog_port: number;
+    loki_ip: string;
+    loki_port: number;
+    loki_group_label: string;
+  };
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -156,6 +163,8 @@ export function readReference(dir: string): Reference {
   };
   const fa = 'prometheus_alerts.yml';
   const m = load(dir, 'alertmanager.yml');
+  const l = load(dir, 'loki.yml');
+  const fl = 'loki.yml';
   return {
     prometheus,
     alerts: {
@@ -168,5 +177,12 @@ export function readReference(dir: string): Reference {
       'prometheus_server_alertmanager_raw_configuration',
       isObject
     ),
+    loki: {
+      loki_syslog_ip: variable(l, fl, 'loki_syslog_ip', isString),
+      loki_syslog_port: variable(l, fl, 'loki_syslog_port', isNumber),
+      loki_ip: variable(l, fl, 'loki_ip', isString),
+      loki_port: variable(l, fl, 'loki_port', isNumber),
+      loki_group_label: variable(l, fl, 'loki_group_label', isString),
+    },
   };
 }
