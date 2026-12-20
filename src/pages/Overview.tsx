@@ -58,7 +58,7 @@ export function Overview() {
                 </Card.Header>
                 <Card.Body className="flex min-h-0 flex-1 flex-col">
                   <ScrollRegion label="Activity, scrollable">
-                    <Feed events={events} now={now} hostLinks />
+                    <Feed events={events} now={now} />
                   </ScrollRegion>
                 </Card.Body>
               </Card>
