@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -150,6 +151,32 @@ function sender(
   return created;
 }
 
+/**
+ * A Node process that creates a sender to the port, then reads its stdin until the test ends it.
+ * `result` is its exit code and what it wrote to stderr, once it has ended.
+ */
+function processWithSender(port: number) {
+  const script = [
+    `import { createSyslogSender } from ${JSON.stringify(new URL('./syslog.ts', import.meta.url).href)};`,
+    `createSyslogSender({ host: '127.0.0.1', port: ${port}, log: () => {} });`,
+    'process.stdin.resume();',
+  ].join('\n');
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', script], {
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+  let stderr = '';
+  let result: { code: number | null; stderr: string } | null = null;
+  child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+  child.on('close', (code) => (result = { code, stderr }));
+  cleanups.push(async () => {
+    child.kill();
+  });
+  return { stdin: child.stdin, result: () => result };
+}
+
+// A Node process starts in well under a second; the deadline leaves room for a busy runner.
+const PROCESS_DEADLINE = 3000;
+
 describe('createSyslogSender', () => {
   it('sends the messages in order, byte for byte', async () => {
     const alloy = standIn();
@@ -250,4 +277,21 @@ describe('createSyslogSender', () => {
     expect(alloy.peers).toHaveLength(1);
     expect(frames(alloy.peers[0])).toEqual([]);
   });
+
+  // The site creates its sender before it listens: a start that fails must still end at once.
+  it('never keeps the process alive while Alloy is not there', async () => {
+    const port = await freePort();
+    const child = processWithSender(port);
+    child.stdin.end();
+    await expect.poll(child.result, { timeout: PROCESS_DEADLINE }).toEqual({ code: 0, stderr: '' });
+  }, 10_000);
+
+  it('never keeps the process alive once connected', async () => {
+    const alloy = standIn();
+    const port = await alloy.listen();
+    const child = processWithSender(port);
+    await expect.poll(() => alloy.peers.length, { timeout: PROCESS_DEADLINE }).toBe(1);
+    child.stdin.end();
+    await expect.poll(child.result, { timeout: PROCESS_DEADLINE }).toEqual({ code: 0, stderr: '' });
+  }, 10_000);
 });

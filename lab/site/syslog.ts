@@ -60,7 +60,8 @@ export type SyslogSender = {
  * A TCP sender to Alloy that behaves like rsyslog's forwarding without a disk queue: it connects at
  * once, reconnects every `retryMs` after a failure or a close, keeps at most `queueMax` frames
  * while it waits (the oldest go first, and are counted), and writes only as fast as the socket
- * takes. It logs an outage once, the return of the connection, and the lines it dropped.
+ * takes. It logs an outage once, the return of the connection, and the lines it dropped. It never
+ * keeps the process alive, neither its socket nor its retry: a site that fails to start still ends.
  */
 export function createSyslogSender(opts: {
   host: string;
@@ -96,7 +97,7 @@ export function createSyslogSender(opts: {
 
   function open(): void {
     timer = null;
-    const current = connect({ host, port });
+    const current = connect({ host, port }).unref();
     socket = current;
     current.on('connect', () => {
       connected = true;
@@ -121,7 +122,7 @@ export function createSyslogSender(opts: {
     current.on('close', () => {
       connected = false;
       socket = null;
-      if (!closed) timer = setTimeout(open, retryMs);
+      if (!closed) timer = setTimeout(open, retryMs).unref();
     });
   }
 
