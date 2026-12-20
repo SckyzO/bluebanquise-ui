@@ -14,7 +14,7 @@ import {
   renameFilter,
   type FilterPage,
 } from '../../app/savedFilters';
-import { SettingsSection, type SectionIdentity } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from '../settings/SettingsSection';
 
 const RENAME_ERRORS = {
   empty: 'Enter a name',
