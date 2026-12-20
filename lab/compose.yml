@@ -15,9 +15,11 @@
 # scenario through its steps, and a make lab-test under its own project. The Loki image has no cat:
 # its memory.peak is read from the host's cgroup namespace (docker run --cgroupns=host, then
 # /sys/fs/cgroup/docker/<id>/memory.peak). Highest peaks: Loki 287 MiB (2 x 287 rounds up to 576m),
-# Alloy 256 MiB, the limit it had then (512m), the site 108 MiB. Most of Alloy's peak is the page
+# Alloy 256 MiB, the limit it had then (256m), the site 108 MiB. Most of Alloy's peak is the page
 # cache of its 440 MiB binary, which the limit reclaims: with the limit lifted (docker update -m 1g,
-# then a restart), the GPU scenario and a make lab-test, it peaked at 220 MiB.
+# then a restart), the GPU scenario and a make lab-test, it peaked at 220 MiB. Its 512m is twice the
+# 256 MiB its old limit capped, the highest it recorded, kept on purpose above the rule's 448m
+# (2 x 220).
 # The runner's limit is in compose.test.yml. Measure again after a change to the site.
 services:
   # The site: the simulator on the real clock, answering as the packs and slurmrestd on mg1.
