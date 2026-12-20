@@ -9,7 +9,6 @@ import {
   TAKE_OUT_ASK,
   actionToast,
   askOf,
-  directName,
   PROBE_TOOLTIP,
   menuDescription,
   menuLabel,
@@ -39,12 +38,6 @@ describe('actionAsks', () => {
     expect(menuLabel('bootPxe')).toBe('Network (PXE)…');
     expect(menuLabel('bootDisk')).toBe('Disk…');
     expect(menuLabel('bootBios')).toBe('BIOS setup…');
-  });
-
-  it('directName names what the old host page runs with no dialog, with no "…"', () => {
-    expect(directName('resume')).toBe('Resume');
-    expect(directName('powerOn')).toBe('Power on');
-    expect(directName('bootPxe')).toBe('Network (PXE)');
   });
 
   it('askOf finds the ask of each action sent on a pack', () => {

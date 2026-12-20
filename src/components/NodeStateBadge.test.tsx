@@ -73,11 +73,6 @@ describe('NodeStateBadge', () => {
     }
     expect(mark.classList.contains('rounded-full')).toBe(true);
   });
-
-  it('takes an explicit label, for words that are not the state name', () => {
-    render(withStyles(null, <NodeStateBadge layer="alerts" state="none" label="None firing" />));
-    expect(screen.getByText('None firing')).toBeInTheDocument();
-  });
 });
 
 describe('NodeStateBadgeView', () => {

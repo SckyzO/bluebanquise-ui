@@ -58,27 +58,31 @@ function eventRow(ev: GroupedEvent, now: number, hostLinks: boolean): ReactEleme
   );
 }
 
-/** The events of the packs and the audit trail, newest first. `label` names the feed. */
+/** The events of the packs and the audit trail, newest first. */
 export function Feed({
   events,
   now,
-  label = 'Activity',
   hostLinks = false,
-  empty = 'The packs and the audit trail write their events here.',
 }: {
   events: ClusterEvent[];
   now: number;
-  label?: string;
   /** Names a single host as a link to its page: for an operator, where the feed is not that host's own. */
   hostLinks?: boolean;
-  /** The sentence that says why there is no event. */
-  empty?: string;
 }) {
   const rows = useMemo(() => groupEvents(events.slice(0, RAW_EVENTS)).slice(0, ROWS), [events]);
   if (rows.length === 0) {
-    return <EmptyState compact icon={History} title="No event yet" description={empty} />;
+    return (
+      <EmptyState
+        compact
+        icon={History}
+        title="No event yet"
+        description="The packs and the audit trail write their events here."
+      />
+    );
   }
   return (
-    <ActivityFeed aria-label={label}>{rows.map((ev) => eventRow(ev, now, hostLinks))}</ActivityFeed>
+    <ActivityFeed aria-label="Activity">
+      {rows.map((ev) => eventRow(ev, now, hostLinks))}
+    </ActivityFeed>
   );
 }

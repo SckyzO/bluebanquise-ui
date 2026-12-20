@@ -14,10 +14,12 @@ const event = (id: number, host: string): ClusterEvent => ({
 });
 
 describe('Feed', () => {
-  it('says why it is empty, in the sentence it is given', () => {
-    render(<Feed events={[]} now={100_000} empty="Nothing happened on this host yet." />);
+  it('says why it is empty', () => {
+    render(<Feed events={[]} now={100_000} />);
     expect(screen.getByText('No event yet')).toBeInTheDocument();
-    expect(screen.getByText('Nothing happened on this host yet.')).toBeInTheDocument();
+    expect(
+      screen.getByText('The packs and the audit trail write their events here.')
+    ).toBeInTheDocument();
   });
 
   it('counts the hosts of a grouped row in its badge and names them in the text', () => {
