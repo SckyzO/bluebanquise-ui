@@ -263,19 +263,22 @@ describe('createSyslogSender', () => {
   });
 
   it('closes without waiting on the peer, and then neither connects nor writes', async () => {
-    const alloy = standIn();
+    // A peer that does not read, with a frame it has not read: it never ends its side of the
+    // connection, so only a sender that destroys its socket closes.
+    const alloy = standIn((peer) => peer.socket.pause());
     const port = await alloy.listen();
     const out = sender(port, [], { retryMs: 20 });
     await expect.poll(() => alloy.peers.length).toBe(1);
-    const ended = new Promise<void>((resolve) =>
-      alloy.peers[0]?.socket.on('close', () => resolve())
-    );
-    await out.close();
-    await ended;
+    out.send('<30>1 before');
+    await expect.poll(() => alloy.peers[0]?.socket.readableLength).toBeGreaterThan(0);
+    let closed = false;
+    void out.close().then(() => (closed = true));
+    await expect.poll(() => closed).toBe(true);
     out.send('<30>1 late');
+    alloy.peers[0]?.socket.resume();
     await new Promise((resolve) => setTimeout(resolve, 200)); // a negative check needs a window
     expect(alloy.peers).toHaveLength(1);
-    expect(frames(alloy.peers[0])).toEqual([]);
+    expect(frames(alloy.peers[0])).toEqual(['<30>1 before']);
   });
 
   // The site creates its sender before it listens: a start that fails must still end at once.
