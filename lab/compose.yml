@@ -79,6 +79,60 @@ services:
     labels:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
+  # Loki, single process, on the loki role's configuration (config/loki.yml). Its data directory is
+  # in memory for the tests (compose.test.yml) and an anonymous volume for the demo
+  # (compose.demo.yml), until L4 names the volumes. No healthcheck: nothing here waits on Loki, and
+  # the lab's health covers it (the image has `loki -health`, should one be needed).
+  loki:
+    image: ${LAB_LOKI_IMAGE:?}
+    read_only: true
+    # Provisional, until measured as the others are.
+    mem_limit: 512m
+    volumes:
+      - ./config/loki.yml:/etc/loki/config.yml:ro
+    command: [-config.file=/etc/loki/config.yml]
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
+
+  # Alloy on the render: it takes the site's syslog on 1514 and pushes it to Loki. Its HTTP server
+  # listens on every address, so that the site can ask /-/ready, and it sends no usage report, as
+  # the role's Loki configuration sends none.
+  alloy:
+    image: ${LAB_ALLOY_IMAGE:?}
+    read_only: true
+    # The syslog source keeps nothing worth a restart.
+    tmpfs: [/var/lib/alloy/data:mode=1777]
+    # Provisional, until measured as the others are.
+    mem_limit: 256m
+    volumes:
+      - ./.render/alloy:/etc/alloy:ro
+    command:
+      [
+        run,
+        /etc/alloy/config.alloy,
+        --storage.path=/var/lib/alloy/data,
+        --server.http.listen-addr=0.0.0.0:12345,
+        --disable-reporting,
+      ]
+    depends_on: [loki]
+    # The image is Ubuntu, with bash and no HTTP client: a GET of /-/ready over bash's /dev/tcp,
+    # healthy on a 200 only. lab/lab.sh up sends SIGHUP right after `up --wait`, and until its first
+    # load a SIGHUP ends Alloy (its handler comes after that load): the wait must cover that load.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'bash',
+          '-c',
+          'exec 3<>/dev/tcp/127.0.0.1/12345 && printf "GET /-/ready HTTP/1.0\r\n\r\n" >&3 && grep -q "^HTTP/1.[01] 200" <&3',
+        ]
+      interval: 2s
+      # Failures in the first minute do not count, as for the other tools.
+      start_period: 60s
+      start_interval: 1s
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
+
   # Apache in front of the packs, configured as the pack roles render it.
   apache:
     image: httpd:2.4.72@sha256:9cf7522cf82993ba13c53f0a81ff3b4fff5ae2a7e50daaa95421fbf13f8ec82f

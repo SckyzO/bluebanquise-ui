@@ -6,6 +6,8 @@ services:
     tmpfs: [/prometheus:mode=1777]
   alertmanager:
     tmpfs: [/alertmanager:mode=1777]
+  loki:
+    tmpfs: [/loki:mode=1777]
 
   runner:
     image: bluebanquise-ui-dev:latest

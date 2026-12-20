@@ -4,3 +4,8 @@ services:
   apache:
     ports:
       - 127.0.0.1:${LAB_HTTP_PORT:-18080}:80
+  # Loki's data in an anonymous volume, as Prometheus and Alertmanager have theirs from their images:
+  # make lab-down drops it with them, until L4 names the volumes.
+  loki:
+    volumes:
+      - /loki

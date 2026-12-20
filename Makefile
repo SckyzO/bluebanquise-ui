@@ -103,7 +103,7 @@ lab-image: ## Build the lab's site image (never published)
 lab-render: ## Render lab/reference/ and the simulator's inventory into lab/.render/ (dev image)
 	$(DOCKER_RUN) $(DEV_IMAGE) sh -c 'pnpm exec vite build --config vite.lab.config.ts --ssr lab/render/main.ts --outDir dist-lab/render && node dist-lab/render/main.js'
 
-lab-check: lab-render lab-image ## Check the rendered configuration with promtool and amtool, the pinned versions and the floors
+lab-check: lab-render lab-image ## Check the rendered configuration: promtool and amtool at the pinned versions and the floors, alloy validate, loki -verify-config
 	lab/lab.sh check
 
 # lab/lab.sh holds the logic, so tests/make/lab.sh can check the teardown with a stand-in docker.

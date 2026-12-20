@@ -8,11 +8,12 @@
 #   test-slow The slow lab tests (make lab-test-slow): the same steps, with the slow config, the
 #         scenarios that wait for the rules' delays.
 #   up    The demo (make lab-up): the project bbui-lab, one per machine, on 127.0.0.1:18080. A
-#         render written again is read by Prometheus and Alertmanager (SIGHUP), and the lab's health
-#         awaited.
+#         render written again is read by Prometheus, Alertmanager and Alloy (SIGHUP), and the lab's
+#         health awaited.
 #   check The render checked (make lab-check) by promtool and amtool, at the versions the lab runs
-#         and at the floors (the oldest the rules and the configuration must still load in). Every
-#         check runs; the exit status is 1 when one failed.
+#         and at the floors (the oldest the rules and the configuration must still load in), then
+#         config.alloy by alloy validate and lab/config/loki.yml by loki -verify-config, at the
+#         versions the lab runs. Every check runs; the exit status is 1 when one failed.
 #   down  The demo stopped, its volumes kept (make lab-down).
 #   clean The demo stopped and its volumes dropped (make lab-clean).
 #
@@ -35,7 +36,11 @@ LAB_PROMETHEUS_IMAGE=prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db
 LAB_ALERTMANAGER_IMAGE=prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
 PROMETHEUS_FLOOR_IMAGE=prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
 ALERTMANAGER_FLOOR_IMAGE=prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
-export LAB_WORKTREE LAB_UID LAB_GID LAB_SITE_IMAGE LAB_PROMETHEUS_IMAGE LAB_ALERTMANAGER_IMAGE
+# Loki and Alloy (Docker Hub, 2026-12-16): the lab runs them, lab-check loads their files in them.
+LAB_LOKI_IMAGE=grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+LAB_ALLOY_IMAGE=grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+export LAB_WORKTREE LAB_UID LAB_GID LAB_SITE_IMAGE LAB_PROMETHEUS_IMAGE LAB_ALERTMANAGER_IMAGE \
+  LAB_LOKI_IMAGE LAB_ALLOY_IMAGE
 
 # The render (make lab-render): its compose file adds the site's host names. Up, run, exec and kill
 # read it; down does not, so that make lab-down and lab-clean work with no render.
@@ -115,7 +120,9 @@ lab_up() {
   export LAB_HTTP_PORT="$port"
   "${demo[@]}" up -d --wait --wait-timeout 60
   # A render written again since the last up is not seen by the running tools until they reload it.
-  "${demo[@]}" kill -s SIGHUP prometheus alertmanager
+  # Alloy reads config.alloy again on SIGHUP once its first load is done, which its healthcheck,
+  # and so the wait above, covers.
+  "${demo[@]}" kill -s SIGHUP prometheus alertmanager alloy
   "${demo[@]}" "${wait_healthy[@]}"
   local pack
   for pack in supervision operation slurm; do
@@ -131,7 +138,9 @@ version() {
   echo "${tag%%@*}"
 }
 
-# promtool and amtool on the render, with each image: the one the lab runs, then the floor.
+# promtool and amtool on the render, with each image: the one the lab runs, then the floor. Then
+# alloy validate on the render's config.alloy and loki -verify-config on lab/config/loki.yml, with
+# the images the lab runs.
 lab_check() {
   local render=${LAB_RENDER:-lab/.render}
   if [ ! -f "$render/prometheus/prometheus.yml" ]; then
@@ -159,6 +168,12 @@ lab_check() {
     docker run --rm -v "$render/alertmanager:/etc/alertmanager:ro" --entrypoint amtool "$image" \
       check-config /etc/alertmanager/alertmanager.yml || failed=1
   done
+  echo "lab-check: alloy $(version "$LAB_ALLOY_IMAGE") validate"
+  docker run --rm -v "$render/alloy:/etc/alloy:ro" "$LAB_ALLOY_IMAGE" \
+    validate /etc/alloy/config.alloy || failed=1
+  echo "lab-check: loki $(version "$LAB_LOKI_IMAGE") verify-config"
+  docker run --rm -v "$LAB_WORKTREE/lab/config/loki.yml:/etc/loki/config.yml:ro" "$LAB_LOKI_IMAGE" \
+    -config.file=/etc/loki/config.yml -verify-config || failed=1
   exit "$failed"
 }
 
@@ -168,9 +183,9 @@ case "${1:-}" in
   test-slow) lab_test pnpm vitest run --config lab/tests/vitest.slow.config.ts ;;
   up) lab_up ;;
   check) lab_check ;;
-  # Prometheus and Alertmanager keep their data in their images' anonymous volumes, which a plain
-  # down would orphan and clean never removes. Until L4 names the volumes worth keeping, down drops
-  # them: drop --volumes from down once it does.
+  # Prometheus and Alertmanager keep their data in their images' anonymous volumes, and Loki in the
+  # one compose.demo.yml gives it, which a plain down would orphan and clean never removes. Until L4
+  # names the volumes worth keeping, down drops them: drop --volumes from down once it does.
   down) "${demo_down[@]}" down --volumes ;;
   clean) "${demo_down[@]}" down --volumes --remove-orphans ;;
   *)
