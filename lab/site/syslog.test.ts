@@ -238,7 +238,7 @@ describe('createSyslogSender', () => {
       await new Promise(setImmediate);
     }
     alloy.peers[0]?.socket.resume();
-    await expect.poll(() => frames(alloy.peers[0]).at(-1), { timeout: 30_000 }).toBe(text(400));
+    await expect.poll(() => frames(alloy.peers[0]).at(-1)).toBe(text(400));
     const received = frames(alloy.peers[0]);
     expect(received.length).toBeLessThan(400);
     const numbers = received.map((message) => Number(message.slice(6, 9)));
