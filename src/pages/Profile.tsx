@@ -13,12 +13,12 @@ import { AppearanceTab } from './profile/AppearanceTab';
 import { BrowserDataTab } from './profile/BrowserDataTab';
 import { useOwnStyleDraft } from './profile/useOwnStyleDraft';
 import { PROFILE_TABS, type ProfileTab } from './profile/profileTabs';
-import { KeyboardSection } from './settings/KeyboardSection';
+import { KeyboardSection } from './profile/KeyboardSection';
 import { LeaveGuard } from './settings/LeaveGuard';
-import { NodeMapStyleSection } from './settings/NodeMapStyleSection';
-import { NotificationsSection } from './settings/NotificationsSection';
-import { SavedFiltersSection } from './settings/SavedFiltersSection';
-import { TimeSection } from './settings/TimeSection';
+import { NodeMapStyleSection } from './profile/NodeMapStyleSection';
+import { NotificationsSection } from './profile/NotificationsSection';
+import { SavedFiltersSection } from './profile/SavedFiltersSection';
+import { TimeSection } from './profile/TimeSection';
 import { useTabParam } from './tabParam';
 
 const TABS: Record<ProfileTab, { label: string; icon: ElementType }> = {

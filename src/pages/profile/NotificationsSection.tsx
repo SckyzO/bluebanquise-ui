@@ -4,7 +4,7 @@ import type { NotifyFrom } from '../../app/notify/burst';
 import { playAlertSound, soundState, subscribeSound, unlockSound } from '../../app/notify/sound';
 import { notificationSupport, showNotification } from '../../app/notify/useAlertNotifier';
 import { usePreferences } from '../../app/preferencesContext';
-import { SettingsSection, type SectionIdentity } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from '../settings/SettingsSection';
 
 const FROM: { value: NotifyFrom; label: string }[] = [
   { value: 'critical', label: 'Critical' },

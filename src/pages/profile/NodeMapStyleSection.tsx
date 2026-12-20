@@ -2,9 +2,9 @@ import { ConfirmationModal, FormFooter, RadioGroup, UnsavedIndicator } from '@sc
 import { useEffect, useRef, useState } from 'react';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { editedCount, PRESETS, SAME_LOOK_REASON } from '../../components/nodeMapStyle';
-import type { OwnStyleDraft } from '../profile/useOwnStyleDraft';
-import { NodeMapStyleEditor } from './nodeMapStyle/NodeMapStyleEditor';
-import { SettingsSection, type SectionIdentity } from './SettingsSection';
+import type { OwnStyleDraft } from './useOwnStyleDraft';
+import { NodeMapStyleEditor } from '../settings/nodeMapStyle/NodeMapStyleEditor';
+import { SettingsSection, type SectionIdentity } from '../settings/SettingsSection';
 
 /** Each person's own node map style. The draft comes from the page, which keeps it across tabs. */
 export function NodeMapStyleSection({
