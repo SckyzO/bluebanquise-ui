@@ -1,3 +1,4 @@
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { auditLine, MAX_AUDIT_LINE } from '../../server/auth/audit';
@@ -165,10 +166,16 @@ describe('createSyslogSender', () => {
   it('waits out an Alloy that is not there yet, and logs the outage once', async () => {
     const port = await freePort();
     const lines: string[] = [];
+    let attempts = 0;
+    const count = () => attempts++;
+    subscribe('net.client.socket', count);
+    cleanups.push(async () => {
+      unsubscribe('net.client.socket', count);
+    });
     const out = sender(port, lines, { retryMs: 50 });
     const sent = ['<30>1 one', '<30>1 two', '<30>1 three'];
     for (const message of sent) out.send(message);
-    await expect.poll(() => lines.length).toBe(1);
+    await expect.poll(() => attempts).toBeGreaterThanOrEqual(4); // several failed connections
     const alloy = standIn();
     await alloy.listen(port);
     await expect.poll(() => frames(alloy.peers[0]), { timeout: 2000 }).toEqual(sent);
