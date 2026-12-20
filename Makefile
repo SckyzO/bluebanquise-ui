@@ -28,7 +28,7 @@ export GID := $(HOST_GID)
 # write /tmp passes its own: make test-e2e E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-down lab-clean
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-down lab-clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -47,6 +47,9 @@ lint: ## ESLint
 
 format: ## Prettier --write
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm format
+
+format-check: ## Prettier --check: fails on a file make format would change
+	$(DOCKER_RUN) $(DEV_IMAGE) pnpm exec prettier --check .
 
 typecheck: ## tsc --noEmit
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm typecheck
@@ -73,7 +76,7 @@ test-build: ## Check dist/: no JavaScript chunk passes 500 kB, the full icon set
 	tests/build/chunk-size.sh
 	tests/build/icon-chunk.sh
 
-check: lint typecheck test test-make build test-build ## lint + typecheck + test + test-make + build + test-build
+check: lint format-check typecheck test test-make build test-build ## lint + format-check + typecheck + test + test-make + build + test-build
 
 image: ## Build the runtime image (bluebanquise-ui:latest)
 	docker build -t $(IMAGE) .
