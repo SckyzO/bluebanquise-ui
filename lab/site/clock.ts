@@ -14,7 +14,7 @@ type Clock = {
 };
 
 /**
- * Starts the clock. `onChange` runs after each tick and each pump. A tick or a timer that throws
+ * Starts the clock. `onChange` runs after each tick and each pump. A tick, a timer or `onChange` that throws
  * gives `log` one line, and the clock goes on, as the browser's timers go on after a throw. It ticks
  * the world `getWorld` gives; when that is another one (a reset's), it starts over from it.
  */
@@ -76,14 +76,14 @@ export function startClock(
         tickTo(now);
         advance(world, now);
       });
-      onChange();
+      survive(onChange);
       arm();
     }, delay);
   }
 
   interval = setInterval(() => {
     survive(() => tickTo(Date.now()));
-    onChange();
+    survive(onChange);
     arm();
   }, TICK_MS);
   arm();

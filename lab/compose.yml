@@ -29,6 +29,7 @@ services:
     environment:
       LAB_PROMETHEUS_URL: http://prometheus:9090
       LAB_ALERTMANAGER_URL: http://alertmanager:9093
+      LAB_SYSLOG_ADDRESS: alloy:1514
     labels:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
