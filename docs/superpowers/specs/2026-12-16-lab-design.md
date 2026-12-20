@@ -1,6 +1,6 @@
 # The lab: a simulated BlueBanquise site for phase 2
 
-Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2. The maintainer's answers of 2026-12-18 (10 to 13, at the end) are folded in.
+Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2. Corrected on 2026-12-20 where the loki role, Alloy and Loki answer what was unverified, while planning L3. The maintainer's answers of 2026-12-18 (10 to 13, at the end) are folded in.
 
 The lab is a docker compose that plays a BlueBanquise site. One Node container, "the site", runs the existing simulator (`src/sim`) on the real clock and answers as the packs, the exporters and rsyslog would. Next to it run a real Prometheus, Alertmanager, Loki with Alloy, Apache, and BBUI in live mode. Phase 2 is built and tested against it.
 
@@ -95,7 +95,10 @@ What I checked on 2026-12-16, by source:
   - the shipped alerts are `general.yml` (`Exporter_down`: `up == 0`, any job), `ipmi_exporter.yml` and `node_exporter.yml`;
   - the variables are `prometheus_server_configuration_global`, `prometheus_exporters_groups_to_scrape`, `prometheus_exporters_to_scrape`, `prometheus_ipmi_scrape_hardware_groups`, `prometheus_server_additional_alerts`, `prometheus_server_custom_alerts` and `prometheus_server_alertmanager_raw_configuration`;
   - the default inhibition still uses `source_match` and `target_match`.
-- **The `loki` and `rsyslog` roles** (READMEs). The path is: hosts, then rsyslog on the management host, then Alloy on `127.0.0.1:1514` over TCP, then Loki on `127.0.0.1:3100`. The labels are `job="syslog"`, `host`, `app` and `level`. Whether the role's Alloy template maps severities to short names (`info` rather than `informational`) is not in the README: unverified.
+- **The `loki` and `rsyslog` roles** (READMEs). The path is: hosts, then rsyslog on the management host, then Alloy on `127.0.0.1:1514` over TCP, then Loki on `127.0.0.1:3100`. The labels are `job="syslog"`, `host`, `app` and `level`. The role's templates (`bluebanquise/bluebanquise` at `dfaa2f15db`, 2026-12-17) settle the rest:
+  - `config.alloy.j2` copies `__syslog_message_severity` to `level` with no mapping, so the values are Alloy's long names;
+  - it leaves `use_incoming_timestamp` at its default, false;
+  - `rsyslog-loki.conf.j2` forwards in `RSYSLOG_SyslogProtocol23Format` (RFC 5424) with `TCP_Framing="octet-counted"`.
 - **The planned rewrite** of the `prometheus` role. It is the base and it is not decided:
   - **file_sd mode.** Targets go in `/etc/prometheus/targets/<job>/*.yml`, with today's job names unchanged.
   - **Labels.** A global `prometheus_additional_labels`, and `labels` per exporter and per IPMI or SNMP hardware group.
@@ -127,10 +130,10 @@ What I checked on 2026-12-16, by source:
   - **Listener defaults:** `protocol` `tcp`, `syslog_format` `rfc5424`, `idle_timeout` 120s, `max_message_length` 8192, `use_incoming_timestamp` false.
   - **Labels.** It sets `__syslog_message_severity`, `_facility`, `_hostname`, `_app_name`, `_proc_id` and `_msg_id`, and drops every `__` label unless `relabel_rules` (a `loki.relabel` export) copies it.
   - **Severity values** come from go-syslog's `SeverityLevels`: `emergency`, `alert`, `critical`, `error`, `warning`, `notice`, `informational` and `debug`.
-  - **TCP framing.** The page does not say which framing the listener expects: unverified.
+  - **TCP framing.** The page does not say; the source does (`syslogparser.go` at v1.23.0). The listener picks the framing of a connection from its first byte: a digit means octet counting, `<` means newline framing.
 - **Loki** (HTTP API reference, configuration examples):
   - `POST /loki/api/v1/push` takes JSON streams with `[ns, line]` values. `query_range` defaults to `limit` 100 and `direction` `backward`. `tail` is a WebSocket, with `delay_for` at most 5 s and a default `limit` of 100. `/ready` answers 200 when Loki is ready.
-  - The local single-binary example is a filesystem store with a `tsdb` index, schema `v13`, `auth_enabled: false`. The default number of streams per tenant is unverified.
+  - The local single-binary example is a filesystem store with a `tsdb` index, schema `v13`, `auth_enabled: false`. `max_global_streams_per_user` is 5000 by default (configuration reference). Loki 3 adds a `service_name` label at ingestion, copied from the first label of `discover_service_name` a stream has: `app` here.
 - **Apache 2.4** (`mod_proxy`, `mod_proxy_wstunnel`): since 2.4.47, `mod_proxy_http` handles the WebSocket upgrade itself, and `mod_proxy_wstunnel` is deprecated. When the first argument of `ProxyPass` ends with `/`, the second must too. `ProxyPreserveHost` is `Off` by default. Whether `Authorization` reaches the backend unchanged is not on those pages: unverified, and the logins test proves it.
 - **Grafana provisioning** (documentation): data sources go in `provisioning/datasources`, with `apiVersion: 1` and a list of `name`, `type`, `access`, `url`, `uid` and `jsonData`. Alertmanager takes `jsonData.implementation`. The exact `type` strings are not on that page: unverified.
 - **The images**, checked on Docker Hub and on the projects' latest releases on 2026-12-16. Every one is pinned by digest, as the repository pins its Node image:
@@ -393,15 +396,15 @@ It sends them as RFC 5424 over TCP to `alloy:1514`, after each publish:
 | Severity | `info` 6, `warning` 4, `error` 3 | 6 |
 | Facility | `kern` for `kernel`, `daemon` otherwise | `daemon` |
 | TIMESTAMP | The line's world time | The line's world time |
-| MSG | The text | `AUDIT user=…` |
+| MSG | The text, then the line feed that ends rsyslog's template | `AUDIT user=…`, then the line feed |
 
 - **Dead hosts send nothing.** The world already writes no line for a host that is off.
-- **Framing.** Whether Alloy's listener wants octet counting or newline framing is unverified; the builder checks it with the first line.
-- **The audit `APP-NAME`.** `bluebanquise-<pack>-api` assumes the pack units log under their unit name. That is to confirm against the units the pack roles install.
+- **Framing.** Octet counting, as the loki role's rsyslog sends it. The builder checks it with the first line.
+- **The audit `APP-NAME`.** `bluebanquise-<pack>-api`, confirmed. The pack roles' units run `/usr/sbin/bluebanquise-<pack>-api` with `StandardOutput=journal` and no `SyslogIdentifier=`. `webui_auth.audit` writes to stdout, so systemd tags the line with the program's name.
 
 **Alloy** (`config.alloy`, rendered):
 
-- `loki.source.syslog` listens on `0.0.0.0:1514`, over `tcp`, in `rfc5424`, with `labels = { job = "syslog" }`. It sets `use_incoming_timestamp = true`, so lines keep the world's time (my call; what the loki role sets is unverified).
+- `loki.source.syslog` listens on `0.0.0.0:1514`, over `tcp`, in `rfc5424`, with `labels = { job = "syslog" }`. Like the role, it leaves `use_incoming_timestamp` false, so Loki stores Alloy's receive time. In the lab the world runs on the real clock, so that time is within a second of the line's.
 - A `loki.relabel` copies three labels, as the loki role names them:
   - `__syslog_message_hostname` to `host`;
   - `__syslog_message_app_name` to `app`;
@@ -415,7 +418,7 @@ It sends them as RFC 5424 over TCP to `alloy:1514`, after each publish:
 
 - a filesystem store with a `tsdb` index, schema `v13`, `auth_enabled: false`;
 - a retention of 7 days in the demo, and `tmpfs` under `make lab-test` (my call);
-- about 6000 streams (host × app × level). The builder raises the per-tenant stream limit if its default is lower.
+- about 2,500 streams: the world's units give each host about five unit and level pairs. That is under the default limit of 5000, so the lab keeps the role's limits.
 
 **The labels BBUI finds in the lab:**
 
@@ -424,8 +427,9 @@ It sends them as RFC 5424 over TCP to `alloy:1514`, after each publish:
 | `job` | `syslog` | The loki role |
 | `host` | The host name | The loki role |
 | `app` | The program, `kernel` for the kernel | The loki role |
-| `level` | Syslog's severity name | The loki role (the names it uses are to confirm) |
+| `level` | Syslog's severity name, long (`informational`) | The loki role |
 | `fn` | The function group | Proposed |
+| `service_name` | The value of `app` | Loki 3, at ingestion |
 
 ### 7. Rules and Alertmanager
 
@@ -502,6 +506,7 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
   - `info`: `notice`, `informational`, `info`, `debug`.
 
   A level filter becomes the matching names.
+- **Reading lines.** A line in Loki ends with the line feed of rsyslog's template: rsyslog counts it in the octet-counted frame, and go-syslog's RFC 5424 parser keeps it. BBUI drops one trailing line feed.
 - **Host queries.** A host's chart matches a series that names it by either rule of `hosts.labels`. The PromQL is the sources spec's.
 - **The audit query** becomes `{<selector>, <unit label>=~"bluebanquise-.*-api"} |= "AUDIT"`.
 - **The defaults** (my call):
@@ -528,7 +533,7 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 | `alertmanager.yml` | `prometheus_server_alertmanager_raw_configuration` | The same, in `*_matchers` | Exists; the inhibition is proposed |
 | `config.alloy` listener, `job`, `host`, `app`, `level` | The loki role (`loki_syslog_ip`, `loki_syslog_port`) | The same | Exists |
 | `config.alloy` `fn` rules | None | `loki_group_label: fn`: the role renders one rule per function group | Proposed, new |
-| `loki/config.yml`, written as the role renders it: the lab proposes nothing there | The loki role (`loki_retention_period`…) | The same | Exists |
+| `lab/config/loki.yml`, the role's render written once by hand: the lab proposes nothing there | The loki role (`loki_retention_period`…) | The same | Exists |
 | `demo.yml`, the webhook receiver, the demo inhibition | None | None: lab only | Lab |
 | BBUI's tolerance settings | None | `bluebanquise_ui_env` of the `bluebanquise_ui` role (store spec, section 13) | With S8 |
 
@@ -596,7 +601,7 @@ BBUI itself gains nothing.
 | Target | Does |
 |---|---|
 | `lab-render` | Reference variables and simulator inventory to `lab/.render/`: targets, network aliases, `prometheus.yml`, rules, `alertmanager.yml`, `config.alloy`. It runs in the dev image |
-| `lab-check` | `lab-render`, the site image, `promtool check config` and `check rules`, `amtool check-config`, `alloy fmt`, `loki -verify-config`, each in its pinned image, and the floor versions of section 9 |
+| `lab-check` | `lab-render`, the site image, `promtool check config` and `check rules`, `amtool check-config`, `alloy validate`, `loki -verify-config`, each in its pinned image, and the floor versions of section 9 |
 | `lab-up` | `lab-render`, the images, `compose up` with the demo profile, then waits for `/lab/api/health` and prints the URLs. In L1, before the render and the health page exist, the demo file publishes Apache only and `lab-up` waits on the compose healthchecks |
 | `lab-down` | Stops the lab, volumes kept |
 | `lab-clean` | Stops it, drops the volumes and `lab/.render/` |
@@ -759,8 +764,6 @@ The lab comes after S1 and S2 of the store spec, and before the sources spec and
 - How the site tells hosts apart by `Host`, and closes a dead host's connection.
 - Network aliases, or `extra_hosts`, if about 500 aliases misbehave. Test 1 decides.
 - The exact values of the exporter views, within section 4.
-- The RFC 5424 framing Alloy expects.
-- Loki's limits and chunk settings for about 6000 streams.
 - The control page's look, within one static file.
 - The lab tests' runner: Vitest in the Node environment or Playwright's request, one of them.
 - The memory limits, after measuring.
@@ -782,7 +785,7 @@ From the brainstorm, kept: the lab lives in this repository under `lab/` with `m
 9. The proposed per-target labels are `host`, `fn` and `rack`, through a new `prometheus_target_inventory_labels`, plus `cluster`.
 10. No new Supervision metric: the existing exporter, and the rule `BlueBanquiseHostError` with `for: 1m`.
 11. BBUI's recording rule `instance:node_memory_used:percent` is in the reference group.
-12. The site sends syslog with the world's times. Alloy keeps them and does not map severities.
+12. The site sends syslog with the world's times. Alloy, as the loki role sets it, stores its receive time and does not map severities.
 13. The proposed log label `fn` is rendered as one Alloy rule per function group.
 14. The copied prod rules are whole files, unchanged, of the domains the lab feeds: `up`, `cpu`, `memory`, `hwmon`, `ipmi_exporter`, `slurm` and `prometheus-alert`.
 15. There are two demo alerts per scenario.
