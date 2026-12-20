@@ -9,23 +9,7 @@
 ##   EOF
 
 users:
-  'alice':
-    {
-      'password_hash': 'scrypt:32768:8:1$0gs1Ojnp2N9kSKu6$d514720479a7b89c15e8c0d79073554c6d8daa50a1a17c9290daaf99b0ca528e0d9eed7c6cfe04e19e8b91b52edfa5cb7a9026e86558df474a17b39594bf2ea2',
-      'role': 'admin',
-    }
-  'jdoe':
-    {
-      'password_hash': 'scrypt:32768:8:1$Z2PVtkuQu7O5hGMv$bb4990037e84130f4b9804abd576627903bedc97b2995109bcce290cf2c0d3bb4f5bc86571bd53ba60b4e0da648fa67b1c595d53aebd6eb1d8682e463fbe0c81',
-      'role': 'operator',
-    }
-  'mlefevre':
-    {
-      'password_hash': 'scrypt:32768:8:1$7XiXUc9NAAUHnbJn$fe5bd854e0cc31a8a0dba0161742e08e637468584d2bb744427846300cb801f033987d3418d648e089c16fb64f72d9f50ba85eed35a067c255a119b4cc85e089',
-      'role': 'operator',
-    }
-  'akim':
-    {
-      'password_hash': 'scrypt:32768:8:1$S9nQkBsTRoAjJTsV$9fa599a4819eacb97a7829f671612fc3812416eb0a92c2dffb3345a535f4d6419447ba630a615f7622d8bafc1add90841625a42ce52c5ef1c1ca7a8695fa160f',
-      'role': 'viewer',
-    }
+  "alice": {"password_hash": "scrypt:32768:8:1$0gs1Ojnp2N9kSKu6$d514720479a7b89c15e8c0d79073554c6d8daa50a1a17c9290daaf99b0ca528e0d9eed7c6cfe04e19e8b91b52edfa5cb7a9026e86558df474a17b39594bf2ea2", "role": "admin"}
+  "jdoe": {"password_hash": "scrypt:32768:8:1$Z2PVtkuQu7O5hGMv$bb4990037e84130f4b9804abd576627903bedc97b2995109bcce290cf2c0d3bb4f5bc86571bd53ba60b4e0da648fa67b1c595d53aebd6eb1d8682e463fbe0c81", "role": "operator"}
+  "mlefevre": {"password_hash": "scrypt:32768:8:1$7XiXUc9NAAUHnbJn$fe5bd854e0cc31a8a0dba0161742e08e637468584d2bb744427846300cb801f033987d3418d648e089c16fb64f72d9f50ba85eed35a067c255a119b4cc85e089", "role": "operator"}
+  "akim": {"password_hash": "scrypt:32768:8:1$S9nQkBsTRoAjJTsV$9fa599a4819eacb97a7829f671612fc3812416eb0a92c2dffb3345a535f4d6419447ba630a615f7622d8bafc1add90841625a42ce52c5ef1c1ca7a8695fa160f", "role": "viewer"}
