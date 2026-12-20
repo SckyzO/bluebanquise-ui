@@ -2,7 +2,7 @@ import { Button, FormRow, Toggle } from '@sckyzo/cosmos-react';
 import { useState } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 import { ShortcutsHelp } from '../../app/ShortcutsHelp';
-import { SettingsSection, type SectionIdentity } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from '../settings/SettingsSection';
 
 export function KeyboardSection(identity: SectionIdentity) {
   const { preferences, setPreference } = usePreferences();

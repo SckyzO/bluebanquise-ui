@@ -8,7 +8,7 @@ import { RoleContext, type Role } from '../../app/role';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import type { NodeMapStyle } from '../../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
-import { useOwnStyleDraft } from '../profile/useOwnStyleDraft';
+import { useOwnStyleDraft } from './useOwnStyleDraft';
 import { NodeMapStyleSection } from './NodeMapStyleSection';
 
 const EDITED_SITE: NodeMapStyle = {

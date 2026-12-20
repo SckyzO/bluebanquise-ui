@@ -2,7 +2,7 @@ import { FormRow, SegmentedControl, Select } from '@sckyzo/cosmos-react';
 import type { TimeZonePref } from '../../app/preferences';
 import { usePreferences } from '../../app/preferencesContext';
 import { RANGES } from '../../app/timeRange';
-import { SettingsSection, type SectionIdentity } from './SettingsSection';
+import { SettingsSection, type SectionIdentity } from '../settings/SettingsSection';
 
 const ZONES: { value: TimeZonePref; label: string }[] = [
   { value: 'local', label: 'Local' },
