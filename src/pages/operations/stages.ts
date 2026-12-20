@@ -26,6 +26,7 @@ import { formatDuration, noUpdateFor } from './age';
 import { medianOut } from './backToday';
 import { isNewSince } from './handover';
 import type { NowFilters } from './params';
+import { nodeCount } from './planned';
 import { actionOf, byDefaultOrder, byHolders, freeHosts } from './rows';
 import type { BackRow, Item, Stage } from './types';
 
@@ -153,8 +154,6 @@ const DRAIN = actionName('slurm', 'drain');
 
 // on_fail drains a node as the pack, `[supervision] dmesg`: no person wrote it.
 const PACK_AUTHOR = 'supervision';
-
-const nodes = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`;
 
 /** What the rows read of the snapshot, indexed once. */
 interface Reads {
@@ -415,7 +414,7 @@ export function oldestOf(rows: readonly Row[]): Row | null {
 
 /** "3 nodes": the nodes of the rows, as a counter's line and the Overview's tiles count them. */
 export function nodesOf(rows: readonly Row[]): string {
-  return nodes(rows.reduce((n, r) => n + r.hosts.length, 0));
+  return nodeCount(rows.reduce((n, r) => n + r.hosts.length, 0));
 }
 
 /**
