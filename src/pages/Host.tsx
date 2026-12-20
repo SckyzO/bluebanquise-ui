@@ -170,15 +170,17 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
 
   return (
     <div className="flex flex-col gap-4">
-      <HostPageHeader
-        input={input}
-        verdict={verdict}
-        paused={paused}
-        onPaused={setPaused}
-        onOpen={open}
-        onAction={openItem}
-        running={going?.kind ?? null}
-      />
+      <div className="contents" data-host-header="">
+        <HostPageHeader
+          input={input}
+          verdict={verdict}
+          paused={paused}
+          onPaused={setPaused}
+          onOpen={open}
+          onAction={openItem}
+          running={going?.kind ?? null}
+        />
+      </div>
       {/* The top stays the same on every section: the header, the tiles and the links row. The
           tiles read the page's width (rem is 16 px): one column on a phone, whose tiles are too
           narrow for a label, two from 30 rem, four from 48 rem. */}

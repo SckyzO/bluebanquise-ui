@@ -6,6 +6,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // A link of the row of section links: a section is a route, the current link is aria-current.
 const box = async (l: Locator) => (await l.boundingBox())!;
 
+/** The page header, apart from cards that repeat a header's buttons on the Overview. */
+const hostHeader = (page: Page) => page.locator('[data-host-header]');
+
 const tab = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: 'Host sections' })
@@ -292,8 +295,9 @@ async function expectColumns(page: Page, oneLine: boolean) {
   expect(inventory.y, 'the inventory under the name').toBeGreaterThanOrEqual(
     name.y + name.height - 1
   );
-  const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
-  const actions = await box(page.getByRole('button', { name: /^Actions/ }).first());
+  const header = hostHeader(page);
+  const probe = await box(header.getByRole('button', { name: /^(Probe now|Probing…)$/ }));
+  const actions = await box(header.getByRole('button', { name: /^Actions/ }));
   expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
   expect(Math.abs(badge.x - name.x), 'the badge at the name').toBeLessThan(2);
   expect(badge.y, 'the meta under the inventory').toBeGreaterThanOrEqual(

@@ -65,6 +65,7 @@ test.describe('the Now tab', () => {
   async function beViewer(page: Page) {
     await page.getByRole('button', { name: 'jdoe' }).click();
     await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
   }
 
   test('the sidebar opens it on Now, with the seeded counters and rows', async ({ page }) => {
@@ -539,6 +540,7 @@ test.describe('Actions from the palette', () => {
   async function beAdmin(page: Page) {
     await page.getByRole('button', { name: 'jdoe' }).click();
     await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
   }
 
   test('as the admin, Power reset on c[001-017] with "17" typed goes in 3 batches, then 17 rows done, and the journal says so', async ({
