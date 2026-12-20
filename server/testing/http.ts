@@ -8,7 +8,7 @@ export type RawResponse = { status: number; headers: IncomingHttpHeaders; body: 
 export function send(
   server: Server,
   path: string,
-  options: { method?: string; headers?: Record<string, string>; body?: string } = {},
+  options: { method?: string; headers?: Record<string, string>; body?: string } = {}
 ): Promise<RawResponse> {
   const { port } = server.address() as AddressInfo;
   // Node sends a DELETE body with no length: the server would read it as the next request.
@@ -23,9 +23,13 @@ export function send(
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
         res.on('end', () =>
-          resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }),
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+          })
         );
-      },
+      }
     );
     req.on('error', reject);
     req.end(options.body);

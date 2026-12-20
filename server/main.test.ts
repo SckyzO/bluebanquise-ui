@@ -110,13 +110,18 @@ describe('main', () => {
     const env = { ...listen(port), BBUI_CLUSTER_NAME: 'lab' };
     let stop = () => {};
     const stopped = new Promise<void>((resolve) => (stop = resolve));
-    const serving = main([], env, makeIo(() => stopped), paths);
+    const serving = main(
+      [],
+      env,
+      makeIo(() => stopped),
+      paths
+    );
     await expect.poll(() => out.length).toBe(1);
     expect(out[0]).toBe(`bbui: serving the demo on 127.0.0.1:${port} under /`);
 
     expect((await fetch(`http://127.0.0.1:${port}/healthz`)).status).toBe(200);
     expect(await (await fetch(`http://127.0.0.1:${port}/config.json`)).text()).toBe(
-      '{"clusterName":"lab"}',
+      '{"clusterName":"lab"}'
     );
     expect(await main(['healthcheck'], env, makeIo(), paths)).toBe(0);
 

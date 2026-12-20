@@ -17,7 +17,7 @@ export function renderTemplate(template: string, env: NodeJS.ProcessEnv): string
 
 export function chooseTemplate(
   paths: { mounted: string; legacy: string; builtIn: string },
-  exists: (path: string) => boolean,
+  exists: (path: string) => boolean
 ): { path: string; legacy: boolean } {
   if (exists(paths.mounted)) return { path: paths.mounted, legacy: false };
   if (exists(paths.legacy)) return { path: paths.legacy, legacy: true };

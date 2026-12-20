@@ -11,7 +11,10 @@ import type { Route } from './router';
 // pack's routes.
 
 export const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
-export const users = createUsersReader(join(__dirname, '../../../server/auth/fixtures/users'), () => {});
+export const users = createUsersReader(
+  join(__dirname, '../../../server/auth/fixtures/users'),
+  () => {}
+);
 export const PASSWORDS = { alice: 'alice-pw', jdoe: 'jdoe-pw', akim: 'akim-pw' };
 
 export type Login = keyof typeof PASSWORDS;
@@ -43,7 +46,11 @@ export function packServer(pack: 'operation' | 'slurm', routes: readonly Route[]
   });
 
   /** A request to the pack, logged in as `as` (an operator by default), a JSON body if `json`. */
-  async function call(method: string, path: string, opts: { as?: Login; json?: unknown; body?: string } = {}) {
+  async function call(
+    method: string,
+    path: string,
+    opts: { as?: Login; json?: unknown; body?: string } = {}
+  ) {
     const login = opts.as ?? 'jdoe';
     const headers: Record<string, string> = {
       Authorization: `Basic ${Buffer.from(`${login}:${PASSWORDS[login]}`).toString('base64')}`,

@@ -7,7 +7,7 @@ describe('startServer', () => {
   it('stops in under a second while a client holds a keep-alive connection', async () => {
     const port = await freePort();
     const server = await startServer({ host: '127.0.0.1', port, basePath: '/' }, (_req, res) =>
-      res.end('ok'),
+      res.end('ok')
     );
     const agent = new Agent({ keepAlive: true });
     await new Promise<void>((resolve, reject) => {

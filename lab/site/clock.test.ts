@@ -38,7 +38,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const start = () => startClock(() => w, onChange, (line) => logged.push(line));
+const start = () =>
+  startClock(
+    () => w,
+    onChange,
+    (line) => logged.push(line)
+  );
 
 describe('the clock', () => {
   it('ticks once a second', () => {

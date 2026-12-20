@@ -60,7 +60,8 @@ export function Director({
         role="group"
         aria-label="Director controls"
         data-keep-focus
-        className={`${FLOAT} flex gap-1.5`}>
+        className={`${FLOAT} flex gap-1.5`}
+      >
         {scenario !== null && (
           <Button
             icon={SkipForward}

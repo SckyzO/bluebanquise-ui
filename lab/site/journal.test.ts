@@ -29,7 +29,10 @@ beforeEach(() => {
   // The run's past: written before the printer.
   write(0);
   printed = [];
-  print = createJournalPrinter(() => w, (line) => printed.push(line));
+  print = createJournalPrinter(
+    () => w,
+    (line) => printed.push(line)
+  );
 });
 
 describe('the journal printer', () => {
@@ -64,7 +67,7 @@ describe('the journal printer', () => {
 });
 
 describe('the journal printer over a renewed world', () => {
-  it('passes over the new world\'s lines, then prints its new ones and none of the old', () => {
+  it("passes over the new world's lines, then prints its new ones and none of the old", () => {
     const ref = createWorldRef(w);
     const out: string[] = [];
     const printer = createJournalPrinter(ref.get, (line) => out.push(line));

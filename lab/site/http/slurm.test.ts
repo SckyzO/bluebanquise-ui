@@ -23,7 +23,9 @@ describe('reads', () => {
 
 describe('drain and resume', () => {
   it('drains a node, and refuses a second request for it with 409', async () => {
-    const res = await pack.call('POST', 'api/drain', { json: { hosts: 'c001', reason: ' disk swap ' } });
+    const res = await pack.call('POST', 'api/drain', {
+      json: { hosts: 'c001', reason: ' disk swap ' },
+    });
     expect(res.status).toBe(202);
     const { job, url, message } = res.json() as { job: string; url: string; message: string };
     expect(url).toBe(`api/jobs/${job}`);
@@ -39,7 +41,9 @@ describe('drain and resume', () => {
 
     const one = await pack.call('GET', `api/jobs/${job}`);
     expect(one.status).toBe(200);
-    const list = (await pack.call('GET', 'api/jobs?host=c001')).json() as { jobs: { job: string }[] };
+    const list = (await pack.call('GET', 'api/jobs?host=c001')).json() as {
+      jobs: { job: string }[];
+    };
     expect(list.jobs.map((j) => j.job)).toEqual([job]);
   });
 

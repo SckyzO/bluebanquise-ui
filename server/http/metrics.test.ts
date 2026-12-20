@@ -21,7 +21,7 @@ describe('createMetrics', () => {
       `${HEADER}\n` +
         'bbui_http_requests_total{route="asset",code="304"} 1\n' +
         'bbui_http_requests_total{route="other",code="404"} 1\n' +
-        'bbui_http_requests_total{route="page",code="200"} 2\n',
+        'bbui_http_requests_total{route="page",code="200"} 2\n'
     );
   });
 

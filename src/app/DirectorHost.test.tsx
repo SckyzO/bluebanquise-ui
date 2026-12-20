@@ -161,9 +161,7 @@ describe('the Director', () => {
     // Steps 1 and 2 show g042: the page keeps its section.
     press('PageDown');
     press('PageDown');
-    expect(screen.getByTestId('where')).toHaveTextContent(
-      /^\/hosts\/g042\/inventory\?director=1$/
-    );
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/hosts\/g042\/inventory\?director=1$/);
     // Step 3 shows the Overview, step 4 g042 again: both go there, as a bare path.
     press('PageDown');
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/);

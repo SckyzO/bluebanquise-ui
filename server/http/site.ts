@@ -43,7 +43,7 @@ const META = /(<meta name="bbui-base-path" content=")[^"]*(")/;
 function rewriteIndex(html: string, basePath: string): string {
   if (!META.test(html)) {
     throw new SiteError(
-      'dist/index.html has no <meta name="bbui-base-path">: was it built from this repository?',
+      'dist/index.html has no <meta name="bbui-base-path">: was it built from this repository?'
     );
   }
   if (!/(?:src|href)="\.\/assets\//.test(html)) {

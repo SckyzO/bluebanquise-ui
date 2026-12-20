@@ -33,12 +33,13 @@ describe('renderTemplate', () => {
     ['[${BBUI_R}]', '[${BBUI_A}]'],
     ['{\n}', '{\n}'],
   ])('renders %j as nginx did', (template, expected) =>
-    expect(renderTemplate(template, env)).toBe(expected));
+    expect(renderTemplate(template, env)).toBe(expected)
+  );
 
   it('renders the shipped template with the image defaults', () => {
     const template = readFileSync(
       new URL('../../docker/config.json.template', import.meta.url),
-      'utf8',
+      'utf8'
     );
     const rendered = renderTemplate(template, {
       BBUI_CLUSTER_NAME: 'atlas',
