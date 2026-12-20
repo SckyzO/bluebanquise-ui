@@ -43,6 +43,58 @@ async function mute(): Promise<string> {
   return url;
 }
 
+const NOW = 1_700_000_000_000;
+
+/** What the Loki stand-in was asked on its query_range path, decoded. */
+type LogsQuery = {
+  query: string | null;
+  limit: string | null;
+  start: string | null;
+  end: string | null;
+};
+
+/**
+ * A Loki stand-in: `/ready` answers `readyStatus`, `/loki/api/v1/query_range` answers one stream
+ * holding `values` (none gives an empty result) and records what it was asked.
+ */
+async function lokiStandIn(
+  opts: { readyStatus?: number; values?: Array<[string, string]> } = {}
+): Promise<{ url: string; asked: LogsQuery[] }> {
+  const asked: LogsQuery[] = [];
+  const url = await listen(
+    createHttp((req, res) => {
+      const parsed = new URL(req.url ?? '', 'http://stand-in');
+      res.setHeader('content-type', 'application/json');
+      if (parsed.pathname === '/ready') {
+        res.statusCode = opts.readyStatus ?? 200;
+        res.end('ready');
+      } else if (parsed.pathname === '/loki/api/v1/query_range') {
+        const get = (key: string) => parsed.searchParams.get(key);
+        asked.push({
+          query: get('query'),
+          limit: get('limit'),
+          start: get('start'),
+          end: get('end'),
+        });
+        const values = opts.values ?? [];
+        res.end(
+          JSON.stringify({
+            status: 'success',
+            data: {
+              resultType: 'streams',
+              result: values.length > 0 ? [{ stream: { job: 'syslog' }, values }] : [],
+            },
+          })
+        );
+      } else {
+        res.statusCode = 404;
+        res.end('{}');
+      }
+    })
+  );
+  return { url, asked };
+}
+
 const GOOD_RULE = { name: 'a', health: 'ok', lastError: '' };
 const file = (name: string) => `/etc/prometheus/rules/prod/${name}`;
 
@@ -67,17 +119,24 @@ async function run(opts: {
   prom?: Routes;
   am?: Routes;
   prometheus?: string;
+  loki?: string;
+  alloy?: Routes;
   lag?: number;
   prodRules?: string[];
   timeoutMs?: number;
 }): Promise<HealthReport> {
   const prometheus = opts.prometheus ?? (await standIn(opts.prom ?? promRoutes()));
   const alertmanager = await standIn(opts.am ?? { '/-/ready': { body: 'ready' } });
+  const loki =
+    opts.loki ?? (await lokiStandIn({ values: [[`${NOW - 3000}000000`, 'a line']] })).url;
+  const alloy = await standIn(opts.alloy ?? { '/-/ready': { body: 'ready' } });
   return checkHealth({
-    world: () => ({ now: 1_000_000 }) as never,
-    now: () => 1_000_000 + (opts.lag ?? 300),
+    world: () => ({ now: NOW }) as never,
+    now: () => NOW + (opts.lag ?? 300),
     prometheus,
     alertmanager,
+    loki,
+    alloy,
     prodRules: opts.prodRules ?? ['ntp.yml'],
     timeoutMs: opts.timeoutMs,
   });
@@ -95,9 +154,61 @@ describe('checkHealth', () => {
       ['targets', true],
       ['rules', true],
       ['alertmanager', true],
+      ['loki', true],
+      ['logs', true],
+      ['alloy', true],
     ]);
     expect(part(report, 'site').detail).toBe('lag 300 ms');
     expect(part(report, 'targets').detail).toBe('2 targets');
+  });
+
+  it('asks Loki for the last minute and says the age of its last line', async () => {
+    const now = NOW + 300;
+    const loki = await lokiStandIn({ values: [[`${now - 3000}000000`, 'a line']] });
+    const report = await run({ loki: loki.url });
+    expect(part(report, 'loki').ok).toBe(true);
+    expect(part(report, 'logs')).toEqual({ name: 'logs', ok: true, detail: 'last line 3 s ago' });
+    expect(loki.asked).toEqual([
+      { query: '{job="syslog"}', limit: '1', start: `${now - 60_000}000000`, end: `${now}000000` },
+    ]);
+  });
+
+  it('fails Loki when its /ready answers 503', async () => {
+    const loki = await lokiStandIn({ readyStatus: 503 });
+    const report = await run({ loki: loki.url });
+    expect(part(report, 'loki').ok).toBe(false);
+    expect(part(report, 'loki').detail).toContain('503');
+  });
+
+  it('fails the logs on an empty result, with Loki ready', async () => {
+    const loki = await lokiStandIn({ values: [] });
+    const report = await run({ loki: loki.url });
+    expect(part(report, 'loki').ok).toBe(true);
+    expect(part(report, 'logs')).toEqual({
+      name: 'logs',
+      ok: false,
+      detail: 'no line in the last minute',
+    });
+    expect(report.ok).toBe(false);
+  });
+
+  it('fails Alloy when its /-/ready answers 503', async () => {
+    const report = await run({ alloy: { '/-/ready': { status: 503 } } });
+    expect(part(report, 'alloy').ok).toBe(false);
+    expect(part(report, 'alloy').detail).toContain('503');
+    expect(part(report, 'loki').ok).toBe(true);
+  });
+
+  it('does not hang on a mute Loki', async () => {
+    const started = Date.now();
+    const report = await run({ loki: await mute(), timeoutMs: 500 });
+    expect(Date.now() - started).toBeLessThan(1500);
+    for (const name of ['loki', 'logs']) {
+      expect(part(report, name)).toEqual({ name, ok: false, detail: 'timed out after 500 ms' });
+    }
+    for (const name of ['site', 'prometheus', 'targets', 'rules', 'alertmanager', 'alloy']) {
+      expect(part(report, name).ok).toBe(true);
+    }
   });
 
   it('fails the site when its clock lags by 2500 ms', async () => {

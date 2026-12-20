@@ -56,6 +56,8 @@ function required(name: string): string {
 async function serve(): Promise<number> {
   const prometheus = required('LAB_PROMETHEUS_URL');
   const alertmanager = required('LAB_ALERTMANAGER_URL');
+  const loki = required('LAB_LOKI_URL');
+  const alloy = required('LAB_ALLOY_URL');
   const prodRules = required('LAB_PROD_RULES')
     .split(',')
     .map((name) => name.trim())
@@ -92,7 +94,8 @@ async function serve(): Promise<number> {
     world,
     director,
     notifications: createNotifications(),
-    health: () => checkHealth({ world, now: Date.now, prometheus, alertmanager, prodRules }),
+    health: () =>
+      checkHealth({ world, now: Date.now, prometheus, alertmanager, loki, alloy, prodRules }),
     now: Date.now,
     log,
     afterWrite,
