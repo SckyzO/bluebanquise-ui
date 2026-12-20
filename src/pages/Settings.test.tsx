@@ -1417,6 +1417,12 @@ describe('the Custom links card', () => {
     );
     // Shown under its lucide name, the alias stays in the draft until another icon is picked.
     expect(tab('General')).toHaveAccessibleName('General');
+    // Saving the draft, even with an unrelated edit, keeps the stored alias.
+    type('Cluster name', 'orion');
+    fireEvent.click(saveButton());
+    expect(loadOverrides().customLinks).toEqual([
+      { name: 'Charts', url: 'https://charts.example.org', icon: 'bar-chart-3' },
+    ]);
   });
 
   it('picking an icon on a saved row marks the draft unsaved', () => {
