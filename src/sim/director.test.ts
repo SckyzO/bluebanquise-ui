@@ -112,7 +112,7 @@ describe('director autoplay interval', () => {
         rebuild: () => {},
         identify: () => {},
       },
-      autoplayMs,
+      autoplayMs
     );
     director.select('rack');
     director.autoplay(true);

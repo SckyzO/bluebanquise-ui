@@ -31,7 +31,7 @@ export function createHandler({ site, config, basePath, metrics }: Deps): Reques
     route: Route,
     status: number,
     body: string,
-    extra: Record<string, string> = {},
+    extra: Record<string, string> = {}
   ): void {
     res.writeHead(status, {
       ...SECURITY_HEADERS,
@@ -50,7 +50,7 @@ export function createHandler({ site, config, basePath, metrics }: Deps): Reques
     route: Route,
     asset: Asset,
     cacheControl: string,
-    revalidate: boolean,
+    revalidate: boolean
   ): void {
     const headers: Record<string, string | number> = {
       ...SECURITY_HEADERS,
@@ -100,7 +100,9 @@ export function createHandler({ site, config, basePath, metrics }: Deps): Reques
     }
     if (basePath !== '/' && path === basePath.slice(0, -1)) {
       // The target is the configured base plus the query, never built from the path.
-      const query = target.startsWith('?', path.length) ? target.slice(path.length).split('#')[0] : '';
+      const query = target.startsWith('?', path.length)
+        ? target.slice(path.length).split('#')[0]
+        : '';
       text(req, res, 'other', 301, 'Moved permanently\n', { Location: basePath + query });
       return;
     }

@@ -26,7 +26,7 @@ export function createMetrics(): Metrics {
         .sort((a, b) => (a.route < b.route ? -1 : a.route > b.route ? 1 : a.code - b.code))
         .map(
           ({ route, code, total }) =>
-            `bbui_http_requests_total{route="${route}",code="${code}"} ${total}\n`,
+            `bbui_http_requests_total{route="${route}",code="${code}"} ${total}\n`
         );
       return HEADER + lines.join('');
     },

@@ -91,7 +91,9 @@ describe('createUsersReader', () => {
     const dir = tmp({ 'users.yml': 'users:\n  - alice\n  - bob\n' });
     const { users, log } = read(dir);
     expect(users.size).toBe(0);
-    expect(log).toEqual([`WebUI users file ${join(dir, 'users.yml')}: "users" must be a mapping of user names`]);
+    expect(log).toEqual([
+      `WebUI users file ${join(dir, 'users.yml')}: "users" must be a mapping of user names`,
+    ]);
   });
 
   it.each([
@@ -109,7 +111,9 @@ describe('createUsersReader', () => {
     const { users, log } = read(dir);
     expect([...users.keys()]).toEqual(['bob']);
     expect(log).toHaveLength(1);
-    expect(log[0]).toMatch(new RegExp(`^Can not read WebUI users file ${join(dir, 'users.yml')}: .+`));
+    expect(log[0]).toMatch(
+      new RegExp(`^Can not read WebUI users file ${join(dir, 'users.yml')}: .+`)
+    );
     expect(log[0]).not.toContain('\n');
   });
 

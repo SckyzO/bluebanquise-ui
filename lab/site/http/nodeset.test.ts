@@ -37,7 +37,10 @@ describe('readHosts', () => {
     [{}, 'hosts is needed: a host or a nodeset, for example c[001-004]'],
     [{ hosts: 4 }, 'hosts is needed: a host or a nodeset, for example c[001-004]'],
     [{ hosts: '  ' }, 'hosts is needed: a host or a nodeset, for example c[001-004]'],
-    [{ hosts: 'c001;rm' }, 'hosts must be host names, ranges and lists, for example c[001-004],login1'],
+    [
+      { hosts: 'c001;rm' },
+      'hosts must be host names, ranges and lists, for example c[001-004],login1',
+    ],
     [
       { hosts: 'c'.repeat(1001) },
       'hosts must be host names, ranges and lists, for example c[001-004],login1',

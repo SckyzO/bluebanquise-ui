@@ -172,7 +172,8 @@ export interface ProductionStep {
 
 /** With no start time known, how old a record may be and still do the record step: 7 days. */
 export const RECORD_WINDOW_MS = 7 * 24 * 3600 * 1000;
-const NO_START_TIME = 'No start time is known: a note or logbook entry from the last 7 days counts.';
+const NO_START_TIME =
+  'No start time is known: a note or logbook entry from the last 7 days counts.';
 /** The Slurm states of a node that takes jobs. */
 export const SLURM_UP = ['idle', 'mix', 'alloc'];
 

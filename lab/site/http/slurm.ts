@@ -56,7 +56,12 @@ export const SLURM_ROUTES: readonly Route[] = [
     level: 'viewer',
     run: ({ world }) => ok(slurmSummary(world, world.now)),
   },
-  { method: 'GET', path: 'api/hosts', level: 'operator', run: ({ world }) => ok(slurmHosts(world)) },
+  {
+    method: 'GET',
+    path: 'api/hosts',
+    level: 'operator',
+    run: ({ world }) => ok(slurmHosts(world)),
+  },
   {
     method: 'GET',
     path: 'api/jobs',

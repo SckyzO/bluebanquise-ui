@@ -9,7 +9,7 @@ export function writeFixtureDist(dir: string): void {
     '<!doctype html><html><head><meta name="bbui-base-path" content="/" />' +
       '<script type="module" crossorigin src="./assets/index-abc.js"></script>' +
       '<link rel="stylesheet" crossorigin href="./assets/index-abc.css">' +
-      '</head><body><div id="root"></div></body></html>',
+      '</head><body><div id="root"></div></body></html>'
   );
   writeFileSync(join(dir, 'assets', 'index-abc.js'), 'console.log("bbui");\n'.repeat(20));
   writeFileSync(join(dir, 'assets', 'index-abc.css'), 'body{margin:0}\n'.repeat(20));

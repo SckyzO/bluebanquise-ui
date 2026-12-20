@@ -40,12 +40,16 @@ function isPresent(path: string): boolean {
 async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<number> {
   const settings = readSettings(env);
   const chosen = chooseTemplate(
-    { mounted: paths.mountedTemplate, legacy: paths.legacyTemplate, builtIn: paths.builtInTemplate },
-    isPresent,
+    {
+      mounted: paths.mountedTemplate,
+      legacy: paths.legacyTemplate,
+      builtIn: paths.builtInTemplate,
+    },
+    isPresent
   );
   if (chosen.legacy) {
     io.err(
-      `bbui: reading ${LEGACY_TEMPLATE_PATH}, the template path of the nginx image; mount the template at ${TEMPLATE_PATH}, as the old path stops being read two releases from now`,
+      `bbui: reading ${LEGACY_TEMPLATE_PATH}, the template path of the nginx image; mount the template at ${TEMPLATE_PATH}, as the old path stops being read two releases from now`
     );
   }
   let template: string;
@@ -58,7 +62,12 @@ async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<numb
   }
   const config = makeAsset(Buffer.from(renderTemplate(template, env)), 'application/json');
   const site = loadSite(paths.dist, settings.basePath);
-  const handler = createHandler({ site, config, basePath: settings.basePath, metrics: createMetrics() });
+  const handler = createHandler({
+    site,
+    config,
+    basePath: settings.basePath,
+    metrics: createMetrics(),
+  });
   const running = await startServer(settings, handler);
   io.out(`bbui: serving the demo on ${settings.host}:${running.port} under ${settings.basePath}`);
   await io.waitForStop();
@@ -70,14 +79,18 @@ export async function main(
   argv: string[],
   env: NodeJS.ProcessEnv,
   io: Io,
-  paths: Paths,
+  paths: Paths
 ): Promise<number> {
   const command = argv[0] ?? 'serve';
   try {
     if (command === 'serve') return await serve(env, io, paths);
     if (command === 'healthcheck') return (await healthcheck(readSettings(env))) ? 0 : 1;
   } catch (error) {
-    if (error instanceof SettingsError || error instanceof SiteError || error instanceof ServeError) {
+    if (
+      error instanceof SettingsError ||
+      error instanceof SiteError ||
+      error instanceof ServeError
+    ) {
       io.err(`bbui: ${error.message}`);
       return 1;
     }

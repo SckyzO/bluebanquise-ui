@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../config';
-import { alertmanagerAlertUrl, alertmanagerUrl, exploreUrl, grafanaUrl, prometheusUrl } from './links';
+import {
+  alertmanagerAlertUrl,
+  alertmanagerUrl,
+  exploreUrl,
+  grafanaUrl,
+  prometheusUrl,
+} from './links';
 
 const { links } = DEFAULT_CONFIG;
 

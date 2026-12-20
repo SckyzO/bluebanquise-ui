@@ -7,7 +7,7 @@ One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) 
 Everything runs in containers. The host needs `docker`, `make`, `git` and `flock` (util-linux), nothing else. `flock` makes the e2e and lab runs of one machine take turns (`E2E_LOCK`, `/tmp/bbui-e2e.lock` by default); never wrap those targets in another `flock` on that same file, or the run waits on itself.
 
 - First time: `make build-image install`.
-- Before every commit: `make check` (lint, typecheck, Vitest, `test-make`, build, `test-build`).
+- Before every commit: `make check` (lint, Prettier check, typecheck, Vitest, `test-make`, build, `test-build`). `make format` fixes what the Prettier check finds.
 - One test file: `./devctl run pnpm vitest run src/sim/scenarios.test.ts`.
 - End to end: `make test-e2e` (dev server) and `make test-e2e-image` (runtime image, built under a per-worktree tag `bluebanquise-ui:e2e-<hash>`, not `latest`; `make clean-e2e-image` removes it).
 - Lab: `make lab-render` (writes `lab/.render/` from `lab/reference/`), `make lab-check` (promtool and amtool on the render, the pinned versions and the floors), `make lab-test` (the simulated site behind Apache with Prometheus and Alertmanager, its own compose project, nothing published), `make lab-test-slow` (the scenarios that wait for the rules' delays), `make lab-up` (the site on http://127.0.0.1:18080), `make lab-down`, `make lab-clean`.

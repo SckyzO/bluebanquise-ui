@@ -18,7 +18,11 @@ type Clock = {
  * gives `log` one line, and the clock goes on, as the browser's timers go on after a throw. It ticks
  * the world `getWorld` gives; when that is another one (a reset's), it starts over from it.
  */
-export function startClock(getWorld: () => World, onChange: () => void, log: (line: string) => void): Clock {
+export function startClock(
+  getWorld: () => World,
+  onChange: () => void,
+  log: (line: string) => void
+): Clock {
   let interval: ReturnType<typeof setInterval> | undefined;
   let pump: ReturnType<typeof setTimeout> | undefined;
   // The world the clock ticks.

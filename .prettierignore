@@ -8,3 +8,6 @@ coverage/
 .cache/
 .pnpm-store/
 lab/config/rules/prod/
+# Copies, line for line, of what the pack roles render from webui_users.yml.j2.
+lab/users/users.yml
+server/auth/fixtures/users/users.yml

@@ -23,7 +23,10 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <DataSourceProvider source={source}>
       <DirectorProvider director={source.director}>
-        <App router={createBrowserRouter(routes, { basename: routerBasename(basePath) })} loaded={loaded} />
+        <App
+          router={createBrowserRouter(routes, { basename: routerBasename(basePath) })}
+          loaded={loaded}
+        />
       </DirectorProvider>
     </DataSourceProvider>
   </StrictMode>

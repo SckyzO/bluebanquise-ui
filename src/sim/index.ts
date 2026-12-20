@@ -120,16 +120,13 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     pump = undefined;
     const delay = pumpDelay(world, Date.now());
     if (interval === undefined || delay === null) return;
-    pump = setTimeout(
-      () => {
-        pump = undefined;
-        const now = Date.now();
-        lastTick = catchUp(world, lastTick, now);
-        advance(world, now);
-        publish();
-      },
-      delay
-    );
+    pump = setTimeout(() => {
+      pump = undefined;
+      const now = Date.now();
+      lastTick = catchUp(world, lastTick, now);
+      advance(world, now);
+      publish();
+    }, delay);
   }
 
   function done(jobId: string): string {

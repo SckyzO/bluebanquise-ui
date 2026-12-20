@@ -163,10 +163,10 @@ describe('under /webui/bbui/', () => {
     expect(page.body.toString()).toContain('src="/webui/bbui/assets/index-abc.js"');
     expect((await send(server, '/webui/bbui/index.html')).body).toEqual(page.body);
     expect((await send(server, '/webui/bbui/assets/index-abc.js')).headers['cache-control']).toBe(
-      'public, max-age=31536000, immutable',
+      'public, max-age=31536000, immutable'
     );
     expect((await send(server, '/webui/bbui/config.json')).body.toString()).toBe(
-      '{"clusterName":"zephyr"}',
+      '{"clusterName":"zephyr"}'
     );
   });
 

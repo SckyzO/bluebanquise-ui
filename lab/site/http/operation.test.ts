@@ -54,7 +54,9 @@ describe('power', () => {
     const body = first.json() as { job: string; url: string; message: string };
     expect(body.url).toBe(`api/jobs/${body.job}`);
     expect(body.message).toBe('power reset requested on c[001-002]');
-    expect(pack.lines().some((l) => l.includes('action="power.reset"') && l.includes('result="ok"'))).toBe(true);
+    expect(
+      pack.lines().some((l) => l.includes('action="power.reset"') && l.includes('result="ok"'))
+    ).toBe(true);
 
     const second = await pack.call('POST', 'api/power', { json: reset });
     expect(second.status).toBe(409);
@@ -84,10 +86,26 @@ describe('power', () => {
   it.each([
     ['api/power', { hosts: 'c001', action: 'explode' }, 'action must be one of: on, off, reset'],
     ['api/boot', { hosts: 'c001', device: 'usb' }, 'device must be one of: pxe, disk, bios'],
-    ['api/power', { hosts: 'c001;rm', action: 'on' }, 'hosts must be host names, ranges and lists, for example c[001-004],login1'],
-    ['api/power', { hosts: 'c999', action: 'on' }, 'not hosts of this pack (no BMC in the inventory): c999'],
-    ['api/power', { hosts: 'c[5-2]', action: 'on' }, 'hosts is not a valid nodeset: The range 5-2 goes backwards in "c[5-2]"'],
-    ['api/power', { hosts: 'c[1-99999999]', action: 'off' }, 'hosts gives 99999999 hosts, this pack knows 488'],
+    [
+      'api/power',
+      { hosts: 'c001;rm', action: 'on' },
+      'hosts must be host names, ranges and lists, for example c[001-004],login1',
+    ],
+    [
+      'api/power',
+      { hosts: 'c999', action: 'on' },
+      'not hosts of this pack (no BMC in the inventory): c999',
+    ],
+    [
+      'api/power',
+      { hosts: 'c[5-2]', action: 'on' },
+      'hosts is not a valid nodeset: The range 5-2 goes backwards in "c[5-2]"',
+    ],
+    [
+      'api/power',
+      { hosts: 'c[1-99999999]', action: 'off' },
+      'hosts gives 99999999 hosts, this pack knows 488',
+    ],
   ])('answers 400 for %s %j', async (path, json, error) => {
     const res = await pack.call('POST', path, { json });
     expect(res.status).toBe(400);
@@ -105,10 +123,14 @@ describe('jobs', () => {
   it('lists the jobs of a host, newest first, and gives one', async () => {
     const seeded = packJobs(pack.world).operation.length;
     await pack.call('POST', 'api/power', { json: { hosts: 'c002', action: 'on' } });
-    const started = await pack.call('POST', 'api/power', { json: { hosts: 'c001', action: 'off' } });
+    const started = await pack.call('POST', 'api/power', {
+      json: { hosts: 'c001', action: 'off' },
+    });
     const { job } = started.json() as { job: string };
 
-    const list = (await pack.call('GET', 'api/jobs?host=c001')).json() as { jobs: { job: string }[] };
+    const list = (await pack.call('GET', 'api/jobs?host=c001')).json() as {
+      jobs: { job: string }[];
+    };
     expect(list.jobs.map((j) => j.job)).toEqual([job]);
     const all = (await pack.call('GET', 'api/jobs')).json() as { jobs: { job: string }[] };
     expect(all.jobs).toHaveLength(seeded + 2);

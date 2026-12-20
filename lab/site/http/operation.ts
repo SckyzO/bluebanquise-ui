@@ -26,7 +26,8 @@ const isInteger = (text: string | null) => text !== null && /^-?\d+$/.test(text)
 function consoleOf({ world, params, query }: Ctx): Reply {
   const { host } = params;
   const h = world.byName.get(host);
-  if (h === undefined) return { status: 404, body: { error: `${host} has no BMC in the inventory` } };
+  if (h === undefined)
+    return { status: 404, body: { error: `${host} has no BMC in the inventory` } };
   const current = consoleWire(h);
   const [offset, inode] = [query.get('offset'), query.get('inode')];
   if (offset === null && inode === null) return ok(current);

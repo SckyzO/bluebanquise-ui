@@ -16,7 +16,6 @@ import { SUPERVISION_ROUTES } from './supervision';
 import { createWorldRef } from '../world';
 import { NOW, PASSWORDS, users, type Login } from './testing';
 
-
 const FORM_MESSAGE =
   'POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)';
 const NO_REASON = 'A reason is needed (one line of text, at most 1000 characters)';
