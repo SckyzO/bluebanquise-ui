@@ -9,10 +9,6 @@ type Props = {
   text: string;
   /** The longest reason the pack takes, in characters. */
   max: number;
-  /** What the field is called: a reason, or a note. Default `Reason`. */
-  label?: string;
-  /** What a refusal calls the text: "A note is required.". Default `reason`. */
-  noun?: string;
   confirmLabel: string;
   /** The button that closes it and sends nothing. Default `Cancel`. */
   cancelLabel?: string;
@@ -38,8 +34,6 @@ export function ReasonDialog({
   title,
   text,
   max,
-  label = 'Reason',
-  noun,
   confirmLabel,
   cancelLabel = 'Cancel',
   intent,
@@ -57,7 +51,7 @@ export function ReasonDialog({
   // with the action, or the action disabled it, the page heading takes the focus. A passive
   // cleanup: it runs after the Modal's, once the whole update that closed the dialog is on the page.
   useEffect(() => focusIfLost, []);
-  const error = validateReason(value, max, { noLeadingDash, noun });
+  const error = validateReason(value, max, { noLeadingDash });
   // An empty field is not an error yet: Confirm is disabled, and the label says what is expected.
   const shown = value.trim() === '' ? undefined : (error ?? undefined);
   return (
@@ -65,7 +59,7 @@ export function ReasonDialog({
       <Modal.Header title={title} description={text} onClose={onClose} />
       <Modal.Body>
         <Textarea
-          label={label}
+          label="Reason"
           labelTrailing={
             <span className="font-mono text-xs text-(--color-text-secondary)">
               {[...value.trim()].length}/{max}

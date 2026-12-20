@@ -147,14 +147,6 @@ test('a scroll region is a tab stop only where it scrolls', async ({ page }) => 
   await page.setViewportSize({ width: 1600, height: 1000 });
   expect(await textBelow(activity), 'px of Activity text under the region').toBeGreaterThan(1);
   await expect(activity).toHaveAttribute('tabindex', '0');
-
-  await page.setViewportSize({ width: 1279, height: 900 });
-  await page.goto('/hosts_oldpage/c330');
-  for (const label of ['Alerts, scrollable', 'Events, scrollable']) {
-    const region = page.getByRole('region', { name: label, exact: true });
-    await expect(region).toBeVisible();
-    await expect(region, label).not.toHaveAttribute('tabindex');
-  }
 });
 
 // How many lines the text of `l` takes.
@@ -166,41 +158,26 @@ function lineCount(l: Locator) {
   });
 }
 
-// Where the Probes column has room, a probe name keeps one line: `nameWidth` gives it 14 rem,
-// Cosmos's default being 10. g001 runs the drift check, "Matches the inventory", the longest
-// label of the seed.
-test.describe('host page at 1 920 px', () => {
+// Where the Probes section has room, a probe name keeps one line. g001 runs the drift check,
+// "Matches the inventory", the longest label of the seed.
+test.describe('host Probes at 1 920 px', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
 
   test('the longest check label keeps one line', async ({ page }) => {
-    await page.goto('/hosts_oldpage/g001');
+    await page.goto('/hosts/g001/probes');
     const name = panel(page, 'Probes').getByText('Matches the inventory', { exact: true });
     await expect(name).toBeVisible();
     expect(await lineCount(name)).toBe(1);
   });
 });
 
-// c211 is in maintenance, the widest badge of the seed: in a narrow column the title line wraps
-// between its parts, never inside the time of the last probe pass.
-for (const width of [1280, 390]) {
-  test(`at ${width} px the Supervision tile's time keeps one line`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto('/hosts_oldpage/c211');
-    const tile = page.getByRole('list', { name: 'States by source' }).getByRole('listitem').first();
-    await expect(tile).toContainText('Supervision');
-    const time = tile.locator('time');
-    await expect(time).toHaveCount(1);
-    expect(await lineCount(time)).toBe(1);
-  });
-}
-
-// At 1 440 px the Probes panel is a column of about 46 rem: Cosmos 0.13 lays each check on two
+// At 1 080 px the Probes section is a column of about 46 rem: Cosmos 0.13 lays each check on two
 // lines there (77 px with its padding), where 0.12 stacked its five parts (145 px).
-test.describe('host page at 1 440 px', () => {
-  test.use({ viewport: { width: 1440, height: 1000 } });
+test.describe('host Probes at 1 080 px', () => {
+  test.use({ viewport: { width: 1080, height: 1000 } });
 
   test('a check of the Probes panel takes two lines, not five', async ({ page }) => {
-    await page.goto('/hosts_oldpage/g001');
+    await page.goto('/hosts/g001/probes');
     const name = panel(page, 'Probes').getByText('Matches the inventory', { exact: true });
     await expect(name).toBeVisible();
     const row = name.locator('xpath=ancestor::li[1]');
@@ -208,66 +185,6 @@ test.describe('host page at 1 440 px', () => {
     const line = await name.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
     expect(height).toBeLessThan(line * 4.5);
   });
-});
-
-test.describe('host page at 1 600 px', () => {
-  test.use({ viewport: { width: 1600, height: 1000 } });
-
-  for (const host of ['c145', 'mg1', 'login1']) {
-    test(`host page rows end together on ${host}`, async ({ page }) => {
-      await page.goto(`/hosts_oldpage/${host}`);
-      await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
-      for (const [a, b] of [
-        ['Probes', 'Inventory'],
-        ['Metrics', 'Events'],
-        ['Actions', 'Drift'],
-      ]) {
-        const [x, y] = await bottoms(page, [a, b]);
-        expect(Math.abs(x - y), `${a} and ${b} end together`).toBeLessThanOrEqual(1);
-      }
-    });
-  }
-
-  // c330 has two alerts (BlueBanquiseHostError and NodeBMCUnreachable): the most the seed gives a
-  // host that is not down.
-  test('on a host with several alerts the first row still ends with Inventory', async ({
-    page,
-  }) => {
-    await page.goto('/hosts_oldpage/c330');
-    await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
-    const [probes, inventory] = await bottoms(page, ['Probes', 'Inventory']);
-    expect(Math.abs(probes - inventory)).toBeLessThanOrEqual(1);
-    expect(await textBelow(panel(page, 'Inventory'))).toBeLessThanOrEqual(1);
-    await expect(page.getByRole('region', { name: 'Alerts, scrollable' })).toHaveCount(1);
-  });
-});
-
-test('just below xl the host page flows, with no overlap and nothing clipped', async ({ page }) => {
-  await page.setViewportSize({ width: 1279, height: 900 });
-  await page.goto('/hosts_oldpage/c330');
-  await expect(page.getByRole('heading', { name: 'Probes', exact: true })).toBeVisible();
-  const names = ['Probes', 'Alerts', 'Inventory', 'Metrics', 'Events', 'Actions', 'Drift'];
-  const cards = names.map((n) => panel(page, n));
-  for (const [i, n] of names.entries()) await expect(cards[i], n).toHaveCount(1);
-  const boxes = await Promise.all(cards.map((c, i) => box(c, names[i])));
-  for (const [i, a] of boxes.entries()) {
-    for (const [j, b] of boxes.slice(i + 1).entries()) {
-      const apart =
-        a.y + a.height <= b.y + 1 ||
-        b.y + b.height <= a.y + 1 ||
-        a.x + a.width <= b.x + 1 ||
-        b.x + b.width <= a.x + 1;
-      expect(apart, `"${names[i]}" and "${names[i + 1 + j]}" must not overlap`).toBe(true);
-    }
-  }
-  for (const [i, c] of cards.entries()) {
-    expect(await textBelow(c), `${names[i]}: px of text under the card`).toBeLessThanOrEqual(1);
-  }
-  for (const label of ['Alerts, scrollable', 'Events, scrollable']) {
-    const region = page.getByRole('region', { name: label, exact: true });
-    await expect(region).toHaveCount(1);
-    expect(await textBelow(region), `${label}: px of text under the region`).toBeLessThanOrEqual(1);
-  }
 });
 
 test.describe('slurm page at 1 600 px', () => {

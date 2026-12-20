@@ -15,22 +15,9 @@ export function NodeStateBadgeView({ label, look }: { label: string; look: MarkS
 
 /**
  * The state of a node on one layer, as a badge with the map's style (the user's own, else the
- * site's). `label` replaces the state's words where a screen says it otherwise.
+ * site's).
  */
-export function NodeStateBadge({
-  layer,
-  state,
-  label,
-}: {
-  layer: Layer;
-  state: string;
-  label?: string;
-}) {
+export function NodeStateBadge({ layer, state }: { layer: Layer; state: string }) {
   const { style } = useNodeMapStyle();
-  return (
-    <NodeStateBadgeView
-      label={label ?? badgeLabel(layer, state)}
-      look={lookOf(style, layer, state)}
-    />
-  );
+  return <NodeStateBadgeView label={badgeLabel(layer, state)} look={lookOf(style, layer, state)} />;
 }
