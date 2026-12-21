@@ -159,17 +159,21 @@ describe('the production memory rules on a quiet cluster', () => {
   }
 
   it(
-    'never meets the condition of HostOutOfMemory or HostMemoryWillExhaustIn4Hours',
+    'meets the condition of HostOutOfMemory on c288 alone, at every scrape, and of HostMemoryWillExhaustIn4Hours nowhere',
     () => {
       const w = createWorld(NOW);
       // node_memory_MemAvailable_bytes over the last hour, by host.
       const scraped = new Map<string, [number, number][]>();
       const met = new Set<string>();
+      // c288 is out of memory from the baseline on: its scrapes, and those under 5 % available.
+      const c288 = { scrapes: 0, critical: 0, available: new Set<number>() };
+      let rounds = 0;
       let highestUsed = 0;
       for (let next = w.now; w.now < NOW + QUIET_MS;) {
         tick(w, w.now + 1000, STEPS);
         if (w.now < next) continue;
         next += SCRAPE_MS;
+        rounds++;
         for (const h of w.hosts) {
           const text = nodeExporterMetrics(w, h.inv.name);
           if (text === null) continue;
@@ -177,7 +181,13 @@ describe('the production memory rules on a quiet cluster', () => {
           const available = m.get('node_memory_MemAvailable_bytes')!;
           // instance:node_memory_available:percent
           const percent = (available / m.get('node_memory_MemTotal_bytes')!) * 100;
-          highestUsed = Math.max(highestUsed, 100 - percent);
+          if (h.inv.name === 'c288') {
+            c288.scrapes++;
+            if (percent < 5) c288.critical++;
+            c288.available.add(available);
+          } else {
+            highestUsed = Math.max(highestUsed, 100 - percent);
+          }
           const series = scraped.get(h.inv.name) ?? [];
           scraped.set(h.inv.name, series);
           series.push([w.now, available]);
@@ -189,7 +199,14 @@ describe('the production memory rules on a quiet cluster', () => {
           }
         }
       }
-      expect([...met].sort()).toEqual([]);
+      expect([...met].sort()).toEqual(['HostOutOfMemory c288']);
+      // c288 stays under 5 % available all along: both HostOutOfMemory rules fire after their 5 min.
+      expect(c288.scrapes).toBe(rounds);
+      expect(c288.critical).toBe(c288.scrapes);
+      // And it stays at one value: predict_linear on it never falls, from a Prometheus that has only
+      // two samples of it to one that has hours, whenever that Prometheus starts. Noise would tilt
+      // the first minutes' line down at random, and HostMemoryWillExhaustIn4Hours could then fire.
+      expect(c288.available.size).toBe(1);
       // The run read every host but c212, which is off, and the busy nodes still use most of their
       // memory: it read a loaded cluster.
       expect(scraped.size).toBe(w.hosts.length - 1);

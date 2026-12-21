@@ -3,8 +3,9 @@ import { parse } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { promRules, query, resetWorld } from './lab';
 
-// Test 7 of the lab: Prometheus loads the prod rules, evaluates them with no error, and the CPU
-// and memory recording rules give the series the packs and BBUI read.
+// Test 7 of the lab: Prometheus loads the prod rules, evaluates them with no error, the CPU and
+// memory recording rules give the series the packs and BBUI read, and HostOutOfMemory holds on the
+// baseline's host out of memory alone.
 
 const PROD = new URL('../config/rules/prod/', import.meta.url);
 const prodFiles = readdirSync(PROD).filter((f) => f.endsWith('.yml'));
@@ -92,6 +93,24 @@ describe('the recording rules', () => {
         .toBe(487);
       const hosts = (await query('instance:node_memory_used:percent')).map((s) => s.metric.host);
       expect(hosts).not.toContain('c212');
+    },
+    POLL_TIMEOUT
+  );
+});
+
+describe('the memory rules at rest', () => {
+  it(
+    'HostOutOfMemory holds on c288 alone, warning and critical, pending or firing',
+    async () => {
+      await expect
+        .poll(
+          async () =>
+            (await query('ALERTS{alertname="HostOutOfMemory"}'))
+              .map((s) => `${s.metric.host} ${s.metric.severity}`)
+              .sort(),
+          { timeout: 60_000, interval: 2_000 }
+        )
+        .toEqual(['c288 critical', 'c288 warning']);
     },
     POLL_TIMEOUT
   );

@@ -187,7 +187,8 @@ function doneJob(
   };
 }
 
-// The rules of Prometheus that fire in the baseline, whatever the hosts do.
+// The rules of Prometheus that fire in the baseline, whatever the hosts do. c288's memory follows
+// its alert, so its charts and the lab's node_exporter agree with it.
 const staticAlert = (
   a: Pick<SimAlert, 'name' | 'severity' | 'host' | 'summary'> & Partial<SimAlert>,
   now: number
@@ -204,6 +205,9 @@ const DERIVED_AGE: Record<string, number> = {
 };
 
 function baselineAlerts(w: World, now: number): void {
+  // c288 ran out of memory 40 s before the demo opens: its alert is pending since then.
+  const outOfMemory = now - 40e3;
+  host(w, 'c288').outOfMemorySince = outOfMemory;
   w.alerts.push(
     staticAlert(
       {
@@ -252,7 +256,7 @@ function baselineAlerts(w: World, now: number): void {
         host: 'c288',
         summary: 'Memory available below 5% on c288',
         state: 'pending',
-        since: now - 40e3,
+        since: outOfMemory,
         fireAt: now + 95e3,
       },
       now

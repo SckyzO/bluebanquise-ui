@@ -180,6 +180,35 @@ describe('rangeSeries', () => {
     for (const [t, v] of settled) expect(v).toBe(before.get(t));
   });
 
+  it('keeps c288 out of memory from the time it ran out, once the ring has slid past that time', () => {
+    const w = createWorld(NOW);
+    const since = w.alerts.find((a) => a.name === 'NodeMemoryPressure' && a.host === 'c288')!.since;
+    // The memory c288 had before it ran out, as the ring held it when the world was made.
+    const before = hostSeries(w, 'c288', 'memory')
+      .filter(([t]) => t < since)
+      .map(([, v]) => v);
+    const [low, high] = [Math.min(...before), Math.max(...before)];
+    // Twenty minutes of demo: the 15 minute ring no longer holds the time c288 ran out.
+    w.now = NOW + 20 * MIN;
+    for (let t = NOW + 5000; t <= w.now; t += 5000) sampleMetrics(w, t);
+    expect(hostSeries(w, 'c288', 'memory')[0][0]).toBeGreaterThan(since);
+    const got = rangeSeries(w, {
+      metric: 'memory',
+      host: 'c288',
+      start: since - 30 * MIN,
+      end: w.now,
+      stepMs: 60_000,
+    });
+    const full = got.filter(([t]) => t >= since);
+    expect(full.length).toBeGreaterThanOrEqual(20);
+    expect(full.every(([, v]) => v > 95 && v < 100)).toBe(true);
+    // Before it ran out, the memory it had then, with no slide up to the fault.
+    const room = got.filter(([t]) => t < since).map(([, v]) => v);
+    expect(room.length).toBeGreaterThanOrEqual(29);
+    expect(Math.min(...room)).toBeGreaterThanOrEqual(low - (high - low));
+    expect(Math.max(...room)).toBeLessThanOrEqual(high + (high - low));
+  });
+
   it('is a function of the world seed too', () => {
     // The same world, ring and scale as they are: only the seed changes.
     const w = createWorld(NOW);
