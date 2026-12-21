@@ -463,6 +463,36 @@ describe('the scheduler', () => {
     expect(w.running.size).toBeGreaterThan(50);
   });
 
+  // c330's BMC does not answer at load ("Redfish timeout after 10 s"), yet the host runs and its
+  // slurmd answers: Slurm schedules on it, the BMC plays no part.
+  it('gives a new job to a node whose host runs while its BMC does not answer', () => {
+    const w = createWorld(NOW);
+    expect(host(w, 'c330').power.state).toBe('bmc');
+    empty(w, 'c330');
+    // Every other CPU node drained: c330 is the only node a CPU job could take.
+    for (const h of w.hosts) {
+      if (h.group.partition === 'cpu' && h.inv.name !== 'c330') h.slurm!.drain = true;
+    }
+    const job = spawnJob(
+      w,
+      {
+        id: 1,
+        name: 'wrf_run',
+        user: 'jdoe',
+        account: 'climate',
+        partition: 'cpu',
+        nodeCount: 1,
+        perNode: 128,
+        shared: false,
+        submit: NOW,
+        reason: 'None',
+        pinned: false,
+      },
+      NOW
+    );
+    expect(job?.nodes).toEqual(['c330']);
+  });
+
   it('never ends a pinned job, and is the same for the same seed', () => {
     const run = () => {
       const w = createWorld(NOW);

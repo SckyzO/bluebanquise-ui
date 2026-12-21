@@ -61,7 +61,7 @@ describe('systemStates', () => {
       return [s.supervision.mark, s.slurm.mark, s.power.mark, s.alerts.mark];
     };
     expect(marks('c017')).toEqual(['error', 'drain', 'ok', 'error']);
-    expect(marks('c330')).toEqual(['error', 'idle', 'error', 'error']);
+    expect(marks('c330')).toEqual(['error', 'alloc', 'error', 'error']);
     expect(marks('c001')).toEqual(['ok', 'idle', 'ok', 'none']);
     expect(states('svc4').s.alerts.mark).toBe('none');
     expect(states('io01').s.slurm.mark).toBe('none');
@@ -72,7 +72,7 @@ describe('systemStates', () => {
   it('c330: Slurm still takes jobs while the node is out, BMC down', () => {
     const { s } = states('c330');
     expect(s.slurm).toMatchObject({
-      value: 'Idle',
+      value: 'Allocated',
       intent: 'warning',
       reason: 'Ready for jobs: it still takes jobs',
     });
