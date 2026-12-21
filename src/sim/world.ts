@@ -58,6 +58,11 @@ export interface SimHost {
   xid: number[];
   /** Degrees the GPUs run hotter than the load says, while a scenario heats the host. */
   heat: number;
+  /**
+   * Since when the host has been out of memory, whatever its jobs take, ms since 1970; null while
+   * it has room.
+   */
+  outOfMemorySince: number | null;
   /** `detail` says why the BMC did not answer. */
   power: { state: PowerState; detail: string };
   /** null for a host that is not a Slurm node. */
@@ -333,6 +338,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
         Math.floor(hash(i, 14, 0) * 86_400) * 1000,
       xid: new Array<number>(group.gpus).fill(0),
       heat: 0,
+      outOfMemorySince: null,
       power: { state: 'on', detail: '' },
       slurm:
         group.partition === null

@@ -2,7 +2,7 @@
 // past before them. The demo has no recorded past, so a 7-day chart shows a daily rhythm on the
 // scale of the series, and joins the measured samples without a jump.
 import { isClusterMetric, type RangeMetric, type RangeQuery } from '../data/range';
-import { clusterSeries, hash, hostSeries, seriesKey } from './metrics';
+import { clusterSeries, hash, hostSeries, OUT_OF_MEMORY_USED, seriesKey } from './metrics';
 import type { World } from './world';
 
 const MIN = 60_000;
@@ -44,7 +44,9 @@ function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, nu
  * its ring when the world was made, so the past does not move as the ring slides; a series with no
  * sample then has none, and its points are NaN). Over the 10 minutes before the ring, the
  * generated values slide to the ring's oldest sample and the noise fades, so the two parts meet
- * without a jump. A step of 0 or less, or NaN, is a RangeError.
+ * without a jump. The memory of a host that ran out of memory before the ring is the exception: it
+ * reads OUT_OF_MEMORY_USED from that time on, as the ring did, and steps there from its generated
+ * past. A step of 0 or less, or NaN, is a RangeError.
  */
 export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
   if (!(q.stepMs > 0)) throw new RangeError('The step must be more than 0 ms');
@@ -76,6 +78,12 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
   };
 
   const [oldestT, oldestV] = ring[0];
+  // Its past before that time has no sample left to slide to: the step is the fault.
+  const fullSince =
+    q.metric === 'memory' && q.host !== undefined
+      ? (w.byName.get(q.host)?.outOfMemorySince ?? null)
+      : null;
+  const fullBeforeRing = fullSince !== null && fullSince <= oldestT;
   // What the generated past is off by at the seam, and slides away over BLEND_MS.
   const offset = Number.isNaN(oldestV) ? 0 : oldestV - generated(oldestT, 0);
 
@@ -87,6 +95,10 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
       // A series that never had a sample has no past to generate: a gap, as the ring has.
       if (scale === null) {
         out.push([t, NaN]);
+        continue;
+      }
+      if (fullBeforeRing) {
+        out.push([t, t >= fullSince ? OUT_OF_MEMORY_USED : generated(t, 1)]);
         continue;
       }
       const d = oldestT - t;
