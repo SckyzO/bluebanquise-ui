@@ -11,6 +11,15 @@
 # and the healthcheck starts a Node process of its own. Measured with the limit lifted (docker update
 # -m 1g, then a restart), 8 parallel `curl -u akim:akim-lab` on the three /webui/<pack>/api/summary,
 # rounds repeated for 30 s: memory.peak 220 MiB, all answers 200. 2 x 220 rounds up to 448m.
+# Loki and Alloy, measured the same way (2026-12-20, load under 11) over 10 minutes at rest, the GPU
+# scenario through its steps, and a make lab-test under its own project. The Loki image has no cat:
+# its memory.peak is read from the host's cgroup namespace (docker run --cgroupns=host, then
+# /sys/fs/cgroup/docker/<id>/memory.peak). Highest peaks: Loki 287 MiB (2 x 287 rounds up to 576m),
+# Alloy 256 MiB, the limit it had then (256m), the site 108 MiB. Most of Alloy's peak is the page
+# cache of its 440 MiB binary, which the limit reclaims: with the limit lifted (docker update -m 1g,
+# then a restart), the GPU scenario and a make lab-test, it peaked at 220 MiB. Its 512m is twice the
+# 256 MiB its old limit capped, the highest it recorded, kept on purpose above the rule's 448m
+# (2 x 220).
 # The runner's limit is in compose.test.yml. Measure again after a change to the site.
 services:
   # The site: the simulator on the real clock, answering as the packs and slurmrestd on mg1.
@@ -29,6 +38,9 @@ services:
     environment:
       LAB_PROMETHEUS_URL: http://prometheus:9090
       LAB_ALERTMANAGER_URL: http://alertmanager:9093
+      LAB_LOKI_URL: http://loki:3100
+      LAB_ALLOY_URL: http://alloy:12345
+      LAB_SYSLOG_ADDRESS: alloy:1514
     labels:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
@@ -73,6 +85,58 @@ services:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9093/-/ready']
       interval: 2s
       # The tool is slow to start under load: failures in the first minute do not count.
+      start_period: 60s
+      start_interval: 1s
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
+
+  # Loki, single process, on the loki role's configuration (config/loki.yml). Its data directory is
+  # in memory for the tests (compose.test.yml) and an anonymous volume for the demo
+  # (compose.demo.yml), until L4 names the volumes. No healthcheck: nothing here waits on Loki, and
+  # the lab's health covers it (the image has `loki -health`, should one be needed).
+  loki:
+    image: ${LAB_LOKI_IMAGE:?}
+    read_only: true
+    mem_limit: 576m
+    volumes:
+      - ./config/loki.yml:/etc/loki/config.yml:ro
+    command: [-config.file=/etc/loki/config.yml]
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
+
+  # Alloy on the render: it takes the site's syslog on 1514 and pushes it to Loki. Its HTTP server
+  # listens on every address, so that the site can ask /-/ready, and it sends no usage report, as
+  # the role's Loki configuration sends none.
+  alloy:
+    image: ${LAB_ALLOY_IMAGE:?}
+    read_only: true
+    # The syslog source keeps nothing worth a restart.
+    tmpfs: [/var/lib/alloy/data:mode=1777]
+    mem_limit: 512m
+    volumes:
+      - ./.render/alloy:/etc/alloy:ro
+    command:
+      [
+        run,
+        /etc/alloy/config.alloy,
+        --storage.path=/var/lib/alloy/data,
+        --server.http.listen-addr=0.0.0.0:12345,
+        --disable-reporting,
+      ]
+    depends_on: [loki]
+    # The image is Ubuntu, with bash and no HTTP client: a GET of /-/ready over bash's /dev/tcp,
+    # healthy on a 200 only. lab/lab.sh up sends SIGHUP right after `up --wait`, and until its first
+    # load a SIGHUP ends Alloy (its handler comes after that load): the wait must cover that load.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'bash',
+          '-c',
+          'exec 3<>/dev/tcp/127.0.0.1/12345 && printf "GET /-/ready HTTP/1.0\r\n\r\n" >&3 && grep -q "^HTTP/1.[01] 200" <&3',
+        ]
+      interval: 2s
+      # Failures in the first minute do not count, as for the other tools.
       start_period: 60s
       start_interval: 1s
     labels:

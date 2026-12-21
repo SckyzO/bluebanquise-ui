@@ -185,7 +185,7 @@ for ps in "" "$here" "$(printf '%s\n%s' "$here" "$here")"; do
   [ "$code" -eq 0 ] || fail "FAKE_PS='$ps': up exits 0, lab.sh exits $code"
   # Up, then a reload of what the render rewrote, then the health wait (Review Focus 4).
   expect_calls "FAKE_PS='$ps': up, SIGHUP, health wait under -p bbui-lab" \
-    "$demo up -d --wait --wait-timeout 60" "$demo kill -s SIGHUP prometheus alertmanager" "$demo $wait_healthy"
+    "$demo up -d --wait --wait-timeout 60" "$demo kill -s SIGHUP prometheus alertmanager alloy" "$demo $wait_healthy"
   grep -qF "http://127.0.0.1:18080/lab/api/health" "$dir/out" || fail "FAKE_PS='$ps': no health URL"
   grep -qF "http://127.0.0.1:18080/webui/supervision/" "$dir/out" || fail "FAKE_PS='$ps': no supervision URL"
   grep -qF "Logins: lab/users/users.yml" "$dir/out" || fail "FAKE_PS='$ps': no logins line"
@@ -233,17 +233,21 @@ expect_calls "image: builds the per-worktree tag" "build -t $tag -f lab/site/Doc
 LAB_SITE_IMAGE=custom:x lab/lab.sh image > "$dir/out" 2>&1 || fail "image override: fails"
 expect_calls "image: builds the override" "build -t custom:x -f lab/site/Dockerfile ."
 
-# 11. check: promtool and amtool on the render, at the pinned versions and at the floors. Every check
-#     runs, and one failure fails the lot.
+# 11. check: promtool and amtool on the render, at the pinned versions and at the floors, then alloy
+#     validate on the render's config.alloy and loki -verify-config on lab/config/loki.yml, at the
+#     versions the lab runs. Every check runs, and one failure fails the lot.
 prom=prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
 prom_floor=prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
 am=prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
 am_floor=prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
-mkdir -p "$dir/render/prometheus/rules/prod" "$dir/render/alertmanager"
+alloy=grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+loki=grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+mkdir -p "$dir/render/prometheus/rules/prod" "$dir/render/alertmanager" "$dir/render/alloy"
 : > "$dir/render/prometheus/prometheus.yml"
 : > "$dir/render/prometheus/rules/prod/up.yml"
 : > "$dir/render/prometheus/rules/demo.yml"
 : > "$dir/render/alertmanager/alertmanager.yml"
+: > "$dir/render/alloy/config.alloy"
 render_dir=$(cd "$dir/render" && pwd -P)
 rules="/etc/prometheus/rules/demo.yml /etc/prometheus/rules/prod/up.yml"
 p="run --rm -v $render_dir/prometheus:/etc/prometheus:ro --entrypoint promtool"
@@ -255,20 +259,22 @@ expected_checks=(
   "$p $prom_floor check rules $rules"
   "$a $am check-config /etc/alertmanager/alertmanager.yml"
   "$a $am_floor check-config /etc/alertmanager/alertmanager.yml"
+  "run --rm -v $render_dir/alloy:/etc/alloy:ro $alloy validate /etc/alloy/config.alloy"
+  "run --rm -v $here/lab/config/loki.yml:/etc/loki/config.yml:ro $loki -config.file=/etc/loki/config.yml -verify-config"
 )
 : > "$FAKE_LOG"
 code=0
 LAB_RENDER="$dir/render" lab/lab.sh check > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 0 ] || fail "check: exits 0, lab.sh exits $code"
-expect_calls "check: six runs, current then floor, config, rules, then amtool" "${expected_checks[@]}"
-for line in "promtool v3.17.0 check config" "promtool v2.55.1 check rules" "amtool v0.35.1 check-config" "amtool v0.28.1 check-config"; do
+expect_calls "check: eight runs, current then floor, config, rules, amtool, then alloy and loki" "${expected_checks[@]}"
+for line in "promtool v3.17.0 check config" "promtool v2.55.1 check rules" "amtool v0.35.1 check-config" "amtool v0.28.1 check-config" "alloy v1.23.0 validate" "loki 3.7.11 verify-config"; do
   grep -qF "lab-check: $line" "$dir/out" || fail "check: no line 'lab-check: $line'"
 done
 : > "$FAKE_LOG"
 code=0
 FAKE_RUN_STATUS=1 LAB_RENDER="$dir/render" lab/lab.sh check > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 1 ] || fail "check fails: exits 1, lab.sh exits $code"
-expect_calls "check fails: all six still run" "${expected_checks[@]}"
+expect_calls "check fails: all eight still run" "${expected_checks[@]}"
 mkdir "$dir/empty"
 : > "$FAKE_LOG"
 code=0
@@ -280,17 +286,23 @@ no_compose || fail "no render: check called docker"
 # 12. The tools' images are the ones compose reads, from lab.sh.
 grep -qF '${LAB_PROMETHEUS_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_PROMETHEUS_IMAGE"
 grep -qF '${LAB_ALERTMANAGER_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_ALERTMANAGER_IMAGE"
+grep -qF '${LAB_LOKI_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_LOKI_IMAGE"
+grep -qF '${LAB_ALLOY_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_ALLOY_IMAGE"
 
-# 13. The tools run as nobody: their data in memory must be writable by it (a tmpfs is root's, 0755,
-# and Prometheus exits 1 on "queries.active: permission denied").
-for tool in prometheus alertmanager; do
+# 13. The tools run as nobody, and Loki as user 10001: their data in memory must be writable by them
+# (a tmpfs is root's, 0755, and Prometheus exits 1 on "queries.active: permission denied"). Alloy's
+# storage is in memory in every project, so its tmpfs is in compose.yml.
+for tool in prometheus alertmanager loki; do
   grep -qE "tmpfs: \[/$tool:mode=1777\]" lab/compose.test.yml || fail "compose.test.yml: the $tool tmpfs is not mode=1777"
 done
+grep -qE 'tmpfs: \[/var/lib/alloy/data:mode=1777\]' lab/compose.yml || fail "compose.yml: the alloy tmpfs is not mode=1777"
 
 # 14. The tools get a start period before their health counts: three early /-/ready failures must
-# not mark a normal start unhealthy, which would stop `up --wait`.
-for tool in prometheus alertmanager; do
+# not mark a normal start unhealthy, which would stop `up --wait`. Alloy's matters most: lab-up
+# sends it SIGHUP right after `up --wait`, and until its first load a SIGHUP ends it.
+for tool in prometheus alertmanager alloy; do
   block=$(awk -v t="  $tool:" '$0 == t {f=1; next} f && /^  [a-z]/ {f=0} f' lab/compose.yml)
+  printf '%s\n' "$block" | grep -vE '^ *#' | grep -qF '/-/ready' || fail "compose.yml: the $tool healthcheck does not ask /-/ready"
   printf '%s\n' "$block" | grep -qE '^      start_period: 60s$' || fail "compose.yml: the $tool healthcheck has no start_period: 60s"
   printf '%s\n' "$block" | grep -qE '^      start_interval: 1s$' || fail "compose.yml: the $tool healthcheck has no start_interval: 1s"
 done

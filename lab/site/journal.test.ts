@@ -31,7 +31,7 @@ beforeEach(() => {
   printed = [];
   print = createJournalPrinter(
     () => w,
-    (line) => printed.push(line)
+    (entry) => printed.push(entry.line)
   );
 });
 
@@ -66,11 +66,27 @@ describe('the journal printer', () => {
   });
 });
 
+describe('the journal printer output', () => {
+  it('gives the whole entry, with its time and its pack', () => {
+    const entries: World['journal'] = [];
+    const printer = createJournalPrinter(
+      () => w,
+      (entry) => entries.push(entry)
+    );
+    write(1);
+    printer();
+    expect(entries).toEqual([w.journal[0]]);
+    expect(entries[0].pack).toBe('supervision');
+    expect(entries[0].ts).toBe(w.journal[0].ts);
+    expect(entries[0].line).toContain('message="line 1"');
+  });
+});
+
 describe('the journal printer over a renewed world', () => {
   it("passes over the new world's lines, then prints its new ones and none of the old", () => {
     const ref = createWorldRef(w);
     const out: string[] = [];
-    const printer = createJournalPrinter(ref.get, (line) => out.push(line));
+    const printer = createJournalPrinter(ref.get, (entry) => out.push(entry.line));
     write(1);
     const old = w;
     w = ref.renew(NOW + 5000);

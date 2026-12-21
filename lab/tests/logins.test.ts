@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { call, HTTP, PASSWORDS } from './lab';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { call, HTTP, lokiLines, PASSWORDS } from './lab';
 
 // Test 5 of the lab: the packs' logins, through Apache. The `refused` audit lines of the two
-// refused writes are asserted by the pack handler's unit tests (lab/site/http/supervision.test.ts),
-// on the same handler and world: the runner cannot read the site's stdout. From L3 they reach
-// Loki, and the lab asserts them there.
+// refused writes are pinned by the pack handler's unit tests (lab/site/http/supervision.test.ts),
+// and the lab asserts them in Loki, where the site sends them as syslog: the runner cannot read
+// the site's stdout.
 
 const SUPERVISION = `${HTTP}/webui/supervision`;
 const akim = { user: 'akim', password: PASSWORDS.akim };
@@ -12,6 +12,13 @@ const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
 
 const FORM_MESSAGE =
   'POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)';
+
+// When this file starts: Loki holds the lines it makes from then on.
+let t0 = 0;
+
+beforeAll(() => {
+  t0 = Date.now();
+});
 
 describe('the packs behind Apache', () => {
   it('answer no credentials with 401 and the realm', async () => {
@@ -76,5 +83,25 @@ describe('the packs behind Apache', () => {
     const after = await lastProbe();
     expect(after).not.toBeNull();
     expect(Date.parse(after ?? '')).toBeGreaterThan(before === null ? 0 : Date.parse(before));
+  });
+
+  it('leave the two refused writes in Loki, as the pack prints them', async () => {
+    await expect
+      .poll(
+        async () =>
+          (
+            await lokiLines(
+              '{job="syslog", host="mg1", app="bluebanquise-supervision-api"} |= "result=\\"refused\\""',
+              t0
+            )
+          ).map(({ line }) => line),
+        { timeout: 30_000, interval: 1_000 }
+      )
+      .toEqual(
+        expect.arrayContaining([
+          'AUDIT user="akim" pack="supervision" action="POST /api/hosts/c001/probe" hosts="" result="refused" job="" message="operator level needed, akim is viewer"\n',
+          `AUDIT user="jdoe" pack="supervision" action="POST /api/hosts/c001/probe" hosts="" result="refused" job="" message="${FORM_MESSAGE}"\n`,
+        ])
+      );
   });
 });

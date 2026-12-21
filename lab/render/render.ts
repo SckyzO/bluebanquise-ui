@@ -1,4 +1,5 @@
 import { stringify } from 'yaml';
+import { renderAlloy } from './alloy';
 import { renderAlertmanager } from './alertmanager';
 import { renderPrometheus, type Inventory } from './prometheus';
 import { RenderError, type Reference } from './reference';
@@ -59,5 +60,6 @@ export function render(input: RenderInput): Map<string, string> {
   files.set('prometheus/rules/bluebanquise.yml', HEADER + reference.alerts.custom);
   files.set('prometheus/rules/demo.yml', demoRules);
   files.set('alertmanager/alertmanager.yml', generated(renderAlertmanager(reference.alertmanager)));
+  files.set('alloy/config.alloy', renderAlloy(reference.loki, inventory));
   return files;
 }

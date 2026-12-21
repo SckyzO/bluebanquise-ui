@@ -3,7 +3,7 @@ import type { World } from '../../src/sim/world';
 // The lab's health: what /lab/api/health gives, and what `wait-healthy` waits on.
 
 export type HealthPart = {
-  name: 'site' | 'prometheus' | 'targets' | 'rules' | 'alertmanager';
+  name: 'site' | 'prometheus' | 'targets' | 'rules' | 'alertmanager' | 'loki' | 'logs' | 'alloy';
   ok: boolean;
   detail: string;
 };
@@ -15,6 +15,8 @@ type Deps = {
   now(): number;
   prometheus: string;
   alertmanager: string;
+  loki: string;
+  alloy: string;
   /** The prod rule files, by name: each must be loaded from a `/rules/prod/` directory. */
   prodRules: readonly string[];
   timeoutMs?: number;
@@ -54,8 +56,13 @@ async function part(
   }
 }
 
-async function ready(base: string, timeoutMs: number): Promise<{ ok: boolean; detail: string }> {
-  const answer = await call(`${base}/-/ready`, timeoutMs);
+/** Asks `path` of `base` (Prometheus, Alertmanager and Alloy: `/-/ready`; Loki: `/ready`). */
+async function ready(
+  base: string,
+  path: string,
+  timeoutMs: number
+): Promise<{ ok: boolean; detail: string }> {
+  const answer = await call(`${base}${path}`, timeoutMs);
   return {
     ok: answer.status === 200,
     detail: answer.status === 200 ? 'ready' : `status ${answer.status}`,
@@ -102,16 +109,43 @@ async function rulesPart(
   return { ok: true, detail: `${rules.length} rules` };
 }
 
-/** Asks the site's clock, Prometheus and Alertmanager at once. */
+const LOGS_WINDOW_MS = 60_000;
+
+/** Loki's last minute of the lab's lines: a stream holds a value, and the value's age. */
+async function logsPart(
+  base: string,
+  now: number,
+  timeoutMs: number
+): Promise<{ ok: boolean; detail: string }> {
+  // Nanoseconds are written from the milliseconds, never computed as numbers past 2^53.
+  const query = new URLSearchParams({
+    query: '{job="syslog"}',
+    limit: '1',
+    start: `${now - LOGS_WINDOW_MS}000000`,
+    end: `${now}000000`,
+  });
+  const answer = await call(`${base}/loki/api/v1/query_range?${query}`, timeoutMs);
+  if (answer.status !== 200) return { ok: false, detail: `status ${answer.status}` };
+  const body = (await answer.json()) as { data: { result: Array<{ values: string[][] }> } };
+  const time = body.data.result.find((stream) => stream.values.length > 0)?.values[0]?.[0];
+  if (time === undefined) return { ok: false, detail: 'no line in the last minute' };
+  const valueMs = Number(time.slice(0, -6));
+  return { ok: true, detail: `last line ${Math.floor((now - valueMs) / 1000)} s ago` };
+}
+
+/** Asks the site's clock, Prometheus, Alertmanager, Loki and Alloy at once. */
 export async function checkHealth(deps: Deps): Promise<HealthReport> {
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const lag = deps.now() - deps.world().now;
   const site: HealthPart = { name: 'site', ok: lag < MAX_SITE_LAG_MS, detail: `lag ${lag} ms` };
   const others = await Promise.all([
-    part('prometheus', timeoutMs, () => ready(deps.prometheus, timeoutMs)),
+    part('prometheus', timeoutMs, () => ready(deps.prometheus, '/-/ready', timeoutMs)),
     part('targets', timeoutMs, () => targetsPart(deps.prometheus, timeoutMs)),
     part('rules', timeoutMs, () => rulesPart(deps.prometheus, deps.prodRules, timeoutMs)),
-    part('alertmanager', timeoutMs, () => ready(deps.alertmanager, timeoutMs)),
+    part('alertmanager', timeoutMs, () => ready(deps.alertmanager, '/-/ready', timeoutMs)),
+    part('loki', timeoutMs, () => ready(deps.loki, '/ready', timeoutMs)),
+    part('logs', timeoutMs, () => logsPart(deps.loki, deps.now(), timeoutMs)),
+    part('alloy', timeoutMs, () => ready(deps.alloy, '/-/ready', timeoutMs)),
   ]);
   const parts = [site, ...others];
   return { ok: parts.every((p) => p.ok), parts };

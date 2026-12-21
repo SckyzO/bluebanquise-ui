@@ -9,6 +9,8 @@ import { checkHealth, unhealthyMessage, waitHealthy } from './health';
 import { createNotifications } from './notifications';
 import { readSlurmrestdLogin, type SlurmrestdLogin } from './http/slurmrestd';
 import { createJournalPrinter } from './journal';
+import { createLogFollower } from './logs';
+import { auditMessage, createSyslogSender, hostMessage, parseSyslogAddress } from './syslog';
 import { SITE_PORTS, SiteError, siteAnswers, startSite } from './site';
 import { createWorldRef } from './world';
 
@@ -54,28 +56,46 @@ function required(name: string): string {
 async function serve(): Promise<number> {
   const prometheus = required('LAB_PROMETHEUS_URL');
   const alertmanager = required('LAB_ALERTMANAGER_URL');
+  const loki = required('LAB_LOKI_URL');
+  const alloy = required('LAB_ALLOY_URL');
   const prodRules = required('LAB_PROD_RULES')
     .split(',')
     .map((name) => name.trim())
     .filter((name) => name !== '');
+  const syslogValue = required('LAB_SYSLOG_ADDRESS');
+  const syslogAddress = parseSyslogAddress(syslogValue);
+  if (syslogAddress === null) {
+    throw new SiteError(`LAB_SYSLOG_ADDRESS must be <host>:<port>, got "${syslogValue}"`);
+  }
   const slurmrestd = readLogin(join(USERS_DIR, 'slurmrestd.yml'));
   const ref = createWorldRef(createWorld(Date.now()));
   const world = ref.get;
   const users = createUsersReader(USERS_DIR, log);
-  const print = createJournalPrinter(world, (line) => process.stdout.write(`${line}\n`));
+  const syslog = createSyslogSender({ ...syslogAddress, log });
+  const printJournal = createJournalPrinter(world, (entry) => {
+    process.stdout.write(`${entry.line}\n`);
+    syslog.send(auditMessage(entry));
+  });
+  const followLogs = createLogFollower(world);
+  // Every change of the world: the new audit lines are printed and sent, the new host lines sent.
+  const publish = (): void => {
+    printJournal();
+    for (const line of followLogs()) syslog.send(hostMessage(line));
+  };
   // The clock starts once the site listens. A write that comes before has no clock to rearm: the
   // clock's first arming sees its timers.
   let rearm = (): void => {};
   const afterWrite = (): void => {
     rearm();
-    print();
+    publish();
   };
   const director = createLabDirector({ ref, now: Date.now, afterWrite });
   const control = createControlHandler({
     world,
     director,
     notifications: createNotifications(),
-    health: () => checkHealth({ world, now: Date.now, prometheus, alertmanager, prodRules }),
+    health: () =>
+      checkHealth({ world, now: Date.now, prometheus, alertmanager, loki, alloy, prodRules }),
     now: Date.now,
     log,
     afterWrite,
@@ -90,7 +110,7 @@ async function serve(): Promise<number> {
     log,
     afterWrite,
   });
-  const clock = startClock(world, print, log);
+  const clock = startClock(world, publish, log);
   rearm = clock.rearm;
   const { supervision, operation, slurm, slurmrestd: rest } = site.ports;
   const { node, dcgm, ipmi, slurmExporter, supervisionExporter } = site.ports;
@@ -100,6 +120,7 @@ async function serve(): Promise<number> {
   );
   await stopped;
   clock.stop();
+  await syslog.close();
   await site.stop();
   return 0;
 }

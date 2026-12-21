@@ -6,6 +6,8 @@ services:
     tmpfs: [/prometheus:mode=1777]
   alertmanager:
     tmpfs: [/alertmanager:mode=1777]
+  loki:
+    tmpfs: [/loki:mode=1777]
 
   runner:
     image: bluebanquise-ui-dev:latest
@@ -28,4 +30,5 @@ services:
       LAB_PROMETHEUS: http://prometheus:9090
       LAB_ALERTMANAGER: http://alertmanager:9093
       LAB_CONTROL: http://site:8081
+      LAB_LOKI: http://loki:3100
     command: [pnpm, vitest, run, --config, lab/tests/vitest.config.ts]

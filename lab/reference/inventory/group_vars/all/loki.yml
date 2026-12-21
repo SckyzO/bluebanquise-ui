@@ -1,0 +1,9 @@
+# The loki role's variables (collections/infrastructure/roles/loki), as the lab sets them.
+# Alloy listens on every address of its container: the site sends from another one.
+loki_syslog_ip: 0.0.0.0
+loki_syslog_port: 1514
+# Loki, as Alloy reaches it on the lab's network.
+loki_ip: loki
+loki_port: 3100
+# Proposed, new: the role renders one Alloy rule per function group, setting this label.
+loki_group_label: fn

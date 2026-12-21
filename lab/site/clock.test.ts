@@ -147,3 +147,19 @@ describe('a throw in the world', () => {
     expect(onChange).toHaveBeenCalledTimes(4);
   });
 });
+
+describe('a throw in onChange', () => {
+  it('is logged once, and the next tick still comes and calls onChange again', () => {
+    onChange.mockImplementationOnce(() => {
+      throw new Error('change boom');
+    });
+    clock = start();
+    vi.advanceTimersByTime(1000);
+    expect(logged).toEqual(['a tick or a timer failed: Error: change boom']);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(w.now).toBe(NOW + 2000);
+    expect(logged).toHaveLength(1);
+  });
+});
