@@ -578,7 +578,8 @@ describe('the Director', () => {
         return 'job';
       },
     });
-    // The browser's path (`createSimulatorSource`): `runAction` sends, then journals what the pack took.
+    // `runAction` as `createSimulatorSource` calls it, with a stand-in env: it sends, then journals
+    // what the pack took.
     const recorded: string[] = [];
     const env = { act, outSince: () => null, record: (e: ActionRecord) => recorded.push(e.action) };
     const director = createDirector({
@@ -595,7 +596,7 @@ describe('the Director', () => {
       for (let t = 1; t <= 6; t++) advance(world, NOW + t * 7000);
     }).not.toThrow();
     expect(director.getState()).toMatchObject({ step: 3, auto: false, error: 'c001 is busy' });
-    // Step 4 acknowledges g042, which the pack takes, then starts its maintenance, which it refuses:
+    // Step 5 acknowledges g042, which the pack takes, then starts its maintenance, which it refuses:
     // only the acknowledge reaches the journal.
     expect(recorded).toEqual([actionName('supervision', 'acknowledge')]);
     director.next();
