@@ -1,3 +1,4 @@
+import { AlertBanner } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -50,6 +51,26 @@ function show(
 }
 
 const line = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-next-line]');
+
+/**
+ * The tint Cosmos gives an `AlertBanner` of `intent`, by no colour's name: the classes of its
+ * `surface` (the banner) or of its `text` (the body) that a `warning` banner lacks. No run's tone is
+ * `warning`, so what is left is the intent's own.
+ */
+function bannerTint(intent: 'info' | 'success' | 'danger', part: 'surface' | 'text') {
+  const classesOf = (of: typeof intent | 'warning') => {
+    const { container, unmount } = render(<AlertBanner intent={of}>Body</AlertBanner>);
+    const banner = within(container);
+    const element = part === 'surface' ? banner.getByRole('alert') : banner.getByText('Body');
+    const classes = [...element.classList];
+    unmount();
+    return classes;
+  };
+  const warning = new Set(classesOf('warning'));
+  const tint = classesOf(intent).filter((name) => !warning.has(name));
+  if (tint.length === 0) throw new Error(`Cosmos draws ${intent} and warning alike`);
+  return tint.join(' ');
+}
 
 describe('NextLine', () => {
   it('reads the number of the next step, and skips a Drain nobody can act on', () => {
@@ -125,11 +146,12 @@ describe('NextLine', () => {
 
   it('takes the tone of the run: info while it goes, success when done, danger when stopped', () => {
     const { container, again } = show('c017', GOING);
-    expect(line(container)!.className).toMatch(/blue/);
+    // The frame has the surface of an AlertBanner of the run's intent.
+    expect(line(container)).toHaveClass(bannerTint('info', 'surface'));
     again(DONE);
-    expect(line(container)!.className).toMatch(/green/);
+    expect(line(container)).toHaveClass(bannerTint('success', 'surface'));
     again(STOPPED);
-    expect(line(container)!.className).toMatch(/red/);
+    expect(line(container)).toHaveClass(bannerTint('danger', 'surface'));
   });
 
   it("shows for a run on a node in production, and hands the focus to the page's h1 when Stop ends it", () => {

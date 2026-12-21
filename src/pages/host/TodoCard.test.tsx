@@ -1,4 +1,6 @@
+import { AlertBanner, Button, type ButtonProps } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { CirclePause } from 'lucide-react';
 import { createRef, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
@@ -104,6 +106,38 @@ const hasRow = (n: number) => rows().some((li) => numberOf(li) === String(n));
 const doneLine = () => screen.getByText(/^Done:/).closest('p')!;
 const isPrimary = (b: HTMLElement) => b.className.includes('shadow-sm');
 
+/** The classes Cosmos draws a step's small primary `Button` with in `intent`: its whole look. */
+function primaryLook(intent: ButtonProps['intent']) {
+  const { container, unmount } = render(
+    <Button variant="primary" intent={intent} size="sm" icon={CirclePause}>
+      Look
+    </Button>
+  );
+  const look = (container.firstElementChild as HTMLElement).className;
+  unmount();
+  return look;
+}
+
+/**
+ * The tint Cosmos gives an `AlertBanner` of `intent`, by no colour's name: the classes of its
+ * `surface` (the banner) or of its `text` (the body) that a `warning` banner lacks. No run's tone is
+ * `warning`, so what is left is the intent's own.
+ */
+function bannerTint(intent: 'info' | 'success' | 'danger', part: 'surface' | 'text') {
+  const classesOf = (of: typeof intent | 'warning') => {
+    const { container, unmount } = render(<AlertBanner intent={of}>Body</AlertBanner>);
+    const banner = within(container);
+    const element = part === 'surface' ? banner.getByRole('alert') : banner.getByText('Body');
+    const classes = [...element.classList];
+    unmount();
+    return classes;
+  };
+  const warning = new Set(classesOf('warning'));
+  const tint = classesOf(intent).filter((name) => !warning.has(name));
+  if (tint.length === 0) throw new Error(`Cosmos draws ${intent} and warning alike`);
+  return tint.join(' ');
+}
+
 describe('TodoCard', () => {
   it('heads with "Back to production", "2 of 6 done", a segmented progress, and "Run the remaining steps"', () => {
     const { headingRef } = show('c017');
@@ -153,6 +187,8 @@ describe('TodoCard', () => {
     expect(doneLine()).toHaveTextContent(/^Done: Down since .* UTC: Not responding/);
   });
   it('c330: Drain is row 1, to do with its words, and the badge reads "1 of 6 done"', () => {
+    // Without this, the check below could pass on two intents Cosmos draws alike.
+    expect(primaryLook('danger')).not.toBe(primaryLook('brand'));
     const { onOpen } = show('c330');
     expect(screen.getByText('1 of 6 done')).toBeInTheDocument();
     expect(row(1)).toHaveTextContent('Drain it in Slurm');
@@ -160,7 +196,7 @@ describe('TodoCard', () => {
     const drain = within(row(1)).getByRole('button', { name: 'Drain…' });
     // The next step is the primary button; Drain left to do has the danger look.
     expect(isPrimary(drain)).toBe(true);
-    expect(drain.className).toMatch(/red/);
+    expect(drain).toHaveClass(primaryLook('danger'), { exact: true });
     expect(row(1).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'failed');
     fireEvent.click(drain);
     expect(onOpen).toHaveBeenCalledWith('drain', expect.anything());
@@ -357,7 +393,8 @@ describe('TodoCard', () => {
     // The same region now holds the message.
     expect(screen.getByRole('status')).toBe(status);
     expect(status).toHaveTextContent('back runs');
-    expect(status.parentElement!.className).toMatch(/text-blue-/);
+    // The run goes: the line has the text of an info banner.
+    expect(status.parentElement).toHaveClass(bannerTint('info', 'text'));
   });
 
   it("keeps Run, with the run's last status in place of its reason, once the run has ended", () => {
@@ -390,7 +427,8 @@ describe('TodoCard', () => {
     expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
-    expect(screen.getByRole('status').parentElement!.className).toMatch(/text-red-/);
+    // Stopped: the text of a danger banner.
+    expect(screen.getByRole('status').parentElement).toHaveClass(bannerTint('danger', 'text'));
   });
 
   it('runs the remaining steps when it is enabled', () => {
