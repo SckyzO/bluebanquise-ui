@@ -159,8 +159,9 @@ describe('the answers the CLI cannot trust', () => {
     const refusing: typeof fetch = async (url, init) => {
       const res = await fetch(url, init);
       if (!String(url).endsWith('/scenario/autoplay')) return res;
-      const state = { ...(await res.json()), step: -1, auto: false, error: 'g042 is not latched' };
-      return new Response(JSON.stringify(state), { status: 200 });
+      const state = (await res.json()) as Record<string, unknown>;
+      const refused = { ...state, step: -1, auto: false, error: 'g042 is not latched' };
+      return new Response(JSON.stringify(refused), { status: 200 });
     };
     const code = await scenarioCommand(base, 'gpu', true, {
       fetch: refusing,
