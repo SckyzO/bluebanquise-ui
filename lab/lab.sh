@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The lab's compose projects, driven by make. Usage: lab/lab.sh image | test | test-slow | up | check | down | clean
+# The lab's compose projects, driven by make. Usage: lab/lab.sh image | test | test-slow | up | check | scenario | reset | logs | down | clean
 #
 #   image The site image built (make lab-image), under the tag compose runs.
 #   test  The lab tests (make lab-test): the lab under a project of this worktree's own, its health
@@ -14,6 +14,10 @@
 #         and at the floors (the oldest the rules and the configuration must still load in), then
 #         config.alloy by alloy validate and lab/config/loki.yml by loki -verify-config, at the
 #         versions the lab runs. Every check runs; the exit status is 1 when one failed.
+#   scenario <id> [auto], reset, logs
+#         The running demo driven and followed from the terminal (make lab-scenario, lab-reset,
+#         lab-logs): the next step of a scenario, or its autoplay; a new world; the site's log. Each
+#         refuses when this worktree's lab does not run.
 #   down  The demo stopped, its volumes kept (make lab-down).
 #   clean The demo stopped and its volumes dropped (make lab-clean).
 #
@@ -132,6 +136,23 @@ lab_up() {
   echo "Logins: lab/users/users.yml"
 }
 
+# lab_runs <command>: exits 1, with a message, unless this worktree's lab is the one that runs. The
+# lab runs another worktree's build otherwise, whose commands may differ.
+lab_runs() {
+  local running
+  running=$(docker ps --filter label=com.docker.compose.project=bbui-lab \
+    --filter label=com.docker.compose.service=site \
+    --format '{{.Label "org.bluebanquise-ui.lab.worktree"}}' | sort -u | head -n 1 || true)
+  if [ -z "$running" ]; then
+    echo "lab-$1: no lab is running: make lab-up first" >&2
+    exit 1
+  fi
+  if [ "$running" != "$LAB_WORKTREE" ]; then
+    echo "lab-$1: the lab of $running is running: run it from there" >&2
+    exit 1
+  fi
+}
+
 # <image> -> its tag, without the digest.
 version() {
   local tag=${1#*:}
@@ -183,13 +204,29 @@ case "${1:-}" in
   test-slow) lab_test pnpm vitest run --config lab/tests/vitest.slow.config.ts ;;
   up) lab_up ;;
   check) lab_check ;;
+  scenario)
+    if [ -z "${2:-}" ]; then
+      echo "lab-scenario: name the scenario: make lab-scenario S=gpu (or rack, plan), AUTO=1 for autoplay" >&2
+      exit 2
+    fi
+    lab_runs scenario
+    exec "${demo_down[@]}" exec -T site node /app/dist-lab/main.js scenario "${@:2}"
+    ;;
+  reset)
+    lab_runs reset
+    exec "${demo_down[@]}" exec -T site node /app/dist-lab/main.js reset
+    ;;
+  logs)
+    lab_runs logs
+    exec "${demo_down[@]}" logs --follow --tail 100 site
+    ;;
   # Prometheus and Alertmanager keep their data in their images' anonymous volumes, and Loki in the
   # one compose.demo.yml gives it, which a plain down would orphan and clean never removes. Until L4
   # names the volumes worth keeping, down drops them: drop --volumes from down once it does.
   down) "${demo_down[@]}" down --volumes ;;
   clean) "${demo_down[@]}" down --volumes --remove-orphans ;;
   *)
-    echo "usage: lab/lab.sh image | test | test-slow | up | check | down | clean" >&2
+    echo "usage: lab/lab.sh image | test | test-slow | up | check | scenario <id> [auto] | reset | logs | down | clean" >&2
     exit 2
     ;;
 esac

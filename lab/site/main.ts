@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createUsersReader, USERS_DIR } from '../../server/auth/users';
 import { createWorld } from '../../src/sim/world';
+import { resetCommand, scenarioCommand } from './cli';
 import { startClock } from './clock';
 import { createLabDirector } from './director';
 import { createControlHandler } from './http/control';
@@ -153,10 +154,23 @@ async function waitUntilHealthy(argument: string | undefined): Promise<number> {
   return 1;
 }
 
+const CONTROL_URL = `http://127.0.0.1:${SITE_PORTS.control}`;
+const CLI_DEPS = { fetch, print: log };
+
+async function scenarioFromArgv(id: string | undefined, third: string | undefined) {
+  if (id === undefined || (third !== undefined && third !== 'auto')) {
+    log('scenario needs a scenario id, then auto or nothing');
+    return 2;
+  }
+  return scenarioCommand(CONTROL_URL, id, third === 'auto', CLI_DEPS);
+}
+
 async function run(command: string, argument: string | undefined): Promise<number> {
   try {
     if (command === 'serve') return await serve();
     if (command === 'wait-healthy') return await waitUntilHealthy(argument);
+    if (command === 'scenario') return await scenarioFromArgv(argument, process.argv[4]);
+    if (command === 'reset') return await resetCommand(CONTROL_URL, CLI_DEPS);
     if (command === 'healthcheck') return (await siteAnswers('127.0.0.1', SITE_PORTS)) ? 0 : 1;
   } catch (error) {
     if (error instanceof SiteError) {
@@ -165,7 +179,9 @@ async function run(command: string, argument: string | undefined): Promise<numbe
     }
     throw error;
   }
-  log(`unknown command "${command}": the commands are serve, healthcheck and wait-healthy`);
+  log(
+    `unknown command "${command}": the commands are serve, healthcheck, wait-healthy, scenario and reset`
+  );
   return 2;
 }
 

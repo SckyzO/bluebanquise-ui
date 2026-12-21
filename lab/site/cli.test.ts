@@ -1,0 +1,147 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Director } from '../../src/sim/director';
+import { createWorld } from '../../src/sim/world';
+import { resetCommand, scenarioCommand } from './cli';
+import { createLabDirector } from './director';
+import { createControlHandler } from './http/control';
+import { readPage } from './http/page';
+import { createNotifications } from './notifications';
+import { createWorldRef, type WorldRef } from './world';
+
+const PAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'control');
+const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+const NO_STEP_LEFT = 'lab-scenario: GPU failure on g042 has no step left';
+const STEP_1 = 'GPU failure on g042: step 1 of 8, GPU 2 of g042 overheats';
+
+let server: Server;
+let base: string;
+let ref: WorldRef;
+let director: Director;
+let lines: string[];
+
+beforeEach(async () => {
+  ref = createWorldRef(createWorld(NOW));
+  lines = [];
+  const now = () => NOW;
+  director = createLabDirector({ ref, now, afterWrite: () => undefined });
+  server = createServer(
+    createControlHandler({
+      world: ref.get,
+      director,
+      notifications: createNotifications(),
+      health: () => Promise.resolve({ ok: true, parts: [] }),
+      stepAlert: () => Promise.reject(new Error('not used')),
+      links: { grafana: null, prometheus: null, alertmanager: null },
+      page: readPage(PAGE_DIR),
+      now,
+      log: () => undefined,
+      afterWrite: () => undefined,
+    })
+  );
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterEach(() => {
+  server.closeAllConnections();
+  return new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+const deps = () => ({ fetch, print: (line: string) => lines.push(line) });
+const scenario = (id: string, auto = false) => scenarioCommand(base, id, auto, deps());
+const expectText = (id: string, step: number) =>
+  `Expect: ${director.scenarios.find((s) => s.id === id)!.steps[step].expect.text}`;
+
+describe('scenarioCommand', () => {
+  it('selects the scenario and plays its first step, with what to expect', async () => {
+    expect(await scenario('gpu')).toBe(0);
+    expect(lines).toEqual([STEP_1, expectText('gpu', 0)]);
+    expect(director.getState().step).toBe(0);
+  });
+
+  it('plays the next step on the second run, with no new select', async () => {
+    await scenario('gpu');
+    lines.length = 0;
+    expect(await scenario('gpu')).toBe(0);
+    expect(lines[0]).toMatch(/^GPU failure on g042: step 2 of 8, /);
+    expect(lines[1]).toBe(expectText('gpu', 1));
+  });
+
+  it('starts another scenario again at its first step', async () => {
+    await scenario('rack');
+    await scenario('rack');
+    lines.length = 0;
+    expect(await scenario('gpu')).toBe(0);
+    expect(lines[0]).toBe(STEP_1);
+  });
+
+  it('turns autoplay on, and says it first', async () => {
+    expect(await scenario('gpu', true)).toBe(0);
+    expect(lines).toEqual(['Autoplay on: a step every 45 s.', STEP_1, expectText('gpu', 0)]);
+    expect(director.getState().auto).toBe(true);
+  });
+
+  it('refuses autoplay at the last step, with no Autoplay line', async () => {
+    for (let i = 0; i < 8; i++) await scenario('gpu');
+    lines.length = 0;
+    expect(await scenario('gpu', true)).toBe(1);
+    expect(lines).toEqual([NO_STEP_LEFT]);
+  });
+
+  it('posts nothing when autoplay is already on for that scenario', async () => {
+    await scenario('gpu', true);
+    lines.length = 0;
+    expect(await scenario('gpu', true)).toBe(0);
+    expect(lines).toEqual(['Autoplay is already on: GPU failure on g042, step 1 of 8.']);
+    expect(director.getState().step).toBe(0);
+  });
+
+  it('refuses a step past the last', async () => {
+    for (let i = 0; i < 8; i++) await scenario('gpu');
+    lines.length = 0;
+    expect(await scenario('gpu')).toBe(1);
+    expect(lines).toEqual([NO_STEP_LEFT]);
+  });
+
+  it('refuses an unknown scenario with the API words', async () => {
+    expect(await scenario('nope')).toBe(1);
+    expect(lines).toEqual(['lab-scenario: Unknown scenario nope: gpu, rack, plan']);
+  });
+
+  it('says so when the control API does not answer', async () => {
+    const closed = createServer();
+    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+    const dead = `http://127.0.0.1:${(closed.address() as AddressInfo).port}`;
+    await new Promise<void>((resolve) => closed.close(() => resolve()));
+    expect(await scenarioCommand(dead, 'gpu', false, deps())).toBe(1);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].startsWith('lab-scenario: the control API does not answer:')).toBe(true);
+  });
+});
+
+describe('resetCommand', () => {
+  it('renews the world and the Director', async () => {
+    await scenario('gpu');
+    const before = ref.get();
+    lines.length = 0;
+    expect(await resetCommand(base, deps())).toBe(0);
+    expect(lines).toEqual([
+      'The world is new, from seed 20261211; Prometheus, Alertmanager and Loki keep their data.',
+    ]);
+    expect(ref.get()).not.toBe(before);
+    expect(director.getState().scenario).toBeNull();
+  });
+
+  it('says so when the control API does not answer', async () => {
+    const failing = {
+      fetch: () => Promise.reject(new Error('boom')),
+      print: (line: string) => lines.push(line),
+    };
+    expect(await resetCommand(base, failing)).toBe(1);
+    expect(lines).toEqual(['lab-reset: the control API does not answer: boom']);
+  });
+});

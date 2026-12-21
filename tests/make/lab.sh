@@ -31,7 +31,7 @@ cat > "$dir/bin/docker" << 'EOF'
 # (it removes the runner's container), and an up that had created nothing yet goes on and starts
 # the lab after that down. A blocked command also ends once the check's files are gone, so that it
 # never outlives the check.
-# `exec` answers FAKE_EXEC_STATUS (0 by default) and `kill` 0.
+# `exec` answers FAKE_EXEC_STATUS (0 by default), `kill` and `logs` 0.
 # `ps` is the guard of lab-up: it answers FAKE_PS, the worktrees whose lab runs, and is not logged.
 if [ "${1:-}" = ps ]; then
   printf '%s' "${FAKE_PS:-}"
@@ -52,6 +52,7 @@ for arg in "$@"; do
     build) exit 0 ;;
     exec) exit "${FAKE_EXEC_STATUS:-0}" ;;
     kill) exit 0 ;;
+    logs) exit 0 ;;
     down)
       if [ -n "${FAKE_RELEASE:-}" ]; then : > "$FAKE_RELEASE"; fi
       exit "${FAKE_DOWN_STATUS:-0}"
@@ -307,5 +308,51 @@ for tool in prometheus alertmanager alloy; do
   printf '%s\n' "$block" | grep -qE '^      start_interval: 1s$' || fail "compose.yml: the $tool healthcheck has no start_interval: 1s"
 done
 
-[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks and lab-down are checked"
+# 15. scenario, reset and logs drive the running demo, on its compose client without the render. Each
+#     checks that this worktree's lab runs: none, or another worktree's, is refused with no compose.
+site_exec="$demo_base exec -T site node /app/dist-lab/main.js"
+for cmd in "scenario gpu" reset logs; do
+  name=${cmd%% *}
+  : > "$FAKE_LOG"
+  code=0
+  FAKE_PS="" lab/lab.sh $cmd > "$dir/out" 2>&1 || code=$?
+  [ "$code" -eq 1 ] || fail "$name with no lab: exits 1, lab.sh exits $code"
+  grep -qxF "lab-$name: no lab is running: make lab-up first" "$dir/out" || fail "$name with no lab: no message"
+  no_compose || fail "$name with no lab: called compose"
+  : > "$FAKE_LOG"
+  code=0
+  FAKE_PS=/elsewhere/bbui-ui lab/lab.sh $cmd > "$dir/out" 2>&1 || code=$?
+  [ "$code" -eq 1 ] || fail "$name with another lab: exits 1, lab.sh exits $code"
+  grep -qxF "lab-$name: the lab of /elsewhere/bbui-ui is running: run it from there" "$dir/out" || fail "$name with another lab: no message naming it"
+  no_compose || fail "$name with another lab: called compose"
+done
+
+: > "$FAKE_LOG"
+FAKE_PS="$here" lab/lab.sh scenario gpu > "$dir/out" 2>&1 || fail "scenario gpu fails"
+expect_calls "scenario gpu: one exec on the demo" "$site_exec scenario gpu"
+: > "$FAKE_LOG"
+FAKE_PS="$here" lab/lab.sh scenario gpu auto > "$dir/out" 2>&1 || fail "scenario gpu auto fails"
+expect_calls "scenario gpu auto: one exec on the demo" "$site_exec scenario gpu auto"
+: > "$FAKE_LOG"
+code=0
+FAKE_PS="$here" FAKE_EXEC_STATUS=1 lab/lab.sh scenario gpu > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "scenario gpu, the command fails: lab.sh exits 1, not $code"
+: > "$FAKE_LOG"
+FAKE_PS="$here" lab/lab.sh reset > "$dir/out" 2>&1 || fail "reset fails"
+expect_calls "reset: one exec on the demo" "$site_exec reset"
+: > "$FAKE_LOG"
+FAKE_PS="$here" lab/lab.sh logs > "$dir/out" 2>&1 || fail "logs fails"
+expect_calls "logs: follows the site's log" "$demo_base logs --follow --tail 100 site"
+
+# The id is checked first: a missing one exits 2 with or without a lab.
+for ps in "" "$here" /elsewhere/bbui-ui; do
+  : > "$FAKE_LOG"
+  code=0
+  FAKE_PS="$ps" lab/lab.sh scenario > "$dir/out" 2>&1 || code=$?
+  [ "$code" -eq 2 ] || fail "FAKE_PS='$ps': scenario with no id exits 2, lab.sh exits $code"
+  grep -qxF "lab-scenario: name the scenario: make lab-scenario S=gpu (or rack, plan), AUTO=1 for autoplay" "$dir/out" || fail "FAKE_PS='$ps': scenario with no id: no message"
+  no_compose || fail "FAKE_PS='$ps': scenario with no id called compose"
+done
+
+[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks, lab-down, lab-scenario, lab-reset and lab-logs are checked"
 exit "$status"
