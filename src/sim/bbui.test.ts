@@ -1191,6 +1191,10 @@ describe('journalPage', () => {
     expect(nvme.ticket).toBe('RMA 87120');
     expect(ids({ text: 'nvme' })).toEqual([nvme.id]);
     expect(ids({ text: '87120' })).toEqual([nvme.id]);
+    // "nvme" is in its text too: its part alone and its serial alone find it as well.
+    expect([nvme.part, nvme.serial]).toEqual(['NVMe 3.84 TB U.2', 'S6EUNX0T187']);
+    expect(ids({ text: '3.84 tb' })).toEqual([nvme.id]);
+    expect(ids({ text: 's6eunx0t187' })).toEqual([nvme.id]);
     // The action's own name counts too: "reset" finds the Power reset row, a note has none.
     const reset = w.bbui.entries.find((e) => e.action === 'Power reset')!;
     expect(reset.text).not.toMatch(/reset/i);
@@ -1285,6 +1289,18 @@ describe('threadOf', () => {
     const thread = threadOf(w.bbui.entries, ['c301', 'c302', 'c303', 'c304'], since);
     expect(thread.entries.map((e) => e.text)).toEqual(['first', 'second']);
     expect(thread.more).toBe(false);
+  });
+
+  it('breaks a tie on the time by the id: the lower one, written first, comes first', () => {
+    const w = createWorld(NOW);
+    const at = NOW + MIN;
+    recordAction(w, { hosts: ['c301'], action: 'Drain', text: 'written first' }, 'jdoe', at);
+    recordAction(w, { hosts: ['c302'], action: 'Resume', text: 'written second' }, 'alice', at);
+    const thread = threadOf(w.bbui.entries, ['c301', 'c302'], at);
+    expect(thread.entries.map((e) => [e.id, e.text])).toEqual([
+      [id('j'), 'written first'],
+      [id('j', 1), 'written second'],
+    ]);
   });
 
   it('past 200 entries, the 200 newest, and more is true', () => {

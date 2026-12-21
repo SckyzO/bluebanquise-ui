@@ -742,6 +742,26 @@ describe('a held plan', () => {
       })
     ).toEqual([['c066', 'maintenance', 'DIMM A1 swap', 'In maintenance']]);
   });
+
+  it('keeps the reason on a node the plan signed but did not hold, alone or with a node it held', () => {
+    const failing = { failed: ['dmesg'] };
+    // c065 is in the plan and in its maintenance, but not in its held list.
+    expect(
+      titles({
+        hosts: [makeHost('c065', failing)],
+        maintenance: { c065: inPlan },
+        board: makeBoard({ plans: [plan()] }),
+      })
+    ).toEqual([['c065', 'maintenance', SIGNED, 'In maintenance']]);
+    // In one item with c066, which the plan held: the title speaks for both, so the reason stays.
+    expect(
+      titles({
+        hosts: [makeHost('c065', failing), makeHost('c066', failing)],
+        maintenance: { c065: inPlan, c066: inPlan },
+        board: makeBoard({ plans: [plan()] }),
+      })
+    ).toEqual([['c[065-066]', 'maintenance', SIGNED, 'In maintenance']]);
+  });
 });
 
 describe('viewers', () => {

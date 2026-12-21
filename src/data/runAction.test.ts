@@ -147,6 +147,15 @@ describe('runAction', () => {
       journalError: 'text too long',
     });
   });
+
+  it('gives the thrown value as text when the journal refuses with something not an Error', () => {
+    const { env } = stubEnv(() => {
+      throw 'store unreachable';
+    });
+    expect(
+      runAction(env, { name: 'Drain', hosts: ['n1'], reason: 'x', send: () => 'j-6' }, 'tom')
+    ).toEqual({ id: 'j-6', journalError: 'store unreachable' });
+  });
 });
 
 describe('runEnvOf', () => {

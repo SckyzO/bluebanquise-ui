@@ -441,6 +441,25 @@ describe('loadConfig', () => {
       expect(warning).toBe(dropped('customLinks[0].name must be 1 to 40 characters'));
     });
 
+    it('names every link it drops, one reason each, and keeps the others', async () => {
+      const { config, warning } = await load([
+        { name: '', url: good.url },
+        good,
+        { name: 'Bad', url: 'ftp://x' },
+        null,
+      ]);
+      expect(config.customLinks).toEqual([good]);
+      expect(warning).toBe(
+        dropped(
+          [
+            'customLinks[0].name must be 1 to 40 characters',
+            'customLinks[2].url must be an http(s) URL',
+            'customLinks[3] must be an object',
+          ].join('; ')
+        )
+      );
+    });
+
     it('drops an item that is not an object and keeps the others', async () => {
       const { config, warning } = await load([null, good]);
       expect(config.customLinks).toEqual([good]);
