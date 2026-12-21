@@ -173,6 +173,28 @@ describe('useGpuRange and useGpuNow', () => {
     expect(paused.queryGpus).toHaveBeenCalledTimes(1);
   });
 
+  it('asks the now query again after 5 s on a 7-day range', async () => {
+    const WEEK = 7 * 24 * HOUR;
+    const live = fakeSource();
+    const wrapper = wrapperOf(live.source);
+    renderHook(() => useGpuNow('g042', WEEK, false), { wrapper });
+    // A chart of the same range keeps its step: a point takes 28 minutes to appear.
+    renderHook(() => useGpuRange('gpuTemperature', 'g042', WEEK, false), { wrapper });
+    await act(async () => {});
+    live.advance(5000);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(live.queryGpus).toHaveBeenCalledTimes(2);
+    // The numbers now at the new end; the increases still over the whole week.
+    expect(live.queryGpus.mock.calls[1]![0]).toEqual({
+      host: 'g042',
+      start: 10_005_000 - WEEK,
+      end: 10_005_000,
+    });
+    expect(live.queryGpuRange).toHaveBeenCalledTimes(1);
+  });
+
   it('asks the now query at the paused end it is given', async () => {
     const { source, queryGpus } = fakeSource();
     const { result } = renderHook(() => useGpuNow('g042', 1_800_000, true, 9_000_000), {

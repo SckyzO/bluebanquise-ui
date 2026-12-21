@@ -4,7 +4,7 @@ import { stepFor } from './range';
 import { useSource } from './source';
 
 /** The shortest wait between two queries: the demo samples every 5 s. */
-const MIN_REFRESH_MS = 5000;
+export const MIN_REFRESH_MS = 5000;
 
 /** What the hook returns. Times are in ms. */
 export type PolledAnswer<T> = {
@@ -33,7 +33,8 @@ const NO_RUN = () => 0;
 
 /**
  * One query over the last `rangeMs`, with the step of that range. While live it asks again every
- * max(5 s, step), the time a point takes to appear, and again when the Director starts a new run.
+ * max(5 s, step), the time a point takes to appear, or every `refreshMs` when it is given, and
+ * again when the Director starts a new run.
  * Paused, it asks once and freezes at the end of the answer on screen, so a range picked while
  * paused is drawn up to the same instant. `value` is null until the answer to the current
  * question arrives, and after a failure; `start` and `end` are where the window began and ended,
@@ -52,7 +53,8 @@ export function usePolledQuery<T>(
   paused: boolean,
   pausedEnd: number | null,
   ask: (q: { start: number; end: number; stepMs: number }) => Promise<T>,
-  since: (value: T | null) => number | null
+  since: (value: T | null) => number | null,
+  refreshMs?: number
 ): PolledAnswer<T> {
   const source = useSource();
   // A reset of the demo is a new world: what the charts hold is of the old one.
@@ -117,12 +119,12 @@ export function usePolledQuery<T>(
     };
     poll();
     if (paused) return () => void (current = false);
-    const timer = setInterval(poll, Math.max(MIN_REFRESH_MS, stepMs));
+    const timer = setInterval(poll, refreshMs ?? Math.max(MIN_REFRESH_MS, stepMs));
     return () => {
       current = false;
       clearInterval(timer);
     };
-  }, [source, question, run, rangeMs, paused, freezeAt]);
+  }, [source, question, run, rangeMs, paused, freezeAt, refreshMs]);
 
   // An answer to another question (an older range) is not this query's data.
   return answer?.key === question

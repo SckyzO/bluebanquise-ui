@@ -53,15 +53,18 @@ const chartOf = (title: string) => charts.get(`${title}, last 30 minutes`) as Ch
 const NOW = Date.UTC(2026, 11, 21, 15, 19, 40);
 const MIN = 60_000;
 
+/** g042's section, live; `pause` presses Pause, as the page's header does. */
 function mount(source: DataSource, over: Partial<InventoryHost> = {}, url = '/?range=30m') {
   const inventory = { ...source.hostDetail('g042')!.inventory, ...over };
-  return render(
+  const section = (paused: boolean) => (
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
-        <Gpus host="g042" inventory={inventory} paused={false} />
+        <Gpus host="g042" inventory={inventory} paused={paused} />
       </MemoryRouter>
     </DataSourceProvider>
   );
+  const view = render(section(false));
+  return { pause: () => view.rerender(section(true)) };
 }
 
 /** The simulator on a fixed world, with its GPU answers bent by `bend`. */
@@ -216,7 +219,7 @@ describe('the GPUs section', () => {
         chart.title
       );
       const props = chartOf(chart.title);
-      expect(props, chart.title).toMatchObject({ variant: 'line', height: 240, showLegend: false });
+      expect(props, chart.title).toMatchObject({ variant: 'line', height: 168, showLegend: false });
       expect(props.series.map((s) => s.name)).toEqual(['GPU 0', 'GPU 1', 'GPU 2', 'GPU 3']);
       expect(props.colors).toEqual([0, 1, 2, 3].map(gpuColor));
     }
@@ -281,6 +284,59 @@ describe('the GPUs section', () => {
     expect(rowOf(2)).toHaveAttribute('data-trouble');
     expect(within(rowOf(2)).getByText('Xid 79 · fallen off the bus')).toBeInTheDocument();
     for (const n of [0, 1, 3]) expect(rowOf(n)).not.toHaveAttribute('data-trouble');
+  });
+
+  it('marks GPU 2 in trouble 5 s after the Xid on a 7-day range too', async () => {
+    vi.useFakeTimers();
+    const world = createWorld(NOW);
+    mount(bent({}, world), {}, '/?range=7d');
+    await act(async () => {});
+    expect(rowOf(2)).not.toHaveAttribute('data-trouble');
+    host(world, 'g042').xid[2] = 79;
+    // The charts of a week ask again every 28 minutes; the table, every 5 s as the link does.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(rowOf(2)).toHaveAttribute('data-trouble');
+    expect(within(rowOf(2)).getByText('Xid 79 · fallen off the bus')).toBeInTheDocument();
+  });
+
+  it('freezes the table at the end the charts show while paused, and reads nothing after it', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const world = createWorld(NOW);
+    const base = bent({}, world);
+    const queryGpus = vi.fn(base.queryGpus);
+    const queryGpuRange = vi.fn(base.queryGpuRange);
+    const source = { ...base, queryGpus, queryGpuRange };
+    // The cluster runs, as in the app: the clock moves on.
+    const stop = source.subscribe(() => {});
+    const { pause } = mount(source, {}, '/?range=7d');
+    await act(async () => {});
+    // 15 s live: the table asks every 5 s, the temperature of a week waits for its next point.
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+    }
+    const chartEnd = queryGpuRange.mock.calls
+      .map(([q]) => q)
+      .filter((q) => q.metric === 'gpuTemperature')
+      .at(-1)!.end;
+    const lastEnd = () => queryGpus.mock.calls.at(-1)![0].end;
+    expect(lastEnd()).toBeGreaterThan(chartEnd);
+    // Pause: the table is read again at the end the charts show.
+    pause();
+    await act(async () => {});
+    expect(lastEnd()).toBe(chartEnd);
+    // An Xid that comes while paused is not read.
+    host(world, 'g042').xid[2] = 79;
+    const asked = queryGpus.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(queryGpus).toHaveBeenCalledTimes(asked);
+    expect(rowOf(2)).not.toHaveAttribute('data-trouble');
+    stop();
   });
 
   it('marks a GPU over the threshold amber, and in trouble; replays amber when not 0', async () => {

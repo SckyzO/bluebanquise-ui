@@ -2,7 +2,7 @@ import { useDirector } from '../app/directorContext';
 import type { GpuSeries, HostGpu } from './model';
 import type { GpuMetric } from './range';
 import { useSource } from './source';
-import { usePolledQuery, type PolledAnswer } from './usePolledQuery';
+import { MIN_REFRESH_MS, usePolledQuery, type PolledAnswer } from './usePolledQuery';
 
 /**
  * One series of each GPU of a host over the last `rangeMs`, polled by `usePolledQuery`, as
@@ -29,7 +29,9 @@ export function useGpuRange(
 
 /**
  * The GPUs of a host, polled by `usePolledQuery`: their numbers now are at the answer's `end`, and
- * their increases cover `(end - rangeMs, end]`. `since` is where measured history of GPU 0's
+ * their increases cover `(end - rangeMs, end]`. It asks again every 5 s whatever the range, as a
+ * Metrics value does: the numbers now do not wait for the next point of a long range's step. The
+ * increases are still summed on that step. `since` is where measured history of GPU 0's
  * temperature began, and null for an answer with no GPU: such a host has no GPU history, and the
  * Director throws when asked for it.
  */
@@ -50,6 +52,7 @@ export function useGpuNow(
     (gpus) =>
       gpus !== null && gpus.length > 0
         ? (director?.measuredSince('gpuTemperature', host) ?? null)
-        : null
+        : null,
+    MIN_REFRESH_MS
   );
 }

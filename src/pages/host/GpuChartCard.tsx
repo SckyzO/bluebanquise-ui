@@ -116,7 +116,7 @@ export function GpuChartCard({
                 formatXTick={formatXTick}
                 colors={lines.map((l) => gpuColor(l.gpu))}
                 variant="line"
-                height={240}
+                height={168}
                 showLegend={false}
                 min={axisFloor(scale, values)}
                 max={chart.max ?? capacityGB ?? undefined}

@@ -74,6 +74,40 @@ function spied(source: DataSource = createSimulatorSource()) {
   return { source: { ...source, queryGpus } as DataSource, queryGpus };
 }
 
+/** One GPU, as dcgm-exporter would give it for a host whose inventory lists none. */
+const GPU0: HostGpu = {
+  index: 0,
+  model: 'NVIDIA H100 80GB HBM3',
+  busId: '00000000:41:00.0',
+  temperature: 60,
+  memoryTemperature: 50,
+  utilization: 95,
+  memoryUsedBytes: 60e9,
+  memoryCapacityBytes: 80e9,
+  powerW: 600,
+  smClockMHz: 1980,
+  xid: 0,
+  pcieReplays: 0,
+  energyKWh: 0.3,
+};
+
+/** The simulator, with the GPU answers held until `answer` gives them all. */
+function deferred() {
+  const source = createSimulatorSource();
+  const pending: ((gpus: HostGpu[]) => void)[] = [];
+  return {
+    source: {
+      ...source,
+      queryGpus: () => new Promise<HostGpu[]>((resolve) => pending.push(resolve)),
+    } as DataSource,
+    answer: (gpus: HostGpu[]) =>
+      act(async () => {
+        expect(pending.length).toBeGreaterThan(0);
+        for (const resolve of pending.splice(0)) resolve(gpus);
+      }),
+  };
+}
+
 /** Waits until every GPU answer asked so far has come, and the page has drawn it. */
 async function answered(queryGpus: ReturnType<typeof spied>['queryGpus']) {
   await waitFor(() => expect(queryGpus).toHaveBeenCalled());
@@ -93,12 +127,26 @@ describe('the GPUs section of the host page', () => {
     expect(at()).toBe('/hosts/g042/gpus');
   });
 
-  it("sends c017's GPUs to its Overview with its range", async () => {
-    const { source } = spied();
+  it("sends c017's GPUs to its Overview with its range, once the GPU answer has come", async () => {
+    const { source, answer } = deferred();
     mount('/hosts/c017/gpus?range=6h', source);
+    // No answer yet: the inventory lists no GPU, but the exporter may still answer some.
+    await act(async () => {});
+    expect(at()).toBe('/hosts/c017/gpus?range=6h');
+    await answer([]);
     await waitFor(() => expect(at()).toBe('/hosts/c017?range=6h'));
     expect(sections().getByRole('link', { current: 'page' })).toHaveAccessibleName('Overview');
     expect(screen.queryByRole('region', { name: 'GPUs' })).toBeNull();
+  });
+
+  it('keeps the GPUs section of a host whose GPUs answer, though its inventory lists none', async () => {
+    const { source, answer } = deferred();
+    mount('/hosts/c017/gpus', source);
+    await act(async () => {});
+    await answer([GPU0]);
+    expect(at()).toBe('/hosts/c017/gpus');
+    expect(sections().getByRole('link', { current: 'page' })).toHaveAccessibleName('GPUs');
+    expect(screen.getByRole('region', { name: 'GPUs' })).toBeInTheDocument();
   });
 
   it("focuses c017's heading once its GPUs address went to the Overview, as for an unknown section", async () => {
