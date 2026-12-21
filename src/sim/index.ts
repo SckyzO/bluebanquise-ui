@@ -9,6 +9,8 @@ import {
   fromBbuiHost,
   fromBbuiJournal,
   fromBbuiThread,
+  fromGpuNow,
+  fromGpuRange,
   fromPromRange,
   fromSupervisionHost,
   fromWire,
@@ -29,6 +31,7 @@ import {
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
 import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
+import { gpuNow, gpuRangeMatrix } from './serialize/gpus';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
@@ -274,6 +277,9 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
         if (listeners.size + tails.size === 0) stop();
       };
     },
+    // Both reject for an unknown host, as queryRange does.
+    queryGpuRange: (q) => new Promise((resolve) => resolve(fromGpuRange(gpuRangeMatrix(world, q)))),
+    queryGpus: (q) => new Promise((resolve) => resolve(fromGpuNow(gpuNow(world, q)))),
     // An unknown host rejects, as Prometheus would answer an error, rather than throwing here.
     queryRange: (q) => new Promise((resolve) => resolve(fromPromRange(rangeMatrix(world, q))[0])),
     // The store answers a viewer 403: the journal holds free text.

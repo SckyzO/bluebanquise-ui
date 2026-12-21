@@ -23,6 +23,15 @@ export type GpuMetric =
   | 'gpuPowerW'
   | 'gpuSmClock';
 
+/** A range query on one GPU series of a host: every GPU of the host answers, one series each. */
+export interface GpuRangeQuery {
+  metric: GpuMetric;
+  host: string;
+  start: number;
+  end: number;
+  stepMs: number;
+}
+
 /** Times are in ms. `host` is required for a host metric and absent for the three cluster metrics. */
 export interface RangeQuery {
   metric: RangeMetric;

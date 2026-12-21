@@ -1,6 +1,7 @@
 // The simulated BlueBanquise inventory: function groups, their hosts, and what each host is.
 import type { InventoryHost, ProbeDef } from '../data/model';
 import { expand } from '../data/nodeset';
+import { GPU_MODEL } from './gpus';
 
 export interface Group {
   id: string;
@@ -156,6 +157,7 @@ function inventoryHost(name: string, g: Group): InventoryHost {
     ip: address(10),
     ibIp: g.id === 'fn_management' || g.id === 'fn_service' ? null : address(20),
     bmcIp: address(30),
+    gpus: Array<string>(g.gpus).fill(GPU_MODEL),
     probes: probesFor(g),
   };
 }
