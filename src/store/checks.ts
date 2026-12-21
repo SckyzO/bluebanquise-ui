@@ -21,8 +21,8 @@ export function needUser(user: string, what: string): void {
   if (user.trim() === '') throw new Error(`${what} needs a user.`);
 }
 
-/** Throws for the first host the store does not know, as the inventory words it. */
-export function needKnown(hosts: readonly string[], known: (host: string) => boolean): void {
+// Throws for the first host the store does not know, as the inventory words it.
+function needKnown(hosts: readonly string[], known: (host: string) => boolean): void {
   for (const name of hosts) if (!known(name)) throw new Error(`${name} is not in the inventory`);
 }
 
