@@ -1,22 +1,26 @@
 import { render as rtlRender, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DataSource } from '../../data/source';
 import { DataSourceProvider } from '../../data/source';
 import type { LogLine } from '../../data/model';
+import type { HostInput } from '../../data/production';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { hostFixture } from '../../data/fixtures/hosts';
+import type { GpuPresence } from './gpus';
 import { JobsCard } from './JobsCard';
 import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
+import { OverviewTab } from './OverviewTab';
 import { ProbesSummary } from './ProbesSummary';
 import { createJobsOn } from './jobsOn';
 import { formatDuration } from '../operations/age';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
+import { RoleContext } from '../../app/role';
 
 const NOW = Date.UTC(2026, 11, 14, 9, 0, 0);
 
@@ -320,5 +324,80 @@ describe('LatestLogs', () => {
   it('has no UTC note in local time', () => {
     inZone('local');
     expect(screen.queryByText(/UTC/)).toBeNull();
+  });
+});
+
+describe('the 2 x 2 block of the Overview', () => {
+  // One cluster for the block: the cards only read it.
+  const simulator = createSimulatorSource(createWorld(NOW + 1234));
+  const queryGpus = vi.fn(simulator.queryGpus);
+  const source = { ...simulator, queryGpus } as DataSource;
+  const snap = simulator.getSnapshot();
+  const inputOf = (name: string): HostInput => ({
+    detail: simulator.hostDetail(name)!,
+    alerts: snap.alerts.filter((a) => a.host === name),
+    events: snap.events.filter((e) => e.host === name),
+    sources: snap.sources,
+    now: snap.now,
+  });
+
+  /** The Overview of `name`, with the GPUs the page found on it. */
+  async function overview(name: string, gpus: GpuPresence | null) {
+    queryGpus.mockClear();
+    rtlRender(
+      <DataSourceProvider source={source}>
+        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <MemoryRouter initialEntries={[`/hosts/${name}`]}>
+            <OverviewTab
+              input={inputOf(name)}
+              logs={[]}
+              jobs={[]}
+              paused={false}
+              onLogbook={() => {}}
+              gpus={gpus}
+            />
+          </MemoryRouter>
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    // The Metrics tiles have drawn: every query of the block has answered.
+    expect(await screen.findAllByRole('img', { name: /, last 30 minutes$/ })).toHaveLength(4);
+  }
+
+  const card = (title: string) => screen.getByRole('region', { name: title });
+  const titles = () =>
+    screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim());
+  const AT_WIDE = '@min-[117.5rem]/overview:';
+
+  it('puts GPUs after Metrics in the reading order', async () => {
+    await overview('g042', { inTrouble: 0, total: 4 });
+    await screen.findByText('4 × H100 · dcgm-exporter, now');
+    expect(titles()).toEqual(['Probes', 'Metrics', 'GPUs', 'Jobs', 'Logs', 'Journal', 'Identity']);
+  });
+
+  it('gives each card of the block its place from 117.5 rem, GPUs under Metrics', async () => {
+    await overview('g042', { inTrouble: 0, total: 4 });
+    const places: [string, string[]][] = [
+      ['Probes', ['col-start-1', 'row-start-1']],
+      ['Metrics', ['col-start-2', 'row-start-1']],
+      ['GPUs', ['col-start-2', 'row-start-2']],
+      ['Jobs', ['col-start-1', 'row-start-2', 'row-span-2']],
+      ['Logs', ['col-start-2', 'row-start-3']],
+    ];
+    const block = card('Probes').parentElement!.parentElement!;
+    for (const [title, place] of places) {
+      const cell = card(title).parentElement!;
+      expect(cell.parentElement, title).toBe(block);
+      expect(cell, title).toHaveClass(place.map((p) => AT_WIDE + p).join(' '), { exact: true });
+    }
+    expect(block.children).toHaveLength(5);
+  });
+
+  it('keeps the block as it is on a host with no GPU: four cards, no place, no GPU query', async () => {
+    await overview('c017', null);
+    expect(titles()).toEqual(['Probes', 'Metrics', 'Jobs', 'Logs', 'Journal', 'Identity']);
+    const block = card('Probes').parentElement!;
+    expect([...block.children]).toEqual(['Probes', 'Metrics', 'Jobs', 'Logs'].map(card));
+    expect(queryGpus).not.toHaveBeenCalled();
   });
 });

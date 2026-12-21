@@ -1,5 +1,6 @@
 import type { HostGpu } from '../../data/model';
-import { gpuColor, overGpuThreshold, type GpuChart } from './gpus';
+import { GpuSquare } from './GpuParts';
+import { overGpuThreshold, type GpuChart } from './gpus';
 
 /**
  * The legend of a GPU chart: one entry per GPU of `now`, its colour, `GPU <n>` and its value now,
@@ -30,11 +31,7 @@ export function GpuLegend({
         const warn = overGpuThreshold(value, threshold);
         return (
           <li key={g.index} className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="size-2.5 shrink-0 rounded-[3px]"
-              style={{ backgroundColor: gpuColor(g.index) }}
-            />
+            <GpuSquare index={g.index} />
             <span>{`GPU ${g.index}`}</span>
             <b
               data-intent={warn ? 'warning' : undefined}

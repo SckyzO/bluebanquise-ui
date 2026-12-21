@@ -11,26 +11,8 @@ import {
 } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
 import type { HostGpu } from '../../data/model';
-import { gpuColor, gpusInTrouble, gpuTotalsRow, overGpuThreshold, xidText } from './gpus';
-
-/** GB of 10⁹ bytes, as `nvidia-smi` and the H100's "80GB" say. */
-const GB = 1e9;
-
-/** A number with its unit, or a dash for a number with no sample. */
-const fixed = (v: number | null, digits: number, unit: string) =>
-  v === null ? '—' : `${v.toFixed(digits)}${unit}`;
-
-/** A value in amber when `warn`, as the Metrics charts write a value past their threshold. */
-function Warn({ warn, children }: { warn: boolean; children: string }) {
-  return (
-    <span
-      data-intent={warn ? 'warning' : undefined}
-      className={warn ? 'text-amber-700 dark:text-amber-400' : undefined}
-    >
-      {children}
-    </span>
-  );
-}
+import { GpuSquare, Toned } from './GpuParts';
+import { fixed, GB, gpusInTrouble, gpuTotalsRow, overGpuThreshold, xidText } from './gpus';
 
 /** A gauge: a short bar, then its value written out. */
 function Bar({
@@ -133,11 +115,7 @@ export function GpuTable({
                   }
                 >
                   <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                    <span
-                      aria-hidden="true"
-                      className="size-2.5 shrink-0 rounded-[3px]"
-                      style={{ backgroundColor: gpuColor(g.index) }}
-                    />
+                    <GpuSquare index={g.index} />
                     <span>{`GPU ${g.index}`}</span>
                     <span className="font-mono text-xs text-(--color-text-secondary)">
                       {g.busId}
@@ -145,9 +123,11 @@ export function GpuTable({
                   </span>
                 </TableCell>
                 <TableCell numeric>
-                  <Warn warn={overGpuThreshold(g.temperature, threshold)}>
+                  <Toned
+                    intent={overGpuThreshold(g.temperature, threshold) ? 'warning' : undefined}
+                  >
                     {fixed(g.temperature, 0, ' °C')}
-                  </Warn>
+                  </Toned>
                 </TableCell>
                 <TableCell numeric>{fixed(g.memoryTemperature, 0, ' °C')}</TableCell>
                 <TableCell className="whitespace-nowrap">
@@ -169,9 +149,11 @@ export function GpuTable({
                 <TableCell numeric>{fixed(g.powerW, 0, ' W')}</TableCell>
                 <TableCell numeric>{fixed(g.smClockMHz, 0, ' MHz')}</TableCell>
                 <TableCell numeric>
-                  <Warn warn={g.pcieReplays !== null && g.pcieReplays !== 0}>
+                  <Toned
+                    intent={g.pcieReplays !== null && g.pcieReplays !== 0 ? 'warning' : undefined}
+                  >
                     {fixed(g.pcieReplays, 0, '')}
-                  </Warn>
+                  </Toned>
                 </TableCell>
                 <TableCell numeric>{fixed(g.energyKWh, 2, ' kWh')}</TableCell>
                 <TableCell className="whitespace-nowrap">

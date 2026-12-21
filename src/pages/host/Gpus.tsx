@@ -12,7 +12,7 @@ import { useGpuNow, useGpuRange } from '../../data/useGpuQuery';
 import type { PolledAnswer } from '../../data/usePolledQuery';
 import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
 import { GpuChartCard } from './GpuChartCard';
-import { GPU_CHARTS, gpuTempThreshold, modelsText } from './gpus';
+import { GB, GPU_CHARTS, gpuTempThreshold, modelsText } from './gpus';
 import { GpuTable } from './GpuTable';
 
 /**
@@ -56,7 +56,7 @@ export function Gpus({
   const capacities = gpus.flatMap((g) =>
     g.memoryCapacityBytes === null ? [] : [g.memoryCapacityBytes]
   );
-  const capacityGB = capacities.length === 0 ? null : Math.max(...capacities) / 1e9;
+  const capacityGB = capacities.length === 0 ? null : Math.max(...capacities) / GB;
   const sub = [
     modelsText(gpus, false),
     `dcgm-exporter, ${phrase}`,

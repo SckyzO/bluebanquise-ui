@@ -50,6 +50,7 @@ export function SectionPage() {
           logs={logs}
           jobs={jobs}
           paused={paused}
+          gpus={gpus}
           onLogbook={onLogbook}
           todo={todo}
         />

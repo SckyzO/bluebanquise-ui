@@ -18,6 +18,13 @@ export function gpuColor(index: number): string {
   return GPU_COLORS[index % GPU_COLORS.length];
 }
 
+/** GB of 10⁹ bytes, as `nvidia-smi` and the H100's "80GB" say. */
+export const GB = 1e9;
+
+/** A number with its unit, or a dash for a number with no sample. */
+export const fixed = (v: number | null, digits: number, unit: string) =>
+  v === null ? '—' : `${v.toFixed(digits)}${unit}`;
+
 export type GpuChart = {
   key: GpuMetric;
   title: string;
@@ -62,7 +69,7 @@ export const GPU_CHARTS: readonly GpuChart[] = [
     key: 'gpuMemoryUsed',
     title: 'Memory used',
     format: (v) => `${v.toFixed(0)} GB`,
-    toUnit: (v) => v / 1e9,
+    toUnit: (v) => v / GB,
     min: 0,
     nowOf: (g) => g.memoryUsedBytes,
   },
@@ -102,10 +109,15 @@ export function overGpuThreshold(v: number | null, threshold: number | null): bo
   return v !== null && threshold !== null && Number(v.toFixed(0)) > threshold;
 }
 
+/** The GPU's last Xid is set: 0 is none, and null no sample. */
+export function hasXid(g: HostGpu): boolean {
+  return g.xid !== null && g.xid !== 0;
+}
+
 /** The indexes of the GPUs with an Xid set, or hotter than the threshold. */
 export function gpusInTrouble(gpus: HostGpu[], threshold: number | null): number[] {
   return gpus
-    .filter((g) => (g.xid !== null && g.xid !== 0) || overGpuThreshold(g.temperature, threshold))
+    .filter((g) => hasXid(g) || overGpuThreshold(g.temperature, threshold))
     .map((g) => g.index);
 }
 
