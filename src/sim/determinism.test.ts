@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The simulator is deterministic: no real clock, no Math.random and no real timer in src/sim/,
+// The simulator is deterministic: no real clock, no real timer and no real randomness in src/sim/,
 // except in index.ts, which holds the real clock. eslint.config.js enforces it; these cases lint
 // sample code through the repository's own config to prove the rule bites there and nowhere else.
 import { ESLint } from 'eslint';
@@ -7,10 +7,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 const eslint = new ESLint();
 
-/** The no-restricted-* rules the code breaks when it sits at `filePath`. */
-async function restrictions(filePath: string, code: string): Promise<(string | null)[]> {
+/** The no-restricted-* problems the code raises when it sits at `filePath`. */
+async function restrictions(filePath: string, code: string): Promise<ESLint.LintMessage[]> {
   const [result] = await eslint.lintText(code, { filePath });
-  return result.messages.map((m) => m.ruleId).filter((id) => id?.startsWith('no-restricted-'));
+  return result.messages.filter((m) => m.ruleId?.startsWith('no-restricted-'));
 }
 
 const SAMPLES: [string, string, string][] = [
@@ -33,6 +33,49 @@ const SAMPLES: [string, string, string][] = [
     'export const t = global.setTimeout(() => {}, 1);\n',
     'no-restricted-globals',
   ],
+  ['new Date()', 'export const at = new Date();\n', 'no-restricted-syntax'],
+  ['new globalThis.Date()', 'export const at = new globalThis.Date();\n', 'no-restricted-syntax'],
+  ['Date()', 'export const at = Date();\n', 'no-restricted-syntax'],
+  ['performance.now', 'export const at = performance.now();\n', 'no-restricted-properties'],
+  ['setImmediate', 'export const t = setImmediate(() => {});\n', 'no-restricted-globals'],
+  ['queueMicrotask', 'queueMicrotask(() => {});\n', 'no-restricted-globals'],
+  [
+    'requestAnimationFrame',
+    'export const t = requestAnimationFrame(() => {});\n',
+    'no-restricted-globals',
+  ],
+  [
+    'requestIdleCallback',
+    'export const t = requestIdleCallback(() => {});\n',
+    'no-restricted-globals',
+  ],
+  [
+    'crypto.getRandomValues',
+    'export const draws = crypto.getRandomValues(new Uint32Array(4));\n',
+    'no-restricted-properties',
+  ],
+  ['crypto.randomUUID', 'export const id = crypto.randomUUID();\n', 'no-restricted-properties'],
+  ['globalThis.Date.now', 'export const at = globalThis.Date.now();\n', 'no-restricted-syntax'],
+  [
+    'globalThis.Math.random',
+    'export const draw = globalThis.Math.random();\n',
+    'no-restricted-syntax',
+  ],
+  [
+    'window.performance.now',
+    'export const at = window.performance.now();\n',
+    'no-restricted-syntax',
+  ],
+  [
+    'self.crypto.randomUUID',
+    'export const id = self.crypto.randomUUID();\n',
+    'no-restricted-syntax',
+  ],
+  [
+    'global.crypto.getRandomValues',
+    'export const draws = global.crypto.getRandomValues(new Uint32Array(4));\n',
+    'no-restricted-syntax',
+  ],
 ];
 
 describe('the simulator determinism lint rule', () => {
@@ -43,8 +86,20 @@ describe('the simulator determinism lint rule', () => {
   }, 30_000);
 
   it.each(SAMPLES)('refuses %s in a simulator module', async (_name, code, rule) => {
-    expect(await restrictions('src/sim/world.ts', code)).toEqual([rule]);
-    expect(await restrictions('src/sim/serialize/alerts.ts', code)).toEqual([rule]);
+    for (const filePath of ['src/sim/world.ts', 'src/sim/serialize/alerts.ts']) {
+      const found = await restrictions(filePath, code);
+      expect(
+        found.map((m) => m.ruleId),
+        filePath
+      ).toEqual([rule]);
+      // Each entry names what the simulator uses instead, never the rule's default message.
+      expect(found[0].message).toMatch(/the world's/);
+    }
+  });
+
+  it("lets a simulator module format the world's time with new Date(at)", async () => {
+    const code = 'export const iso = (at: number) => new Date(at).toISOString();\n';
+    expect(await restrictions('src/sim/world.ts', code)).toEqual([]);
   });
 
   it.each(SAMPLES)(
