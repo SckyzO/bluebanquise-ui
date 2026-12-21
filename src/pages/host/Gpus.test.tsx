@@ -1,0 +1,392 @@
+import { toast } from '@sckyzo/cosmos-react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { GpuSeries, HostGpu, InventoryHost, Series } from '../../data/model';
+import type { GpuRangeQuery, RangeQuery } from '../../data/range';
+import { DataSourceProvider, type DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { createWorld, host } from '../../sim/world';
+import { Gpus } from './Gpus';
+import { GPU_CHARTS, gpuColor } from './gpus';
+
+/** The props each chart got, by its accessible name ("GPU temperature, last 30 minutes"). */
+const charts = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+
+vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@sckyzo/cosmos-charts')>();
+  return {
+    ...actual,
+    LineAreaChart: (props: ComponentProps<typeof actual.LineAreaChart>) => {
+      charts.set(props.ariaLabel!, props);
+      return <actual.LineAreaChart {...props} />;
+    },
+  };
+});
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => {
+  charts.clear();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+type ChartProps = {
+  series: { name: string; data: number[] }[];
+  colors?: string[];
+  variant?: string;
+  height?: number;
+  showLegend?: boolean;
+  min?: number;
+  max?: number;
+  referenceLines?: unknown;
+  referenceBands?: unknown;
+};
+const chartOf = (title: string) => charts.get(`${title}, last 30 minutes`) as ChartProps;
+
+const NOW = Date.UTC(2026, 11, 21, 15, 19, 40);
+const MIN = 60_000;
+
+function mount(source: DataSource, over: Partial<InventoryHost> = {}, url = '/?range=30m') {
+  const inventory = { ...source.hostDetail('g042')!.inventory, ...over };
+  return render(
+    <DataSourceProvider source={source}>
+      <MemoryRouter initialEntries={[url]}>
+        <Gpus host="g042" inventory={inventory} paused={false} />
+      </MemoryRouter>
+    </DataSourceProvider>
+  );
+}
+
+/** The simulator on a fixed world, with its GPU answers bent by `bend`. */
+function bent(
+  bend: {
+    now?: (gpus: HostGpu[]) => HostGpu[];
+    range?: (gpus: GpuSeries[], q: GpuRangeQuery) => GpuSeries[];
+    bmc?: (series: Series) => Series;
+  } = {},
+  world = createWorld(NOW)
+) {
+  const source = createSimulatorSource(world);
+  return {
+    ...source,
+    queryGpus: async (q: { host: string; start: number; end: number }) =>
+      (bend.now ?? ((g) => g))(await source.queryGpus(q)),
+    queryGpuRange: async (q: GpuRangeQuery) =>
+      (bend.range ?? ((g) => g))(await source.queryGpuRange(q), q),
+    queryRange: async (q: RangeQuery) => {
+      const series = await source.queryRange(q);
+      return q.metric === 'powerW' && bend.bmc !== undefined ? bend.bmc(series) : series;
+    },
+  } as DataSource;
+}
+
+/** g042's GPUs now, as the section asks for them over the last 30 minutes. */
+async function gpusNow(source: DataSource): Promise<HostGpu[]> {
+  const end = source.getSnapshot().now;
+  return source.queryGpus({ host: 'g042', start: end - 30 * MIN, end });
+}
+
+const table = () => screen.getByRole('table');
+/** The body row of GPU `n`. */
+const rowOf = (n: number) =>
+  within(table())
+    .getAllByRole('row')
+    .find((r) => within(r).queryByText(`GPU ${n}`) !== null)!;
+const footRow = () => table().querySelector('tfoot tr') as HTMLElement;
+const card = (key: string) => document.querySelector<HTMLElement>(`[data-gpu-metric="${key}"]`)!;
+/** The square of `GPU n` inside `el`: the element just before the name. */
+const squareOf = (el: HTMLElement, n: number) =>
+  within(el).getByText(`GPU ${n}`).previousElementSibling as HTMLElement;
+
+/** Waits until the table and the six charts have drawn. */
+async function drawn() {
+  await screen.findByRole('table');
+  await waitFor(() => expect(charts.size).toBe(6));
+}
+
+describe('the GPUs section', () => {
+  it('draws four rows and a total for g042', async () => {
+    const source = bent();
+    const gpus = await gpusNow(source);
+    const end = source.getSnapshot().now;
+    const bmc = (await source.queryRange({
+      metric: 'powerW',
+      host: 'g042',
+      start: end - 30_000,
+      end,
+      stepMs: 5000,
+    }))!.points.at(-1)!.v;
+    mount(source);
+    await drawn();
+    expect(
+      within(table())
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent)
+    ).toEqual([
+      'GPU',
+      'Temperature',
+      'Memory temp.',
+      'Utilization',
+      'Memory used',
+      'Power',
+      'SM clock',
+      'PCIe replays',
+      'Energy',
+      'Last Xid',
+    ]);
+    const body = table().querySelectorAll('tbody tr');
+    expect(body).toHaveLength(4);
+    expect(gpus.map((g) => g.index)).toEqual([0, 1, 2, 3]);
+    for (const g of gpus) {
+      const row = within(rowOf(g.index));
+      for (const text of [
+        g.busId,
+        `${g.temperature!.toFixed(0)} °C`,
+        `${g.memoryTemperature!.toFixed(0)} °C`,
+        `${g.utilization!.toFixed(0)} %`,
+        `${(g.memoryUsedBytes! / 1e9).toFixed(0)} / 80 GB`,
+        `${g.powerW!.toFixed(0)} W`,
+        `${g.smClockMHz!.toFixed(0)} MHz`,
+        `${g.energyKWh!.toFixed(2)} kWh`,
+        'None',
+      ]) {
+        expect(row.getByText(text), `GPU ${g.index}: ${text}`).toBeInTheDocument();
+      }
+      expect(row.getByRole('progressbar', { name: `GPU ${g.index} utilization` })).toBeVisible();
+      expect(row.getByRole('progressbar', { name: `GPU ${g.index} memory used` })).toBeVisible();
+      expect(rowOf(g.index)).not.toHaveAttribute('data-trouble');
+    }
+    const foot = within(footRow());
+    const sum = (f: (g: HostGpu) => number) => gpus.reduce((s, g) => s + f(g), 0);
+    for (const text of [
+      '4 GPUs',
+      `max ${Math.max(...gpus.map((g) => g.temperature!)).toFixed(0)} °C`,
+      `avg ${(sum((g) => g.utilization!) / 4).toFixed(0)} %`,
+      `${(sum((g) => g.memoryUsedBytes!) / 1e9).toFixed(0)} / 320 GB`,
+      `${sum((g) => g.powerW!).toFixed(0)} W`,
+      `of ${bmc.toFixed(0)} W (BMC)`,
+      String(sum((g) => g.pcieReplays!)),
+      `${sum((g) => g.energyKWh!).toFixed(2)} kWh`,
+    ]) {
+      expect(foot.getByText(text), text).toBeInTheDocument();
+    }
+    expect(foot.getByRole('progressbar', { name: 'Average utilization' })).toBeVisible();
+    expect(foot.getByRole('progressbar', { name: 'Memory used of all GPUs' })).toBeVisible();
+  });
+
+  it('writes the sub line of four H100s', async () => {
+    mount(bent());
+    await drawn();
+    expect(
+      screen.getByText(
+        '4 × NVIDIA H100 80GB HBM3 · dcgm-exporter, last 30 minutes · now, then min and max over the range'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^GPU count/)).toBeNull();
+  });
+
+  it('draws six charts, the threshold on the temperature alone', async () => {
+    // jsdom lays nothing out: give each chart a size, so that Recharts draws its marks.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 600,
+      height: 240,
+      top: 0,
+      left: 0,
+      right: 600,
+      bottom: 240,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    mount(bent());
+    await drawn();
+    const keys = [...document.querySelectorAll<HTMLElement>('[data-gpu-metric]')].map(
+      (el) => el.dataset.gpuMetric
+    );
+    expect(keys).toEqual(GPU_CHARTS.map((c) => c.key));
+    for (const chart of GPU_CHARTS) {
+      expect(within(card(chart.key)).getByRole('heading', { level: 3 })).toHaveTextContent(
+        chart.title
+      );
+      const props = chartOf(chart.title);
+      expect(props, chart.title).toMatchObject({ variant: 'line', height: 240, showLegend: false });
+      expect(props.series.map((s) => s.name)).toEqual(['GPU 0', 'GPU 1', 'GPU 2', 'GPU 3']);
+      expect(props.colors).toEqual([0, 1, 2, 3].map(gpuColor));
+    }
+    await waitFor(() =>
+      expect(card('gpuTemperature').querySelectorAll('.recharts-reference-line')).toHaveLength(1)
+    );
+    for (const chart of GPU_CHARTS.slice(1)) {
+      expect(card(chart.key).querySelectorAll('.recharts-reference-line'), chart.key).toHaveLength(
+        0
+      );
+      expect(chartOf(chart.title).referenceLines, chart.key).toBeUndefined();
+      expect(chartOf(chart.title).referenceBands, chart.key).toBeUndefined();
+    }
+    // Recharts 3 draws a line's label in a layer of its own, beside the line's group.
+    expect(card('gpuTemperature').querySelector('.recharts-reference-label')).toHaveTextContent(
+      'gpu_nvidia probe fails above 85 °C'
+    );
+    expect(within(card('gpuTemperature')).getByText('warn above 85 °C')).toBeInTheDocument();
+    expect(chartOf('GPU temperature').referenceLines).toEqual([
+      { value: 85, label: 'gpu_nvidia probe fails above 85 °C', intent: 'warning', dashed: true },
+    ]);
+    // The axis reaches the threshold, and the band tints a step of the axis above it, as the
+    // Metrics temperature's does: g042 runs under 95 °C.
+    const temperature = chartOf('GPU temperature');
+    expect(temperature.min).toBeLessThanOrEqual(85);
+    expect(Math.max(...temperature.series.flatMap((s) => s.data))).toBeLessThan(95);
+    expect(temperature.referenceBands).toEqual([{ from: 85, to: 95, intent: 'warning' }]);
+    // Utilization from 0 to 100 %, memory from 0 to the capacity.
+    expect(chartOf('Utilization')).toMatchObject({ min: 0, max: 100 });
+    expect(chartOf('Memory used')).toMatchObject({ min: 0, max: 80 });
+  });
+
+  it('writes the min and the max of every line in the head, and each GPU now in the legend', async () => {
+    const source = bent();
+    const gpus = await gpusNow(source);
+    mount(source);
+    await drawn();
+    const power = chartOf('Power');
+    const values = power.series.flatMap((s) => s.data).filter((v) => Number.isFinite(v));
+    expect(card('gpuPowerW')).toHaveTextContent(
+      `min ${Math.min(...values).toFixed(0)} W · max ${Math.max(...values).toFixed(0)} W`
+    );
+    const legend = within(card('gpuPowerW').querySelector<HTMLElement>('[data-gpu-legend]')!);
+    for (const g of gpus) {
+      expect(legend.getByText(`GPU ${g.index}`)).toBeInTheDocument();
+      expect(legend.getByText(`${g.powerW!.toFixed(0)} W`)).toBeInTheDocument();
+    }
+  });
+
+  it('marks GPU 2 in trouble after the Xid', async () => {
+    vi.useFakeTimers();
+    const world = createWorld(NOW);
+    mount(bent({}, world));
+    // The first answers.
+    await act(async () => {});
+    expect(rowOf(2)).not.toHaveAttribute('data-trouble');
+    // The scenario's Xid, as the Director's step sets it; the next poll reads it.
+    host(world, 'g042').xid[2] = 79;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(rowOf(2)).toHaveAttribute('data-trouble');
+    expect(within(rowOf(2)).getByText('Xid 79 · fallen off the bus')).toBeInTheDocument();
+    for (const n of [0, 1, 3]) expect(rowOf(n)).not.toHaveAttribute('data-trouble');
+  });
+
+  it('marks a GPU over the threshold amber, and in trouble; replays amber when not 0', async () => {
+    mount(
+      bent({
+        now: (gpus) =>
+          gpus.map((g) => (g.index === 2 ? { ...g, temperature: 92, pcieReplays: 37 } : g)),
+      })
+    );
+    await drawn();
+    const row = within(rowOf(2));
+    expect(rowOf(2)).toHaveAttribute('data-trouble');
+    expect(row.getByText('92 °C')).toHaveAttribute('data-intent', 'warning');
+    expect(row.getByText('37')).toHaveAttribute('data-intent', 'warning');
+    expect(within(rowOf(1)).getByText('0')).not.toHaveAttribute('data-intent');
+    // The legend of the temperature says it in the same colour.
+    const legend = within(card('gpuTemperature').querySelector<HTMLElement>('[data-gpu-legend]')!);
+    expect(legend.getByText('92 °C')).toHaveAttribute('data-intent', 'warning');
+  });
+
+  it('says the exporter does not answer when now has no GPU', async () => {
+    mount(bent({ now: () => [] }));
+    expect(
+      await screen.findByText('No answer from dcgm-exporter on g042: the GPUs have no numbers now.')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(document.querySelectorAll('[data-gpu-metric]')).toHaveLength(0);
+    expect(screen.getByRole('region', { name: 'GPUs' })).toBeInTheDocument();
+  });
+
+  it("a missing GPU keeps the others' colours and says the count", async () => {
+    mount(bent({ now: (gpus) => gpus.filter((g) => g.index !== 1) }));
+    await drawn();
+    expect(screen.getByText('GPU count 3 of 4')).toBeInTheDocument();
+    expect(table().querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(within(table()).queryByText('GPU 1')).toBeNull();
+    expect(squareOf(rowOf(2), 2).style.backgroundColor).toBe(gpuColor(2));
+    expect(within(footRow()).getByText('3 GPUs')).toBeInTheDocument();
+    const legend = card('gpuTemperature').querySelector<HTMLElement>('[data-gpu-legend]')!;
+    expect(squareOf(legend, 2).style.backgroundColor).toBe(gpuColor(2));
+  });
+
+  it('says no sample for a GPU with no point in the range, and draws the others in their colours', async () => {
+    mount(
+      bent({
+        range: (gpus, q) =>
+          q.metric === 'gpuUtilization' ? gpus.filter((g) => g.gpu !== 1) : gpus,
+      })
+    );
+    await drawn();
+    const utilization = chartOf('Utilization');
+    expect(utilization.series.map((s) => s.name)).toEqual(['GPU 0', 'GPU 2', 'GPU 3']);
+    expect(utilization.colors).toEqual([0, 2, 3].map(gpuColor));
+    const legend = card('gpuUtilization').querySelector<HTMLElement>('[data-gpu-legend]')!;
+    expect(within(legend).getByText('GPU 1').parentElement).toHaveTextContent('no sample');
+    expect(squareOf(legend, 2).style.backgroundColor).toBe(gpuColor(2));
+  });
+
+  it('draws no threshold without a gpu_nvidia probe', async () => {
+    const source = bent();
+    const probes = source.hostDetail('g042')!.inventory.probes.filter((p) => p.id !== 'gpu_nvidia');
+    mount(source, { probes });
+    await drawn();
+    const temperature = chartOf('GPU temperature');
+    expect(temperature.referenceLines).toBeUndefined();
+    expect(temperature.referenceBands).toBeUndefined();
+    expect(within(card('gpuTemperature')).queryByText(/^warn above/)).toBeNull();
+  });
+
+  it('omits the BMC power from the total when the BMC does not answer', async () => {
+    mount(bent({ bmc: (series) => ({ ...series, points: [] }) }));
+    await drawn();
+    await waitFor(() => expect(within(footRow()).getByText(/^\d+ W$/)).toBeInTheDocument());
+    expect(within(footRow()).queryByText(/\(BMC\)/)).toBeNull();
+  });
+
+  it('says why the GPUs could not be read, in place of the table and the charts', async () => {
+    const source = bent();
+    mount({ ...source, queryGpus: () => Promise.reject(new Error('Prometheus is down')) });
+    expect(await screen.findByText('Could not read the GPUs')).toBeInTheDocument();
+    expect(screen.getByText('Prometheus is down')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(document.querySelectorAll('[data-gpu-metric]')).toHaveLength(0);
+  });
+
+  it('says why a chart could not be read', async () => {
+    const source = bent();
+    mount({
+      ...source,
+      queryGpuRange: (q: GpuRangeQuery) =>
+        q.metric === 'gpuSmClock'
+          ? Promise.reject(new Error('Prometheus is down'))
+          : source.queryGpuRange(q),
+    });
+    await waitFor(() => expect(charts.size).toBe(5));
+    const clock = within(card('gpuSmClock'));
+    expect(await clock.findByText('Could not read this series')).toBeInTheDocument();
+    expect(clock.getByText('Prometheus is down')).toBeInTheDocument();
+  });
+
+  it('shows the target of Open in Grafana in a toast', async () => {
+    mount(bent());
+    await drawn();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Grafana' }));
+    expect(toast).toHaveBeenCalledWith('Open in Grafana', {
+      description: 'Would open http://mg1:3000/d/bb-node/node?var-host=g042',
+    });
+  });
+});

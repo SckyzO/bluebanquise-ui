@@ -7,7 +7,15 @@ import type { HostSection } from './sections';
 function show(over: Partial<Parameters<typeof SectionLinks>[0]> = {}) {
   render(
     <MemoryRouter initialEntries={['/hosts/c017/logs']}>
-      <SectionLinks current="logs" failed={0} total={9} running={3} journal={0} {...over} />
+      <SectionLinks
+        current="logs"
+        failed={0}
+        total={9}
+        running={3}
+        journal={0}
+        gpus={null}
+        {...over}
+      />
     </MemoryRouter>
   );
   return within(screen.getByRole('navigation', { name: 'Host sections' }));
@@ -55,5 +63,27 @@ describe('SectionLinks', () => {
     expect(show({ journal: 2 }).getByRole('link', { name: 'Journal: 2 in 24 h' })).toBeVisible();
     cleanup();
     expect(show({ journal: 0 }).getByRole('link', { name: 'Journal' })).toBeVisible();
+  });
+
+  it('hides the GPUs link for null', () => {
+    expect(show({ gpus: null }).queryByRole('link', { name: /^GPUs/ })).toBeNull();
+    cleanup();
+    // A host with GPUs, none in trouble: the link comes after Metrics, with no count.
+    const nav = show({ gpus: { inTrouble: 0, total: 4 } });
+    const names = nav.getAllByRole('link').map((l) => l.textContent);
+    expect(names.slice(2, 4)).toEqual(['Metrics', 'GPUs']);
+    expect(nav.getByRole('link', { name: 'GPUs' })).toHaveAttribute('href', '/hosts/c017/gpus');
+  });
+
+  it('puts a danger count on GPUs: 1 of 4 in trouble', () => {
+    const nav = show({ gpus: { inTrouble: 1, total: 4 }, failed: 1 });
+    const link = nav.getByRole('link', { name: 'GPUs: 1 of 4 in trouble' });
+    const pill = within(link).getByText('1');
+    expect(pill).toHaveAttribute('aria-hidden', 'true');
+    // The same danger pill as the probes that fail.
+    const probes = within(nav.getByRole('link', { name: 'Probes: 1 of 9 failed' })).getByText(
+      '1/9'
+    );
+    expect(pill.className).toBe(probes.className);
   });
 });

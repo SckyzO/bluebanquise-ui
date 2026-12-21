@@ -1,0 +1,117 @@
+import { ErrorState } from '@sckyzo/cosmos-react';
+import { grafanaUrl } from '../../app/links';
+import { rangePhrase } from '../../app/timeRange';
+import { useTimeRange } from '../../app/timeRangeContext';
+import { ExternalLinkButton } from '../../components/ExternalLinkButton';
+import { HistoryNote } from '../../components/HistoryNote';
+import { Panel } from '../../components/Panel';
+import { useConfig } from '../../config';
+import type { GpuSeries, InventoryHost } from '../../data/model';
+import type { GpuMetric } from '../../data/range';
+import { useGpuNow, useGpuRange } from '../../data/useGpuQuery';
+import type { PolledAnswer } from '../../data/usePolledQuery';
+import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
+import { GpuChartCard } from './GpuChartCard';
+import { GPU_CHARTS, gpuTempThreshold, modelsText } from './gpus';
+import { GpuTable } from './GpuTable';
+
+/**
+ * The GPUs section of a host with GPUs: the table of each GPU now, then one chart per metric over
+ * the page's range, one line per GPU. It follows the range and the Pause as Metrics does; the table
+ * and the BMC's power are read at the end the charts show.
+ */
+export function Gpus({
+  host,
+  inventory,
+  paused,
+}: {
+  host: string;
+  inventory: InventoryHost;
+  paused: boolean;
+}) {
+  const { links } = useConfig();
+  const { range, rangeMs } = useTimeRange();
+  // One query per chart: a fixed set, so the hooks are written out.
+  const temperature = useGpuRange('gpuTemperature', host, rangeMs, paused);
+  const memoryTemperature = useGpuRange('gpuMemoryTemperature', host, rangeMs, paused);
+  const utilization = useGpuRange('gpuUtilization', host, rangeMs, paused);
+  const memoryUsed = useGpuRange('gpuMemoryUsed', host, rangeMs, paused);
+  const power = useGpuRange('gpuPowerW', host, rangeMs, paused);
+  const smClock = useGpuRange('gpuSmClock', host, rangeMs, paused);
+  const answers: Record<GpuMetric, PolledAnswer<GpuSeries[]>> = {
+    gpuTemperature: temperature,
+    gpuMemoryTemperature: memoryTemperature,
+    gpuUtilization: utilization,
+    gpuMemoryUsed: memoryUsed,
+    gpuPowerW: power,
+    gpuSmClock: smClock,
+  };
+  const now = useGpuNow(host, rangeMs, paused, temperature.end);
+  const bmc = useRangeQuery('powerW', host, CURRENT_RANGE_MS, paused, temperature.end);
+  const threshold = gpuTempThreshold(inventory.probes);
+  const phrase = rangePhrase(range);
+
+  const gpus = now.value ?? [];
+  const listed = inventory.gpus?.length ?? 0;
+  const capacities = gpus.flatMap((g) =>
+    g.memoryCapacityBytes === null ? [] : [g.memoryCapacityBytes]
+  );
+  const capacityGB = capacities.length === 0 ? null : Math.max(...capacities) / 1e9;
+  const sub = [
+    modelsText(gpus, false),
+    `dcgm-exporter, ${phrase}`,
+    'now, then min and max over the range',
+  ]
+    .filter((part) => part !== '')
+    .join(' · ');
+  // The panel's body: what failed, nothing before the first answer, the exporter's silence, or the
+  // GPUs.
+  const drawn = now.error === null && gpus.length > 0;
+  return (
+    <Panel
+      title="GPUs"
+      sub={
+        <>
+          {sub}
+          {gpus.length > 0 && gpus.length < listed && (
+            <span className="block text-red-700 dark:text-red-400">
+              {`GPU count ${gpus.length} of ${listed}`}
+            </span>
+          )}
+        </>
+      }
+      help={<HistoryNote start={temperature.start} since={temperature.since} />}
+      action={<ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />}
+      flush={drawn || (now.error === null && now.value === null)}
+    >
+      {now.error !== null ? (
+        <ErrorState compact title="Could not read the GPUs" description={now.error} />
+      ) : now.value === null ? null : gpus.length === 0 ? (
+        <p className="text-sm text-(--color-text-secondary)">
+          {`No answer from dcgm-exporter on ${host}: the GPUs have no numbers now.`}
+        </p>
+      ) : (
+        <>
+          <GpuTable gpus={gpus} threshold={threshold} bmcW={bmc.series?.points.at(-1)?.v} />
+          {/* Three charts a row from 117.5 rem of the section's width (the mockup's 1880 px of
+              content), two from 56 rem, where a chart has room for its axis, one under it. */}
+          <div className="@container/gpus">
+            <div className="grid grid-cols-1 gap-4 p-4 @min-[56rem]/gpus:grid-cols-2 @min-[117.5rem]/gpus:grid-cols-3">
+              {GPU_CHARTS.map((chart) => (
+                <GpuChartCard
+                  key={chart.key}
+                  chart={chart}
+                  answer={answers[chart.key]}
+                  now={gpus}
+                  threshold={chart.key === 'gpuTemperature' ? threshold : null}
+                  capacityGB={chart.key === 'gpuMemoryUsed' ? capacityGB : null}
+                  phrase={phrase}
+                />
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
