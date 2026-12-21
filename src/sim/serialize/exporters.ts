@@ -136,7 +136,10 @@ export function dcgmMetrics(w: World, name: string): string | null {
       pci_bus_id: PCI_BUS[g],
       hostname: name,
     };
-    const temp = 38 + 30 * r + 2 * (hash(i, 20 + g, s) - 0.5) + (g === 2 ? h.heat : 0);
+    // A GPU a scenario heats runs as at full load, plus the heat: its fault heats it, not the
+    // host's jobs, so it stays hot when they leave.
+    const heat = g === 2 ? h.heat : 0;
+    const temp = 38 + 30 * (heat > 0 ? 1 : r) + 2 * (hash(i, 20 + g, s) - 0.5) + heat;
     return { labels, temp, xid: h.xid[g] ?? 0 };
   });
   return text([

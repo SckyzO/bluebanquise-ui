@@ -56,7 +56,10 @@ export interface SimHost {
   upAt: number;
   /** The last Xid of each GPU, 0 for none: one per GPU, empty on a host with no GPU. */
   xid: number[];
-  /** Degrees the GPUs run hotter than the load says, while a scenario heats the host. */
+  /**
+   * Degrees a scenario heats the host by: the host runs that much hotter than its load says, and
+   * its GPU 2 that much hotter than at full load, whatever its jobs.
+   */
   heat: number;
   /**
    * Since when the host has been out of memory, whatever its jobs take, ms since 1970; null while

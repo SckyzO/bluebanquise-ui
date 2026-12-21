@@ -141,8 +141,8 @@ const gpu: Scenario = {
         text: `An Xid 79 line from the kernel of ${GPU_HOST}, then DemoGPUXidError on ${GPU_HOST}, critical, after 10 s.`,
         alert: { name: 'DemoGPUXidError', hosts: GPU_HOST },
       },
-      run: (ctx) => {
-        const { w } = ctx;
+      // GPU 2 keeps its heat until the swap: the scenario says it throttles at 92 °C all along.
+      run: ({ w }) => {
         const h = host(w, GPU_HOST);
         h.xid[GPU] = 79;
         log(w, 'error', XID);
@@ -152,7 +152,6 @@ const gpu: Scenario = {
           h,
           '[48211.402990] NVRM: GPU 0000:c1:00.0: GPU is lost. Reboot the system to recover this GPU'
         );
-        ramp(ctx, GPU_HOST, 18, 4000);
         w.alerts.push({
           name: 'GPUXidError',
           severity: 'critical',
@@ -180,7 +179,7 @@ const gpu: Scenario = {
       label: 'Supervision probe fails, on_fail drains g042',
       view: `/hosts/${GPU_HOST}`,
       expect: {
-        text: `${GPU_HOST} in error in Supervision and drained in Slurm, its GPUs idle: DemoGPUThermalThrottling resolves, then BlueBanquiseHostError on ${GPU_HOST}, critical, after 1 min.`,
+        text: `${GPU_HOST} in error in Supervision and drained in Slurm, GPU 2 still at 92 °C: BlueBanquiseHostError on ${GPU_HOST}, critical, after 1 min.`,
         alert: { name: 'BlueBanquiseHostError', hosts: GPU_HOST },
       },
       run: ({ w, later }) => {
@@ -223,7 +222,7 @@ const gpu: Scenario = {
       label: 'GPU swapped, power reset through the BMC',
       view: `/hosts/${GPU_HOST}`,
       expect: {
-        text: `${GPU_HOST} reboots: DemoGPUXidError resolves, then HostSystemReboot on ${GPU_HOST}, warning, after 1 min.`,
+        text: `${GPU_HOST} reboots: DemoGPUThermalThrottling and DemoGPUXidError resolve, then HostSystemReboot on ${GPU_HOST}, warning, after 1 min.`,
         alert: { name: 'HostSystemReboot', hosts: GPU_HOST },
       },
       run: ({ w, run, store }) => {

@@ -229,6 +229,21 @@ describe('dcgm-exporter view', () => {
     for (const g of [0, 1, 3]) expect(temp(g)).toBeLessThan(80);
   });
 
+  it('keeps a heated GPU 2 as hot on a host whose jobs have left', () => {
+    const w = createWorld(NOW);
+    const g042 = host(w, 'g042');
+    g042.heat = 24;
+    g042.slurm!.alloc = 0;
+    g042.slurm!.gpuAlloc = 0;
+    const m = samples(dcgmMetrics(w, 'g042')!);
+    const temp = (g: number) =>
+      [...m].find(([k]) => k.startsWith(`DCGM_FI_DEV_GPU_TEMP_CELSIUS{gpu="${g}"`))![1];
+    expect(temp(2)).toBeGreaterThan(91);
+    expect(temp(2)).toBeLessThan(93);
+    // The other GPUs follow the load: they cool.
+    for (const g of [0, 1, 3]) expect(temp(g)).toBeLessThan(45);
+  });
+
   it('reports the Xid of a GPU', () => {
     const w = createWorld(NOW);
     host(w, 'g042').xid[2] = 79;
