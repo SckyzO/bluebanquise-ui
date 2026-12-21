@@ -531,6 +531,26 @@ describe('the control page', () => {
       await settle();
       expect(text('error')).toBe('');
     });
+
+    it('a refusal stays while the lab stays where it was, and goes once another writer moves it', async () => {
+      await open();
+      // make lab-reset runs, and the presenter clicks Next before the next poll.
+      state = { ...state, scenario: null, step: -1 };
+      stepAlert = { scenario: null, step: -1, alert: null };
+      onWrite = () => ({ status: 409, body: { error: 'Select a scenario first' } });
+      button('next').click();
+      await settle();
+      expect(text('scenario-title')).toBe('No scenario');
+      expect(text('error')).toBe('Refused: Select a scenario first');
+      await tick();
+      expect(text('error')).toBe('Refused: Select a scenario first');
+      // make lab-scenario S=gpu moves the lab to the first step of gpu.
+      state = { ...state, scenario: 'gpu', step: 0 };
+      stepAlert = { scenario: 'gpu', step: 0, alert: null };
+      await tick();
+      expect(text('scenario-where')).toBe('Step 1 of 8');
+      expect(text('error')).toBe('');
+    });
   });
 
   describe('the server, not the page, says where the scenario is', () => {

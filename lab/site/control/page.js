@@ -397,8 +397,13 @@ export async function startPage(deps) {
   let lastScenario;
   /** The last round drawn got no state. */
   let apiDown = false;
-  /** The last write's refusal, until a write succeeds or a Director error stands for it. @type {string | null} */
+  /**
+   * The last write's refusal, until a write succeeds, a Director error stands for it, or another
+   * writer moves the lab. @type {string | null}
+   */
   let refused = null;
+  /** The scenario and step of the first state drawn after the refusal, undefined until then. @type {string | undefined} */
+  let refusedAt;
   /** The number of the last round started, and of the last one drawn. */
   let started = 0;
   let drawn = 0;
@@ -490,6 +495,13 @@ export async function startPage(deps) {
     // A Director error is what the line says from now on; once a step clears it, the refusal
     // that came with it is stale and must not come back.
     if (state.error !== null) refused = null;
+    // A refusal answers the lab where it stood: once a state elsewhere is drawn, another writer
+    // moved it, and the refusal is stale.
+    if (refused !== null) {
+      const at = JSON.stringify([state.scenario, state.step]);
+      if (refusedAt === undefined) refusedAt = at;
+      else if (refusedAt !== at) refused = null;
+    }
     els.clock.textContent = clockLine(state.now, state.tick_lag_ms);
     els.autoplay.textContent = `Autoplay, every ${duration(state.autoplay_ms / 1000)}`;
     els.autoplay.setAttribute('aria-pressed', String(state.auto));
@@ -569,7 +581,10 @@ export async function startPage(deps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (answer !== null) refused = answer.status === 200 ? null : refusal(answer);
+      if (answer !== null) {
+        refused = answer.status === 200 ? null : refusal(answer);
+        refusedAt = undefined;
+      }
       await refresh();
     } finally {
       writing = false;
