@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GROUPS, INVENTORY } from '../../src/sim/inventory';
+import { SCENARIOS } from '../../src/sim/scenarios';
 import { createWorld } from '../../src/sim/world';
 import { createExporterHandler, type ExporterKind } from '../site/http/exporters';
 import { render, type RenderInput } from './render';
@@ -211,4 +212,20 @@ describe('render: the render and the site agree', () => {
     }
     expect(bad).toEqual([]);
   }, 20_000);
+});
+
+describe('render: the scenarios', () => {
+  it('every alert a scenario step names is an alerting rule the render loads', () => {
+    const loaded = new Set<string>();
+    for (const [path, text] of out) {
+      if (!path.startsWith('prometheus/rules/')) continue;
+      const file = parse(text) as { groups?: { rules?: { alert?: string }[] }[] };
+      for (const group of file.groups ?? []) {
+        for (const rule of group.rules ?? []) if (rule.alert !== undefined) loaded.add(rule.alert);
+      }
+    }
+    const named = SCENARIOS.flatMap((s) => s.steps.flatMap((st) => st.expect.alert?.name ?? []));
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((name) => !loaded.has(name))).toEqual([]);
+  });
 });

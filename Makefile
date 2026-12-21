@@ -28,7 +28,7 @@ export GID := $(HOST_GID)
 # write /tmp passes its own: make test-e2e E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-down lab-clean
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -113,8 +113,17 @@ lab-test: lab-image lab-render ## The lab tests: the packs through Apache (no ho
 lab-test-slow: lab-image lab-render ## The slow lab tests: the scenarios that wait for the rules' delays (no host port, under the e2e lock)
 	tests/e2e-lock.sh lab/lab.sh test-slow
 
-lab-up: lab-image lab-render ## The lab on 127.0.0.1:18080 (LAB_HTTP_PORT moves it), one per machine
+lab-up: lab-image lab-render ## The lab on 127.0.0.1: Apache 18080, Grafana 18300, Prometheus 19090, Alertmanager 19093 (LAB_*_PORT move them), one per machine
 	lab/lab.sh up
+
+lab-scenario: ## The next step of scenario S (gpu, rack or plan) on the running lab, or AUTO=1 for autoplay
+	lab/lab.sh scenario "$(S)" $(if $(filter 1,$(AUTO)),auto)
+
+lab-reset: ## A new world on the running lab; the tools keep their data
+	lab/lab.sh reset
+
+lab-logs: ## Follow the site's log: audit lines and errors
+	lab/lab.sh logs
 
 lab-down: ## Stop the lab, its data kept
 	lab/lab.sh down

@@ -35,7 +35,7 @@ async function call(url: string, timeoutMs: number): Promise<Answer> {
   return response;
 }
 
-function describeError(error: unknown, timeoutMs: number): string {
+export function describeError(error: unknown, timeoutMs: number): string {
   if (error instanceof Error && error.name === 'TimeoutError')
     return `timed out after ${timeoutMs} ms`;
   const cause =

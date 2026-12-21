@@ -51,10 +51,21 @@ interface ScenarioContext {
   later: (ms: number, run: (w: World) => void) => void;
 }
 
+/** A lab alert a step makes fire: `name` is a Prometheus alerting rule, `hosts` a node set. */
+export type StepAlert = { name: string; hosts: string };
+
+export type StepExpect = { text: string; alert?: StepAlert };
+
 interface ScenarioStep {
   label: string;
   /** The route the Director follows to, when Follow is on. */
   view?: string;
+  /**
+   * What the lab's control page and `make lab-scenario` say of the step once it has run. The alert
+   * is a lab rule (`lab/config/demo.yml`, the prod rules, `bluebanquise.yml`), so the browser does
+   * not read it.
+   */
+  expect: StepExpect;
   /** Absent for a step that only changes what the presenter looks at. */
   run?: (ctx: ScenarioContext) => void;
 }
@@ -97,6 +108,10 @@ const gpu: Scenario = {
     {
       label: 'GPU 2 of g042 overheats',
       view: `/hosts/${GPU_HOST}`,
+      expect: {
+        text: `GPU 2 of ${GPU_HOST} passes 85 °C: DemoGPUThermalThrottling on ${GPU_HOST}, warning, after 20 s.`,
+        alert: { name: 'DemoGPUThermalThrottling', hosts: GPU_HOST },
+      },
       run: (ctx) => {
         const { w } = ctx;
         ramp(ctx, GPU_HOST, 24, 15_000);
@@ -122,6 +137,10 @@ const gpu: Scenario = {
     {
       label: 'Xid 79: the GPU falls off the bus',
       view: `/hosts/${GPU_HOST}`,
+      expect: {
+        text: `An Xid 79 line from the kernel of ${GPU_HOST}, then DemoGPUXidError on ${GPU_HOST}, critical, after 10 s.`,
+        alert: { name: 'DemoGPUXidError', hosts: GPU_HOST },
+      },
       run: (ctx) => {
         const { w } = ctx;
         const h = host(w, GPU_HOST);
@@ -149,6 +168,10 @@ const gpu: Scenario = {
     {
       label: 'Alertmanager fires GPUXidError',
       view: '/',
+      expect: {
+        text: `DemoGPUXidError firing on ${GPU_HOST}, and Alertmanager's notification of it once group_wait (45 s) has passed.`,
+        alert: { name: 'DemoGPUXidError', hosts: GPU_HOST },
+      },
       run: ({ w }) => {
         for (const a of gpuAlerts(w)) if (a.state === 'pending') a.fireAt = w.now;
       },
@@ -156,6 +179,10 @@ const gpu: Scenario = {
     {
       label: 'Supervision probe fails, on_fail drains g042',
       view: `/hosts/${GPU_HOST}`,
+      expect: {
+        text: `${GPU_HOST} in error in Supervision and drained in Slurm, its GPUs idle: DemoGPUThermalThrottling resolves, then BlueBanquiseHostError on ${GPU_HOST}, critical, after 1 min.`,
+        alert: { name: 'BlueBanquiseHostError', hosts: GPU_HOST },
+      },
       run: ({ w, later }) => {
         const h = host(w, GPU_HOST);
         Object.assign(h.faults, GPU_FAULTS);
@@ -165,6 +192,9 @@ const gpu: Scenario = {
     {
       label: 'Operator acknowledges and starts maintenance',
       view: `/hosts/${GPU_HOST}`,
+      expect: {
+        text: `${GPU_HOST} acknowledged and in maintenance in Supervision: BlueBanquiseHostError on ${GPU_HOST} resolves.`,
+      },
       // jdoe takes it first: the item walks Detected, Taken, In maintenance, then Back today, and
       // the store ends the claim once g042 is back.
       run: ({ w, run, store }) => {
@@ -192,6 +222,10 @@ const gpu: Scenario = {
     {
       label: 'GPU swapped, power reset through the BMC',
       view: `/hosts/${GPU_HOST}`,
+      expect: {
+        text: `${GPU_HOST} reboots: DemoGPUXidError resolves, then HostSystemReboot on ${GPU_HOST}, warning, after 1 min.`,
+        alert: { name: 'HostSystemReboot', hosts: GPU_HOST },
+      },
       run: ({ w, run, store }) => {
         const h = host(w, GPU_HOST);
         for (const probe of Object.keys(GPU_FAULTS)) delete h.faults[probe];
@@ -221,6 +255,9 @@ const gpu: Scenario = {
     {
       label: 'Probe now: every probe passes',
       view: `/hosts/${GPU_HOST}`,
+      expect: {
+        text: `Every probe of ${GPU_HOST} passes in Supervision.`,
+      },
       run: ({ run }) => {
         run(probeRequest([GPU_HOST]), PRESENTER);
       },
@@ -228,6 +265,9 @@ const gpu: Scenario = {
     {
       label: 'Back to production: end maintenance, resume',
       view: `/hosts/${GPU_HOST}`,
+      expect: {
+        text: `${GPU_HOST} out of maintenance and resumed in Slurm, back in production.`,
+      },
       run: ({ w, run }) => {
         const reason = 'GPU replaced, probes green';
         if (host(w, GPU_HOST).sup.maintenance !== null) {
@@ -257,6 +297,10 @@ const rack: Scenario = {
     {
       label: 'Rack r05 (c[129-160]) loses power',
       view: '/',
+      expect: {
+        text: `${RACK} stop answering: DemoHostDown on the 32 hosts, critical, after 15 s, their BMC alerts inhibited.`,
+        alert: { name: 'DemoHostDown', hosts: RACK },
+      },
       // A rack without power takes the BMCs with it: the nodes are down for Slurm, and their BMC
       // does not answer (bmc fails by itself).
       run: ({ later }) =>
@@ -269,10 +313,21 @@ const rack: Scenario = {
           })
         ),
     },
-    { label: 'Alertmanager sends one notification for the 32 alerts of the rack', view: '/alerts' },
+    {
+      label: 'Alertmanager sends one notification for the 32 alerts of the rack',
+      view: '/alerts',
+      expect: {
+        text: 'One notification for rack r05: DemoHostDown with its 32 alerts, once group_wait (45 s) has passed.',
+        alert: { name: 'DemoHostDown', hosts: RACK },
+      },
+    },
     {
       label: 'Power is back, the nodes boot',
       view: '/',
+      expect: {
+        text: `DemoHostDown resolves as ${RACK} answer again, then HostSystemReboot on them, warning, after 1 min.`,
+        alert: { name: 'HostSystemReboot', hosts: RACK },
+      },
       run: ({ later }) =>
         rackHosts().forEach((name, i) =>
           later(i * 70, (w) => {
@@ -288,6 +343,9 @@ const rack: Scenario = {
     {
       label: 'Probe the whole rack at once',
       view: '/',
+      expect: {
+        text: `The probes of ${RACK} pass but c145's, whose slurmd failed before the scenario, and Supervision keeps them latched until they are acknowledged.`,
+      },
       run: ({ run }) => {
         run(probeRequest(rackHosts()), PRESENTER);
       },
@@ -295,6 +353,9 @@ const rack: Scenario = {
     {
       label: 'Acknowledge and resume c[129-160]',
       view: '/slurm',
+      expect: {
+        text: `BlueBanquiseHostError resolves on ${RACK} but c145, whose slurmd still fails, and all 32 nodes are back in Slurm, c145 since it rebooted.`,
+      },
       run: ({ w, run }) => {
         const hosts = rackHosts();
         const latched = hosts.filter((name) => host(w, name).sup.latched);
@@ -335,6 +396,9 @@ const planned: Scenario = {
     {
       label: `${PRESENTER} plans an Update on ${PLAN_HOSTS}, 10 minutes ahead, for 10 minutes`,
       view: '/operations?tab=planned',
+      expect: {
+        text: `The plan on ${PLAN_HOSTS} waits in BBUI's store, 10 minutes ahead: nothing changes on the nodes yet.`,
+      },
       // It drains at its start (spec section 11).
       run: ({ w, store }) => {
         const startsAt = w.now + 10 * MINUTE;
@@ -355,6 +419,9 @@ const planned: Scenario = {
     {
       label: 'The plan starts',
       view: '/operations?stage=maintenance',
+      expect: {
+        text: `${PLAN_HOSTS} draining in Slurm, drained once their jobs end, and in maintenance in Supervision.`,
+      },
       // Its drain and its start move to now and run with the step, the drain first, as the world
       // runs what is due: the step ends with the plan running, however soon Next comes. Ten
       // minutes after step 1 the plan has started on its own: the step has nothing left to do.
@@ -368,6 +435,9 @@ const planned: Scenario = {
     {
       label: 'The plan ends',
       view: '/operations?tab=journal',
+      expect: {
+        text: `${PLAN_HOSTS} probed at the plan's end, and those that pass come back.`,
+      },
       // The end probes the nodes; those that pass come back once the probe ends. Once its own end
       // has come, the plan ends or has ended: the step has nothing left to do.
       run: ({ w }) => {
@@ -375,7 +445,13 @@ const planned: Scenario = {
         if (plan.state === 'running' && !plan.returning) endPlanNow(w, plan.id);
       },
     },
-    { label: 'Back in production', view: '/operations?stage=back' },
+    {
+      label: 'Back in production',
+      view: '/operations?stage=back',
+      expect: {
+        text: `${PLAN_HOSTS} back in production: out of maintenance and resumed in Slurm.`,
+      },
+    },
   ],
 };
 

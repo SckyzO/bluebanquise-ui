@@ -12,7 +12,7 @@ export function send(
   res: ServerResponse,
   status: number,
   headers: Readonly<Record<string, string>>,
-  body: string
+  body: string | Buffer
 ): void {
   res.writeHead(status, { ...headers, 'Content-Length': Buffer.byteLength(body) });
   res.end(body);

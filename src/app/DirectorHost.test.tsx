@@ -188,7 +188,11 @@ describe('the Director', () => {
         title: 'Two parameters',
         desc: '',
         steps: [
-          { label: 'The next week of Planned', view: '/operations?tab=planned&week=2026-12-14' },
+          {
+            label: 'The next week of Planned',
+            view: '/operations?tab=planned&week=2026-12-14',
+            expect: { text: 'The next week of Planned shows.' },
+          },
         ],
       },
       step: 0,

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expand, fold } from '../data/nodeset';
 import { createSimulatorSource } from './index';
 import { createDirector } from './director';
+import { INVENTORY } from './inventory';
 import { SCENARIOS } from './scenarios';
 import { advance, createWorld, host as simHost } from './world';
 
@@ -365,7 +366,7 @@ describe('the planned maintenance scenario', () => {
       'Back in production',
     ]);
     // Only the view changes: Back today lists what the plan's end brought back.
-    expect(scenario.steps[3]).toEqual({
+    expect(scenario.steps[3]).toMatchObject({
       label: 'Back in production',
       view: '/operations?stage=back',
     });
@@ -758,4 +759,63 @@ describe('upAt and xid', () => {
     },
     RACK_PLAY_TIMEOUT
   );
+});
+
+describe('what each step says, for the lab', () => {
+  const ALERTS = [
+    [
+      { name: 'DemoGPUThermalThrottling', hosts: 'g042' },
+      { name: 'DemoGPUXidError', hosts: 'g042' },
+      { name: 'DemoGPUXidError', hosts: 'g042' },
+      { name: 'BlueBanquiseHostError', hosts: 'g042' },
+      null,
+      { name: 'HostSystemReboot', hosts: 'g042' },
+      null,
+      null,
+    ],
+    [
+      { name: 'DemoHostDown', hosts: 'c[129-160]' },
+      { name: 'DemoHostDown', hosts: 'c[129-160]' },
+      { name: 'HostSystemReboot', hosts: 'c[129-160]' },
+      null,
+      null,
+    ],
+    [null, null, null, null],
+  ];
+
+  it('every step says what must appear, in one sentence', () => {
+    for (const scenario of SCENARIOS) {
+      for (const step of scenario.steps) {
+        const { text } = step.expect;
+        expect(text, step.label).not.toBe('');
+        expect(text, step.label).not.toContain('\n');
+        expect(text.endsWith('.'), step.label).toBe(true);
+        expect(text.length, step.label).toBeLessThanOrEqual(160);
+      }
+    }
+  });
+
+  it('the alerts of the steps, in order', () => {
+    expect(SCENARIOS.map((s) => s.steps.map((st) => st.expect.alert ?? null))).toEqual(ALERTS);
+  });
+
+  it("a step's alert names hosts of the inventory", () => {
+    const known = new Set(INVENTORY.map((h) => h.name));
+    for (const scenario of SCENARIOS) {
+      for (const step of scenario.steps) {
+        if (step.expect.alert === undefined) continue;
+        const names = expand(step.expect.alert.hosts);
+        expect(names.length, step.label).toBeGreaterThan(0);
+        for (const name of names) expect(known.has(name), `${step.label}: ${name}`).toBe(true);
+      }
+    }
+  });
+
+  it("c145 is the one host of the rack with a fault at the baseline, as the rack's sentences say", () => {
+    const w = createWorld(NOW);
+    const faulty = expand('c[129-160]').filter(
+      (name) => Object.keys(simHost(w, name).faults).length > 0
+    );
+    expect(faulty).toEqual(['c145']);
+  });
 });
