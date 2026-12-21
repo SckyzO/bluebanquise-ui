@@ -375,7 +375,8 @@ export function baseline(w: World, now: number): void {
   );
   w.events.sort((a, b) => b.ts - a.ts);
 
-  // After everything above: the nodes out of production get no job.
+  // After everything above: the nodes Slurm does not schedule on (drained, down, in maintenance,
+  // powered off) get no job; c330, whose BMC alone fails, takes jobs as Slurm would.
   fillCluster(w, now);
 
   baselineAlerts(w, now);
