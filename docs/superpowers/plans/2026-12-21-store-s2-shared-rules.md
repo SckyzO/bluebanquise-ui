@@ -17,12 +17,12 @@
   - every existing test passes with its assertions unchanged. A test file changes only where a task says so: `src/sim/bbui.test.ts`'s type import (Task 2), new cases in `src/sim/determinism.test.ts` (Task 1) and in `src/sim/index.test.ts` (Task 5);
   - `make test-screens` passes, `SCREENS_BASE=origin/main`: no pixel of the pictured pages changes;
   - `make check`, `make test-e2e`, `make test-e2e-image` and `make lab-test` pass (`src/sim/` changes).
-- **`src/store/` is plain TypeScript.** No DOM API and no Node API. It reads no clock (`now` is an argument), starts no timer and draws no randomness: the simulator's rules, enforced by `eslint.config.js` from Task 1. It imports from `src/data/` only (`validate.ts`, `plans.ts`, `nodeset.ts`, `journalKinds.ts`, and types from `wire.ts`, `model.ts`, `runAction.ts`, `source.ts`, with `import type`), never from `src/sim/`, `src/app/`, `src/components/` or `src/pages/`.
+- **`src/store/` is plain TypeScript.** No DOM API and no Node API. It reads no clock (`now` is an argument), starts no timer and draws no randomness: the simulator's rules. It imports from `src/data/` only (`validate.ts`, `plans.ts`, `nodeset.ts`, `journalKinds.ts`, and types from `wire.ts`, `model.ts`, `runAction.ts`, `source.ts`, with `import type`), never from `src/sim/`, `src/app/`, `src/components/`, `src/pages/` or React. `contract.ts` also imports `vitest`. `eslint.config.js` enforces both from Task 1: S3's server imports `src/store/` as it is.
 - **No dead code.** Every export of `src/store/` has a caller in S2: the simulator, or the contract suite run on the simulated store. "What S2 leaves" lists what the spec places in `src/store/` and waits for its caller.
-- **A move is a move.** A commit whose subject starts `refactor(store): move` holds code moved as it is: the same lines and comments, with only import lines and `export` keywords added. Check it with `git show --color-moved=zebra --color-moved-ws=allow-indentation-change <commit>`: every line of the rule's block shows as moved. Any change to that code goes in the commit before it.
+- **A move is a move.** A commit whose subject starts `refactor(store): move` holds code moved as it is: the same lines and comments, with only import lines added. The change commit before it already writes the `export` keywords of the block it gathers, and `make format` settles their wrapping there. Check the move with `git show --color-moved=zebra --color-moved-ws=allow-indentation-change <commit>`: every line of the rule's block shows as moved. Any change to that code goes in the commit before it.
 - `src/data/source.ts` (`DataSource`, `StoreActions`) does not change. The Director, the lab's site, the baseline and the scenarios call the simulator's world functions with today's signatures. Data still goes wire, then `normalize/`, then the model, and the UI never reads simulator internals.
 - No new dependency. The supply-chain settings are not touched.
-- **Containers only.** `make …` and `./devctl run pnpm …`, never pnpm or node on the host. One test file: `./devctl run pnpm vitest run <file>`. `make check`, `make test-e2e`, `make test-e2e-image`, `make lab-test` and `make test-screens` take the machine lock themselves: run them bare, never inside `flock`. An ad hoc heavy run takes `flock /tmp/bbui-e2e.lock <command>`.
+- **Containers only.** `make …` and `./devctl run pnpm …`, never pnpm or node on the host. One test file: `./devctl run pnpm vitest run <file>`. A run of `src/sim` plays minutes of simulated cluster (`scenarios`, `caps`, `planner`), so it takes the lock: `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/sim`. `make check`, `make test-e2e`, `make test-e2e-image`, `make lab-test` and `make test-screens` take the machine lock themselves: run them bare, never inside `flock`. An ad hoc heavy run takes `flock /tmp/bbui-e2e.lock <command>`.
 - `make check` passes before every commit. `make format` fixes what the Prettier check finds.
 - Conventional commits in English, in my voice, with no trailer. The message is written to a file and committed with `git commit -F`, never amended.
 - One pull request: `refactor(store): share the store rules between the simulator and the server`, with `Closes #130`.
@@ -62,24 +62,29 @@
 
 **Interfaces:**
 
-- Produces: the simulator block of `eslint.config.js` also covers `src/store/**/*.{ts,tsx}`, its tests (`src/store/**/*.test.{ts,tsx}`) left out, as `src/sim/`'s are.
+- Produces:
+  - the simulator block of `eslint.config.js` also covers `src/store/**/*.{ts,tsx}`, its tests (`src/store/**/*.test.{ts,tsx}`) left out, as `src/sim/`'s are;
+  - a store block right after it, same `files` and `ignores` for `src/store/`, whose `no-restricted-imports` keeps the store to `src/data/`. A flat config block replaces the rule's options, so it repeats `paths: SIM_MODULES` and `patterns: [FIXTURES_FOR_TESTS]`, and adds `{ name: 'react' }` and `{ name: 'react-dom' }` to `paths` and the group `['**/sim/**', '**/app/**', '**/components/**', '**/pages/**', 'react-dom/*']` to `patterns`, all with `STORE_LAYERS = 'src/store/ imports from src/data/ only: the server imports it as it is.'`.
 
 - [ ] **Step 1: Write the failing tests** in `src/sim/determinism.test.ts`, in a new `describe('the store determinism lint rule')` with the same `beforeAll` warm-up as the simulator's (a lint of `''` at `src/store/claims.ts`, 30 s). The simulator's `describe` and its cases do not change. Cases:
   - `it.each(SAMPLES)('refuses %s in a store module')`: for `src/store/claims.ts` and `src/store/contract.ts`, the rule ids found equal `[rule]` and the message contains `instead`;
   - `refuses every Node built-in in a store module`, imported and loaded with `import()`, as the simulator's case, at `src/store/claims.ts`;
   - `still refuses a fixtures import in a store module`: `['no-restricted-imports']`, with `Fixtures are for tests only.`;
   - `it.each(SAMPLES)("lets the store's tests use %s")`: `[]` at `src/store/claims.test.ts`;
-  - `lets a store module format a time it is given`: `export const iso = (at: number) => new Date(at).toISOString();` at `src/store/board.ts` gives `[]`.
+  - `lets a store module format a time it is given`: `export const iso = (at: number) => new Date(at).toISOString();` at `src/store/board.ts` gives `[]`;
+  - `it.each` over `import { host } from '../sim/world';`, `import { roles } from '../app/roles';`, `import { style } from '../components/nodeMapStyle';`, `import { page } from '../pages/Operations';`, `import { useState } from 'react';` and `import { createRoot } from 'react-dom/client';`, each followed by an `export` of what it imports: `refuses %s in a store module`, at `src/store/board.ts`, gives `['no-restricted-imports']` and a message that contains `src/store/ imports from src/data/ only`.
+  - `lets a store module import src/data/ and vitest`: `import { fold } from '../data/nodeset';`, `import type { Identity } from '../data/source';` and `import { describe } from 'vitest';`, with an `export` of the three, at `src/store/contract.ts`, give `[]`.
 
-  The file's header comment says the rule holds `src/sim/` and `src/store/`.
+  The file's header comment says the rule holds `src/sim/` and `src/store/`, and that `src/store/` imports from `src/data/` only.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim/determinism.test.ts`. Expected: FAIL, the store cases find no problem.
-- [ ] **Step 3: Implement** in `eslint.config.js`: the block's `files` gains `'src/store/**/*.{ts,tsx}'` and its `ignores` gains `'src/store/**/*.test.{ts,tsx}'`; its comment says why both. The messages speak to both directories and keep the words the tests look for (`the world's clock`, `the world's scheduler`, `the world's time`, `the world's seeded generator`, `Node built-in`):
+- [ ] **Step 3: Implement** in `eslint.config.js`: the simulator block's `files` gains `'src/store/**/*.{ts,tsx}'` and its `ignores` gains `'src/store/**/*.test.{ts,tsx}'`; its comment says why both. The store block of the Interfaces follows it, with a comment that says why it repeats the simulator's options. The messages speak to both directories and keep the words the tests look for (`the world's clock`, `the world's scheduler`, `the world's time`, `the world's seeded generator`, `uuid() in src/sim/rng.ts`, `Node built-in`):
 
   | Constant | New text |
   |---|---|
   | `REAL_CLOCK` | `Read the world's clock: only src/sim/index.ts reads the real one. src/store/ takes now as an argument.` |
   | `REAL_TIMER` | `Use the world's scheduler: only src/sim/index.ts holds real timers. src/store/ starts none.` |
   | `REAL_DRAW` | `Draw from the world's seeded generator (src/sim/rng.ts). src/store/ draws none.` |
+  | the `crypto.randomUUID` message | `Draw it from the world's seeded generator: uuid() in src/sim/rng.ts. src/store/ draws none.` |
   | `NODE_BUILTIN` | `Load no Node built-in module: the simulator and src/store/ also run in the browser.` |
   | the `new Date()` message | `Pass the world's time, as in new Date(w.now), or in src/store/ the now it is given: with no argument it reads the real clock.` |
 
@@ -88,8 +93,9 @@
 - [ ] **Step 5: Update `CLAUDE.md`,** first bullet of "Rules that must keep holding":
   - "In `src/sim/`, outside `index.ts`, which holds the real clock, and the tests" becomes "In `src/sim/`, outside `index.ts`, which holds the real clock, and in `src/store/`, outside the tests of both";
   - "since the simulator also runs in the browser" becomes "since both also run in the browser";
-  - "Times come from `w.now`." becomes "Times come from `w.now`, and in `src/store/` from the `now` its caller passes; `src/store/` draws no randomness."
-- [ ] **Step 6: Commit.** `build(lint): hold src/store/ to the simulator's determinism rules`
+  - "Times come from `w.now`." becomes "Times come from `w.now`, and in `src/store/` from the `now` its caller passes; `src/store/` draws no randomness.";
+  - a sentence after it: "`src/store/` imports from `src/data/` only, never from `src/sim/`, the UI or React, since the server imports it as it is; `make lint` refuses the rest."
+- [ ] **Step 6: Commit.** `build(lint): hold src/store/ to the simulator's determinism rules and to src/data/`
 
 ### Task 2: The entries, the claim rules and the writes' checks
 
@@ -121,9 +127,9 @@
 
 - [ ] **Step 1: Change the simulator in place.** In `src/sim/bbui.ts`:
   - rename `SimEntry` to `StoreEntry`, `SimClaim` to `StoreClaim` and `PREFIX` to `ENTRY_PREFIX`, in their users too (`world.ts`, `serialize/bbui.ts`, and `bbui.test.ts`'s type import and its one use, `PLAN_ENTRY`);
-  - write the functions of the Interfaces at the top of the file, in three blocks, one per future file, in the order above. Each is a cut of today's code: `holders(w)` and `leave(w, hosts)` take the claims, the claim and release logic of `claimHosts` and `releaseHosts` becomes `takeOf` and `releaseOf`, `bbuiWorker`'s claim end becomes `endedClaims`, and the checks at the head of `addNote`, `addLogbookEntry`, `recordAction`, `claimHosts`, `releaseHosts` and `linkSilence` become the check functions, `host(w, name)` giving way to `known(name)`;
+  - write the functions of the Interfaces at the top of the file, in three blocks, one per future file, in the order above, each declaration already with its `export` (`holders` stays private). Each is a cut of today's code: `holders(w)` and `leave(w, hosts)` take the claims, the claim and release logic of `claimHosts` and `releaseHosts` becomes `takeOf` and `releaseOf`, `bbuiWorker`'s claim end becomes `endedClaims`, and the checks at the head of `addNote`, `addLogbookEntry`, `recordAction`, `claimHosts`, `releaseHosts` and `linkSilence` become the check functions, `host(w, name)` giving way to `known(name)`;
   - the world functions call them, with `known = (name) => w.byName.has(name)`, and keep their signatures. `claimHosts` sets `w.bbui.claims = leave(w.bbui.claims, take.hosts)`, pushes the claim under the next `c-` id and writes `take.action`. `markRead` calls `needUser(user, 'A visit')`. `clear`, `claimOf`, the silence links and first-seen stay as they are.
-- [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim`, then `make check`. Expected: PASS, no assertion touched.
+- [ ] **Step 2: Run** `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/sim`, then `make check`. Expected: PASS, no assertion touched.
 - [ ] **Step 3: Commit.** `refactor(sim): write the store's checks and claim rules over plain data`
 - [ ] **Step 4: Write the failing tests.** Records are built by hand, with no world. `known` knows `c1` to `c6`.
   - `src/store/claims.test.ts`:
@@ -137,10 +143,10 @@
     - `a note counts code points, trimmed, on one line`: `'🔥'.repeat(1000)` and `' ok '` pass; 1001 emoji give `At most 1000 characters: this note has 1001.`; `'a\u2028b'` gives `One line only: the note holds a line break.`;
     - `logbookFields keeps the fields trimmed, a blank one as null, and names the field it refuses`: `{ text: ' Swapped DIMM ', part: ' DIMM B2 ', serial: '  ', ticket: null }` gives `{ text: 'Swapped DIMM', part: 'DIMM B2', serial: null, ticket: null }`; a part of 101 characters gives `At most 100 characters: this part has 101.`; a blank text gives `An entry is required.`;
     - `checkActionRecord takes an action on no node, and refuses an unknown node, no user and a reason on two lines`: `c9 is not in the inventory`, `An action needs a user.`, `One line only: the reason holds a line break.`;
-    - `checkClaim, checkRelease and checkSilenceLink refuse in their order`: `A claim needs a user.` (an empty list passes `checkClaim`), `A release needs a node.`, `A release needs a user.`, `A silence link needs a node.`, `c9 is not in the inventory`.
+    - `checkClaim, checkRelease and checkSilenceLink refuse in their order`: `A claim needs a user.` (`checkClaim([], 'jdoe', known)` passes, `checkClaim([], '', known)` refuses), `A release needs a node.`, `A release needs a user.`, `A silence link needs a node.`, `c9 is not in the inventory`.
 - [ ] **Step 5: Run** `./devctl run pnpm vitest run src/store`. Expected: FAIL, the modules do not exist.
-- [ ] **Step 6: Move** the three blocks, as they are, into `src/store/entries.ts`, `claims.ts` and `checks.ts`, with `export` and their imports. `bbui.ts`, `world.ts`, `serialize/bbui.ts` and `bbui.test.ts` import from `src/store/`.
-- [ ] **Step 7: Run** `./devctl run pnpm vitest run src/store src/sim`, then `make check`. Expected: PASS.
+- [ ] **Step 6: Move** the three blocks, as they are, into `src/store/entries.ts`, `claims.ts` and `checks.ts`, with their imports. `bbui.ts`, `world.ts`, `serialize/bbui.ts` and `bbui.test.ts` import from `src/store/`.
+- [ ] **Step 7: Run** `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/store src/sim`, then `make check`. Expected: PASS.
 - [ ] **Step 8: Commit the move alone,** then check it with `git show --color-moved=zebra --color-moved-ws=allow-indentation-change HEAD`. `refactor(store): move the store's entries, claim rules and write checks to src/store/`
 - [ ] **Step 9: Commit the tests.** `test(store): the claim rules and the writes' checks`
 
@@ -200,9 +206,9 @@
     at(plan.endsAt, 'end', endStep);
     ```
 
-    The guard agrees with today's on every timer the simulator sets: a drain timer is set only while the drain has not run, a drain due with the start is set before it and so runs first, and End now moves the epoch before its end runs, so no end timer of the current epoch finds the plan returning.
-  - Gather the rules in two blocks at the top of the file, one for `plans.ts` and one for `checks.ts`. `send`, `sendToSlurm`, `record`, `busyPlan`, `returnWhenIdle`, `runReturn`, `planOf`, `moved`, `startPlanNow`, `endPlanNow` and `planWorker` stay the simulator's: they call the packs, hold the timers or serve the Director.
-- [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim src/store`, then `make check`. Expected: PASS, no assertion touched.
+    The guard agrees with today's on every timer the simulator sets: a drain timer is set only while the drain has not run, a drain due with the start is set before it and so runs first, and End now moves the epoch before its end runs, so no end timer of the current epoch finds the plan returning. `schedulePlan`'s doc comment says so: a step runs only if `dueStep` says it is the one due, and in the same epoch.
+  - Gather the rules in two blocks at the top of the file, one for `plans.ts` and one for `checks.ts`, each declaration already with its `export` (`drainedByPlan`, `minute` and `overlapMessage` stay private). `send`, `sendToSlurm`, `record`, `busyPlan`, `returnWhenIdle`, `runReturn`, `planOf`, `moved`, `startPlanNow`, `endPlanNow` and `planWorker` stay the simulator's: they call the packs, hold the timers or serve the Director.
+- [ ] **Step 2: Run** `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/sim src/store`, then `make check`. Expected: PASS, no assertion touched.
 - [ ] **Step 3: Commit.** `refactor(sim): write the plan state machine over plain data`
 - [ ] **Step 4: Write the failing tests.** A helper makes a `StorePlan`: `p-7` by alice, `PDU swap`, hosts `c1` to `c4`, `drainAt` 10, `startsAt` 20, `endsAt` 30, scheduled, nothing run. A helper makes a `PlanNode`.
   - `src/store/plans.test.ts`:
@@ -210,11 +216,12 @@
     - `drains first when the drain and the start fall at the same time`: with both at 20, `drain`, then `start` once `drainRan`;
     - `a running plan ends from its end, once`: null at 29, `end` at 30, null once `returning`; ended, held and cancelled plans have no step due at any time;
     - `only a scheduled plan is cancelled, only a running one ended`: `Plan p-7 is running: only a scheduled plan can be cancelled.`, `Plan p-7 is scheduled: only a running plan can be ended.`, `Plan p-7 is already ending.`, null otherwise;
-    - `a step leaves a node already in maintenance or drained by someone else, and goes no further with a failed one`: `c1` free, `c2` in jdoe's maintenance, `c3` drained `[jdoe] fan`, `c4` drained `[bbui] PDU swap (plan p-7, alice)`, `c5` failed. Targets `['c1', 'c4']`; `left` holds `in maintenance: [c2]` and `drained: [c3]`;
+    - `a step leaves a node already in maintenance or drained by someone else, and goes no further with a failed one`: `c1` free, `c2` in jdoe's maintenance, `c3` drained `[jdoe] fan`, `c4` drained `[bbui] PDU swap (plan p-7, alice)`, `c5` failed, the plan's hosts being `c1` to `c5` for this case. Targets `['c1', 'c4']`; `left` holds `in maintenance: [c2]` and `drained: [c3]`;
     - `a step signs, and says what it left and where it failed`: `noted` gives `PDU swap (plan p-7, alice). Already in maintenance, left as it was: c2. Already drained, left as it was: c3. Failed on c5: Node busy.` for those `left` and the failure `Node busy.` on `c5`, and the signed reason alone with neither;
     - `the return ends its own maintenance where the checks pass, and leaves a failing node in it`: maintained `c1` to `c4`. `c1` in the plan's maintenance and passing, `c2` in it and failing, `c3` in jdoe's, `c4` in the plan's but failed. `{ inMaintenance: ['c1', 'c2', 'c4'], passing: ['c1'] }`;
     - `the return resumes what the plan still holds drained, once out of maintenance`: drained `c1` to `c3`. `c1` by the plan and out of maintenance, `c2` by the plan but in maintenance, `c3` drained again by jdoe. `['c1']`;
     - `a plan is held with its failed nodes and those not back, in its order, else ended`: `finishOf` with failed `['c3']` and `notBack` `['c1']` gives `{ state: 'held', held: ['c1', 'c3'] }`, and `{ state: 'ended', held: [] }` with none.
+  The return's node rules are what section 7's End, End now and Cancel rows run. Which state a cancelled plan ends in stays in the simulator's `runReturn`, which `planner.test.ts` pins.
   - `src/store/checks.test.ts`, new cases (`NOW` fixed, `known` as in Task 2):
     - `checkPlan refuses the nodes, the user, the window, who intervenes and the reason, in that order`: `A plan needs a node.`, `c9 is not in the inventory`, `A plan needs a user.`, `Start at least 5 minutes from now.`, `Who intervenes is a user name: letters, digits, . _ or -.`, `A reason cannot start with "-".`;
     - `checkPlan gives the nodes once each, in the order given`: `['c2', 'c1']` for `['c2', 'c1', 'c2']`;
@@ -223,8 +230,8 @@
     - `a Drain only plan with no Slurm node is refused`: `None of them is a Slurm node.`;
     - `checkPlanChange asks the user, then the reason`: `A plan change needs a user.`, then `A reason is required.`.
 - [ ] **Step 5: Run** `./devctl run pnpm vitest run src/store`. Expected: FAIL.
-- [ ] **Step 6: Move** the first block, as it is, into `src/store/plans.ts`, and the second to the end of `src/store/checks.ts`, with `export` and their imports. `planner.ts` imports them.
-- [ ] **Step 7: Run** `./devctl run pnpm vitest run src/store src/sim`, then `make check`. Expected: PASS.
+- [ ] **Step 6: Move** the first block, as it is, into `src/store/plans.ts`, and the second to the end of `src/store/checks.ts`, with their imports. `planner.ts` imports them.
+- [ ] **Step 7: Run** `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/store src/sim`, then `make check`. Expected: PASS.
 - [ ] **Step 8: Commit the move alone,** and check it with `--color-moved`. `refactor(store): move the plan state machine and the plan checks to src/store/`
 - [ ] **Step 9: Commit the tests.** `test(store): the plan state machine and the plan checks`
 
@@ -249,10 +256,10 @@
 - [ ] **Step 1: Write the failing test** `src/store/roles.test.ts`: `a viewer reads no free text, an operator and an admin do`.
 - [ ] **Step 2: Run** it. Expected: FAIL.
 - [ ] **Step 3: Implement** `roles.ts`. `boardOf`'s `canRead` becomes `readsText(who.role)`. In `src/sim/index.ts`, `queryJournal` and `queryThread` reject with the two constants when `!readsText(identity.role)`, and `reportFirstSeen` returns at once for such a role, as today.
-- [ ] **Step 4: Run** `./devctl run pnpm vitest run src/store src/sim`, then `make check`. Expected: PASS.
+- [ ] **Step 4: Run** `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/store src/sim`, then `make check`. Expected: PASS.
 - [ ] **Step 5: Commit.** `refactor(store): one role filter for the board, the journal, the thread and first-seen`
-- [ ] **Step 6: Change `src/sim/serialize/bbui.ts` in place.** `boardOf`'s body becomes `buildBoard` over a `BoardStore` and `now`, and `boardOf` calls it. `planToWire` takes a `StorePlan`. `buildBoard`, `BoardStore`, `titleOf`, `planToWire`, `meets`, `DAY`, `WEEK` and a copy of `iso` form one block above `bbuiHost`. The file keeps its own `iso` for the host record and the journal.
-- [ ] **Step 7: Run** `./devctl run pnpm vitest run src/sim`, then `make check`. Expected: PASS, no assertion touched.
+- [ ] **Step 6: Change `src/sim/serialize/bbui.ts` in place.** `boardOf`'s body becomes `buildBoard` over a `BoardStore` and `now`, and `boardOf` calls it. `planToWire` takes a `StorePlan`. `iso`, `buildBoard`, `BoardStore`, `titleOf`, `planToWire`, `meets`, `DAY` and `WEEK` form one block above `bbuiHost`, `iso`, `buildBoard` and `BoardStore` with their `export`. The file keeps one `iso`, the one in the block, which the host record and the journal use too.
+- [ ] **Step 7: Run** `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/sim`, then `make check`. Expected: PASS, no assertion touched.
 - [ ] **Step 8: Commit.** `refactor(sim): build the board from the store's records alone`
 - [ ] **Step 9: Write the failing test** `src/store/board.test.ts`. Records are built by hand, entries newest first, `now` fixed, `today` its UTC midnight, jdoe an operator, akim a viewer:
   - `a viewer's board has no text, no title, no plan reason and no first-seen time`: for akim, every `text` and `title` is null, the plan's `reason` is null and `first_seen` is `{}`, while ids, kinds, authors, times and node sets equal jdoe's;
@@ -261,8 +268,8 @@
   - `news is what others wrote strictly after the last visit`: with the visit at T, another's note at T is not counted, at T + 1 it is, and jdoe's own is not. Another's `Start maintenance` counts as a maintenance;
   - `the plans: scheduled and running ones, and those ended or cancelled in the last 7 days`: a plan cancelled 8 days ago is gone, even when its planned end is later; one ended 6 days ago stays.
 - [ ] **Step 10: Run** it. Expected: FAIL.
-- [ ] **Step 11: Move** the block, as it is, into `src/store/board.ts`.
-- [ ] **Step 12: Run** `./devctl run pnpm vitest run src/store src/sim`, then `make check`. Expected: PASS.
+- [ ] **Step 11: Move** the block, as it is, into `src/store/board.ts`. `serialize/bbui.ts` imports `iso`, `buildBoard` and `BoardStore` from it.
+- [ ] **Step 12: Run** `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/store src/sim`, then `make check`. Expected: PASS.
 - [ ] **Step 13: Commit the move alone,** and check it with `--color-moved`. `refactor(store): move the board's construction to src/store/`
 - [ ] **Step 14: Commit the tests.** `test(store): the board and the viewer's view of it`
 
@@ -302,13 +309,13 @@
 - Produces, in `src/sim/store.ts`:
   - `simStore(w: World, who: Identity)`: an object literal `satisfies StoreOperations`, whose methods answer at once. Its inferred type keeps the plain return types, which `index.ts` uses. It calls `bbuiHost`, `boardOf`, `journalPage`, `threadOf`, `addNote`, `addLogbookEntry`, `recordAction`, `claimHosts`, `releaseHosts`, `markRead`, `reportFirstSeen`, `createPlan`, `cancelPlan`, `endPlan` and `linkSilence` with `who.user` as the author. `journal` and `thread` throw `JOURNAL_FOR_OPERATORS` and `THREAD_FOR_OPERATORS` when `!readsText(who.role)`, and `reportFirstSeen` returns at once for such a role.
 
-- [ ] **Step 1: Write the pinning test** in `src/sim/index.test.ts`: `Reset cluster leaves no claim of the old world on the board or the host`. `source.store.claim(['c001'], 'jdoe', false)` shows on the board, then `source.director.reset()`: `getSnapshot().board.claimByHost.has('c001')` is false, and `hostDetail('c001')!.store.claim` is null. It passes before the change, and must after.
+- [ ] **Step 1: Write the pinning test** in `src/sim/index.test.ts`: `Reset cluster leaves no claim of the old world on the board or the host`. `source.store.claim(['c001'], 'jdoe', false)` shows on the board, then `source.director.reset()`: `getSnapshot().board.claimByHost.has('c001')` is false, and `hostDetail('c001')!.store.claim` is null. Then `source.store.claim(['c001'], 'mlefevre', false)` takes it in the new world: the board's claim of `c001` and `hostDetail('c001')!.store.claim` name mlefevre, which a `simStore` kept from the old world would miss. It passes before the change, and must after.
 - [ ] **Step 2: Implement** `operations.ts` and `store.ts`, then route `src/sim/index.ts` through `simStore`:
   - the writes: `const as = (user: string) => simStore(world, { user, role: identity.role })`, then for example `addNote: (hosts, text, user) => done(as(user).addNote(hosts, text))`. The Director writes as named users whatever role the page shows, so the writes keep their `user`;
   - the reads: `simStore(world, identity)`. `boardFor` normalizes `.board(today)`, `hostDetail` normalizes `.host(name)`, and `queryJournal` and `queryThread` become `new Promise((resolve) => resolve(fromBbuiJournal(simStore(world, identity).journal(q))))`, so a viewer's refusal still rejects with the same message;
   - `reportFirstSeen` still compares the revision before and after to decide whether to publish. `linkSilence` calls `simStore(world, identity)`;
   - `index.ts` no longer imports the store's world functions or serializers.
-- [ ] **Step 3: Run** `./devctl run pnpm vitest run src/sim`, then `make check`. Expected: PASS, the new case included.
+- [ ] **Step 3: Run** `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/sim`, then `make check`. Expected: PASS, the new case included.
 - [ ] **Step 4: Commit.** `refactor(sim): the DataSource reaches the store through one simulated store`
 
 ### Task 6: The contract suite on the simulated store
@@ -320,7 +327,7 @@
 
 **Interfaces:**
 
-- Consumes: `StoreOperations`, `Awaitable` (Task 5); `simStore` (Task 5); `fold` (`nodeset.ts`); `Identity`, `JournalQuery`, `PlanInput` (types).
+- Consumes: `StoreOperations`, `Awaitable` (Task 5); `simStore` (Task 5), in `src/sim/store.test.ts` only; `fold` (`nodeset.ts`); `Identity`, `JournalQuery`, `PlanInput` (types).
 - Produces, in `src/store/contract.ts`:
 
   ```ts
@@ -330,7 +337,7 @@
     now(): number;
     /** The store's operations as `who`. */
     as(who: Identity): StoreOperations;
-    /** At least four Slurm nodes the store knows, named by no claim, plan or entry. */
+    /** At least three Slurm nodes the store knows, named by no claim, plan or entry. */
     free: string[];
     /** A node the store knows that is not a Slurm node, named by no claim, plan or entry. */
     notSlurm: string;
@@ -356,7 +363,7 @@
   }
   ```
 
-  The cases. `a`, `b` and `c` are `free[0..2]`; `op` is jdoe, `other` mlefevre, `viewer` akim. A message is compared whole, with `toBe`:
+  The cases. `a`, `b` and `c` are `free[0..2]`; `op` is jdoe, `other` mlefevre, `viewer` akim. A message is compared whole, with `toBe`, and a record the table spells out (a note, a logbook entry, a journal entry, a plan, `me`) whole, with `toEqual`: its `id` the one the write gave, its times in the window:
 
   | Case | Calls | Expects |
   |---|---|---|
@@ -364,15 +371,15 @@
   | `refuses a note on no node, an unknown node, a blank text, two lines or 1001 characters, and writes nothing` | the five | `A note needs a node.`, `<unknown> is not in the inventory`, `A note is required.`, `One line only: the note holds a line break.`, `At most 1000 characters: this note has 1001.`; the revision and `host(a).notes` as before |
   | `keeps a logbook entry trimmed, a blank field as null` | `op.addLogbookEntry(a, { text: ' DIMM B2 swapped ', part: ' DIMM ', serial: ' ', ticket: null })` | an `l-` id; `host(a).logbook[0]` is `{ id, text: 'DIMM B2 swapped', part: 'DIMM', serial: null, ticket: null, author: 'jdoe', created_at }` |
   | `refuses a blank entry and a part of 101 characters, naming the field` | | `An entry is required.`, `At most 100 characters: this part has 101.` |
-  | `records an action with its reason and its batches, and an action on no node` | `op.recordAction({ hosts: [a], action: 'Power reset', text: 'Hung', batches: 2 })`, then one on `[]` | `j-` ids; the journal on `[a]` gives `{ kind: 'action', hosts: a, action: 'Power reset', text: 'Hung', part: null, serial: null, ticket: null, plan: null, batches: 2, author: 'jdoe' }` |
+  | `records an action with its reason and its batches, and an action on no node` | `op.recordAction({ hosts: [a], action: 'Power reset', text: 'Hung', batches: 2 })`, then one on `[]` | `j-` ids; the journal on `[a]` gives `{ id, kind: 'action', hosts: a, action: 'Power reset', text: 'Hung', part: null, serial: null, ticket: null, plan: null, batches: 2, author: 'jdoe', created_at }` |
   | `a return is in back with its time out, titled by the logbook written meanwhile` | a logbook entry on `a`, then `End maintenance` on `[a]` with `outSince: now - 1 h` | `board(today).back` holds it: `out_since` that time, `text` its reason, `title` the logbook's text |
-  | `takes the free nodes, and another's only with take over` | `op.claim([a, b], false)`; `other.claim([a], false)`; `other.claim([a, c], true)` | `[a, b]`, then `[]`, then `[a, c]`; the board's claim of jdoe is `fold([a, b])` under a `c-` id, then jdoe keeps `b` and mlefevre holds `a`; the journal on `[a]` has `take over`, then `take` |
+  | `takes the free nodes, and another's only with take over` | `op.claim([a, b], false)`; `other.claim([a], false)`; `other.claim([a, c], true)` | `[a, b]`, then `[]`, then `[a, c]`; the board's claim of jdoe is `fold([a, b])` under a `c-` id, then jdoe's claim is `b` and mlefevre's `fold([a, c])`; the journal on `[a]` has `take over`, then `take` |
   | `a claim with nothing left to take writes nothing` | `op.claim([a], false)` twice | `[]` the second time, and the revision does not move |
   | `releases the user's own nodes, and refuses none, no claim and another's` | jdoe takes `a`, mlefevre `b` | `A release needs a node.`, `There is no claim on <c>.`, `mlefevre is on <b>, not jdoe.`; `op.release([a, b])` frees `a` only and journals `release` |
   | `marks the visit now` | `op.markRead()` | a time in the window, and `board(today).me` is `{ user: 'jdoe', last_visit }` at that time |
   | `counts what others wrote since the last visit, not the user's own` | `other.addNote([a], …)`, then `op.addNote([a], …)` | jdoe's `since_last_visit.notes` goes up by one, then stays |
   | `keeps the first time a signal was seen` | `op.reportFirstSeen(now - 5 min, [k])`, then `(now, [k])`, `k = '<a>|slurm:drain:fan'` | `first_seen[k]` stays the first time |
-  | `plans a maintenance, scheduled, with its created entry` | `op.plan({ kind: 'maintenance', hosts: [a, b], reason: 'PDU swap', drainAt: now + 1 h, startsAt: now + 1 h, endsAt: now + 2 h, assignee: 'jdoe' })` | a `p-` id; the board's plan is `{ id, kind, hosts: fold([a, b]), reason, drain_at, starts_at, ends_at, assignee: 'jdoe', author: 'jdoe', state: 'scheduled', held: null }`; the journal for that plan has one `created` entry, `PDU swap` |
+  | `plans a maintenance, scheduled, with its created entry` | `op.plan({ kind: 'maintenance', hosts: [a, b], reason: 'PDU swap', drainAt: now + 1 h, startsAt: now + 1 h, endsAt: now + 2 h, assignee: 'jdoe' })` | a `p-` id; the board's plan is `{ id, kind, hosts: fold([a, b]), reason, drain_at, starts_at, ends_at, assignee: 'jdoe', author: 'jdoe', created_at, state: 'scheduled', held: null }`; the journal for that plan has one `created` entry, `PDU swap` |
   | `refuses the nodes, the window, who intervenes and the reason the checks refuse` | | `A plan needs a node.`, `<unknown> is not in the inventory`, `Start at least 5 minutes from now.`, `End after the start.`, `Who intervenes is a user name: letters, digits, . _ or -.`, `A reason cannot start with "-".` |
   | `refuses a Drain only plan with no Slurm node` | `kind: 'drain'`, `[notSlurm]` | `None of them is a Slurm node.` |
   | `refuses a node another plan holds then, naming it and its window in UTC` | `op.plan(input)`, `input` as in the case above, then `other.plan({ ...input, reason: 'Other' })` | `<a> is in "PDU swap" from <YYYY-MM-DD HH:MM> to <HH:MM, or the full date on another day> UTC.`, computed from the times |
@@ -410,7 +417,8 @@
 - Run the store's tests on a CPU capped as a GitHub runner is. Raise a case's timeout only if it nears Vitest's 5 s:
 
   ```bash
-  flock /tmp/bbui-e2e.lock docker run --rm --cpus=0.45 -v "$PWD:/workspace" -w /workspace \
+  flock /tmp/bbui-e2e.lock docker run --rm --cpus=0.45 -v "$PWD:/workspace" \
+    -v "$PWD/.git:/workspace/.git:ro" -w /workspace \
     -u "$(id -u):$(id -g)" -e HOME=/home/node bluebanquise-ui-dev:latest \
     pnpm vitest run src/sim/store.test.ts src/store
   ```
@@ -430,7 +438,7 @@
 ## What S2 leaves, and to whom
 
 - **The catch-up rule, `waiting` and Start now: S5.** The simulator runs each step on a world timer at its time, so nothing would call them (spec corrected).
-- **The preferences and configuration validation: S6.** `src/app/preferences.ts`, `src/config.ts` and `src/components/nodeMapStyle.ts` read `localStorage` and `config.json` in the browser, and nothing else calls them before S6 (spec corrected).
+- **The preferences and configuration validation: S6.** The validators of `src/app/preferences.ts`, `src/config.ts` and `src/components/nodeMapStyle.ts` check what the browser reads from `localStorage` and `config.json`, and nothing else calls them before S6 (spec corrected).
 - **The first-seen rule and the silence links' expiry** stay the simulator's. Their state is a map and a list in the world, and rows the server's SQL handles. The suite pins first-seen; the expiry is the worker's (S5).
 - **A claim node's "clear"** stays the simulator's: it reads the world's hosts. S5's worker reads the summaries through `productionOf`. The shared rule is the claim's: every node clear (`endedClaims`).
 - **`bbuiHost`, `journalPage` and `threadOf`** stay in `src/sim/serialize/bbui.ts`. The server answers them with SQL, and the suite pins what they answer.
@@ -454,7 +462,7 @@
 9. **One simulated store, `simStore(w, who)`, which the `DataSource` uses.** The suite then drives the code the demo runs, the viewer's refusals included. The `DataSource`'s writes keep their `user` and call it with that user and the role shown.
 10. **The suite's callers are the lab's accounts,** so S4 can run it on the lab's users file. It asserts no exact time and only counts it causes, so the simulated world's baseline and the server's empty database both pass it.
 11. **The determinism messages speak to both directories,** and keep the words the existing test asserts.
-12. **`board.ts` keeps its own one-line `iso`,** as the simulator's serializer does for the host record and the journal: no module for one line.
+12. **`board.ts` exports `iso`,** the wire's time format, and the simulator's serializer imports it for the host record and the journal: one `iso`, and the moves stay pure.
 
 ## Questions for the maintainer
 
