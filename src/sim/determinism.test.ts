@@ -174,6 +174,52 @@ const SAMPLES: [string, string, string, string][] = [
     CLOCK,
   ],
   ["import('crypto')", "export const lib = import('crypto');\n", 'no-restricted-syntax', DRAW],
+  // Node's process clock and scheduling, on the global process or imported from its module.
+  ['process.hrtime', 'export const at = process.hrtime();\n', 'no-restricted-properties', CLOCK],
+  [
+    'process.hrtime.bigint',
+    'export const at = process.hrtime.bigint();\n',
+    'no-restricted-properties',
+    CLOCK,
+  ],
+  ['process.uptime', 'export const up = process.uptime();\n', 'no-restricted-properties', CLOCK],
+  ['process.nextTick', 'process.nextTick(() => {});\n', 'no-restricted-properties', TIMER],
+  [
+    'globalThis.process.hrtime',
+    'export const at = globalThis.process.hrtime();\n',
+    'no-restricted-syntax',
+    CLOCK,
+  ],
+  [
+    'globalThis.process.hrtime.bigint',
+    'export const at = globalThis.process.hrtime.bigint();\n',
+    'no-restricted-syntax',
+    CLOCK,
+  ],
+  [
+    'globalThis.process.uptime',
+    'export const up = globalThis.process.uptime();\n',
+    'no-restricted-syntax',
+    CLOCK,
+  ],
+  [
+    'globalThis.process.nextTick',
+    'globalThis.process.nextTick(() => {});\n',
+    'no-restricted-syntax',
+    TIMER,
+  ],
+  [
+    "import from 'node:process'",
+    "import { hrtime, nextTick } from 'node:process';\nexport const at = hrtime();\nnextTick(() => {});\n",
+    'no-restricted-imports',
+    CLOCK,
+  ],
+  [
+    "import from 'process'",
+    "import proc from 'process';\nproc.nextTick(() => {});\n",
+    'no-restricted-imports',
+    TIMER,
+  ],
 ];
 
 describe('the simulator determinism lint rule', () => {

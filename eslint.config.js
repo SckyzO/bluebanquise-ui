@@ -26,6 +26,10 @@ const SIM_MEMBERS = [
     property: 'randomUUID',
     message: "Draw it from the world's seeded generator: uuid() in src/sim/rng.ts.",
   },
+  // process.hrtime also covers process.hrtime.bigint.
+  { object: 'process', property: 'hrtime', message: REAL_CLOCK },
+  { object: 'process', property: 'uptime', message: REAL_CLOCK },
+  { object: 'process', property: 'nextTick', message: REAL_TIMER },
 ];
 const SIM_TIMERS = [
   'setTimeout',
@@ -40,6 +44,11 @@ const SIM_TIMERS = [
 const SIM_MODULES = [
   { module: 'crypto', message: REAL_DRAW },
   { module: 'perf_hooks', message: REAL_CLOCK },
+  {
+    module: 'process',
+    message:
+      "Read the world's clock and use the world's scheduler: only src/sim/index.ts holds the real ones.",
+  },
   { module: 'timers', message: REAL_TIMER },
   { module: 'timers/promises', message: REAL_TIMER },
 ].flatMap(({ module, message }) => [module, `node:${module}`].map((name) => ({ name, message })));
