@@ -202,9 +202,13 @@ describe('JournalCard', () => {
     expect(within(item).getByText('Error: event number 1')).toBeInTheDocument();
   });
 
-  it('lists 8 of 10 lines of the last 24 h', () => {
-    const { region } = card(lines(10), noStore);
-    expect(region.getAllByRole('listitem')).toHaveLength(8);
+  it('lists the newest 8 of 10 lines of the last 24 h, newest first', () => {
+    // Oldest first: the card puts them in order itself.
+    const { region } = card(lines(10).reverse(), noStore);
+    const items = region.getAllByRole('listitem');
+    expect(items.map((item) => within(item).getByText(/^Error: /).textContent)).toEqual(
+      Array.from({ length: 8 }, (_, i) => `Error: event number ${i + 1}`)
+    );
   });
 
   it('writes a logbook entry with its fields and its author', () => {
