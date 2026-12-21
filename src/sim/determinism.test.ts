@@ -1,8 +1,10 @@
 // @vitest-environment node
-// The simulator is deterministic: no real clock, no real timer and no real randomness in src/sim/,
-// except in index.ts, which holds the real clock. eslint.config.js enforces it; these cases lint
-// sample code through the repository's own config to prove the rule bites there and nowhere else.
+// The simulator is deterministic: no real clock, no real timer, no real randomness and no Node
+// built-in module in src/sim/, except in index.ts, which holds the real clock. eslint.config.js
+// enforces it; these cases lint sample code through the repository's own config to prove the rule
+// bites there and nowhere else.
 import { ESLint, type Linter } from 'eslint';
+import { builtinModules } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const eslint = new ESLint();
@@ -19,6 +21,8 @@ const TIMER = "the world's scheduler";
 const TIME = "the world's time";
 const DRAW = "the world's seeded generator";
 const UUID = 'uuid() in src/sim/rng.ts';
+// The other Node built-ins: the simulator also runs in the browser.
+const BUILTIN = 'Node built-in';
 
 /** Each form: its name, sample code, the rule that refuses it and what its message points to. */
 const SAMPLES: [string, string, string, string][] = [
@@ -226,7 +230,58 @@ const SAMPLES: [string, string, string, string][] = [
     'no-restricted-imports',
     TIMER,
   ],
+  // Every other Node built-in, and process.getBuiltinModule, which loads one without an import.
+  [
+    "import from 'node:os'",
+    "import os from 'node:os';\nexport const up = os.uptime();\n",
+    'no-restricted-imports',
+    BUILTIN,
+  ],
+  [
+    "import from 'fs'",
+    "import { readFileSync } from 'fs';\nexport const text = readFileSync('x', 'utf8');\n",
+    'no-restricted-imports',
+    BUILTIN,
+  ],
+  [
+    "import from 'node:sqlite'",
+    "import { DatabaseSync } from 'node:sqlite';\nexport const db = new DatabaseSync(':memory:');\n",
+    'no-restricted-imports',
+    BUILTIN,
+  ],
+  ["export * from 'node:os'", "export * from 'node:os';\n", 'no-restricted-imports', BUILTIN],
+  [
+    "import('node:fs/promises')",
+    "export const fs = import('node:fs/promises');\n",
+    'no-restricted-syntax',
+    BUILTIN,
+  ],
+  ["import('os')", "export const os = import('os');\n", 'no-restricted-syntax', BUILTIN],
+  [
+    'process.getBuiltinModule',
+    "export const lib = process.getBuiltinModule('node:crypto');\n",
+    'no-restricted-properties',
+    BUILTIN,
+  ],
+  [
+    'const { getBuiltinModule } = process',
+    "const { getBuiltinModule } = process;\nexport const lib = getBuiltinModule('node:os');\n",
+    'no-restricted-properties',
+    BUILTIN,
+  ],
+  [
+    'globalThis.process.getBuiltinModule',
+    "export const lib = globalThis.process.getBuiltinModule('node:os');\n",
+    'no-restricted-syntax',
+    BUILTIN,
+  ],
 ];
+
+// Every name Node gives its built-ins: the bare name and the node: one, or the node: one alone for
+// the modules that exist only under it (node:test, node:sqlite and others).
+const BUILTIN_NAMES = builtinModules.flatMap((name) =>
+  name.startsWith('node:') ? [name] : [name, `node:${name}`]
+);
 
 describe('the simulator determinism lint rule', () => {
   // The first lint loads the whole config, typescript-eslint included: it runs once here, with
@@ -244,6 +299,23 @@ describe('the simulator determinism lint rule', () => {
       ).toEqual([rule]);
       expect(found[0].message).toContain(instead);
     }
+  });
+
+  it.each([
+    ['imported', (name: string) => `import '${name}';`, 'no-restricted-imports'],
+    ['loaded with import()', (name: string) => `void import('${name}');`, 'no-restricted-syntax'],
+  ])('refuses every Node built-in %s in a simulator module', async (_how, line, rule) => {
+    const code = BUILTIN_NAMES.map(line).join('\n') + '\n';
+    const found = await restrictions('src/sim/world.ts', code);
+    // One problem per line, from the expected rule, on every line.
+    expect(found.map((m) => m.ruleId)).toEqual(BUILTIN_NAMES.map(() => rule));
+    expect(found.map((m) => m.line)).toEqual(BUILTIN_NAMES.map((_name, i) => i + 1));
+  });
+
+  it('lets a simulator module import its own modules and packages', async () => {
+    const code =
+      "import { mulberry32 } from './rng';\nimport { os } from './os';\nimport path from 'path-browserify';\nexport const all = [mulberry32, os, path];\n";
+    expect(await restrictions('src/sim/world.ts', code)).toEqual([]);
   });
 
   it("lets a simulator module format the world's time with new Date(at)", async () => {
