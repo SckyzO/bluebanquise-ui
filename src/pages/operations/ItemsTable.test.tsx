@@ -23,6 +23,7 @@ import {
   makeEntry,
   stagesInput,
 } from './fixtures/stages';
+import { NO_UPDATE_TONE } from './age';
 import { backRowsOf, hostsInItems } from './backToday';
 import { itemsOf } from './issues';
 import { ItemsTable } from './ItemsTable';
@@ -268,7 +269,7 @@ describe('ItemsTable', () => {
     const { rows, snapshot } = seeded(true);
     const cell = renderTable(rows, { snapshot }).cellOf('c098', 'Last update');
     expect(cell).toHaveTextContent(/^No update for 2 h 40$/);
-    expect(within(cell).getByText('No update for 2 h 40')).toHaveClass('text-amber-700');
+    expect(within(cell).getByText('No update for 2 h 40')).toHaveClass(NO_UPDATE_TONE);
   });
 
   it("Take it on Detected, Take over… when every node is someone else's, Finish on a one-node maintenance ready to finish", () => {

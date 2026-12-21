@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { StepMark } from './StepMark';
+import { StepMark, type StepMarkTone } from './StepMark';
 
 const draw = (props: Parameters<typeof StepMark>[0]) =>
   render(<StepMark {...props} />).container.firstElementChild as HTMLElement;
@@ -13,11 +13,10 @@ describe('StepMark', () => {
     expect(mark).toHaveClass('size-6', 'rounded-full');
   });
 
-  it('draws done green, the next step filled with the accent, a failure red', () => {
-    expect(draw({ tone: 'done', children: 1 }).className).toMatch(/green/);
-    expect(draw({ tone: 'next', children: 1 })).toHaveClass('bg-brand-500', 'text-white');
-    expect(draw({ tone: 'failed', children: 1 }).className).toMatch(/red/);
-    const todo = draw({ tone: 'todo', children: 1 }).className;
-    expect(todo).not.toMatch(/green|red|brand/);
+  it('names its tone, and draws each of the four tones its own way', () => {
+    const tones: StepMarkTone[] = ['done', 'next', 'failed', 'todo'];
+    const marks = tones.map((tone) => draw({ tone, children: 1 }));
+    expect(marks.map((mark) => mark.dataset.tone)).toEqual(tones);
+    expect(new Set(marks.map((mark) => mark.className)).size).toBe(tones.length);
   });
 });

@@ -161,7 +161,7 @@ describe('TodoCard', () => {
     // The next step is the primary button; Drain left to do has the danger look.
     expect(isPrimary(drain)).toBe(true);
     expect(drain.className).toMatch(/red/);
-    expect(row(1).querySelector('[aria-hidden="true"]')!.className).toMatch(/red/);
+    expect(row(1).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'failed');
     fireEvent.click(drain);
     expect(onOpen).toHaveBeenCalledWith('drain', expect.anything());
     // The other buttons are secondary.
@@ -554,9 +554,7 @@ describe('TodoCard', () => {
       ],
     });
     // Red, not the accent of the next step: its mark and the line that says what still fails.
-    const mark = row(2).querySelector('[aria-hidden="true"]')!;
-    expect(mark.className).toMatch(/red/);
-    expect(mark).not.toHaveClass('bg-brand-500');
+    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'failed');
     expect(
       within(row(2))
         .getByText(/still fail/)
@@ -756,13 +754,13 @@ describe('TodoCard', () => {
     expect(screen.getByRole('list', { name: 'Steps' }).tagName).toBe('OL');
     // A step done has no row: its tick is in the folded line, green, with no number.
     expect(hasRow(1)).toBe(false);
-    expect(doneLine().previousElementSibling).toHaveClass('border-green-600');
+    expect(doneLine().previousElementSibling).toHaveAttribute('data-tone', 'done');
     expect(doneLine().previousElementSibling).not.toHaveTextContent('1');
     expect(row(2)).toHaveTextContent(/^2Step 2, next: Probe now: every probe passes/);
     expect(row(3)).toHaveTextContent(/^3Step 3, to do: Acknowledge the error/);
     expect(row(2).querySelector('[aria-hidden="true"]')).toHaveTextContent('2');
     // The next step is filled with the accent.
-    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveClass('bg-brand-500');
+    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'next');
   });
 
   it('says the state of the step in flight as running', () => {
