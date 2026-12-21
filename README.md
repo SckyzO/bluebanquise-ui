@@ -294,7 +294,7 @@ make dev         # Vite dev server on http://localhost:5173
 
 ## The lab
 
-The lab is a simulated BlueBanquise site: the packs, slurmrestd and the exporters play the simulator's cluster behind Apache, with real Prometheus, Alertmanager, Loki, Alloy and Grafana reading them. It is for developing against the real wire formats, for local tests and for demos. Never run it on a site: its accounts, data and open ports are for one machine. Its design is in [the lab spec](docs/superpowers/specs/2026-12-16-lab-design.md), and its reference configuration is in `lab/reference/`.
+The lab is a simulated BlueBanquise site: the packs, slurmrestd and the exporters play the simulator's cluster behind Apache, with real Prometheus, Alertmanager, Loki, Alloy and Grafana reading them. It is for developing against the real wire formats, for local tests and for demos. Never run it on a site: its accounts, data and open ports are for one machine. Its design is in [the lab spec](docs/superpowers/specs/2026-12-16-lab-design.md), and its reference configuration, with what it proposes to the BlueBanquise collection, is in [`lab/reference/`](lab/reference/README.md).
 
 ```bash
 make lab-up      # start it, and print the URLs
