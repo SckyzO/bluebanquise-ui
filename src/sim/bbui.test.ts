@@ -793,6 +793,24 @@ describe('bbuiWorker', () => {
     expect(claimOf(w, 'c017')).toBeDefined(); // still drained
   });
 
+  it('keeps a claim while its node does not respond: its slurmd fails, or its host boots', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'c018');
+    claimHosts(w, ['c018', 'c019'], 'jdoe', false);
+    // No probe pass since: Supervision still vouches for it, and only Slurm says idle*.
+    h.faults.services = 'slurmd inactive (failed), sshd active';
+    bbuiWorker(w, w.now);
+    expect(claimOf(w, 'c018')).toBeDefined();
+    delete h.faults.services;
+    h.upAt = w.now + 1;
+    bbuiWorker(w, w.now);
+    expect(claimOf(w, 'c018')).toBeDefined();
+    // Booted, its slurmd answers: nothing holds the claim any more.
+    h.upAt = w.now;
+    bbuiWorker(w, w.now);
+    expect(claimOf(w, 'c018')).toBeUndefined();
+  });
+
   it('an alert-only claim ends with its alert', () => {
     const w = createWorld(NOW);
     claimHosts(w, ['c018', 'c019'], 'jdoe', false);

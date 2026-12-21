@@ -341,6 +341,58 @@ describe('resume', () => {
   });
 });
 
+describe('a node whose host boots', () => {
+  const slurmHost = (w: World, name: string) =>
+    serialize(w, w.now).slurmHosts.hosts.find((n) => n.host === name)!;
+
+  // A reset is an Operation job, done 1.3 s after it is asked; the boot ends at the host's upAt.
+  // The node stays in production: a reset does not take it down.
+  const resetNode = (name: string) => {
+    const w = createWorld(NOW);
+    empty(w, name);
+    power(w, [name], 'reset', 'jdoe');
+    advance(w, NOW + 1300);
+    expect(w.now).toBeLessThan(host(w, name).upAt);
+    return w;
+  };
+
+  it('is idle*, not responding, until its boot ends', () => {
+    const w = resetNode('c001');
+    expect(host(w, 'c001').slurm).toMatchObject({ drain: false, down: false });
+    expect(slurmHost(w, 'c001')).toMatchObject({
+      slurm_state: 'idle*',
+      state: 'error',
+      text: 'idle* (not responding)',
+    });
+    advance(w, host(w, 'c001').upAt);
+    expect(slurmHost(w, 'c001')).toMatchObject({ slurm_state: 'idle', state: 'ok', text: 'idle' });
+  });
+
+  it('takes no job until its boot ends', () => {
+    const w = resetNode('c001');
+    // Every other CPU node drained: c001 is the only node a CPU job could take.
+    for (const h of w.hosts) {
+      if (h.group.partition === 'cpu' && h.inv.name !== 'c001') h.slurm!.drain = true;
+    }
+    const request = {
+      id: 1,
+      name: 'wrf_run',
+      user: 'jdoe',
+      account: 'climate',
+      partition: 'cpu' as const,
+      nodeCount: 1,
+      perNode: 128,
+      shared: false,
+      submit: NOW,
+      reason: 'None',
+      pinned: false,
+    };
+    expect(spawnJob(w, request, w.now)).toBeNull();
+    advance(w, host(w, 'c001').upAt);
+    expect(spawnJob(w, request, w.now)?.nodes).toEqual(['c001']);
+  });
+});
+
 describe('the scheduler', () => {
   it('starts the demo about 80% allocated, with a queue and the pinned job', () => {
     const w = createWorld(NOW);
