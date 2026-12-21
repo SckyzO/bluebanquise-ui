@@ -752,6 +752,25 @@ describe('the planner', () => {
   );
 
   it(
+    'End now on a held plan is refused, to a person and to the Director, and changes nothing',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, START);
+      // c034 fails its probe at the end: the plan is held with it.
+      host(w, 'c034').faults = { dmesg: 'EXT4-fs error (device nvme0n1p3)' };
+      for (const at of [END, END + 1000, END + 2000]) to(w, at);
+      expect(plan).toMatchObject({ state: 'held', held: ['c034'] });
+      const before = structuredClone(w.bbui);
+      const refused = `Plan ${plan.id} is held: only a running plan can be ended.`;
+      expect(() => endPlan(w, plan.id, 'Disk swapped', 'jdoe')).toThrow(refused);
+      expect(() => endPlanNow(w, plan.id)).toThrow(refused);
+      expect(w.bbui).toEqual(before);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
     'startPlanNow drains before it starts, and a move moves the revision',
     () => {
       const w = createWorld(NOW);
