@@ -6,6 +6,7 @@ import { createSimulatorSource } from './index';
 import { createDirector } from './director';
 import { INVENTORY } from './inventory';
 import { SCENARIOS } from './scenarios';
+import { dcgmMetrics } from './serialize/exporters';
 import { advance, createWorld, host as simHost } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -124,6 +125,48 @@ describe('the GPU scenario', () => {
     });
     unsubscribe();
   });
+
+  it(
+    'holds GPU 2 at the 92 °C it announces from the overheating to the swap, while g042 drains',
+    () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select('gpu');
+      // GPU 2 as dcgm-exporter serves it to the lab's Prometheus, null while g042 does not answer.
+      const gpu2 = () => {
+        const line = dcgmMetrics(world, 'g042')
+          ?.split('\n')
+          .find((l) => l.startsWith('DCGM_FI_DEV_GPU_TEMP_CELSIUS{gpu="2"'));
+        return line === undefined ? null : Number(line.slice(line.lastIndexOf(' ') + 1));
+      };
+      // Every second from the end of step 1's 15 s ramp to the swap at step 6.
+      const temps: (number | null)[] = [];
+      source.director.next();
+      vi.advanceTimersByTime(15_000);
+      for (let s = 1; s <= 5; s++) {
+        if (s > 1) source.director.next();
+        for (let i = 0; i < 30; i++) {
+          vi.advanceTimersByTime(1000);
+          temps.push(gpu2());
+        }
+      }
+      // Step 4 drained g042 and requeued its job: the load says nothing heats GPU 2 any more.
+      expect(simHost(world, 'g042').slurm!.alloc).toBe(0);
+      // DemoGPUThermalThrottling fires above 85 °C: it keeps a clear margin all along.
+      expect(temps).not.toContain(null);
+      const read = temps as number[];
+      expect(Math.min(...read)).toBeGreaterThan(90);
+      expect(Math.max(...read)).toBeLessThan(94);
+      // The swapped GPU boots cool: the alert resolves at step 6.
+      source.director.next();
+      vi.advanceTimersByTime(60_000);
+      expect(gpu2()).not.toBeNull();
+      expect(gpu2()!).toBeLessThan(85);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it('step 4 latches g042 and drains it with "[supervision] gpu_nvidia,drift"', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
