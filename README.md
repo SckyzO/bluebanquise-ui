@@ -321,7 +321,7 @@ The packs ask for a login. The accounts are in `lab/users/users.yml`, for the la
 | `mlefevre` | `mlefevre-lab` | operator |
 | `akim`     | `akim-lab`     | viewer   |
 
-Grafana has no login. Anyone who reaches its port is an anonymous Editor, which Explore needs. Prometheus, Alertmanager and the control API have no login either. They listen on `127.0.0.1`, so only your machine reaches them, but every local process and user on it can. Grafana redirects a request made with another host name, and Prometheus lets no other site's page read its answers. The data is simulated. Stop the lab with `make lab-down` when you are not using it.
+Grafana has no login. Anyone who reaches its port is an anonymous Editor, which Explore needs. Prometheus, Alertmanager and the control API have no login either. They listen on `127.0.0.1`, so only your machine reaches them, but every local process and user on it can. Grafana redirects a request made with another host name, and Prometheus lets no other site's page read its answers. A web page that points its own domain name at `127.0.0.1` can still reach Prometheus, Alertmanager and the control API, which check no host name. The data is simulated. Stop the lab with `make lab-down` when you are not using it.
 
 ### Driving a scenario
 
@@ -334,7 +334,7 @@ make lab-scenario S=gpu AUTO=1 # autoplay
 make lab-logs                  # follow the site's log
 ```
 
-Start a demo from `make lab-reset`, so that the world is at its baseline. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, step 5 shows `BlueBanquiseHostError` pending and then gone before it fires. Go step by step to see every alert fire. A step's link into BBUI answers 404 until BBUI joins the lab.
+Start a demo from `make lab-reset`, so that the world is at its baseline. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. A step's link into BBUI answers 404 until BBUI joins the lab.
 
 ### The rules
 

@@ -2,6 +2,8 @@
 # the containers. Prometheus, Alertmanager, Loki and Grafana keep theirs in the named volumes below:
 # make lab-down keeps them, make lab-clean drops them. The ports come from lab/lab.sh, which sets
 # the four and refuses 8080, the demo's.
+# Prometheus, Alertmanager and the control API have no login and check no Host: a page that points
+# its domain name at 127.0.0.1 reaches them. They listen on 127.0.0.1 only; the data is simulated.
 services:
   apache:
     ports:

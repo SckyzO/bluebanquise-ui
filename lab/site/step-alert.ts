@@ -31,7 +31,10 @@ type RuleAlert = { host: string; state: string; activeAt: string; duration: numb
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** `activeAt` has up to nine fraction digits, which Date.parse does not take: keep three. */
+/**
+ * `activeAt` has up to nine fraction digits. ECMAScript's date format has three, and engines may
+ * refuse more: keep three.
+ */
 function parseActiveAt(text: string): number {
   return Date.parse(text.replace(/(\.\d{3})\d*/, '$1'));
 }

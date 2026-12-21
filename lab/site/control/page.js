@@ -387,8 +387,8 @@ export async function startPage(deps) {
   let catalog = null;
   /**
    * The last state drawn names a scenario or a step the catalog does not hold: the lab restarted
-   * with other scenarios while the page stayed open. The catalog is read again at each tick until
-   * it answers, and the state is drawn as with no scenario meanwhile.
+   * with other scenarios while the page stayed open. The catalog is read again at each tick for as
+   * long as that lasts, answered or not, and the state is drawn as with no scenario meanwhile.
    */
   let catalogStale = false;
   /** The last state drawn. @type {State | null} */
@@ -402,7 +402,10 @@ export async function startPage(deps) {
    * writer moves the lab. @type {string | null}
    */
   let refused = null;
-  /** The scenario and step of the first state drawn after the refusal, undefined until then. @type {string | undefined} */
+  /**
+   * The scenario and step of the first state drawn after the refusal, undefined until then.
+   * @type {string | undefined}
+   */
   let refusedAt;
   /** The number of the last round started, and of the last one drawn. */
   let started = 0;

@@ -2,7 +2,7 @@ import { expect, describe, it } from 'vitest';
 import { PAGE_CSP } from '../site/http/page';
 import { CONTROL, HTTP, call, control, query, resetWorld } from './lab';
 
-// Test 5 of the lab, the control API's reads of Prometheus: the alert of the step last run is
+// Test 10 of the lab, the control API's reads of Prometheus: the alert of the step last run is
 // read from the real Prometheus, pending, with its time left. The lab tests share one site, so
 // this one starts from what the last left: logs.test.ts leaves g042's Xid and heat set.
 
