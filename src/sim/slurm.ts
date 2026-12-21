@@ -276,7 +276,7 @@ const slurmdFails = (h: SimHost): boolean =>
 
 /**
  * The host of a node Slurm marked not responding has booted: its slurmd answers again, and the node
- * is back in production. A node whose slurmd fails stays down until slurmd works again.
+ * is back in production. A node whose slurmd fails stays down: Slurm still hears nothing from it.
  */
 export function restoreNode(h: SimHost): void {
   const node = h.slurm!;
