@@ -2,6 +2,7 @@
 // dcgm-exporter on each host, ipmi_exporter once for all the BMCs, slurm_exporter and the
 // Supervision exporter once for the cluster. Pure functions of the world:
 // every value reads the world clock and the hash of `metrics.ts`, and nothing draws.
+import { GPU_BUS_IDS, GPU_MODEL } from '../gpus';
 import { partitionsOf } from '../inventory';
 import { hash, hostSample, loadRatio } from '../metrics';
 import { hostRuns } from '../power';
@@ -15,10 +16,7 @@ export const TEXT_FORMAT = 'text/plain; version=0.0.4; charset=utf-8';
 
 const GIB = 1024 ** 3;
 const MEMORY_TOTAL = 256 * GIB;
-const MODEL = 'NVIDIA H100 80GB HBM3';
-// GPU 2 is on the bus of the scenario's Xid line.
-const PCI_BUS = ['00000000:41:00.0', '00000000:81:00.0', '00000000:C1:00.0', '00000000:E1:00.0'];
-const GPUS = 4;
+const GPUS = GPU_BUS_IDS.length;
 const CPUS = 64;
 const CPU_MODES: readonly (readonly [string, number])[] = [
   ['idle', -1],
@@ -131,8 +129,8 @@ export function dcgmMetrics(w: World, name: string): string | null {
     const labels: Labels = {
       gpu: String(g),
       device: `nvidia${g}`,
-      modelName: MODEL,
-      pci_bus_id: PCI_BUS[g],
+      modelName: GPU_MODEL,
+      pci_bus_id: GPU_BUS_IDS[g],
       hostname: name,
     };
     // A GPU a scenario heats runs as at full load, plus the heat: its fault heats it, not the

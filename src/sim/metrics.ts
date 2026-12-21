@@ -5,7 +5,9 @@
 // Memory is bounded by the rings below, allocated once with the world:
 //   cluster: 4 × 360 doubles (time and three series)                      ≈ 12 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
+//   GPUs:    2 counters × 8 B per GPU, 4 GPUs on each GPU host: a few KB, nothing per sample
 import type { HostMetric } from '../data/range';
+import { GPU_BUS_IDS } from './gpus';
 import { powered } from './power';
 import type { SimHost, Step, World } from './world';
 
@@ -36,6 +38,13 @@ export interface MetricStore {
    * generated past is drawn on. Null for a series with no sample, which has no past to generate.
    */
   scales: Map<string, SeriesScale | null>;
+  /** The index of each GPU host among the GPU hosts, by name. */
+  gpuIndex: Map<string, number>;
+  /**
+   * The two counters of each GPU, energy in J then PCIe replays: slot
+   * `(gpuIndex * GPUS + g) * 2 + k`, with `GPUS = GPU_BUS_IDS.length`.
+   */
+  gpuCounters: Float64Array;
 }
 
 export interface SeriesScale {
@@ -59,6 +68,19 @@ function scaleOf(values: number[]): SeriesScale | null {
 }
 
 export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
+  const gpuIndex = new Map<string, number>();
+  hosts.forEach((h) => {
+    if (h.group.gpus > 0) gpuIndex.set(h.inv.name, gpuIndex.size);
+  });
+  const gpuCounters = new Float64Array(gpuIndex.size * GPU_BUS_IDS.length * 2);
+  hosts.forEach((h, i) => {
+    const n = gpuIndex.get(h.inv.name);
+    if (n === undefined) return;
+    // The driver loaded long ago: each GPU has already spent 1 to 5 GJ.
+    for (let g = 0; g < GPU_BUS_IDS.length; g++) {
+      gpuCounters[(n * GPU_BUS_IDS.length + g) * 2] = 1e9 + 4e9 * hash(i, 39, g);
+    }
+  });
   return {
     samples: 0,
     times: new Float64Array(CLUSTER_POINTS),
@@ -70,6 +92,8 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
     hosts: new Float32Array(hosts.length * HOST_METRICS.length * HOST_POINTS),
     index: new Map(hosts.map((h, i) => [h.inv.name, i])),
     scales: new Map(),
+    gpuIndex,
+    gpuCounters,
   };
 }
 
@@ -167,6 +191,107 @@ export function hostSample(
   return [load, mem, temp, watts(base * swing + n(4) * 30)];
 }
 
+/** One GPU's gauges at a time, in dcgm-exporter's own units. */
+export interface GpuSample {
+  temperature: number;
+  memoryTemperature: number;
+  /** A ratio from 0 to 1. */
+  utilization: number;
+  memoryUsedBytes: number;
+  powerW: number;
+  /** In Hz. */
+  smClockHz: number;
+  /** The PCIe replays of the 5 s before `t`. */
+  replays: number;
+}
+
+/** The temperature above which a busy GPU slows its own clock down. */
+const THROTTLE_C = 85;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * GPU `g` of host `h` (index `i` in `w.hosts`) at `t`. A GPU is busy when a job holds it. Only GPU 2
+ * takes the heat of a scenario. The noise is a hash, so nothing is drawn from `w.rand`.
+ */
+export function gpuSample(h: SimHost, i: number, g: number, t: number): GpuSample {
+  if (!powered(h) || t < h.upAt) {
+    return {
+      temperature: NaN,
+      memoryTemperature: NaN,
+      utilization: NaN,
+      memoryUsedBytes: NaN,
+      powerW: NaN,
+      smClockHz: NaN,
+      replays: 0,
+    };
+  }
+  const s = Math.floor(t / 1000);
+  // Gauge `k` of this GPU: a base that holds, and the noise of this second, both in [0, 1).
+  const base = (k: number) => hash(i, 40 + 8 * g + k, 0);
+  const noise = (k: number) => hash(i, 40 + 8 * g + k, s) - 0.5;
+  const wave = gpuWave(t);
+  const busy = h.slurm !== null && g < h.slurm.gpuAlloc;
+  const heat = g === 2 ? h.heat : 0;
+  const fallen = (h.xid[g] ?? 0) !== 0;
+  // A busy GPU's line is a base per GPU, the jobs' wave and a little noise: a plausible reading,
+  // not white noise.
+  const level = (k: number, lo: number, hi: number, swing: number, jitter: number) =>
+    clamp(
+      lo + (hi - lo) * (0.5 + 0.6 * (base(k) - 0.5)) + swing * wave + jitter * noise(k),
+      lo,
+      hi
+    );
+  const cool = busy ? level(0, 55, 66, 1.2, 1) : 34 + 3 * (base(0) - 0.5) + 0.5 * noise(0);
+  // A GPU a scenario heats runs as hot as it says, whatever its jobs: its fault heats it.
+  const temperature = heat > 0 ? 68 + heat + 2 * noise(0) : cool;
+  const memoryTemperature = cool - 8 + 0.55 * heat + noise(1);
+  const replays = heat > 0 && !fallen ? 1 + Math.floor(3 * (noise(6) + 0.5)) : 0;
+  if (fallen) {
+    // A GPU that fell off the bus does no work and holds no memory.
+    return {
+      temperature,
+      memoryTemperature,
+      utilization: 0,
+      memoryUsedBytes: 0,
+      powerW: 110 + 10 * noise(4),
+      smClockHz: 345e6,
+      replays: 0,
+    };
+  }
+  if (!busy) {
+    return {
+      temperature,
+      memoryTemperature,
+      utilization: 0.005 + 0.004 * noise(2),
+      memoryUsedBytes: 5e8 + 1e8 * noise(3),
+      powerW: 70 + 14 * (base(4) - 0.5) + 2 * noise(4),
+      smClockHz: 345e6,
+      replays,
+    };
+  }
+  // This is the hardware's own slowdown above THROTTLE_C, not something the probe asks for.
+  const throttled = temperature > THROTTLE_C;
+  const power = level(4, 550, 700, 20, 10);
+  return {
+    temperature,
+    memoryTemperature,
+    utilization: level(2, 0.9, 0.99, 0.02, 0.01),
+    memoryUsedBytes: level(3, 60e9, 75e9, 2e9, 1e9),
+    powerW: throttled ? power - 140 : power,
+    smClockHz: throttled ? 1410e6 + 50e6 * noise(5) : 1980e6,
+    replays,
+  };
+}
+
+/** The energy (J) and PCIe replays GPU `g` of host `name` has counted since its driver loaded. */
+export function gpuTotals(w: World, name: string, g: number): { energyJ: number; replays: number } {
+  const n = w.metrics.gpuIndex.get(name);
+  if (n === undefined) throw new Error(`${name} has no GPU`);
+  const at = (n * GPU_BUS_IDS.length + g) * 2;
+  return { energyJ: w.metrics.gpuCounters[at], replays: w.metrics.gpuCounters[at + 1] };
+}
+
 // How far the allocation ratio of the Slurm nodes was from today's at `t`, in the backfill: the
 // scheduler wanders by about a point as jobs start and end. Zero at `now`, so the history joins the
 // live value without a jump.
@@ -198,6 +323,15 @@ function sample(w: World, t: number, shift = 0, gpuShift = 0): void {
     });
     // The IPMI sum has nothing for a BMC that does not answer.
     watts += Number.isNaN(values[3]) ? 0 : values[3];
+    const n = m.gpuIndex.get(h.inv.name);
+    if (n !== undefined) {
+      for (let g = 0; g < GPU_BUS_IDS.length; g++) {
+        const v = gpuSample(h, i, g, t);
+        const at = (n * GPU_BUS_IDS.length + g) * 2;
+        if (Number.isFinite(v.powerW)) m.gpuCounters[at] += (v.powerW * SAMPLE_MS) / 1000;
+        m.gpuCounters[at + 1] += v.replays;
+      }
+    }
     if (h.slurm !== null) {
       alloc += Math.min(h.slurm.cpus, Math.max(0, h.slurm.alloc + shift * h.slurm.cpus));
       cpus += h.slurm.cpus;
