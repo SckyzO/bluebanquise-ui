@@ -28,6 +28,7 @@ import {
 } from './bbui';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
+import { JOURNAL_FOR_OPERATORS, THREAD_FOR_OPERATORS, readsText } from '../store/roles';
 import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
@@ -195,7 +196,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
     reportFirstSeen(at, keys) {
       // The store answers a viewer 403, as for the journal: the keys carry Slurm reasons.
-      if (identity.role === 'viewer') return;
+      if (!readsText(identity.role)) return;
       const revision = world.bbui.revision;
       reportFirstSeen(world, at, keys);
       // A key kept as it was changes nothing the board shows.
@@ -278,13 +279,13 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     queryRange: (q) => new Promise((resolve) => resolve(fromPromRange(rangeMatrix(world, q))[0])),
     // The store answers a viewer 403: the journal holds free text.
     queryJournal: (q) =>
-      identity.role === 'viewer'
-        ? Promise.reject(new Error('The journal holds notes and reasons: operators only.'))
+      !readsText(identity.role)
+        ? Promise.reject(new Error(JOURNAL_FOR_OPERATORS))
         : Promise.resolve(fromBbuiJournal(journalPage(world.bbui.entries, q))),
     // The thread reads the journal's text: a viewer is refused the same way.
     queryThread: (hosts, since) =>
-      identity.role === 'viewer'
-        ? Promise.reject(new Error('The thread holds notes and reasons: operators only.'))
+      !readsText(identity.role)
+        ? Promise.reject(new Error(THREAD_FOR_OPERATORS))
         : Promise.resolve(fromBbuiThread(threadOf(world.bbui.entries, hosts, since))),
     setTimeZone(zone) {
       if (zone === timeZone) return;

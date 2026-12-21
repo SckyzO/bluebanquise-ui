@@ -14,6 +14,7 @@ import type {
   BbuiPlan,
 } from '../../data/wire';
 import type { StoreEntry } from '../../store/entries';
+import { readsText } from '../../store/roles';
 import { claimOf } from '../bbui';
 import type { SimPlan } from '../planner';
 import { host, type World } from '../world';
@@ -100,7 +101,7 @@ function planToWire(p: SimPlan, canRead: boolean): BbuiPlan {
  */
 export function boardOf(w: World, who: Identity, today: number): BbuiBoard {
   const { entries, claims, lastVisit, firstSeen } = w.bbui;
-  const canRead = who.role !== 'viewer';
+  const canRead = readsText(who.role);
   const visit = lastVisit.get(who.user) ?? null;
   const toEntry = (e: StoreEntry): BbuiBoardEntry => ({
     id: e.id,
