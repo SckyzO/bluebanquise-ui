@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromWire } from '../data/normalize';
 import { INVENTORY } from './inventory';
+import { gpuSample } from './metrics';
 import { serialize } from './serialize';
 import { ack, maintStart, maintStop, probe, probePass } from './supervision';
 import { STEPS } from './steps';
@@ -63,6 +64,61 @@ describe('probePass', () => {
     expect(Object.keys(h.sup.failed)).toEqual(['ssh', ...middle, 'drift']);
     expect(middle[0]).toBe('bmc');
     expect(w.events[0].text).toBe(`Failed: ssh, ${middle.join(', ')}, drift`);
+  });
+
+  describe('gpu_nvidia', () => {
+    // g042 with GPU 2 heated as the GPU scenario heats it, and its probe run with `args`.
+    const hot = (args = '85') => {
+      const w = createWorld(NOW);
+      const h = host(w, 'g042');
+      h.heat = 24;
+      h.inv = {
+        ...h.inv,
+        probes: h.inv.probes.map((p) => (p.id === 'gpu_nvidia' ? { ...p, args } : p)),
+      };
+      // In whole degrees, as nvidia-smi writes them.
+      const read = (g: number) =>
+        Math.round(gpuSample(h, w.metrics.index.get('g042')!, g, NOW).temperature);
+      return { w, h, read };
+    };
+
+    it('fails on a GPU above its argument, and names the GPU and its temperature', () => {
+      const { w, h, read } = hot();
+      expect(probePass(w, h, NOW)).toBe(false);
+      expect(read(2)).toBeGreaterThan(85);
+      expect(h.sup.failed).toEqual({
+        gpu_nvidia: `GPU temperature too high (GPU 2: ${read(2)}C, threshold 85C)`,
+      });
+    });
+
+    it('passes on a GPU at its argument, and fails a degree above', () => {
+      const at = hot(String(hot().read(2)));
+      expect(probePass(at.w, at.h, NOW)).toBe(true);
+      const above = hot(String(hot().read(2) - 1));
+      expect(probePass(above.w, above.h, NOW)).toBe(false);
+    });
+
+    it('names every GPU above its argument', () => {
+      const { w, h, read } = hot('50');
+      probePass(w, h, NOW);
+      expect(h.sup.failed.gpu_nvidia).toBe(
+        `GPU temperature too high (GPU 0: ${read(0)}C, GPU 1: ${read(1)}C, ` +
+          `GPU 2: ${read(2)}C, GPU 3: ${read(3)}C, threshold 50C)`
+      );
+    });
+
+    it('keeps the output of a GPU fault, which the pack checks before the temperature', () => {
+      const { w, h } = hot();
+      h.faults = { gpu_nvidia: 'GPU count 3/4' };
+      probePass(w, h, NOW);
+      expect(h.sup.failed).toEqual({ gpu_nvidia: 'GPU count 3/4' });
+    });
+
+    it('passes while the host boots, when its GPUs have no reading', () => {
+      const { w, h } = hot();
+      h.upAt = NOW + 1000;
+      expect(probePass(w, h, NOW)).toBe(true);
+    });
   });
 
   it('acknowledging an error still present writes a new Error on the next pass', () => {
