@@ -379,9 +379,13 @@ for setting in "GF_AUTH_ANONYMOUS_ENABLED: 'true'" "GF_AUTH_ANONYMOUS_ORG_ROLE: 
   "GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: 'true'" "GF_PLUGINS_PREINSTALL_DISABLED: 'true'" \
   "GF_ANALYTICS_REPORTING_ENABLED: 'false'" "GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'" \
   "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'" "GF_NEWS_NEWS_FEED_ENABLED: 'false'" \
-  'GF_SERVER_ROOT_URL: http://127.0.0.1:${LAB_GRAFANA_PORT:?}/' "GF_LOG_MODE: console"; do
+  'GF_SERVER_ROOT_URL: http://127.0.0.1:${LAB_GRAFANA_PORT:?}/' "GF_LOG_MODE: console" \
+  "GF_SERVER_DOMAIN: 127.0.0.1" "GF_SERVER_ENFORCE_DOMAIN: 'true'"; do
   grep -qxF "      $setting" lab/compose.demo.yml || fail "compose.demo.yml: no '$setting' in grafana's environment"
 done
+
+# 16b. Prometheus allows no cross-origin page (its default regex, .*, allows every one).
+grep -qxF -- '      - --web.cors.origin=^$' lab/compose.yml || fail "compose.yml: Prometheus has no --web.cors.origin=^\$"
 
 # 17. Only the demo publishes ports, each on 127.0.0.1 and from a variable lab.sh sets and checks.
 ports=$(grep -E '^ +- .*:[0-9]+$' lab/compose.demo.yml | grep -E '^ +- [0-9.$]' || true)

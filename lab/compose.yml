@@ -56,6 +56,9 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=2d
+      # No origin's page may read the API from a browser (the default, .*, lets any): Grafana proxies,
+      # and the site asks server to server. The regex is fully anchored; this one matches nothing.
+      - --web.cors.origin=^$
     # The first scrape finds the site.
     depends_on:
       site:

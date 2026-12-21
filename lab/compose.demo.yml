@@ -61,6 +61,10 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
       GF_NEWS_NEWS_FEED_ENABLED: 'false'
       GF_SERVER_ROOT_URL: http://127.0.0.1:${LAB_GRAFANA_PORT:?}/
+      # A request whose Host is not 127.0.0.1 is redirected: a page that rebinds its DNS name to this
+      # port cannot read the answers.
+      GF_SERVER_DOMAIN: 127.0.0.1
+      GF_SERVER_ENFORCE_DOMAIN: 'true'
       GF_LOG_MODE: console
     depends_on: [prometheus, alertmanager, loki]
     labels:
