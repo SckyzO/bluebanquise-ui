@@ -23,6 +23,14 @@ interface JobSpec {
   perHost: (h: SimHost) => { ok: boolean; detail: string };
 }
 
+// The jobs cap: past it, the oldest finished jobs go. A running job stays until it has ended, past
+// the cap too: the packs refuse the hosts it holds, and a plan waits for it.
+function trimJobs(w: World): void {
+  for (let i = w.actions.length - 1; i >= 0 && w.actions.length > w.caps.actions; i--) {
+    if (w.actions[i].state !== 'running') w.actions.splice(i, 1);
+  }
+}
+
 /**
  * Starts a job, newest first in the world, within the jobs cap. Each batch runs `perHost` on its
  * hosts when it is due; the job ends when the last host is done: success when every host is ok.
@@ -47,7 +55,7 @@ export function startJob(w: World, spec: JobSpec): ActionJob {
     results: {},
   };
   w.actions.unshift(job);
-  if (w.actions.length > w.caps.actions) w.actions.length = w.caps.actions;
+  trimJobs(w);
 
   const run = (batch: string[]) => {
     for (const name of batch) {
@@ -57,6 +65,7 @@ export function startJob(w: World, spec: JobSpec): ActionJob {
     if (job.done === job.hosts.length) {
       job.state = Object.values(job.results).every((r) => r.ok) ? 'success' : 'failed';
       job.ended = w.now;
+      trimJobs(w);
     }
   };
   for (let i = 0; i * spec.parallel < job.hosts.length; i++) {

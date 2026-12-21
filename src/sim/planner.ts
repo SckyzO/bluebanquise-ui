@@ -246,8 +246,8 @@ function endStep(w: World, plan: SimPlan): void {
 const running = (w: World, job: string | null) =>
   job !== null && w.actions.some((j) => j.id === job && j.state === 'running');
 
-// A job of the plan still runs: its drain, which drains a node every 160 ms, or its end's probe. A
-// job the jobs cap dropped counts as ended.
+// A job of the plan still runs: its drain, which drains a node every 160 ms, or its end's probe. The
+// jobs cap drops a job only once it has ended.
 const busyPlan = (w: World, plan: SimPlan) =>
   running(w, plan.drainJob) || running(w, plan.probeJob);
 

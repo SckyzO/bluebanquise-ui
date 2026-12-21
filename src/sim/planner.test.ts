@@ -541,6 +541,32 @@ describe('the planner', () => {
   );
 
   it(
+    'a cancel still waits for the drain when a full jobs cap of quick jobs comes after it',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, DRAIN);
+      advance(w, DRAIN + 50);
+      cancelPlan(w, plan.id, 'Vendor late', 'mlefevre');
+      // jdoe puts c001 in maintenance and takes it out, as many times as the cap holds jobs: each
+      // is done at once, and the plan's drain, still running, is now the oldest job.
+      for (let i = 0; i < w.caps.actions; i++) {
+        if (i % 2 === 0) maintStart(w, ['c001'], 'Reseat the DIMM', 'jdoe');
+        else maintStop(w, ['c001'], 'DIMM reseated', 'jdoe');
+      }
+      for (const at of [DRAIN + 200, DRAIN + 1000, DRAIN + 2000]) to(w, at);
+      expect(NODES.some((name) => drained(w, name))).toBe(false);
+      expect(
+        entriesOf(w, plan)
+          .map((e) => [e.action, fold(e.hosts), e.at])
+          .slice(3)
+      ).toEqual([['Resume', 'c[033-036]', DRAIN + 1000]]);
+      expect(plan).toMatchObject({ state: 'cancelled', held: [] });
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
     'End now while the drain runs waits for it, then brings every node back',
     () => {
       const w = createWorld(NOW);
