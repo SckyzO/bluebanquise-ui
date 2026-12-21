@@ -203,7 +203,7 @@ const openIdentity = () =>
     within(screen.getByRole('region', { name: 'Identity' })).getByRole('button', { name: /Toggle/ })
   );
 
-/** The classes Cosmos draws the header's badge with in `intent`: its tone, by no color's name. */
+/** The classes Cosmos draws the header's badge with in `intent`: its whole look, by no color's name. */
 function badgeLook(intent: BadgeProps['intent']) {
   const { container, unmount } = render(
     <Badge intent={intent} size="lg">

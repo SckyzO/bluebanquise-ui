@@ -8,9 +8,18 @@ const draw = (props: Parameters<typeof StepMark>[0]) =>
 
 const classesOf = (el: Element) => new Set(el.className.split(/\s+/).filter(Boolean));
 
+const INTENTS: BadgeProps['intent'][] = [
+  'neutral',
+  'brand',
+  'success',
+  'warning',
+  'danger',
+  'info',
+];
+
 /**
  * The classes Cosmos's Badge draws `intent` with, by no color's name: those of that intent that
- * the neutral Badge of the same appearance lacks.
+ * not every intent of the same appearance shares, which leaves out the layout.
  */
 function intentLook(intent: BadgeProps['intent'], appearance?: BadgeProps['appearance']) {
   const look = (i: BadgeProps['intent']) => {
@@ -23,8 +32,8 @@ function intentLook(intent: BadgeProps['intent'], appearance?: BadgeProps['appea
     unmount();
     return classes;
   };
-  const neutral = look('neutral');
-  return [...look(intent)].filter((c) => !neutral.has(c));
+  const all = INTENTS.map(look);
+  return [...look(intent)].filter((c) => !all.every((classes) => classes.has(c)));
 }
 const textOnly = (classes: string[]) => classes.filter((c) => /^(dark:)?text-/.test(c));
 
@@ -44,16 +53,28 @@ describe('StepMark', () => {
   });
 
   it("takes Cosmos's Badge colors: done success, next the solid accent, a failure danger's text", () => {
-    const success = intentLook('success');
-    const brand = intentLook('brand', 'solid');
-    const danger = textOnly(intentLook('danger'));
-    // Each look is a real one: an empty list would make every check below pass.
-    for (const look of [success, brand, danger]) expect(look.length).toBeGreaterThan(0);
-    expect(draw({ tone: 'done', children: 1 })).toHaveClass(...success);
-    expect(draw({ tone: 'next', children: 1 })).toHaveClass(...brand);
-    expect(draw({ tone: 'failed', children: 1 })).toHaveClass(...danger);
-    // A step to come takes none of them.
-    const todo = classesOf(draw({ tone: 'todo', children: 1 }));
-    expect([...success, ...brand, ...danger].filter((c) => todo.has(c))).toEqual([]);
+    const looks: Record<StepMarkTone, string[]> = {
+      done: intentLook('success'),
+      next: intentLook('brand', 'solid'),
+      failed: textOnly(intentLook('danger')),
+      todo: [],
+    };
+    // Each look is a real one: an empty list would make every check below pass. The solid accent
+    // keeps its white text, which the solid success and warning do not share.
+    expect(looks.done.length).toBeGreaterThan(0);
+    expect(looks.next.length).toBeGreaterThan(1);
+    expect(looks.failed.length).toBeGreaterThan(0);
+    for (const tone of Object.keys(looks) as StepMarkTone[]) {
+      const mark = draw({ tone, children: 1 });
+      if (looks[tone].length > 0) expect(mark).toHaveClass(...looks[tone]);
+      // And none of the other tones' looks: a step to come takes none at all.
+      const others = (Object.keys(looks) as StepMarkTone[])
+        .filter((other) => other !== tone)
+        .flatMap((other) => looks[other]);
+      expect(
+        others.filter((c) => classesOf(mark).has(c)),
+        tone
+      ).toEqual([]);
+    }
   });
 });
