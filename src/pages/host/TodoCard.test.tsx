@@ -7,7 +7,7 @@ import { PreferencesContext } from '../../app/preferencesContext';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
-import { TodoCard } from './TodoCard';
+import { DANGER_LINE_TONE, TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';
 
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
@@ -558,8 +558,8 @@ describe('TodoCard', () => {
     expect(
       within(row(2))
         .getByText(/still fail/)
-        .closest('span.block')!.className
-    ).toMatch(/red/);
+        .closest('span.block')
+    ).toHaveClass(DANGER_LINE_TONE);
   });
 
   it('gives the focus back to the next step once its dialog step is done, else to Run', () => {

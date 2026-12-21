@@ -241,6 +241,7 @@ describe('ActionDialog', () => {
     );
     expect(lead).toHaveTextContent('1 node takes jobs again.');
     expect(lead).toHaveClass('font-medium');
+    expect(lead).not.toHaveClass(WARNING_LINE_TONE);
     const warning = rest.find((li) => li.textContent?.includes('still has a latched error'))!;
     expect(warning).not.toHaveClass('font-medium');
     expect(warning).toHaveClass(WARNING_LINE_TONE);
