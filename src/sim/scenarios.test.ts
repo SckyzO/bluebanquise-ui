@@ -313,14 +313,19 @@ describe('the rack scenario', () => {
   });
 
   it(
-    'ends with the rack in production again',
+    'ends with the rack in production again but c145, whose slurmd still fails',
     () => {
       const { host, step, unsubscribe } = demo('rack');
       step(5);
       for (const name of ['c129', 'c145', 'c160']) {
         expect(host(name)).toMatchObject({ power: 'on', latched: false });
-        expect(host(name).slurm).not.toMatch(/drain|down/);
       }
+      for (const name of ['c129', 'c160']) expect(host(name).slurm).not.toMatch(/drain|down/);
+      // Resumed, c145 is idle* (not responding) until Slurm's SlurmdTimeout, 300 s, sets it down.
+      expect(host('c145')).toMatchObject({ slurm: 'down', slurmReason: '' });
+      vi.advanceTimersByTime(300_000);
+      expect(host('c145')).toMatchObject({ slurm: 'down', slurmReason: 'Not responding' });
+      for (const name of ['c129', 'c160']) expect(host(name).slurm).not.toMatch(/drain|down/);
       unsubscribe();
     },
     RACK_PLAY_TIMEOUT

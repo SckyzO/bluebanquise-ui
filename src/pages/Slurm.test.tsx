@@ -252,10 +252,14 @@ describe('the tables', () => {
     );
   });
 
+  // c145's slurmd fails: a resume leaves it out of production, so its row never goes. The focus
+  // cases below run on the cluster without it.
+  const withoutC145 = (s: Snapshot) => ({ ...s, hosts: s.hosts.filter((h) => h.name !== 'c145') });
+
   it('moves the focus to the heading of the panel when the last Resume empties the table', () => {
     vi.useFakeTimers();
     try {
-      renderSlurm();
+      renderSlurm({}, undefined, withoutC145);
       const table = () => within(screen.getByRole('table', { name: 'Out of production' }));
       const buttons = table().getAllByRole('button', { name: /^Resume / });
       act(() => buttons.at(-1)!.focus());
@@ -271,7 +275,7 @@ describe('the tables', () => {
   it('moves the focus to the next row when a Resume removes its own row', () => {
     vi.useFakeTimers();
     try {
-      renderSlurm();
+      renderSlurm({}, undefined, withoutC145);
       const table = () => within(screen.getByRole('table', { name: 'Out of production' }));
       const resumes = () => table().getAllByRole('button', { name: /^Resume / });
       const [first, second] = resumes();

@@ -204,14 +204,86 @@ describe('resume', () => {
     });
     for (const name of ['c145', 'c098']) {
       expect(host(w, name).slurm).toMatchObject({ drain: false, down: false, reason: '' });
-      expect(snapshot(w).hosts.find((h) => h.name === name)).toMatchObject({
-        slurm: 'idle',
-        packs: { slurm: 'ok' },
-      });
     }
+    expect(snapshot(w).hosts.find((h) => h.name === 'c098')).toMatchObject({
+      slurm: 'idle',
+      packs: { slurm: 'ok' },
+    });
     expect(w.journal[0].line).toContain(
       `action="resume" hosts="c[098,145]" result="ok" job="" message="Job ${job.id}"`
     );
+  });
+
+  // c145's slurmd failed in the baseline. scontrol: RESUME gives IDLE and NoResp until slurmd
+  // registers; sinfo marks such a node `*`, and slurm.conf's SlurmdTimeout (300 s by default) is
+  // how long slurmctld waits for slurmd before it sets the node DOWN.
+  const SLURMD_TIMEOUT = 300_000;
+  const slurmHost = (w: World, name: string) =>
+    serialize(w, w.now).slurmHosts.hosts.find((n) => n.host === name)!;
+
+  it('leaves a node whose slurmd fails idle*, not responding, out of production', () => {
+    const w = createWorld(NOW);
+    resume(w, ['c145'], 'jdoe');
+    advance(w, NOW + 160);
+    expect(slurmHost(w, 'c145')).toMatchObject({
+      slurm_state: 'idle*',
+      state: 'error',
+      text: 'idle* (not responding)',
+      reason: '',
+    });
+    expect(snapshot(w).hosts.find((h) => h.name === 'c145')).toMatchObject({
+      slurm: 'down',
+      packs: { slurm: 'error' },
+    });
+  });
+
+  it('sets a node whose slurmd fails down "Not responding" once SlurmdTimeout has passed', () => {
+    const w = createWorld(NOW);
+    resume(w, ['c145'], 'jdoe');
+    advance(w, NOW + 160 + SLURMD_TIMEOUT - 1);
+    expect(host(w, 'c145').slurm).toMatchObject({ down: false });
+    advance(w, NOW + 160 + SLURMD_TIMEOUT);
+    expect(host(w, 'c145').slurm).toMatchObject({
+      down: true,
+      reason: 'Not responding',
+      reasonAt: NOW + 160 + SLURMD_TIMEOUT,
+    });
+    expect(slurmHost(w, 'c145')).toMatchObject({
+      slurm_state: 'down*',
+      text: 'down* (not responding): Not responding',
+    });
+  });
+
+  it('starts no job on a node whose slurmd fails while it does not respond', () => {
+    const w = createWorld(NOW);
+    resume(w, ['c145'], 'jdoe');
+    for (let i = 1; i < SLURMD_TIMEOUT / 1000; i++) tick(w, NOW + i * 1000, STEPS);
+    expect(host(w, 'c145').slurm).toMatchObject({ down: false, alloc: 0, jobs: [] });
+    // The scheduler still places jobs elsewhere.
+    expect(w.running.size).toBeGreaterThan(50);
+  });
+
+  it('keeps a node in production when its slurmd answers before SlurmdTimeout', () => {
+    const w = createWorld(NOW);
+    resume(w, ['c145'], 'jdoe');
+    advance(w, NOW + 160);
+    delete host(w, 'c145').faults.services;
+    advance(w, NOW + 160 + SLURMD_TIMEOUT);
+    expect(host(w, 'c145').slurm).toMatchObject({ down: false, reason: '' });
+    expect(slurmHost(w, 'c145')).toMatchObject({ slurm_state: 'idle', state: 'ok' });
+  });
+
+  it('keeps a node whose slurmd fails drained, not down, when it is drained before SlurmdTimeout', () => {
+    const w = createWorld(NOW);
+    resume(w, ['c145'], 'jdoe');
+    advance(w, NOW + 160);
+    drain(w, ['c145'], 'slurmd', 'jdoe');
+    advance(w, NOW + 160 + SLURMD_TIMEOUT);
+    expect(host(w, 'c145').slurm).toMatchObject({
+      drain: true,
+      down: false,
+      reason: '[jdoe] slurmd',
+    });
   });
 });
 

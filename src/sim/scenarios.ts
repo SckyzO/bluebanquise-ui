@@ -354,7 +354,7 @@ const rack: Scenario = {
       label: 'Acknowledge and resume c[129-160]',
       view: '/slurm',
       expect: {
-        text: `BlueBanquiseHostError resolves on ${RACK} but c145, whose slurmd still fails, and the resume puts all 32 nodes back in Slurm, c145 included.`,
+        text: `BlueBanquiseHostError resolves on ${RACK} but c145, whose slurmd still fails; the resume puts 31 nodes back in Slurm, c145 not responding, down after 5 min.`,
       },
       run: ({ w, run }) => {
         const hosts = rackHosts();
