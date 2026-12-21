@@ -8,7 +8,7 @@ import globals from 'globals';
 const REAL_CLOCK = "Read the world's clock: only src/sim/index.ts reads the real one.";
 const REAL_TIMER = "Use the world's scheduler: only src/sim/index.ts holds real timers.";
 const REAL_DRAW = "Draw from the world's seeded generator (src/sim/rng.ts).";
-// The objects code can reach a global through: globalThis, window, self and Node's global.
+// Global objects: code can reach any global through globalThis, window, self or Node's global.
 const GLOBAL_OBJECTS = ['globalThis', 'window', 'self', 'global'];
 const GLOBAL_OBJECT = `/^(?:${GLOBAL_OBJECTS.join('|')})$/`;
 // The members the simulator may not read. no-restricted-properties refuses them on a bare object,
