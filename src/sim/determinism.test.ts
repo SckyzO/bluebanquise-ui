@@ -110,6 +110,122 @@ const SAMPLES: [string, string, string, string][] = [
     'no-restricted-syntax',
     DRAW,
   ],
+  // The same APIs from Node's modules, named with or without node:, imported, re-exported or
+  // loaded with import().
+  [
+    "import from 'node:crypto'",
+    "import { randomBytes } from 'node:crypto';\nexport const bytes = randomBytes(4);\n",
+    'no-restricted-imports',
+    DRAW,
+  ],
+  [
+    "import from 'crypto'",
+    "import { randomInt } from 'crypto';\nexport const draw = randomInt(6);\n",
+    'no-restricted-imports',
+    DRAW,
+  ],
+  [
+    "import from 'node:timers'",
+    "import { setTimeout } from 'node:timers';\nexport const t = setTimeout(() => {}, 1);\n",
+    'no-restricted-imports',
+    TIMER,
+  ],
+  [
+    "import from 'timers'",
+    "import { setImmediate } from 'timers';\nexport const t = setImmediate(() => {});\n",
+    'no-restricted-imports',
+    TIMER,
+  ],
+  [
+    "import from 'node:timers/promises'",
+    "import { setTimeout as sleep } from 'node:timers/promises';\nexport const later = sleep(1);\n",
+    'no-restricted-imports',
+    TIMER,
+  ],
+  [
+    "import from 'timers/promises'",
+    "import { scheduler } from 'timers/promises';\nexport const later = scheduler.wait(1);\n",
+    'no-restricted-imports',
+    TIMER,
+  ],
+  [
+    "import from 'node:perf_hooks'",
+    "import { performance as perf } from 'node:perf_hooks';\nexport const at = perf.now();\n",
+    'no-restricted-imports',
+    CLOCK,
+  ],
+  [
+    "import from 'perf_hooks'",
+    "import * as hooks from 'perf_hooks';\nexport const at = hooks.performance.now();\n",
+    'no-restricted-imports',
+    CLOCK,
+  ],
+  [
+    "export from 'node:crypto'",
+    "export { randomUUID } from 'node:crypto';\n",
+    'no-restricted-imports',
+    DRAW,
+  ],
+  ["export * from 'node:timers'", "export * from 'node:timers';\n", 'no-restricted-imports', TIMER],
+  [
+    "import('node:perf_hooks')",
+    "export const hooks = import('node:perf_hooks');\n",
+    'no-restricted-syntax',
+    CLOCK,
+  ],
+  ["import('crypto')", "export const lib = import('crypto');\n", 'no-restricted-syntax', DRAW],
+  // Node's process clock and scheduling, on the global process or imported from its module.
+  ['process.hrtime', 'export const at = process.hrtime();\n', 'no-restricted-properties', CLOCK],
+  [
+    'process.hrtime.bigint',
+    'export const at = process.hrtime.bigint();\n',
+    'no-restricted-properties',
+    CLOCK,
+  ],
+  [
+    'const { hrtime } = process',
+    'const { hrtime } = process;\nexport const at = hrtime();\n',
+    'no-restricted-properties',
+    CLOCK,
+  ],
+  ['process.uptime', 'export const up = process.uptime();\n', 'no-restricted-properties', CLOCK],
+  ['process.nextTick', 'process.nextTick(() => {});\n', 'no-restricted-properties', TIMER],
+  [
+    'globalThis.process.hrtime',
+    'export const at = globalThis.process.hrtime();\n',
+    'no-restricted-syntax',
+    CLOCK,
+  ],
+  [
+    'globalThis.process.hrtime.bigint',
+    'export const at = globalThis.process.hrtime.bigint();\n',
+    'no-restricted-syntax',
+    CLOCK,
+  ],
+  [
+    'globalThis.process.uptime',
+    'export const up = globalThis.process.uptime();\n',
+    'no-restricted-syntax',
+    CLOCK,
+  ],
+  [
+    'globalThis.process.nextTick',
+    'globalThis.process.nextTick(() => {});\n',
+    'no-restricted-syntax',
+    TIMER,
+  ],
+  [
+    "import from 'node:process'",
+    "import { hrtime, nextTick } from 'node:process';\nexport const at = hrtime();\nnextTick(() => {});\n",
+    'no-restricted-imports',
+    CLOCK,
+  ],
+  [
+    "import from 'process'",
+    "import proc from 'process';\nproc.nextTick(() => {});\n",
+    'no-restricted-imports',
+    TIMER,
+  ],
 ];
 
 describe('the simulator determinism lint rule', () => {
@@ -133,6 +249,25 @@ describe('the simulator determinism lint rule', () => {
   it("lets a simulator module format the world's time with new Date(at)", async () => {
     const code = 'export const iso = (at: number) => new Date(at).toISOString();\n';
     expect(await restrictions('src/sim/world.ts', code)).toEqual([]);
+  });
+
+  // The simulator block's no-restricted-imports replaces the src/** block's options for its files:
+  // the fixtures pattern must still hold there.
+  it('still refuses a fixtures import in the simulator', async () => {
+    const code =
+      "import { hosts } from '../data/fixtures/hosts';\nexport const first = hosts[0];\n";
+    for (const filePath of [
+      'src/sim/world.ts',
+      'src/sim/serialize/alerts.ts',
+      'src/sim/index.ts',
+    ]) {
+      const found = await restrictions(filePath, code);
+      expect(
+        found.map((m) => m.ruleId),
+        filePath
+      ).toEqual(['no-restricted-imports']);
+      expect(found[0].message).toContain('Fixtures are for tests only.');
+    }
   });
 
   it.each(SAMPLES)(
