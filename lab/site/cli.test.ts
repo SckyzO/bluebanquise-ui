@@ -123,6 +123,52 @@ describe('scenarioCommand', () => {
   });
 });
 
+describe('the answers the CLI cannot trust', () => {
+  it('fails cleanly when another writer switches the scenario before the next step', async () => {
+    const switching: typeof fetch = async (url, init) => {
+      if (String(url).endsWith('/scenario/next')) {
+        await fetch(`${base}/lab/api/scenario`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: 'rack' }),
+        });
+      }
+      return fetch(url, init);
+    };
+    const code = await scenarioCommand(base, 'gpu', false, {
+      fetch: switching,
+      print: (line) => lines.push(line),
+    });
+    expect(code).toBe(1);
+    expect(lines).toEqual([
+      'lab-scenario: another writer switched the lab to rack meanwhile: run it again',
+    ]);
+  });
+
+  it('fails cleanly on an answer that is not JSON', async () => {
+    const stub: typeof fetch = () => Promise.resolve(new Response('<html>', { status: 200 }));
+    expect(
+      await scenarioCommand(base, 'gpu', false, { fetch: stub, print: (l) => lines.push(l) })
+    ).toBe(1);
+    expect(lines).toEqual(['lab-scenario: the control API answered 200 with no JSON']);
+  });
+
+  it('gives every request a timeout, and reports one as no answer', async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const stub: typeof fetch = (_url, init) => {
+      signals.push(init?.signal);
+      return Promise.reject(new DOMException('The operation timed out', 'TimeoutError'));
+    };
+    expect(
+      await scenarioCommand(base, 'gpu', false, { fetch: stub, print: (l) => lines.push(l) })
+    ).toBe(1);
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+    expect(lines).toEqual([
+      'lab-scenario: the control API does not answer: The operation timed out',
+    ]);
+  });
+});
+
 describe('resetCommand', () => {
   it('renews the world and the Director', async () => {
     await scenario('gpu');

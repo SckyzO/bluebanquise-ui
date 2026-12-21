@@ -11,21 +11,31 @@ type Scenarios = { id: string; title: string; steps: { label: string; expect: st
 /** The API's refusal, or the failure to reach it: printed after the command's prefix. */
 class Failure extends Error {}
 
+const TIMEOUT_MS = 10_000;
+
 async function call<T>(base: string, deps: CliDeps, path: string, body?: unknown): Promise<T> {
   let res: Response;
+  let answer: unknown;
   try {
     res = await deps.fetch(`${base}/lab/api/${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    answer = await res.json().catch(() => null);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Failure(`the control API does not answer: ${message}`);
   }
-  const answer = (await res.json()) as T & { error?: string };
-  if (!res.ok) throw new Failure(answer.error ?? `the control API answered ${res.status}`);
-  return answer;
+  if (typeof answer !== 'object' || answer === null) {
+    throw new Failure(`the control API answered ${res.status} with no JSON`);
+  }
+  const { error } = answer as { error?: unknown };
+  if (!res.ok) {
+    throw new Failure(typeof error === 'string' ? error : `the control API answered ${res.status}`);
+  }
+  return answer as T;
 }
 
 /** Runs the command, and turns a Failure into its printed line and the status 1. */
@@ -49,24 +59,38 @@ export function scenarioCommand(
     const before = await call<State>(base, deps, 'state');
     const scenarios = await call<Scenarios>(base, deps, 'scenarios');
     const known = scenarios.find((s) => s.id === id);
-    const position = (s: State) => `${known?.title}, step ${s.step + 1} of ${known?.steps.length}`;
+    if (known === undefined) {
+      throw new Failure(`Unknown scenario ${id}: ${scenarios.map((s) => s.id).join(', ')}`);
+    }
+    /** The server's state, or a Failure when another writer moved the lab off this scenario. */
+    const checked = (s: State, started = true): State => {
+      if (s.scenario !== id || (started && (s.step < 0 || s.step >= known.steps.length))) {
+        throw new Failure(
+          `another writer switched the lab to ${s.scenario ?? 'no scenario'} meanwhile: run it again`
+        );
+      }
+      return s;
+    };
     if (auto && before.scenario === id && before.auto) {
       // Autoplay posted again would run one more step at once.
-      deps.print(`Autoplay is already on: ${position(before)}.`);
+      const now = checked(before);
+      deps.print(
+        `Autoplay is already on: ${known.title}, step ${now.step + 1} of ${known.steps.length}.`
+      );
       return 0;
     }
-    if (before.scenario !== id) await call<State>(base, deps, 'scenario', { id });
-    const after = auto
-      ? await call<State>(base, deps, 'scenario/autoplay', { on: true })
-      : await call<State>(base, deps, 'scenario/next', {});
-    if (known === undefined) throw new Failure(`Unknown scenario ${id}`);
+    if (before.scenario !== id) checked(await call<State>(base, deps, 'scenario', { id }), false);
+    const after = checked(
+      auto
+        ? await call<State>(base, deps, 'scenario/autoplay', { on: true })
+        : await call<State>(base, deps, 'scenario/next', {})
+    );
     // The Director stops at the end: asked at the last step, autoplay answers 200 with it off.
     if (auto && !after.auto) throw new Failure(`${known.title} has no step left`);
     if (auto) deps.print(`Autoplay on: a step every ${LAB_AUTOPLAY_MS / 1000} s.`);
-    deps.print(
-      `${known.title}: step ${after.step + 1} of ${known.steps.length}, ${known.steps[after.step].label}`
-    );
-    deps.print(`Expect: ${known.steps[after.step].expect}`);
+    const step = known.steps[after.step];
+    deps.print(`${known.title}: step ${after.step + 1} of ${known.steps.length}, ${step.label}`);
+    deps.print(`Expect: ${step.expect}`);
     return 0;
   });
 }

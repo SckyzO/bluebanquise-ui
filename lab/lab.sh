@@ -142,15 +142,18 @@ lab_runs() {
   local running
   running=$(docker ps --filter label=com.docker.compose.project=bbui-lab \
     --filter label=com.docker.compose.service=site \
-    --format '{{.Label "org.bluebanquise-ui.lab.worktree"}}' | sort -u | head -n 1 || true)
-  if [ -z "$running" ]; then
+    --format '{{.Label "org.bluebanquise-ui.lab.worktree"}}' || true)
+  if printf '%s\n' "$running" | grep -qxF -- "$LAB_WORKTREE"; then
+    return 0
+  fi
+  local other
+  other=$(printf '%s\n' "$running" | grep -vxF -e '' | head -n 1 || true)
+  if [ -z "$other" ]; then
     echo "lab-$1: no lab is running: make lab-up first" >&2
-    exit 1
+  else
+    echo "lab-$1: the lab of $other is running: run it from there" >&2
   fi
-  if [ "$running" != "$LAB_WORKTREE" ]; then
-    echo "lab-$1: the lab of $running is running: run it from there" >&2
-    exit 1
-  fi
+  exit 1
 }
 
 # <image> -> its tag, without the digest.

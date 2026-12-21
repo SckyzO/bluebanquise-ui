@@ -344,6 +344,11 @@ expect_calls "reset: one exec on the demo" "$site_exec reset"
 FAKE_PS="$here" lab/lab.sh logs > "$dir/out" 2>&1 || fail "logs fails"
 expect_calls "logs: follows the site's log" "$demo_base logs --follow --tail 100 site"
 
+# Two labs run, another worktree's and this one's: this one's commands run.
+: > "$FAKE_LOG"
+FAKE_PS="$(printf '%s\n%s' /elsewhere/bbui-ui "$here")" lab/lab.sh reset > "$dir/out" 2>&1 || fail "two labs run: reset fails"
+expect_calls "two labs run: reset runs" "$site_exec reset"
+
 # The id is checked first: a missing one exits 2 with or without a lab.
 for ps in "" "$here" /elsewhere/bbui-ui; do
   : > "$FAKE_LOG"
