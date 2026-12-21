@@ -44,7 +44,7 @@ Three layouts, in the mockup:
 
 ### 1. The GPUs link and section
 
-- **Where.** The links row gains **GPUs** after Metrics, with the Lucide `Gpu` icon (lucide-react 1.90.0, as the mockup draws it). Its URL is `/hosts/<name>/gpus`. A host with no GPU has no such link, and `/hosts/<name>/gpus` on it shows the "no such section" answer the other unknown sections give.
+- **Where.** The links row gains **GPUs** after Metrics, with the Lucide `Gpu` icon (lucide-react 1.90.0, as the mockup draws it). Its URL is `/hosts/<name>/gpus`. A host with no GPU has no such link, and `/hosts/<name>/gpus` on it goes to the host's Overview, as any section the page does not know does (`redirectOf` in `src/pages/host/sections.ts`).
 - **Which hosts.** A host has GPUs when its inventory lists them (`hw_specs.gpu`, the list of GPU names the Supervision drift check compares with `nvidia-smi`, `none` for none), or when Prometheus holds dcgm-exporter series for it. The second keeps the section on a site that does not declare `hw_specs.gpu` (my call). In the simulator, the `fn_gpu` hosts declare `4 × NVIDIA H100 80GB HBM3`.
 - **Its count.** The link carries a danger count, as Probes does, when GPUs are in trouble: a GPU is in trouble when its last Xid is not 0 or its temperature is above the threshold of section 4. No count otherwise.
 - **The panel.** Title **GPUs**, with the info mark the Metrics panel has. Under it: `<count> × <model> · dcgm-exporter, <range> · now, then min and max over the range` (on g042, "4 × NVIDIA H100 80GB HBM3 · dcgm-exporter, last 30 minutes · now, then min and max over the range"). Several models on one host write each, `2 × A · 2 × B`. The action is Open in Grafana, as on Metrics, to the same link.
@@ -92,7 +92,7 @@ Six cards in a grid under the table, three to a row from 1880 px of content, two
 
 ### 5. The Overview card
 
-- **Where.** A **GPUs** card in the 2 × 2 block of the Overview: in the second column, under Metrics and above Logs, from 1880 px of content; after Metrics in the one- and two-column layouts. A host with no GPU has no card.
+- **Where.** A **GPUs** card in the 2 × 2 block of the Overview: in the second column, under Metrics and above Logs, from 1880 px of content; after Metrics in the one- and two-column layouts. That block fills its grid in DOM order, so from 1880 px the card takes an explicit place in it. A host with no GPU has no card, and the block stays as it is today.
 - **Head:** the `Gpu` icon, **GPUs**, `<count> × <short model> · dcgm-exporter, now` (the short model drops the vendor and the memory size: "H100"), a danger label `GPU <n>: Xid <x>` for each GPU with an Xid, and the link **GPUs →** to the section.
 - **Body:** one line per GPU: its colour and `GPU <n>`, its temperature (amber above the threshold), utilization and memory used as bars with their values, its power, and `no Xid` muted or a danger label `Xid <n>`. A GPU with an Xid writes its name and power in the danger colour.
 
