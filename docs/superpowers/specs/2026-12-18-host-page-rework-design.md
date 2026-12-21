@@ -148,7 +148,7 @@ So c017 gives 2 and c330 gives 1, as the mockups say.
   - `danger` when the node still takes jobs, that is fresh Slurm says `idle`, `mix` or `alloc`;
   - `danger` when a critical alert is firing (state `firing`, not silenced) and nobody holds a claim on the node;
   - `warning` otherwise.
-  - So c330 is red: it is Idle while its BMC is in error. c017 is amber: it is drained, and mlefevre is on it.
+  - So c330 is red: Slurm gives it jobs while its BMC is in error. c017 is amber: it is drained, and mlefevre is on it.
 - `amber`: always `warning`.
 - `worst`: `danger` when any tile (§3) is `danger`, else `warning`.
 

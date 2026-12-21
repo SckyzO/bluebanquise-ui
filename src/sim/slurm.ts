@@ -97,14 +97,15 @@ const syncGpus = (node: SlurmNode): void => {
     node.gpus === 0 ? 0 : Math.min(node.gpus, Math.ceil(node.alloc / (node.cpus / node.gpus)));
 };
 
-// A node takes a new job when it is in production: not drained, not down, powered on, not in
-// maintenance, and its slurmd answers (sinfo: a node marked `*` is not allocated any new work).
+// A node takes a new job when it is in production: not drained, not down, not in maintenance, and
+// its slurmd answers (sinfo: a node marked `*` is not allocated any new work). The slurmd answers
+// only when its host runs (powered and booted); the BMC plays no part, so a host whose BMC does not
+// answer, as c330's, still takes jobs.
 const takesJobs = (w: World, h: SimHost, partition: string) =>
   h.slurm !== null &&
   h.group.partition === partition &&
   !h.slurm.drain &&
   !h.slurm.down &&
-  h.power.state === 'on' &&
   h.sup.maintenance === null &&
   slurmdAnswers(w, h);
 

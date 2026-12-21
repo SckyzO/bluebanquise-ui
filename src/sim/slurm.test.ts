@@ -463,6 +463,48 @@ describe('the scheduler', () => {
     expect(w.running.size).toBeGreaterThan(50);
   });
 
+  // The one CPU job a node can be offered: every other CPU node drained, the node emptied.
+  const onlyTaker = (w: World, name: string) => {
+    empty(w, name);
+    for (const h of w.hosts) {
+      if (h.group.partition === 'cpu' && h.inv.name !== name) h.slurm!.drain = true;
+    }
+    return spawnJob(
+      w,
+      {
+        id: 1,
+        name: 'wrf_run',
+        user: 'jdoe',
+        account: 'climate',
+        partition: 'cpu',
+        nodeCount: 1,
+        perNode: 128,
+        shared: false,
+        submit: NOW,
+        reason: 'None',
+        pinned: false,
+      },
+      NOW
+    );
+  };
+
+  // c330's BMC does not answer at load ("Redfish timeout after 10 s"), yet the host runs and its
+  // slurmd answers: Slurm schedules on it, the BMC plays no part.
+  it('gives a new job to a node whose host runs while its BMC does not answer', () => {
+    const w = createWorld(NOW);
+    expect(host(w, 'c330').power.state).toBe('bmc');
+    expect(onlyTaker(w, 'c330')?.nodes).toEqual(['c330']);
+  });
+
+  // A rack node resumed before its power returns: in production for Slurm, its BMC mute too, but
+  // its host does not run.
+  it('gives no job to a node in production whose host lost its power', () => {
+    const w = createWorld(NOW);
+    host(w, 'c005').power = { state: 'bmc', detail: 'rack power lost', lost: true };
+    expect(host(w, 'c005').slurm).toMatchObject({ drain: false, down: false });
+    expect(onlyTaker(w, 'c005')).toBeNull();
+  });
+
   it('never ends a pinned job, and is the same for the same seed', () => {
     const run = () => {
       const w = createWorld(NOW);
