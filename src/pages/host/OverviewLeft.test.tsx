@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, within } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -360,8 +360,10 @@ describe('the 2 x 2 block of the Overview', () => {
         </RoleContext>
       </DataSourceProvider>
     );
-    // The Metrics tiles have drawn: every query of the block has answered.
-    expect(await screen.findAllByRole('img', { name: /, last 30 minutes$/ })).toHaveLength(4);
+    // The four Metrics tiles have drawn: every query of the block has answered.
+    await waitFor(() =>
+      expect(screen.getAllByRole('img', { name: /, last 30 minutes$/ })).toHaveLength(4)
+    );
   }
 
   const card = (title: string) => screen.getByRole('region', { name: title });

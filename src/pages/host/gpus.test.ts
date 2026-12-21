@@ -108,10 +108,11 @@ describe('gpuTotalsRow', () => {
       usedBytes: 2e9,
       capacityBytes: 160e9,
       powerW: 300,
-      bmcW: undefined,
       pcieReplays: 0,
       energyKWh: 2,
     });
+    // toEqual takes a key set to undefined for a missing one: say it apart.
+    expect(row.bmcW).toBeUndefined();
   });
   it('has a null max and average over no value, and keeps the BMC power', () => {
     const row = gpuTotalsRow([gpu(0, { temperature: null, utilization: null })], 1200);

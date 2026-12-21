@@ -114,6 +114,27 @@ describe('the GPUs card of the Overview', () => {
     }
   });
 
+  it('labels each GPU with an Xid in the head', async () => {
+    const world = createWorld(NOW);
+    host(world, 'g042').xid[1] = 79;
+    host(world, 'g042').xid[3] = 48;
+    mount(spied(world).source);
+    expect(await screen.findByText('GPU 1: Xid 79')).toBeInTheDocument();
+    expect(screen.getByText('GPU 3: Xid 48')).toBeInTheDocument();
+    expect(screen.getAllByText(/^GPU \d: Xid/)).toHaveLength(2);
+  });
+
+  it("keeps each GPU's colour when one is missing", async () => {
+    const { source } = spied(createWorld(NOW), (gpus) => gpus.filter((g) => g.index !== 1));
+    mount(source);
+    await waitFor(() => expect(within(card()).getAllByRole('listitem')).toHaveLength(3));
+    expect(within(card()).queryByText('GPU 1')).toBeNull();
+    for (const n of [0, 2, 3]) {
+      const name = within(lineOf(n)).getByText(`GPU ${n}`);
+      expect((name.previousElementSibling as HTMLElement).style.backgroundColor).toBe(gpuColor(n));
+    }
+  });
+
   it('writes a temperature over the gpu_nvidia threshold in amber', async () => {
     // g042's probe fails above 85 °C.
     const { source } = spied(createWorld(NOW), (gpus) =>

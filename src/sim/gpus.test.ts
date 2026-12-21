@@ -212,10 +212,12 @@ describe('gpuSeries', () => {
     const { w, h, i } = g042();
     const got = gpuSeries(w, 'g042', 2, 'gpuTemperature');
     expect(got).toHaveLength(180);
-    const [t, v] = got[got.length - 1];
-    expect(t).toBe(w.now);
+    expect(got.at(-1)![0]).toBe(w.now);
     expect(got[0][0]).toBe(w.now - 179 * 5000);
-    expect(v).toBe(Math.fround(gpuSample(h, i, 2, t).temperature));
+    // Every backfilled point, the oldest included: the backfill reads the GPUs for the last 180.
+    for (const [t, v] of got) {
+      expect(v, String(t)).toBe(Math.fround(gpuSample(h, i, 2, t).temperature));
+    }
     // Every series of every GPU, live samples included: a heated GPU 2 counts replays.
     h.heat = 24;
     sampleMetrics(w, w.now + 5000);

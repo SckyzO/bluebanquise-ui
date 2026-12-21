@@ -50,14 +50,20 @@ test("g042's GPUs section: four rows, a total, six charts, the threshold on the 
     await expect(card.locator('.recharts-reference-line'), key).toHaveCount(
       key === 'gpuTemperature' ? 1 : 0
     );
+    // Recharts 3 draws the line's label in a layer of its own, `.recharts-reference-label`.
+    await expect(card.locator('.recharts-reference-label'), key).toHaveCount(
+      key === 'gpuTemperature' ? 1 : 0
+    );
     const ticks = card.locator('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value');
     expect(await ticks.count(), key).toBeGreaterThanOrEqual(2);
     for (const text of await ticks.allTextContents()) expect(text, key).toMatch(/^\d\d:\d[05]$/);
   }
-  // The line itself draws no text: the card says the threshold in its head, as Metrics does.
-  await expect(
-    page.locator('[data-gpu-metric="gpuTemperature"]').getByText('warn above 85 °C')
-  ).toBeVisible();
+  // The temperature's line says what it is, and the card's head gives its key, as Metrics does.
+  const temperature = page.locator('[data-gpu-metric="gpuTemperature"]');
+  await expect(temperature.locator('.recharts-reference-label')).toContainText(
+    'gpu_nvidia probe fails above 85 °C'
+  );
+  await expect(temperature.getByText('warn above 85 °C')).toBeVisible();
 });
 
 test('the GPU scenario marks GPU 2 and counts it on the link', async ({ page }) => {
@@ -70,7 +76,10 @@ test('the GPU scenario marks GPU 2 and counts it on the link', async ({ page }) 
 
   await page.keyboard.press('Shift+D');
   await page.getByRole('button', { name: 'GPU failure on g042' }).click();
-  await page.getByLabel('Follow').click();
+  // Follow off: the steps do not take the page away from the section.
+  const follow = page.getByLabel('Follow');
+  await follow.click();
+  await expect(follow).not.toBeChecked();
   const next = page.getByRole('button', { name: /^(Start|Next step)$/ });
   const steps = page
     .getByRole('region', { name: 'Director' })

@@ -1144,6 +1144,9 @@ describe('the GPU answers of the source', () => {
         stepMs: 5000,
       })
     ).rejects.toThrow();
+    await expect(source.queryGpus({ host: 'nope', start: NOW - 60_000, end: NOW })).rejects.toThrow(
+      'nope is not in the inventory'
+    );
   });
 
   it('lists the inventory GPUs of g042 and none for c017', () => {

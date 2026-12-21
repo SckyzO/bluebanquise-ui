@@ -26,11 +26,16 @@ const NOW_QUERIES = [
 describe('gpuRangeMatrix', () => {
   it('answers one series per GPU of g042, in percent for utilization', () => {
     const w = createWorld(NOW);
+    // Two of its four GPUs held by a job for the last 5 minutes, the two others idle.
+    const h = host(w, 'g042');
+    h.slurm!.gpuAlloc = 2;
+    for (let s = 1; s <= 60; s++) sampleMetrics(w, NOW + s * 5000);
+    const end = NOW + 5 * MIN;
     const answer = gpuRangeMatrix(w, {
       metric: 'gpuUtilization',
       host: 'g042',
-      start: NOW - 30 * MIN,
-      end: NOW,
+      start: end - 30 * MIN,
+      end,
       stepMs: 5000,
     });
     expect(answer.data.result).toHaveLength(4);
@@ -41,10 +46,11 @@ describe('gpuRangeMatrix', () => {
       modelName: 'NVIDIA H100 80GB HBM3',
       pci_bus_id: '00000000:41:00.0',
     });
-    for (const { values } of answer.data.result.slice(0, 1)) {
+    for (const { metric, values } of answer.data.result) {
+      const busy = Number(metric.gpu) < h.slurm!.gpuAlloc;
       for (const [, v] of values.slice(-60)) {
-        expect(Number(v)).toBeGreaterThanOrEqual(90);
-        expect(Number(v)).toBeLessThanOrEqual(99);
+        expect(Number(v), `GPU ${metric.gpu}`).toBeGreaterThanOrEqual(busy ? 90 : 0);
+        expect(Number(v), `GPU ${metric.gpu}`).toBeLessThanOrEqual(busy ? 99 : 1);
       }
     }
   });
