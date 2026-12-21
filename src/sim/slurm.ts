@@ -1,11 +1,11 @@
 // Slurm: the scheduler that keeps the cluster busy, and what takes a node out of production. The drain
 // and resume actions are in slurm-actions.ts.
 import type { SlurmState } from '../data/model';
+import { hostRuns } from './power';
 import { int, pick } from './rng';
 import {
   after,
   host,
-  hostRuns,
   type PendingJob,
   type SimHost,
   type SimJob,

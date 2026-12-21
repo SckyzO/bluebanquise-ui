@@ -45,6 +45,29 @@ describe('genLogs', () => {
     expect(w.logs.some((l) => l.host === 'c212')).toBe(false);
   });
 
+  it('logs for c330, which runs with a BMC that does not answer', () => {
+    const w = createWorld(NOW);
+    expect(host(w, 'c330').power.state).toBe('bmc');
+    for (let i = 1; i <= 1200; i++) {
+      w.now = NOW + i * 1000;
+      genLogs(w, w.now);
+    }
+    expect(w.logs.some((l) => l.host === 'c330')).toBe(true);
+  });
+
+  it('never logs for a host that boots, nor for one that lost its power', () => {
+    const w = createWorld(NOW);
+    // c212 boots for the next hour; c213's rack lost its power.
+    host(w, 'c212').power = { state: 'on', detail: '' };
+    host(w, 'c212').upAt = NOW + 3_600_000;
+    host(w, 'c213').power = { state: 'bmc', detail: 'rack power lost', lost: true };
+    for (let i = 1; i <= 1200; i++) {
+      w.now = NOW + i * 1000;
+      genLogs(w, w.now);
+    }
+    expect(w.logs.some((l) => l.host === 'c212' || l.host === 'c213')).toBe(false);
+  });
+
   it('is the same demo every time', () => {
     const a = createWorld(NOW);
     const b = createWorld(NOW);

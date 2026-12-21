@@ -1,9 +1,10 @@
 // What Prometheus and Alertmanager hold: the alerts of the world, and the silences. The world
 // holds only that; the Firing and Resolved events and the notifications are made from what the
 // snapshots show, as the client will make them from the polled data (data/feed.ts).
+import { powered } from './power';
 import { uuid } from './rng';
 import { supervisionState } from './supervision';
-import { powered, type SimAlert, type SimSilence, type World } from './world';
+import type { SimAlert, SimSilence, World } from './world';
 
 /** Alertmanager keeps an expired silence for 120 h. */
 const SILENCE_RETENTION = 120 * 3600e3;

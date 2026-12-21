@@ -153,6 +153,24 @@ describe('host series', () => {
     expect(before(powerW).every((p) => p.v > 100)).toBe(true);
   });
 
+  it('read no CPU load, no memory, a cold chassis and no power point once a host lost its power', () => {
+    const w = createWorld(NOW);
+    run(w, 600);
+    host(w, 'c001').power = { state: 'bmc', detail: 'rack power lost', lost: true };
+    const lostAt = w.now;
+    run(w, 120);
+    const { cpu, memory, temperature, powerW } = detailOf(w, 'c001');
+    const after = (s: { points: { t: number; v: number }[] }) =>
+      s.points.filter((p) => p.t > lostAt);
+    expect(after(cpu).length).toBeGreaterThanOrEqual(23);
+    expect(after(cpu).every((p) => p.v === 0)).toBe(true);
+    expect(after(memory).every((p) => p.v === 0)).toBe(true);
+    // The chassis cools to the room's 23 °C, as a host powered off does.
+    expect(after(temperature).every((p) => p.v > 22 && p.v < 24)).toBe(true);
+    // No BMC answers for it: the power has no point, as for a mute BMC.
+    expect(last(powerW.points).t).toBeLessThanOrEqual(lostAt);
+  });
+
   it('keep a drained node at no CPU load over the whole backfill', () => {
     const w = createWorld(NOW);
     expect(host(w, 'c017').slurm).toMatchObject({ drain: true, alloc: 0 });
@@ -257,12 +275,13 @@ describe('the seeded cluster', () => {
       const s = slurmState(h.slurm);
       states[s] = (states[s] ?? 0) + 1;
     }
-    expect(last(clusterSeries(w, 'cpuAllocRatio'))[1]).toBe(0.8187210648148148);
-    expect(states).toEqual({ alloc: 361, idle: 71, drain: 5, mix: 10, down: 1 });
-    expect(w.running.size).toBe(132);
-    expect(w.pending).toHaveLength(30);
-    // No new draw: the generator is where the code before the GPUs left it.
-    expect(w.rand()).toBe(0.1994325816631317);
+    expect(last(clusterSeries(w, 'cpuAllocRatio'))[1]).toBe(0.8190104166666666);
+    expect(states).toEqual({ alloc: 359, idle: 71, drain: 5, mix: 12, down: 1 });
+    expect(w.running.size).toBe(128);
+    expect(w.pending).toHaveLength(29);
+    // The generator is where the journal leaves it: every line draws, and a host that runs writes
+    // lines whatever its BMC says (c330), not while it boots.
+    expect(w.rand()).toBe(0.06714914157055318);
   });
 });
 

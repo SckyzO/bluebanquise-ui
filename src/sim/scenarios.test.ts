@@ -302,6 +302,15 @@ describe('the rack scenario', () => {
     unsubscribe();
   });
 
+  it('step 1: Supervision cannot reach the rack nodes over SSH, and on_fail drains them for it', () => {
+    const { host, step, unsubscribe } = demo('rack');
+    step(1, 20);
+    expect(host('c129').slurmReason).toBe(
+      '[supervision] ssh,bmc,dmesg,fs_usage,ib_errors,mce,ram_ecc,services,drift'
+    );
+    unsubscribe();
+  });
+
   it('shows the 32 rack nodes as BMC errors, and leaves c330 as it was', () => {
     const { source, host, step, unsubscribe } = demo('rack');
     const c330 = host('c330');
