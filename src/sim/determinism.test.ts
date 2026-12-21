@@ -28,12 +28,19 @@ const SAMPLES: [string, string, string][] = [
     'export const t = window.setInterval(() => {}, 1);\n',
     'no-restricted-globals',
   ],
+  [
+    'global.setTimeout',
+    'export const t = global.setTimeout(() => {}, 1);\n',
+    'no-restricted-globals',
+  ],
 ];
 
 describe('the simulator determinism lint rule', () => {
-  // The first lint loads the whole config, typescript-eslint included, which can pass the 5 s
-  // default on a slow runner. The cases after it reuse the loaded config.
-  beforeAll(() => eslint.lintText('', { filePath: 'src/sim/world.ts' }), 30_000);
+  // The first lint loads the whole config, typescript-eslint included: it runs once here, with
+  // room for a slow runner, and the cases after it reuse the loaded config.
+  beforeAll(async () => {
+    await eslint.lintText('', { filePath: 'src/sim/world.ts' });
+  }, 30_000);
 
   it.each(SAMPLES)('refuses %s in a simulator module', async (_name, code, rule) => {
     expect(await restrictions('src/sim/world.ts', code)).toEqual([rule]);

@@ -75,8 +75,9 @@ export default tseslint.config(
       'no-restricted-globals': [
         'error',
         {
-          // Also refuses globalThis.setTimeout, window.setTimeout and self.setTimeout.
+          // Also refuses them on a global object: globalThis, window, self and Node's global.
           checkGlobalObject: true,
+          globalObjects: ['global'],
           globals: [
             {
               name: 'setTimeout',
