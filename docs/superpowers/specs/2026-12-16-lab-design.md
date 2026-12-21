@@ -1,6 +1,6 @@
 # The lab: a simulated BlueBanquise site for phase 2
 
-Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2. Corrected on 2026-12-20 where the loki role, Alloy and Loki answer what was unverified, while planning L3. The maintainer's answers of 2026-12-18 (10 to 13, at the end) are folded in.
+Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2. Corrected on 2026-12-20 where the loki role, Alloy and Loki answer what was unverified, while planning L3. Corrected on 2026-12-21 where the L4 brainstorm settled the control page (section 10), and where Grafana, Prometheus's rules API and the README differ, while planning L4. The maintainer's answers of 2026-12-18 (10 to 13) and of 2026-12-21 (14 to 17), at the end, are folded in.
 
 The lab is a docker compose that plays a BlueBanquise site. One Node container, "the site", runs the existing simulator (`src/sim`) on the real clock and answers as the packs, the exporters and rsyslog would. Next to it run a real Prometheus, Alertmanager, Loki with Alloy, Apache, and BBUI in live mode. Phase 2 is built and tested against it.
 
@@ -555,8 +555,10 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 
 | Call | Body | Answer |
 |---|---|---|
-| `GET /lab/api/state` | | The world clock (`now`, `run_start`, `seed`, `tick_lag_ms`), the Director's state (`scenario`, `step`, `auto`, `error`), `operation_frozen` |
-| `GET /lab/api/scenarios` | | Each scenario: `id`, `title`, `desc`, its steps (`label`, `view` as a BBUI path under `/webui/bbui/`) |
+| `GET /lab/api/state` | | The world clock (`now`, `run_start`, `seed`, `tick_lag_ms`), the Director's state (`scenario`, `step`, `auto`, `error`), its autoplay interval (`autoplay_ms`), `operation_frozen` |
+| `GET /lab/api/scenarios` | | Each scenario: `id`, `title`, `desc`, its steps: `label`, `view` as a BBUI path under `/webui/bbui/`, `expect` (what must appear once the step has run, one sentence) and `alert` (the alert the step makes fire, `{ name, hosts }` with `hosts` a node set, or null) |
+| `GET /lab/api/step/alert` | | The `scenario` and `step` of the Director, and the live state of the alert of the step last run, or null when that step names none: its rule's `for`, how many of its hosts have it pending and firing, and the seconds left before the first pending one fires. Read from Prometheus's `/api/v1/rules`, with an `error` when Prometheus does not answer or has no rule of that name |
+| `GET /lab/api/links` | | The published URLs of Grafana, Prometheus and Alertmanager, each null when the profile publishes none (the test profile) |
 | `POST /lab/api/scenario` | `{ "id": "gpu" }` | Selects it, back at its first step |
 | `POST /lab/api/scenario/next` | `{}` | Runs the next step. 409 with the Director's `error` when a pack refused it |
 | `POST /lab/api/scenario/autoplay` | `{ "on": true }` | Autoplay, one step every 45 s |
@@ -569,16 +571,21 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 
 - **The clock can only be read.** The world cannot be sped up, paused or moved (Out of scope).
 - **A clean slate** is `make lab-clean` then `make lab-up`.
+- **The alert's state comes from the rules API** (Prometheus HTTP API, checked 2026-12-21). `/api/v1/rules?type=alert&rule_name[]=<name>` gives each rule's `for` as `duration`, in seconds, and its active alerts with their `labels`, `state` (`pending` or `firing`) and `activeAt`. `/api/v1/alerts` gives the alerts without the `for`, so it cannot tell the time left. A host counts when an alert of that rule carries its name in `host`; an alert without `host` counts for none.
 
-**The page** is one static HTML file, `lab/site/control/index.html`, with a little JavaScript, no framework and no inline script, so that a strict CSP holds (my call). It shows:
+**What each step says** (maintainer, answers 15 and 16). Each step of `src/sim/scenarios.ts` gains `expect`, next to `label` and `view`: a sentence of what must appear once the step has run, and the lab alert the step makes fire, by its rule's name and its hosts, when it makes one fire. A step that only resolves alerts, or that changes nothing a rule reads, names none. The sentences name the lab's alerts (`DemoGPUXidError`, not the browser's `GPUXidError`) and hold in BBUI as in Alertmanager or Grafana. One source: the page and `make lab-scenario` read them from the control API. BBUI's Director panel does not show them, and the browser demo does not change. A test checks that every step has its sentence, and that every alert a step names is an alerting rule the render loads.
 
-- the scenarios with their steps, Next, Autoplay and Reset;
-- the Operation freeze;
-- each step's view as a link into BBUI. In live mode BBUI has no Director to follow (my call);
-- the world clock and its lag;
-- the health lights;
-- the last notifications;
-- links to BBUI, Grafana, Prometheus and Alertmanager.
+**The page** is a demo remote: the presenter keeps it beside BBUI, in a narrow window or a tab, and drives the scenario from it (maintainer, answer 14). It is one static HTML file, `lab/site/control/index.html`, with its style and its script in files of their own next to it, no framework and no inline script or style, so that a strict CSP holds (my call). The site serves those files under `/lab/`, with that CSP. The mockup is `mockup/lab-control-page.html`. Dark only (maintainer, answer 17), one column at most 640 px wide, from the top:
+
+- **The lab's health,** one light per part and a word for the whole, and the world clock with its lag.
+- **The scenario's title and where it is:** "Step 3 of 8".
+- **The step last run,** in a card: its label; its view as a link into BBUI, which has no Director to follow in live mode (my call), and which answers 404 until BBUI joins the lab (section "Delivery"): until then the alert's state and the tools show the step; what must appear; and, when the step names an alert, that alert's state, read by the site from Prometheus: pending with the rule's `for` and the seconds left, with a bar of the time gone, then firing, and how many of its hosts when it names several.
+- **Next step,** the largest button, then the label of the step that comes after it.
+- **Autoplay** (one step every 45 s) and **Back to the start** (the same scenario selected again).
+- **The last notification** Alertmanager sent.
+- **The lab's settings, folded:** the scenario choice, the Operation freeze, Reset, and the links to Grafana, Prometheus and Alertmanager that `GET /lab/api/links` gives.
+
+The page reads the API again after each of its writes, and every second (the health and the notifications every five), so two pages, or a page and `make lab-scenario`, never disagree for long. A refused write shows the API's error. Its copy is in English, as BBUI's.
 
 BBUI itself gains nothing.
 
@@ -591,8 +598,9 @@ BBUI itself gains nothing.
 | Data | `tmpfs` | Named volumes: `lab-down` keeps them, `lab-clean` drops them |
 | Ready | Health 200 within 60 s on a workstation | The same |
 
-- **Compose files.** `lab/compose.yml` is the base, with no ports. `lab/compose.test.yml` adds `tmpfs`; `lab/compose.demo.yml` adds the ports, the volumes and Grafana (`profiles: [demo]`). `make` picks the files (my call).
-- **Grafana** (demo only) provisions three data sources from `lab/config/grafana/provisioning/datasources/lab.yml`: Prometheus, Loki, and Alertmanager with `implementation: prometheus`.
+- **Compose files.** `lab/compose.yml` is the base, with no ports. `lab/compose.test.yml` adds `tmpfs`; `lab/compose.demo.yml` adds the ports, the named volumes (`prometheus`, `alertmanager`, `loki`, `grafana`) and Grafana. Only the demo loads that file, so Grafana needs no compose profile (corrected while planning L4). `make` picks the files (my call).
+- **Grafana** (demo only) provisions three data sources from `lab/config/grafana/provisioning/datasources/lab.yml` (Grafana's provisioning and Alertmanager data source pages, checked 2026-12-21): `type: prometheus`, `type: loki`, and `type: alertmanager` with `jsonData.implementation: prometheus` and `handleGrafanaManagedAlerts: false`, each with `access: proxy`, a fixed `uid` and the tool's address on the lab's network. Prometheus is the default.
+- **Grafana opens without a login** (my call): anonymous access with the `Editor` role, which Explore needs, and the login form off. It publishes on `127.0.0.1` only, as the control page, and it sends no usage report and checks no update, as the lab runs offline.
 - **Fast to start** (maintainer: the lab runs locally and often). The images are pinned and pulled once. The site's image rebuilds only when its sources change, through the build cache. The test profile has no Grafana and starts on empty `tmpfs`. A 15-second scrape puts every target up on its first pass.
 - **Memory limits** on every service keep a runaway one from taking the workstation. The builder sets them after measuring with `docker stats` (my call).
 
@@ -607,9 +615,9 @@ BBUI itself gains nothing.
 | `lab-clean` | Stops it, drops the volumes and `lab/.render/` |
 | `lab-test` | The test profile under its own project name, the quick tests from a runner container on the network, then down whatever the result. Exit code of the tests. About two minutes |
 | `lab-test-slow` | The same with the slow tests: the scenarios that wait for the rules' real `for` and `group_wait` (maintainer, answer 13) |
-| `lab-scenario S=gpu\|rack [AUTO=1]` | Selects the scenario and runs the next step, or autoplays, through the control API |
-| `lab-reset` | `POST /lab/api/reset` |
-| `lab-logs` | Follows the site's log: audit lines, tick lag, errors |
+| `lab-scenario S=gpu\|rack\|plan [AUTO=1]` | Selects the scenario unless it is the one selected, then runs its next step, or turns autoplay on, through the control API. It prints the step and what must appear. It runs in the site's container, so the host needs no HTTP client |
+| `lab-reset` | `POST /lab/api/reset`, from the site's container |
+| `lab-logs` | Follows the site's log from its last 100 lines: audit lines, errors |
 
 **Projects and the lock** (my call):
 
@@ -632,6 +640,7 @@ BBUI itself gains nothing.
 4. **The simulator:**
    - `src/sim/drive.ts`;
    - the autoplay interval as an argument of `createDirector`;
+   - each scenario step's `expect`, read by the lab only (section 10);
    - `upAt` and `xid` (the browser's `derivedAlerts` stays as it is);
    - `src/sim/serialize/exporters.ts`.
 
@@ -656,11 +665,13 @@ BBUI itself gains nothing.
   - the Alloy `fn` rules give every host exactly one group;
   - the reference alertmanager plus the lab parts.
 - **Syslog:** the RFC 5424 bytes of a host line and of an audit line.
-- **Control API:** 415, 409 on a step a pack refused, and the webhook stored.
+- **Control API:** 415, 409 on a step a pack refused, and the webhook stored. With L4: `step/alert` against a stand-in Prometheus (pending, firing, other hosts, no `host`, the errors and a mute Prometheus), `links`, and the page's files with their CSP.
+- **The steps' `expect`:** every step has its sentence, each alert's hosts are in the inventory, and every alert named is a rule the render loads.
+- **The page:** its view functions, and its drawing and writes in jsdom against a stand-in API.
 
 **Lab tests.** Each one waits on a condition, with a deadline taken from the rule's `for` plus one scrape, one evaluation and `group_wait`. None sleeps. They run at two levels (maintainer, answer 13):
 
-- **`make lab-test`, quick:** tests 1, 4, 5, 6 and 7. They wait on scrapes, rule evaluations, log lines and pack jobs only, so the lab is up and checked in about two minutes.
+- **`make lab-test`, quick:** tests 1, 4, 5, 6, 7 and 10. They wait on scrapes, rule evaluations, log lines and pack jobs only, so the lab is up and checked in about two minutes.
 - **`make lab-test-slow`:** tests 2, 3, 8 and 9. Each waits for an alert to fire, through its rule's `for`, or for a notification, through `group_wait`.
 
 1. **The chain is up.**
@@ -690,6 +701,7 @@ BBUI itself gains nothing.
 7. **The prod rules.** `/api/v1/rules` lists the groups of the copied files, and no rule is unhealthy after two evaluations. The CPU rules have data for the login and service hosts.
 8. **The world and the chain agree.** The hosts that do not answer by `/lab/api/expected`, the lab's predicate, are the hosts with `DemoHostDown` firing, once its `for` has passed.
 9. **The default inhibition holds per host** (maintainer, answer 12). A critical alert on one host mutes the warning of the same alert on that host, not on another. The test posts its own alerts to Alertmanager: no copied rule gives two severities of one alert on two hosts within minutes.
+10. **The control page and the step's alert** (L4). The page answers through Apache with its CSP. After the GPU scenario's second step, `step/alert` gives `DemoGPUXidError` pending on g042, with its `for` of 10 s and the seconds left.
 
 **Owned by other specs, run against the lab:**
 
@@ -708,7 +720,8 @@ BBUI itself gains nothing.
 | File | Content |
 |---|---|
 | `lab/compose.yml`, `compose.test.yml`, `compose.demo.yml` | The services, limits, profiles |
-| `lab/site/main.ts`, `lab/site/http/`, `lab/site/syslog.ts`, `lab/site/control/` | The entry and its clock, the packs, the exporters, slurmrestd, the control API and page, the syslog sender |
+| `lab/site/main.ts`, `lab/site/http/`, `lab/site/syslog.ts`, `lab/site/control/`, `lab/site/step-alert.ts`, `lab/site/links.ts`, `lab/site/cli.ts` | The entry and its clock, the packs, the exporters, slurmrestd, the control API and page, the syslog sender, the step's alert read from Prometheus, the published links, the `scenario` and `reset` commands |
+| `mockup/lab-control-page.html` | The control page's mockup (section 10) |
 | `lab/site/Dockerfile`, `vite.lab.config.ts` | The site's image and build, output `dist-lab/` |
 | `lab/render/` | The render: reference variables and simulator inventory to `lab/.render/` |
 | `lab/reference/inventory/group_vars/all/*.yml`, `lab/reference/README.md` | The reference configuration and its proposal |
@@ -717,6 +730,7 @@ BBUI itself gains nothing.
 | `lab/config/rules/prod/*.yml`, `lab/config/rules/prod/SOURCE.md` | The copied prod rules, their repository, commit and authorization |
 | `lab/tests/` | The lab tests, run from the runner container |
 | `src/sim/drive.ts`, `src/sim/serialize/exporters.ts` | The catch-up, the exporter views |
+| `src/sim/scenarios.ts` | Each step's `expect` (section 10) |
 | `server/auth/` | The packs' login rules, shared with S3 |
 | `.gitignore`, `.dockerignore`, `eslint.config.js` | `lab/.render/` and `dist-lab/` |
 | `Makefile` | The `lab-*` targets and the lock |
@@ -724,7 +738,7 @@ BBUI itself gains nothing.
 
 ## The README
 
-A section "The lab", after "Running BBUI on a cluster":
+A section "The lab", after "Development", which holds the targets (the README has no "Running BBUI on a cluster" section; corrected while planning L4):
 
 - what the lab is, and that it is for development, local tests and demos, never for a site;
 - `make lab-up`, the URLs on `127.0.0.1`, `make lab-down` and `lab-clean`;
@@ -744,7 +758,7 @@ The lab comes after S1 and S2 of the store spec, and before the sources spec and
 | L1 | `feat(lab): a simulated site that serves the packs` | `src/sim/drive.ts`, with `index.ts` on it; `server/auth/`; the site with the packs' routes and writes, and slurmrestd; `vite.lab.config.ts` and the image; Apache; the users files; the base and test compose files, and a first demo file that publishes Apache only; `lab-up`, `-down`, `-clean`, `-test`; the e2e lock; tests 5 and 6 | S1 merged: the SSR build and the Node runtime image |
 | L2 | `feat(lab): exporters, Prometheus and Alertmanager` | `upAt`, `xid`, the lab's predicate; the exporter views and the `Host` dispatch; the render (targets, aliases, `prometheus.yml`, `alertmanager.yml`) from `lab/reference/`; the copied prod rules and `SOURCE.md`; `bluebanquise.yml`, `demo.yml`; the webhook receiver; the control API; `lab-check`; `lab-test-slow`; tests 1 to 3, 7, 8 and 9 | L1, and for `slurm.yml` the alerts repository's fix (answer 11) |
 | L3 | `feat(lab): logs through Alloy to Loki` | The syslog sender; `config.alloy` with the `fn` rules; Loki; the health page's log check; test 4 | L2 |
-| L4 | `feat(lab): the control page and the demo profile` | The page; Grafana and its data sources; the published ports; `lab-scenario`, `-reset`, `-logs`; the README section | L2, L3 |
+| L4 | `feat(lab): the control page and the demo profile` | Each step's `expect`; the page and `GET /lab/api/step/alert` and `/links`; Grafana and its data sources; the published ports and the named volumes; `lab-scenario`, `-reset`, `-logs`; the memory limits measured again; the README section | L2, L3 |
 | L5 | `docs(lab): propose the reference monitoring configuration` | `lab/reference/README.md` with the mapping table and the proposals; `docs/monitoring-requirements.md` | L2, L3 |
 
 - L4 and L5 can be built alongside each other.
@@ -764,7 +778,7 @@ The lab comes after S1 and S2 of the store spec, and before the sources spec and
 - How the site tells hosts apart by `Host`, and closes a dead host's connection.
 - Network aliases, or `extra_hosts`, if about 500 aliases misbehave. Test 1 decides.
 - The exact values of the exporter views, within section 4.
-- The control page's look, within one static file.
+- The control page's look, within the mockup.
 - The lab tests' runner: Vitest in the Node environment or Playwright's request, one of them.
 - The memory limits, after measuring.
 - Keeping the floor-version check of `lab-check` if it costs more than a minute.
@@ -792,7 +806,7 @@ From the brainstorm, kept: the lab lives in this repository under `lab/` with `m
 16. In the lab, `DemoHostDown` inhibits `BlueBanquiseHostError`, `IpmiExporterDown` and `DemoBMCDown` on the same host, as the browser does with `NodeDown` and `NodeBMCUnreachable`: one notification per rack. The reference inhibition's source carries a `host=~".+"` guard. The lab's `group_wait` is 45 s and its `group_interval` 1m. The lab's receiver is a webhook to the site.
 17. BBUI reads the host of an alert or a series from an ordered label list, `host`, then `node`, then `instance` without its port: the defaults of `hosts.labels`.
 18. The log label defaults follow the shipped loki role (`job="syslog"`, `host`, `app`, `level`), as the maintainer chose. The in-browser demo's Loki wire and LogQL follow, in the PR that changes them. The alert defaults keep today's names, and `alerts.ignore` is added.
-19. The control API has no login. The page is one static file. A step's view is a link into BBUI.
+19. The control API has no login. The page is one static HTML file, with its style and script files next to it. A step's view is a link into BBUI.
 20. Reset renews the world, not the tools.
 21. Ports 18080, 18300, 19090 and 19093, on `127.0.0.1`, demo only.
 22. The profiles are compose override files picked by `make`. Every service has a memory limit, set after measuring.
@@ -804,6 +818,11 @@ From the brainstorm, kept: the lab lives in this repository under `lab/` with `m
 28. No Grafana dashboards, data sources only.
 29. Before S4, the Director's store writes stay in the world. From S4, they go to BBUI's API as `jdoe`.
 30. The slurmrestd stand-in checks the JWT header pair against a lab token until the sources spec decides.
+31. The page's settings are folded under its main column, and Back to the start selects the same scenario again.
+32. The time left on a pending alert comes from Prometheus's rules API, the only one that gives the rule's `for`.
+33. `GET /lab/api/links` gives the published URLs, which the demo's compose file sets on the site.
+34. Grafana opens without a login, as an anonymous `Editor`, on `127.0.0.1` only, and calls nothing outside the lab.
+35. `make lab-scenario` and `make lab-reset` run the site's own command in its container: the host keeps needing only docker, make, git and flock.
 
 ## The maintainer's answers (2026-12-16)
 
@@ -834,3 +853,10 @@ After planning L2 (2026-12-18):
 11. **`slurm.yml` is fixed at the source.** A pull request in the alerts repository brings its failure-rate rule in line with slurm_exporter's own rules (`slurm_scheduler_jobs_failed` and `_submitted`, unsuffixed gauges). The lab copies `slurm.yml` from the commit that merges it, and the six other files from `00f2c49`.
 12. **The default inhibition compares the host.** The reference adds `host` to the `equal` of the role's default rule, so a critical alert mutes the warning of the same alert on its own host only. L5 proposes it to the collection, and a lab test shows it.
 13. **Two levels of lab tests.** `make lab-test` stays quick, about two minutes. `make lab-test-slow` runs the scenarios that wait for real `for` and `group_wait` delays. Both take the e2e lock.
+
+After the L4 brainstorm (2026-12-21), on the mockups of the control page:
+
+14. **The page is a demo remote** (mockup D): one column beside BBUI, in a narrow window or a tab, for the presenter.
+15. **Each step says what must appear** in BBUI, in one sentence, **and shows its alert's countdown:** pending in Prometheus with the time left, then firing. The site reads Prometheus for it.
+16. **That text lives in the scenarios,** next to each step's label and view: one source, checked by a test.
+17. **Dark only.**

@@ -1,0 +1,260 @@
+<!doctype html>
+<!--
+  The lab's control page, mockup D (approved 2026-12-21): a demo remote that sits beside BBUI, in a
+  narrow window or a tab. Dark only, one column at most 640 px wide. The page is
+  lab/site/control/index.html; this file is the reference for its layout, palette and copy.
+  Shown here: the GPU scenario after its second step, its alert pending in Prometheus.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lab control</title>
+    <style>
+      :root {
+        --bg: #0f1218;
+        --panel: #171b23;
+        --line: #262c38;
+        --text: #e6e9ef;
+        --dim: #8b93a3;
+        --accent: #4c8dff;
+        --ok: #2fb67c;
+        --warn: #e3a33b;
+        --err: #e5534b;
+        --mono: ui-monospace, 'JetBrains Mono', monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.45 Inter, system-ui, sans-serif;
+      }
+      main {
+        max-width: 640px;
+        min-height: 100vh;
+        padding: 30px 30px 40px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        border-right: 1px solid var(--line);
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0;
+      }
+      a {
+        color: #8db4ff;
+        text-decoration: none;
+      }
+      .dim {
+        color: var(--dim);
+      }
+      .small {
+        font-size: 13px;
+      }
+      .mono {
+        font-family: var(--mono);
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 22px;
+      }
+      .current {
+        border-color: var(--accent);
+        background: #141e33;
+      }
+      .step-label {
+        font-size: 24px;
+        font-weight: 700;
+        margin: 6px 0 14px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 10px;
+        padding: 10px 18px;
+        border: 1px solid var(--line);
+        background: #1f2530;
+        color: var(--text);
+        font: inherit;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      .btn.next {
+        font-size: 26px;
+        padding: 26px;
+      }
+      .btn.danger {
+        border-color: #5a2a28;
+        color: #f0a29d;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .row .btn {
+        flex: 1;
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        display: inline-block;
+        flex: none;
+      }
+      .ok {
+        background: var(--ok);
+      }
+      .warn {
+        background: var(--warn);
+      }
+      .err {
+        background: var(--err);
+      }
+      .lights {
+        margin-left: auto;
+        display: flex;
+        gap: 5px;
+      }
+      .pending {
+        color: var(--warn);
+      }
+      .firing {
+        color: var(--err);
+      }
+      .bar {
+        height: 8px;
+        border-radius: 4px;
+        background: #2a3140;
+        overflow: hidden;
+        margin-top: 8px;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        width: 60%;
+        background: var(--warn);
+      }
+      .toggle {
+        width: 46px;
+        height: 26px;
+        border-radius: 13px;
+        background: #2a3140;
+        position: relative;
+        flex: none;
+      }
+      .toggle::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #fff;
+      }
+      details {
+        margin-top: auto;
+      }
+      .settings {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="row">
+        <span class="dot ok"></span>
+        <span class="small dim">Healthy · 14:32:07 UTC · lag 12 ms</span>
+        <span class="lights">
+          <span class="dot ok" title="site: lag 12 ms"></span>
+          <span class="dot ok" title="prometheus: ready"></span>
+          <span class="dot ok" title="targets: 1044 targets"></span>
+          <span class="dot ok" title="rules: 61 rules"></span>
+          <span class="dot ok" title="alertmanager: ready"></span>
+          <span class="dot ok" title="loki: ready"></span>
+          <span class="dot ok" title="logs: last line 1 s ago"></span>
+          <span class="dot ok" title="alloy: ready"></span>
+        </span>
+      </div>
+
+      <div>
+        <div class="dim small">Scenario</div>
+        <h1>GPU failure on g042</h1>
+        <div class="dim">Step 2 of 8</div>
+      </div>
+
+      <div class="panel current">
+        <div class="dim small">Current step</div>
+        <div class="step-label">Xid 79: the GPU falls off the bus</div>
+        <div class="small dim">Show in BBUI</div>
+        <a class="mono" href="#">g042 ↗</a>
+        <div class="small dim" style="margin-top: 16px">What must appear</div>
+        <div>
+          An Xid 79 line from the kernel of g042, then DemoGPUXidError on g042, critical, after
+          10 s.
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <span class="pending small">● DemoGPUXidError pending in Prometheus</span>
+          <span class="small dim mono">for 10 s · 4 s left</span>
+        </div>
+        <div class="bar"><i></i></div>
+      </div>
+
+      <button class="btn primary next">Next step ▶</button>
+
+      <div class="panel" style="padding: 16px 20px">
+        <div class="dim small">Then</div>
+        <div>3 · Alertmanager fires GPUXidError</div>
+      </div>
+
+      <div class="row">
+        <button class="btn">Autoplay, every 45 s</button>
+        <button class="btn">◀ Back to the start</button>
+      </div>
+
+      <div class="panel" style="padding: 14px 18px">
+        <div class="dim small">Last notification</div>
+        <div>
+          <span class="firing">● firing</span> DemoGPUThermalThrottling · g042 · 1 alert ·
+          <span class="mono dim">14:30:07</span>
+        </div>
+      </div>
+
+      <details open>
+        <summary class="dim">Lab settings</summary>
+        <div class="settings">
+          <select class="btn">
+            <option>GPU failure on g042</option>
+            <option>Rack r05 power loss</option>
+            <option>Planned maintenance on c[065-068]</option>
+          </select>
+          <div class="row">
+            <div class="toggle"></div>
+            <span class="dim">Freeze the Operation worker</span>
+          </div>
+          <button class="btn danger">Reset the world</button>
+          <div class="small">
+            <a href="#">Grafana ↗</a> · <a href="#">Prometheus ↗</a> ·
+            <a href="#">Alertmanager ↗</a>
+          </div>
+        </div>
+      </details>
+    </main>
+  </body>
+</html>
