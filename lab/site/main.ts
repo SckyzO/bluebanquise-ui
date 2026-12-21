@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createUsersReader, USERS_DIR } from '../../server/auth/users';
 import { createWorld } from '../../src/sim/world';
@@ -9,6 +10,7 @@ import { checkHealth, unhealthyMessage, waitHealthy } from './health';
 import { readLinks } from './links';
 import { readStepAlert } from './step-alert';
 import { createNotifications } from './notifications';
+import { readPage } from './http/page';
 import { readSlurmrestdLogin, type SlurmrestdLogin } from './http/slurmrestd';
 import { createJournalPrinter } from './journal';
 import { createLogFollower } from './logs';
@@ -92,6 +94,8 @@ async function serve(): Promise<number> {
     publish();
   };
   const links = readLinks(process.env);
+  // Read before any listener starts: a missing file stops the site here, not at the first request.
+  const page = readPage(fileURLToPath(new URL('./control/', import.meta.url)));
   const director = createLabDirector({ ref, now: Date.now, afterWrite });
   const control = createControlHandler({
     world,
@@ -101,6 +105,7 @@ async function serve(): Promise<number> {
       checkHealth({ world, now: Date.now, prometheus, alertmanager, loki, alloy, prodRules }),
     stepAlert: (alert) => readStepAlert({ prometheus, now: Date.now }, alert),
     links,
+    page,
     now: Date.now,
     log,
     afterWrite,

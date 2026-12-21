@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { send } from '../../../server/testing/http';
 import { power } from '../../../src/sim/operation';
@@ -10,7 +13,9 @@ import type { StepAlert } from '../../../src/sim/scenarios';
 import { createNotifications } from '../notifications';
 import { createWorldRef, type WorldRef } from '../world';
 import { createControlHandler } from './control';
+import { PAGE_CSP, readPage } from './page';
 
+const PAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'control');
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -58,6 +63,7 @@ beforeEach(async () => {
         return Promise.resolve(ALERT_STATE);
       },
       links: LINKS,
+      page: readPage(PAGE_DIR),
       now,
       log: (line) => logged.push(line),
       afterWrite: () => afterWrite(),
@@ -81,6 +87,50 @@ async function call(method: string, path: string, json?: unknown, raw?: string) 
 
 const get = (path: string) => call('GET', path);
 const post = (path: string, json: unknown = {}) => call('POST', path, json);
+
+describe('the page', () => {
+  const page = (path: string, method = 'GET') => send(server, path, { method });
+
+  it('serves index.html under /lab/ and /lab/index.html, with the strict headers', async () => {
+    const html = readFileSync(join(PAGE_DIR, 'index.html'));
+    for (const path of ['/lab/', '/lab/index.html']) {
+      const res = await page(path);
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
+      expect(res.headers['content-security-policy']).toBe(PAGE_CSP);
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      expect(res.headers['cache-control']).toBe('no-cache');
+      expect(res.body.equals(html)).toBe(true);
+    }
+  });
+
+  it('serves the other files with their type', async () => {
+    const res = await page('/lab/view.js');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('text/javascript; charset=utf-8');
+    expect((await page('/lab/control.css')).headers['content-type']).toBe(
+      'text/css; charset=utf-8'
+    );
+  });
+
+  it('answers 404 for a file that is not the page, however it is spelled', async () => {
+    for (const path of ['/lab/nope.js', '/lab/..%2Fsite.ts', '/lab/control/index.html']) {
+      expect((await page(path)).status, path).toBe(404);
+    }
+  });
+
+  it('answers 405 with Allow: GET to another method', async () => {
+    const res = await page('/lab/', 'POST');
+    expect(res.status).toBe(405);
+    expect(res.headers.allow).toBe('GET');
+  });
+
+  it('leaves a path outside /lab/ a 404', async () => {
+    expect((await page('/')).status).toBe(404);
+    expect((await page('/labx')).status).toBe(404);
+  });
+});
 
 describe('the refusals', () => {
   it('refuses a write that is not JSON with 415', async () => {

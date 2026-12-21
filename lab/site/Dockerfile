@@ -21,6 +21,8 @@ FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=build --chown=root:root /app/dist-lab /app/dist-lab
+# The control page's files, served as they are from next to main.js. No test, no tsconfig.json.
+COPY --chown=root:root lab/site/control/index.html lab/site/control/control.css lab/site/control/main.js lab/site/control/page.js lab/site/control/view.js /app/dist-lab/control/
 
 USER node
 # Supervision, Operation, Slurm, slurmrestd, then node, dcgm, ipmi, slurm and Supervision exporters, then the control API.

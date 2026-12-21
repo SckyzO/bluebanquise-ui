@@ -1,5 +1,6 @@
 import { expect, describe, it } from 'vitest';
-import { CONTROL, control, query, resetWorld } from './lab';
+import { PAGE_CSP } from '../site/http/page';
+import { CONTROL, HTTP, call, control, query, resetWorld } from './lab';
 
 // Test 5 of the lab, the control API's reads of Prometheus: the alert of the step last run is
 // read from the real Prometheus, pending, with its time left. The lab tests share one site, so
@@ -45,5 +46,26 @@ describe("the step's alert, from Prometheus", () => {
     } finally {
       await resetWorld();
     }
+  });
+});
+
+describe('the page, through Apache', () => {
+  it('serves index.html with the strict CSP', async () => {
+    const res = await call(`${HTTP}/lab/`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(res.headers.get('content-security-policy')).toBe(PAGE_CSP);
+  });
+
+  it('serves main.js as JavaScript', async () => {
+    const res = await call(`${HTTP}/lab/main.js`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+  });
+
+  it('answers the links with three nulls: the test profile publishes nothing', async () => {
+    const res = await call(`${HTTP}/lab/api/links`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ grafana: null, prometheus: null, alertmanager: null });
   });
 });
