@@ -160,13 +160,14 @@ function lineCount(l: Locator) {
 
 // Where the Probes section has room, a probe name keeps one line, whatever the appearance. The
 // longest label of the seed, "Matches the inventory" (the drift check), is at its widest in
-// Montserrat at the xl text size, and wider still behind the chevron of a failed check: c212 is
-// switched off in the seed, so Probe now fails its drift check. Cosmos's default name column,
-// 10 rem, would wrap it.
+// Montserrat at the xl text size, the widest of the five web fonts at the largest size, and it
+// has 20 px less room behind the chevron of a failed check: c212 is switched off in the seed, so
+// Probe now fails its drift check. Cosmos's default name column, 10 rem, would wrap it, and so
+// would 13 rem.
 test.describe('host Probes at 1 920 px', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
 
-  test('a failed check keeps the longest label on one line in the widest font and text size', async ({
+  test('a failed check keeps the longest label on one line in the widest web font and text size', async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -176,6 +177,9 @@ test.describe('host Probes at 1 920 px', () => {
       );
     });
     await page.goto('/hosts/c212/probes');
+    // At the default appearance the label fits 13 rem: the test proves nothing unless both apply.
+    await expect(page.locator('html')).toHaveAttribute('data-font', 'montserrat');
+    await expect(page.locator('html')).toHaveAttribute('data-text-size', 'xl');
     const probes = panel(page, 'Probes');
     await expect(probes.getByText('Matches the inventory', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Probe now', exact: true }).click();
@@ -183,7 +187,9 @@ test.describe('host Probes at 1 920 px', () => {
     await expect(probes.getByRole('button', { name: 'Matches the inventory' })).toBeVisible({
       timeout: 20_000,
     });
-    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
     expect(await lineCount(probes.getByText('Matches the inventory', { exact: true }))).toBe(1);
   });
 });
