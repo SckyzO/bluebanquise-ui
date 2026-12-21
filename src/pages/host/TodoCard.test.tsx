@@ -385,6 +385,8 @@ describe('TodoCard', () => {
       { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
       { id: 'probe', state: 'todo' },
     ];
+    // Without this, the check below could pass on two intents Cosmos draws alike.
+    expect(bannerTint('info', 'text')).not.toBe(bannerTint('danger', 'text'));
     const first = show('c017', { steps });
     const status = screen.getByRole('status');
     expect(screen.getAllByRole('status')).toHaveLength(1);
@@ -409,6 +411,7 @@ describe('TodoCard', () => {
       step: null,
       message: 'Stopped by you after Probe now.',
     };
+    expect(bannerTint('danger', 'text')).not.toBe(bannerTint('success', 'text'));
     const input = hostFixture('c017');
     render(
       <InUtc now={input.sources.slurm.asOf}>

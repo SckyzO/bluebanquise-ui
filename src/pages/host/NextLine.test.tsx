@@ -145,6 +145,9 @@ describe('NextLine', () => {
   });
 
   it('takes the tone of the run: info while it goes, success when done, danger when stopped', () => {
+    // Without this, the checks below could pass on two intents Cosmos draws alike.
+    const surfaces = ['info', 'success', 'danger'] as const;
+    expect(new Set(surfaces.map((intent) => bannerTint(intent, 'surface'))).size).toBe(3);
     const { container, again } = show('c017', GOING);
     // The frame has the surface of an AlertBanner of the run's intent.
     expect(line(container)).toHaveClass(bannerTint('info', 'surface'));
