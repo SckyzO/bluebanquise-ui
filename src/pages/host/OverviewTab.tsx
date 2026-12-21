@@ -16,13 +16,14 @@ const selectNow = (s: Snapshot) => s.now;
 
 /**
  * Where each card of the block goes from 117.5rem, with the GPUs card. The grid would fill in DOM
- * order; the mockup puts GPUs under Metrics in the second column, then Logs, with Jobs beside them.
+ * order; the mockup puts GPUs under Metrics in the second column, then Logs, with Jobs beside them
+ * at its own height: its cell does not stretch, so its card does not fill the two rows.
  */
 const PLACES = {
   probes: '@min-[117.5rem]/overview:col-start-1 @min-[117.5rem]/overview:row-start-1',
   metrics: '@min-[117.5rem]/overview:col-start-2 @min-[117.5rem]/overview:row-start-1',
   gpus: '@min-[117.5rem]/overview:col-start-2 @min-[117.5rem]/overview:row-start-2',
-  jobs: '@min-[117.5rem]/overview:col-start-1 @min-[117.5rem]/overview:row-start-2 @min-[117.5rem]/overview:row-span-2',
+  jobs: '@min-[117.5rem]/overview:col-start-1 @min-[117.5rem]/overview:row-start-2 @min-[117.5rem]/overview:row-span-2 @min-[117.5rem]/overview:self-start',
   logs: '@min-[117.5rem]/overview:col-start-2 @min-[117.5rem]/overview:row-start-3',
 };
 

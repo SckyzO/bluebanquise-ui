@@ -381,7 +381,8 @@ describe('the 2 x 2 block of the Overview', () => {
       ['Probes', ['col-start-1', 'row-start-1']],
       ['Metrics', ['col-start-2', 'row-start-1']],
       ['GPUs', ['col-start-2', 'row-start-2']],
-      ['Jobs', ['col-start-1', 'row-start-2', 'row-span-2']],
+      // Jobs spans GPUs and Logs, at its own height, as the mockup's column keeps it.
+      ['Jobs', ['col-start-1', 'row-start-2', 'row-span-2', 'self-start']],
       ['Logs', ['col-start-2', 'row-start-3']],
     ];
     const block = card('Probes').parentElement!.parentElement!;
