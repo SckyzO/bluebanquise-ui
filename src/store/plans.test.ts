@@ -85,7 +85,13 @@ describe('the step due', () => {
     expect(cancelRefusal(plan({ state: 'running' }))).toBe(
       'Plan p-7 is running: only a scheduled plan can be cancelled.'
     );
+    expect(cancelRefusal(plan({ state: 'held' }))).toBe(
+      'Plan p-7 is held: only a scheduled plan can be cancelled.'
+    );
     expect(endRefusal(plan())).toBe('Plan p-7 is scheduled: only a running plan can be ended.');
+    expect(endRefusal(plan({ state: 'held' }))).toBe(
+      'Plan p-7 is held: only a running plan can be ended.'
+    );
     expect(endRefusal(plan({ state: 'running', returning: true }))).toBe(
       'Plan p-7 is already ending.'
     );

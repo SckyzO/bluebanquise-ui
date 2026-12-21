@@ -27,7 +27,7 @@ import {
 import { NO_UPDATE_TONE } from './age';
 import { backRowsOf, hostsInItems } from './backToday';
 import { itemsOf } from './issues';
-import { ItemsTable } from './ItemsTable';
+import { ItemsTable, MINE_EDGE_TONE } from './ItemsTable';
 import { stagesOf, type Row, type StagesInput } from './stages';
 
 function renderTable(
@@ -119,12 +119,14 @@ describe('ItemsTable', () => {
         }),
       })
     );
+    // The edge comes first in the cell, before the badge.
+    const edge = (cell: HTMLElement) => cell.querySelector('[aria-hidden="true"]');
     const mine = cellOf('c001', 'Stage');
     expect(mine).toHaveTextContent('Taken, yours');
-    expect(mine.querySelector('.bg-brand-500')).not.toBeNull();
+    expect(edge(mine)).toHaveClass(MINE_EDGE_TONE);
     const theirs = cellOf('c002', 'Stage');
     expect(theirs).toHaveTextContent(/^Taken$/);
-    expect(theirs.querySelector('.bg-brand-500')).toBeNull();
+    expect(edge(theirs)).not.toHaveClass(MINE_EDGE_TONE);
   });
 
   it('the age dot follows the thresholds and the text carries the value', () => {
