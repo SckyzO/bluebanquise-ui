@@ -45,6 +45,17 @@ describe('genLogs', () => {
     expect(w.logs.some((l) => l.host === 'c212')).toBe(false);
   });
 
+  // The host page shows c017's kernel error in its Logs card at load, as the mockup draws it: the
+  // line must not depend on which hosts the last two minutes of the journal happen to draw.
+  it("holds c017's kernel error at load, whatever the draws", () => {
+    const w = createWorld(NOW);
+    const errors = read(w).filter((l) => l.host === 'c017' && l.level === 'error');
+    expect(errors.map((l) => [l.unit, l.text])).toContainEqual([
+      'kernel',
+      host(w, 'c017').faults.dmesg,
+    ]);
+  });
+
   it('logs for c330, which runs with a BMC that does not answer', () => {
     const w = createWorld(NOW);
     expect(host(w, 'c330').power.state).toBe('bmc');

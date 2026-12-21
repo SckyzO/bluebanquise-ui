@@ -282,18 +282,10 @@ function baselineAlerts(w: World, now: number): void {
 export function baseline(w: World, now: number): void {
   for (const h of w.hosts) h.console = initialConsole(h.inv.name);
   const dmesg = 'dmesg';
-  host(w, 'c017').console.push(
-    '[10834.551902] EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0'
-  );
-  latch(
-    w,
-    'c017',
-    {
-      [dmesg]:
-        'EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0',
-    },
-    now - 3 * HOUR
-  );
+  const ext4 =
+    'EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0';
+  host(w, 'c017').console.push(`[10834.551902] ${ext4}`);
+  latch(w, 'c017', { [dmesg]: ext4 }, now - 3 * HOUR);
   drain(w, 'c017', `[supervision] ${dmesg}`, now - 3 * HOUR + 2000);
   pushEvent(
     w,
@@ -380,6 +372,16 @@ export function baseline(w: World, now: number): void {
   fillCluster(w, now);
 
   baselineAlerts(w, now);
+  // c017's kernel still reports the error that drained it: its last line comes just before the last
+  // two minutes, so the host page shows it at load whatever hosts those minutes draw. It draws
+  // nothing from the seed.
+  w.logs.push({
+    ts: now - 121_000,
+    host: 'c017',
+    unit: 'kernel',
+    level: 'error',
+    text: ext4,
+  });
   // The last two minutes of the journals.
   for (let i = 120; i > 0; i--) genLogs(w, now - i * 1000);
 }
