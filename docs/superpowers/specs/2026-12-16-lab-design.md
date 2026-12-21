@@ -1,6 +1,6 @@
 # The lab: a simulated BlueBanquise site for phase 2
 
-Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2. Corrected on 2026-12-20 where the loki role, Alloy and Loki answer what was unverified, while planning L3. Corrected on 2026-12-21 where the L4 brainstorm settled the control page (section 10), and where Grafana, Prometheus's rules API and the README differ, while planning L4. The maintainer's answers of 2026-12-18 (10 to 13) and of 2026-12-21 (14 to 17), at the end, are folded in.
+Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2. Corrected on 2026-12-20 where the loki role, Alloy and Loki answer what was unverified, while planning L3. Corrected on 2026-12-21 where the L4 brainstorm settled the control page (section 10), and where Grafana, Prometheus's rules API and the README differ, while planning L4, and on 2026-12-21 where #205 shares the predicate with Slurm. The maintainer's answers of 2026-12-18 (10 to 13) and of 2026-12-21 (14 to 17), at the end, are folded in.
 
 The lab is a docker compose that plays a BlueBanquise site. One Node container, "the site", runs the existing simulator (`src/sim`) on the real clock and answers as the packs, the exporters and rsyslog would. Next to it run a real Prometheus, Alertmanager, Loki with Alloy, Apache, and BBUI in live mode. Phase 2 is built and tested against it.
 
@@ -243,7 +243,7 @@ users files: lab/users/ mounted read-only at /etc/bluebanquise/webui in site and
 - **`xid` per GPU host:** the last Xid of each GPU. The GPU scenario's step 2 sets GPU 2 to 79, next to the alert it already pushes. Step 6 (the GPU swap) clears it.
 - **The lab's "host answers" predicate,** in the exporter views only. A host does not answer when it does not run (`hostRuns` in `world.ts`, which Slurm's `slurmdAnswers` reads too): when it is off, when it has no power at all (`power.lost`, a rack without power; with off, the condition of the world's `NodeDown`), or while it boots (`w.now` before `upAt`). The browser's `NodeDown` does not fire while a host boots (my call).
 
-The browser's behavior does not change: the scenario tests stay green as they are.
+Beyond that predicate, the browser's behavior does not change.
 
 **What the site reads.** Every answer comes from the world through `src/sim/serialize`, the same serializers the browser demo normalizes. The new exporter views (`src/sim/serialize/exporters.ts`) are pure functions of the world. They take their noise from the hash of `metrics.ts` (host, metric, time), never from `w.rand`, so a scrape never moves the seed's sequence. They read the world at its last tick, `w.now`.
 
@@ -792,7 +792,7 @@ From the brainstorm, kept: the lab lives in this repository under `lab/` with `m
 1. One host-name listener per kind of exporter. Docker resolves every host name to the site, and the site dispatches on `Host`.
 2. The catch-up moves to `src/sim/drive.ts`, pure, called by `index.ts` and the lab entry with their own clock.
 3. In the lab, autoplay waits 45 s between steps, through an argument of `createDirector`.
-4. The world gains `upAt` and a per-GPU `xid`. Only the lab's exporter view counts a booting host as not answering. The expected-state API follows the lab's predicate. The browser keeps `derivedAlerts` as it is, and its behavior does not change.
+4. The world gains `upAt` and a per-GPU `xid`. A booting host does not answer in the lab's exporter views, and its slurmd does not answer Slurm; the browser's `NodeDown` ignores a boot. The expected-state API follows the lab's predicate.
 5. The exporter views take their noise from the hash, never from `w.rand`.
 6. The lab does without the fixed alerts of the browser baseline and the silence on svc4.
 7. No per-CPU series on compute and GPU nodes. Login and service hosts serve them, so the CPU rules are exercised. The reference proposal says CPU-load alerts must exclude compute nodes, where full load is normal. No filesystem, `timex` or `systemd` series.
