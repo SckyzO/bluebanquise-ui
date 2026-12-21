@@ -1,14 +1,22 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { send } from '../../../server/testing/http';
+import type { Director } from '../../../src/sim/director';
 import { power } from '../../../src/sim/operation';
 import { createWorld } from '../../../src/sim/world';
 import { createLabDirector } from '../director';
 import type { HealthReport } from '../health';
+import type { StepAlertState } from '../step-alert';
+import type { StepAlert } from '../../../src/sim/scenarios';
 import { createNotifications } from '../notifications';
 import { createWorldRef, type WorldRef } from '../world';
 import { createControlHandler } from './control';
+import { PAGE_CSP, readPage } from './page';
 
+const PAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'control');
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -22,22 +30,44 @@ let clock: number;
 let logged: string[];
 let afterWrite: ReturnType<typeof vi.fn<() => void>>;
 let health: () => Promise<HealthReport>;
+let director: Director;
+let stepAlert: (alert: StepAlert) => Promise<StepAlertState>;
+let stepAlertCalls: StepAlert[];
+const LINKS = { grafana: 'http://127.0.0.1:18300', prometheus: null, alertmanager: null };
+const ALERT_STATE: StepAlertState = {
+  name: 'DemoGPUThermalThrottling',
+  hosts: 'g042',
+  for_s: 20,
+  total: 1,
+  pending: 1,
+  firing: 0,
+  left_s: 13,
+  error: null,
+};
 
 beforeEach(async () => {
   ref = createWorldRef(createWorld(NOW));
   clock = NOW;
   logged = [];
   afterWrite = vi.fn();
+  stepAlertCalls = [];
   health = () =>
     Promise.resolve({ ok: true, parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }] });
+  stepAlert = () => Promise.resolve(ALERT_STATE);
   const now = () => clock;
-  const director = createLabDirector({ ref, now, afterWrite: () => afterWrite() });
+  director = createLabDirector({ ref, now, afterWrite: () => afterWrite() });
   server = createServer(
     createControlHandler({
       world: ref.get,
       director,
       notifications: createNotifications(),
       health: () => health(),
+      stepAlert: (alert) => {
+        stepAlertCalls.push(alert);
+        return stepAlert(alert);
+      },
+      links: LINKS,
+      page: readPage(PAGE_DIR),
       now,
       log: (line) => logged.push(line),
       afterWrite: () => afterWrite(),
@@ -61,6 +91,50 @@ async function call(method: string, path: string, json?: unknown, raw?: string) 
 
 const get = (path: string) => call('GET', path);
 const post = (path: string, json: unknown = {}) => call('POST', path, json);
+
+describe('the page', () => {
+  const page = (path: string, method = 'GET') => send(server, path, { method });
+
+  it('serves index.html under /lab/ and /lab/index.html, with the strict headers', async () => {
+    const html = readFileSync(join(PAGE_DIR, 'index.html'));
+    for (const path of ['/lab/', '/lab/index.html']) {
+      const res = await page(path);
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
+      expect(res.headers['content-security-policy']).toBe(PAGE_CSP);
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      expect(res.headers['cache-control']).toBe('no-cache');
+      expect(res.body.equals(html)).toBe(true);
+    }
+  });
+
+  it('serves the other files with their type', async () => {
+    const res = await page('/lab/view.js');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('text/javascript; charset=utf-8');
+    expect((await page('/lab/control.css')).headers['content-type']).toBe(
+      'text/css; charset=utf-8'
+    );
+  });
+
+  it('answers 404 for a file that is not the page, however it is spelled', async () => {
+    for (const path of ['/lab/nope.js', '/lab/..%2Fsite.ts', '/lab/control/index.html']) {
+      expect((await page(path)).status, path).toBe(404);
+    }
+  });
+
+  it('answers 405 with Allow: GET to another method', async () => {
+    const res = await page('/lab/', 'POST');
+    expect(res.status).toBe(405);
+    expect(res.headers.allow).toBe('GET');
+  });
+
+  it('leaves a path outside /lab/ a 404', async () => {
+    expect((await page('/')).status).toBe(404);
+    expect((await page('/labx')).status).toBe(404);
+  });
+});
 
 describe('the refusals', () => {
   it('refuses a write that is not JSON with 415', async () => {
@@ -102,12 +176,76 @@ describe('the refusals', () => {
   });
 });
 
+describe("the state, the step's alert and the links", () => {
+  it('gives the autoplay interval', async () => {
+    expect((await get('state')).json().autoplay_ms).toBe(45000);
+  });
+
+  it('gives no alert before the first step, and does not ask Prometheus', async () => {
+    expect((await get('step/alert')).json()).toEqual({ scenario: null, step: -1, alert: null });
+    await post('scenario', { id: 'gpu' });
+    expect((await get('step/alert')).json()).toEqual({ scenario: 'gpu', step: -1, alert: null });
+    expect(stepAlertCalls).toEqual([]);
+  });
+
+  it("gives the last step's alert", async () => {
+    await post('scenario', { id: 'gpu' });
+    await post('scenario/next');
+    expect((await get('step/alert')).json()).toEqual({
+      scenario: 'gpu',
+      step: 0,
+      alert: ALERT_STATE,
+    });
+    expect(stepAlertCalls).toEqual([{ name: 'DemoGPUThermalThrottling', hosts: 'g042' }]);
+  });
+
+  it('pairs the alert with the step read before Prometheus answers, whatever the Director does meanwhile', async () => {
+    await post('scenario', { id: 'gpu' });
+    await post('scenario/next');
+    stepAlert = async () => {
+      director.next();
+      return ALERT_STATE;
+    };
+    expect((await get('step/alert')).json()).toEqual({
+      scenario: 'gpu',
+      step: 0,
+      alert: ALERT_STATE,
+    });
+    expect(director.getState().step).toBe(1);
+  });
+
+  it('gives null for a step that names no alert, and does not ask Prometheus', async () => {
+    await post('scenario', { id: 'rack' });
+    for (let i = 0; i < 4; i++) await post('scenario/next');
+    expect((await get('step/alert')).json()).toEqual({ scenario: 'rack', step: 3, alert: null });
+    expect(stepAlertCalls).toEqual([]);
+  });
+
+  it('refuses a POST on step/alert with 405', async () => {
+    const res = await post('step/alert');
+    expect(res.status).toBe(405);
+    expect(res.headers.allow).toBe('GET');
+  });
+
+  it('gives the links', async () => {
+    expect((await get('links')).json()).toEqual(LINKS);
+  });
+});
+
 describe('the scenarios', () => {
   it('lists them with their steps and views', async () => {
     const list = (await get('scenarios')).json();
     expect(list.map((s: { id: string }) => s.id)).toEqual(['gpu', 'rack', 'plan']);
     expect(list[0]).toMatchObject({ title: 'GPU failure on g042', steps: expect.any(Array) });
-    expect(list[0].steps[0]).toEqual({ label: expect.any(String), view: expect.anything() });
+    expect(list[0].steps[0]).toEqual({
+      label: expect.any(String),
+      view: expect.anything(),
+      expect: expect.any(String),
+      alert: { name: 'DemoGPUThermalThrottling', hosts: 'g042' },
+    });
+    expect(list[0].steps[1].alert).toEqual({ name: 'DemoGPUXidError', hosts: 'g042' });
+    expect(list[0].steps[1].expect).toMatch(/^An Xid 79 line/);
+    expect(list[0].steps[4].alert).toBeNull();
     expect(list[0].steps[0].view).toBe('/webui/bbui/hosts/g042');
     expect(list[2].steps.map((x: { view: unknown }) => x.view)).toContain(
       '/webui/bbui/operations?tab=planned'
@@ -188,6 +326,7 @@ describe('the state', () => {
       scenario: null,
       step: -1,
       auto: false,
+      autoplay_ms: 45000,
       error: null,
       operation_frozen: false,
     });

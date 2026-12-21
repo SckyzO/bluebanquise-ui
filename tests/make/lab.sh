@@ -31,7 +31,7 @@ cat > "$dir/bin/docker" << 'EOF'
 # (it removes the runner's container), and an up that had created nothing yet goes on and starts
 # the lab after that down. A blocked command also ends once the check's files are gone, so that it
 # never outlives the check.
-# `exec` answers FAKE_EXEC_STATUS (0 by default) and `kill` 0.
+# `exec` answers FAKE_EXEC_STATUS (0 by default), `kill` and `logs` 0.
 # `ps` is the guard of lab-up: it answers FAKE_PS, the worktrees whose lab runs, and is not logged.
 if [ "${1:-}" = ps ]; then
   printf '%s' "${FAKE_PS:-}"
@@ -52,6 +52,7 @@ for arg in "$@"; do
     build) exit 0 ;;
     exec) exit "${FAKE_EXEC_STATUS:-0}" ;;
     kill) exit 0 ;;
+    logs) exit 0 ;;
     down)
       if [ -n "${FAKE_RELEASE:-}" ]; then : > "$FAKE_RELEASE"; fi
       exit "${FAKE_DOWN_STATUS:-0}"
@@ -187,26 +188,37 @@ for ps in "" "$here" "$(printf '%s\n%s' "$here" "$here")"; do
   expect_calls "FAKE_PS='$ps': up, SIGHUP, health wait under -p bbui-lab" \
     "$demo up -d --wait --wait-timeout 60" "$demo kill -s SIGHUP prometheus alertmanager alloy" "$demo $wait_healthy"
   grep -qF "http://127.0.0.1:18080/lab/api/health" "$dir/out" || fail "FAKE_PS='$ps': no health URL"
+  for line in "Control page: http://127.0.0.1:18080/lab/" "Grafana: http://127.0.0.1:18300/" \
+    "Prometheus: http://127.0.0.1:19090/" "Alertmanager: http://127.0.0.1:19093/"; do
+    grep -qxF "$line" "$dir/out" || fail "FAKE_PS='$ps': no line '$line'"
+  done
   grep -qF "http://127.0.0.1:18080/webui/supervision/" "$dir/out" || fail "FAKE_PS='$ps': no supervision URL"
   grep -qF "Logins: lab/users/users.yml" "$dir/out" || fail "FAKE_PS='$ps': no logins line"
 done
 
-# 8. LAB_HTTP_PORT moves the lab, but never to 8080, the demo's.
-: > "$FAKE_LOG"
-code=0
-LAB_HTTP_PORT=8080 lab/lab.sh up > "$dir/out" 2>&1 || code=$?
-[ "$code" -eq 1 ] || fail "port 8080: up exits 1, lab.sh exits $code"
-grep -qF "port 8080 is the demo's, set LAB_HTTP_PORT to another one" "$dir/out" || fail "port 8080: no message"
-no_compose || fail "port 8080: up called compose"
+# 8. The four ports move the lab, but never to 8080, the demo's: each refusal names its variable.
+for var in LAB_HTTP_PORT LAB_GRAFANA_PORT LAB_PROMETHEUS_PORT LAB_ALERTMANAGER_PORT; do
+  : > "$FAKE_LOG"
+  code=0
+  env "$var=8080" lab/lab.sh up > "$dir/out" 2>&1 || code=$?
+  [ "$code" -eq 1 ] || fail "$var=8080: up exits 1, lab.sh exits $code"
+  grep -qxF "lab-up: port 8080 is the demo's, set $var to another one" "$dir/out" || fail "$var=8080: no message"
+  no_compose || fail "$var=8080: up called compose"
+done
 : > "$FAKE_LOG"
 LAB_HTTP_PORT=18090 lab/lab.sh up > "$dir/out" 2>&1 || fail "port 18090: up fails"
 grep -qF "http://127.0.0.1:18090/webui/slurm/" "$dir/out" || fail "port 18090: no slurm URL"
+grep -qxF "Control page: http://127.0.0.1:18090/lab/" "$dir/out" || fail "port 18090: no control page URL"
+: > "$FAKE_LOG"
+LAB_GRAFANA_PORT=18301 lab/lab.sh up > "$dir/out" 2>&1 || fail "grafana port 18301: up fails"
+grep -qxF "Grafana: http://127.0.0.1:18301/" "$dir/out" || fail "grafana port 18301: no Grafana line"
+grep -qxF "Prometheus: http://127.0.0.1:19090/" "$dir/out" || fail "grafana port 18301: the Prometheus line moved"
 
-# 9. down drops the volumes too, until L4 names the ones worth keeping (Prometheus and Alertmanager
-#    keep their data in anonymous volumes, which a plain down would orphan). clean also removes orphans.
+# 9. down keeps the named volumes (Prometheus, Alertmanager, Loki and Grafana data). clean drops them,
+#    and removes orphans.
 : > "$FAKE_LOG"
 lab/lab.sh down > "$dir/out" 2>&1 || fail "down fails"
-expect_calls "down: down --volumes, on the base files" "$demo_base down --volumes"
+expect_calls "down: a plain down, on the base files" "$demo_base down"
 : > "$FAKE_LOG"
 lab/lab.sh clean > "$dir/out" 2>&1 || fail "clean fails"
 expect_calls "clean: down --volumes --remove-orphans, on the base files" "$demo_base down --volumes --remove-orphans"
@@ -288,6 +300,7 @@ grep -qF '${LAB_PROMETHEUS_IMAGE:?}' lab/compose.yml || fail "compose.yml does n
 grep -qF '${LAB_ALERTMANAGER_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_ALERTMANAGER_IMAGE"
 grep -qF '${LAB_LOKI_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_LOKI_IMAGE"
 grep -qF '${LAB_ALLOY_IMAGE:?}' lab/compose.yml || fail "compose.yml does not read LAB_ALLOY_IMAGE"
+grep -qF '${LAB_GRAFANA_IMAGE:?}' lab/compose.demo.yml || fail "compose.demo.yml does not read LAB_GRAFANA_IMAGE"
 
 # 13. The tools run as nobody, and Loki as user 10001: their data in memory must be writable by them
 # (a tmpfs is root's, 0755, and Prometheus exits 1 on "queries.active: permission denied"). Alloy's
@@ -296,6 +309,8 @@ for tool in prometheus alertmanager loki; do
   grep -qE "tmpfs: \[/$tool:mode=1777\]" lab/compose.test.yml || fail "compose.test.yml: the $tool tmpfs is not mode=1777"
 done
 grep -qE 'tmpfs: \[/var/lib/alloy/data:mode=1777\]' lab/compose.yml || fail "compose.yml: the alloy tmpfs is not mode=1777"
+# Grafana runs as uid 472 on a read-only root: its /tmp is writable by it.
+grep -qE 'tmpfs: \[/tmp:mode=1777\]' lab/compose.demo.yml || fail "compose.demo.yml: the grafana tmpfs is not /tmp:mode=1777"
 
 # 14. The tools get a start period before their health counts: three early /-/ready failures must
 # not mark a normal start unhealthy, which would stop `up --wait`. Alloy's matters most: lab-up
@@ -307,5 +322,93 @@ for tool in prometheus alertmanager alloy; do
   printf '%s\n' "$block" | grep -qE '^      start_interval: 1s$' || fail "compose.yml: the $tool healthcheck has no start_interval: 1s"
 done
 
-[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks and lab-down are checked"
+# 15. scenario, reset and logs drive the running demo, on its compose client without the render. Each
+#     checks that this worktree's lab runs: none, or another worktree's, is refused with no compose.
+site_exec="$demo_base exec -T site node /app/dist-lab/main.js"
+for cmd in "scenario gpu" reset logs; do
+  name=${cmd%% *}
+  : > "$FAKE_LOG"
+  code=0
+  FAKE_PS="" lab/lab.sh $cmd > "$dir/out" 2>&1 || code=$?
+  [ "$code" -eq 1 ] || fail "$name with no lab: exits 1, lab.sh exits $code"
+  grep -qxF "lab-$name: no lab is running: make lab-up first" "$dir/out" || fail "$name with no lab: no message"
+  no_compose || fail "$name with no lab: called compose"
+  : > "$FAKE_LOG"
+  code=0
+  FAKE_PS=/elsewhere/bbui-ui lab/lab.sh $cmd > "$dir/out" 2>&1 || code=$?
+  [ "$code" -eq 1 ] || fail "$name with another lab: exits 1, lab.sh exits $code"
+  grep -qxF "lab-$name: the lab of /elsewhere/bbui-ui is running: run it from there" "$dir/out" || fail "$name with another lab: no message naming it"
+  no_compose || fail "$name with another lab: called compose"
+done
+
+: > "$FAKE_LOG"
+FAKE_PS="$here" lab/lab.sh scenario gpu > "$dir/out" 2>&1 || fail "scenario gpu fails"
+expect_calls "scenario gpu: one exec on the demo" "$site_exec scenario gpu"
+: > "$FAKE_LOG"
+FAKE_PS="$here" lab/lab.sh scenario gpu auto > "$dir/out" 2>&1 || fail "scenario gpu auto fails"
+expect_calls "scenario gpu auto: one exec on the demo" "$site_exec scenario gpu auto"
+: > "$FAKE_LOG"
+code=0
+FAKE_PS="$here" FAKE_EXEC_STATUS=1 lab/lab.sh scenario gpu > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "scenario gpu, the command fails: lab.sh exits 1, not $code"
+: > "$FAKE_LOG"
+FAKE_PS="$here" lab/lab.sh reset > "$dir/out" 2>&1 || fail "reset fails"
+expect_calls "reset: one exec on the demo" "$site_exec reset"
+: > "$FAKE_LOG"
+FAKE_PS="$here" lab/lab.sh logs > "$dir/out" 2>&1 || fail "logs fails"
+expect_calls "logs: follows the site's log" "$demo_base logs --follow --tail 100 site"
+
+# Two labs run, another worktree's and this one's: this one's commands run.
+: > "$FAKE_LOG"
+FAKE_PS="$(printf '%s\n%s' /elsewhere/bbui-ui "$here")" lab/lab.sh reset > "$dir/out" 2>&1 || fail "two labs run: reset fails"
+expect_calls "two labs run: reset runs" "$site_exec reset"
+
+# The id is checked first: a missing one exits 2 with or without a lab.
+for ps in "" "$here" /elsewhere/bbui-ui; do
+  : > "$FAKE_LOG"
+  code=0
+  FAKE_PS="$ps" lab/lab.sh scenario > "$dir/out" 2>&1 || code=$?
+  [ "$code" -eq 2 ] || fail "FAKE_PS='$ps': scenario with no id exits 2, lab.sh exits $code"
+  grep -qxF "lab-scenario: name the scenario: make lab-scenario S=gpu (or rack, plan), AUTO=1 for autoplay" "$dir/out" || fail "FAKE_PS='$ps': scenario with no id: no message"
+  no_compose || fail "FAKE_PS='$ps': scenario with no id called compose"
+done
+
+# 16. The demo's Grafana reaches nothing outside the lab and keeps no admin:admin behind.
+for setting in "GF_AUTH_ANONYMOUS_ENABLED: 'true'" "GF_AUTH_ANONYMOUS_ORG_ROLE: Editor" \
+  "GF_AUTH_DISABLE_LOGIN_FORM: 'true'" "GF_AUTH_BASIC_ENABLED: 'false'" \
+  "GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: 'true'" "GF_PLUGINS_PREINSTALL_DISABLED: 'true'" \
+  "GF_ANALYTICS_REPORTING_ENABLED: 'false'" "GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'" \
+  "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'" "GF_NEWS_NEWS_FEED_ENABLED: 'false'" \
+  'GF_SERVER_ROOT_URL: http://127.0.0.1:${LAB_GRAFANA_PORT:?}/' "GF_LOG_MODE: console" \
+  "GF_SERVER_DOMAIN: 127.0.0.1" "GF_SERVER_ENFORCE_DOMAIN: 'true'"; do
+  grep -qxF "      $setting" lab/compose.demo.yml || fail "compose.demo.yml: no '$setting' in grafana's environment"
+done
+
+# 16b. Prometheus allows no cross-origin page (its default regex, .*, allows every one).
+grep -qxF -- '      - --web.cors.origin=^$' lab/compose.yml || fail "compose.yml: Prometheus has no --web.cors.origin=^\$"
+
+# 16c. Grafana writes only to its volume and its /tmp: its root is read-only, and so is the mount of
+#      its data sources.
+grafana_block=$(awk '$0 == "  grafana:" {f=1; next} f && /^  [a-z]/ {f=0} f' lab/compose.demo.yml)
+printf '%s\n' "$grafana_block" | grep -qxF '    read_only: true' || fail "compose.demo.yml: grafana has no read_only: true"
+printf '%s\n' "$grafana_block" | grep -qxF '      - ./config/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro' || fail "compose.demo.yml: grafana's data sources are not mounted :ro"
+
+# 17. Only the demo publishes ports, each on 127.0.0.1 and from a variable lab.sh sets and checks.
+ports=$(grep -E '^ +- .*:[0-9]+$' lab/compose.demo.yml | grep -E '^ +- [0-9.$]' || true)
+[ "$(grep -c '^ *ports:' lab/compose.demo.yml)" -eq 4 ] || fail "compose.demo.yml: not four ports: keys (apache, prometheus, alertmanager, grafana)"
+[ "$(printf '%s\n' "$ports" | grep -c .)" -eq 4 ] || fail "compose.demo.yml: not four published ports"
+printf '%s\n' "$ports" | grep -vE '^ +- 127\.0\.0\.1:\$\{LAB_[A-Z]+_PORT:\?\}:[0-9]+$' | grep -q . && fail "compose.demo.yml: a port is not 127.0.0.1:\${LAB_…_PORT:?}:<port>"
+for f in lab/compose.yml lab/compose.test.yml; do
+  ! grep -qE '^ +ports:' "$f" || fail "$f publishes a port"
+done
+
+# 18. The demo's data lives in four named volumes, each on its tool's data path.
+for mount in "prometheus:/prometheus" "alertmanager:/alertmanager" "loki:/loki" \
+  "grafana:/var/lib/grafana"; do
+  grep -qxF "      - $mount" lab/compose.demo.yml || fail "compose.demo.yml: no volume mount $mount"
+done
+volumes=$(awk '/^volumes:/ {f=1; next} f && /^[a-z]/ {f=0} f' lab/compose.demo.yml | tr -d ' ' | sort | tr '\n' ' ')
+[ "$volumes" = "alertmanager:{} grafana:{} loki:{} prometheus:{} " ] || fail "compose.demo.yml: the named volumes are '$volumes'"
+
+[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks, lab-down, lab-scenario, lab-reset and lab-logs are checked"
 exit "$status"

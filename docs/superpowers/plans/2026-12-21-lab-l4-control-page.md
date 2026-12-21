@@ -83,18 +83,18 @@ The steps, in order. The text is exact copy; Task 7 corrects it only where the r
 | gpu 1, GPU 2 of g042 overheats | GPU 2 of g042 passes 85 °C: DemoGPUThermalThrottling on g042, warning, after 20 s. | `DemoGPUThermalThrottling`, `g042` |
 | gpu 2, Xid 79 | An Xid 79 line from the kernel of g042, then DemoGPUXidError on g042, critical, after 10 s. | `DemoGPUXidError`, `g042` |
 | gpu 3, Alertmanager fires GPUXidError | DemoGPUXidError firing on g042, and Alertmanager's notification of it once group_wait (45 s) has passed. | `DemoGPUXidError`, `g042` |
-| gpu 4, probe fails, on_fail drains | g042 in error in Supervision and drained in Slurm, then BlueBanquiseHostError on g042, critical, after 1 min. | `BlueBanquiseHostError`, `g042` |
+| gpu 4, probe fails, on_fail drains | g042 in error in Supervision and drained in Slurm, its GPUs idle: DemoGPUThermalThrottling resolves, then BlueBanquiseHostError on g042, critical, after 1 min. | `BlueBanquiseHostError`, `g042` |
 | gpu 5, acknowledge and maintenance | g042 acknowledged and in maintenance in Supervision: BlueBanquiseHostError on g042 resolves. | none |
-| gpu 6, GPU swapped, power reset | g042 reboots: DemoGPUXidError and DemoGPUThermalThrottling resolve, then HostSystemReboot on g042, warning, after 1 min. | `HostSystemReboot`, `g042` |
+| gpu 6, GPU swapped, power reset | g042 reboots: DemoGPUXidError resolves, then HostSystemReboot on g042, warning, after 1 min. | `HostSystemReboot`, `g042` |
 | gpu 7, probe now | Every probe of g042 passes in Supervision. | none |
 | gpu 8, back to production | g042 out of maintenance and resumed in Slurm, back in production. | none |
 | rack 1, power lost | c[129-160] stop answering: DemoHostDown on the 32 hosts, critical, after 15 s, their BMC alerts inhibited. | `DemoHostDown`, `c[129-160]` |
 | rack 2, one notification | One notification for rack r05: DemoHostDown with its 32 alerts, once group_wait (45 s) has passed. | `DemoHostDown`, `c[129-160]` |
 | rack 3, power back | DemoHostDown resolves as c[129-160] answer again, then HostSystemReboot on them, warning, after 1 min. | `HostSystemReboot`, `c[129-160]` |
 | rack 4, probe the rack | The probes of c[129-160] pass but c145's, whose slurmd failed before the scenario, and Supervision keeps them latched until they are acknowledged. | none |
-| rack 5, acknowledge and resume | BlueBanquiseHostError resolves on c[129-160] but c145, whose slurmd still fails, and Slurm takes the other 31 nodes back. | none |
+| rack 5, acknowledge and resume | BlueBanquiseHostError resolves on c[129-160] but c145, whose slurmd still fails, and all 32 nodes are back in Slurm, c145 since it rebooted. | none |
 | plan 1, the plan | The plan on c[065-068] waits in BBUI's store, 10 minutes ahead: nothing changes on the nodes yet. | none |
-| plan 2, the plan starts | c[065-068] drained in Slurm and in maintenance in Supervision. | none |
+| plan 2, the plan starts | c[065-068] draining in Slurm, drained once their jobs end, and in maintenance in Supervision. | none |
 | plan 3, the plan ends | c[065-068] probed at the plan's end, and those that pass come back. | none |
 | plan 4, back in production | c[065-068] back in production: out of maintenance and resumed in Slurm. | none |
 

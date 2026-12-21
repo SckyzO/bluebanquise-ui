@@ -244,7 +244,7 @@ On Operations, a viewer reads Now's states and names: who, when and the kind of 
 
 Container-first: the host needs `docker`, `make` and `git`. Nothing else is installed on it. Every target runs in a container as your UID/GID.
 
-One more tool, `flock` (util-linux, which Linux has): `make test-e2e`, `make test-e2e-image`, `make lab-test` and `make lab-test-slow` take it (`make lab-up`, `lab-down` and `lab-clean` do not), and so does `make check`, through `make test-make`, which checks the lock itself. Two e2e runs on one machine take turns, the second printing a line to say it waits. The lock file is `/tmp/bbui-e2e.lock`; `E2E_LOCK=<path>` moves it, for example `make test-e2e E2E_LOCK=$HOME/.bbui-e2e.lock`.
+One more tool, `flock` (util-linux, which Linux has): `make test-e2e`, `make test-e2e-image`, `make lab-test` and `make lab-test-slow` take it (`make lab-up`, `lab-down`, `lab-clean`, `lab-scenario`, `lab-reset` and `lab-logs` do not), and so does `make check`, through `make test-make`, which checks the lock itself. Two e2e runs on one machine take turns, the second printing a line to say it waits. The lock file is `/tmp/bbui-e2e.lock`; `E2E_LOCK=<path>` moves it, for example `make test-e2e E2E_LOCK=$HOME/.bbui-e2e.lock`.
 
 Each worktree's `make test-e2e-image` builds and tests an image of its own, `bluebanquise-ui:e2e-<8 hex of the worktree path>` (the tag scheme of the lab's site), so one worktree's run never tests another's build and never touches `bluebanquise-ui:latest`, the tag of `make run` and of a release. `make clean-e2e-image` removes this worktree's image; this removes every worktree's:
 
@@ -261,28 +261,90 @@ make install     # pnpm install
 make dev         # Vite dev server on http://localhost:5173
 ```
 
-| Target                | What it does                                                                                                                                                                                                                                                                                                            |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `make lint`           | ESLint                                                                                                                                                                                                                                                                                                                  |
-| `make format`         | Prettier, writes                                                                                                                                                                                                                                                                                                        |
-| `make format-check`   | Prettier, checks: fails on a file `make format` would change                                                                                                                                                                                                                                                            |
-| `make typecheck`      | `tsc --noEmit`                                                                                                                                                                                                                                                                                                          |
-| `make test`           | Vitest                                                                                                                                                                                                                                                                                                                  |
-| `make test-make`      | Checks that `make run` passes only the `BBUI_*` variables set in your shell, that the e2e lock makes runs take turns, the lab-test and lab-test-slow teardown, the lab-up guard, the SIGHUP order, `lab-check`, the tmpfs modes, the tools' healthchecks and `lab-down` (no docker)                                     |
-| `make build`          | Production build into `dist/`                                                                                                                                                                                                                                                                                           |
-| `make test-build`     | Checks that no JavaScript chunk in `dist/` passes 500 kB, the size above which Vite only warns                                                                                                                                                                                                                          |
-| `make check`          | lint, format-check, typecheck, test, test-make, build and test-build                                                                                                                                                                                                                                                    |
-| `make lab-render`     | Renders `lab/reference/` and the simulated site's inventory into `lab/.render/` (Prometheus, Alertmanager, Alloy and compose files), in the dev image on the installed dependencies, so `make build-image install` comes first                                                                                          |
-| `make lab-check`      | Loads the render in promtool and amtool, at the versions the lab runs and at the oldest ones it must still load in (Prometheus 2.55.1, Alertmanager 0.28.1), then checks the render's `config.alloy` with `alloy validate` and `lab/config/loki.yml` with `loki -verify-config`, at the versions the lab runs           |
-| `make lab-test`       | The lab tests: the site's packs through Apache, with Prometheus, Alertmanager and Alloy running on the rendered configuration and Loki on `lab/config/loki.yml`, on a compose project of their own that publishes no port. Takes the e2e lock, and tears the project down on every exit. About two minutes              |
-| `make lab-test-slow`  | The slow lab tests: the scenarios that wait for the rules' real `for` delays and for `group_wait` (a dead BMC, the world and the chain agreeing, the rack chain, the per-host inhibition), a few minutes each, run like `make lab-test`. Takes the e2e lock too                                                         |
-| `make lab-up`         | The lab on `127.0.0.1:18080` (`LAB_HTTP_PORT` moves it, never to 8080), once its health answers: it prints the URL of `/lab/api/health` with the packs'. One per machine, a second worktree's `make lab-up` is refused until `make lab-down` runs in the first. Running it again reloads a configuration rendered again |
-| `make lab-down`       | Stops the lab and drops its volumes: Prometheus, Alertmanager and Loki start empty on the next `make lab-up`, until a later change keeps their data                                                                                                                                                                     |
-| `make lab-clean`      | Stops the lab, drops its data and removes `lab/.render/`                                                                                                                                                                                                                                                                |
-| `make test-e2e`       | Playwright against the dev server (compose network, no host port needed)                                                                                                                                                                                                                                                |
-| `make image`          | Runtime image `bluebanquise-ui:latest`                                                                                                                                                                                                                                                                                  |
-| `make run`            | Run that image read-only on http://localhost:8080                                                                                                                                                                                                                                                                       |
-| `make test-e2e-image` | Playwright against this worktree's own runtime image (`bluebanquise-ui:e2e-<hash>`, removed by `make clean-e2e-image`), on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner                                                                    |
+| Target                | What it does                                                                                                                                                                                                                                                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make lint`           | ESLint                                                                                                                                                                                                                                                                                                                                                      |
+| `make format`         | Prettier, writes                                                                                                                                                                                                                                                                                                                                            |
+| `make format-check`   | Prettier, checks: fails on a file `make format` would change                                                                                                                                                                                                                                                                                                |
+| `make typecheck`      | `tsc --noEmit`                                                                                                                                                                                                                                                                                                                                              |
+| `make test`           | Vitest                                                                                                                                                                                                                                                                                                                                                      |
+| `make test-make`      | Checks that `make run` passes only the `BBUI_*` variables set in your shell, that the e2e lock makes runs take turns, the lab-test and lab-test-slow teardown, the lab-up guard, the SIGHUP order, `lab-check`, the tmpfs modes, the tools' healthchecks, `lab-down`, and the guards and requests of `lab-scenario`, `lab-reset` and `lab-logs` (no docker) |
+| `make build`          | Production build into `dist/`                                                                                                                                                                                                                                                                                                                               |
+| `make test-build`     | Checks that no JavaScript chunk in `dist/` passes 500 kB, the size above which Vite only warns                                                                                                                                                                                                                                                              |
+| `make check`          | lint, format-check, typecheck, test, test-make, build and test-build                                                                                                                                                                                                                                                                                        |
+| `make lab-render`     | Renders `lab/reference/` and the simulated site's inventory into `lab/.render/` (Prometheus, Alertmanager, Alloy and compose files), in the dev image on the installed dependencies, so `make build-image install` comes first                                                                                                                              |
+| `make lab-check`      | Loads the render in promtool and amtool, at the versions the lab runs and at the oldest ones it must still load in (Prometheus 2.55.1, Alertmanager 0.28.1), then checks the render's `config.alloy` with `alloy validate` and `lab/config/loki.yml` with `loki -verify-config`, at the versions the lab runs                                               |
+| `make lab-test`       | The lab tests: the site's packs through Apache, with Prometheus, Alertmanager and Alloy running on the rendered configuration and Loki on `lab/config/loki.yml`, on a compose project of their own that publishes no port. Takes the e2e lock, and tears the project down on every exit. About two minutes                                                  |
+| `make lab-test-slow`  | The slow lab tests: the scenarios that wait for the rules' real `for` delays and for `group_wait` (a dead BMC, the world and the chain agreeing, the rack chain, the per-host inhibition), a few minutes each, run like `make lab-test`. Takes the e2e lock too                                                                                             |
+| `make lab-up`         | The lab, once its health answers; it prints the URLs. The ports and their variables are in [The lab](#the-lab). One per machine: a second worktree's `make lab-up` is refused until `make lab-down` runs in the first. Running it again reloads a configuration rendered again                                                                              |
+| `make lab-down`       | Stops the lab. The data of Prometheus, Alertmanager, Loki and Grafana stays in their volumes for the next `make lab-up`                                                                                                                                                                                                                                     |
+| `make lab-scenario`   | `make lab-scenario S=gpu` (or `rack`, `plan`) plays the next step of that scenario on the running lab, and `AUTO=1` starts its autoplay. It selects the scenario first when another, or none, is selected                                                                                                                                                   |
+| `make lab-reset`      | A new world on the running lab: the scenarios start again. The tools keep their data                                                                                                                                                                                                                                                                        |
+| `make lab-logs`       | Follows the site's log, the audit lines and the errors, from its last 100 lines                                                                                                                                                                                                                                                                             |
+| `make lab-clean`      | Stops the lab, drops its data and removes `lab/.render/`                                                                                                                                                                                                                                                                                                    |
+| `make test-e2e`       | Playwright against the dev server (compose network, no host port needed)                                                                                                                                                                                                                                                                                    |
+| `make image`          | Runtime image `bluebanquise-ui:latest`                                                                                                                                                                                                                                                                                                                      |
+| `make run`            | Run that image read-only on http://localhost:8080                                                                                                                                                                                                                                                                                                           |
+| `make test-e2e-image` | Playwright against this worktree's own runtime image (`bluebanquise-ui:e2e-<hash>`, removed by `make clean-e2e-image`), on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner                                                                                                        |
+
+## The lab
+
+The lab is a simulated BlueBanquise site: the packs, slurmrestd and the exporters play the simulator's cluster behind Apache, with real Prometheus, Alertmanager, Loki, Alloy and Grafana reading them. It is for developing against the real wire formats, for local tests and for demos. Never run it on a site: its accounts, data and open ports are for one machine. Its design is in [the lab spec](docs/superpowers/specs/2026-12-16-lab-design.md), and its reference configuration is in `lab/reference/`.
+
+```bash
+make lab-up      # start it, and print the URLs
+make lab-down    # stop it, data kept
+make lab-clean   # stop it, drop its data and its render
+```
+
+`make lab-up` publishes four ports on `127.0.0.1`:
+
+| What                                                                                                 | URL                         | Variable                |
+| ---------------------------------------------------------------------------------------------------- | --------------------------- | ----------------------- |
+| The control page, and the packs under `/webui/supervision/`, `/webui/operation/` and `/webui/slurm/` | http://127.0.0.1:18080/lab/ | `LAB_HTTP_PORT`         |
+| Grafana                                                                                              | http://127.0.0.1:18300/     | `LAB_GRAFANA_PORT`      |
+| Prometheus                                                                                           | http://127.0.0.1:19090/     | `LAB_PROMETHEUS_PORT`   |
+| Alertmanager                                                                                         | http://127.0.0.1:19093/     | `LAB_ALERTMANAGER_PORT` |
+
+The lab never uses port 8080, which is the demo's (`make run`), and `make lab-up` refuses it for any of the four. The `make lab-test` runs publish nothing. One lab runs per machine.
+
+`make lab-down` keeps the data of Prometheus, Alertmanager, Loki and Grafana in four named volumes, so a restart picks up where the lab stopped. `make lab-clean` drops them. If you left a lab running from before the control page, its containers have anonymous volumes that the new `make lab-down` does not remove: run `make lab-clean` once.
+
+### Accounts
+
+The packs ask for a login. The accounts are in `lab/users/users.yml`, for the lab only:
+
+| User       | Password       | Level    |
+| ---------- | -------------- | -------- |
+| `alice`    | `alice-lab`    | admin    |
+| `jdoe`     | `jdoe-lab`     | operator |
+| `mlefevre` | `mlefevre-lab` | operator |
+| `akim`     | `akim-lab`     | viewer   |
+
+Grafana has no login. Anyone who reaches its port is an anonymous Editor, which Explore needs. Prometheus, Alertmanager and the control API have no login either. They listen on `127.0.0.1`, so only your machine reaches them, but every local process and user on it can. Grafana redirects a request made with another host name, and Prometheus lets no other site's page read its answers. A web page that points its own domain name at `127.0.0.1` can still reach Prometheus, Alertmanager and the control API, which check no host name. The data is simulated. Stop the lab with `make lab-down` when you are not using it.
+
+### Driving a scenario
+
+The control page, http://127.0.0.1:18080/lab/, runs the same three scenarios as the Director: `gpu`, `rack` and `plan`. It shows the step, what the simulated site does at that step, the alert that step should raise and how long it has left, and links to Grafana, Prometheus and Alertmanager. From a terminal:
+
+```bash
+make lab-reset                 # a new world
+make lab-scenario S=gpu        # the next step of the gpu scenario (rack, plan)
+make lab-scenario S=gpu AUTO=1 # autoplay
+make lab-logs                  # follow the site's log
+```
+
+Start a demo from `make lab-reset`, so that the world is at its baseline. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. A step's link into BBUI answers 404 until BBUI joins the lab.
+
+### The rules
+
+Prometheus evaluates seven files of production rules, copied unchanged from my alerts repository at named commits, with my authorization. They sit beside the lab's own rules. `lab/config/rules/prod/SOURCE.md` gives the commits and the files.
+
+### Memory and health
+
+The lab starts seven containers and sets a limit on each. Together they can use up to about 4.6 GiB, the sum of the limits. Grafana takes the largest share. After two hours, with the three scenarios run through, the seven used about 1.9 GiB.
+
+When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks the site, the targets, the rules, Alertmanager, Loki and Alloy, and says which one fails.
 
 ## CI and release
 

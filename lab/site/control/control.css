@@ -1,0 +1,306 @@
+/* The lab's control page: dark only, one column at most 640 px wide. Palette, spacing and sizes
+   are mockup/lab-control-page.html's; its inline styles are the classes below. */
+
+:root {
+  --bg: #0f1218;
+  --panel: #171b23;
+  --line: #262c38;
+  --text: #e6e9ef;
+  --dim: #8b93a3;
+  --accent: #4c8dff;
+  --ok: #2fb67c;
+  --warn: #e3a33b;
+  --err: #e5534b;
+  --sans: Inter, system-ui, sans-serif;
+  --mono: ui-monospace, 'JetBrains Mono', monospace;
+  color-scheme: dark;
+}
+
+/* The page shows and hides parts with the hidden attribute: no display below may undo it. */
+[hidden] {
+  display: none !important;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.45 var(--sans);
+}
+
+main {
+  max-width: 640px;
+  min-height: 100vh;
+  padding: 30px 30px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  border-right: 1px solid var(--line);
+}
+
+h1 {
+  font-size: 26px;
+  margin: 0;
+}
+
+a {
+  color: #8db4ff;
+  text-decoration: none;
+}
+
+.dim {
+  color: var(--dim);
+}
+
+.small {
+  font-size: 13px;
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* "· " before a part that follows another on its line, once it has text. */
+.joined:not(:empty)::before {
+  content: '· ';
+}
+
+/* The health row. */
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  background: var(--dim);
+}
+
+.dot[data-tone='ok'] {
+  background: var(--ok);
+}
+
+.dot[data-tone='err'] {
+  background: var(--err);
+}
+
+.lights {
+  margin-left: auto;
+  display: flex;
+  gap: 5px;
+}
+
+/* The cards. */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+}
+
+.current {
+  border-color: var(--accent);
+  background: #141e33;
+}
+
+.step-label {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 6px 0 14px;
+}
+
+.expect-title {
+  margin-top: 16px;
+}
+
+.then {
+  padding: 16px 20px;
+}
+
+.notification {
+  padding: 14px 18px;
+}
+
+.notification .joined::before {
+  color: var(--text);
+  font-family: var(--sans);
+}
+
+/* The step's alert: its line, then the bar of its `for` gone by. */
+.alert-line {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.alert .tone {
+  color: var(--dim);
+}
+
+.alert[data-tone='pending'] .tone {
+  color: var(--warn);
+}
+
+.alert[data-tone='firing'] .tone {
+  color: var(--err);
+}
+
+.bar {
+  height: 8px;
+  border-radius: 4px;
+  background: #2a3140;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--warn);
+}
+
+.status[data-tone='firing'] {
+  color: var(--err);
+}
+
+.status[data-tone='resolved'] {
+  color: var(--ok);
+}
+
+/* The buttons. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 10px 18px;
+  border: 1px solid var(--line);
+  background: #1f2530;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.btn.next {
+  font-size: 26px;
+  padding: 26px;
+}
+
+.btn.danger {
+  border-color: #5a2a28;
+  color: #f0a29d;
+}
+
+.btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #141e33;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.row .btn {
+  flex: 1;
+}
+
+a:focus-visible,
+.btn:focus-visible,
+.toggle:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.error {
+  color: #f0a29d;
+}
+
+.error:empty {
+  display: none;
+}
+
+/* The settings, folded at the foot of the column. */
+details {
+  margin-top: auto;
+}
+
+summary {
+  cursor: pointer;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.settings label {
+  cursor: pointer;
+}
+
+.toggle {
+  appearance: none;
+  margin: 0;
+  width: 46px;
+  height: 26px;
+  border-radius: 13px;
+  background: #2a3140;
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+
+.toggle::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.toggle:checked {
+  background: var(--accent);
+}
+
+.toggle:checked::after {
+  left: 23px;
+}
+
+/* Off while a write is in flight, as the buttons are. */
+.toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.settings label:has(.toggle:disabled) {
+  cursor: not-allowed;
+}
+
+/* "· " between the links shown, whichever the profile publishes. */
+.links a:not([hidden]) ~ a:not([hidden])::before {
+  content: '· ';
+  color: var(--text);
+}

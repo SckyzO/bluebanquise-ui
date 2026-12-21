@@ -1,13 +1,18 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { isJson } from '../../../server/auth/check';
+import type { StepAlert } from '../../../src/sim/scenarios';
 import type { Director } from '../../../src/sim/director';
 import { hostAnswers } from '../../../src/sim/serialize/exporters';
 import { supervisionState } from '../../../src/sim/supervision';
 import type { World } from '../../../src/sim/world';
+import { LAB_AUTOPLAY_MS } from '../director';
 import type { HealthReport } from '../health';
+import type { Links } from '../links';
 import type { Notifications } from '../notifications';
-import { parseJson, readBody, sendJson } from './body';
+import type { StepAlertState } from '../step-alert';
+import { parseJson, readBody, send, sendJson } from './body';
 import { guard } from './pack';
+import { PAGE_CSP, type Page } from './page';
 import type { Reply } from './router';
 
 // The lab's control API, under /lab/api/ on its own port, with no login: the demo publishes on
@@ -20,6 +25,12 @@ export type ControlDeps = {
   director: Director;
   notifications: Notifications;
   health(): Promise<HealthReport>;
+  /** The live state of a step's alert, read from Prometheus; it never throws. */
+  stepAlert(alert: StepAlert): Promise<StepAlertState>;
+  /** The links to the lab's tools, null for a tool the profile does not publish. */
+  links: Links;
+  /** The control page's files, read at start. */
+  page: Page;
   now(): number;
   log(line: string): void;
   /** Called after every write: the clock is rearmed and the new lines are printed. */
@@ -27,6 +38,7 @@ export type ControlDeps = {
 };
 
 const PREFIX = '/lab/api/';
+const PAGE_PREFIX = '/lab/';
 /** The longest body a write may send; a notification of a row of racks down is about 1 MiB. */
 const MAX_BODY = 8 * 1024 * 1024;
 const NOT_JSON = 'Writes are JSON (Content-Type: application/json)';
@@ -54,6 +66,7 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
       scenario: scenario?.id ?? null,
       step,
       auto,
+      autoplay_ms: LAB_AUTOPLAY_MS,
       error,
       operation_frozen: w.packs.operation.frozen,
     });
@@ -76,9 +89,22 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
           steps: steps.map((s) => ({
             label: s.label,
             view: s.view === undefined ? null : `/webui/bbui${s.view}`,
+            expect: s.expect.text,
+            alert: s.expect.alert ?? null,
           })),
         }))
       ),
+    'step/alert': async () => {
+      // Read once: the answer pairs this step with its own alert, whatever the Director does next.
+      const { scenario, step } = director.getState();
+      const alert = scenario === null || step < 0 ? undefined : scenario.steps[step].expect.alert;
+      return ok({
+        scenario: scenario?.id ?? null,
+        step,
+        alert: alert === undefined ? null : await deps.stepAlert(alert),
+      });
+    },
+    links: () => ok(deps.links),
     health: async () => {
       const report = await deps.health();
       return { status: report.ok ? 200 : 503, body: report };
@@ -148,11 +174,40 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
     },
   };
 
+  /** The page's files, under /lab/ and outside /lab/api/: GET only, a closed list of names. */
+  function servePage(method: string, name: string, res: ServerResponse): void {
+    const file = deps.page.get(name === '' ? 'index.html' : name);
+    if (file === undefined) {
+      sendJson(res, refuse(404, 'Not found'));
+      return;
+    }
+    if (method !== 'GET') {
+      sendJson(res, refuse(405, 'Method not allowed'), { Allow: 'GET' });
+      return;
+    }
+    send(
+      res,
+      200,
+      {
+        'Content-Type': file.type,
+        'Content-Security-Policy': PAGE_CSP,
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Cache-Control': 'no-cache',
+      },
+      file.body
+    );
+  }
+
   async function answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const method = req.method ?? '';
     const target = req.url ?? '';
     const cut = target.indexOf('?');
     const full = cut < 0 ? target : target.slice(0, cut);
+    if (full.startsWith(PAGE_PREFIX) && !full.startsWith(PREFIX)) {
+      servePage(method, full.slice(PAGE_PREFIX.length), res);
+      return;
+    }
     const name = full.startsWith(PREFIX) ? full.slice(PREFIX.length) : null;
     const read = name !== null && Object.hasOwn(READS, name);
     const write = name !== null && Object.hasOwn(WRITES, name);
