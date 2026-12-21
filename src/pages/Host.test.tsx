@@ -1,4 +1,11 @@
-import { LinkProvider, toast } from '@sckyzo/cosmos-react';
+import {
+  Badge,
+  LinkProvider,
+  SectionCard,
+  toast,
+  type BadgeProps,
+  type SectionCardProps,
+} from '@sckyzo/cosmos-react';
 import {
   act as reactAct,
   cleanup,
@@ -196,27 +203,50 @@ const openIdentity = () =>
     within(screen.getByRole('region', { name: 'Identity' })).getByRole('button', { name: /Toggle/ })
   );
 
+/** The classes Cosmos draws the header's badge with in `intent`: its whole look, by no color's name. */
+function badgeLook(intent: BadgeProps['intent']) {
+  const { container, unmount } = render(
+    <Badge intent={intent} size="lg">
+      Look
+    </Badge>
+  );
+  const look = (container.firstElementChild as HTMLElement).className;
+  unmount();
+  return look;
+}
+
+/** The classes of the band Cosmos draws atop a `SectionCard` of that accent. */
+function bandLook(accent: SectionCardProps['accent']) {
+  const { container, unmount } = render(<SectionCard title="Look" accent={accent} />);
+  const look = container.querySelector('[data-accent-band]')!.className;
+  unmount();
+  return look;
+}
+
 describe('the host page', () => {
   it("tints c330's verdict by hosts.verdictColor: danger by risk, warning under amber", () => {
+    // Without this, the checks below could pass on two intents Cosmos draws alike.
+    expect(badgeLook('danger')).not.toBe(badgeLook('warning'));
     // Cosmos's Badge draws its intent as classes on the element that holds the text.
     const badge = () => screen.getByText(/^Out of production/).parentElement!;
     mount('/hosts/c330');
-    expect(badge()).toHaveClass('bg-red-100');
+    expect(badge()).toHaveClass(badgeLook('danger'), { exact: true });
     cleanup();
     mount('/hosts/c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
-    expect(badge()).toHaveClass('bg-amber-100');
+    expect(badge()).toHaveClass(badgeLook('warning'), { exact: true });
   });
 
   it("gives the to-do card the verdict's colour: c330 danger, c017 warning, c330 warning under amber", () => {
+    expect(bandLook('danger')).not.toBe(bandLook('warning'));
     const band = () => document.querySelector('#back-to-production [data-accent-band]');
     mount('/hosts/c330');
-    expect(band()).toHaveClass('bg-red-600');
+    expect(band()).toHaveClass(bandLook('danger'), { exact: true });
     cleanup();
     mount('/hosts/c017');
-    expect(band()).toHaveClass('bg-amber-600');
+    expect(band()).toHaveClass(bandLook('warning'), { exact: true });
     cleanup();
     mount('/hosts/c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
-    expect(band()).toHaveClass('bg-amber-600');
+    expect(band()).toHaveClass(bandLook('warning'), { exact: true });
   });
 
   it('the row has the sections in order, Probes with "1/9" when a check fails, Jobs with the running jobs, Journal with the lines of 24 h', () => {
