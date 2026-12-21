@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { send } from '../../../server/testing/http';
+import type { Director } from '../../../src/sim/director';
 import { power } from '../../../src/sim/operation';
 import { createWorld } from '../../../src/sim/world';
 import { createLabDirector } from '../director';
@@ -29,6 +30,8 @@ let clock: number;
 let logged: string[];
 let afterWrite: ReturnType<typeof vi.fn<() => void>>;
 let health: () => Promise<HealthReport>;
+let director: Director;
+let stepAlert: (alert: StepAlert) => Promise<StepAlertState>;
 let stepAlertCalls: StepAlert[];
 const LINKS = { grafana: 'http://127.0.0.1:18300', prometheus: null, alertmanager: null };
 const ALERT_STATE: StepAlertState = {
@@ -50,8 +53,9 @@ beforeEach(async () => {
   stepAlertCalls = [];
   health = () =>
     Promise.resolve({ ok: true, parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }] });
+  stepAlert = () => Promise.resolve(ALERT_STATE);
   const now = () => clock;
-  const director = createLabDirector({ ref, now, afterWrite: () => afterWrite() });
+  director = createLabDirector({ ref, now, afterWrite: () => afterWrite() });
   server = createServer(
     createControlHandler({
       world: ref.get,
@@ -60,7 +64,7 @@ beforeEach(async () => {
       health: () => health(),
       stepAlert: (alert) => {
         stepAlertCalls.push(alert);
-        return Promise.resolve(ALERT_STATE);
+        return stepAlert(alert);
       },
       links: LINKS,
       page: readPage(PAGE_DIR),
@@ -193,6 +197,21 @@ describe("the state, the step's alert and the links", () => {
       alert: ALERT_STATE,
     });
     expect(stepAlertCalls).toEqual([{ name: 'DemoGPUThermalThrottling', hosts: 'g042' }]);
+  });
+
+  it('pairs the alert with the step read before Prometheus answers, whatever the Director does meanwhile', async () => {
+    await post('scenario', { id: 'gpu' });
+    await post('scenario/next');
+    stepAlert = async () => {
+      director.next();
+      return ALERT_STATE;
+    };
+    expect((await get('step/alert')).json()).toEqual({
+      scenario: 'gpu',
+      step: 0,
+      alert: ALERT_STATE,
+    });
+    expect(director.getState().step).toBe(1);
   });
 
   it('gives null for a step that names no alert, and does not ask Prometheus', async () => {

@@ -164,6 +164,20 @@ describe('readStepAlert', () => {
     });
   });
 
+  it('a loaded rule with no alert yet: no error, and nothing pending or firing', async () => {
+    const p = await prometheus({ body: groups([{ name: 'X', duration: 10, alerts: [] }]) });
+    expect(await read(p.url, 'X', 'c[129-131]')).toEqual({
+      name: 'X',
+      hosts: 'c[129-131]',
+      for_s: 10,
+      total: 3,
+      pending: 0,
+      firing: 0,
+      left_s: null,
+      error: null,
+    });
+  });
+
   it('gives 0 for an alert past its for', async () => {
     const p = await prometheus({
       body: groups([

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,9 +25,13 @@ describe('readPage', () => {
 
   it('throws a SiteError that names a missing file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'page-'));
-    for (const name of FILES.filter((f) => f !== 'view.js')) writeFileSync(join(dir, name), '');
-    expect(() => readPage(dir)).toThrow(SiteError);
-    expect(() => readPage(dir)).toThrow(`cannot read ${dir}/view.js: ENOENT`);
+    try {
+      for (const name of FILES.filter((f) => f !== 'view.js')) writeFileSync(join(dir, name), '');
+      expect(() => readPage(dir)).toThrow(SiteError);
+      expect(() => readPage(dir)).toThrow(`cannot read ${dir}/view.js: ENOENT`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('states the CSP of the Global Constraints', () => {

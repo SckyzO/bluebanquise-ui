@@ -387,6 +387,12 @@ done
 # 16b. Prometheus allows no cross-origin page (its default regex, .*, allows every one).
 grep -qxF -- '      - --web.cors.origin=^$' lab/compose.yml || fail "compose.yml: Prometheus has no --web.cors.origin=^\$"
 
+# 16c. Grafana writes only to its volume and its /tmp: its root is read-only, and so is the mount of
+#      its data sources.
+grafana_block=$(awk '$0 == "  grafana:" {f=1; next} f && /^  [a-z]/ {f=0} f' lab/compose.demo.yml)
+printf '%s\n' "$grafana_block" | grep -qxF '    read_only: true' || fail "compose.demo.yml: grafana has no read_only: true"
+printf '%s\n' "$grafana_block" | grep -qxF '      - ./config/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro' || fail "compose.demo.yml: grafana's data sources are not mounted :ro"
+
 # 17. Only the demo publishes ports, each on 127.0.0.1 and from a variable lab.sh sets and checks.
 ports=$(grep -E '^ +- .*:[0-9]+$' lab/compose.demo.yml | grep -E '^ +- [0-9.$]' || true)
 [ "$(grep -c '^ *ports:' lab/compose.demo.yml)" -eq 4 ] || fail "compose.demo.yml: not four ports: keys (apache, prometheus, alertmanager, grafana)"
