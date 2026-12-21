@@ -4,7 +4,8 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 
-// Only the tests import fixtures: the src/** block below, repeated in the simulator block.
+// Only the tests import fixtures. The src/** block below refuses them elsewhere, and the simulator
+// block repeats the pattern.
 const FIXTURES_FOR_TESTS = { group: ['**/fixtures/**'], message: 'Fixtures are for tests only.' };
 
 // The simulator is deterministic: it runs on the world's clock, scheduler and seeded draws.

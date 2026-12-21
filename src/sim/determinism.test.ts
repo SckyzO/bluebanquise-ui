@@ -182,6 +182,12 @@ const SAMPLES: [string, string, string, string][] = [
     'no-restricted-properties',
     CLOCK,
   ],
+  [
+    'const { hrtime } = process',
+    'const { hrtime } = process;\nexport const at = hrtime();\n',
+    'no-restricted-properties',
+    CLOCK,
+  ],
   ['process.uptime', 'export const up = process.uptime();\n', 'no-restricted-properties', CLOCK],
   ['process.nextTick', 'process.nextTick(() => {});\n', 'no-restricted-properties', TIMER],
   [
