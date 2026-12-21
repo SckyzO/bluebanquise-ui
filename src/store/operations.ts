@@ -1,0 +1,57 @@
+// BBUI's store as one user calls it, in the wire of wire.ts ("BBUI store, API v1"): what the UI's
+// store calls use today, and nothing more. The simulator answers at once (src/sim/store.ts), a
+// server over HTTP.
+import type { JournalQuery } from '../data/model';
+import type { PlanInput } from '../data/plans';
+import type { ActionRecord } from '../data/runAction';
+import type {
+  BbuiBoard,
+  BbuiHostRecord,
+  BbuiJournalPage,
+  BbuiLogbookPost,
+  BbuiThread,
+} from '../data/wire';
+
+/** An answer the simulated store gives at once, and a server over HTTP later. */
+export type Awaitable<T> = T | Promise<T>;
+
+/**
+ * The store's operations as one user calls them. The author of a write is that user, who comes
+ * from the caller (the session, in phase 2), never from a parameter. A refusal throws, or rejects,
+ * with the message the user sees, and changes nothing.
+ */
+export interface StoreOperations {
+  /** `GET /api/v1/hosts/<host>`: what the store keeps about the host. */
+  host(name: string): Awaitable<BbuiHostRecord>;
+  /** `GET /api/v1/board?today=`: the user's board, `today` being midnight in their zone. */
+  board(today: number): Awaitable<BbuiBoard>;
+  /** `GET /api/v1/journal`: a page of the journal. Refused to a viewer. */
+  journal(q: JournalQuery): Awaitable<BbuiJournalPage>;
+  /** `GET /api/v1/thread`: the entries on those nodes since then. Refused to a viewer. */
+  thread(hosts: string[], since: number): Awaitable<BbuiThread>;
+  /** `POST /api/v1/notes`: one note on the nodes; gives the note's id. */
+  addNote(hosts: string[], text: string): Awaitable<string>;
+  /** `POST /api/v1/hosts/<host>/logbook`: gives the entry's id. */
+  addLogbookEntry(host: string, entry: BbuiLogbookPost): Awaitable<string>;
+  /** `POST /api/v1/journal`: the record of an action sent; gives the entry's id. */
+  recordAction(record: ActionRecord): Awaitable<string>;
+  /** `PUT /api/v1/claims`: gives the nodes taken, none when nothing was left to take. */
+  claim(hosts: string[], takeOver: boolean): Awaitable<string[]>;
+  /** `POST /api/v1/claims/release`: the user's nodes among these leave their claims. */
+  release(hosts: string[]): Awaitable<void>;
+  /** `PUT /api/v1/me/last-visit`: the user's last visit is now; gives its time, ms. */
+  markRead(): Awaitable<number>;
+  /** `PUT /api/v1/first-seen`: a viewer's report changes nothing. */
+  reportFirstSeen(at: number, keys: string[]): Awaitable<void>;
+  /** `POST /api/v1/plans`: gives the plan's id. */
+  plan(input: PlanInput): Awaitable<string>;
+  /** `POST /api/v1/plans/<id>/cancel`. */
+  cancelPlan(id: string, reason: string): Awaitable<void>;
+  /** `POST /api/v1/plans/<id>/end`. */
+  endPlan(id: string, reason: string): Awaitable<void>;
+  /**
+   * `POST /api/v1/silence-links`: the store expires the silence once none of the nodes is in
+   * maintenance.
+   */
+  linkSilence(silenceId: string, hosts: string[]): Awaitable<void>;
+}

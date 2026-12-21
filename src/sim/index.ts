@@ -16,28 +16,16 @@ import {
 import { runAction, runEnvOf } from '../data/runAction';
 import type { DataSource, Identity } from '../data/source';
 import { expireSilence, silence } from './alerts';
-import {
-  addLogbookEntry,
-  addNote,
-  claimHosts,
-  linkSilence,
-  markRead,
-  recordAction,
-  releaseHosts,
-  reportFirstSeen,
-} from './bbui';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
-import { JOURNAL_FOR_OPERATORS, THREAD_FOR_OPERATORS, readsText } from '../store/roles';
-import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
-import { cancelPlan, createPlan, endPlan } from './planner';
 import { queryLines, tailLines } from './query';
 import { createDirector, type Director } from './director';
 import { catchUp, pumpDelay, TICK_MS } from './drive';
 import { drain, resume } from './slurm-actions';
+import { simStore } from './store';
 import { ack, maintStart, maintStop, probe } from './supervision';
 import { advance, createWorld, type SimLog, type World } from './world';
 
@@ -73,7 +61,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     const { user, role } = identity;
     const key = `${w.bbui.revision}-${today}-${user}-${role}-${Math.floor(w.now / BOARD_EVERY_MS)}`;
     if (kept === null || kept.world !== w || kept.key !== key) {
-      kept = { world: w, key, board: fromBbuiBoard(boardOf(w, identity, today)) };
+      kept = { world: w, key, board: fromBbuiBoard(simStore(w, identity).board(today)) };
     }
     return kept.board;
   }
@@ -177,44 +165,47 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
   };
 
+  // The store of the world of the moment, as `user` writes to it: the Director writes as named
+  // users, whatever role the page shows. A Reset cluster replaces the world, so none is kept.
+  const as = (user: string) => simStore(world, { user, role: identity.role });
+
   const store: DataSource['store'] = {
-    addNote: (hosts, text, user) => done(addNote(world, hosts, text, user).id),
+    addNote: (hosts, text, user) => done(as(user).addNote(hosts, text)),
     claim(hosts, user, takeOver) {
-      const taken = claimHosts(world, hosts, user, takeOver);
+      const taken = as(user).claim(hosts, takeOver);
       // Nothing taken wrote nothing.
       if (taken.length > 0) publish();
       return taken;
     },
     release(hosts, user) {
-      releaseHosts(world, hosts, user);
+      as(user).release(hosts);
       publish();
     },
     markRead(user) {
-      const at = markRead(world, user);
+      const at = as(user).markRead();
       publish();
       return at;
     },
     reportFirstSeen(at, keys) {
-      // The store answers a viewer 403, as for the journal: the keys carry Slurm reasons.
-      if (!readsText(identity.role)) return;
       const revision = world.bbui.revision;
-      reportFirstSeen(world, at, keys);
+      // A viewer's report changes nothing: the store answers it 403.
+      simStore(world, identity).reportFirstSeen(at, keys);
       // A key kept as it was changes nothing the board shows.
       if (world.bbui.revision !== revision) publish();
     },
-    recordAction: (record, user) => done(recordAction(world, record, user).id),
-    plan: (input, user) => done(createPlan(world, input, user).id),
+    recordAction: (record, user) => done(as(user).recordAction(record)),
+    plan: (input, user) => done(as(user).plan(input)),
     cancelPlan(id, reason, user) {
-      cancelPlan(world, id, reason, user);
+      as(user).cancelPlan(id, reason);
       publish();
     },
     endPlan(id, reason, user) {
-      endPlan(world, id, reason, user);
+      as(user).endPlan(id, reason);
       publish();
     },
-    addLogbookEntry: (host, entry, user) => done(addLogbookEntry(world, host, entry, user).id),
+    addLogbookEntry: (host, entry, user) => done(as(user).addLogbookEntry(host, entry)),
     // The board shows no link: nothing to publish.
-    linkSilence: (silenceId, hosts) => linkSilence(world, silenceId, hosts),
+    linkSilence: (silenceId, hosts) => simStore(world, identity).linkSilence(silenceId, hosts),
   };
 
   // The Director is built before the source object, so `run` reads it once it exists.
@@ -258,7 +249,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
             inventory,
             supervision: fromSupervisionHost(supervisionHost(world, name), inventory.probes),
             console: consoleOf(world, name),
-            store: fromBbuiHost(bbuiHost(world, name)),
+            store: fromBbuiHost(simStore(world, identity).host(name)),
           };
     },
     queryLogs: (q) => Promise.resolve(queryLines(world.logs, q, groupOf(), world.now)),
@@ -277,16 +268,14 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
     // An unknown host rejects, as Prometheus would answer an error, rather than throwing here.
     queryRange: (q) => new Promise((resolve) => resolve(fromPromRange(rangeMatrix(world, q))[0])),
-    // The store answers a viewer 403: the journal holds free text.
+    // The store answers a viewer 403: the journal holds free text. Its refusal rejects.
     queryJournal: (q) =>
-      !readsText(identity.role)
-        ? Promise.reject(new Error(JOURNAL_FOR_OPERATORS))
-        : Promise.resolve(fromBbuiJournal(journalPage(world.bbui.entries, q))),
+      new Promise((resolve) => resolve(fromBbuiJournal(simStore(world, identity).journal(q)))),
     // The thread reads the journal's text: a viewer is refused the same way.
     queryThread: (hosts, since) =>
-      !readsText(identity.role)
-        ? Promise.reject(new Error(THREAD_FOR_OPERATORS))
-        : Promise.resolve(fromBbuiThread(threadOf(world.bbui.entries, hosts, since))),
+      new Promise((resolve) =>
+        resolve(fromBbuiThread(simStore(world, identity).thread(hosts, since)))
+      ),
     setTimeZone(zone) {
       if (zone === timeZone) return;
       timeZone = zone;

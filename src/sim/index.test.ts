@@ -440,6 +440,19 @@ describe('createSimulatorSource actions', () => {
     expect(source.hostDetail('c017')?.store.notes).toEqual([]);
   });
 
+  it('Reset cluster leaves no claim of the old world on the board or the host', () => {
+    const source = createSimulatorSource();
+    expect(source.store.claim(['c001'], 'jdoe', false)).toEqual(['c001']);
+    expect(source.getSnapshot().board.claimByHost.get('c001')?.by).toBe('jdoe');
+    source.director.reset();
+    expect(source.getSnapshot().board.claimByHost.has('c001')).toBe(false);
+    expect(source.hostDetail('c001')!.store.claim).toBeNull();
+    // The write after the reset goes to the new world, where c001 is free.
+    expect(source.store.claim(['c001'], 'mlefevre', false)).toEqual(['c001']);
+    expect(source.getSnapshot().board.claimByHost.get('c001')?.by).toBe('mlefevre');
+    expect(source.hostDetail('c001')!.store.claim).toEqual({ by: 'mlefevre', since: NOW });
+  });
+
   it('drains and resumes through the Slurm pack, one node every 160 ms', () => {
     const source = createSimulatorSource();
     const unsubscribe = source.subscribe(() => {});
