@@ -401,6 +401,8 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 
 A node whose probe fails stays in maintenance and drained, and shows in Now, as #52 decided.
 
+A node someone changed after the plan took it out is no longer the plan's (maintainer, 2026-12-21). A node a person brought back, drained again or put in maintenance is theirs: the return leaves it, and it counts as back. A node the plan drained that Supervision's on_fail drained again, under its own name, failed: the return leaves it drained, and the plan names it in `held`, unless a person has put it in maintenance since.
+
 | How it finishes | When | What runs | Final state |
 |---|---|---|---|
 | Its end comes | `running`, at `ends_at` | The return, however late (below) | `ended`, or `held` naming the nodes that did not come back and those a step failed on |
