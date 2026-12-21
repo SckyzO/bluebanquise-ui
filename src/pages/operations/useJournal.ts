@@ -24,15 +24,20 @@ const NOTHING: Answer = {
  * next one loads, and an answer to a query that is no longer the current one is dropped.
  * `loading` is true when the filters, the page or the kind change; a refresh, from the clock
  * sliding the window or from the revision, keeps the rows as they are.
+ *
+ * `windowKey` is what the user asked apart from the window the clock slides. A caller whose
+ * `since` moves with the clock passes its filters (the period, the visit) here, so a period or a
+ * "since your visit" change loads while a clock refresh does not. It defaults to the query with
+ * `since: 0`, for a caller whose window does not slide.
  */
-export function useJournal(q: JournalQuery | null): Answer {
+export function useJournal(q: JournalQuery | null, windowKey?: string): Answer {
   const source = useSource();
   const revision = useSnapshot(selectRevision);
   // The effect depends on the query's content, not on the identity of an object built per render.
   const key = q === null ? null : JSON.stringify(q);
   // What the user asked, apart from the window the clock slides: the answer in state is loading
   // until it belongs to this.
-  const asked = q === null ? null : JSON.stringify({ ...q, since: 0 });
+  const asked = q === null ? null : (windowKey ?? JSON.stringify({ ...q, since: 0 }));
   const [answer, setAnswer] = useState<{
     asked: string;
     page: JournalPage | null;

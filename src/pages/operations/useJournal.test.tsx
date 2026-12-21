@@ -109,4 +109,31 @@ describe('useJournal', () => {
     rerender({ q: { ...Q, since: 60_000, chip: 'notes' } });
     expect(result.current.loading).toBe(true);
   });
+
+  it('loads when the period or the visit changes, but not when the clock slides', async () => {
+    const real = createSimulatorSource();
+    const held: ((p: JournalPage) => void)[] = [];
+    const queryJournal = vi.fn(() => new Promise<JournalPage>((resolve) => held.push(resolve)));
+    const source = { ...real, queryJournal } as DataSource;
+    const { result, rerender } = renderHook(({ q, windowKey }) => useJournal(q, windowKey), {
+      wrapper: withSource(source),
+      initialProps: { q: Q, windowKey: '90d' },
+    });
+    await act(async () => held[0](pageOf(1)));
+    expect(result.current.loading).toBe(false);
+    // The clock moves the window: the period holds, so the rows stay.
+    rerender({ q: { ...Q, since: 60_000 }, windowKey: '90d' });
+    expect(queryJournal).toHaveBeenCalledTimes(2);
+    expect(result.current.loading).toBe(false);
+    await act(async () => held[1](pageOf(1)));
+    // The period changes: another window, so the old rows load until its answer.
+    rerender({ q: { ...Q, since: 60_000 - 7 * 86_400_000 }, windowKey: '7d' });
+    expect(queryJournal).toHaveBeenCalledTimes(3);
+    expect(result.current.loading).toBe(true);
+    await act(async () => held[2](pageOf(2)));
+    expect(result.current.loading).toBe(false);
+    // Removing the visit's fixed window is a filter change too.
+    rerender({ q: { ...Q, since: 0 }, windowKey: '90d' });
+    expect(result.current.loading).toBe(true);
+  });
 });

@@ -137,7 +137,13 @@ function JournalBody() {
           offset: (page - 1) * PAGE_SIZE,
           limit: PAGE_SIZE,
         };
-  const { page: answer, loading, error } = useJournal(query);
+  // A clock refresh moves `since`; the period and the visit are the user's filters. Their identity
+  // keeps loading on a period or tag change, and off when only the window slides.
+  const windowKey =
+    query === null
+      ? undefined
+      : JSON.stringify({ ...query, since: sinceLeads ? filters.since! : filters.period });
+  const { page: answer, loading, error } = useJournal(query, windowKey);
   // A write can leave the page past the last one: go back to the last, which asks again. Set while
   // rendering, as the Operations page does for its dialog.
   const last = Math.max(1, Math.ceil((answer?.total ?? 0) / PAGE_SIZE));
