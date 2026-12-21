@@ -170,11 +170,17 @@ export function xidText(xid: number): string {
   return meaning === undefined ? `Xid ${xid}` : `Xid ${xid} · ${meaning}`;
 }
 
-function sum(values: (number | null)[]): number {
-  return values.reduce<number>((total, v) => total + (v ?? 0), 0);
+/** The sum of the values with a sample: null over no value. */
+function sum(values: (number | null)[]): number | null {
+  let total: number | null = null;
+  for (const v of values) if (v !== null) total = (total ?? 0) + v;
+  return total;
 }
 
-/** The totals row of the GPU table. Nulls are skipped; an average or a max over no value is `null`. */
+/**
+ * The totals row of the GPU table. Nulls are skipped; a sum, an average or a max over no value is
+ * `null`.
+ */
 export function gpuTotalsRow(
   gpus: HostGpu[],
   bmcW: number | undefined
@@ -182,19 +188,20 @@ export function gpuTotalsRow(
   count: number;
   maxTemp: number | null;
   avgUtil: number | null;
-  usedBytes: number;
-  capacityBytes: number;
-  powerW: number;
+  usedBytes: number | null;
+  capacityBytes: number | null;
+  powerW: number | null;
   bmcW: number | undefined;
-  pcieReplays: number;
-  energyKWh: number;
+  pcieReplays: number | null;
+  energyKWh: number | null;
 } {
   const temps = gpus.flatMap((g) => (g.temperature === null ? [] : [g.temperature]));
   const utils = gpus.flatMap((g) => (g.utilization === null ? [] : [g.utilization]));
+  const utilSum = sum(utils);
   return {
     count: gpus.length,
     maxTemp: temps.length === 0 ? null : Math.max(...temps),
-    avgUtil: utils.length === 0 ? null : sum(utils) / utils.length,
+    avgUtil: utilSum === null ? null : utilSum / utils.length,
     usedBytes: sum(gpus.map((g) => g.memoryUsedBytes)),
     capacityBytes: sum(gpus.map((g) => g.memoryCapacityBytes)),
     powerW: sum(gpus.map((g) => g.powerW)),

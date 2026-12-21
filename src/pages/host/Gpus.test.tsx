@@ -470,6 +470,30 @@ describe('the GPUs section', () => {
     expect(within(card('gpuTemperature')).queryByText(/^warn above/)).toBeNull();
   });
 
+  it('writes a dash in the total for a sum over no sample, not 0', async () => {
+    mount(
+      bent({
+        ...NO_LINES,
+        now: (gpus) =>
+          gpus.map((g) => ({
+            ...g,
+            memoryUsedBytes: null,
+            powerW: null,
+            pcieReplays: null,
+            energyKWh: null,
+          })),
+      })
+    );
+    await screen.findByRole('table');
+    const cells = [...footRow().querySelectorAll('td')].map((c) => c.textContent);
+    // Memory used, the power (the BMC's beside it), the PCIe replays and the energy.
+    expect(cells[4]).toBe('—');
+    expect(cells[5]).toMatch(/^—(of \d+ W \(BMC\))?$/);
+    expect(cells[7]).toBe('—');
+    expect(cells[8]).toBe('—');
+    expect(within(footRow()).queryByText(/\/ 320 GB$/)).toBeNull();
+  });
+
   it('omits the BMC power from the total when the BMC does not answer', async () => {
     mount(bent({ bmc: (series) => ({ ...series, points: [] }) }));
     await drawn();

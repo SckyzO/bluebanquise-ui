@@ -123,6 +123,26 @@ describe('gpuTotalsRow', () => {
     expect(row.avgUtil).toBeNull();
     expect(row.bmcW).toBe(1200);
   });
+  it('has a null sum over no value, not 0', () => {
+    const none = {
+      memoryUsedBytes: null,
+      memoryCapacityBytes: null,
+      powerW: null,
+      pcieReplays: null,
+      energyKWh: null,
+    };
+    const sums = {
+      usedBytes: null,
+      capacityBytes: null,
+      powerW: null,
+      pcieReplays: null,
+      energyKWh: null,
+    };
+    expect(gpuTotalsRow([gpu(0, none), gpu(1, none)], 1200)).toMatchObject({ count: 2, ...sums });
+    expect(gpuTotalsRow([], undefined)).toMatchObject({ count: 0, ...sums });
+    // One GPU with a sample is enough for a sum.
+    expect(gpuTotalsRow([gpu(0, none), gpu(1, { powerW: 300 })], undefined).powerW).toBe(300);
+  });
 });
 
 describe('alignGpuSeries', () => {

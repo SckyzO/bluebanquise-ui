@@ -195,7 +195,7 @@ export function GpuTable({
               />
             </TableCell>
             <TableCell numeric>
-              <span>{`${total.powerW.toFixed(0)} W`}</span>
+              <span>{fixed(total.powerW, 0, ' W')}</span>
               {total.bmcW !== undefined && (
                 <span className="ms-2 font-mono text-xs text-(--color-text-secondary)">
                   {`of ${total.bmcW.toFixed(0)} W (BMC)`}
@@ -203,8 +203,8 @@ export function GpuTable({
               )}
             </TableCell>
             <TableCell />
-            <TableCell numeric>{total.pcieReplays.toFixed(0)}</TableCell>
-            <TableCell numeric>{`${total.energyKWh.toFixed(2)} kWh`}</TableCell>
+            <TableCell numeric>{fixed(total.pcieReplays, 0, '')}</TableCell>
+            <TableCell numeric>{fixed(total.energyKWh, 2, ' kWh')}</TableCell>
             <TableCell />
           </TableRow>
         </TableFoot>
