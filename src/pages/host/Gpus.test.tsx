@@ -53,6 +53,10 @@ const chartOf = (title: string) => charts.get(`${title}, last 30 minutes`) as Ch
 const NOW = Date.UTC(2026, 11, 21, 15, 19, 40);
 const MIN = 60_000;
 
+// The first test draws the whole section, and pays the file's warm-up: 1.6 to 2.5 s with the CPU
+// capped as on a GitHub runner (docker run --cpus=0.45), close to the default 5 s.
+const FIRST_DRAW_TIMEOUT = 7_000;
+
 /** g042's section, live; `pause` presses Pause, as the page's header does. */
 function mount(source: DataSource, over: Partial<InventoryHost> = {}, url = '/?range=30m') {
   const inventory = { ...source.hostDetail('g042')!.inventory, ...over };
@@ -90,6 +94,12 @@ function bent(
   } as DataSource;
 }
 
+/**
+ * Charts that answer no line, for a test of the table alone: it is spared drawing six charts at
+ * each answer, and the charts' queries still say where their window ends.
+ */
+const NO_LINES = { range: () => [] };
+
 /** g042's GPUs now, as the section asks for them over the last 30 minutes. */
 async function gpusNow(source: DataSource): Promise<HostGpu[]> {
   const end = source.getSnapshot().now;
@@ -115,74 +125,78 @@ async function drawn() {
 }
 
 describe('the GPUs section', () => {
-  it('draws four rows and a total for g042', async () => {
-    const source = bent();
-    const gpus = await gpusNow(source);
-    const end = source.getSnapshot().now;
-    const bmc = (await source.queryRange({
-      metric: 'powerW',
-      host: 'g042',
-      start: end - 30_000,
-      end,
-      stepMs: 5000,
-    }))!.points.at(-1)!.v;
-    mount(source);
-    await drawn();
-    expect(
-      within(table())
-        .getAllByRole('columnheader')
-        .map((h) => h.textContent)
-    ).toEqual([
-      'GPU',
-      'Temperature',
-      'Memory temp.',
-      'Utilization',
-      'Memory used',
-      'Power',
-      'SM clock',
-      'PCIe replays',
-      'Energy',
-      'Last Xid',
-    ]);
-    const body = table().querySelectorAll('tbody tr');
-    expect(body).toHaveLength(4);
-    expect(gpus.map((g) => g.index)).toEqual([0, 1, 2, 3]);
-    for (const g of gpus) {
-      const row = within(rowOf(g.index));
-      for (const text of [
-        g.busId,
-        `${g.temperature!.toFixed(0)} °C`,
-        `${g.memoryTemperature!.toFixed(0)} °C`,
-        `${g.utilization!.toFixed(0)} %`,
-        `${(g.memoryUsedBytes! / 1e9).toFixed(0)} / 80 GB`,
-        `${g.powerW!.toFixed(0)} W`,
-        `${g.smClockMHz!.toFixed(0)} MHz`,
-        `${g.energyKWh!.toFixed(2)} kWh`,
-        'None',
-      ]) {
-        expect(row.getByText(text), `GPU ${g.index}: ${text}`).toBeInTheDocument();
+  it(
+    'draws four rows and a total for g042',
+    async () => {
+      const source = bent();
+      const gpus = await gpusNow(source);
+      const end = source.getSnapshot().now;
+      const bmc = (await source.queryRange({
+        metric: 'powerW',
+        host: 'g042',
+        start: end - 30_000,
+        end,
+        stepMs: 5000,
+      }))!.points.at(-1)!.v;
+      mount(source);
+      await drawn();
+      expect(
+        within(table())
+          .getAllByRole('columnheader')
+          .map((h) => h.textContent)
+      ).toEqual([
+        'GPU',
+        'Temperature',
+        'Memory temp.',
+        'Utilization',
+        'Memory used',
+        'Power',
+        'SM clock',
+        'PCIe replays',
+        'Energy',
+        'Last Xid',
+      ]);
+      const body = table().querySelectorAll('tbody tr');
+      expect(body).toHaveLength(4);
+      expect(gpus.map((g) => g.index)).toEqual([0, 1, 2, 3]);
+      for (const g of gpus) {
+        const row = within(rowOf(g.index));
+        for (const text of [
+          g.busId,
+          `${g.temperature!.toFixed(0)} °C`,
+          `${g.memoryTemperature!.toFixed(0)} °C`,
+          `${g.utilization!.toFixed(0)} %`,
+          `${(g.memoryUsedBytes! / 1e9).toFixed(0)} / 80 GB`,
+          `${g.powerW!.toFixed(0)} W`,
+          `${g.smClockMHz!.toFixed(0)} MHz`,
+          `${g.energyKWh!.toFixed(2)} kWh`,
+          'None',
+        ]) {
+          expect(row.getByText(text), `GPU ${g.index}: ${text}`).toBeInTheDocument();
+        }
+        expect(row.getByRole('progressbar', { name: `GPU ${g.index} utilization` })).toBeVisible();
+        expect(row.getByRole('progressbar', { name: `GPU ${g.index} memory used` })).toBeVisible();
+        expect(rowOf(g.index)).not.toHaveAttribute('data-trouble');
       }
-      expect(row.getByRole('progressbar', { name: `GPU ${g.index} utilization` })).toBeVisible();
-      expect(row.getByRole('progressbar', { name: `GPU ${g.index} memory used` })).toBeVisible();
-      expect(rowOf(g.index)).not.toHaveAttribute('data-trouble');
-    }
-    const foot = within(footRow());
-    const sum = (f: (g: HostGpu) => number) => gpus.reduce((s, g) => s + f(g), 0);
-    for (const text of [
-      '4 GPUs',
-      `max ${Math.max(...gpus.map((g) => g.temperature!)).toFixed(0)} °C`,
-      `avg ${(sum((g) => g.utilization!) / 4).toFixed(0)} %`,
-      `${(sum((g) => g.memoryUsedBytes!) / 1e9).toFixed(0)} / 320 GB`,
-      `${sum((g) => g.powerW!).toFixed(0)} W`,
-      `of ${bmc.toFixed(0)} W (BMC)`,
-      String(sum((g) => g.pcieReplays!)),
-      `${sum((g) => g.energyKWh!).toFixed(2)} kWh`,
-    ]) {
-      expect(foot.getByText(text), text).toBeInTheDocument();
-    }
-    expect(foot.getByRole('progressbar', { name: 'Average utilization' })).toBeVisible();
-    expect(foot.getByRole('progressbar', { name: 'Memory used of all GPUs' })).toBeVisible();
-  });
+      const foot = within(footRow());
+      const sum = (f: (g: HostGpu) => number) => gpus.reduce((s, g) => s + f(g), 0);
+      for (const text of [
+        '4 GPUs',
+        `max ${Math.max(...gpus.map((g) => g.temperature!)).toFixed(0)} °C`,
+        `avg ${(sum((g) => g.utilization!) / 4).toFixed(0)} %`,
+        `${(sum((g) => g.memoryUsedBytes!) / 1e9).toFixed(0)} / 320 GB`,
+        `${sum((g) => g.powerW!).toFixed(0)} W`,
+        `of ${bmc.toFixed(0)} W (BMC)`,
+        String(sum((g) => g.pcieReplays!)),
+        `${sum((g) => g.energyKWh!).toFixed(2)} kWh`,
+      ]) {
+        expect(foot.getByText(text), text).toBeInTheDocument();
+      }
+      expect(foot.getByRole('progressbar', { name: 'Average utilization' })).toBeVisible();
+      expect(foot.getByRole('progressbar', { name: 'Memory used of all GPUs' })).toBeVisible();
+    },
+    FIRST_DRAW_TIMEOUT
+  );
 
   it('writes the sub line of four H100s', async () => {
     mount(bent());
@@ -272,7 +286,7 @@ describe('the GPUs section', () => {
   it('marks GPU 2 in trouble after the Xid', async () => {
     vi.useFakeTimers();
     const world = createWorld(NOW);
-    mount(bent({}, world));
+    mount(bent(NO_LINES, world));
     // The first answers.
     await act(async () => {});
     expect(rowOf(2)).not.toHaveAttribute('data-trouble');
@@ -289,7 +303,7 @@ describe('the GPUs section', () => {
   it('marks GPU 2 in trouble 5 s after the Xid on a 7-day range too', async () => {
     vi.useFakeTimers();
     const world = createWorld(NOW);
-    mount(bent({}, world), {}, '/?range=7d');
+    mount(bent(NO_LINES, world), {}, '/?range=7d');
     await act(async () => {});
     expect(rowOf(2)).not.toHaveAttribute('data-trouble');
     host(world, 'g042').xid[2] = 79;
@@ -302,22 +316,27 @@ describe('the GPUs section', () => {
   });
 
   it('freezes the table at the end the charts show while paused, and reads nothing after it', async () => {
-    vi.useFakeTimers({ now: NOW });
+    vi.useFakeTimers();
     const world = createWorld(NOW);
-    const base = bent({}, world);
+    const base = bent(NO_LINES, world);
     const queryGpus = vi.fn(base.queryGpus);
     const queryGpuRange = vi.fn(base.queryGpuRange);
-    const source = { ...base, queryGpus, queryGpuRange };
-    // The cluster runs, as in the app: the clock moves on.
-    const stop = source.subscribe(() => {});
+    // The source's clock, moved by hand rather than by running the cluster: it starts 5 s before
+    // the world's, so every question falls in what the world has measured or generated.
+    let clock = NOW - 5000;
+    const source = {
+      ...base,
+      queryGpus,
+      queryGpuRange,
+      getSnapshot: () => ({ ...base.getSnapshot(), now: clock }),
+    };
     const { pause } = mount(source, {}, '/?range=7d');
     await act(async () => {});
-    // 15 s live: the table asks every 5 s, the temperature of a week waits for its next point.
-    for (let i = 0; i < 3; i++) {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5000);
-      });
-    }
+    // 5 s live: the table asks again, the temperature of a week waits for its next point.
+    clock += 5000;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
     const chartEnd = queryGpuRange.mock.calls
       .map(([q]) => q)
       .filter((q) => q.metric === 'gpuTemperature')
@@ -331,12 +350,12 @@ describe('the GPUs section', () => {
     // An Xid that comes while paused is not read.
     host(world, 'g042').xid[2] = 79;
     const asked = queryGpus.mock.calls.length;
+    clock += 5000;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     expect(queryGpus).toHaveBeenCalledTimes(asked);
     expect(rowOf(2)).not.toHaveAttribute('data-trouble');
-    stop();
   });
 
   it('marks a GPU over the threshold amber, and in trouble; replays amber when not 0', async () => {
