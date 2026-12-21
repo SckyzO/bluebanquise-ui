@@ -302,6 +302,36 @@ describe('the Profile page', () => {
     expect(JSON.parse(localStorage.getItem('bbui.appearance')!).density).toBe('compact');
   });
 
+  it('accent, font, text size, motion and System off apply at once too, and keep the corners and the layout', () => {
+    // Corners and the layout are set in Customize: no change here may lose them.
+    const kept = { radius: 'none', layout: 'horizontal' };
+    localStorage.setItem('bbui.appearance', JSON.stringify({ ...kept, theme: 'system' }));
+    show('admin', '/profile?tab=appearance');
+    const stored = () => JSON.parse(localStorage.getItem('bbui.appearance')!);
+    const pick = (group: string, name: string) =>
+      fireEvent.click(
+        within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name })
+      );
+    pick('Accent color', 'Violet');
+    expect(stored()).toMatchObject({ ...kept, theme: 'system', accent: 'violet' });
+    pick('Font', 'Inter');
+    expect(stored()).toMatchObject({ ...kept, accent: 'violet', font: 'inter' });
+    pick('Text size', 'Large');
+    expect(stored()).toMatchObject({ ...kept, font: 'inter', textSize: 'lg' });
+    pick('Animations', 'Reduced');
+    expect(stored()).toMatchObject({ ...kept, textSize: 'lg', motion: 'reduced' });
+    fireEvent.click(screen.getByRole('switch', { name: /System/ }));
+    expect(stored()).toEqual({
+      ...DEFAULT_APPEARANCE,
+      ...kept,
+      theme: 'light',
+      accent: 'violet',
+      font: 'inter',
+      textSize: 'lg',
+      motion: 'reduced',
+    });
+  });
+
   it('Open Customize opens the Customize drawer', () => {
     openCustomizer.mockClear();
     show('admin', '/profile?tab=appearance');
@@ -779,6 +809,20 @@ describe('the Saved filters section', () => {
       fireEvent.keyDown(field, { key: 'Enter' });
       expect(screen.getByRole('textbox', { name: 'Name of Disk' })).toBeInTheDocument();
       expect(screen.getByText('Enter a name')).toBeInTheDocument();
+      expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Disk","Boot"]');
+    });
+
+    it.each([
+      ['a duplicate', 'critical', 'This name is already used'],
+      ['a blank name', '   ', 'Enter a name'],
+    ])('a blur on %s keeps the field open with the reason', (_, typed, reason) => {
+      seedTwo();
+      show('operator', '/profile?tab=saved-filters');
+      const field = edit('Disk');
+      fireEvent.change(field, { target: { value: typed } });
+      fireEvent.blur(field);
+      expect(screen.getByRole('textbox', { name: 'Name of Disk' })).toHaveValue(typed);
+      expect(screen.getByText(reason)).toBeInTheDocument();
       expect(screen.getByTestId('saved')).toHaveTextContent('["Critical","Disk","Boot"]');
     });
 

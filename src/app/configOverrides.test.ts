@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG, validateConfig } from '../config';
+import { CUSTOM_LINKS_MAX, DEFAULT_CONFIG, validateConfig } from '../config';
 import {
   applyOverrides,
   clearOverrides,
@@ -245,6 +245,17 @@ describe('config overrides', () => {
       expect(loadOverrides().customLinks).toBeUndefined();
     });
 
+    it('a customLinks that is not a list leaves the other overrides as they are', () => {
+      const others = { clusterName: 'orion', hosts: { verdictColor: 'worst' } } as const;
+      localStorage.setItem('bbui.config', JSON.stringify({ ...others, customLinks: 'x' }));
+      const loaded = loadOverrides();
+      expect(loaded).toEqual(others);
+      const config = applyOverrides(deployed, loaded);
+      expect(config.clusterName).toBe('orion');
+      expect(config.hosts.verdictColor).toBe('worst');
+      expect(config.customLinks).toEqual(deployed.customLinks);
+    });
+
     it('a valid override replaces the deployed list, an empty one clears it', () => {
       expect(applyOverrides(deployed, { customLinks: [wiki] }).customLinks).toEqual([wiki]);
       expect(applyOverrides(deployed, { customLinks: [] }).customLinks).toEqual([]);
@@ -252,6 +263,19 @@ describe('config overrides', () => {
 
     it('no override keeps the deployed list', () => {
       expect(applyOverrides(deployed, {}).customLinks).toEqual(deployed.customLinks);
+    });
+
+    it(`a list of ${CUSTOM_LINKS_MAX + 1} valid links falls back to the deployed list`, () => {
+      const many = Array.from({ length: CUSTOM_LINKS_MAX + 1 }, (_, i) => ({
+        name: `Link ${i}`,
+        url: `https://l${i}.example`,
+      }));
+      expect(applyOverrides(deployed, { customLinks: many.slice(0, -1) }).customLinks).toEqual(
+        many.slice(0, -1)
+      );
+      expect(applyOverrides(deployed, { customLinks: many }).customLinks).toEqual(
+        deployed.customLinks
+      );
     });
 
     it('a list with an invalid item falls back to the deployed list', () => {

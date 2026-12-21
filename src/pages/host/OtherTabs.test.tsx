@@ -165,27 +165,30 @@ describe('HostLogs', () => {
 });
 
 describe('JournalPage', () => {
-  /** c017 with a note, a logbook entry and one event; the events leave when `withEvent` is false. */
-  function renderPage(withEvent = true) {
+  /**
+   * c017 with a note, a logbook entry and one event; the events leave when `withEvent` is false,
+   * the note and the logbook entry when `withStore` is.
+   */
+  function renderPage({ withEvent = true, withStore = true } = {}) {
     const base = hostFixture('c017');
+    const note = { id: 'n1', hosts: ['c017'], text: 'fan is loud', by: 'jdoe', at: NOW - 3000 };
+    const entry = {
+      id: 'l1',
+      text: 'PSU swapped',
+      part: 'PSU',
+      serial: null,
+      ticket: null,
+      by: 'jdoe',
+      at: NOW - 2000,
+    };
     const input = {
       ...base,
       detail: {
         ...base.detail,
         store: {
           ...base.detail.store,
-          notes: [{ id: 'n1', hosts: ['c017'], text: 'fan is loud', by: 'jdoe', at: NOW - 3000 }],
-          logbook: [
-            {
-              id: 'l1',
-              text: 'PSU swapped',
-              part: 'PSU',
-              serial: null,
-              ticket: null,
-              by: 'jdoe',
-              at: NOW - 2000,
-            },
-          ],
+          notes: withStore ? [note] : [],
+          logbook: withStore ? [entry] : [],
         },
       },
       now: NOW,
@@ -235,12 +238,19 @@ describe('JournalPage', () => {
   });
 
   it('Events with no event says so', () => {
-    renderPage(false);
+    renderPage({ withEvent: false });
     show('Events');
     expect(screen.getByText('No event yet.')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Journal of c017' })).toBeNull();
     show('All');
     expect(screen.queryByText('Nothing in this journal yet.')).toBeNull();
+  });
+
+  it('with no note, no logbook entry and no event, All says the journal is empty', () => {
+    renderPage({ withEvent: false, withStore: false });
+    const panel = screen.getByRole('region', { name: 'Journal' });
+    expect(within(panel).getByText('Nothing in this journal yet.')).toBeInTheDocument();
+    expect(within(panel).queryByRole('list', { name: 'Journal of c017' })).toBeNull();
   });
 
   it('shows the Actions panel after the Journal', () => {

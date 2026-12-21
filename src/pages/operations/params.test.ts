@@ -71,6 +71,13 @@ describe('operations params', () => {
     expect(since('2026-12-15')).toBeNull();
     expect(since('2026-12-15T10:00:00Z')).toBe(Date.UTC(2026, 11, 15, 10));
     expect(since('2026-12-15T11:00:00+01:00')).toBe(Date.UTC(2026, 11, 15, 10));
+    // A month or an hour out of range reads as no time.
+    expect(since('2026-13-15T10:00:00Z')).toBeNull();
+    expect(since('2026-12-15T25:00:00Z')).toBeNull();
+    // The offset takes its colon.
+    expect(since('2026-12-15T11:00:00+0100')).toBeNull();
+    // Fractional seconds count.
+    expect(since('2026-12-15T10:00:00.5Z')).toBe(Date.UTC(2026, 11, 15, 10, 0, 0, 500));
   });
 
   it('nowParams reads its parameters', () => {

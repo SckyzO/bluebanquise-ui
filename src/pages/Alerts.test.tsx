@@ -265,6 +265,26 @@ describe('the alerts page', () => {
     expect(toast.error).toHaveBeenCalled();
   });
 
+  it('a silence the journal refuses holds, and the toast says it was not written to the journal', () => {
+    const source = createSimulatorSource();
+    source.store.recordAction = () => {
+      throw new Error('the store is read-only');
+    };
+    const { silence, alerts } = renderAlerts('operator', source);
+    const target = alerts.find((a) => a.state === 'firing' && a.host !== null)!;
+    for (const b of collapsed()) fireEvent.click(b);
+    fireEvent.click(
+      screen.getByRole('button', { name: `Silence 2 h: ${target.name} on ${target.host}` })
+    );
+    const id = silence.mock.results[0]!.value as string;
+    expect(source.getSnapshot().silences.some((s) => s.id === id)).toBe(true);
+    expect(toast.success).toHaveBeenCalledWith(`Silence ${target.name}`, expect.anything());
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Not written to the journal', {
+      description: 'the store is read-only',
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('expires a silence from the Silences card', () => {
     const source = createSimulatorSource();
     const alert = source.getSnapshot().alerts.find((a) => a.state === 'firing')!;

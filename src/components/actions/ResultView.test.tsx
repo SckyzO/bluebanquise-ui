@@ -321,6 +321,41 @@ describe('ResultView', () => {
     ).toBeInTheDocument();
   });
 
+  it("Start maintenance refused on a node put in maintenance since: a failed row with the pack's detail, and Retry sends it again", () => {
+    const { packs, publish } = mountSent(
+      itemOf('maintStart', FOUR),
+      'Start maintenance on 4 nodes'
+    );
+    expect(packs.maintStart).toHaveBeenCalledExactlyOnceWith(FOUR, REASON, 'jdoe');
+    const STARTED = { ok: true, detail: 'maintenance started' };
+    // The pack's own words (src/sim/supervision.ts): alice took c303 between the form and the send.
+    const TAKEN = {
+      ok: false,
+      detail: 'c303 is already in maintenance (since 2026-12-17T11:15:00+00:00, by alice)',
+    };
+    act(() =>
+      publish([
+        jobOf(
+          'j-maint-start-1',
+          FOUR,
+          { c301: STARTED, c302: STARTED, c303: TAKEN, c304: STARTED },
+          { pack: 'supervision', action: 'maintenance start' }
+        ),
+      ])
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Start maintenance on 4 nodes: 3 of 4 done' })
+    ).toBeInTheDocument();
+    expect(row('c303')).toHaveTextContent(`c303Failed: ${TAKEN.detail}Retry`);
+
+    fireEvent.click(within(row('c303')).getByRole('button', { name: 'Retry c303' }));
+    expect(packs.maintStart).toHaveBeenCalledTimes(2);
+    expect(packs.maintStart).toHaveBeenLastCalledWith(['c303'], REASON, 'jdoe');
+    expect(
+      screen.getByRole('dialog', { name: 'Start maintenance on c303: 0 of 1 done' })
+    ).toBeInTheDocument();
+  });
+
   it('a take-out\'s row is done once maintenance started, and reads "drained, maintenance next" in between', () => {
     const { packs, publish } = mountSent(itemOf('takeOut', FOUR), 'Take out 4 nodes');
     expect(packs.drain).toHaveBeenCalledExactlyOnceWith(FOUR, REASON, 'jdoe');
