@@ -40,9 +40,12 @@ test('the GPU scenario runs to the end and g042 is back to OK', async ({ page })
     timeout: 40_000,
   });
 
-  // The host is back in production: the card is gone and the verdict says so.
+  // The host is back in production: the card is gone and the verdict says so. Resumed while it
+  // still boots from the GPU swap's reset, g042 does not respond in Slurm until its boot ends, a
+  // few seconds after the probe says OK.
   await expect(page.getByRole('region', { name: 'Back to production', exact: true })).toHaveCount(
-    0
+    0,
+    { timeout: 40_000 }
   );
   await expect(page.getByText('In production', { exact: true }).first()).toBeVisible({
     timeout: 40_000,

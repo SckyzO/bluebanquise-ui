@@ -64,11 +64,15 @@ describe('hostAnswers', () => {
     expect(dcgmMetrics(w, 'g001')).toBeNull();
   });
 
-  it('is false for a host whose rack lost its power, whatever Slurm says; true for a mute BMC alone', () => {
+  it('is false for a host that lost its power, even resumed in Slurm; true for a mute BMC, even down in Slurm', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c010');
     h.power = { state: 'bmc', detail: 'no answer' };
     expect(hostAnswers(w, h)).toBe(true);
+    // Slurm's down state does not say the host is dark: it still runs.
+    h.slurm!.down = true;
+    expect(hostAnswers(w, h)).toBe(true);
+    h.slurm!.down = false;
     // Resumed during the outage, the node is in production again: it still runs nothing.
     h.power = { state: 'bmc', detail: 'no route to host (rack power lost)', lost: true };
     expect(h.slurm).toMatchObject({ down: false, drain: false });

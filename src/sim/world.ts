@@ -293,7 +293,7 @@ export function host(w: World, name: string): SimHost {
  */
 export const powered = (h: SimHost): boolean => h.power.state !== 'off' && h.power.lost !== true;
 
-/** The host runs: it is powered and has booted, so its daemons (node_exporter, slurmd) answer. */
+/** The host runs: it is powered and has booted, so its daemons can answer (a slurmd may fail). */
 export const hostRuns = (w: World, h: SimHost): boolean => powered(h) && w.now >= h.upAt;
 
 /** Adds an event, newest first, within the events cap. */
