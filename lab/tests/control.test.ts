@@ -57,6 +57,12 @@ describe('the page, through Apache', () => {
     expect(res.headers.get('content-security-policy')).toBe(PAGE_CSP);
   });
 
+  it('redirects /lab to /lab/', async () => {
+    const res = await fetch(`${HTTP}/lab`, { redirect: 'manual' });
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toMatch(/\/lab\/$/);
+  });
+
   it('serves main.js as JavaScript', async () => {
     const res = await call(`${HTTP}/lab/main.js`);
     expect(res.status).toBe(200);
