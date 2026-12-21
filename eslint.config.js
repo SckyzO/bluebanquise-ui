@@ -13,7 +13,7 @@ const FIXTURES_FOR_TESTS = { group: ['**/fixtures/**'], message: 'Fixtures are f
 const REAL_CLOCK = "Read the world's clock: only src/sim/index.ts reads the real one.";
 const REAL_TIMER = "Use the world's scheduler: only src/sim/index.ts holds real timers.";
 const REAL_DRAW = "Draw from the world's seeded generator (src/sim/rng.ts).";
-const NODE_BUILTIN = 'Import no Node built-in module: the simulator also runs in the browser.';
+const NODE_BUILTIN = 'Load no Node built-in module: the simulator also runs in the browser.';
 // Global objects: code can reach any global through globalThis, window, self or Node's global.
 const GLOBAL_OBJECTS = ['globalThis', 'window', 'self', 'global'];
 const GLOBAL_OBJECT = `/^(?:${GLOBAL_OBJECTS.join('|')})$/`;
@@ -55,7 +55,8 @@ const SIM_MODULE_MESSAGES = {
   'timers/promises': REAL_TIMER,
 };
 // Every Node built-in, by its bare name and its node: name, or by its node: name alone for the
-// modules that exist only under it (node:test, node:sqlite and others).
+// modules that exist only under it (node:test, node:sqlite and others). The list is the one of the
+// Node that runs ESLint: the dev image's for make lint and CI, maybe an older one in an editor.
 const SIM_MODULES = builtinModules.flatMap((name) => {
   const message = SIM_MODULE_MESSAGES[name] ?? NODE_BUILTIN;
   const names = name.startsWith('node:') ? [name] : [name, `node:${name}`];
