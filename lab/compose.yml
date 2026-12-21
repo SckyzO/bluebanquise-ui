@@ -44,8 +44,8 @@ services:
     labels:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
-  # Prometheus on the render: it scrapes the site's exporters. The data directory is the image's
-  # anonymous volume until L4 names the volumes (compose.test.yml puts it in memory).
+  # Prometheus on the render: it scrapes the site's exporters. Its data directory is a named volume
+  # in the demo (compose.demo.yml) and in memory for the tests (compose.test.yml).
   prometheus:
     image: ${LAB_PROMETHEUS_IMAGE:?}
     read_only: true
@@ -91,9 +91,9 @@ services:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
   # Loki, single process, on the loki role's configuration (config/loki.yml). Its data directory is
-  # in memory for the tests (compose.test.yml) and an anonymous volume for the demo
-  # (compose.demo.yml), until L4 names the volumes. No healthcheck: nothing here waits on Loki, and
-  # the lab's health covers it (the image has `loki -health`, should one be needed).
+  # in memory for the tests (compose.test.yml) and a named volume for the demo (compose.demo.yml).
+  # No healthcheck: nothing here waits on Loki, and the lab's health covers it (the image has
+  # `loki -health`, should one be needed).
   loki:
     image: ${LAB_LOKI_IMAGE:?}
     read_only: true

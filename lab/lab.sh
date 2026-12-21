@@ -7,9 +7,11 @@
 #         happened. The exit status is the tests', or that of the step that failed first.
 #   test-slow The slow lab tests (make lab-test-slow): the same steps, with the slow config, the
 #         scenarios that wait for the rules' delays.
-#   up    The demo (make lab-up): the project bbui-lab, one per machine, on 127.0.0.1:18080. A
-#         render written again is read by Prometheus, Alertmanager and Alloy (SIGHUP), and the lab's
-#         health awaited.
+#   up    The demo (make lab-up): the project bbui-lab, one per machine, with Apache, Grafana,
+#         Prometheus and Alertmanager on 127.0.0.1 (18080, 18300, 19090 and 19093, set again by
+#         LAB_HTTP_PORT, LAB_GRAFANA_PORT, LAB_PROMETHEUS_PORT and LAB_ALERTMANAGER_PORT, never to
+#         8080). A render written again is read by Prometheus, Alertmanager and Alloy (SIGHUP), and
+#         the lab's health awaited.
 #   check The render checked (make lab-check) by promtool and amtool, at the versions the lab runs
 #         and at the floors (the oldest the rules and the configuration must still load in), then
 #         config.alloy by alloy validate and lab/config/loki.yml by loki -verify-config, at the
@@ -18,7 +20,8 @@
 #         The running demo driven and followed from the terminal (make lab-scenario, lab-reset,
 #         lab-logs): the next step of a scenario, or its autoplay; a new world; the site's log. Each
 #         refuses when this worktree's lab does not run.
-#   down  The demo stopped, its volumes kept (make lab-down).
+#   down  The demo stopped, its volumes kept: the data of Prometheus, Alertmanager, Loki and Grafana
+#         (make lab-down).
 #   clean The demo stopped and its volumes dropped (make lab-clean).
 #
 # The host needs docker and git.
@@ -43,8 +46,17 @@ ALERTMANAGER_FLOOR_IMAGE=prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c
 # Loki and Alloy (Docker Hub, 2026-12-16): the lab runs them, lab-check loads their files in them.
 LAB_LOKI_IMAGE=grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
 LAB_ALLOY_IMAGE=grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+# Grafana (Docker Hub, 2026-12-16): the demo runs it.
+LAB_GRAFANA_IMAGE=grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+# What the demo publishes, on 127.0.0.1. Set here, for every command that reads compose.demo.yml
+# (up, down, clean, scenario, reset and logs), and kept when the environment has them.
+LAB_HTTP_PORT=${LAB_HTTP_PORT:-18080}
+LAB_GRAFANA_PORT=${LAB_GRAFANA_PORT:-18300}
+LAB_PROMETHEUS_PORT=${LAB_PROMETHEUS_PORT:-19090}
+LAB_ALERTMANAGER_PORT=${LAB_ALERTMANAGER_PORT:-19093}
 export LAB_WORKTREE LAB_UID LAB_GID LAB_SITE_IMAGE LAB_PROMETHEUS_IMAGE LAB_ALERTMANAGER_IMAGE \
-  LAB_LOKI_IMAGE LAB_ALLOY_IMAGE
+  LAB_LOKI_IMAGE LAB_ALLOY_IMAGE LAB_GRAFANA_IMAGE LAB_HTTP_PORT LAB_GRAFANA_PORT \
+  LAB_PROMETHEUS_PORT LAB_ALERTMANAGER_PORT
 
 # The render (make lab-render): its compose file adds the site's host names. Up, run, exec and kill
 # read it; down does not, so that make lab-down and lab-clean work with no render.
@@ -107,11 +119,13 @@ test_down() {
 }
 
 lab_up() {
-  local port="${LAB_HTTP_PORT:-18080}"
-  if [ "$port" = 8080 ]; then
-    echo "lab-up: port 8080 is the demo's, set LAB_HTTP_PORT to another one" >&2
-    exit 1
-  fi
+  local var
+  for var in LAB_HTTP_PORT LAB_GRAFANA_PORT LAB_PROMETHEUS_PORT LAB_ALERTMANAGER_PORT; do
+    if [ "${!var}" = 8080 ]; then
+      echo "lab-up: port 8080 is the demo's, set $var to another one" >&2
+      exit 1
+    fi
+  done
   # A second worktree's up would replace the running demo with its own files: refuse it, and name
   # the worktree whose lab runs.
   local other
@@ -121,7 +135,6 @@ lab_up() {
     echo "lab-up: the lab of $other is running: run make lab-down there first" >&2
     exit 1
   fi
-  export LAB_HTTP_PORT="$port"
   "${demo[@]}" up -d --wait --wait-timeout 60
   # A render written again since the last up is not seen by the running tools until they reload it.
   # Alloy reads config.alloy again on SIGHUP once its first load is done, which its healthcheck,
@@ -129,10 +142,14 @@ lab_up() {
   "${demo[@]}" kill -s SIGHUP prometheus alertmanager alloy
   "${demo[@]}" "${wait_healthy[@]}"
   local pack
+  echo "Control page: http://127.0.0.1:$LAB_HTTP_PORT/lab/"
   for pack in supervision operation slurm; do
-    echo "http://127.0.0.1:$port/webui/$pack/"
+    echo "http://127.0.0.1:$LAB_HTTP_PORT/webui/$pack/"
   done
-  echo "http://127.0.0.1:$port/lab/api/health"
+  echo "Grafana: http://127.0.0.1:$LAB_GRAFANA_PORT/"
+  echo "Prometheus: http://127.0.0.1:$LAB_PROMETHEUS_PORT/"
+  echo "Alertmanager: http://127.0.0.1:$LAB_ALERTMANAGER_PORT/"
+  echo "http://127.0.0.1:$LAB_HTTP_PORT/lab/api/health"
   echo "Logins: lab/users/users.yml"
 }
 
@@ -223,10 +240,9 @@ case "${1:-}" in
     lab_runs logs
     exec "${demo_down[@]}" logs --follow --tail 100 site
     ;;
-  # Prometheus and Alertmanager keep their data in their images' anonymous volumes, and Loki in the
-  # one compose.demo.yml gives it, which a plain down would orphan and clean never removes. Until L4
-  # names the volumes worth keeping, down drops them: drop --volumes from down once it does.
-  down) "${demo_down[@]}" down --volumes ;;
+  # The data of Prometheus, Alertmanager, Loki and Grafana lives in the named volumes of
+  # compose.demo.yml: down keeps them, clean drops them.
+  down) "${demo_down[@]}" down ;;
   clean) "${demo_down[@]}" down --volumes --remove-orphans ;;
   *)
     echo "usage: lab/lab.sh image | test | test-slow | up | check | scenario <id> [auto] | reset | logs | down | clean" >&2
