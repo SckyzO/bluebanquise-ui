@@ -46,6 +46,7 @@ import { othersOn, useClaim } from './claim';
 import { factsOf } from './facts';
 import { alertOf, itemOfHost } from './issues';
 import { ChipBadge } from './ItemsTable';
+import { nodeCount } from './planned';
 import { rowHolding } from './rowFocus';
 import { BACK_TITLE, holderNames } from './rows';
 import { nextStep, stepsOfHosts, whoOf } from './stages';
@@ -68,8 +69,6 @@ const MUTED = 'text-(--color-text-muted)';
 // size's in the stylesheet, and the drawer's `max-w-full` keeps it within the screen: at 390 px it
 // takes the whole width. The end-to-end test measures it.
 const PANEL_WIDTH = 'w-[45rem]';
-
-const nodeCount = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`;
 
 /**
  * "4 nodes, since 11:08 (12 min), nobody on it", "started by alice" for a maintenance nobody
