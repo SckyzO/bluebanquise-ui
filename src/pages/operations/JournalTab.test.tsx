@@ -295,7 +295,9 @@ describe('JournalTab, with a journal that answers late', () => {
         const fast = s.queryJournal;
         s.queryJournal = (q) => {
           asked++;
-          return new Promise((resolve, reject) => waiting.push(() => fast(q).then(resolve, reject)));
+          return new Promise((resolve, reject) =>
+            waiting.push(() => fast(q).then(resolve, reject))
+          );
         };
       },
       answer: () =>

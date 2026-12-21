@@ -137,11 +137,9 @@ function JournalBody() {
           offset: (page - 1) * PAGE_SIZE,
           limit: PAGE_SIZE,
         };
-  // The visit's time, or the period, which the clock slides.
-  const { page: answer, loading, error } = useJournal(
-    query,
-    sinceLeads ? filters.since! : filters.period
-  );
+  // The window the user chose: the visit's time while it leads, else the period the clock slides.
+  const chosen = sinceLeads ? filters.since! : filters.period;
+  const { page: answer, loading, error } = useJournal(query, chosen);
   // A write can leave the page past the last one: go back to the last, which asks again. Set while
   // rendering, as the Operations page does for its dialog.
   const last = Math.max(1, Math.ceil((answer?.total ?? 0) / PAGE_SIZE));
