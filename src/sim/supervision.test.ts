@@ -96,6 +96,28 @@ describe('probePass', () => {
     probePass(w, h, NOW + 1000);
     expect(Object.keys(h.sup.failed)).toEqual(['bmc']);
   });
+
+  it('a host that lost its power fails the gate, every via-SSH check and bmc', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'c129');
+    h.power = { state: 'bmc', detail: 'Redfish: no route to host (rack power lost)', lost: true };
+    probePass(w, h, NOW);
+    expect(Object.keys(h.sup.failed)).toEqual([
+      'ssh',
+      'bmc',
+      'dmesg',
+      'fs_usage',
+      'ib_errors',
+      'mce',
+      'ram_ecc',
+      'services',
+      'drift',
+    ]);
+    expect(h.sup.failed.ssh).toBe(
+      'ssh: connect to host c129 port 22: No route to host (power lost)'
+    );
+    expect(h.sup.failed.dmesg).toBe('Skipped: SSH connection to the host failed');
+  });
 });
 
 describe('on_fail', () => {

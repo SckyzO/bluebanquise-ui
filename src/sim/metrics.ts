@@ -5,9 +5,8 @@
 // Memory is bounded by the rings below, allocated once with the world:
 //   cluster: 4 × 360 doubles (time and three series)                      ≈ 12 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
-import type { PowerState } from '../data/model';
 import type { HostMetric } from '../data/range';
-import type { SimHost, Step, World } from './world';
+import { powered, type SimHost, type Step, type World } from './world';
 
 /** Seconds between two samples, as the scrape-and-record interval of the demo. */
 const SAMPLE_MS = 5000;
@@ -99,8 +98,6 @@ const gpuWave = (t: number) =>
   0.3 * sine(t, 1.7 * MIN, 2.1) +
   0.4 * (hash(7, 7, Math.floor(t / 20_000)) * 2 - 1);
 
-const isUp = (state: PowerState) => state !== 'off';
-
 /**
  * Memory used, in percent, by a host out of memory: 3 % available, under both HostOutOfMemory
  * thresholds. One value, with no noise: predict_linear on it never falls, so
@@ -126,7 +123,11 @@ export function loadRatio(h: SimHost, shift = 0): number {
   );
 }
 
-/** The four host series at `t`, in HOST_METRICS order; the power is NaN while the BMC is mute. */
+/**
+ * The four host series at `t`, in HOST_METRICS order; the power is NaN while the BMC is mute. A
+ * host without power (`powered`) has no load and no memory used, and its chassis is at the room's
+ * temperature.
+ */
 export function hostSample(
   h: SimHost,
   i: number,
@@ -136,7 +137,8 @@ export function hostSample(
   const s = Math.floor(t / 1000);
   const u = (m: number) => hash(i, m, s); // [0, 1)
   const n = (m: number) => u(m) - 0.5;
-  if (!isUp(h.power.state)) return [0, 0, 23 + n(2), 0];
+  const watts = (v: number) => (h.power.state === 'bmc' ? NaN : v);
+  if (!powered(h)) return [0, 0, 23 + n(2), watts(0)];
   const gpus = h.group.gpus > 0;
   const login = h.group.id === 'fn_login';
   const r = loadRatio(h, shift);
@@ -161,8 +163,7 @@ export function hostSample(
   const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2 + boost;
   const base = gpus ? 900 + r * 3700 : h.slurm !== null ? 320 + r * 560 : 420 + u(3) * 60;
   const swing = gpus ? 1 + 0.1 * gpuWave(t) : h.slurm !== null ? 1 + 0.05 * jobWave(t) : 1;
-  const watts = h.power.state === 'bmc' ? NaN : base * swing + n(4) * 30;
-  return [load, mem, temp, watts];
+  return [load, mem, temp, watts(base * swing + n(4) * 30)];
 }
 
 // How far the allocation ratio of the Slurm nodes was from today's at `t`, in the backfill: the

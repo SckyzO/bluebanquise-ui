@@ -6,7 +6,7 @@ import type { PackState } from '../data/wire';
 import { validateReason } from '../data/validate';
 import { audit, startJob } from './jobs';
 import { drainAndRequeue } from './slurm';
-import { after, host, pushEvent, type SimHost, type World } from './world';
+import { after, host, powered, pushEvent, type SimHost, type World } from './world';
 
 // The pack API limit for a reason.
 const MAX_TEXT = 1000;
@@ -26,12 +26,14 @@ export function supervisionState(h: SimHost): PackState {
 // ─── The probe pass ──────────────────────────────────────────────────────────────
 
 // What fails in a pass, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
-// id, then the drift check. The gate fails when the host is off, and every via-SSH probe, the
-// drift check included, behind it; bmc fails when the BMC does not answer; then the faults of the
-// host.
+// id, then the drift check. The gate fails when the host has no power (`powered`: off, or lost
+// with its rack), and every via-SSH probe, the drift check included, behind it; bmc fails when
+// the BMC does not answer; then the faults of the host. A host that boots passes the gate: a
+// probe during a reset outside maintenance, or the rack scenario's probe right after its power
+// returns, would otherwise latch an error and drain the node.
 function failures(h: SimHost): Record<string, string> {
   const name = h.inv.name;
-  const sshDown = h.power.state === 'off';
+  const sshDown = !powered(h);
   const ids = h.inv.probes.map((p) => p.id);
   const ordered = [
     ...ids.filter((p) => p === 'ssh'),
@@ -42,7 +44,8 @@ function failures(h: SimHost): Record<string, string> {
   const failed: Record<string, string> = {};
   for (const probe of ordered) {
     if (probe === 'ssh' && sshDown) {
-      failed[probe] = `ssh: connect to host ${name} port 22: No route to host (powered off)`;
+      const why = h.power.lost === true ? 'power lost' : 'powered off';
+      failed[probe] = `ssh: connect to host ${name} port 22: No route to host (${why})`;
     } else if (viaSsh.has(probe) && sshDown) {
       failed[probe] = 'Skipped: SSH connection to the host failed';
     } else if (probe === 'bmc' && h.power.state === 'bmc') {

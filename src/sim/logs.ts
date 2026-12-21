@@ -2,7 +2,7 @@
 // host of its group runs.
 import { hex, int, pick } from './rng';
 import { USERS } from './slurm';
-import type { SimHost, SimLog, World } from './world';
+import { hostRuns, type SimHost, type SimLog, type World } from './world';
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 
@@ -64,14 +64,15 @@ function lineOf(w: World, h: SimHost): Omit<SimLog, 'ts' | 'host'> {
 }
 
 /**
- * A step of the tick: 2 to 6 lines from hosts that are on, spread over the second that ends at
- * `now`, so the lines stay in order. The log keeps the last `caps.logs`.
+ * A step of the tick: 2 to 6 lines from hosts that run (`hostRuns`: booted, whatever their BMC
+ * says), spread over the second that ends at `now`, so the lines stay in order. The log keeps the
+ * last `caps.logs`.
  */
 export function genLogs(w: World, now: number): void {
   const count = int(w.rand, 2, 6);
   for (let made = 0, tries = 0; made < count && tries < count * 20; tries++) {
     const h = pick(w.rand, w.hosts);
-    if (h.power.state !== 'on') continue;
+    if (!hostRuns(w, h)) continue;
     const ts = now - 1000 + Math.floor(((made + 1) * 1000) / (count + 1));
     w.logs.push({ ts, host: h.inv.name, ...lineOf(w, h) });
     made++;
