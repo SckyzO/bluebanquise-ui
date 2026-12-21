@@ -167,7 +167,7 @@ describe('HostLogs', () => {
 describe('JournalPage', () => {
   /**
    * c017 with a note, a logbook entry and one event; the events leave when `withEvent` is false,
-   * the note and the logbook entry when `withStore` is.
+   * the note and the logbook entry when `withStore` is false.
    */
   function renderPage({ withEvent = true, withStore = true } = {}) {
     const base = hostFixture('c017');
