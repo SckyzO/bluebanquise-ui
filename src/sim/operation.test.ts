@@ -118,6 +118,33 @@ describe('power reset and on', () => {
     expect(last(w, 'c001')).toBe('c001 login: ');
   });
 
+  // c145's slurmd failed in the baseline: Slurm still hears nothing from it once it has booted.
+  it.each([[['reset']], [['off', 'on']]] as PowerAction[][][])(
+    '%j leaves a node whose slurmd fails down "Not responding" after its boot',
+    (actions) => {
+      const w = createWorld(NOW);
+      expect(host(w, 'c145').faults.services).toContain('slurmd inactive (failed)');
+      for (const action of actions) {
+        power(w, ['c145'], action, 'jdoe');
+        run(w);
+      }
+      run(w, 10_000);
+      expect(last(w, 'c145')).toBe('c145 login: ');
+      expect(host(w, 'c145').slurm).toMatchObject({ down: true, reason: 'Not responding' });
+      expect(hostOf(w, 'c145').slurm).toBe('down');
+    }
+  );
+
+  it('brings a node back after its boot once its slurmd works again', () => {
+    const w = createWorld(NOW);
+    delete host(w, 'c145').faults.services;
+    power(w, ['c145'], 'reset', 'jdoe');
+    run(w);
+    run(w, 10_000);
+    expect(host(w, 'c145').slurm).toMatchObject({ down: false, reason: '' });
+    expect(hostOf(w, 'c145').slurm).not.toMatch(/down|drain/);
+  });
+
   it('on a host already on does nothing to its jobs and console', () => {
     const w = createWorld(NOW);
     const before = consoleOf(w, 'g042');
