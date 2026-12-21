@@ -252,14 +252,16 @@ describe('the tables', () => {
     );
   });
 
-  // c145's slurmd fails: a resume leaves it out of production, so its row never goes. The focus
-  // cases below run on the cluster without it.
-  const withoutC145 = (s: Snapshot) => ({ ...s, hosts: s.hosts.filter((h) => h.name !== 'c145') });
+  // A resume leaves a node whose slurmd does not answer out of production, so its row never goes:
+  // c145, whose slurmd fails, and c212, powered off. The focus cases below run on the cluster
+  // without them.
+  const silent = new Set(['c145', 'c212']);
+  const answering = (s: Snapshot) => ({ ...s, hosts: s.hosts.filter((h) => !silent.has(h.name)) });
 
   it('moves the focus to the heading of the panel when the last Resume empties the table', () => {
     vi.useFakeTimers();
     try {
-      renderSlurm({}, undefined, withoutC145);
+      renderSlurm({}, undefined, answering);
       const table = () => within(screen.getByRole('table', { name: 'Out of production' }));
       const buttons = table().getAllByRole('button', { name: /^Resume / });
       act(() => buttons.at(-1)!.focus());
@@ -275,7 +277,7 @@ describe('the tables', () => {
   it('moves the focus to the next row when a Resume removes its own row', () => {
     vi.useFakeTimers();
     try {
-      renderSlurm({}, undefined, withoutC145);
+      renderSlurm({}, undefined, answering);
       const table = () => within(screen.getByRole('table', { name: 'Out of production' }));
       const resumes = () => table().getAllByRole('button', { name: /^Resume / });
       const [first, second] = resumes();

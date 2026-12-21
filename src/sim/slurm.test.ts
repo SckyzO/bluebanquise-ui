@@ -285,6 +285,60 @@ describe('resume', () => {
       reason: '[jdoe] slurmd',
     });
   });
+
+  // A host powered off has no slurmd to answer either: a resume gives it IDLE and NoResp, as it
+  // does c145. The power off is an Operation job, done 1.3 s after it is asked.
+  const resumedOff = (name: string) => {
+    const w = createWorld(NOW);
+    power(w, [name], 'off', 'jdoe');
+    advance(w, NOW + 1300);
+    resume(w, [name], 'jdoe');
+    advance(w, NOW + 1300 + 160);
+    return w;
+  };
+
+  it('leaves a powered-off node idle*, not responding, out of production', () => {
+    const w = resumedOff('c001');
+    expect(host(w, 'c001').slurm).toMatchObject({ drain: false, down: false, reason: '' });
+    expect(slurmHost(w, 'c001')).toMatchObject({
+      slurm_state: 'idle*',
+      state: 'error',
+      text: 'idle* (not responding)',
+      reason: '',
+    });
+    expect(snapshot(w).hosts.find((h) => h.name === 'c001')).toMatchObject({
+      power: 'off',
+      slurm: 'down',
+      packs: { slurm: 'error' },
+    });
+  });
+
+  it('sets a powered-off node down "Not responding" once SlurmdTimeout has passed', () => {
+    const w = resumedOff('c001');
+    const resumed = w.now;
+    advance(w, resumed + SLURMD_TIMEOUT - 1);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: false });
+    advance(w, resumed + SLURMD_TIMEOUT);
+    expect(host(w, 'c001').slurm).toMatchObject({
+      down: true,
+      reason: 'Not responding',
+      reasonAt: resumed + SLURMD_TIMEOUT,
+    });
+    expect(slurmHost(w, 'c001')).toMatchObject({
+      slurm_state: 'down*',
+      text: 'down* (not responding): Not responding',
+    });
+  });
+
+  it('keeps a powered-off node in production when it is powered on before SlurmdTimeout', () => {
+    const w = resumedOff('c001');
+    const resumed = w.now;
+    power(w, ['c001'], 'on', 'jdoe');
+    advance(w, resumed + SLURMD_TIMEOUT);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: false, reason: '' });
+    expect(slurmHost(w, 'c001').state).toBe('ok');
+    expect(slurmHost(w, 'c001').slurm_state).not.toContain('*');
+  });
 });
 
 describe('the scheduler', () => {
