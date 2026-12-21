@@ -1,8 +1,8 @@
 # bluebanquise-ui — Makefile (docker-driven, host-clean).
 #
 # Every target runs in a container as the host UID/GID, so bind-mounted files
-# keep the right owner. The host needs docker, make and git, and flock (util-linux) for the e2e and lab
-# targets and for test-make.
+# keep the right owner. The host needs docker, make and git, and flock (util-linux) for make check,
+# the image builds and the e2e and lab targets.
 
 .DEFAULT_GOAL := help
 
@@ -24,20 +24,27 @@ DOCKER_RUN := docker run --rm -v $(PWD):$(WORKSPACE) -v $(PWD)/.git:$(WORKSPACE)
 export UID := $(HOST_UID)
 export GID := $(HOST_GID)
 
-# The e2e and lab test runs take turns under this lock (tests/e2e-lock.sh). A session that cannot
-# write /tmp passes its own: make test-e2e E2E_LOCK=...
+# The machine lock (tests/e2e-lock.sh). make check, every image build and the e2e and lab test runs
+# take it themselves, so that two of them never run at once; a server they start (make run, lab-up)
+# runs without it. Never wrap one of these targets in flock on this file: the run would wait on
+# itself, and tests/e2e-lock.sh stops it. Other heavy work on the machine takes the same file, as
+# flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 build-image: ## Build the bluebanquise-ui-dev image (UID/GID matched to host)
-	docker build --build-arg USER_UID=$(HOST_UID) --build-arg USER_GID=$(HOST_GID) -t $(DEV_IMAGE) -f docker/Dockerfile.dev .
+	tests/e2e-lock.sh docker build --build-arg USER_UID=$(HOST_UID) --build-arg USER_GID=$(HOST_GID) -t $(DEV_IMAGE) -f docker/Dockerfile.dev .
 
-install: ## pnpm install (in container)
-	$(DOCKER_RUN) $(DEV_IMAGE) pnpm install
+# Exactly what pnpm-lock.yaml records: a frozen install never rewrites the lockfile. make check runs
+# the same command when node_modules is behind (deps).
+PNPM_INSTALL := $(DOCKER_RUN) $(DEV_IMAGE) pnpm install --frozen-lockfile
+
+install: ## pnpm install --frozen-lockfile (in container)
+	$(PNPM_INSTALL)
 
 dev: ## Vite dev server on http://localhost:5173
 	docker compose up dev
@@ -76,10 +83,23 @@ test-build: ## Check dist/: no JavaScript chunk passes 500 kB, the full icon set
 	tests/build/chunk-size.sh
 	tests/build/icon-chunk.sh
 
-check: lint format-check typecheck test test-make build test-build ## lint + format-check + typecheck + test + test-make + build + test-build
+# A merge that changes pnpm-lock.yaml leaves node_modules behind it, and make check would fail on
+# "Cannot find module". pnpm keeps the lockfile it installed in node_modules/.pnpm/lock.yaml: when the
+# two differ, or there is no node_modules, deps runs make install's command first.
+deps:
+	@cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml || { echo "deps: node_modules does not match pnpm-lock.yaml, running make install"; $(PNPM_INSTALL); }
+
+# check's steps, in this order, under the lock make check holds: none of them takes it again.
+check-steps: deps lint format-check typecheck test test-make build test-build
+
+# -j1: the steps run one after the other even under make -j, deps before anything reads node_modules
+# and test-build after build. The line starts make again, so make -n check runs it too: a dry run
+# also waits for the lock.
+check: ## Under the machine lock: make install if node_modules is behind pnpm-lock.yaml, then lint + format-check + typecheck + test + test-make + build + test-build
+	tests/e2e-lock.sh $(MAKE) -j1 --no-print-directory check-steps
 
 image: ## Build the runtime image (bluebanquise-ui:latest)
-	docker build -t $(IMAGE) .
+	tests/e2e-lock.sh docker build -t $(IMAGE) .
 
 # A bare `-e VAR` for a VAR the caller has not set removes VAR from the container, image default
 # included: only the BBUI_* variables set in the environment or on the make command line are passed.
@@ -89,8 +109,9 @@ BBUI_ENV = $(foreach v,$(BBUI_VARS),$(if $(filter-out undefined,$(origin $(v))),
 run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables passed through)
 	docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 $(BBUI_ENV) $(IMAGE)
 
+# The build, then the tests: the lock taken twice in a row, never one inside the other.
 test-e2e-image: ## Playwright e2e against this worktree's own image tag (private docker network, no host port)
-	docker build -t $(E2E_IMAGE) .
+	tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
 	tests/e2e-lock.sh docker/e2e-image.sh $(E2E_IMAGE)
 
 clean-e2e-image: ## Remove this worktree's e2e image (no error when it does not exist)
@@ -98,7 +119,7 @@ clean-e2e-image: ## Remove this worktree's e2e image (no error when it does not 
 
 # The tag is per worktree, from lab/lab.sh (LAB_SITE_IMAGE=name overrides it).
 lab-image: ## Build the lab's site image (never published)
-	lab/lab.sh image
+	tests/e2e-lock.sh lab/lab.sh image
 
 lab-render: ## Render lab/reference/ and the simulator's inventory into lab/.render/ (dev image)
 	$(DOCKER_RUN) $(DEV_IMAGE) sh -c 'pnpm exec vite build --config vite.lab.config.ts --ssr lab/render/main.ts --outDir dist-lab/render && node dist-lab/render/main.js'
@@ -106,11 +127,12 @@ lab-render: ## Render lab/reference/ and the simulator's inventory into lab/.ren
 lab-check: lab-render lab-image ## Check the rendered configuration: promtool and amtool at the pinned versions and the floors, alloy validate, loki -verify-config
 	lab/lab.sh check
 
-# lab/lab.sh holds the logic, so tests/make/lab.sh can check the teardown with a stand-in docker.
-lab-test: lab-image lab-render ## The lab tests: the packs through Apache (no host port, under the e2e lock)
+# lab/lab.sh holds the logic, so tests/make/lab.sh can check the teardown with a stand-in docker. The
+# site's build (lab-image), then the tests: the lock taken twice in a row, never one inside the other.
+lab-test: lab-image lab-render ## The lab tests: the packs through Apache (no host port, under the machine lock)
 	tests/e2e-lock.sh lab/lab.sh test
 
-lab-test-slow: lab-image lab-render ## The slow lab tests: the scenarios that wait for the rules' delays (no host port, under the e2e lock)
+lab-test-slow: lab-image lab-render ## The slow lab tests: the scenarios that wait for the rules' delays (no host port, under the machine lock)
 	tests/e2e-lock.sh lab/lab.sh test-slow
 
 lab-up: lab-image lab-render ## The lab on 127.0.0.1: Apache 18080, Grafana 18300, Prometheus 19090, Alertmanager 19093 (LAB_*_PORT move them), one per machine

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Runs a command while holding the e2e lock, so two e2e or lab test runs on one machine take
-# turns instead of saturating it. The lock file is $E2E_LOCK (the Makefile sets it). The lock is
-# held on file descriptor 9, which the command inherits through exec, so it is released when the
-# command ends. The exit status is the command's. Usage: tests/e2e-lock.sh <command...>
+# Runs a command while holding the machine lock, so that two heavy runs on one machine (make check,
+# an image build, the e2e or the lab tests) take turns instead of saturating it. The lock file is
+# $E2E_LOCK (the Makefile sets it). The lock is held on file descriptor 9, which the command inherits
+# through exec, so it is released when the command ends. The exit status is the command's.
+# Usage: tests/e2e-lock.sh <command...>
 set -euo pipefail
 
 : "${E2E_LOCK:?E2E_LOCK is not set (run through make, or set it to a lock file path)}"
 if ! command -v flock > /dev/null; then
-  echo "e2e-lock: flock (util-linux) is needed to run the e2e and lab tests one at a time" >&2
+  echo "e2e-lock: flock (util-linux) is needed to run make check, the image builds and the e2e and lab tests one at a time" >&2
   exit 1
 fi
 
@@ -15,9 +16,27 @@ if [ -L "$E2E_LOCK" ]; then
   echo "e2e-lock: $E2E_LOCK is a symbolic link, refusing to use it as the lock" >&2
   exit 1
 fi
-exec 9>> "$E2E_LOCK"
+# This run, its parent or a process further up that has the lock file open holds the lock: an outer
+# flock on it around a make target that takes it (with -o, the lock is not handed down, so the
+# parents are read too), or a locked command that starts another locked one. Taking it here would
+# wait for that process, which waits for this run, for ever, and every other heavy run of the
+# machine would wait behind them: stop instead. The open files are read in /proc (Linux; elsewhere,
+# or for a process of another user, nothing matches).
+pid=$$
+while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do
+  for fd in /proc/"$pid"/fd/*; do
+    if [ "$fd" -ef "$E2E_LOCK" ]; then
+      echo "e2e-lock: a parent of this run has $E2E_LOCK open, so taking it here would wait on itself: run the make target without an outer flock on that file" >&2
+      exit 1
+    fi
+  done
+  pid=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/"$pid"/status 2> /dev/null || true)
+done
+# A lock file this user cannot write (another user's, in /tmp) is opened read-only: flock locks it
+# just the same, so the users of one machine take turns too.
+{ exec 9>> "$E2E_LOCK"; } 2> /dev/null || exec 9< "$E2E_LOCK"
 if ! flock -n 9; then
-  echo "e2e-lock: another e2e or lab test run holds $E2E_LOCK, waiting for it to end" >&2
+  echo "e2e-lock: another heavy run holds $E2E_LOCK, waiting for it to end" >&2
   flock 9
 fi
 exec "$@"
