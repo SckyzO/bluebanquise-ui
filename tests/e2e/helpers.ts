@@ -28,9 +28,9 @@ export const SETTINGS_TAB_LABELS = {
 } as const;
 
 /**
- * Switches the role from the user menu, and waits for the menu to close: a test that goes on while
- * it still closes can click through it, or read the page before the role reached it. The role lives
- * in memory and is operator on every load.
+ * Switches the role from the user menu, and waits for the menu to be gone: it stays in the page
+ * while it fades out, where later queries, measurements and screenshots would still find it. The
+ * role lives in memory and is operator on every load.
  */
 export async function switchRole(page: Page, role: 'Viewer' | 'Operator' | 'Admin'): Promise<void> {
   const item = page.getByRole('menuitem', { name: new RegExp(`^${role}:`) });
