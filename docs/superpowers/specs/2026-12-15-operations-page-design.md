@@ -537,10 +537,11 @@ Probe now is not written: it changes nothing (my call).
 | Drain from | Drain the Slurm nodes, as user `bbui`, reason `[bbui] <reason> (plan p-3, alice)` | The same |
 | Start | Start maintenance on every node, as `bbui`. Then the plan is Running | Running |
 | End | Probe now on every node. When the probe job ends: End maintenance on the nodes whose checks all pass with no latched error, then Resume the Slurm ones once that job ends | Resume |
-| A node fails | It stays in maintenance and drained. The plan is Held, with the node listed. In Now the node shows as a maintenance item: "Plan ended: still fails Kernel errors (`dmesg`)" | none |
+| A node fails | It stays in maintenance and drained. The plan is Held, with the node listed. In Now the node shows as a maintenance item: "Plan ended: still fails Kernel errors (`dmesg`)" | Supervision's on_fail drains it again. It stays drained, and the plan is Held, with the node listed |
 
 - Each step writes a journal entry of kind Maintenances, by `bbui`, naming the plan's author. The End maintenance and Resume entries carry `out_since`, the start of the drain, so Back today shows the plan's nodes.
 - A node already in maintenance, or already drained, at the start is left as it is and named in the journal entry.
+- A node changed after the plan took it out is no longer the plan's (maintainer, 2026-12-21). One a person brought back, drained again or put in maintenance is theirs, and counts as back. One that Supervision's on_fail drained again failed: the plan is Held with it, as with a node that fails its probe, unless a person has put it in maintenance since.
 - A plan schedules its timers when it is created. A cancelled plan's timers do nothing when they fire. "End now" runs the end at once. Reset cluster rebuilds the world, plans included.
 - **The plan's signed reason is the written record** (maintainer). Nodes whose probes pass return to production on their own; the others stay in maintenance and appear in Now. This keeps the host page's rule for "Run the remaining steps", which needs a record first.
 
