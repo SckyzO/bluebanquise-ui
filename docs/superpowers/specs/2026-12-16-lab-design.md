@@ -516,7 +516,7 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 
 ### 9. The reference configuration
 
-**Written as inventory variables** (my call, from the brainstorm). It lives in `lab/reference/inventory/group_vars/all/`, in `prometheus.yml`, `prometheus_alerts.yml`, `alertmanager.yml` and `loki.yml`. The render reads them, with the simulator's inventory for the groups, hosts, racks and BMC names, and writes `lab/.render/`. The containers mount nothing else.
+**Written as inventory variables** (my call, from the brainstorm). It lives in `lab/reference/inventory/group_vars/all/`, in `prometheus.yml`, `prometheus_alerts.yml`, `alertmanager.yml` and `loki.yml`. The render reads them, with the simulator's inventory for the groups, hosts, racks and BMC names, and writes `lab/.render/`. What these four files cover, the containers take from the render only. Loki, Apache and Grafana also mount files of their own from `lab/config/`: `loki.yml`, `apache/` and Grafana's data sources.
 
 | Lab file (rendered) | Inventory variable today | Planned or proposed successor | Status |
 |---|---|---|---|
@@ -528,7 +528,7 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 | `targets/<job>/bb_targets.yml` | None (`static_configs`) | `prometheus_server_scrape_mode: file_sd` | Planned |
 | `cluster` on every target | None | `prometheus_additional_labels: { cluster: … }` | Planned |
 | `host`, `fn`, `rack` per target | None | `prometheus_target_inventory_labels: [host, fn, rack]`, default `[]` | Proposed, new |
-| `rules/prod/*.yml`, copied from the alerts repository at `00f2c49`, `slurm.yml` at the commit that fixes it | `prometheus_server_additional_alerts` (today `ipmi_exporter`, `node_exporter`) | The same variable, with the alerts repository's generic files in the role | Planned |
+| `rules/prod/*.yml`, copied from the alerts repository at `00f2c49`, `slurm.yml` at the commit that fixes it | `prometheus_server_additional_alerts`, default `[]` (the role ships `general.yml`, `ipmi_exporter.yml` and `node_exporter.yml`) | The same variable, with the alerts repository's generic files in the role | Planned |
 | `rules/bluebanquise.yml` | `prometheus_server_custom_alerts` | A `bluebanquise` file in the role, or `prometheus_server_custom_alerts_dir` | Proposed |
 | `alertmanager.yml` | `prometheus_server_alertmanager_raw_configuration` | The same, in `*_matchers` | Exists; the inhibition is proposed |
 | `config.alloy` listener, `job`, `host`, `app`, `level` | The loki role (`loki_syslog_ip`, `loki_syslog_port`) | The same | Exists |
@@ -540,8 +540,8 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 **How it feeds the rewrite:**
 
 - **Each proposal becomes an item for the rewrite's PR that owns it:** the inventory labels (labels and file_sd), the inhibition (Alertmanager), the `bluebanquise` group and the choice of alert files (alerts), and the `fn` label (the loki role). `lab/reference/README.md` holds the table above with the reasoning.
-- **CPU-load alerts must exclude compute nodes,** where full load is normal: `HostHighCpuLoad` and `HostSystemSaturation` would otherwise fire on every busy node. With the proposed `fn` label, the collection's copy of `cpu.yml` can select the hosts it watches (for example `fn!~"fn_compute|fn_gpu"`). The lab's copy stays unchanged: it gets no compute-node CPU series (section 4).
-- **Non-regression.** Every proposal is off by default, and `instance` and the job names do not change, by the rewrite's own rule.
+- **CPU-load alerts must exclude compute nodes,** where full load is normal: `HostHighCpuLoad` (CPU use above 85 %) would otherwise fire on every busy node, and `HostSystemSaturation` on every node whose load reaches twice its core count. With the proposed `fn` label, the collection's copy of `cpu.yml` can select the hosts it watches (for example `fn!~"fn_compute|fn_gpu"`) inside its recording rules, which keep neither `host` nor `fn`. The lab's copy stays unchanged: it gets no compute-node CPU series (section 4).
+- **Non-regression.** `instance` and the job names do not change, by the rewrite's own rule. Every proposal is off by default but one: the inhibition adds `host` to the `equal` of the role's default rule. It changes nothing where alerts carry no `host`, which holds for every alert file the role ships, but it is a change of the role's default, and the Alertmanager PR says so.
 - **The lab becomes the rewrite's test bench.** Once the role can render file_sd, the role's render of the lab inventory should equal `lab/.render/`. The lab then swaps its script for the role's output (my call, for later).
 - **When the rewrite decides** names and labels, only `lab/reference/` and BBUI's defaults change (maintainer).
 - **The floor versions** (my call). `make lab-check` also runs `promtool` 2.55 and `amtool` 0.28, the floor the rewrite targets, on the reference files.
