@@ -321,7 +321,7 @@ describe('IssuePanel', () => {
   it('a Slurm node in maintenance still taking jobs has Drain as its Cause, step 1', () => {
     const world = createWorld(NOW);
     // c211 is on, so its slurmd answers: Slurm has it in production once its drain is gone. c212 is
-    // off: Slurm would not hear from it, and would hold it out undrained.
+    // off: even undrained, Slurm would hold it out, not responding.
     Object.assign(simHost(world, 'c211').slurm!, { drain: false, reason: '', reasonAt: null });
     renderAt('/operations?issue=c212', { world });
     const table = nodesTable(screen.getByRole('dialog'));

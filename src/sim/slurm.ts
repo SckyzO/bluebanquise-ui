@@ -282,7 +282,9 @@ function slurmdFails(h: SimHost): boolean {
 }
 
 // Slurm hears from the node's slurmd: its host is not powered off, and its slurmd does not fail.
-// A host whose BMC does not answer may still run, as c330 does: only a host that is off counts.
+// A host whose BMC does not answer may still run, as c330 does: only a host that is off counts. The
+// rack scenario's nodes without power are 'bmc' too: only their down state says they are dark, and
+// a resume clears it.
 function slurmdAnswers(h: SimHost): boolean {
   return h.power.state !== 'off' && !slurmdFails(h);
 }
@@ -306,8 +308,8 @@ export function notResponding(h: SimHost): boolean {
  * A resume asks the node's slurmd to register (scontrol: RESUME gives IDLE and NoResp until it
  * does). A slurmd that fails, or a host that is off, never answers: once SlurmdTimeout has passed,
  * Slurm sets the node down, not responding, unless it is already down or drained by then, or its
- * slurmd answers (the host was powered on meanwhile). Each resume waits on its own: the first wait
- * to end with the node in production and still silent sets it down.
+ * slurmd answers (its host was powered on, or its slurmd came back). Each resume waits on its own:
+ * the first wait to end with the node in production and still silent sets it down.
  */
 export function waitForSlurmd(w: World, h: SimHost): void {
   if (slurmdAnswers(h)) return;
