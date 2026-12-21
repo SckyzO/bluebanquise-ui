@@ -23,6 +23,14 @@ export type GpuMetric =
   | 'gpuPowerW'
   | 'gpuSmClock';
 
+export const isGpuMetric = (metric: string): metric is GpuMetric =>
+  metric === 'gpuTemperature' ||
+  metric === 'gpuMemoryTemperature' ||
+  metric === 'gpuUtilization' ||
+  metric === 'gpuMemoryUsed' ||
+  metric === 'gpuPowerW' ||
+  metric === 'gpuSmClock';
+
 /** A range query on one GPU series of a host: every GPU of the host answers, one series each. */
 export interface GpuRangeQuery {
   metric: GpuMetric;

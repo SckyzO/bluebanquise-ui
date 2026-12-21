@@ -1,10 +1,16 @@
 // The history a range query reads: the measured samples where the rings have them, and a generated
 // past before them. The demo has no recorded past, so a 7-day chart shows a daily rhythm on the
 // scale of the series, and joins the measured samples without a jump.
-import { isClusterMetric, type GpuMetric, type RangeMetric, type RangeQuery } from '../data/range';
+import {
+  isClusterMetric,
+  isGpuMetric,
+  type GpuMetric,
+  type GpuRangeQuery,
+  type RangeMetric,
+  type RangeQuery,
+} from '../data/range';
 import {
   clusterSeries,
-  GPU_RING,
   gpuSeries,
   hash,
   hostSeries,
@@ -39,9 +45,6 @@ export function measuredSince(w: World, metric: RangeMetric | GpuMetric, host?: 
   const oldest = ring[0];
   return oldest === undefined ? w.runStart : Math.max(w.runStart, oldest[0]);
 }
-
-const isGpuMetric = (metric: RangeMetric | GpuMetric): metric is GpuMetric =>
-  GPU_RING.some((m) => m === metric);
 
 function gpuMeasured(w: World, metric: GpuMetric, host: string | undefined): [number, number][] {
   if (host === undefined) throw new Error(`${metric} is a GPU metric: it needs a host`);
@@ -87,17 +90,7 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
  * past on its own scale before it. The utilization stays in [0, 1]. It throws for a host the
  * inventory does not have, a host with no GPU, or a GPU the host does not have.
  */
-export function gpuRangeSeries(
-  w: World,
-  q: {
-    metric: GpuMetric;
-    host: string;
-    start: number;
-    end: number;
-    stepMs: number;
-  },
-  gpu: number
-): [number, number][] {
+export function gpuRangeSeries(w: World, q: GpuRangeQuery, gpu: number): [number, number][] {
   const ring = gpuSeries(w, q.host, gpu, q.metric);
   const key = seriesKey(q.metric, q.host, gpu);
   const bounds: [number, number] | undefined = q.metric === 'gpuUtilization' ? [0, 1] : undefined;

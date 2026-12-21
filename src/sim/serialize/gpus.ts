@@ -9,7 +9,7 @@ import type {
 } from '../../data/wire';
 import { GPU_BUS_IDS, GPU_MEMORY_BYTES, GPU_MODEL } from '../gpus';
 import { gpuRangeSeries } from '../history';
-import { gpuSeries, gpuTotals } from '../metrics';
+import { gpuSeries, gpuTotals, SAMPLE_MS } from '../metrics';
 import { hostRuns } from '../power';
 import { host, type World } from '../world';
 
@@ -27,8 +27,6 @@ export const GPU_QUERIES: Record<GpuMetric, string> = {
 const SCALE: Partial<Record<GpuMetric, number>> = { gpuUtilization: 100, gpuSmClock: 1e-6 };
 
 const GAUGE_WINDOW_MS = 5000;
-/** The simulator's sample interval (`SAMPLE_MS` in metrics.ts): the step a gauge is read on. */
-const SAMPLE_MS = 5000;
 
 // A sample is a string; a value with no sample is "NaN". Rounded as a scrape would not be.
 const text = (v: number): string => (Number.isNaN(v) ? 'NaN' : String(Math.round(v * 1e6) / 1e6));

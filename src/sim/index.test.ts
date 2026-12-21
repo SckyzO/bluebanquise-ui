@@ -1143,7 +1143,7 @@ describe('the GPU answers of the source', () => {
         end: NOW,
         stepMs: 5000,
       })
-    ).rejects.toThrow();
+    ).rejects.toThrow('nope is not in the inventory');
     await expect(source.queryGpus({ host: 'nope', start: NOW - 60_000, end: NOW })).rejects.toThrow(
       'nope is not in the inventory'
     );

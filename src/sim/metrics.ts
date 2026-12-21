@@ -7,13 +7,13 @@
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
 //   GPUs:    7 series × 180 samples × 4 B and 2 counters × 8 B per GPU, 4 GPUs on each of the
 //            64 GPU hosts                                                  ≈ 1.3 MB
-import type { GpuMetric, HostMetric } from '../data/range';
+import { isGpuMetric, type GpuMetric, type HostMetric } from '../data/range';
 import { GPU_BUS_IDS } from './gpus';
 import { powered } from './power';
 import type { SimHost, Step, World } from './world';
 
-/** Seconds between two samples, as the scrape-and-record interval of the demo. */
-const SAMPLE_MS = 5000;
+/** The time between two samples, in ms: the scrape-and-record interval of the demo. */
+export const SAMPLE_MS = 5000;
 /** 30 minutes of cluster samples. */
 const CLUSTER_POINTS = 360;
 /** 15 minutes of samples per host, and per GPU. */
@@ -477,13 +477,15 @@ export function backfillMetrics(w: World): void {
       scales.set(seriesKey(metric, h.inv.name), scaleOf(values));
     }
   }
-  // Each GPU's series, its replays included: a world is made with no GPU heated, so their scale is
-  // all 0, and so is their past. The backfill has filled every ring, so a ring is its window.
+  // Each GPU's chart series. The replays have no scale: no range query draws their past, and the
+  // GPUs table counts them from their ring and their counter. The backfill has filled every ring,
+  // so a ring is its window.
   w.hosts.forEach((h, i) => {
     const n = w.metrics.gpuIndex[i];
     if (n < 0) return;
     for (let g = 0; g < GPUS; g++) {
       GPU_RING.forEach((metric, r) => {
+        if (!isGpuMetric(metric)) return;
         const at = gpuRing(gpuSlot(n, g), r);
         const ring = w.metrics.gpus.subarray(at, at + HOST_POINTS);
         scales.set(seriesKey(metric, h.inv.name, g), scaleOf(ring));

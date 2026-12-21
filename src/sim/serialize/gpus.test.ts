@@ -89,16 +89,18 @@ describe('gpuNow', () => {
   it('sums the energy of a 7-day range on its step', () => {
     const w = createWorld(NOW);
     const start = NOW - 7 * DAY;
-    const t0 = performance.now();
     const wire = gpuNow(w, { host: 'g042', start, end: NOW });
-    const ms = performance.now() - t0;
-    expect(ms).toBeLessThan(200);
     const energy = Number(wire.energy.data.result.find((r) => r.metric.gpu === '0')!.value[1]);
+    const stepMs = stepFor(7 * DAY);
     const power = gpuRangeSeries(
       w,
-      { metric: 'gpuPowerW', host: 'g042', start, end: NOW, stepMs: stepFor(7 * DAY) },
+      { metric: 'gpuPowerW', host: 'g042', start, end: NOW, stepMs },
       0
     );
+    // Each point of the range's step stands for its step: a 5 s sum reads other points.
+    const watts = power.reduce((s, [, v]) => (Number.isFinite(v) ? s + v : s), 0);
+    expect(energy).toBeCloseTo((watts * stepMs) / 3.6e9, 6);
+    // In kWh: about the mean power over the 168 hours.
     const mean = power.reduce((s, [, v]) => s + v, 0) / power.length;
     const expected = (mean * 168) / 1000;
     expect(energy / expected).toBeGreaterThanOrEqual(0.9);

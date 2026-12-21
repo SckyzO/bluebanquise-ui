@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stepFor } from './range';
+import { isGpuMetric, stepFor } from './range';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -18,6 +18,25 @@ describe('stepFor', () => {
       expect(range / step).toBeLessThanOrEqual(360);
       // The smallest such multiple.
       expect(step === 5000 || range / (step - 5000) > 360).toBe(true);
+    }
+  });
+});
+
+describe('isGpuMetric', () => {
+  it('names the six GPU chart series, and no other', () => {
+    for (const metric of [
+      'gpuTemperature',
+      'gpuMemoryTemperature',
+      'gpuUtilization',
+      'gpuMemoryUsed',
+      'gpuPowerW',
+      'gpuSmClock',
+    ]) {
+      expect(isGpuMetric(metric), metric).toBe(true);
+    }
+    // The replays have a ring, not a chart; a host's power is not a GPU's.
+    for (const metric of ['gpuReplays', 'powerW', 'gpuAllocRatio']) {
+      expect(isGpuMetric(metric), metric).toBe(false);
     }
   });
 });
