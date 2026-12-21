@@ -3,6 +3,7 @@
 import type { SlurmState } from '../data/model';
 import { int, pick } from './rng';
 import {
+  after,
   host,
   type PendingJob,
   type SimHost,
@@ -95,15 +96,16 @@ const syncGpus = (node: SlurmNode): void => {
     node.gpus === 0 ? 0 : Math.min(node.gpus, Math.ceil(node.alloc / (node.cpus / node.gpus)));
 };
 
-// A node takes a new job when it is in production: not drained, not down, powered on, and not in
-// maintenance.
+// A node takes a new job when it is in production: not drained, not down, powered on, not in
+// maintenance, and its slurmd answers (sinfo: a node marked `*` is not allocated any new work).
 const takesJobs = (h: SimHost, partition: string) =>
   h.slurm !== null &&
   h.group.partition === partition &&
   !h.slurm.drain &&
   !h.slurm.down &&
   h.power.state === 'on' &&
-  h.sup.maintenance === null;
+  h.sup.maintenance === null &&
+  !slurmdFails(h);
 
 /**
  * Starts a job from its request at `start`, or gives null when it does not fit now. A job on one
@@ -257,8 +259,9 @@ export function killJobs(w: World, h: SimHost): void {
 }
 
 /**
- * A node whose host is powered off: its jobs end, and Slurm marks it down, not responding, unless
- * it is drained (a drained node keeps the reason it was given).
+ * A node Slurm no longer hears from (its host is powered off, or its slurmd did not answer in
+ * time): its jobs end, and Slurm marks it down, not responding, unless it is drained (a drained
+ * node keeps the reason it was given).
  */
 export function loseNode(w: World, h: SimHost): void {
   killJobs(w, h);
@@ -268,11 +271,42 @@ export function loseNode(w: World, h: SimHost): void {
 }
 
 // The services probe of the host says slurmd is not active: its output lists `<unit> <state>`,
-// as c145's baseline fault does ("slurmd inactive (failed), sshd active").
-const slurmdFails = (h: SimHost): boolean =>
-  (h.faults.services ?? '')
-    .split(', ')
-    .some((s) => s.startsWith('slurmd ') && s !== 'slurmd active');
+// as c145's baseline fault does ("slurmd inactive (failed), sshd active"). The scheduler asks it of
+// every node at every tick: a host with no services fault answers at once.
+function slurmdFails(h: SimHost): boolean {
+  const services = h.faults.services;
+  return (
+    services !== undefined &&
+    services.split(', ').some((s) => s.startsWith('slurmd ') && s !== 'slurmd active')
+  );
+}
+
+// slurm.conf SlurmdTimeout: how long slurmctld waits for the slurmd of a node to answer before it
+// sets the node DOWN. 300 s is Slurm's default.
+const SLURMD_TIMEOUT_MS = 300_000;
+
+/**
+ * Slurm hears nothing from the node, as sinfo marks it with `*`: it is down, or in production
+ * while its slurmd fails (a node resumed that never registered). The simulator writes a drained
+ * node without `*`, as it does a drained node powered off.
+ */
+export function notResponding(h: SimHost): boolean {
+  const node = h.slurm!;
+  return node.down || (!node.drain && slurmdFails(h));
+}
+
+/**
+ * A resume asks the node's slurmd to register (scontrol: RESUME gives IDLE and NoResp until it
+ * does). A slurmd that fails never answers: once SlurmdTimeout has passed, Slurm sets the node
+ * down, not responding, unless it is already down or drained by then. Each resume waits on its own:
+ * the first wait to end with the node in production and still silent sets it down.
+ */
+export function waitForSlurmd(w: World, h: SimHost): void {
+  if (!slurmdFails(h)) return;
+  after(w, SLURMD_TIMEOUT_MS, () => {
+    if (!h.slurm!.down && !h.slurm!.drain && slurmdFails(h)) loseNode(w, h);
+  });
+}
 
 /**
  * The host of a node Slurm marked not responding has booted: its slurmd answers again, and the node
