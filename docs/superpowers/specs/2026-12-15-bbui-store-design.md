@@ -1,6 +1,6 @@
 # The BBUI store and its server (phase 2)
 
-Status: approved by the maintainer (2026-12-15)
+Status: approved by the maintainer (2026-12-15). Corrected on 2026-12-21 where the code differs, while planning S2: what the board is built from and where (section 14), the catch-up rule and the preferences and configuration validation, which nothing outside the UI calls before S5 and S6 (sections 9 and 14, "Tests", "Files", "Delivery").
 
 This spec designs the backend BBUI gets in phase 2: a small server with its own database, next to the BlueBanquise packs. It is designed now and coded in phase 2. Nothing here is built before its consumer exists.
 
@@ -446,7 +446,7 @@ A node whose probe fails stays in maintenance and drained, and shows in Now, as 
 
 **Preferences: all in the database, appearance included** (maintainer).
 - **The document** holds today's `Preferences`, the Customizer's appearance (`bbui.appearance`) and the Slurm partitions layout of the user (`bbui.slurm.partitionsLayout`). `Preferences` includes the user's own node map style (`nodeMapStyle`, null to follow the site's), which viewers can set too.
-- **Validation.** The server checks it with the same validation as the UI, which moves to shared code (section 14).
+- **Validation.** The server checks it with the same validation as the UI, which moves to shared code with S6 (section 14).
 - **Node map style, site and personal.** The server reads a style through `validateNodeMapStyle` (`src/components/nodeMapStyle.ts`), which fills a missing or unknown part from the preset and never throws. It refuses with 400 a style where two states of one layer look the same (`blocksSave`), the rule that turns Save off in Settings. Two states that differ only by color are accepted. `useNodeMapStyle` resolves the personal style, else the site's: it and its two providers are the readers that move from `localStorage` to the server.
 - **What stays in the browser.** The memory of the alerts already notified (`bbui.notified`) is about this device's notifications, not a preference.
 - **First login.** When the server has no document yet and the browser holds `bbui.preferences` or `bbui.appearance`, the UI asks once: "Use the settings saved in this browser?", with "Use them" and "Start from the defaults". Either way the server then holds a document, and the browser keys are left alone, for demo mode (my call).
@@ -553,13 +553,15 @@ Phase 2 changes the transport, not the rules.
 **`src/store/`** (my call): plain TypeScript with no DOM and no Node API, imported by the simulator and by the server. It holds:
 - the checks of the writes: texts with `validateReason`, node sets, plan windows, overlaps, the release of a claim that is not yours;
 - the claim rules: take, take over, release, end;
-- the plan state machine: which step is due and what the catch-up rule decides;
-- the board's construction from entries, claims and plans;
-- the role filter of #52, and the preferences and configuration validation.
+- the plan state machine: which step is due, what a step acts on and what the return brings back, and, with S5, what the catch-up rule decides. The simulator runs each step on a world timer, at its time, so nothing calls the catch-up rule before S5's worker, the first to run a step late (corrected while planning S2);
+- the board's construction from entries, claims, plans, the last visits and the first-seen times;
+- the role filter of #52.
+
+The checks of texts, node sets and plan windows stay in `src/data/validate.ts`, which the UI, the simulated packs and the lab's site already share: the store's checks call it. The preferences and configuration validation (`src/app/preferences.ts`, `src/config.ts`, `src/components/nodeMapStyle.ts`) reads `localStorage` and `config.json` in the browser, and nothing else calls it before S6: it moves to shared code with S6, its first server caller (corrected while planning S2).
 
 It takes `now` as an argument and never reads a clock, by the simulator's rule.
 
-**The simulator** (`src/sim/bbui.ts`, `src/sim/planner.ts` from 9.x and 10.x) keeps its world state and calls these rules. **The server** (`server/`) keeps its tables and calls the same rules.
+**The simulator** (`src/sim/bbui.ts`, `src/sim/planner.ts` from 9.x and 10.x, and `src/sim/serialize/bbui.ts`, which builds the board) keeps its world state and calls these rules. **The server** (`server/`) keeps its tables and calls the same rules.
 
 **One contract suite,** `src/store/contract.ts`, describes the store's behavior through its operations (writes, reads, errors, role filter). It runs three ways:
 - against the simulated store;
@@ -589,8 +591,8 @@ The simulator implements each addition when its screen lands, so the contract su
 
 - **Shared rules** (`src/store/`):
   - unit tests of each check and of the claim rules;
-  - the catch-up rule: 14 and 16 minutes late, the end at any lateness, a waiting plan whose end passes;
-  - the return of every row of section 7's table: a node already drained before the plan left alone, a node that fails its probe left in maintenance, a node whose step failed named in `held`;
+  - the catch-up rule, with S5: 14 and 16 minutes late, the end at any lateness, a waiting plan whose end passes;
+  - the return of every row of section 7's table, the rows of `waiting` with S5: a node already drained before the plan left alone, a node that fails its probe left in maintenance, a node whose step failed named in `held`;
   - the board and the role filter.
 - **The contract suite,** on the simulated store, on the server with SQLite in `make check`, and on PostgreSQL in a CI job with a PostgreSQL service container (my call).
 - **Logins:**
@@ -626,7 +628,7 @@ The simulator implements each addition when its screen lands, so the contract su
 
 | File | Content |
 |---|---|
-| `src/store/*.ts` | The shared rules, the board, validation, `contract.ts` |
+| `src/store/*.ts` | The shared rules, the board, the role filter, `contract.ts`; the preferences and configuration validation from S6 |
 | `src/data/storeHttp.ts` | The store over HTTP for the UI |
 | `server/main.ts` | Commands, modes, start |
 | `server/http/` | Static files, headers, `config.json` and its templates, routes, errors, `/healthz`, `/readyz`, `/metrics`, the summary contract |
@@ -673,11 +675,11 @@ Each pull request leaves a working app and adds no code without a user.
 | PR | Title | Content | Needs |
 |---|---|---|---|
 | S1 | `feat(server): serve the UI from a Node server` | `server/http/` for static files, headers, `config.json` with today's template paths, health and metrics; the base path; the Node runtime image without nginx; demo mode only | Nothing |
-| S2 | `refactor(store): share the store rules between the simulator and the server` | `src/store/`, the contract suite on the simulated store; no behavior change | 10.5 (all of the store's simulated rules exist) |
+| S2 | `refactor(store): share the store rules between the simulator and the server` | `src/store/`, the contract suite on the simulated store; no behavior change. The catch-up rule comes with S5, the preferences and configuration validation with S6 | 10.5 (all of the store's simulated rules exist) |
 | S3 | `feat(server): live mode with the packs' logins and the database` | `BBUI_MODE=live`, users files, roles, audit lines, both engines, migrations with the copy, `/me`, `/status`, `hash-password`, `backup`; the user menu in live mode | S1, the lab, the sources' live mode |
 | S4 | `feat(store): notes, claims, logbook, journal and board over HTTP` | The endpoints of #51 and #52; redaction with "Remove text…"; `storeHttp.ts`; the contract suite on SQLite and PostgreSQL | S2, S3 |
 | S5 | `feat(worker): plans, claim ends and silence expiry` | The lock, the tick, the reads, the return of what a plan took out, the catch-up rule, `waiting` and Start now, gaps | S4 |
-| S6 | `feat(store): preferences and site configuration in the store` | Preferences with the one-time import, appearance painting, overrides with the deployed values, retention setting | S3 |
+| S6 | `feat(store): preferences and site configuration in the store` | The preferences and configuration validation in shared code; preferences with the one-time import, appearance painting, overrides with the deployed values, retention setting | S3 |
 | S7 | `feat(history): record alert and host history` | Occurrences, transitions, purge, the reads; the alert panel's and Events tab's counts | S5 |
 | S8 | `feat(ansible): install BBUI with the bluebanquise_ui role` | The summary contract; the role, the systemd unit, Apache, service account, backup timer; README section | S5 |
 | later | With their own designs | The team watch list, following, sharing filters, alert comments in the alert panel, the stats page, and the relay with the sources | S4 to S7 |
