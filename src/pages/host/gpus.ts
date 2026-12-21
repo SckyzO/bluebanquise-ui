@@ -139,9 +139,9 @@ export function shortModel(model: string): string {
 }
 
 /** `4 × NVIDIA H100 80GB HBM3`, or `2 × A · 2 × B`, in the order of the first GPU of each model. */
-export function modelsText(gpus: HostGpu[], short: boolean): string {
+export function modelsText(models: readonly string[], short: boolean): string {
   const counts = new Map<string, number>();
-  for (const g of gpus) counts.set(g.model, (counts.get(g.model) ?? 0) + 1);
+  for (const model of models) counts.set(model, (counts.get(model) ?? 0) + 1);
   return [...counts].map(([model, n]) => `${n} × ${short ? shortModel(model) : model}`).join(' · ');
 }
 

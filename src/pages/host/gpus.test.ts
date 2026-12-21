@@ -72,18 +72,14 @@ describe('shortModel', () => {
 
 describe('modelsText', () => {
   it('counts one model', () => {
-    const four = [0, 1, 2, 3].map((i) => gpu(i));
+    const four = Array<string>(4).fill('NVIDIA H100 80GB HBM3');
     expect(modelsText(four, false)).toBe('4 × NVIDIA H100 80GB HBM3');
     expect(modelsText(four, true)).toBe('4 × H100');
   });
   it('lists the models in the order of their first GPU', () => {
-    const mixed = [
-      gpu(0, { model: 'A' }),
-      gpu(1, { model: 'A' }),
-      gpu(2, { model: 'B' }),
-      gpu(3, { model: 'B' }),
-    ];
-    expect(modelsText(mixed, false)).toBe('2 × A · 2 × B');
+    expect(modelsText(['A', 'A', 'B', 'B'], false)).toBe('2 × A · 2 × B');
+    expect(modelsText(['B', 'A', 'B'], false)).toBe('2 × B · 1 × A');
+    expect(modelsText([], false)).toBe('');
   });
 });
 

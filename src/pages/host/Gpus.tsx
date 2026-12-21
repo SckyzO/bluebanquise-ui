@@ -57,8 +57,11 @@ export function Gpus({
     g.memoryCapacityBytes === null ? [] : [g.memoryCapacityBytes]
   );
   const capacityGB = capacities.length === 0 ? null : Math.max(...capacities) / GB;
+  // Until the GPUs answer, the models the inventory lists, so that the line does not change at the
+  // first answer.
+  const models = now.value === null ? (inventory.gpus ?? []) : gpus.map((g) => g.model);
   const sub = [
-    modelsText(gpus, false),
+    modelsText(models, false),
     `dcgm-exporter, ${phrase}`,
     'now, then min and max over the range',
   ]

@@ -221,6 +221,16 @@ describe('the GPUs section', () => {
     expect(screen.queryByText(/^GPU count/)).toBeNull();
   });
 
+  it('writes the models the inventory lists in the sub line until the GPUs answer', async () => {
+    mount({ ...bent(NO_LINES), queryGpus: () => new Promise<HostGpu[]>(() => {}) });
+    expect(
+      await screen.findByText(
+        '4 × NVIDIA H100 80GB HBM3 · dcgm-exporter, last 30 minutes · now, then min and max over the range'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
   it('draws six charts, the threshold on the temperature alone', async () => {
     // jsdom lays nothing out: give each chart a size, so that Recharts draws its marks.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -439,8 +449,18 @@ describe('the GPUs section', () => {
     expect(within(table()).queryByText('GPU 1')).toBeNull();
     expect(squareOf(rowOf(2), 2).style.backgroundColor).toBe(gpuColor(2));
     expect(within(footRow()).getByText('3 GPUs')).toBeInTheDocument();
+    // The models of the GPUs that answer, no longer the inventory's.
+    expect(screen.getByText(/^3 × NVIDIA H100 80GB HBM3 · /)).toBeInTheDocument();
     const legend = card('gpuTemperature').querySelector<HTMLElement>('[data-gpu-legend]')!;
     expect(squareOf(legend, 2).style.backgroundColor).toBe(gpuColor(2));
+    // GPU 1 keeps its line on the chart: the legend lists it, in its place, with no value now.
+    expect(
+      within(legend)
+        .getAllByText(/^GPU \d$/)
+        .map((el) => el.textContent)
+    ).toEqual(['GPU 0', 'GPU 1', 'GPU 2', 'GPU 3']);
+    expect(within(legend).getByText('GPU 1').parentElement).toHaveTextContent('no sample');
+    expect(squareOf(legend, 1).style.backgroundColor).toBe(gpuColor(1));
   });
 
   it('says no sample for a GPU with no point in the range, and draws the others in their colours', async () => {
