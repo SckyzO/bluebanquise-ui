@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { switchRole } from './helpers';
 
 // Layout checks, shared by the pages that fill or balance their columns. The reference width is
 // 1 600 px; the two-column fills apply from `xl` (1 280 px) up.
@@ -45,11 +46,6 @@ function textBelow(l: Locator) {
   });
 }
 
-async function setViewer(page: Page) {
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
-}
-
 test.describe('overview at 1 600 px', () => {
   test.use({ viewport: { width: 1600, height: 1000 } });
 
@@ -59,7 +55,7 @@ test.describe('overview at 1 600 px', () => {
     const [power, activity] = await bottoms(page, ['Cluster power', 'Activity']);
     expect(Math.abs(power - activity)).toBeLessThanOrEqual(1);
 
-    await setViewer(page);
+    await switchRole(page, 'Viewer');
     await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toHaveCount(0);
     const [powerViewer, alerts] = await bottoms(page, ['Cluster power', 'Firing alerts']);
     expect(Math.abs(powerViewer - alerts)).toBeLessThanOrEqual(1);
@@ -81,7 +77,7 @@ test.describe('overview at 1 600 px', () => {
   test('an empty tile footer is as tall as one with a button', async ({ page }) => {
     await page.goto('/');
     // A viewer gets no button in the Slurm tile. The footer is the last box of the tile's card.
-    await setViewer(page);
+    await switchRole(page, 'Viewer');
     const tiles = page.getByRole('list', { name: 'Data sources' }).getByRole('listitem');
     const footer = (name: string) =>
       tiles.filter({ hasText: name }).locator(':scope > * > :last-child');
@@ -130,7 +126,7 @@ test('just below xl the overview flows, with no overlap and nothing clipped', as
   await regionFits('Activity, scrollable');
 
   // The viewer's Firing alerts card is the filled one: its list grows with the page too.
-  await setViewer(page);
+  await switchRole(page, 'Viewer');
   await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toHaveCount(0);
   await regionFits('Firing alerts, scrollable');
 });

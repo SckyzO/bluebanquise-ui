@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { scrollWidths } from './helpers';
+import { scrollWidths, switchRole } from './helpers';
 
 test('the journal finds a logbook entry, the Notes chip filters it out, and a viewer sees the lock', async ({
   page,
@@ -25,9 +25,7 @@ test('the journal finds a logbook entry, the Notes chip filters it out, and a vi
   await page.getByRole('radio', { name: 'Logbook' }).click();
   await expect(journal.getByRole('row').filter({ hasText: 'NVMe swapped' })).toHaveCount(1);
 
-  // The role lives in memory: switch from the user menu, as a user.
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
+  await switchRole(page, 'Viewer');
   await expect(page.getByText('The journal is locked')).toBeVisible();
   await expect(page.getByText('NVMe swapped')).toHaveCount(0);
 });
@@ -60,12 +58,6 @@ test.describe('the Now tab', () => {
           })
           .filter((row) => !row.startsWith('Back '))
       );
-
-  // The role lives in memory and is operator on every load: switch it from the user menu.
-  async function beViewer(page: Page) {
-    await page.getByRole('button', { name: 'jdoe' }).click();
-    await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
-  }
 
   test('the sidebar opens it on Now, with the seeded counters and rows', async ({ page }) => {
     await page.goto('/');
@@ -184,7 +176,7 @@ test.describe('the Now tab', () => {
   test('a viewer reads who, when and the kind of an update, never a text', async ({ page }) => {
     await page.goto('/operations');
     await expect(rowOf(page, 'io11')).toBeVisible();
-    await beViewer(page);
+    await switchRole(page, 'Viewer');
 
     // Who, when and the kind of entry: io11's note has a text, which the viewer does not get.
     await expect(cellOf(page, 'io11', 'Last update')).toHaveText('25 min ago: note by jdoe');
@@ -536,12 +528,6 @@ test.describe('Overview tiles', () => {
 // The palette's node actions go through the shared dialog and its guards (spec section 7), on the
 // seeded world: c[001-017] are on, so Power reset acts on the 17.
 test.describe('Actions from the palette', () => {
-  // The role lives in memory and is operator on every load: switch it from the user menu.
-  async function beAdmin(page: Page) {
-    await page.getByRole('button', { name: 'jdoe' }).click();
-    await page.getByRole('menuitem', { name: /^Admin:/ }).click();
-  }
-
   test('as the admin, Power reset on c[001-017] with "17" typed goes in 3 batches, then 17 rows done, and the journal says so', async ({
     page,
   }) => {
@@ -549,7 +535,7 @@ test.describe('Actions from the palette', () => {
     test.setTimeout(60_000);
     await page.goto('/operations');
     await expect(page.getByRole('heading', { name: 'Operations', level: 1 })).toBeVisible();
-    await beAdmin(page);
+    await switchRole(page, 'Admin');
 
     await page.keyboard.press('Control+k');
     await page.getByRole('combobox').fill('c[001-017]');
