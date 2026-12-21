@@ -150,7 +150,7 @@ The lab's names come from its rules: the production rules copied from my alerts 
 
 HostOutOfMemory (warning and critical) fires on c288 alone ~5 min after Prometheus starts (OUT_OF_MEMORY_USED 97 %, constant); HostMemoryWillExhaustIn4Hours never goes pending.
 
-CPU-load alerts must leave the compute nodes out. A busy compute node is at full load, so `HostHighCpuLoad` and `HostSystemSaturation` of the alerts repository would fire on every one of them. With the proposed `fn` label, a site's rules can select the hosts they watch, for example `fn!~"fn_compute|fn_gpu"`, inside the CPU recording rules, since the series they record carry neither `host` nor `fn` (`lab/reference/README.md`, proposal 3).
+CPU-load alerts must leave the compute nodes out. A busy compute node is at full load, so `HostHighCpuLoad` of the alerts repository (utilization above 85 %) would fire on every one of them. With the proposed `fn` label, a site's rules can select the hosts they watch, for example `fn!~"fn_compute|fn_gpu"`, inside the CPU recording rules, since the series they record carry neither `host` nor `fn` (`lab/reference/README.md`, proposal 3).
 
 A silence made from the UI matches on `alertname` and `host` equal (`silence` in `src/sim/alerts.ts`), so an alert needs those two labels to be silenced from the screen.
 

@@ -1,8 +1,8 @@
 # The reference monitoring configuration
 
-This folder holds the monitoring configuration the lab runs. It is written as BlueBanquise inventory variables, so the monitoring rewrite of the collection can take it as it is. `make lab-render` turns these four files and the simulator's inventory into `lab/.render/`, the files the lab's containers mount. The containers get their configuration from there and nowhere else. The design is in the lab spec, `docs/superpowers/specs/2026-12-16-lab-design.md`, section 9.
+This folder holds the monitoring configuration the lab runs. It is written as BlueBanquise inventory variables, so the monitoring rewrite of the collection can take it as it is. `make lab-render` turns these four files, the simulator's inventory and the lab's own rules (`lab/config/rules/prod/`, `lab/config/demo.yml`) into `lab/.render/`. What the four files cover, the lab's containers take from the render only. Loki, Apache and Grafana also mount files of their own from `lab/config/`. The design is in the lab spec, `docs/superpowers/specs/2026-12-16-lab-design.md`, section 9.
 
-Each variable has a status, written in a comment above it:
+The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`, and the table below, give each variable one of these statuses. In `loki.yml`, every variable is the loki role's except `loki_group_label`, which is proposed.
 
 - **Exists:** the `prometheus` or `loki` role has the variable today.
 - **Planned:** the rewrite of the `prometheus` role plans it.
@@ -41,7 +41,7 @@ Each variable has a status, written in a comment above it:
 
 ## The proposals
 
-Each proposal is an item for the pull request of the rewrite that owns it. All four are off by default, and none of them changes `instance` or a job name: that is the rewrite's own non-regression rule.
+Each proposal is an item for the pull request of the rewrite that owns it. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference.
 
 ### 1. Inventory labels on every target (the labels and file_sd PR)
 
@@ -75,7 +75,7 @@ inhibit_rules:
 
 - **The role's default** (`source_match`, `target_match`, `equal: [alertname, cluster, service]`) compares no host. A critical alert on one host then mutes the warning of the same alert on every host of the cluster. In the lab, c288 is out of memory, so `HostOutOfMemory` fires on it at critical: with the role's default, it would also mute a `HostOutOfMemory` warning on any other host. With `host` in `equal`, it mutes the warning on c288 only.
 - **Shown by a lab test.** Test 9 (`lab/tests/slow/inhibit.test.ts`, `make lab-test-slow`) posts a critical and a warning of one alert on c040 and a warning on c041. The critical mutes c040's warning and leaves c041's.
-- **Non-regression.** Alertmanager treats a missing label and an empty one as the same. On a site whose alerts carry no `host`, the rule mutes exactly what it mutes today. The move to `*_matchers` is already planned.
+- **What changes for a site.** Alertmanager treats a missing label and an empty one as the same. On a site whose alerts carry no `host`, the rule mutes exactly what it mutes today, and none of the alert files the role ships carries `host`. A site whose alerts already carry `host`, through its own relabeling, sees the change: a critical alert stops muting the same alert's warning on its other hosts. That is the fix, and the rewrite's release notes should name it as a behaviour change. The move to `*_matchers` is already planned.
 - **The second rule** is what BBUI expects: a host down mutes its error and its BMC. It names alerts that a site gets only from proposal 3 and the alerts repository, so it does nothing before they load, and it belongs to the alerts lot. The `host=~".+"` guard on the source matters on a site with no `host` label: without it, any down node would mute every `IpmiExporterDown` that has no `host` either.
 - **A limit.** Three alerts of the alerts repository's `cpu.yml` carry no `host`: `HostHighCpuLoad`, `HostCpuHighIowait` and `HostSystemSaturation`. Their recording rules keep `instance`, `job` and `cluster`, or only `instance` and `cluster` for the load per core. Their critical still mutes their warning on every host of the cluster. The fix belongs to the alerts lot: keep `host` (and `fn`, see proposal 3) in those recording rules. In the lab, only the login and service hosts serve per-CPU series.
 
@@ -103,8 +103,8 @@ inhibit_rules:
   - The recording rule feeds BBUI's memory chart. It aggregates nothing, so `host` stays.
   - In the role, the group would be a `bluebanquise` file, or a file in `prometheus_server_custom_alerts_dir`.
 
-- **CPU-load alerts must leave the compute nodes out.** A busy compute node is at full load, and `HostHighCpuLoad` and `HostSystemSaturation` would fire on every one of them. With the `fn` label, the collection's copy of `cpu.yml` can select the hosts it watches. The selector has to go into the recording rules (for example `node_cpu_seconds_total{mode="idle", fn!~"fn_compute|fn_gpu"}`), or the rules have to keep `fn` in their `by`, since the alerts read the recorded series. The lab's copy stays unchanged: its compute and GPU nodes serve no per-CPU series.
-- **What fires at rest in the lab.** HostOutOfMemory (warning and critical) fires on c288 alone ~5 min after Prometheus starts (OUT_OF_MEMORY_USED 97 %, constant); HostMemoryWillExhaustIn4Hours never goes pending. `PrometheusAlertmanagerE2eDeadManSwitch` fires forever, at `critical`, by design: its rule says that its absence from the notification channel means the alerting chain is broken. BBUI is to hide it through a setting (lab spec, section 8, `alerts.ignore`).
+- **CPU-load alerts must leave the compute nodes out.** A busy compute node is at full load, so `HostHighCpuLoad` (utilization above 85 %) would fire on every one of them. With the `fn` label, the collection's copy of `cpu.yml` can select the hosts it watches. The selector has to go into the recording rules (for example `node_cpu_seconds_total{mode="idle", fn!~"fn_compute|fn_gpu"}`), or the rules have to keep `fn` in their `by`, since the alerts read the recorded series. The lab's copy stays unchanged: its compute and GPU nodes serve no per-CPU series.
+- **Memory and the dead man switch at rest in the lab.** HostOutOfMemory (warning and critical) fires on c288 alone ~5 min after Prometheus starts (OUT_OF_MEMORY_USED 97 %, constant); HostMemoryWillExhaustIn4Hours never goes pending. `PrometheusAlertmanagerE2eDeadManSwitch` fires forever, at `critical`, by design: its rule says that its absence from the notification channel means the alerting chain is broken. BBUI is to hide it through a setting (lab spec, section 8, `alerts.ignore`).
 - **Off by default.** The variable keeps its default, and a file loads only when a site names it.
 
 ### 4. The `fn` label in Loki (the loki role PR)
