@@ -190,7 +190,10 @@ describe('the production memory rules on a quiet cluster', () => {
         }
       }
       expect([...met].sort()).toEqual([]);
-      // The busy nodes still use most of their memory: the run read a loaded cluster.
+      // The run read every host but c212, which is off, and the busy nodes still use most of their
+      // memory: it read a loaded cluster.
+      expect(scraped.size).toBe(w.hosts.length - 1);
+      expect(scraped.has('c212')).toBe(false);
       expect(highestUsed).toBeGreaterThan(65);
     },
     QUIET_RUN_TIMEOUT
