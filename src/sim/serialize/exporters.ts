@@ -2,9 +2,9 @@
 // dcgm-exporter on each host, ipmi_exporter once for all the BMCs, slurm_exporter and the
 // Supervision exporter once for the cluster. Pure functions of the world:
 // every value reads the world clock and the hash of `metrics.ts`, and nothing draws.
-import { GPU_BUS_IDS, GPU_MODEL } from '../gpus';
+import { GPU_BUS_IDS, GPU_MEMORY_BYTES, GPU_MODEL } from '../gpus';
 import { partitionsOf } from '../inventory';
-import { hash, hostSample, loadRatio } from '../metrics';
+import { gpuSample, gpuTotals, hostSample, loadRatio } from '../metrics';
 import { hostRuns } from '../power';
 import { slurmState } from '../slurm';
 import { supervisionState } from '../supervision';
@@ -123,34 +123,80 @@ export function dcgmMetrics(w: World, name: string): string | null {
   const h = host(w, name);
   if (h.group.gpus === 0 || !hostAnswers(w, h)) return null;
   const i = hostIndex(w, name);
-  const s = Math.floor(w.now / 1000);
-  const r = loadRatio(h);
-  const gpus = Array.from({ length: GPUS }, (_, g) => {
-    const labels: Labels = {
+  const gpus = Array.from({ length: GPUS }, (_, g) => ({
+    labels: {
       gpu: String(g),
       device: `nvidia${g}`,
       modelName: GPU_MODEL,
       pci_bus_id: GPU_BUS_IDS[g],
       hostname: name,
-    };
-    // A GPU a scenario heats runs as at full load, plus the heat: its fault heats it, not the
-    // host's jobs, so it stays hot when they leave.
-    const heat = g === 2 ? h.heat : 0;
-    const temp = 38 + 30 * (heat > 0 ? 1 : r) + 2 * (hash(i, 20 + g, s) - 0.5) + heat;
-    return { labels, temp, xid: h.xid[g] ?? 0 };
-  });
+    } satisfies Labels,
+    v: gpuSample(h, i, g, w.now),
+    totals: gpuTotals(w, name, g),
+    xid: h.xid[g] ?? 0,
+  }));
+  type Gpu = (typeof gpus)[number];
+  const per = (get: (g: Gpu) => number): Sample[] => gpus.map((g) => [g.labels, get(g)]);
   return text([
+    family(
+      'DCGM_FI_DEV_SM_CLOCK_HERTZ',
+      'SM clock frequency in hertz.',
+      'gauge',
+      per((g) => g.v.smClockHz)
+    ),
+    family(
+      'DCGM_FI_DEV_MEMORY_TEMP_CELSIUS',
+      'Memory temperature (in C).',
+      'gauge',
+      per((g) => g.v.memoryTemperature)
+    ),
     family(
       'DCGM_FI_DEV_GPU_TEMP_CELSIUS',
       'GPU temperature (in C).',
       'gauge',
-      gpus.map((g) => [g.labels, g.temp])
+      per((g) => g.v.temperature)
+    ),
+    family(
+      'DCGM_FI_DEV_BOARD_POWER_WATTS',
+      'Power draw (in W).',
+      'gauge',
+      per((g) => g.v.powerW)
+    ),
+    family(
+      'DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL',
+      'GPU energy consumed since the driver was reloaded in joules.',
+      'counter',
+      per((g) => g.totals.energyJ)
+    ),
+    family(
+      'DCGM_FI_DEV_PCIE_REPLAY_TOTAL',
+      'Total number of PCIe retries.',
+      'counter',
+      per((g) => g.totals.replays)
+    ),
+    family(
+      'DCGM_FI_DEV_GPU_UTIL_RATIO',
+      'GPU utilization as a ratio.',
+      'gauge',
+      per((g) => g.v.utilization)
     ),
     family(
       'DCGM_FI_DEV_XID_ERROR',
       'Value of the last XID error encountered.',
       'gauge',
-      gpus.map((g) => [g.labels, g.xid])
+      per((g) => g.xid)
+    ),
+    family(
+      'DCGM_FI_DEV_FB_CAPACITY_BYTES',
+      'Total framebuffer capacity in bytes.',
+      'gauge',
+      per(() => GPU_MEMORY_BYTES)
+    ),
+    family(
+      'DCGM_FI_DEV_FB_USED_BYTES',
+      'Used framebuffer memory in bytes.',
+      'gauge',
+      per((g) => g.v.memoryUsedBytes)
     ),
   ]);
 }
