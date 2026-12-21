@@ -4,9 +4,10 @@
 // every value reads the world clock and the hash of `metrics.ts`, and nothing draws.
 import { partitionsOf } from '../inventory';
 import { hash, hostSample, loadRatio } from '../metrics';
+import { hostRuns } from '../power';
 import { slurmState } from '../slurm';
 import { supervisionState } from '../supervision';
-import { host, hostRuns, type SimHost, type World } from '../world';
+import { host, type SimHost, type World } from '../world';
 import { slurmHosts } from './slurm';
 
 /** The text format of client_golang. */

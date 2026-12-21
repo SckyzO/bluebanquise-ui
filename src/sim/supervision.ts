@@ -5,8 +5,9 @@ import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
 import { validateReason } from '../data/validate';
 import { audit, startJob } from './jobs';
+import { powered } from './power';
 import { drainAndRequeue } from './slurm';
-import { after, host, powered, pushEvent, type SimHost, type World } from './world';
+import { after, host, pushEvent, type SimHost, type World } from './world';
 
 // The pack API limit for a reason.
 const MAX_TEXT = 1000;

@@ -6,7 +6,8 @@
 //   cluster: 4 × 360 doubles (time and three series)                      ≈ 12 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
 import type { HostMetric } from '../data/range';
-import { powered, type SimHost, type Step, type World } from './world';
+import { powered } from './power';
+import type { SimHost, Step, World } from './world';
 
 /** Seconds between two samples, as the scrape-and-record interval of the demo. */
 const SAMPLE_MS = 5000;

@@ -1,8 +1,9 @@
 // The journal lines of the hosts, as Promtail ships them to Loki: a few a tick, from the units a
 // host of its group runs.
+import { hostRuns } from './power';
 import { hex, int, pick } from './rng';
 import { USERS } from './slurm';
-import { hostRuns, type SimHost, type SimLog, type World } from './world';
+import type { SimHost, SimLog, World } from './world';
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 
