@@ -13,7 +13,7 @@ import type {
   BbuiThread,
   BbuiPlan,
 } from '../../data/wire';
-import { claimOf, type SimEntry } from '../bbui';
+import { claimOf, type StoreEntry } from '../bbui';
 import type { SimPlan } from '../planner';
 import { host, type World } from '../world';
 
@@ -26,7 +26,7 @@ const iso = (at: number) => new Date(at).toISOString();
 export function bbuiHost(w: World, name: string): BbuiHostRecord {
   host(w, name);
   const claim = claimOf(w, name);
-  const on = (kind: SimEntry['kind']) =>
+  const on = (kind: StoreEntry['kind']) =>
     w.bbui.entries.filter((e) => e.kind === kind && e.hosts.includes(name));
   return {
     host: name,
@@ -62,11 +62,11 @@ const meets = (a: readonly string[], b: ReadonlySet<string>) => a.some((name) =>
  * else the newest note of that time, else its own text. With no time out known, nothing is known to
  * have been written while they were out: its own text.
  */
-function titleOf(entries: readonly SimEntry[], back: SimEntry): string {
+function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   const { outSince } = back;
   if (outSince === undefined || outSince === null) return back.text;
   const hosts = new Set(back.hosts);
-  const meanwhile = (kind: SimEntry['kind']) =>
+  const meanwhile = (kind: StoreEntry['kind']) =>
     // Newest first: the first one found is the newest.
     entries.find(
       (e) => e.kind === kind && outSince <= e.at && e.at <= back.at && meets(e.hosts, hosts)
@@ -101,7 +101,7 @@ export function boardOf(w: World, who: Identity, today: number): BbuiBoard {
   const { entries, claims, lastVisit, firstSeen } = w.bbui;
   const canRead = who.role !== 'viewer';
   const visit = lastVisit.get(who.user) ?? null;
-  const toEntry = (e: SimEntry): BbuiBoardEntry => ({
+  const toEntry = (e: StoreEntry): BbuiBoardEntry => ({
     id: e.id,
     kind: e.kind,
     hosts: fold(e.hosts),
@@ -164,7 +164,7 @@ export function boardOf(w: World, who: Identity, today: number): BbuiBoard {
   };
 }
 
-const toWire = (e: SimEntry): BbuiJournalEntry => ({
+const toWire = (e: StoreEntry): BbuiJournalEntry => ({
   id: e.id,
   kind: e.kind,
   hosts: fold(e.hosts),
@@ -185,9 +185,9 @@ const toWire = (e: SimEntry): BbuiJournalEntry => ({
  * set holds it; the hosts filter keeps an entry whose set holds one of them. The authors are those
  * of the window, whatever the other filters: the Person filter's options.
  */
-export function journalPage(entries: readonly SimEntry[], q: JournalQuery): BbuiJournalPage {
+export function journalPage(entries: readonly StoreEntry[], q: JournalQuery): BbuiJournalPage {
   const text = q.text.trim().toLowerCase();
-  const said = (e: SimEntry) =>
+  const said = (e: StoreEntry) =>
     [e.action, e.text, e.part, e.serial, e.ticket, e.by].some((f) =>
       f?.toLowerCase().includes(text)
     ) || e.hosts.some((h) => h.toLowerCase() === text);
@@ -217,7 +217,11 @@ const THREAD_LIMIT = 200;
  * no host is in no thread), the 200 newest, given oldest first. `more` when the window held more.
  * The entries come newest first, as the world keeps them.
  */
-export function threadOf(entries: readonly SimEntry[], hosts: string[], since: number): BbuiThread {
+export function threadOf(
+  entries: readonly StoreEntry[],
+  hosts: string[],
+  since: number
+): BbuiThread {
   const wanted = new Set(hosts);
   const found = entries.filter((e) => since <= e.at && e.hosts.some((h) => wanted.has(h)));
   return {

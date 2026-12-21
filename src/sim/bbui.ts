@@ -20,11 +20,13 @@ import { notResponding } from './slurm';
 import { supervisionState } from './supervision';
 import { host, type SimHost, type Step, type World } from './world';
 
+// The store's entries: one list, the journal, each entry under an id whose prefix says its kind.
+
 /**
  * An entry of the store: a note (`n-`), a logbook entry (`l-`), an action, a claim event or a plan's
  * (`j-`).
  */
-export interface SimEntry {
+export interface StoreEntry {
   id: string;
   kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan';
   /** The nodes it is on; none for an action on no host. */
@@ -47,13 +49,200 @@ export interface SimEntry {
   plan?: string;
 }
 
+/** The prefix of an entry's id, by its kind. */
+export const ENTRY_PREFIX: Record<StoreEntry['kind'], string> = {
+  note: 'n',
+  logbook: 'l',
+  action: 'j',
+  claim: 'j',
+  plan: 'j',
+};
+
+// The store's claims and their rules: what a user takes, what they let go of, and when a claim
+// ends. They read the claims as given: the caller keeps them and writes the entries they call for.
+
 /** A claim (`c-`): the nodes one user took together. */
-export interface SimClaim {
+export interface StoreClaim {
   id: string;
   hosts: string[];
   by: string;
   /** World clock, ms. */
   since: number;
+}
+
+// The claim of each host held, in one pass over the claims rather than one per host.
+function holders(claims: readonly StoreClaim[]): Map<string, StoreClaim> {
+  const by = new Map<string, StoreClaim>();
+  for (const c of claims) for (const name of c.hosts) by.set(name, c);
+  return by;
+}
+
+/**
+ * Takes the hosts out of their claims, in place, and gives the claims that still hold a host. A
+ * claim left with no host ends with no entry of its own: the take over or the release that emptied
+ * it says so.
+ */
+export function leave(claims: StoreClaim[], hosts: readonly string[]): StoreClaim[] {
+  const gone = new Set(hosts);
+  for (const c of claims) c.hosts = c.hosts.filter((name) => !gone.has(name));
+  return claims.filter((c) => c.hosts.length > 0);
+}
+
+/**
+ * What the user takes of the hosts: those nobody holds, and with `takeOver` the other users' too,
+ * each once, in the order given. The user's own hosts stay in their claim. The action is
+ * `take over` when it takes a host from someone, else `take`; null when nothing is left to take.
+ */
+export function takeOf(
+  claims: readonly StoreClaim[],
+  hosts: readonly string[],
+  user: string,
+  takeOver: boolean
+): { hosts: string[]; action: 'take' | 'take over' } | null {
+  const held = holders(claims);
+  const taken = [...new Set(hosts)].filter((name) => {
+    const claim = held.get(name);
+    return claim === undefined || (takeOver && claim.by !== user);
+  });
+  if (taken.length === 0) return null;
+  const over = taken.some((name) => held.has(name));
+  return { hosts: taken, action: over ? 'take over' : 'take' };
+}
+
+/**
+ * The user's own hosts among these, each once, in the order given: what a release lets go of.
+ * Throws when the user holds none of them, the store's 409: nobody holds them, or others do.
+ */
+export function releaseOf(
+  claims: readonly StoreClaim[],
+  hosts: readonly string[],
+  user: string
+): string[] {
+  const held = holders(claims);
+  const names = [...new Set(hosts)];
+  const mine = names.filter((name) => held.get(name)?.by === user);
+  if (mine.length === 0) {
+    const others = names.filter((name) => held.has(name));
+    if (others.length === 0) throw new Error(`There is no claim on ${fold(names)}.`);
+    const by = [...new Set(others.map((name) => held.get(name)!.by))];
+    throw new Error(
+      `${by.join(', ')} ${by.length === 1 ? 'is' : 'are'} on ${fold(others)}, not ${user}.`
+    );
+  }
+  return mine;
+}
+
+/**
+ * The claims that end: those whose every host is `clear`. One host clear is not enough: the claim
+ * holds the nodes taken together.
+ */
+export function endedClaims(
+  claims: readonly StoreClaim[],
+  clear: (host: string) => boolean
+): StoreClaim[] {
+  return claims.filter((c) => c.hosts.every((name) => clear(name)));
+}
+
+// The checks of the store's writes, made before it writes anything: each throws the message the
+// user sees, the first refusal in the order given. `known` says whether the store knows a host.
+
+/** Throws `<what> needs a user.` for a blank user. */
+export function needUser(user: string, what: string): void {
+  if (user.trim() === '') throw new Error(`${what} needs a user.`);
+}
+
+// Throws for the first host the store does not know, as the inventory words it.
+function needKnown(hosts: readonly string[], known: (host: string) => boolean): void {
+  for (const name of hosts) if (!known(name)) throw new Error(`${name} is not in the inventory`);
+}
+
+/**
+ * A note's checks: a node at least, every one known, a user, then a text of one line of 1 to
+ * `STORE_TEXT_MAX` characters (`validateNote`).
+ */
+export function checkNote(
+  hosts: readonly string[],
+  text: string,
+  user: string,
+  known: (host: string) => boolean
+): void {
+  if (hosts.length === 0) throw new Error('A note needs a node.');
+  needKnown(hosts, known);
+  needUser(user, 'A note');
+  const error = validateNote(text);
+  if (error !== null) throw new Error(error);
+}
+
+/**
+ * A logbook entry's checks: a known host, a user, the text, then the part, serial and ticket, each
+ * refusal naming its field (`validateLogbookField`). Gives the fields trimmed, a blank optional one
+ * as null.
+ */
+export function logbookFields(
+  host: string,
+  entry: BbuiLogbookPost,
+  user: string,
+  known: (host: string) => boolean
+): BbuiLogbookPost {
+  needKnown([host], known);
+  needUser(user, 'A logbook entry');
+  const error = validateLogbookField('text', entry.text);
+  if (error !== null) throw new Error(error);
+  const optional = (field: 'part' | 'serial' | 'ticket'): string | null => {
+    const text = entry[field] ?? '';
+    const refused = validateLogbookField(field, text);
+    if (refused !== null) throw new Error(refused);
+    return text.trim() === '' ? null : text.trim();
+  };
+  const part = optional('part');
+  const serial = optional('serial');
+  const ticket = optional('ticket');
+  return { text: entry.text.trim(), part, serial, ticket };
+}
+
+/**
+ * An action record's checks: every host known, a user, then a reason of one line of at most
+ * `STORE_TEXT_MAX` characters, or none. No host is allowed: a silence with no host matcher.
+ */
+export function checkActionRecord(
+  record: ActionRecord,
+  user: string,
+  known: (host: string) => boolean
+): void {
+  needKnown(record.hosts, known);
+  needUser(user, 'An action');
+  const error = validateOptionalLine(record.text, STORE_TEXT_MAX, 'reason');
+  if (error !== null) throw new Error(error);
+}
+
+/** A claim's checks: every host known, then a user. No host is nothing to take, not a refusal. */
+export function checkClaim(
+  hosts: readonly string[],
+  user: string,
+  known: (host: string) => boolean
+): void {
+  needKnown(hosts, known);
+  needUser(user, 'A claim');
+}
+
+/** A release's checks: a node at least, every one known, then a user. */
+export function checkRelease(
+  hosts: readonly string[],
+  user: string,
+  known: (host: string) => boolean
+): void {
+  if (hosts.length === 0) throw new Error('A release needs a node.');
+  needKnown(hosts, known);
+  needUser(user, 'A release');
+}
+
+/**
+ * A silence link's checks: a node at least, every one known. Whether the silence exists is
+ * Alertmanager's to say, not the store's.
+ */
+export function checkSilenceLink(hosts: readonly string[], known: (host: string) => boolean): void {
+  if (hosts.length === 0) throw new Error('A silence link needs a node.');
+  needKnown(hosts, known);
 }
 
 /** A silence set until the maintenance of its nodes ends: the worker expires it then. */
@@ -62,25 +251,16 @@ export interface SimSilenceLink {
   hosts: string[];
 }
 
-const PREFIX: Record<SimEntry['kind'], string> = {
-  note: 'n',
-  logbook: 'l',
-  action: 'j',
-  claim: 'j',
-  plan: 'j',
-};
-
-function needUser(user: string, what: string): void {
-  if (user.trim() === '') throw new Error(`${what} needs a user.`);
-}
+// The store's `known` on the world: the hosts of its inventory.
+const known = (w: World) => (name: string) => w.byName.has(name);
 
 /**
  * Writes an entry under the store's next id, in its place by time (a tie goes to the higher id), so
  * the list stays newest first; past `caps.store` the oldest goes. Every write moves the revision.
  * The store's own writers check what they write first: this one checks nothing.
  */
-export function write(w: World, entry: Omit<SimEntry, 'id'>): SimEntry {
-  const made: SimEntry = { id: `${PREFIX[entry.kind]}-${w.bbui.nextId++}`, ...entry };
+export function write(w: World, entry: Omit<StoreEntry, 'id'>): StoreEntry {
+  const made: StoreEntry = { id: `${ENTRY_PREFIX[entry.kind]}-${w.bbui.nextId++}`, ...entry };
   const { entries } = w.bbui;
   const place = entries.findIndex((e) => e.at <= made.at);
   entries.splice(place === -1 ? entries.length : place, 0, made);
@@ -101,12 +281,8 @@ export function addNote(
   text: string,
   user: string,
   at = w.now
-): SimEntry {
-  if (hosts.length === 0) throw new Error('A note needs a node.');
-  for (const name of hosts) host(w, name);
-  needUser(user, 'A note');
-  const error = validateNote(text);
-  if (error !== null) throw new Error(error);
+): StoreEntry {
+  checkNote(hosts, text, user, known(w));
   return write(w, {
     kind: 'note',
     hosts: [...hosts],
@@ -130,28 +306,13 @@ export function addLogbookEntry(
   entry: BbuiLogbookPost,
   user: string,
   at = w.now
-): SimEntry {
-  host(w, name);
-  needUser(user, 'A logbook entry');
-  const error = validateLogbookField('text', entry.text);
-  if (error !== null) throw new Error(error);
-  const optional = (field: 'part' | 'serial' | 'ticket'): string | null => {
-    const text = entry[field] ?? '';
-    const refused = validateLogbookField(field, text);
-    if (refused !== null) throw new Error(refused);
-    return text.trim() === '' ? null : text.trim();
-  };
-  const part = optional('part');
-  const serial = optional('serial');
-  const ticket = optional('ticket');
+): StoreEntry {
+  const fields = logbookFields(name, entry, user, known(w));
   return write(w, {
     kind: 'logbook',
     hosts: [name],
     action: null,
-    text: entry.text.trim(),
-    part,
-    serial,
-    ticket,
+    ...fields,
     by: user,
     at,
   });
@@ -162,11 +323,8 @@ export function addLogbookEntry(
  * `STORE_TEXT_MAX` characters, or empty for an action that asked none; no host is a silence with no
  * host matcher. Throws, and changes nothing, for an unknown host, an empty user or a refused text.
  */
-export function recordAction(w: World, record: ActionRecord, user: string, at = w.now): SimEntry {
-  for (const name of record.hosts) host(w, name);
-  needUser(user, 'An action');
-  const error = validateOptionalLine(record.text, STORE_TEXT_MAX, 'reason');
-  if (error !== null) throw new Error(error);
+export function recordAction(w: World, record: ActionRecord, user: string, at = w.now): StoreEntry {
+  checkActionRecord(record, user, known(w));
   return write(w, {
     kind: 'action',
     hosts: [...record.hosts],
@@ -192,23 +350,8 @@ const claimEvent = (hosts: string[], action: string, text: string, by: string, a
 });
 
 /** The claim that holds the host, if any: a host is in one claim at most. */
-export function claimOf(w: World, name: string): SimClaim | undefined {
+export function claimOf(w: World, name: string): StoreClaim | undefined {
   return w.bbui.claims.find((c) => c.hosts.includes(name));
-}
-
-// The claim of each host held, in one pass over the claims rather than one per host.
-function holders(w: World): Map<string, SimClaim> {
-  const by = new Map<string, SimClaim>();
-  for (const c of w.bbui.claims) for (const name of c.hosts) by.set(name, c);
-  return by;
-}
-
-// Takes the hosts out of their claims. A claim left with no host ends with no entry of its own: the
-// take over or the release that emptied it says so.
-function leave(w: World, hosts: readonly string[]): void {
-  const gone = new Set(hosts);
-  for (const c of w.bbui.claims) c.hosts = c.hosts.filter((name) => !gone.has(name));
-  w.bbui.claims = w.bbui.claims.filter((c) => c.hosts.length > 0);
 }
 
 /**
@@ -224,19 +367,13 @@ export function claimHosts(
   takeOver: boolean,
   at = w.now
 ): string[] {
-  for (const name of hosts) host(w, name);
-  needUser(user, 'A claim');
-  const held = holders(w);
-  const taken = [...new Set(hosts)].filter((name) => {
-    const claim = held.get(name);
-    return claim === undefined || (takeOver && claim.by !== user);
-  });
-  if (taken.length === 0) return [];
-  leave(w, taken);
-  w.bbui.claims.push({ id: `c-${w.bbui.nextId++}`, hosts: taken, by: user, since: at });
-  const over = taken.some((name) => held.has(name));
-  write(w, claimEvent(taken, over ? 'take over' : 'take', '', user, at));
-  return [...taken];
+  checkClaim(hosts, user, known(w));
+  const take = takeOf(w.bbui.claims, hosts, user, takeOver);
+  if (take === null) return [];
+  w.bbui.claims = leave(w.bbui.claims, take.hosts);
+  w.bbui.claims.push({ id: `c-${w.bbui.nextId++}`, hosts: take.hosts, by: user, since: at });
+  write(w, claimEvent(take.hosts, take.action, '', user, at));
+  return [...take.hosts];
 }
 
 /**
@@ -245,21 +382,9 @@ export function claimHosts(
  * store's 409.
  */
 export function releaseHosts(w: World, hosts: string[], user: string): void {
-  if (hosts.length === 0) throw new Error('A release needs a node.');
-  for (const name of hosts) host(w, name);
-  needUser(user, 'A release');
-  const held = holders(w);
-  const names = [...new Set(hosts)];
-  const mine = names.filter((name) => held.get(name)?.by === user);
-  if (mine.length === 0) {
-    const others = names.filter((name) => held.has(name));
-    if (others.length === 0) throw new Error(`There is no claim on ${fold(names)}.`);
-    const by = [...new Set(others.map((name) => held.get(name)!.by))];
-    throw new Error(
-      `${by.join(', ')} ${by.length === 1 ? 'is' : 'are'} on ${fold(others)}, not ${user}.`
-    );
-  }
-  leave(w, mine);
+  checkRelease(hosts, user, known(w));
+  const mine = releaseOf(w.bbui.claims, hosts, user);
+  w.bbui.claims = leave(w.bbui.claims, mine);
   write(w, claimEvent(mine, 'release', '', user, w.now));
 }
 
@@ -291,8 +416,7 @@ function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
  * moves no revision: the board shows no link.
  */
 export function linkSilence(w: World, silenceId: string, hosts: string[]): void {
-  if (hosts.length === 0) throw new Error('A silence link needs a node.');
-  for (const name of hosts) host(w, name);
+  checkSilenceLink(hosts, known(w));
   if (!w.silences.some((s) => s.id === silenceId)) {
     throw new Error(`No silence has the id ${silenceId}`);
   }
@@ -340,9 +464,7 @@ export const bbuiWorker: Step = (w) => {
   for (const alert of w.alerts) {
     if (holdsClaim(alert) && alert.host !== null) alerting.add(alert.host);
   }
-  const ended = new Set(
-    w.bbui.claims.filter((c) => c.hosts.every((name) => clear(w, host(w, name), alerting)))
-  );
+  const ended = new Set(endedClaims(w.bbui.claims, (name) => clear(w, host(w, name), alerting)));
   if (ended.size === 0) return;
   w.bbui.claims = w.bbui.claims.filter((c) => !ended.has(c));
   for (const c of ended) {

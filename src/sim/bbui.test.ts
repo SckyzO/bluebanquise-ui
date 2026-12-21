@@ -16,7 +16,7 @@ import {
   releaseHosts,
   reportFirstSeen,
   write,
-  type SimEntry,
+  type StoreEntry,
 } from './bbui';
 import { STEPS } from './steps';
 import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
@@ -409,7 +409,7 @@ describe('one list of entries', () => {
 });
 
 describe('write', () => {
-  const PLAN_ENTRY: Omit<SimEntry, 'id' | 'at'> = {
+  const PLAN_ENTRY: Omit<StoreEntry, 'id' | 'at'> = {
     kind: 'plan',
     hosts: ['c033', 'c034'],
     action: 'drained',
