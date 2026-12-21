@@ -3,6 +3,7 @@ import { formatAxis } from '../../app/time';
 import { RANGES } from '../../app/timeRange';
 import { stepFor } from '../../data/range';
 import {
+  axisCategories,
   axisFloor,
   formatTick,
   METRICS,
@@ -111,6 +112,15 @@ describe('axisFloor', () => {
     expect(axisFloor(metric('memory'), [88])).toBe(0);
   });
 
+  it('keeps the threshold a step above the bottom of a host that runs at or past it', () => {
+    // 90 °C or more used to start the axis on the 80 °C line or above it, which hid the line.
+    expect(axisFloor(metric('temperature'), [90, 93])).toBe(70);
+    expect(axisFloor(metric('temperature'), [95, 99])).toBe(70);
+    expect(axisFloor(metric('temperature'), [101, 105])).toBe(70);
+    // Just under the threshold, the lowest point already puts the axis a step under it.
+    expect(axisFloor(metric('temperature'), [79, 99])).toBe(60);
+  });
+
   it('is 0 with no point, and never under 0', () => {
     expect(axisFloor(metric('temperature'), [])).toBe(0);
     expect(axisFloor(metric('temperature'), [5])).toBe(0);
@@ -217,5 +227,79 @@ describe('timeTicks', () => {
       const categories = times.map((t) => formatAxis(t, range.ms, UTC));
       expect(new Set(categories).size, range.value).toBe(categories.length);
     }
+  });
+});
+
+/** The points of a series over `rangeMs` ending at `end`: the multiples of its step, as the source answers. */
+function seriesTimes(end: number, rangeMs: number): number[] {
+  const step = stepFor(rangeMs);
+  const last = Math.floor(end / step) * step;
+  return Array.from({ length: Math.floor(rangeMs / step) }, (_, i) => last - i * step).reverse();
+}
+
+describe('the time axis across a change of daylight saving time', () => {
+  const PARIS = 'Europe/Paris';
+  const DAY = 86_400_000;
+  const WEEK = 7 * DAY;
+  // In Paris, summer time starts on 2026-03-29 at 01:00 UTC and ends on 2026-10-25 at 01:00 UTC.
+  const SUMMER = Date.parse('2026-03-29T01:00:00Z');
+  const WINTER = Date.parse('2026-10-25T01:00:00Z');
+  const labels = (ticks: number[], rangeMs: number) =>
+    ticks.map((t) => formatTick(t, rangeMs, PARIS));
+
+  it('names each weekday once over 7 days that gain the hour of summer time, the newest kept', () => {
+    // 7 days of the clock that end on Monday 00:20 hold the hour before the Monday a week earlier.
+    const times = seriesTimes(Date.parse('2026-03-29T22:20:00Z'), WEEK);
+    const ticks = timeTicks(times, WEEK, PARIS);
+    expect(labels(ticks, WEEK)).toEqual(['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon']);
+    // The Monday named is the last one, as on any other week.
+    expect(ticks.at(-1)).toBeGreaterThan(Date.parse('2026-03-29T22:00:00Z'));
+  });
+
+  it('names each hour once over 24 hours that hold 25 on the clock, the newest kept', () => {
+    // 03:16 summer time back to 02:16 winter time the day before: 03:00 comes twice on the clock.
+    const end = Date.parse('2026-03-29T01:16:00Z');
+    const ticks = timeTicks(seriesTimes(end, DAY), DAY, PARIS);
+    const named = labels(ticks, DAY);
+    expect(new Set(named).size).toBe(named.length);
+    expect(named.at(-1)).toBe('03:00');
+    expect(ticks.at(-1)).toBe(SUMMER);
+  });
+
+  it('never names a time twice, at either change, on any range', () => {
+    for (const change of [SUMMER, WINTER])
+      for (const range of RANGES) {
+        // Every window that holds the change, ended 40 times a range apart.
+        for (let end = change; end <= change + range.ms; end += range.ms / 40) {
+          const named = labels(timeTicks(seriesTimes(end, range.ms), range.ms, PARIS), range.ms);
+          expect(new Set(named).size, `${range.value} to ${new Date(end).toISOString()}`).toBe(
+            named.length
+          );
+        }
+      }
+  });
+
+  it('gives each point a category of its own, the hour the clock repeats included', () => {
+    for (const change of [SUMMER, WINTER])
+      for (const range of RANGES) {
+        const times = seriesTimes(change + range.ms / 2, range.ms);
+        const categories = axisCategories(times, range.ms, PARIS);
+        expect(new Set(categories).size, range.value).toBe(categories.length);
+      }
+  });
+
+  it('adds the offset only to the times the clock gives twice', () => {
+    // 6 hours to 04:00 winter time: 02:00 to 02:59 come once in summer time, then in winter time.
+    const times = seriesTimes(WINTER + 2 * 3_600_000, 6 * 3_600_000);
+    const categories = axisCategories(times, 6 * 3_600_000, PARIS);
+    expect(categories[times.indexOf(WINTER - 3_600_000 + 15 * 60_000)]).toBe('02:15 GMT+2');
+    expect(categories[times.indexOf(WINTER + 15 * 60_000)]).toBe('02:15 GMT+1');
+    expect(categories[times.indexOf(WINTER + 2 * 3_600_000)]).toBe('04:00');
+    expect(categories[0]).toBe('23:01');
+  });
+
+  it('writes the times of a window with no change as formatAxis does', () => {
+    const times = seriesTimes(Date.parse('2026-12-18T10:47:35Z'), DAY);
+    expect(axisCategories(times, DAY, PARIS)).toEqual(times.map((t) => formatAxis(t, DAY, PARIS)));
   });
 });
