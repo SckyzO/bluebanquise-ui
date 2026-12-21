@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createUsersReader, USERS_DIR } from '../../server/auth/users';
 import { createWorld } from '../../src/sim/world';
-import { resetCommand, scenarioCommand } from './cli';
+import { printLine, resetCommand, scenarioCommand } from './cli';
 import { startClock } from './clock';
 import { createLabDirector } from './director';
 import { createControlHandler } from './http/control';
@@ -155,7 +155,7 @@ async function waitUntilHealthy(argument: string | undefined): Promise<number> {
 }
 
 const CONTROL_URL = `http://127.0.0.1:${SITE_PORTS.control}`;
-const CLI_DEPS = { fetch, print: log };
+const CLI_DEPS = { fetch, print: printLine };
 
 async function scenarioFromArgv(id: string | undefined, third: string | undefined) {
   if (id === undefined || (third !== undefined && third !== 'auto')) {

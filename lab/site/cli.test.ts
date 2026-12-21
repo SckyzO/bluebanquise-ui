@@ -2,10 +2,11 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Director } from '../../src/sim/director';
+import { power } from '../../src/sim/operation';
 import { createWorld } from '../../src/sim/world';
-import { resetCommand, scenarioCommand } from './cli';
+import { printLine, resetCommand, scenarioCommand } from './cli';
 import { createLabDirector } from './director';
 import { createControlHandler } from './http/control';
 import { readPage } from './http/page';
@@ -92,6 +93,15 @@ describe('scenarioCommand', () => {
     expect(lines).toEqual([NO_STEP_LEFT]);
   });
 
+  it("prints the pack's refusal of the step autoplay runs at once", async () => {
+    for (let i = 0; i < 5; i++) await scenario('gpu');
+    power(ref.get(), ['g042'], 'reset', 'mlefevre');
+    lines.length = 0;
+    expect(await scenario('gpu', true)).toBe(1);
+    expect(lines).toEqual(['lab-scenario: Already in a running job, wait for its end: g042']);
+    expect(director.getState()).toMatchObject({ step: 4, auto: false });
+  });
+
   it('posts nothing when autoplay is already on for that scenario', async () => {
     await scenario('gpu', true);
     lines.length = 0;
@@ -145,6 +155,21 @@ describe('the answers the CLI cannot trust', () => {
     ]);
   });
 
+  it("prints the refusal of autoplay's first step, before any step has run", async () => {
+    const refusing: typeof fetch = async (url, init) => {
+      const res = await fetch(url, init);
+      if (!String(url).endsWith('/scenario/autoplay')) return res;
+      const state = { ...(await res.json()), step: -1, auto: false, error: 'g042 is not latched' };
+      return new Response(JSON.stringify(state), { status: 200 });
+    };
+    const code = await scenarioCommand(base, 'gpu', true, {
+      fetch: refusing,
+      print: (line) => lines.push(line),
+    });
+    expect(code).toBe(1);
+    expect(lines).toEqual(['lab-scenario: g042 is not latched']);
+  });
+
   it('fails cleanly on an answer that is not JSON', async () => {
     const stub: typeof fetch = () => Promise.resolve(new Response('<html>', { status: 200 }));
     expect(
@@ -189,5 +214,17 @@ describe('resetCommand', () => {
     };
     expect(await resetCommand(base, failing)).toBe(1);
     expect(lines).toEqual(['lab-reset: the control API does not answer: boom']);
+  });
+});
+
+describe('printLine', () => {
+  it('writes the line to stdout as it is, with no prefix', () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      printLine('Expect: g042 reboots.');
+      expect(write.mock.calls).toEqual([['Expect: g042 reboots.\n']]);
+    } finally {
+      write.mockRestore();
+    }
   });
 });

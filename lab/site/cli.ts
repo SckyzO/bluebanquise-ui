@@ -5,7 +5,19 @@ import { LAB_AUTOPLAY_MS } from './director';
 
 export type CliDeps = { fetch: typeof fetch; print(line: string): void };
 
-type State = { scenario: string | null; step: number; auto: boolean; seed: number };
+/** The commands' `print`: the line on stdout, as it is. */
+export function printLine(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
+type State = {
+  scenario: string | null;
+  step: number;
+  auto: boolean;
+  seed: number;
+  /** Why the Director's last step did not run: a pack refused it. */
+  error: string | null;
+};
 type Scenarios = { id: string; title: string; steps: { label: string; expect: string }[] }[];
 
 /** The API's refusal, or the failure to reach it: printed after the command's prefix. */
@@ -80,11 +92,12 @@ export function scenarioCommand(
       return 0;
     }
     if (before.scenario !== id) checked(await call<State>(base, deps, 'scenario', { id }), false);
-    const after = checked(
-      auto
-        ? await call<State>(base, deps, 'scenario/autoplay', { on: true })
-        : await call<State>(base, deps, 'scenario/next', {})
-    );
+    const answer = auto
+      ? await call<State>(base, deps, 'scenario/autoplay', { on: true })
+      : await call<State>(base, deps, 'scenario/next', {});
+    // Autoplay runs a step at once, and answers 200 with the error when a pack refuses that step.
+    if (answer.scenario === id && answer.error !== null) throw new Failure(answer.error);
+    const after = checked(answer);
     // The Director stops at the end: asked at the last step, autoplay answers 200 with it off.
     if (auto && !after.auto) throw new Failure(`${known.title} has no step left`);
     if (auto) deps.print(`Autoplay on: a step every ${LAB_AUTOPLAY_MS / 1000} s.`);
