@@ -867,7 +867,7 @@ describe('the rack scenario', () => {
   });
 
   it(
-    'the rack scenario: after step 1, one item "Rack r05 is down", c[129-160], 32 nodes; after power returns, "BMC answers (bmc) in rack r05"; after step 5, none of the rack',
+    'the rack scenario: after step 1, one item "Rack r05 is down", c[129-160], 32 nodes; after power returns, "SSH reachable (ssh) in rack r05"; after step 5, none of the rack',
     () => {
       const play = playScenario('rack');
       const r05 = new Set(expand('c[129-160]'));
@@ -884,17 +884,18 @@ describe('the rack scenario', () => {
           'c[129-160]',
           32,
           [
-            { label: 'BMC answers', count: 32 },
+            { label: 'SSH reachable', count: 32 },
             { label: 'Slurm down', count: 32 },
           ],
         ],
       ]);
-      // Step 2 only shows the Alerts page; step 3 brings the power back, and the nodes boot. c145
-      // was latched before the power loss, so no Error event names its bmc check: it takes the
-      // time the UI first saw it, with the rack.
+      // Step 2 only shows the Alerts page; step 3 brings the power back, and the nodes boot. The
+      // rack's errors stay latched under the check that failed first without power, the SSH gate.
+      // c145 was latched before the power loss, so no Error event names its ssh check: it takes
+      // the time the UI first saw it, with the rack.
       play.step(2);
       expect(onRack().map((i) => [i.title, fold(i.hosts)])).toEqual([
-        ['BMC answers (bmc) in rack r05', 'c[129-160]'],
+        ['SSH reachable (ssh) in rack r05', 'c[129-160]'],
       ]);
       // Acknowledged and resumed: the rack's item is over. c145's service failed before it all,
       // and still does: its seeded item is back.

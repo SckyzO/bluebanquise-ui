@@ -175,8 +175,9 @@ test.describe('the Now tab', () => {
     await expect(storm.getByRole('cell').nth(COLUMNS.indexOf('Nodes'))).toHaveText(
       'c[129-160] (r05, 32)'
     );
-    // c145 was in error already: its BMC check joins the rack's item, and it has no row of its own.
-    await expect(storm).toContainText('BMC answers (32)');
+    // Without power the rack fails its SSH gate first. c145 was in error already: its failed
+    // checks join the rack's item, and it has no row of its own.
+    await expect(storm).toContainText('SSH reachable (32)');
     await expect(rowOf(page, 'c145')).toHaveCount(0);
   });
 
