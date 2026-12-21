@@ -97,8 +97,9 @@ nested "a locked command that starts another" tests/e2e-lock.sh sh -c 'tests/e2e
 
 # The make targets from here on run with a stand-in docker first in PATH. It logs each call with the
 # state of the lock at that moment (held: a parent of the call holds it, free: nobody does) and
-# answers FAKE_STATUS, 0 by default, or 1 to a call that FAKE_FAIL (an ERE) matches. With FAKE_HOLD set (a directory), each call lasts until another
-# call runs beside it, or 0.3 s, and logs "overlap | <call>" when one does.
+# answers FAKE_STATUS, 0 by default, or 1 to a call that FAKE_FAIL (an ERE) matches. With FAKE_HOLD
+# set (a directory), each call lasts until another call runs beside it, or 0.3 s, and logs
+# "overlap | <call>" when one does.
 mkdir "$dir/bin"
 cat > "$dir/bin/docker" << 'EOF'
 #!/usr/bin/env bash
@@ -212,9 +213,10 @@ real_run lab-up
 expect lab-up held 'build ' "the site's build"
 expect lab-up free 'compose .* up -d --wait ' "the lab"
 # test-screens holds the lock once, around both builds and both runs, from a base that exists here,
-# and removes what it started. Its pictures go to this test's folder, so that make check leaves the
-# last real run's alone.
-export SCREENS_BASE=HEAD SCREENS_RESULTS="$dir/screens"
+# and removes what it started. Its pictures go to a folder of this test's, so that make check leaves
+# the last real run's alone.
+screens_results="test-results/screens-make-test-$$"
+export SCREENS_BASE=HEAD SCREENS_RESULTS="$screens_results"
 real_run test-screens
 expect test-screens held 'build ' "the builds"
 expect test-screens held 'run --rm --network .*/playwright test --config tests/screens/' "the pictures and the comparison"
@@ -237,7 +239,25 @@ FAKE_FAIL='SCREENS_SIDE=head ' mk test-screens > "$dir/out" 2>&1 || code=$?
 [ "$code" -ne 0 ] || fail "make test-screens exits 0 when the working tree's pages differ"
 grep -q '^screens: the working tree changes what a page shows' "$dir/out" || fail "make test-screens does not say the pages differ"
 cleaned "a run that fails"
+rm -rf "$screens_results"
 unset SCREENS_BASE SCREENS_RESULTS
+# The script empties its results folder: one that is not under test-results/, or that . or .. take
+# elsewhere, is refused before anything runs. Checked in a copy outside any git repository, so that
+# a script that let one through would stop at the base ref, before emptying anything.
+shots="$dir/screens-copy"
+mkdir -p "$shots/tests/screens" "$shots/victim"
+ln -s "$(pwd -P)/Makefile" "$shots/Makefile"
+ln -s "$(pwd -P)/tests/e2e-lock.sh" "$shots/tests/e2e-lock.sh"
+cp tests/screens/screens.sh "$shots/tests/screens/screens.sh"
+for bad in . victim "$shots/victim" test-results test-results/ test-results/. test-results/../victim test-results//x; do
+  : > "$FAKE_LOG"
+  code=0
+  (cd "$shots" && SCREENS_RESULTS="$bad" mk test-screens) > "$dir/out" 2>&1 || code=$?
+  [ "$code" -ne 0 ] || fail "make test-screens SCREENS_RESULTS=$bad exits 0"
+  grep -q '^screens: SCREENS_RESULTS must be a folder under test-results/' "$dir/out" || fail "make test-screens SCREENS_RESULTS=$bad is not refused"
+  [ -s "$FAKE_LOG" ] && fail "make test-screens SCREENS_RESULTS=$bad runs docker"
+done
+[ -d "$shots/victim" ] || fail "a refused SCREENS_RESULTS removed a folder"
 
 # 11. make check installs first when node_modules does not hold what pnpm-lock.yaml records (a merge
 #     that changed it), with make install's own command, a frozen install, and only then. pnpm keeps
