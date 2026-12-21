@@ -1,0 +1,577 @@
+// The store's contract: what any store answers to the operations of operations.ts, as the lab's
+// accounts call them. src/sim/store.test.ts runs it on the simulated store, and phase 2's server
+// runs it over HTTP. It reads no clock of its own: every time comes from the harness.
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { JournalQuery } from '../data/model';
+import { fold } from '../data/nodeset';
+import type { PlanInput } from '../data/plans';
+import type { Identity } from '../data/source';
+import type { Awaitable, StoreOperations } from './operations';
+
+/** One store to run the suite on, made fresh for each case. */
+export interface StoreHarness {
+  /** The store's clock, ms: the time a write made now is stamped with. */
+  now(): number;
+  /** The store's operations as `who`. */
+  as(who: Identity): StoreOperations;
+  /** At least three Slurm nodes the store knows, named by no claim, plan or entry. */
+  free: string[];
+  /** A node the store knows that is not a Slurm node, named by no claim, plan or entry. */
+  notSlurm: string;
+  /** A node the store does not know. */
+  unknown: string;
+  /** Makes a silence Alertmanager keeps, on these nodes, and gives its id. */
+  silence(hosts: string[]): Awaitable<string>;
+}
+
+// The lab's accounts: two operators and a viewer.
+const JDOE: Identity = { user: 'jdoe', role: 'operator' };
+const MLEFEVRE: Identity = { user: 'mlefevre', role: 'operator' };
+const AKIM: Identity = { user: 'akim', role: 'viewer' };
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 86_400_000;
+
+// The wire's time format.
+const iso = (at: number) => new Date(at).toISOString();
+
+// "2026-12-11 10:00": a minute in UTC, as the store words a plan's window.
+const minute = (at: number) => iso(at).slice(0, 16).replace('T', ' ');
+
+// "from 2026-12-11 10:00 to 11:00 UTC": the end gives its date only on another day.
+function utcWindow(from: number, to: number): string {
+  const [start, end] = [minute(from), minute(to)];
+  return `from ${start} to ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end} UTC`;
+}
+
+/** The message a call is refused with, the same for a throw and a rejection. */
+async function refusal(call: () => unknown): Promise<string> {
+  try {
+    await call();
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+  throw new Error('The store took a call it must refuse.');
+}
+
+/** The store's clock just before and just after a write: the times it stamps lie between. */
+interface Span {
+  from: number;
+  to: number;
+}
+
+// Checks that a time, ms, lies in the span.
+function inSpan(at: number, span: Span): void {
+  expect(at).toBeGreaterThanOrEqual(span.from);
+  expect(at).toBeLessThanOrEqual(span.to);
+}
+
+// Checks that a time the store wrote lies in the span, and gives it back for the record expected.
+function within(at: string | undefined, span: Span): string | undefined {
+  inSpan(at === undefined ? NaN : Date.parse(at), span);
+  return at;
+}
+
+// What a journal entry's own id must look like, when the write gave another id (a plan's) or none.
+const JOURNAL_ID = /^j-\d+$/;
+
+// A query of the journal from `since` that filters nothing more, with `q` on top.
+const query = (since: number, q: Partial<JournalQuery> = {}): JournalQuery => ({
+  text: '',
+  chip: null,
+  hosts: [],
+  by: null,
+  plan: null,
+  since,
+  offset: 0,
+  limit: 50,
+  ...q,
+});
+
+// A maintenance of `hosts` an hour from `now`, for an hour, drained at its start.
+const pduSwap = (now: number, hosts: string[]): PlanInput => ({
+  kind: 'maintenance',
+  hosts,
+  reason: 'PDU swap',
+  drainAt: now + HOUR,
+  startsAt: now + HOUR,
+  endsAt: now + 2 * HOUR,
+  assignee: 'jdoe',
+});
+
+const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
+
+/** Registers the suite under `name`; `harness` gives a fresh store for each case. */
+export function storeContract(name: string, harness: () => Awaitable<StoreHarness>): void {
+  describe(name, () => {
+    let h: StoreHarness;
+    let a: string;
+    let b: string;
+    let c: string;
+    let op: StoreOperations;
+    let other: StoreOperations;
+    let viewer: StoreOperations;
+
+    beforeEach(async () => {
+      h = await harness();
+      [a, b, c] = h.free;
+      op = h.as(JDOE);
+      other = h.as(MLEFEVRE);
+      viewer = h.as(AKIM);
+    });
+
+    // Midnight UTC of the store's day.
+    const today = () => {
+      const now = h.now();
+      return now - (now % DAY);
+    };
+    const boardOf = async (who: StoreOperations) => who.board(today());
+    const revision = async () => (await boardOf(op)).revision;
+
+    // Runs a write, and gives what it gave with the store's clock around it.
+    async function during<T>(write: () => Awaitable<T>): Promise<[T, Span]> {
+      const from = h.now();
+      const value = await write();
+      return [value, { from, to: h.now() }];
+    }
+
+    it("a note on several nodes is one note, on each node's record", async () => {
+      const [id, span] = await during(() => op.addNote([a, b], '  Fan noisy  '));
+      expect(id).toMatch(/^n-\d+$/);
+      for (const name of [a, b]) {
+        const [note] = (await op.host(name)).notes;
+        expect(note).toEqual({
+          id,
+          hosts: fold([a, b]),
+          text: 'Fan noisy',
+          author: 'jdoe',
+          created_at: within(note?.created_at, span),
+        });
+      }
+    });
+
+    it('refuses a note on no node, an unknown node, a blank text, two lines or 1001 characters, and writes nothing', async () => {
+      const before = await revision();
+      const { notes } = await op.host(a);
+      expect(await refusal(() => op.addNote([], 'Fan noisy'))).toBe('A note needs a node.');
+      expect(await refusal(() => op.addNote([a, h.unknown], 'Fan noisy'))).toBe(
+        `${h.unknown} is not in the inventory`
+      );
+      expect(await refusal(() => op.addNote([a], '   '))).toBe('A note is required.');
+      expect(await refusal(() => op.addNote([a], 'Fan\nnoisy'))).toBe(
+        'One line only: the note holds a line break.'
+      );
+      expect(await refusal(() => op.addNote([a], 'x'.repeat(1001)))).toBe(
+        'At most 1000 characters: this note has 1001.'
+      );
+      expect(await revision()).toBe(before);
+      expect((await op.host(a)).notes).toEqual(notes);
+    });
+
+    it('keeps a logbook entry trimmed, a blank field as null', async () => {
+      const [id, span] = await during(() =>
+        op.addLogbookEntry(a, {
+          text: ' DIMM B2 swapped ',
+          part: ' DIMM ',
+          serial: ' ',
+          ticket: null,
+        })
+      );
+      expect(id).toMatch(/^l-\d+$/);
+      const [entry] = (await op.host(a)).logbook;
+      expect(entry).toEqual({
+        id,
+        text: 'DIMM B2 swapped',
+        part: 'DIMM',
+        serial: null,
+        ticket: null,
+        author: 'jdoe',
+        created_at: within(entry?.created_at, span),
+      });
+    });
+
+    it('refuses a blank entry and a part of 101 characters, naming the field', async () => {
+      expect(await refusal(() => op.addLogbookEntry(a, { text: '  ', ...NO_FIELDS }))).toBe(
+        'An entry is required.'
+      );
+      const part = 'x'.repeat(101);
+      expect(
+        await refusal(() => op.addLogbookEntry(a, { ...NO_FIELDS, text: 'DIMM swapped', part }))
+      ).toBe('At most 100 characters: this part has 101.');
+    });
+
+    it('records an action with its reason and its batches, and an action on no node', async () => {
+      const record = { hosts: [a], action: 'Power reset', text: 'Hung', batches: 2 };
+      const [id, span] = await during(() => op.recordAction(record));
+      expect(id).toMatch(JOURNAL_ID);
+      const { entries } = await op.journal(query(span.from, { hosts: [a] }));
+      expect(entries).toEqual([
+        {
+          id,
+          kind: 'action',
+          hosts: a,
+          action: 'Power reset',
+          text: 'Hung',
+          ...NO_FIELDS,
+          plan: null,
+          batches: 2,
+          author: 'jdoe',
+          created_at: within(entries[0]?.created_at, span),
+        },
+      ]);
+      // A silence with no host matcher.
+      const [none, noneSpan] = await during(() =>
+        op.recordAction({ hosts: [], action: 'Silence', text: 'Network cut' })
+      );
+      expect(none).toMatch(JOURNAL_ID);
+      const found = (await op.journal(query(noneSpan.from))).entries.find((e) => e.id === none);
+      expect(found).toEqual({
+        id: none,
+        kind: 'action',
+        hosts: '',
+        action: 'Silence',
+        text: 'Network cut',
+        ...NO_FIELDS,
+        plan: null,
+        author: 'jdoe',
+        created_at: within(found?.created_at, noneSpan),
+      });
+    });
+
+    it('a return is in back with its time out, titled by the logbook written meanwhile', async () => {
+      const outSince = h.now() - HOUR;
+      await op.addLogbookEntry(a, { text: 'PSU swapped', ...NO_FIELDS });
+      const [id, span] = await during(() =>
+        op.recordAction({ hosts: [a], action: 'End maintenance', text: 'PSU fixed', outSince })
+      );
+      const back = (await boardOf(op)).back.find((e) => e.id === id);
+      expect(back).toEqual({
+        id,
+        kind: 'action',
+        hosts: a,
+        action: 'End maintenance',
+        author: 'jdoe',
+        created_at: within(back?.created_at, span),
+        out_since: iso(outSince),
+        text: 'PSU fixed',
+        title: 'PSU swapped',
+      });
+    });
+
+    it("takes the free nodes, and another's only with take over", async () => {
+      const since = h.now();
+      const { claims: before } = await boardOf(op);
+      const isNew = (claim: { id: string }) => !before.some((old) => old.id === claim.id);
+      const [took, span] = await during(() => op.claim([a, b], false));
+      expect(took).toEqual([a, b]);
+      const taken = (await boardOf(op)).claims.filter(isNew);
+      const mine = taken[0]?.id;
+      expect(mine).toMatch(/^c-\d+$/);
+      expect(taken).toEqual([
+        { id: mine, hosts: fold([a, b]), user: 'jdoe', since: within(taken[0]?.since, span) },
+      ]);
+
+      expect(await other.claim([a], false)).toEqual([]);
+      expect(await other.claim([a, c], true)).toEqual([a, c]);
+      const { claims } = await boardOf(op);
+      expect(claims.find((claim) => claim.id === mine)?.hosts).toBe(b);
+      const theirs = claims.filter((claim) => isNew(claim) && claim.id !== mine);
+      expect(theirs.map((claim) => [claim.user, claim.hosts])).toEqual([
+        ['mlefevre', fold([a, c])],
+      ]);
+      const { entries } = await op.journal(query(since, { hosts: [a] }));
+      expect(entries.map((e) => e.action)).toEqual(['take over', 'take']);
+    });
+
+    it('a claim with nothing left to take writes nothing', async () => {
+      expect(await op.claim([a], false)).toEqual([a]);
+      const before = await revision();
+      expect(await op.claim([a], false)).toEqual([]);
+      expect(await revision()).toBe(before);
+    });
+
+    it("releases the user's own nodes, and refuses none, no claim and another's", async () => {
+      await op.claim([a], false);
+      await other.claim([b], false);
+      expect(await refusal(() => op.release([]))).toBe('A release needs a node.');
+      expect(await refusal(() => op.release([c]))).toBe(`There is no claim on ${c}.`);
+      expect(await refusal(() => op.release([b]))).toBe(`mlefevre is on ${b}, not jdoe.`);
+
+      const [, span] = await during(() => op.release([a, b]));
+      expect((await op.host(a)).claim).toBe(null);
+      expect((await op.host(b)).claim?.user).toBe('mlefevre');
+      const [entry] = (await op.journal(query(span.from, { hosts: [a] }))).entries;
+      expect(entry?.id).toMatch(JOURNAL_ID);
+      expect(entry).toEqual({
+        id: entry?.id,
+        kind: 'claim',
+        hosts: a,
+        action: 'release',
+        text: '',
+        ...NO_FIELDS,
+        plan: null,
+        author: 'jdoe',
+        created_at: within(entry?.created_at, span),
+      });
+    });
+
+    it('marks the visit now', async () => {
+      const [at, span] = await during(() => op.markRead());
+      inSpan(at, span);
+      expect((await boardOf(op)).me).toEqual({ user: 'jdoe', last_visit: iso(at) });
+    });
+
+    it("counts what others wrote since the last visit, not the user's own", async () => {
+      const notes = async () => (await boardOf(op)).since_last_visit.notes;
+      const before = await notes();
+      await other.addNote([a], 'Checked fan');
+      expect(await notes()).toBe(before + 1);
+      await op.addNote([a], 'Fan noisy');
+      expect(await notes()).toBe(before + 1);
+    });
+
+    it('keeps the first time a signal was seen', async () => {
+      const now = h.now();
+      const key = `${a}|slurm:drain:fan`;
+      await op.reportFirstSeen(now - 5 * MINUTE, [key]);
+      expect((await boardOf(op)).first_seen[key]).toBe(iso(now - 5 * MINUTE));
+      await op.reportFirstSeen(now, [key]);
+      expect((await boardOf(op)).first_seen[key]).toBe(iso(now - 5 * MINUTE));
+    });
+
+    it('plans a maintenance, scheduled, with its created entry', async () => {
+      const now = h.now();
+      const [id, span] = await during(() => op.plan(pduSwap(now, [a, b])));
+      expect(id).toMatch(/^p-\d+$/);
+      const plan = (await boardOf(op)).plans.find((p) => p.id === id);
+      expect(plan).toEqual({
+        id,
+        kind: 'maintenance',
+        hosts: fold([a, b]),
+        reason: 'PDU swap',
+        drain_at: iso(now + HOUR),
+        starts_at: iso(now + HOUR),
+        ends_at: iso(now + 2 * HOUR),
+        assignee: 'jdoe',
+        author: 'jdoe',
+        created_at: within(plan?.created_at, span),
+        state: 'scheduled',
+        held: null,
+      });
+      const { entries } = await op.journal(query(span.from, { plan: id }));
+      expect(entries[0]?.id).toMatch(JOURNAL_ID);
+      expect(entries).toEqual([
+        {
+          id: entries[0]?.id,
+          kind: 'plan',
+          hosts: fold([a, b]),
+          action: 'created',
+          text: 'PDU swap',
+          ...NO_FIELDS,
+          plan: id,
+          author: 'jdoe',
+          created_at: within(entries[0]?.created_at, span),
+        },
+      ]);
+    });
+
+    it('refuses the nodes, the window, who intervenes and the reason the checks refuse', async () => {
+      const now = h.now();
+      const input = pduSwap(now, [a, b]);
+      const refused = (change: Partial<PlanInput>) =>
+        refusal(() => op.plan({ ...input, ...change }));
+      expect(await refused({ hosts: [] })).toBe('A plan needs a node.');
+      expect(await refused({ hosts: [a, h.unknown] })).toBe(`${h.unknown} is not in the inventory`);
+      expect(await refused({ drainAt: now + MINUTE, startsAt: now + MINUTE })).toBe(
+        'Start at least 5 minutes from now.'
+      );
+      expect(await refused({ endsAt: input.startsAt })).toBe('End after the start.');
+      expect(await refused({ assignee: 'j doe' })).toBe(
+        'Who intervenes is a user name: letters, digits, . _ or -.'
+      );
+      expect(await refused({ reason: '-f' })).toBe('A reason cannot start with "-".');
+    });
+
+    it('refuses a Drain only plan with no Slurm node', async () => {
+      const input = { ...pduSwap(h.now(), [h.notSlurm]), kind: 'drain' as const };
+      expect(await refusal(() => op.plan(input))).toBe('None of them is a Slurm node.');
+    });
+
+    it('refuses a node another plan holds then, naming it and its window in UTC', async () => {
+      const input = pduSwap(h.now(), [a, b]);
+      await op.plan(input);
+      expect(await refusal(() => other.plan({ ...input, reason: 'Other' }))).toBe(
+        `${a} is in "PDU swap" ${utcWindow(input.drainAt, input.endsAt)}.`
+      );
+    });
+
+    it('cancels a scheduled plan, once', async () => {
+      const since = h.now();
+      const id = await op.plan(pduSwap(since, [a, b]));
+      const [, span] = await during(() => op.cancelPlan(id, 'Postponed'));
+      expect((await boardOf(op)).plans.find((p) => p.id === id)?.state).toBe('cancelled');
+      const { entries } = await op.journal(query(since, { plan: id }));
+      expect(entries.map((e) => e.action)).toEqual(['cancelled', 'created']);
+      expect(entries[0]?.id).toMatch(JOURNAL_ID);
+      expect(entries[0]).toEqual({
+        id: entries[0]?.id,
+        kind: 'plan',
+        hosts: fold([a, b]),
+        action: 'cancelled',
+        text: 'Postponed',
+        ...NO_FIELDS,
+        plan: id,
+        author: 'jdoe',
+        created_at: within(entries[0]?.created_at, span),
+      });
+      expect(await refusal(() => op.cancelPlan(id, 'Postponed'))).toBe(
+        `Plan ${id} is cancelled: only a scheduled plan can be cancelled.`
+      );
+    });
+
+    it('End now takes a running plan only, and a change needs a known plan and a reason', async () => {
+      const id = await op.plan(pduSwap(h.now(), [a, b]));
+      expect(await refusal(() => op.endPlan(id, 'Done early'))).toBe(
+        `Plan ${id} is scheduled: only a running plan can be ended.`
+      );
+      expect(await refusal(() => op.cancelPlan(id, '  '))).toBe('A reason is required.');
+      expect(await refusal(() => op.cancelPlan('p-999999', 'Postponed'))).toBe(
+        'There is no plan p-999999.'
+      );
+      expect(await refusal(() => op.endPlan('p-999999', 'Done early'))).toBe(
+        'There is no plan p-999999.'
+      );
+    });
+
+    it('links a silence without moving the revision, and refuses no node, an unknown node or silence', async () => {
+      const silence = await h.silence([a]);
+      const before = await revision();
+      await op.linkSilence(silence, [a]);
+      expect(await revision()).toBe(before);
+      expect(await refusal(() => op.linkSilence(silence, []))).toBe('A silence link needs a node.');
+      expect(await refusal(() => op.linkSilence(silence, [h.unknown]))).toBe(
+        `${h.unknown} is not in the inventory`
+      );
+      expect(await refusal(() => op.linkSilence('no-such-silence', [a]))).toBe(
+        'No silence has the id no-such-silence'
+      );
+    });
+
+    it('every write moves the revision', async () => {
+      let plan = '';
+      const writes: [string, () => Awaitable<unknown>][] = [
+        ['note', () => op.addNote([a], 'Fan noisy')],
+        ['logbook entry', () => op.addLogbookEntry(a, { text: 'Fan swapped', ...NO_FIELDS })],
+        ['action', () => op.recordAction({ hosts: [a], action: 'Power reset', text: 'Hung' })],
+        ['claim', () => op.claim([a], false)],
+        ['release', () => op.release([a])],
+        ['visit', () => op.markRead()],
+        [
+          'plan',
+          async () => {
+            plan = await op.plan(pduSwap(h.now(), [a, b]));
+          },
+        ],
+        ['cancel', () => op.cancelPlan(plan, 'Postponed')],
+      ];
+      const stuck: string[] = [];
+      for (const [what, write] of writes) {
+        const before = await revision();
+        await write();
+        if ((await revision()) <= before) stuck.push(what);
+      }
+      expect(stuck).toEqual([]);
+    });
+
+    it('the journal finds by text, node, chip, author and plan, newest first, a page at a time', async () => {
+      const since = h.now();
+      await op.addNote([a], 'Fan noisy');
+      await op.addLogbookEntry(b, { ...NO_FIELDS, text: 'Fan swapped', serial: 'SN-42' });
+      await other.addNote([c], 'Checked fan');
+      const found = async (q: Partial<JournalQuery>) => {
+        const page = await op.journal(query(since, q));
+        return { total: page.total, texts: page.entries.map((e) => e.text) };
+      };
+      const all = ['Checked fan', 'Fan swapped', 'Fan noisy'];
+      expect(await found({})).toEqual({ total: 3, texts: all });
+      expect(await found({ text: 'fan' })).toEqual({ total: 3, texts: all });
+      expect(await found({ text: 'sn-42' })).toEqual({ total: 1, texts: ['Fan swapped'] });
+      expect(await found({ text: b })).toEqual({ total: 1, texts: ['Fan swapped'] });
+      expect(await found({ chip: 'logbook' })).toEqual({ total: 1, texts: ['Fan swapped'] });
+      expect(await found({ chip: 'notes' })).toEqual({
+        total: 2,
+        texts: ['Checked fan', 'Fan noisy'],
+      });
+      expect(await found({ by: 'mlefevre' })).toEqual({ total: 1, texts: ['Checked fan'] });
+      expect(await found({ hosts: [a] })).toEqual({ total: 1, texts: ['Fan noisy'] });
+      // None of them belongs to a plan.
+      expect(await found({ plan: 'p-999999' })).toEqual({ total: 0, texts: [] });
+      expect(await found({ offset: 1, limit: 1 })).toEqual({ total: 3, texts: ['Fan swapped'] });
+      expect((await op.journal(query(since))).authors).toEqual(['jdoe', 'mlefevre']);
+    });
+
+    it('the thread of nodes since a time, oldest first', async () => {
+      const since = h.now();
+      await op.addNote([a], 'first');
+      await op.addNote([a, b], 'second');
+      await op.addNote([c], 'elsewhere');
+      const thread = await op.thread([a], since);
+      expect({ texts: thread.entries.map((e) => e.text), more: thread.more }).toEqual({
+        texts: ['first', 'second'],
+        more: false,
+      });
+    });
+
+    it("a viewer's board has no text, no title, no plan reason and no first-seen time", async () => {
+      const now = h.now();
+      const key = `${a}|slurm:drain:fan`;
+      await op.addNote([a], 'Fan noisy');
+      const back = await op.recordAction({
+        hosts: [a],
+        action: 'End maintenance',
+        text: 'Fans back',
+        outSince: now - HOUR,
+      });
+      const plan = await op.plan(pduSwap(now, [a, b]));
+      await op.reportFirstSeen(now, [key]);
+      // What the board shows of them: a's last update is the plan's created entry, the newest.
+      const shown = async (who: StoreOperations) => {
+        const board = await boardOf(who);
+        const ret = board.back.find((e) => e.id === back);
+        return {
+          update: board.last_updates[a]?.text,
+          back: [ret?.text, ret?.title],
+          reason: board.plans.find((p) => p.id === plan)?.reason,
+        };
+      };
+      expect(await shown(viewer)).toEqual({ update: null, back: [null, null], reason: null });
+      expect((await boardOf(viewer)).first_seen).toEqual({});
+      expect(await shown(op)).toEqual({
+        update: 'PDU swap',
+        back: ['Fans back', 'Fan noisy'],
+        reason: 'PDU swap',
+      });
+      expect((await boardOf(op)).first_seen[key]).toBe(iso(now));
+    });
+
+    it('a viewer is refused the journal and the thread', async () => {
+      expect(await refusal(() => viewer.journal(query(h.now())))).toBe(
+        'The journal holds notes and reasons: operators only.'
+      );
+      expect(await refusal(() => viewer.thread([a], h.now()))).toBe(
+        'The thread holds notes and reasons: operators only.'
+      );
+    });
+
+    it("a viewer's first-seen report changes nothing", async () => {
+      const key = `${a}|slurm:drain:fan`;
+      await viewer.reportFirstSeen(h.now(), [key]);
+      expect(Object.keys((await boardOf(op)).first_seen)).not.toContain(key);
+    });
+
+    it('an unknown node has no record', async () => {
+      expect(await refusal(() => op.host(h.unknown))).toBe(`${h.unknown} is not in the inventory`);
+    });
+  });
+}
