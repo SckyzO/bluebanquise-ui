@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expand, fold } from '../data/nodeset';
+import { actionName } from '../data/actionNames';
+import { runAction, type ActionRecord } from '../data/runAction';
 import { createSimulatorSource } from './index';
 import { createDirector } from './director';
 import { INVENTORY } from './inventory';
@@ -576,9 +578,12 @@ describe('the Director', () => {
         return 'job';
       },
     });
+    // The browser's path (`createSimulatorSource`): `runAction` sends, then journals what the pack took.
+    const recorded: string[] = [];
+    const env = { act, outSince: () => null, record: (e: ActionRecord) => recorded.push(e.action) };
     const director = createDirector({
       world: () => world,
-      run: (request) => request.send(act),
+      run: (request, user) => runAction(env, request, user).id,
       store: act,
       publish: () => {},
       rebuild: () => {},
@@ -590,6 +595,9 @@ describe('the Director', () => {
       for (let t = 1; t <= 6; t++) advance(world, NOW + t * 7000);
     }).not.toThrow();
     expect(director.getState()).toMatchObject({ step: 3, auto: false, error: 'c001 is busy' });
+    // Step 4 acknowledges g042, which the pack takes, then starts its maintenance, which it refuses:
+    // only the acknowledge reaches the journal.
+    expect(recorded).toEqual([actionName('supervision', 'acknowledge')]);
     director.next();
     expect(director.getState().error).toBe('c001 is busy');
     director.select('rack');
