@@ -48,14 +48,14 @@ function Gauge({
 
 /** One GPU now: its name, temperature, utilization, memory used, power and last Xid. */
 function Line({ gpu: g, threshold }: { gpu: HostGpu; threshold: number | null }) {
-  const xid = hasXid(g) ? 'danger' : undefined;
+  const xidIntent = hasXid(g) ? 'danger' : undefined;
   const used = g.memoryUsedBytes;
   const capacity = g.memoryCapacityBytes;
   return (
     <li className="col-span-full grid grid-cols-subgrid items-center border-t border-(--color-border) py-2.25 whitespace-nowrap first:border-t-0">
       <span className="flex items-center gap-2">
         <GpuSquare index={g.index} />
-        <Toned intent={xid}>{`GPU ${g.index}`}</Toned>
+        <Toned intent={xidIntent}>{`GPU ${g.index}`}</Toned>
       </span>
       <Toned intent={overGpuThreshold(g.temperature, threshold) ? 'warning' : undefined}>
         {fixed(g.temperature, 0, ' °C')}
@@ -78,11 +78,11 @@ function Line({ gpu: g, threshold }: { gpu: HostGpu; threshold: number | null })
           {`${(used / GB).toFixed(0)} GB`}
         </Gauge>
       )}
-      <Toned intent={xid}>{fixed(g.powerW, 0, ' W')}</Toned>
+      <Toned intent={xidIntent}>{fixed(g.powerW, 0, ' W')}</Toned>
       <span>
         {g.xid === null ? (
           '—'
-        ) : xid === undefined ? (
+        ) : xidIntent === undefined ? (
           <span className="text-(--color-text-secondary)">no Xid</span>
         ) : (
           <Badge intent="danger">{`Xid ${g.xid}`}</Badge>

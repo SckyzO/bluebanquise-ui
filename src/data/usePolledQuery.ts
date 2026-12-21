@@ -38,8 +38,8 @@ const NO_RUN = () => 0;
  * Paused, it asks once and freezes at the end of the answer on screen, so a range picked while
  * paused is drawn up to the same instant. `value` is null until the answer to the current
  * question arrives, and after a failure; `start` and `end` are where the window began and ended,
- * and `since` is taken with the answer: the caller's `since`, given the value, or null after a
- * failure (where the Director says measured history began).
+ * and `since` is taken with the answer: the caller's `since`, called with the value (null after a
+ * failure), where the Director says measured history began.
  * `pausedEnd` is where to freeze instead, for a query that must end where another one did (the
  * headline of a chart, at the end of the chart); null leaves it to the query itself.
  *
@@ -90,7 +90,9 @@ export function usePolledQuery<T>(
         end = freezeAt ?? frozenEnd.current.at;
       } else frozenEnd.current = null;
       const start = end - rangeMs;
-      latest.current.ask({ start, end, stepMs }).then(
+      // The pair of the question asked: `since` answers for the same host and metric as `ask`.
+      const { ask, since } = latest.current;
+      ask({ start, end, stepMs }).then(
         (value) => {
           if (!current) return;
           shownEnd.current = { run, at: end };
@@ -100,7 +102,7 @@ export function usePolledQuery<T>(
             error: null,
             start,
             end,
-            since: latest.current.since(value),
+            since: since(value),
           });
         },
         (e: unknown) => {
@@ -112,7 +114,7 @@ export function usePolledQuery<T>(
             error: e instanceof Error ? e.message : String(e),
             start,
             end,
-            since: latest.current.since(null),
+            since: since(null),
           });
         }
       );

@@ -27,6 +27,8 @@ export const GPU_QUERIES: Record<GpuMetric, string> = {
 const SCALE: Partial<Record<GpuMetric, number>> = { gpuUtilization: 100, gpuSmClock: 1e-6 };
 
 const GAUGE_WINDOW_MS = 5000;
+/** The simulator's sample interval (`SAMPLE_MS` in metrics.ts): the step a gauge is read on. */
+const SAMPLE_MS = 5000;
 
 // A sample is a string; a value with no sample is "NaN". Rounded as a scrape would not be.
 const text = (v: number): string => (Number.isNaN(v) ? 'NaN' : String(Math.round(v * 1e6) / 1e6));
@@ -87,6 +89,8 @@ const vector = (
  */
 export function gpuNow(w: World, q: { host: string; start: number; end: number }): GpuNowWire {
   const h = host(w, q.host);
+  // Whether the host runs, and each GPU's last Xid below, are read at the world's present, not at
+  // `end`: the demo keeps no history of either.
   const gpus = hostRuns(w, h) ? gpusOf(w, q.host) : [];
   const stepMs = stepFor(q.end - q.start);
   const gauge = (metric: GpuMetric) =>
@@ -95,7 +99,7 @@ export function gpuNow(w: World, q: { host: string; start: number; end: number }
       gpus.flatMap((gpu) => {
         const last = gpuRangeSeries(
           w,
-          { metric, host: q.host, start: q.end - GAUGE_WINDOW_MS, end: q.end, stepMs: 5000 },
+          { metric, host: q.host, start: q.end - GAUGE_WINDOW_MS, end: q.end, stepMs: SAMPLE_MS },
           gpu
         ).at(-1);
         return last === undefined ? [] : [{ gpu, at: last[0], v: last[1] * (SCALE[metric] ?? 1) }];
@@ -127,6 +131,7 @@ export function gpuNow(w: World, q: { host: string; start: number; end: number }
     memoryCapacity: total(() => GPU_MEMORY_BYTES),
     power: gauge('gpuPowerW'),
     smClock: gauge('gpuSmClock'),
+    // At the world's present, as whether the host runs.
     xid: total((gpu) => h.xid[gpu] ?? 0),
     pcieReplays: total(replays),
     energy: total((gpu) => (sum('gpuPowerW', gpu) * stepMs) / 3.6e9),
