@@ -11,6 +11,7 @@ import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
 import {
+  axisCategories,
   axisFloor,
   formatTick,
   METRICS,
@@ -47,22 +48,21 @@ function MetricCard({
   const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
   const points = useMemo(() => chart.series?.points ?? [], [chart.series]);
   const data = useMemo(() => points.map((p) => p.v), [points]);
+  const times = useMemo(() => points.map((p) => p.t), [points]);
   const categories = useMemo(
-    () => points.map((p) => formatAxis(p.t, rangeMs, timeZone)),
-    [points, rangeMs, timeZone]
+    () => axisCategories(times, rangeMs, timeZone),
+    [times, rangeMs, timeZone]
   );
   // The axis labels round times (every 5 minutes over 30); the tooltip writes the full category.
-  const ticks = useMemo(
-    () =>
-      new Map(
-        timeTicks(
-          points.map((p) => p.t),
-          rangeMs,
-          timeZone
-        ).map((t) => [formatAxis(t, rangeMs, timeZone), formatTick(t, rangeMs, timeZone)])
-      ),
-    [points, rangeMs, timeZone]
-  );
+  const ticks = useMemo(() => {
+    const category = new Map(times.map((t, i) => [t, categories[i]!]));
+    return new Map(
+      timeTicks(times, rangeMs, timeZone).map((t) => [
+        category.get(t)!,
+        formatTick(t, rangeMs, timeZone),
+      ])
+    );
+  }, [times, categories, rangeMs, timeZone]);
   const xTicks = useMemo(() => [...ticks.keys()], [ticks]);
   const formatXTick = useCallback(
     (category: string | number) => ticks.get(String(category)) ?? String(category),
@@ -71,6 +71,13 @@ function MetricCard({
   const last = current.series?.points.at(-1)?.v;
   const stats = chart.error === null && last !== undefined ? rangeStats(data) : null;
   const band = warnBand(metric, data);
+  // Paused, the time the chart ends at, which the value is read up to; nothing before the chart's
+  // first answer, as there is no such time yet.
+  const readAt = !paused
+    ? 'now'
+    : chart.end === null
+      ? null
+      : `${formatAxis(chart.end, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`;
   const f = metric.format;
   return (
     <div
@@ -96,11 +103,9 @@ function MetricCard({
           >
             {last === undefined ? '—' : f(last)}
           </b>
-          <span className="text-xs text-(--color-text-secondary)">
-            {paused && chart.end !== null
-              ? `${formatAxis(chart.end, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`
-              : 'now'}
-          </span>
+          {readAt !== null && (
+            <span className="text-xs text-(--color-text-secondary)">{readAt}</span>
+          )}
         </span>
       </div>
       {stats !== null && (
