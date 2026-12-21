@@ -182,6 +182,16 @@ describe('the host metrics', () => {
     expect(screen.queryByText('now')).toBeNull();
   });
 
+  it('does not say "now" when paused before the first answer', () => {
+    const source = createSimulatorSource(createWorld(NOW));
+    const stalled = {
+      ...source,
+      queryRange: () => new Promise<never>(() => {}),
+    } as DataSource;
+    mount(stalled, 'c001', '/?range=30m', true);
+    expect(screen.queryByText('now')).toBeNull();
+  });
+
   it('says why a series could not be read', async () => {
     const source = createSimulatorSource(createWorld(NOW));
     const failing = {

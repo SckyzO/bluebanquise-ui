@@ -89,13 +89,17 @@ export function rangeStats(values: number[]): { min: number; avg: number; max: n
 /**
  * Where the Metrics section's value axis starts: the metric's `min`, else one `axisStep` under the
  * lowest point, rounded down to the step and never under 0, else 0 (`LineAreaChart`'s own start).
+ * A metric with a warning line keeps that line one step above the floor, so the line and its band
+ * stay visible even when every point is hot.
  */
 export function axisFloor(metric: Metric, values: number[]): number {
   if (metric.min !== undefined) return metric.min;
   const stats = rangeStats(values);
   if (metric.axisStep === undefined || stats === null) return 0;
   const step = metric.axisStep;
-  return Math.max(0, Math.floor(stats.min / step) * step - step);
+  const floor = Math.max(0, Math.floor(stats.min / step) * step - step);
+  const belowWarn = metric.warnAbove === undefined ? floor : metric.warnAbove - step;
+  return Math.max(0, Math.min(floor, belowWarn));
 }
 
 /**
@@ -142,7 +146,15 @@ export function timeTicks(
     if (previous === undefined ? wall % step === 0 : bucket !== previous) ticks.push(t);
     previous = bucket;
   }
-  return ticks;
+  // A window can start and end on the same tick (24 h is eight 3-hour steps, 7 days seven daily
+  // ones), and a fall-back repeats an hour: keep the first tick of each label.
+  const seen = new Set<string>();
+  return ticks.filter((t) => {
+    const label = formatTick(t, rangeMs, timeZone);
+    if (seen.has(label)) return false;
+    seen.add(label);
+    return true;
+  });
 }
 
 const tickFormats = new Map<string, Intl.DateTimeFormat>();

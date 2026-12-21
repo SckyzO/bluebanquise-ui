@@ -97,8 +97,9 @@ function MetricCard({
             {last === undefined ? '—' : f(last)}
           </b>
           <span className="text-xs text-(--color-text-secondary)">
-            {paused && chart.end !== null
-              ? `${formatAxis(chart.end, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`
+            {paused
+              ? chart.end !== null &&
+                `${formatAxis(chart.end, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`
               : 'now'}
           </span>
         </span>

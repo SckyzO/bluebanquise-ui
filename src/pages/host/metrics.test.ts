@@ -115,6 +115,12 @@ describe('axisFloor', () => {
     expect(axisFloor(metric('temperature'), [])).toBe(0);
     expect(axisFloor(metric('temperature'), [5])).toBe(0);
   });
+
+  it('keeps the warning line one step above the floor of a hot Temperature', () => {
+    // 95 °C would round down to 80, putting the 80 °C warning line on the bottom edge.
+    expect(axisFloor(metric('temperature'), [95, 99])).toBe(70);
+    expect(axisFloor(metric('temperature'), [101, 105])).toBe(70);
+  });
 });
 
 describe('warnBand', () => {
@@ -194,6 +200,28 @@ describe('timeTicks', () => {
       '16:40',
       '16:45',
     ]);
+  });
+
+  it('does not repeat a label when both ends of the window fall on a tick', () => {
+    const day = 86_400_000;
+    // 24 hours is eight 3-hour steps: a window from 21:00 to 21:00 labels that time twice.
+    const hours = Array.from(
+      { length: 361 },
+      (_, i) => at('2026-10-18T19:00:00Z') - day + i * 240_000
+    );
+    const byHour = timeTicks(hours, day, 'Europe/Paris').map((t) =>
+      formatTick(t, day, 'Europe/Paris')
+    );
+    expect(new Set(byHour).size).toBe(byHour.length);
+
+    // 7 days is seven daily steps: a window from midnight to midnight repeats the weekday.
+    const week = 7 * day;
+    const days = Array.from(
+      { length: 361 },
+      (_, i) => at('2026-12-14T00:00:00Z') - week + i * 1_680_000
+    );
+    const byDay = timeTicks(days, week, UTC).map((t) => formatTick(t, week, UTC));
+    expect(new Set(byDay).size).toBe(byDay.length);
   });
 
   it('gives nothing for no point', () => {
