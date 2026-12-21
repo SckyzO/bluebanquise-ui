@@ -161,6 +161,7 @@ describe('LogbookDialog', () => {
 
   it('calls onAdded once the store has the entry, then onClose', () => {
     const onAdded = vi.fn();
+    // Called only once the dialog is rendered, when `source` below is set.
     const newest = () => source.hostDetail('c017')!.store.logbook[0]?.text;
     const { source, onClose, add } = renderDialog(undefined, {
       initialText: 'PSU swapped',

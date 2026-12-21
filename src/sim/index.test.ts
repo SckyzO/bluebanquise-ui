@@ -344,12 +344,12 @@ describe('createSimulatorSource actions', () => {
       const source = createSimulatorSource();
       const page = await source.queryJournal(query());
       expect(page.total).toBeGreaterThan(0);
-      expect(page.entries).toHaveLength(Math.min(page.total, 25));
+      expect(page.entries).toHaveLength(Math.min(page.total, query().limit));
       source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
       await expect(source.queryJournal(query())).rejects.toThrow(
         'The journal holds notes and reasons: operators only.'
       );
-      // Back to an operator level, the same history comes back.
+      // Back to a role that may read it, the same history comes back.
       source.director.setIdentity({ user: 'jdoe', role: 'admin' });
       await expect(source.queryJournal(query())).resolves.toEqual(page);
     });

@@ -58,7 +58,7 @@ describe('App', () => {
     );
   });
 
-  it("moves the user menu's role badge when the Profile page switches the role", async () => {
+  it("changes the user menu's role badge when the Profile page switches the role", async () => {
     renderAt('/profile?tab=account');
     // The badge next to the name, in the menu's header.
     const badge = async () => {
