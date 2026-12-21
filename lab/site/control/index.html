@@ -1,0 +1,100 @@
+<!doctype html>
+<!--
+  The lab's control page: a demo remote that sits beside BBUI, in a narrow window or a tab. Its
+  look is control.css, its code page.js and view.js, started by main.js; nothing inline, so that
+  the site's strict CSP holds. The mockup is mockup/lab-control-page.html.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lab control</title>
+    <link rel="stylesheet" href="control.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <main>
+      <div class="row">
+        <span id="health-dot" class="dot"></span>
+        <span class="small dim"
+          ><span id="health-word"></span> <span id="clock" class="joined"></span
+        ></span>
+        <span id="lights" class="lights"></span>
+      </div>
+
+      <div>
+        <div class="dim small">Scenario</div>
+        <h1 id="scenario-title"></h1>
+        <div id="scenario-where" class="dim"></div>
+      </div>
+
+      <div id="card" class="panel current" hidden>
+        <div class="dim small">Current step</div>
+        <div id="step-label" class="step-label"></div>
+        <div id="step-show">
+          <div class="small dim">Show in BBUI</div>
+          <a id="step-view" class="mono" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+        <div class="small dim expect-title">What must appear</div>
+        <div id="step-expect"></div>
+        <div id="alert" class="alert" hidden>
+          <div class="row alert-line">
+            <span class="small tone"
+              ><span aria-hidden="true">● </span><span id="alert-text"></span
+            ></span>
+            <span id="alert-detail" class="small dim mono"></span>
+          </div>
+          <div id="alert-track" class="bar"><i id="alert-bar"></i></div>
+        </div>
+      </div>
+
+      <button id="next" class="btn primary next" type="button" disabled>Next step ▶</button>
+
+      <div id="then-panel" class="panel then" hidden>
+        <div class="dim small">Then</div>
+        <div id="then"></div>
+      </div>
+
+      <div class="row">
+        <button id="autoplay" class="btn" type="button" aria-pressed="false" disabled>
+          Autoplay
+        </button>
+        <button id="restart" class="btn" type="button" disabled>◀ Back to the start</button>
+      </div>
+
+      <div id="error" class="error" role="alert"></div>
+
+      <div class="panel notification">
+        <div class="dim small">Last notification</div>
+        <div>
+          <span id="notification-status" class="status" hidden></span>
+          <span id="notification-text"></span>
+          <span id="notification-time" class="mono dim joined"></span>
+        </div>
+      </div>
+
+      <details id="settings">
+        <summary class="dim">Lab settings</summary>
+        <div class="settings">
+          <select id="scenario-select" class="btn" aria-label="Scenario">
+            <option value="" disabled>Choose a scenario</option>
+          </select>
+          <label class="row">
+            <input id="freeze" class="toggle" type="checkbox" />
+            <span class="dim">Freeze the Operation worker</span>
+          </label>
+          <button id="reset" class="btn danger" type="button">Reset the world</button>
+          <div id="links" class="small links" hidden>
+            <a id="link-grafana" target="_blank" rel="noopener noreferrer" hidden>Grafana ↗</a>
+            <a id="link-prometheus" target="_blank" rel="noopener noreferrer" hidden
+              >Prometheus ↗</a
+            >
+            <a id="link-alertmanager" target="_blank" rel="noopener noreferrer" hidden
+              >Alertmanager ↗</a
+            >
+          </div>
+        </div>
+      </details>
+    </main>
+  </body>
+</html>
