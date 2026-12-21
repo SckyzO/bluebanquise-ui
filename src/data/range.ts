@@ -11,6 +11,18 @@ export type RangeMetric = ClusterRangeMetric | HostMetric;
 export const isClusterMetric = (metric: RangeMetric): metric is ClusterRangeMetric =>
   metric === 'clusterPowerW' || metric === 'cpuAllocRatio' || metric === 'gpuAllocRatio';
 
+/**
+ * The series of each GPU of a host: its temperature, its memory's, its utilization, its memory
+ * used, its power and its SM clock.
+ */
+export type GpuMetric =
+  | 'gpuTemperature'
+  | 'gpuMemoryTemperature'
+  | 'gpuUtilization'
+  | 'gpuMemoryUsed'
+  | 'gpuPowerW'
+  | 'gpuSmClock';
+
 /** Times are in ms. `host` is required for a host metric and absent for the three cluster metrics. */
 export interface RangeQuery {
   metric: RangeMetric;

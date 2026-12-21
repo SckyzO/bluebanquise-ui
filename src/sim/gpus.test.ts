@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gpuSample, gpuTotals, sampleMetrics } from './metrics';
+import type { GpuMetric } from '../data/range';
+import { gpuSample, gpuSeries, gpuTotals, sampleMetrics, type GpuSample } from './metrics';
 import { GPU_BUS_IDS } from './gpus';
 import { GROUPS } from './inventory';
 import { createWorld, host, type World } from './world';
@@ -186,5 +187,53 @@ describe('gpuTotals', () => {
 
   it('throws for a host with no GPU', () => {
     expect(() => gpuTotals(createWorld(NOW), 'c001', 0)).toThrow('c001 has no GPU');
+  });
+
+  it('throws for a GPU the host does not have', () => {
+    const w = createWorld(NOW);
+    expect(() => gpuTotals(w, 'g042', 4)).toThrow('g042 has no GPU 4');
+    expect(() => gpuTotals(w, 'g042', -1)).toThrow('g042 has no GPU -1');
+  });
+});
+
+describe('gpuSeries', () => {
+  // The field of a GPU sample each series holds.
+  const FIELDS: [GpuMetric | 'gpuReplays', keyof GpuSample][] = [
+    ['gpuTemperature', 'temperature'],
+    ['gpuMemoryTemperature', 'memoryTemperature'],
+    ['gpuUtilization', 'utilization'],
+    ['gpuMemoryUsed', 'memoryUsedBytes'],
+    ['gpuPowerW', 'powerW'],
+    ['gpuSmClock', 'smClockHz'],
+    ['gpuReplays', 'replays'],
+  ];
+
+  it('keeps 15 minutes of each GPU series, the same values as gpuSample', () => {
+    const { w, h, i } = g042();
+    const got = gpuSeries(w, 'g042', 2, 'gpuTemperature');
+    expect(got).toHaveLength(180);
+    const [t, v] = got[got.length - 1];
+    expect(t).toBe(w.now);
+    expect(got[0][0]).toBe(w.now - 179 * 5000);
+    expect(v).toBe(Math.fround(gpuSample(h, i, 2, t).temperature));
+    // Every series of every GPU, live samples included: a heated GPU 2 counts replays.
+    h.heat = 24;
+    sampleMetrics(w, w.now + 5000);
+    for (let g = 0; g < GPU_BUS_IDS.length; g++) {
+      for (const [metric, field] of FIELDS) {
+        const series = gpuSeries(w, 'g042', g, metric);
+        const [at, last] = series[series.length - 1];
+        expect(at).toBe(w.now + 5000);
+        expect(last).toBe(Math.fround(gpuSample(h, i, g, at)[field]));
+      }
+    }
+    expect(gpuSeries(w, 'g042', 2, 'gpuReplays').at(-1)![1]).toBeGreaterThan(0);
+  });
+
+  it('throws for a host with no GPU', () => {
+    const w = createWorld(NOW);
+    expect(() => gpuSeries(w, 'c001', 0, 'gpuTemperature')).toThrow('c001 has no GPU');
+    expect(() => gpuSeries(w, 'nope', 0, 'gpuTemperature')).toThrow('nope is not in the inventory');
+    expect(() => gpuSeries(w, 'g042', 4, 'gpuTemperature')).toThrow('g042 has no GPU 4');
   });
 });
