@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectNoSidewaysScroll, openSettings, SETTINGS_TAB_LABELS } from './helpers';
+import { expectNoSidewaysScroll, openSettings, SETTINGS_TAB_LABELS, switchRole } from './helpers';
 
 test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page }) => {
   await openSettings(page, 'general');
@@ -67,8 +67,7 @@ test('a viewer sees the plain link and never the operators-only one', async ({ p
   await expect(page.getByText('Unsaved changes')).toHaveCount(0);
   await expect(page.getByText('Ticketing', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Viewer:/ }).click();
+  await switchRole(page, 'Viewer');
   await expect(page.getByText('Wiki', { exact: true })).toBeVisible();
   await expect(page.getByText('Ticketing', { exact: true })).toHaveCount(0);
 });

@@ -1,10 +1,10 @@
 // How old an item is, in words and in color, and how long nobody wrote about it: Now's Age and
 // Last update columns, by the thresholds of Settings.
 import type { OperationsConfig } from '../../config';
+import { HOUR } from '../../data/validate';
 import type { Item } from './types';
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** "<1 min", "41 min", "3 h", "2 h 06", "1 d 3 h": rounded down, as an age is. */

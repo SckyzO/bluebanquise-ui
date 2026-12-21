@@ -3,7 +3,7 @@ import type { Plan } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { HOUR, NOW } from './fixtures/ops';
-import { eventTitle, planName, upcomingPlans } from './planned';
+import { eventTitle, nodeCount, planName, upcomingPlans } from './planned';
 
 const DAY = 24 * HOUR;
 
@@ -72,6 +72,14 @@ describe('planName', () => {
     expect(planName(makePlan('p-1', NOW, { ...nodes, kind: 'update' }))).toBe(
       'Update on c[033-035]'
     );
+  });
+});
+
+describe('nodeCount', () => {
+  it('says "node" for one and "nodes" for any other count, zero included', () => {
+    expect(nodeCount(0)).toBe('0 nodes');
+    expect(nodeCount(1)).toBe('1 node');
+    expect(nodeCount(32)).toBe('32 nodes');
   });
 });
 

@@ -2,7 +2,7 @@ import { AlertBanner } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture } from '../../data/fixtures/hosts';
 import { NextLine } from './NextLine';
 import { productionOf, productionSteps } from './production';
 import type { RunView } from './useStepRun';

@@ -28,6 +28,18 @@ export const SETTINGS_TAB_LABELS = {
 } as const;
 
 /**
+ * Switches the role from the user menu, and waits for the menu to be gone: it stays in the page
+ * while it fades out, where later queries, measurements and screenshots would still find it. The
+ * role lives in memory and is operator on every load.
+ */
+export async function switchRole(page: Page, role: 'Viewer' | 'Operator' | 'Admin'): Promise<void> {
+  const item = page.getByRole('menuitem', { name: new RegExp(`^${role}:`) });
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await item.click();
+  await expect(page.getByRole('menu').filter({ has: item })).toHaveCount(0);
+}
+
+/**
  * Opens Settings on `tab` as the admin. The role lives in memory and is operator on every load, so
  * it is switched from the user menu first, and Settings is reached from the sidebar link the admin
  * gets: a `goto` would reload the page and reset the role.
@@ -37,8 +49,7 @@ export async function openSettings(
   tab: 'general' | 'pages' | 'node-map' | 'operations' | 'data'
 ): Promise<void> {
   await page.goto('/');
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: /^Admin:/ }).click();
+  await switchRole(page, 'Admin');
   // Below 1024 px the sidebar is a drawer: open it first.
   if ((page.viewportSize()?.width ?? 1280) < 1024) {
     await page.getByRole('button', { name: 'Open navigation' }).click();

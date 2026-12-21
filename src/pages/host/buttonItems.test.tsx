@@ -12,7 +12,7 @@ import { menuItems } from '../../components/actions/menuItems';
 import type { Host, SlurmState } from '../../data/model';
 import { slurmPackState } from '../../data/rules';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName } from './fixtures/hosts';
+import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
 import { productionOf, productionSteps, type HostInput } from './production';
 import { TodoCard } from './TodoCard';
 

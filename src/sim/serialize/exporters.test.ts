@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOUR } from '../../data/validate';
 import { computeAlerts } from '../alerts';
-import { hostSample } from '../metrics';
+import { gpuSample, hostSample, sampleMetrics } from '../metrics';
 import { power } from '../operation';
 import { mulberry32 } from '../rng';
 import { STEPS } from '../steps';
@@ -257,6 +257,80 @@ describe('dcgm-exporter view', () => {
     expect(text).toContain(
       'DCGM_FI_DEV_XID_ERROR{gpu="2",device="nvidia2",modelName="NVIDIA H100 80GB HBM3",pci_bus_id="00000000:C1:00.0",hostname="g042"} 79'
     );
+  });
+
+  const FAMILIES = [
+    'DCGM_FI_DEV_SM_CLOCK_HERTZ',
+    'DCGM_FI_DEV_MEMORY_TEMP_CELSIUS',
+    'DCGM_FI_DEV_GPU_TEMP_CELSIUS',
+    'DCGM_FI_DEV_BOARD_POWER_WATTS',
+    'DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL',
+    'DCGM_FI_DEV_PCIE_REPLAY_TOTAL',
+    'DCGM_FI_DEV_GPU_UTIL_RATIO',
+    'DCGM_FI_DEV_XID_ERROR',
+    'DCGM_FI_DEV_FB_CAPACITY_BYTES',
+    'DCGM_FI_DEV_FB_USED_BYTES',
+  ];
+
+  it('serves the ten families of each GPU, with its labels', () => {
+    const w = createWorld(NOW);
+    const text = dcgmMetrics(w, 'g042')!;
+    const names = text
+      .split('\n')
+      .filter((l) => l.startsWith('# TYPE '))
+      .map((l) => l.split(' ')[2]);
+    expect(names).toEqual(FAMILIES);
+    for (const f of FAMILIES) {
+      expect(count(text, f)).toBe(4);
+    }
+    expect(text).toContain(
+      'DCGM_FI_DEV_GPU_UTIL_RATIO{gpu="1",device="nvidia1",modelName="NVIDIA H100 80GB HBM3",pci_bus_id="00000000:'
+    );
+    expect(text).toContain('hostname="g042"}');
+    expect(text).toContain('# TYPE DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL counter');
+    expect(text).toContain('# TYPE DCGM_FI_DEV_PCIE_REPLAY_TOTAL counter');
+  });
+
+  it('serves the values of gpuSample at the world time', () => {
+    const w = createWorld(NOW);
+    const m = samples(dcgmMetrics(w, 'g042')!);
+    const util = [...m].find(([k]) => k.startsWith('DCGM_FI_DEV_GPU_UTIL_RATIO{gpu="0"'))![1];
+    const i = w.metrics.index.get('g042')!;
+    expect(util).toBe(Number(String(gpuSample(host(w, 'g042'), i, 0, w.now).utilization)));
+  });
+
+  it('serves counters that only grow', () => {
+    const w = createWorld(NOW);
+    host(w, 'g042').heat = 24;
+    const read = () => {
+      const m = samples(dcgmMetrics(w, 'g042')!);
+      const at = (f: string) => [...m].find(([k]) => k.startsWith(`${f}{gpu="2"`))![1];
+      return [at('DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL'), at('DCGM_FI_DEV_PCIE_REPLAY_TOTAL')];
+    };
+    const [energy, replays] = read();
+    sampleMetrics(w, w.now + 5000);
+    const [energy2, replays2] = read();
+    expect(energy2).toBeGreaterThan(energy);
+    expect(replays2).toBeGreaterThan(replays);
+  });
+
+  it('serves each gauge family from its gpuSample field', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g042');
+    const m = samples(dcgmMetrics(w, 'g042')!);
+    const v = gpuSample(h, w.metrics.index.get('g042')!, 0, w.now);
+    const table: [string, number][] = [
+      ['DCGM_FI_DEV_SM_CLOCK_HERTZ', v.smClockHz],
+      ['DCGM_FI_DEV_MEMORY_TEMP_CELSIUS', v.memoryTemperature],
+      ['DCGM_FI_DEV_GPU_TEMP_CELSIUS', v.temperature],
+      ['DCGM_FI_DEV_BOARD_POWER_WATTS', v.powerW],
+      ['DCGM_FI_DEV_GPU_UTIL_RATIO', v.utilization],
+      ['DCGM_FI_DEV_FB_USED_BYTES', v.memoryUsedBytes],
+    ];
+    for (const [family, field] of table) {
+      const got = [...m].find(([k]) => k.startsWith(`${family}{gpu="0"`))![1];
+      expect(got, family).toBe(Number(String(field)));
+    }
   });
 
   it('has no view for a host with no GPU', () => {

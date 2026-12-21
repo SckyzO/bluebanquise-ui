@@ -34,7 +34,7 @@ export E2E_LOCK ?= /tmp/bbui-e2e.lock
 .PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean deps check-steps
 
 help: ## Show this help
-	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 build-image: ## Build the bluebanquise-ui-dev image (UID/GID matched to host)
 	tests/e2e-lock.sh docker build --build-arg USER_UID=$(HOST_UID) --build-arg USER_GID=$(HOST_GID) -t $(DEV_IMAGE) -f docker/Dockerfile.dev .
@@ -64,11 +64,13 @@ typecheck: ## tsc --noEmit
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, and that make lab-test tears its lab down, and that each worktree's e2e image has its own tag (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test tears its lab down, that each worktree's e2e image has its own tag, that the compose services never run as root, and that make help lists every documented target (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
 	tests/make/lab.sh
 	tests/make/image-tags.sh
+	tests/make/compose-user.sh
+	tests/make/help-targets.sh
 
 # The dev server is started by compose for the run; its host port is left to Docker (DEV_PORT=0),
 # so a port 5173 taken by another project does not matter: Playwright reaches it as http://bluebanquise-ui:5173.
