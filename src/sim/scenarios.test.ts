@@ -282,7 +282,7 @@ describe('the rack scenario', () => {
   });
 
   it(
-    'step 3 boots the rack, which stays down in Slurm until step 5 resumes it, c145 included',
+    "step 3 boots the rack, which stays down in Slurm: on_fail drained 31 nodes, and c145's slurmd still fails",
     () => {
       const { host, step, unsubscribe } = demo('rack');
       // The boots end about 11 s after Next.

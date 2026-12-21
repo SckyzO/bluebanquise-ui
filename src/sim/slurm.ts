@@ -298,7 +298,8 @@ export function notResponding(h: SimHost): boolean {
 /**
  * A resume asks the node's slurmd to register (scontrol: RESUME gives IDLE and NoResp until it
  * does). A slurmd that fails never answers: once SlurmdTimeout has passed, Slurm sets the node
- * down, not responding, unless it is already down or drained by then.
+ * down, not responding, unless it is already down or drained by then. Each resume waits on its own:
+ * the first wait to end with the node in production and still silent sets it down.
  */
 export function waitForSlurmd(w: World, h: SimHost): void {
   if (!slurmdFails(h)) return;
