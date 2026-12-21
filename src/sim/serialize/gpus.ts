@@ -9,6 +9,7 @@ import type {
 } from '../../data/wire';
 import { GPU_BUS_IDS, GPU_MEMORY_BYTES, GPU_MODEL } from '../gpus';
 import { gpuRangeSeries } from '../history';
+import { gpuSeries } from '../metrics';
 import { hostRuns } from '../power';
 import { host, type World } from '../world';
 
@@ -79,7 +80,10 @@ const vector = (
 
 /**
  * What the GPUs table asks: each gauge is the value at `end`, the counters' increases are over
- * `(start, end]`. A host that does not run, or that has no GPU, answers empty vectors.
+ * `(start, end]`. The energy is summed on the range's step. The replays are the sum of the ring's
+ * own samples in that window, each the replays of its 5 s: one sample a step, scaled by the step,
+ * would make a week's count jump as the window moves, and the generated past before the ring has
+ * no replay to count. A host that does not run, or that has no GPU, answers empty vectors.
  */
 export function gpuNow(w: World, q: { host: string; start: number; end: number }): GpuNowWire {
   const h = host(w, q.host);
@@ -97,11 +101,18 @@ export function gpuNow(w: World, q: { host: string; start: number; end: number }
         return last === undefined ? [] : [{ gpu, at: last[0], v: last[1] * (SCALE[metric] ?? 1) }];
       })
     );
-  const sum = (metric: GpuMetric | 'gpuReplays', gpu: number) =>
+  const sum = (metric: GpuMetric, gpu: number) =>
     gpuRangeSeries(w, { metric, host: q.host, start: q.start, end: q.end, stepMs }, gpu).reduce(
       // A boot leaves NaN samples: the counter skips the gap, as Prometheus's increase does.
       (total, [, v]) => (Number.isFinite(v) ? total + v : total),
       0
+    );
+  const replays = (gpu: number) =>
+    Math.round(
+      gpuSeries(w, q.host, gpu, 'gpuReplays').reduce(
+        (total, [t, v]) => (t > q.start && t <= q.end ? total + v : total),
+        0
+      )
     );
   const total = (get: (gpu: number) => number) =>
     vector(
@@ -117,7 +128,7 @@ export function gpuNow(w: World, q: { host: string; start: number; end: number }
     power: gauge('gpuPowerW'),
     smClock: gauge('gpuSmClock'),
     xid: total((gpu) => h.xid[gpu] ?? 0),
-    pcieReplays: total((gpu) => Math.round((sum('gpuReplays', gpu) * stepMs) / 5000)),
+    pcieReplays: total(replays),
     energy: total((gpu) => (sum('gpuPowerW', gpu) * stepMs) / 3.6e9),
   };
   return answers;

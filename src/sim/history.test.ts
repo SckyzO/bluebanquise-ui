@@ -296,7 +296,7 @@ describe('gpuRangeSeries', () => {
     expect(Math.max(...past)).toBeLessThanOrEqual(high + (high - low));
   });
 
-  it('gives each GPU its own past, and the replays a past of 0', () => {
+  it('gives each GPU its own past', () => {
     const w = createWorld(NOW);
     const q = {
       metric: 'gpuTemperature' as const,
@@ -306,9 +306,6 @@ describe('gpuRangeSeries', () => {
       stepMs: 240_000,
     };
     expect(gpuRangeSeries(w, q, 0)).not.toEqual(gpuRangeSeries(w, q, 1));
-    const replays = gpuRangeSeries(w, { ...q, metric: 'gpuReplays' }, 2);
-    expect(replays.length).toBeGreaterThan(300);
-    expect(replays.every(([, v]) => v === 0)).toBe(true);
   });
 });
 

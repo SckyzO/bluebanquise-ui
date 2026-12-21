@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { stepFor } from '../../data/range';
 import { fromGpuNow } from '../../data/normalize/gpus';
 import { gpuRangeSeries } from '../history';
-import { sampleMetrics } from '../metrics';
+import { gpuSeries, gpuTotals, sampleMetrics } from '../metrics';
 import { createWorld, host } from '../world';
 import { gpuNow, gpuRangeMatrix } from './gpus';
 
@@ -110,6 +110,33 @@ describe('gpuNow', () => {
     );
     expect(replays['2']).toBeGreaterThan(0);
     expect([replays['0'], replays['1'], replays['3']]).toEqual([0, 0, 0]);
+  });
+
+  it('counts the replays of a 7-day range from the ring, the same or more 5 s later', () => {
+    const w = createWorld(NOW);
+    host(w, 'g042').heat = 24;
+    const replaysOf = (wire: ReturnType<typeof gpuNow>) =>
+      Number(wire.pcieReplays.data.result.find((r) => r.metric.gpu === '2')!.value[1]);
+    const counts: number[] = [];
+    for (let s = 1; s <= 6; s++) {
+      const end = NOW + s * 5000;
+      sampleMetrics(w, end);
+      // A week covers the whole run: every replay GPU 2 has counted since its driver loaded, the
+      // week's 28-minute step notwithstanding.
+      const week = replaysOf(gpuNow(w, { host: 'g042', start: end - 7 * DAY, end }));
+      expect(week, `+${s * 5} s`).toBe(gpuTotals(w, 'g042', 2).replays);
+      counts.push(week);
+      // A window inside the ring sums its samples there, the start left out.
+      const ring = gpuSeries(w, 'g042', 2, 'gpuReplays').filter(
+        ([t]) => t > end - 20_000 && t <= end
+      );
+      expect(ring).toHaveLength(4);
+      expect(replaysOf(gpuNow(w, { host: 'g042', start: end - 20_000, end }))).toBe(
+        ring.reduce((sum, [, v]) => sum + v, 0)
+      );
+    }
+    expect(counts[0]).toBeGreaterThan(0);
+    for (let k = 1; k < counts.length; k++) expect(counts[k]).toBeGreaterThanOrEqual(counts[k - 1]);
   });
 
   it('counts the energy and the replays across a boot', () => {

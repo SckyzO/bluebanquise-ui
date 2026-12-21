@@ -84,14 +84,13 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
 
 /**
  * The series of GPU `gpu` of `q.host`, as `rangeSeries` draws a host's: its ring, and a generated
- * past on its own scale before it. The utilization stays in [0, 1]. The replays' scale is all 0
- * when the world is made, so their past is 0. It throws for a host the inventory does not have, a
- * host with no GPU, or a GPU the host does not have.
+ * past on its own scale before it. The utilization stays in [0, 1]. It throws for a host the
+ * inventory does not have, a host with no GPU, or a GPU the host does not have.
  */
 export function gpuRangeSeries(
   w: World,
   q: {
-    metric: GpuMetric | 'gpuReplays';
+    metric: GpuMetric;
     host: string;
     start: number;
     end: number;
