@@ -29,12 +29,27 @@ vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
   };
 });
 
+/** The zone the charts are drawn in: the preference's by default, a test may pick one. */
+const zone = vi.hoisted(() => ({ forced: null as string | null }));
+
+vi.mock('../../app/time', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../app/time')>();
+  return {
+    ...actual,
+    useTimeZone: () => {
+      const preferred = actual.useTimeZone();
+      return zone.forced ?? preferred;
+    },
+  };
+});
+
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
 }));
 
 afterEach(() => {
+  zone.forced = null;
   charts.clear();
   vi.clearAllMocks();
 });
@@ -123,6 +138,29 @@ describe('the host metrics', () => {
     }
   });
 
+  it('gives each point its own category across the change to winter time, ticks included', async () => {
+    zone.forced = 'Europe/Paris';
+    // 6 hours to 04:00 in Paris on 2026-10-25: 02:00 to 02:59 come in summer time, then in winter time.
+    mount(
+      createSimulatorSource(createWorld(Date.parse('2026-10-25T03:00:00Z'))),
+      'c001',
+      '/?range=6h'
+    );
+    await waitFor(() => expect(charts.size).toBe(4));
+    const chart = charts.get('Load (1 min)') as unknown as {
+      categories: string[];
+      xTicks: string[];
+      formatXTick: (category: string) => string;
+    };
+    expect(new Set(chart.categories).size).toBe(chart.categories.length);
+    expect(chart.categories).toContain('02:30 GMT+2');
+    expect(chart.categories).toContain('02:30 GMT+1');
+    for (const tick of chart.xTicks) expect(chart.categories).toContain(tick);
+    const labels = chart.xTicks.map(chart.formatXTick);
+    expect(labels).toContain('03:00');
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
   it("writes the min, the average and the max of the chart's points under each title", async () => {
     await drawn();
     for (const title of TITLES) {
@@ -188,6 +226,17 @@ describe('the host metrics', () => {
     mount(source, 'c001', '/?range=30m', true);
     await screen.findAllByText(/^\d\d:\d\d$/);
     expect(screen.queryByText('now')).toBeNull();
+  });
+
+  it('names no time on a paused card whose first answer has not come, rather than "now"', async () => {
+    const source = createSimulatorSource(createWorld(NOW + 1234));
+    const silent = { ...source, queryRange: () => new Promise<Series>(() => {}) };
+    mount(silent as DataSource, 'c001', '/?range=30m', true);
+    for (const title of TITLES) {
+      // The card is there, with no value yet, and no time beside it.
+      expect(within(card(title)).getByText('—', { selector: 'b' })).toBeInTheDocument();
+      expect(within(card(title)).queryByText('now'), title).toBeNull();
+    }
   });
 
   it('says why a series could not be read', async () => {

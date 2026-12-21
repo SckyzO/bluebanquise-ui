@@ -1,3 +1,4 @@
+import { formatAxis } from '../../app/time';
 import { wallClock } from '../../data/day';
 import type { HostMetric } from '../../data/range';
 
@@ -89,13 +90,15 @@ export function rangeStats(values: number[]): { min: number; avg: number; max: n
 /**
  * Where the Metrics section's value axis starts: the metric's `min`, else one `axisStep` under the
  * lowest point, rounded down to the step and never under 0, else 0 (`LineAreaChart`'s own start).
+ * The threshold counts as a point, so a host that runs past it still has its line on the chart.
  */
 export function axisFloor(metric: Metric, values: number[]): number {
   if (metric.min !== undefined) return metric.min;
   const stats = rangeStats(values);
   if (metric.axisStep === undefined || stats === null) return 0;
   const step = metric.axisStep;
-  return Math.max(0, Math.floor(stats.min / step) * step - step);
+  const lowest = Math.min(stats.min, metric.warnAbove ?? Infinity);
+  return Math.max(0, Math.floor(lowest / step) * step - step);
 }
 
 /**
@@ -127,6 +130,10 @@ const TICK_STEPS: [rangeMs: number, stepMs: number][] = [
  * the labels read as round times. The first point is labelled only when it falls on one. A label
  * sits on the first point at or after its round time, up to one step of the series later over a
  * day or a week; the tooltip says the point's own time.
+ *
+ * No label comes twice. A range that gains the hour of summer time holds a little more than the
+ * range on the wall clock, so a weekday over 7 days, or an hour over 24, can start in it twice:
+ * only the newest keeps its label, as in a range with no change.
  */
 export function timeTicks(
   times: number[],
@@ -142,7 +149,48 @@ export function timeTicks(
     if (previous === undefined ? wall % step === 0 : bucket !== previous) ticks.push(t);
     previous = bucket;
   }
-  return ticks;
+  const named = new Set<string>();
+  return ticks
+    .reverse()
+    .filter((t) => {
+      const label = formatTick(t, rangeMs, timeZone);
+      if (named.has(label)) return false;
+      named.add(label);
+      return true;
+    })
+    .reverse();
+}
+
+const offsets = new Map<string, Intl.DateTimeFormat>();
+
+/** The zone's offset from UTC at `t`, as `GMT+1`: what tells apart two times of the same wall clock. */
+function offsetOf(t: number, timeZone: string | undefined): string {
+  const key = timeZone ?? '';
+  let format = offsets.get(key);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat('en-GB', { timeZoneName: 'shortOffset', timeZone });
+    offsets.set(key, format);
+  }
+  return format.formatToParts(t).find((p) => p.type === 'timeZoneName')?.value ?? '';
+}
+
+/**
+ * The categories of a Metrics chart, one per point of `times`: the time as `formatAxis` writes it.
+ * Across a change of daylight saving time the wall clock gives some times twice in the range (the
+ * hour repeated at the change to winter time, or the first hour of a range that gains the hour of
+ * summer time); those carry the zone's offset as well. No two points of a series on
+ * `(start, end]`, as `queryRange` answers, share a category: the axis places a tick on the first
+ * point of its category, and the tooltip says which of the two it is.
+ */
+export function axisCategories(
+  times: number[],
+  rangeMs: number,
+  timeZone: string | undefined
+): string[] {
+  const plain = times.map((t) => formatAxis(t, rangeMs, timeZone));
+  const count = new Map<string, number>();
+  for (const c of plain) count.set(c, (count.get(c) ?? 0) + 1);
+  return plain.map((c, i) => (count.get(c)! > 1 ? `${c} ${offsetOf(times[i]!, timeZone)}` : c));
 }
 
 const tickFormats = new Map<string, Intl.DateTimeFormat>();
