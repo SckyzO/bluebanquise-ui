@@ -527,7 +527,7 @@ Probe now is not written: it changes nothing (my call).
 | State | Scheduled, Running, Ended, Held (some nodes were not brought back, or a step failed on them), Cancelled |
 
 - **The dialog** shows the node count, the Slurm nodes, their running jobs now. It refuses a plan that overlaps another one on a node: "c065 is in "rack r02 firmware" on Tue 08:00 to 12:00." (my call).
-- **The panel** (`Drawer`, `?plan=<id>`): the fields, the nodes and their state, the plan's journal, "Cancel…" while scheduled and "End now…" while running, each with a reason.
+- **The panel** (`Drawer`, `?plan=<id>`): the fields, the nodes and their state, the plan's journal, "Cancel…" while scheduled and "End now…" while running, until its end has run, each with a reason.
 - **There is no edit.** Cancel and plan again (my call).
 
 **How it runs.** The BBUI backend runs plans in phase 2 (maintainer). In the POC the simulated world plays it, in `src/sim/planner.ts`, on world timers (`after`). No `Date.now`, no `setTimeout`.
@@ -691,7 +691,7 @@ The writes. The POC calls the same operations on the simulated world. The host s
 | `POST /api/v1/plans/<id>/end` | `{ reason }` | 200, `BbuiPlan`; 409 unless running and not already ending |
 | `POST /api/v1/silence-links` | `{ silence_id, hosts }` | 201: expire that silence when the last of these nodes leaves maintenance |
 
-An error answers `{ "error": "<message>" }`: 400 for a text or a window the checks refuse, 404 for an unknown host or plan, 409 for an overlap. Claims, notes and logbook entries write their own journal entries in the store. The client writes only the actions'.
+An error answers `{ "error": "<message>" }`: 400 for a text or a window the checks refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state. Claims, notes and logbook entries write their own journal entries in the store. The client writes only the actions'.
 
 **Model** (`src/data/model.ts`). `Claim`, `Plan` and `JournalEntry` mirror the wire, with times in ms, node sets expanded to lists, camelCase fields, and `by` and `at` for the author and the time, as the host spec's records have. The snapshot gains:
 
