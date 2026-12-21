@@ -31,7 +31,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -116,6 +116,14 @@ test-e2e-image: ## Playwright e2e against this worktree's own image tag (private
 
 clean-e2e-image: ## Remove this worktree's e2e image (no error when it does not exist)
 	-docker image rm $(E2E_IMAGE)
+
+# The ref make test-screens compares the working tree with: make test-screens SCREENS_BASE=v0.3.0.
+SCREENS_BASE ?= origin/main
+# One take of the lock for both builds and both Playwright runs: the script runs with it held and
+# takes it nowhere. Its images are tagged after E2E_IMAGE, one pair per worktree, and removed when
+# it ends.
+test-screens: ## Picture the pages on SCREENS_BASE (origin/main) and on the working tree, fail on any pixel that differs (under the machine lock)
+	tests/e2e-lock.sh tests/screens/screens.sh $(SCREENS_BASE) $(E2E_IMAGE)
 
 # The tag is per worktree, from lab/lab.sh (LAB_SITE_IMAGE=name overrides it).
 lab-image: ## Build the lab's site image (never published)
