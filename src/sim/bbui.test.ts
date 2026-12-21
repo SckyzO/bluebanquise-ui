@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { JournalQuery } from '../data/model';
 import { expand } from '../data/nodeset';
 import { SILENCE_UNTIL_MAINTENANCE_MS } from '../data/silences';
+import type { StoreEntry } from '../store/entries';
 import { expireSilence, silence, silenceState } from './alerts';
 import {
   addLogbookEntry,
@@ -16,7 +17,6 @@ import {
   releaseHosts,
   reportFirstSeen,
   write,
-  type StoreEntry,
 } from './bbui';
 import { STEPS } from './steps';
 import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';

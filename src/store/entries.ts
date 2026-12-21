@@ -1,0 +1,37 @@
+// The store's entries: one list, the journal, each entry under an id whose prefix says its kind.
+
+/**
+ * An entry of the store: a note (`n-`), a logbook entry (`l-`), an action, a claim event or a plan's
+ * (`j-`).
+ */
+export interface StoreEntry {
+  id: string;
+  kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan';
+  /** The nodes it is on; none for an action on no host. */
+  hosts: string[];
+  /** The action's name, or the claim's or the plan's event; null for a note or a logbook entry. */
+  action: string | null;
+  /** Empty for an action that asked none, and for a claim taken or released. */
+  text: string;
+  part: string | null;
+  serial: string | null;
+  ticket: string | null;
+  by: string;
+  /** World clock, ms. */
+  at: number;
+  /** End maintenance and Resume: when the hosts left production, as the client saw it. */
+  outSince?: number | null;
+  /** A power change sent in batches: how many. */
+  batches?: number;
+  /** The plan it belongs to: a plan's entries only. */
+  plan?: string;
+}
+
+/** The prefix of an entry's id, by its kind. */
+export const ENTRY_PREFIX: Record<StoreEntry['kind'], string> = {
+  note: 'n',
+  logbook: 'l',
+  action: 'j',
+  claim: 'j',
+  plan: 'j',
+};

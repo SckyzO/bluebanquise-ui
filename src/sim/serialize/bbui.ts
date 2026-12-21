@@ -13,7 +13,8 @@ import type {
   BbuiThread,
   BbuiPlan,
 } from '../../data/wire';
-import { claimOf, type StoreEntry } from '../bbui';
+import type { StoreEntry } from '../../store/entries';
+import { claimOf } from '../bbui';
 import type { SimPlan } from '../planner';
 import { host, type World } from '../world';
 
