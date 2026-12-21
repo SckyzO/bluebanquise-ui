@@ -1,8 +1,8 @@
 # Cosmos ports
 
-The UI is built on Cosmos 0.17.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one, with what 0.13.0, 0.14.0, 0.16.0 and 0.17.0 closed. The short version is in the README, "Known limitations".
+The UI is built on Cosmos 0.17.0. Where Cosmos had no component or prop for something, I built it in the app, or worked around it, and wrote the gap down. This page lists each one; a closed one names the release that closed it. The short version is in the README, "Known limitations".
 
-Every entry was checked against the code: the workaround it names is gone, or it was never needed. Fifty-nine gaps and three candidate components are still open, one new prop goes unused, and a bug in 0.13.0 has a workaround of its own. They are under "Still open".
+Every closed entry was checked against the code: the workaround it names is gone, or it was never needed. What is still open is under "Still open": the gaps, the components that are candidates for Cosmos, the props the app does not use, and the Cosmos bugs it works around. The page keeps no count of them: every pull request that adds or closes one would have to edit that count.
 
 ## Components the app built
 
@@ -29,7 +29,7 @@ Every entry was checked against the code: the workaround it names is gone, or it
 | `FormRow` links its description only to Cosmos controls | Closed in 0.13.0 | `FormRow` links its description to the field it wraps. The repeated hidden text and the `aria-describedby` on the plain `Input` in `ConfigurationTab.tsx` are gone. |
 | `Modal.Alert` does not link its message with `aria-describedby` | Closed in 0.13.0 | `Modal.Alert` links its message. There was nothing to remove. |
 | `Modal` has no `initialFocus` and its trap overrides `autoFocus` | Closed in 0.13.0 | `Modal` takes `initialFocus` and `returnFocus`. `ReasonDialog.tsx` passes `initialFocus` only, and `SavedFilters.tsx` passes both. The effects that moved the focus, and the old `restoreFocus` in `src/app/focus.ts`, are gone. `focusIfLost` stays as a last resort, for an opener that a confirmed action disables. |
-| `CommandPalette` drops the focus to `<body>` on close | Closed in 0.13.0 | `CommandPalette` gives the focus back to its opener. The record of the focused element in `src/app/Palette.tsx` is gone. The next row is a bug that is still open. |
+| `CommandPalette` drops the focus to `<body>` on close | Closed in 0.13.0 | `CommandPalette` gives the focus back to its opener. The record of the focused element in `src/app/Palette.tsx` is gone. A bug in that hand-back is still open, under "Still open". |
 | `SearchInput` and `DataTable` forward no `data-*` attributes | Closed in 0.13.0 | Both forward them. The three wrapper `div`s are gone, and `data-shortcut-filter` sits on `SearchInput` and `DataTable` themselves (`LogFilters.tsx`, `AlertFilters.tsx`, `Hosts.tsx`). |
 | `DataTable` keeps its page number when `searchValue` changes from outside | Closed in 0.13.0 | `DataTable` goes back to page 1 when the search changes. There was nothing to remove. |
 | `LineAreaChart` has no y-axis domain | Closed in 0.13.0 | `LineAreaChart` takes `min` and `max`. BB UI does not use them, see below. |
@@ -117,4 +117,4 @@ Every entry was checked against the code: the workaround it names is gone, or it
 ## Not gaps
 
 - `Sparkline` takes `min` and `max`, and `src/pages/host/Metrics.tsx` uses them. Only `LineAreaChart` lacked a domain.
-- "DataTable keyboard PageDown": `DataTable` does nothing with PageDown. What I saw was `HelpOverlay` listing the key raw, which is the last row above.
+- "DataTable keyboard PageDown": `DataTable` does nothing with PageDown. What I saw was `HelpOverlay` listing the key raw, which is its row under "Drawn wrong or not at all".
