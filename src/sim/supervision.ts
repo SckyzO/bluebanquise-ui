@@ -5,6 +5,7 @@ import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
 import { validateReason } from '../data/validate';
 import { audit, startJob } from './jobs';
+import { gpuSample } from './metrics';
 import { powered } from './power';
 import { drainAndRequeue } from './slurm';
 import { after, host, pushEvent, type SimHost, type World } from './world';
@@ -26,14 +27,31 @@ export function supervisionState(h: SimHost): PackState {
 
 // ─── The probe pass ──────────────────────────────────────────────────────────────
 
+// The output of gpu_nvidia when a GPU of `h` is above the probe's argument, in °C; null when none
+// is. In whole degrees, as nvidia-smi writes them; a GPU with no reading (the host boots) is not
+// above. The pack's script compares its first GPU only: here each GPU counts, and is named.
+function hotGpus(w: World, h: SimHost, now: number): string | null {
+  const max = Number(h.inv.probes.find((p) => p.id === 'gpu_nvidia')!.args);
+  const i = w.metrics.index.get(h.inv.name)!;
+  const hot: string[] = [];
+  for (let g = 0; g < h.group.gpus; g++) {
+    const temperature = Math.round(gpuSample(h, i, g, now).temperature);
+    if (temperature > max) hot.push(`GPU ${g}: ${temperature}C`);
+  }
+  return hot.length === 0
+    ? null
+    : `GPU temperature too high (${hot.join(', ')}, threshold ${max}C)`;
+}
+
 // What fails in a pass, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
 // id, then the drift check. The gate fails when the host has no power (`powered`: off, or lost
 // with its rack), and every via-SSH probe, the drift check included, behind it; bmc fails when
-// the BMC does not answer; then the faults of the host. A host that boots passes the gate:
+// the BMC does not answer; then the faults of the host. gpu_nvidia fails on a GPU too hot as well,
+// which its script reads after the faults it looks for. A host that boots passes the gate:
 // otherwise a probe during a reset outside maintenance would latch an error and drain the node,
 // and the rack scenario's probe right after its power returns would fail, leaving the rack in
 // error after its acknowledge.
-function failures(h: SimHost): Record<string, string> {
+function failures(w: World, h: SimHost, now: number): Record<string, string> {
   const name = h.inv.name;
   const sshDown = !powered(h);
   const ids = h.inv.probes.map((p) => p.id);
@@ -54,6 +72,9 @@ function failures(h: SimHost): Record<string, string> {
       failed[probe] = `Redfish: no answer from ${name}-bmc (${h.inv.bmcIp}) after 10 s`;
     } else if (h.faults[probe] !== undefined) {
       failed[probe] = h.faults[probe];
+    } else if (probe === 'gpu_nvidia') {
+      const hot = hotGpus(w, h, now);
+      if (hot !== null) failed[probe] = hot;
     }
   }
   return failed;
@@ -91,7 +112,7 @@ export function probePass(
   now: number,
   defer: Defer = (ms, run) => after(w, ms, run)
 ): boolean {
-  const failed = failures(h);
+  const failed = failures(w, h, now);
   const probes = Object.keys(failed);
   h.sup.failed = failed;
   h.sup.last = now;

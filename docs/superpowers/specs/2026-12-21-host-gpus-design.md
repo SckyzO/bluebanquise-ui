@@ -84,7 +84,7 @@ Six cards in a grid under the table, three to a row from 1880 px of content, two
 
 ### 4. The temperature threshold
 
-- **Its source** is the argument of the host's `gpu_nvidia` probe, the maximum temperature in °C that makes the probe fail (`ssh_check_gpu_nvidia [max_temp_celsius]`, default `85` in the Supervision README). On `fn_gpu` the simulator gives it `85`. The simulated probe does not read the temperature yet, so in the GPU scenario it still passes above 85 °C until the Xid: #214 makes it fail as the pack does, on its own.
+- **Its source** is the argument of the host's `gpu_nvidia` probe, the maximum temperature in °C that makes the probe fail (`ssh_check_gpu_nvidia [max_temp_celsius]`, default `85` in the Supervision README). On `fn_gpu` the simulator gives it `85`. The simulated probe reads every GPU of the host (#214), so in the GPU scenario it fails once GPU 2 is above 85 °C, before the Xid. The pack's script compares the first GPU only (`head -n1`).
 - **Drawn** as the Metrics charts draw theirs: a dashed amber line with a tinted band above it, the key `warn above <v> °C` in the card's head, and the line's own label `gpu_nvidia probe fails above <v> °C`.
 - **A host without that probe** has no line and no key, and its GPUs are "in trouble" on the Xid alone.
 - **The other charts** have no threshold.
