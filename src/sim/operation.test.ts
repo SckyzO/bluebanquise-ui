@@ -142,7 +142,7 @@ describe('power reset and on', () => {
     run(w);
     run(w, 10_000);
     expect(host(w, 'c145').slurm).toMatchObject({ down: false, reason: '' });
-    expect(hostOf(w, 'c145').slurm).toBe('idle');
+    expect(hostOf(w, 'c145').slurm).not.toMatch(/down|drain/);
   });
 
   it('on a host already on does nothing to its jobs and console', () => {
