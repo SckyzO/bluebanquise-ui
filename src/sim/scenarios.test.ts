@@ -279,6 +279,22 @@ describe('the rack scenario', () => {
     unsubscribe();
   });
 
+  it(
+    'step 3 boots the rack, which stays down in Slurm until step 5 resumes it, c145 included',
+    () => {
+      const { host, step, unsubscribe } = demo('rack');
+      // The boots end about 11 s after Next.
+      step(3);
+      // The others are drained by Supervision's on_fail of step 1; c145, latched before the
+      // scenario, is not, and stays down only because its slurmd still fails.
+      for (const name of expand('c[129-160]')) {
+        expect(host(name)).toMatchObject({ power: 'on', slurm: 'down' });
+      }
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
   it('Next a second after step 1 still takes all 32 nodes down, in one grouped notification', () => {
     const { source, host, step, unsubscribe } = demo('rack');
     step(1, 1);

@@ -132,7 +132,8 @@ function apply(w: World, h: SimHost, action: PowerAction): { ok: boolean; detail
     if (h.slurm !== null) killJobs(w, h);
     h.power = { state: 'on', detail: '' };
     const up = bootSequence(w, h, 0, action === 'reset' ? 'reset' : 'on');
-    // Slurm sees the node again when it has booted, unless something powered it off meanwhile.
+    // Slurm sees the node again when it has booted, unless something powered it off meanwhile or
+    // its slurmd fails.
     if (h.slurm !== null) {
       after(w, up, () => {
         if (h.power.state === 'on') restoreNode(h);
