@@ -121,7 +121,7 @@ let links: Links;
 let health: Answer;
 let notifications: unknown[];
 let reads: Record<string, () => Reply | Promise<Reply>>;
-let onWrite: (path: string, body: Record<string, unknown>) => Reply;
+let onWrite: (path: string, body: Record<string, unknown>) => Reply | Promise<Reply>;
 let sent: Sent[];
 let tick: () => Promise<void>;
 let everyMs: number;
@@ -151,7 +151,7 @@ async function standIn(input: RequestInfo | URL, init: RequestInit = {}): Promis
   });
   const path = url.startsWith(API) ? url.slice(API.length) : url;
   const reply =
-    method === 'GET' ? await reads[path]() : onWrite(path, JSON.parse(String(raw)) ?? {});
+    method === 'GET' ? await reads[path]() : await onWrite(path, JSON.parse(String(raw)) ?? {});
   if (reply instanceof Error) throw reply;
   return {
     status: reply.status,
@@ -220,6 +220,13 @@ const text = (id: string) => el(id).textContent;
 /** Neither the element nor a parent is hidden. */
 const shown = (id: string) => el(id).closest('[hidden]') === null;
 const button = (id: string) => el<HTMLButtonElement>(id);
+/** The controls that post a write. */
+const WRITE_CONTROLS = ['next', 'autoplay', 'restart', 'reset', 'scenario-select', 'freeze'];
+/** The write controls that can be used now. */
+const enabled = () =>
+  WRITE_CONTROLS.filter(
+    (id) => !el<HTMLButtonElement | HTMLSelectElement | HTMLInputElement>(id).disabled
+  );
 const reads_of = (path: string) =>
   sent.filter((s) => s.method === 'GET' && s.url === API + path).length;
 const posts = () =>
@@ -419,6 +426,78 @@ describe('the control page', () => {
         { url: '/lab/api/operation/freeze', raw: '{"on":true}', type: json },
         { url: '/lab/api/reset', raw: '{}', type: json },
       ]);
+    });
+
+    describe('one write at a time', () => {
+      /** Holds each write's answer until `answerHeld` is called; the Director then moves. */
+      let answerHeld: () => void;
+      beforeEach(() => {
+        answerHeld = () => {};
+        onWrite = (path, body) =>
+          new Promise<Reply>((resolve) => {
+            answerHeld = () => resolve(director(path, body));
+          });
+      });
+
+      it('a second click on Next while the first waits sends nothing, and every write control is off until the re-read is drawn', async () => {
+        await open();
+        expect(enabled()).toEqual(WRITE_CONTROLS);
+        button('next').click();
+        await settle();
+        expect(enabled()).toEqual([]);
+        button('next').click();
+        choose('rack');
+        el<HTMLInputElement>('freeze').click();
+        button('reset').click();
+        await settle();
+        // A poll while the write waits draws the state, and keeps them off.
+        await tick();
+        expect(text('scenario-where')).toBe('Step 2 of 8');
+        expect(enabled()).toEqual([]);
+        expect(posts()).toEqual([
+          { url: '/lab/api/scenario/next', raw: '{}', type: 'application/json' },
+        ]);
+        answerHeld();
+        await settle();
+        expect(text('scenario-where')).toBe('Step 3 of 8');
+        expect(enabled()).toEqual(WRITE_CONTROLS);
+        button('next').click();
+        await settle();
+        expect(posts()).toHaveLength(2);
+      });
+
+      it("they come back with the states table's rules: at the last step, Next and Autoplay stay off", async () => {
+        state = { ...state, step: 6 };
+        stepAlert = { scenario: 'gpu', step: 6, alert: null };
+        await open();
+        button('next').click();
+        await settle();
+        expect(enabled()).toEqual([]);
+        answerHeld();
+        await settle();
+        expect(text('scenario-where')).toBe('Step 8 of 8');
+        expect(enabled()).toEqual(['restart', 'reset', 'scenario-select', 'freeze']);
+      });
+
+      it('they come back when the re-read fails, as the last drawing had them', async () => {
+        await open();
+        button('next').click();
+        await settle();
+        reads.state = () => new Error('Failed to fetch');
+        answerHeld();
+        await settle();
+        expect(text('error')).toBe("The lab's API does not answer");
+        expect(text('scenario-where')).toBe('Step 2 of 8');
+        expect(enabled()).toEqual(WRITE_CONTROLS);
+      });
+
+      it('they come back when the write gets no answer', async () => {
+        await open();
+        onWrite = () => new Error('Failed to fetch');
+        button('next').click();
+        await settle();
+        expect(enabled()).toEqual(WRITE_CONTROLS);
+      });
     });
 
     it('a write that succeeds clears the last refusal', async () => {

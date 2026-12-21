@@ -298,9 +298,6 @@ function drawNoScenario(els) {
   els.where.textContent = 'Choose one in the lab settings';
   els.card.hidden = true;
   drawAlert(els, null);
-  els.next.disabled = true;
-  els.autoplay.disabled = true;
-  els.restart.disabled = true;
   els.thenPanel.hidden = true;
 }
 
@@ -329,9 +326,6 @@ function drawScenario(els, scenario, step, stepAlert) {
     const own = stepAlert !== null && stepAlert.scenario === scenario.id && stepAlert.step === step;
     drawAlert(els, own ? stepAlert.alert : null);
   }
-  els.next.disabled = last;
-  els.autoplay.disabled = last;
-  els.restart.disabled = false;
   els.thenPanel.hidden = false;
   els.then.textContent = last
     ? 'Done: the scenario has no step left'
@@ -400,6 +394,8 @@ export async function startPage(deps) {
   /** The number of the last round started, and of the last one drawn. */
   let started = 0;
   let drawn = 0;
+  /** A write and its re-read are not done: every write control is off, and no other write is sent. */
+  let writing = false;
   /** A tick's reads are not all answered: the next tick is skipped. */
   let ticking = false;
   let ticks = 0;
@@ -448,6 +444,24 @@ export async function startPage(deps) {
   }
 
   /**
+   * The write controls, from the last state drawn: the states table's rules, and all off while a
+   * write is in flight, so that a double click never runs two steps.
+   */
+  function drawControls() {
+    const state = shown;
+    const scenario =
+      state === null ? undefined : catalog?.scenarios.find((s) => s.id === state.scenario);
+    const last =
+      state !== null && scenario !== undefined && state.step >= scenario.steps.length - 1;
+    els.next.disabled = writing || scenario === undefined || last;
+    els.autoplay.disabled = writing || scenario === undefined || last;
+    els.restart.disabled = writing || scenario === undefined;
+    els.select.disabled = writing;
+    els.freeze.disabled = writing;
+    els.reset.disabled = writing;
+  }
+
+  /**
    * @param {State} state
    * @param {StepAlertAnswer | null} stepAlert
    * @param {Scenario[]} scenarios
@@ -465,6 +479,7 @@ export async function startPage(deps) {
     const scenario = scenarios.find((s) => s.id === state.scenario);
     if (scenario === undefined) drawNoScenario(els);
     else drawScenario(els, scenario, state.step, stepAlert);
+    drawControls();
     // Opened at the first drawing and at a move to none, not at every poll: the presenter may close them.
     if (state.scenario === null && lastScenario !== null) els.settings.open = true;
     lastScenario = state.scenario;
@@ -516,18 +531,28 @@ export async function startPage(deps) {
 
   /**
    * Posts a write, then reads the state again at once, whatever the answer. A write that got no
-   * answer leaves the line to that read: the state it gets says whether the write took.
+   * answer leaves the line to that read: the state it gets says whether the write took. One write
+   * at a time: the controls are off until the re-read is drawn or has failed, and any write asked
+   * for meanwhile is dropped.
    * @param {string} path
    * @param {Record<string, unknown>} body
    */
   async function write(path, body) {
-    const answer = await call(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (answer !== null) refused = answer.status === 200 ? null : refusal(answer);
-    await refresh();
+    if (writing) return;
+    writing = true;
+    drawControls();
+    try {
+      const answer = await call(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (answer !== null) refused = answer.status === 200 ? null : refusal(answer);
+      await refresh();
+    } finally {
+      writing = false;
+      drawControls();
+    }
   }
 
   els.next.addEventListener('click', () => void write('scenario/next', {}));
