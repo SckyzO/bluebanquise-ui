@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { hostFixture } from '../pages/host/fixtures/hosts';
 import { durationText } from './age';
 import type { Alert, Host, SlurmJob } from './model';
-import { dataAt, latchedAt, noFreshData, toHandle, type HostInput } from './production';
+import { latchedAt, toHandle, type HostInput } from './production';
 import { systemStates } from './systemStates';
 import { verdictOf } from './verdict';
 
-const when = (_t: number) => 'T';
+// It echoes the time it is given, so a test can tell which time reached the words.
+const when = (t: number) => `T${t}`;
 const job = (id: number, name: string, user: string): SlurmJob => ({
   id,
   name,
@@ -43,18 +44,24 @@ describe('verdictOf', () => {
       text: 'Out of production: 2 to fix',
     });
     const input = hostFixture('never-supervision');
+    // The last pass the host page holds, not the page's clock.
+    const lastPass = input.detail.supervision.lastProbe;
+    expect(lastPass).not.toBeNull();
+    expect(lastPass).not.toBe(input.now);
     expect(verdictOf(input, [], 'risk', when)).toEqual({
       state: 'unknown',
       text: 'State unknown',
       intent: 'neutral',
-      why: noFreshData('supervision', dataAt(input, 'supervision'), when),
+      why: `No fresh data from Supervision, last pass at T${lastPass}`,
     });
   });
 
   it('N is toHandle, and the text drops it at 0', () => {
     for (const name of ['c017', 'c330'] as const) {
       const input = hostFixture(name);
-      expect(verdictOf(input, [], 'risk', when).text).toContain(String(toHandle(input)));
+      expect(verdictOf(input, [], 'risk', when).text).toBe(
+        `Out of production: ${toHandle(input)} to fix`
+      );
     }
     const input = hostFixture('c017');
     // Supervision says error with nothing latched, and Slurm takes jobs: nothing is left to fix.
