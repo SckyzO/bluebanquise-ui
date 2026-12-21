@@ -140,8 +140,8 @@ export function hostSample(
         ? 6 + u(0) * 12
         : 0.6 + u(0) * 2.4;
   // Memory used, in percent: a base per host and what the jobs take. A full node stays under 75 %,
-  // clear of the production rules: HostOutOfMemory under 10 % available, and
-  // HostMemoryWillExhaustIn4Hours, which looks under 20 % available as jobs start and end.
+  // clear of the production rules: HostOutOfMemory fires under 10 % available, and
+  // HostMemoryWillExhaustIn4Hours under 20 % on a falling trend, which a job starting gives.
   const memBase = 18 + hash(i, 9, 0) * 22;
   const mem = Math.min(98, Math.max(2, memBase + r * 33 + n(1) * 3));
   // A GPU that fails its probe runs hot, and one a scenario heats runs as hot as it says.
