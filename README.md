@@ -342,7 +342,7 @@ Prometheus evaluates seven files of production rules, copied unchanged from my a
 
 ### Memory and health
 
-The lab starts seven containers and sets a limit on each. Together they can use up to about 3.7 GiB, the sum of the limits. Grafana takes the largest share.
+The lab starts seven containers and sets a limit on each. Together they can use up to about 4.6 GiB, the sum of the limits. Grafana takes the largest share. After two hours, with the three scenarios run through, the seven used about 1.9 GiB.
 
 When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks the site, the targets, the rules, Alertmanager, Loki and Alloy, and says which one fails.
 

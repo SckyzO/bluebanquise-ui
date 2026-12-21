@@ -41,9 +41,11 @@ services:
     read_only: true
     # Grafana runs as uid 472, and a tmpfs is root's 0755 otherwise.
     tmpfs: [/tmp:mode=1777]
-    # Twice its 739 MiB peak (memory.peak, Explore on Prometheus and Loki, the Alerting page, 2026-12-21),
-    # rounded up to 64 MiB. Most of the peak is page cache: the working set is about 250 MiB of heap.
-    mem_limit: 1536m
+    # Twice its 950 MiB peak, rounded up to 64 MiB: memory.peak over the 2 h 10 of the demo that
+    # compose.yml's header gives (2026-12-21), above the 739 MiB of Explore on Prometheus and Loki
+    # and the Alerting page. Most of the peak is page cache, which the limit reclaims: 695 MiB of
+    # files against 197 MiB anonymous at the end.
+    mem_limit: 1920m
     ports:
       - 127.0.0.1:${LAB_GRAFANA_PORT:?}:3000
     volumes:
