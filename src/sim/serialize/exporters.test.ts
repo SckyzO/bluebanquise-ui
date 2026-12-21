@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HOUR } from '../../data/validate';
 import { computeAlerts } from '../alerts';
 import { hostSample } from '../metrics';
 import { power } from '../operation';
@@ -127,6 +128,73 @@ describe('node_exporter view', () => {
     const after = samples(nodeExporterMetrics(v, 'login1')!).get(key)!;
     expect(after - before).toBeCloseTo(0.65 * 15, 6);
   });
+});
+
+// The production memory rules (lab/config/rules/prod/memory.yml) on what Prometheus scrapes of
+// node_exporter, every 15 s as the lab's global scrape interval says.
+describe('the production memory rules on a quiet cluster', () => {
+  const SCRAPE_MS = 15_000;
+  // Three hours at rest: predict_linear's hour filled three times over, and jobs ending and
+  // starting on every busy node all along.
+  const QUIET_MS = 3 * HOUR;
+  const QUIET_RUN_TIMEOUT = 60_000;
+
+  // predict_linear(v[1h], ahead) as Prometheus computes it: the least-squares line through the
+  // samples, read `ahead` seconds after the evaluation time.
+  function predictLinear(series: [number, number][], at: number, ahead: number): number {
+    let sx = 0;
+    let sy = 0;
+    let sxy = 0;
+    let sxx = 0;
+    for (const [t, v] of series) {
+      const x = (t - at) / 1000;
+      sx += x;
+      sy += v;
+      sxy += x * v;
+      sxx += x * x;
+    }
+    const n = series.length;
+    const slope = (sxy - (sx * sy) / n) / (sxx - (sx * sx) / n);
+    return sy / n - slope * (sx / n) + slope * ahead;
+  }
+
+  it(
+    'never meets the condition of HostOutOfMemory or HostMemoryWillExhaustIn4Hours',
+    () => {
+      const w = createWorld(NOW);
+      // node_memory_MemAvailable_bytes over the last hour, by host.
+      const scraped = new Map<string, [number, number][]>();
+      const met = new Set<string>();
+      let highestUsed = 0;
+      for (let next = w.now; w.now < NOW + QUIET_MS;) {
+        tick(w, w.now + 1000, STEPS);
+        if (w.now < next) continue;
+        next += SCRAPE_MS;
+        for (const h of w.hosts) {
+          const text = nodeExporterMetrics(w, h.inv.name);
+          if (text === null) continue;
+          const m = samples(text);
+          const available = m.get('node_memory_MemAvailable_bytes')!;
+          // instance:node_memory_available:percent
+          const percent = (available / m.get('node_memory_MemTotal_bytes')!) * 100;
+          highestUsed = Math.max(highestUsed, 100 - percent);
+          const series = scraped.get(h.inv.name) ?? [];
+          scraped.set(h.inv.name, series);
+          series.push([w.now, available]);
+          while (series[0][0] <= w.now - HOUR) series.shift();
+          // The warning, under 10 %, holds wherever the critical, under 5 %, does.
+          if (percent < 10) met.add(`HostOutOfMemory ${h.inv.name}`);
+          if (series.length > 1 && predictLinear(series, w.now, 4 * 3600) < 0 && percent < 20) {
+            met.add(`HostMemoryWillExhaustIn4Hours ${h.inv.name}`);
+          }
+        }
+      }
+      expect([...met].sort()).toEqual([]);
+      // The busy nodes still use most of their memory: the run read a loaded cluster.
+      expect(highestUsed).toBeGreaterThan(65);
+    },
+    QUIET_RUN_TIMEOUT
+  );
 });
 
 describe('dcgm-exporter view', () => {
