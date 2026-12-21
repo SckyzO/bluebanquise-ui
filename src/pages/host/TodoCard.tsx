@@ -128,6 +128,9 @@ class FocusLoss {
   }
 }
 
+/** The color of the line under a failed step. */
+export const DANGER_LINE_TONE = 'text-red-700 dark:text-red-400';
+
 /**
  * One row of the card, a step left to do: its mark, its title and a line under it, and
  * its button. The mockup's checklist row, denser than a `StackedList` item (docs/cosmos-ports.md).
@@ -159,7 +162,7 @@ function Row({
             {' '}
             <span
               id={lineId}
-              className={`mt-0.5 block text-xs @min-[64rem]/todo:mt-0 ${danger ? 'text-red-700 dark:text-red-400' : 'text-(--color-text-secondary)'}`}
+              className={`mt-0.5 block text-xs @min-[64rem]/todo:mt-0 ${danger ? DANGER_LINE_TONE : 'text-(--color-text-secondary)'}`}
             >
               {line}
             </span>

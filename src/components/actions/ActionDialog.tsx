@@ -154,6 +154,9 @@ export function NodeTags({
   );
 }
 
+/** The color of a warning line of the impact list. */
+export const WARNING_LINE_TONE = 'text-amber-700 dark:text-amber-400';
+
 /** What the action does, one line each: the first leads, a warning carries its mark. */
 export function ImpactList({ id, lines }: { id: string; lines: readonly ImpactLine[] }) {
   return (
@@ -169,7 +172,7 @@ export function ImpactList({ id, lines }: { id: string; lines: readonly ImpactLi
           className={
             [
               i === 0 && 'font-medium',
-              line.warning && 'flex items-start gap-1.5 text-amber-700 dark:text-amber-400',
+              line.warning && `flex items-start gap-1.5 ${WARNING_LINE_TONE}`,
             ]
               .filter(Boolean)
               .join(' ') || undefined

@@ -1,3 +1,4 @@
+import { Badge, type BadgeProps } from '@sckyzo/cosmos-react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
@@ -23,6 +24,7 @@ import {
   makeEntry,
   stagesInput,
 } from './fixtures/stages';
+import { NO_UPDATE_TONE } from './age';
 import { backRowsOf, hostsInItems } from './backToday';
 import { itemsOf } from './issues';
 import { ItemsTable } from './ItemsTable';
@@ -95,6 +97,18 @@ function seeded(canRead: boolean) {
   return { snapshot, rows: rowsOf({ items, back, board, snapshot, details, canRead }) };
 }
 
+/** The classes of the dot Cosmos draws in a dot `Badge` of `intent`: its whole look. */
+function dotLook(intent: BadgeProps['intent']) {
+  const { container, unmount } = render(
+    <Badge appearance="dot" intent={intent}>
+      Look
+    </Badge>
+  );
+  const look = container.querySelector('[aria-hidden="true"]')!.className;
+  unmount();
+  return look;
+}
+
 describe('ItemsTable', () => {
   it('marks my rows "yours"', () => {
     const { cellOf } = renderTable(
@@ -136,11 +150,14 @@ describe('ItemsTable', () => {
     const age = (nodes: string) => {
       const cell = cellOf(nodes, 'Age');
       const dot = cell.querySelector('[aria-hidden="true"]');
-      return [cell.textContent, dot?.className.match(/bg-\w+-500/)?.[0] ?? null];
+      return [cell.textContent, dot?.className ?? null];
     };
-    expect(age('c001')).toEqual(['29 min', 'bg-green-500']);
-    expect(age('c002')).toEqual(['30 min', 'bg-amber-500']);
-    expect(age('c003')).toEqual(['2 h', 'bg-red-500']);
+    // Without this, the checks below could pass on two intents Cosmos draws alike.
+    const looks = new Set([dotLook('success'), dotLook('warning'), dotLook('danger')]);
+    expect(looks.size).toBe(3);
+    expect(age('c001')).toEqual(['29 min', dotLook('success')]);
+    expect(age('c002')).toEqual(['30 min', dotLook('warning')]);
+    expect(age('c003')).toEqual(['2 h', dotLook('danger')]);
     expect(age('c004')).toEqual(['unknown', null]);
     // Planned work and returns are not late: a time, no color.
     expect(age('c020')).toEqual(['since 07:00 UTC', null]);
@@ -268,7 +285,7 @@ describe('ItemsTable', () => {
     const { rows, snapshot } = seeded(true);
     const cell = renderTable(rows, { snapshot }).cellOf('c098', 'Last update');
     expect(cell).toHaveTextContent(/^No update for 2 h 40$/);
-    expect(within(cell).getByText('No update for 2 h 40')).toHaveClass('text-amber-700');
+    expect(within(cell).getByText('No update for 2 h 40')).toHaveClass(NO_UPDATE_TONE);
   });
 
   it("Take it on Detected, Take over… when every node is someone else's, Finish on a one-node maintenance ready to finish", () => {

@@ -1,4 +1,4 @@
-import { toast } from '@sckyzo/cosmos-react';
+import { EventCalendar, toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement, useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -17,11 +17,16 @@ import { HOUR, MINUTE, NOW } from './fixtures/ops';
 import { PlanDialog } from './PlanDialog';
 import { PlannedTab } from './PlannedTab';
 
-// The toasts the store writes say, spied on.
-vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
-}));
+// The toasts the store writes say, spied on. The calendar draws as Cosmos draws it, and keeps the
+// events the tab hands it: a plan's kind is the color it asks for; drawing it is Cosmos's part.
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
+  const cosmos = await importOriginal<typeof import('@sckyzo/cosmos-react')>();
+  return {
+    ...cosmos,
+    toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+    EventCalendar: vi.fn(cosmos.EventCalendar),
+  };
+});
 
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it, and the
 // calendar its keyboard cursor.
@@ -121,9 +126,15 @@ const pickDay = (label: string, day: RegExp) => {
 
 const calendar = () => screen.getByRole('group', { name: /^Schedule for/ });
 const day = (name: RegExp) => within(calendar()).getByRole('group', { name });
-/** A click on the empty slot of `day` at `hour`, as the grid places it: 48 px an hour. */
-const clickSlot = (name: RegExp, hour: number) =>
-  fireEvent.click(day(name), { clientY: hour * 48 + 5 });
+/** A click on the empty slot of `day` at `hour`, as the grid places it: a column is 24 hours. */
+const clickSlot = (name: RegExp, hour: number) => {
+  const column = day(name);
+  const hourHeight = parseFloat(column.style.height) / 24;
+  fireEvent.click(column, { clientY: hour * hourHeight + 5 });
+};
+/** The event titled `title` as the tab last handed it to the calendar. */
+const handed = (title: string) =>
+  vi.mocked(EventCalendar).mock.lastCall?.[0].events.find((e) => e.title === title);
 
 describe('PlanDialog', () => {
   it('plans an Update on c[065-068] and shows it in the calendar', () => {
@@ -163,10 +174,12 @@ describe('PlanDialog', () => {
     expect(toast.success).toHaveBeenCalledWith('Planned: c[065-068]');
     expect(screen.queryByRole('dialog', { name: 'Plan a maintenance' })).not.toBeInTheDocument();
     // On Saturday, in the Update's violet, beside rack r02 firmware.
-    const event = within(day(/^Saturday,? 12 December 2026$/)).getByRole('button', {
-      name: /^BIOS 2\.4, 4 nodes, jdoe/,
-    });
-    expect(event).toHaveClass('border-violet-500');
+    expect(
+      within(day(/^Saturday,? 12 December 2026$/)).getByRole('button', {
+        name: /^BIOS 2\.4, 4 nodes, jdoe/,
+      })
+    ).toBeInTheDocument();
+    expect(handed('BIOS 2.4, 4 nodes, jdoe')).toMatchObject({ intent: 'violet' });
   });
 
   it('refuses a start less than 5 minutes ahead, an end before the start, and more than 7 days', () => {
@@ -353,19 +366,23 @@ describe('PlanDialog', () => {
     // The focus goes back to the calendar.
     await waitFor(() => expect(document.activeElement).toBe(calendar()));
 
-    // The all-day row opens that day, at the dialog's own time.
-    const allDay = within(calendar()).getByRole('group', { name: 'All-day events' });
-    // Its cells, after the "All-day" label: Monday first.
-    const sunday = allDay.firstElementChild!.children[7];
-    fireEvent.click(sunday);
+    // The keyboard has a cursor on the slots.
+    fireEvent.keyDown(calendar(), { key: 'ArrowDown' });
+    expect(screen.getByText(/Press Enter to choose this time\.$/)).toBeInTheDocument();
+
+    // The all-day row opens that day, at the dialog's own time. Its cells have no name: the
+    // cursor reaches Sunday's, up from the first slot of Friday, today, two days on.
+    for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'ArrowUp']) {
+      fireEvent.keyDown(calendar(), { key });
+    }
+    expect(
+      screen.getByText(/^Sunday,? 13 December 2026, all-day\. Press Enter to choose this day\.$/)
+    ).toBeInTheDocument();
+    fireEvent.keyDown(calendar(), { key: 'Enter' });
     expect(field('Start')).toHaveTextContent('13 Dec 2026');
     expect(field('Start time')).toHaveValue('08:00');
     expect(field('End time')).toHaveValue('12:00');
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
-
-    // The keyboard has a cursor on the slots.
-    fireEvent.keyDown(calendar(), { key: 'ArrowDown' });
-    expect(screen.getByText(/Press Enter to choose this time\.$/)).toBeInTheDocument();
     unmount();
 
     // A viewer's grid offers no slot: no cursor, no all-day row, no dialog.

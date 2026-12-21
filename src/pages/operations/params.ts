@@ -36,6 +36,24 @@ export function withTab(params: URLSearchParams, tab: OperationsTab): URLSearchP
 const ISO_ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const DAY = 86_400_000;
 
+// A day of the calendar: `2026-12-14`.
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Whether `YYYY-MM-DD` names a day that exists. The format allows any day from 01 to 31, and
+ * Date rolls a day past the end of its month over (2026-02-30 is 2026-03-02): a real day reads
+ * back the same.
+ */
+function isRealDay(text: string): boolean {
+  const day = ISO_DAY.exec(text);
+  return (
+    day !== null &&
+    new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3])))
+      .toISOString()
+      .slice(0, 10) === text
+  );
+}
+
 /** The Journal's periods, shortest first: the label of the select and the window it opens. */
 export const PERIODS = {
   '24h': { label: 'Last 24 hours', ms: DAY },
@@ -68,7 +86,8 @@ export function journalParams(params: URLSearchParams): JournalFilters {
   const kind = params.get('kind');
   const period = params.get('period');
   const sinceParam = params.get('since') ?? '';
-  const since = ISO_ZONED.test(sinceParam) ? Date.parse(sinceParam) : NaN;
+  const since =
+    ISO_ZONED.test(sinceParam) && isRealDay(sinceParam.slice(0, 10)) ? Date.parse(sinceParam) : NaN;
   return {
     text: params.get('jq') ?? '',
     chip: JOURNAL_CHIPS.find((chip) => chip === kind) ?? null,
@@ -115,9 +134,6 @@ export function nowParams(params: URLSearchParams): NowFilters {
   };
 }
 
-// A day of the calendar: `2026-12-14`.
-const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-
 export interface PlannedFilters {
   /** `?week=`, a day the week holds; null is the current week. */
   week: string | null;
@@ -132,11 +148,8 @@ export interface PlannedFilters {
  */
 export function plannedParams(params: URLSearchParams): PlannedFilters {
   const week = params.get('week');
-  const day = ISO_DAY.exec(week ?? '');
-  const real =
-    day !== null &&
-    new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3])))
-      .toISOString()
-      .slice(0, 10) === week;
-  return { week: real ? week : null, plan: params.get('plan') || null };
+  return {
+    week: week !== null && isRealDay(week) ? week : null,
+    plan: params.get('plan') || null,
+  };
 }

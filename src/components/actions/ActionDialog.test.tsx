@@ -1,7 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ActionDialog } from './ActionDialog';
+import { ActionDialog, WARNING_LINE_TONE } from './ActionDialog';
 import type { ActionItem } from './actionText';
 import { dialogSource, itemOf, jobOf, names } from './fixtures/dialog';
 import { batchText } from './guards';
@@ -241,9 +241,10 @@ describe('ActionDialog', () => {
     );
     expect(lead).toHaveTextContent('1 node takes jobs again.');
     expect(lead).toHaveClass('font-medium');
+    expect(lead).not.toHaveClass(WARNING_LINE_TONE);
     const warning = rest.find((li) => li.textContent?.includes('still has a latched error'))!;
     expect(warning).not.toHaveClass('font-medium');
-    expect(warning).toHaveClass('text-amber-700');
+    expect(warning).toHaveClass(WARNING_LINE_TONE);
   });
 
   it('editing the typed count clears the refusal line', () => {

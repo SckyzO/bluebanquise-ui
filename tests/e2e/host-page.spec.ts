@@ -53,7 +53,10 @@ test('a logbook entry written from the Journal shows its part and ticket', async
   const line = journal.getByRole('listitem').filter({ hasText: 'PSU swapped' });
   await expect(line).toBeVisible();
   await expect(line).toContainText('LOGBOOK');
-  await expect(line).toContainText('part PSU · ticket RMA-1');
+  // Each field by itself, whatever joins them. The rendered text keeps the ticket apart from the
+  // time after it, which the bare text content runs into ("RMA-14 seconds ago").
+  await expect(line).toContainText(/\bpart PSU\b/, { useInnerText: true });
+  await expect(line).toContainText(/\bticket RMA-1\b/, { useInnerText: true });
   await expect(field).toHaveValue('');
 });
 
@@ -72,7 +75,12 @@ test('a bookmarked ?tab=events link lands on the Journal', async ({ page }) => {
   await page.goto('/hosts/c001?tab=events');
   await expect(page).toHaveURL(/\/hosts\/c001\/journal$/);
   await expect(tab(page, 'Journal')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('region', { name: 'Actions', exact: true })).toBeVisible();
+  // The Journal section itself, with its filter, not only the Actions region under it.
+  const section = page.locator('[data-host-section="journal"]');
+  const journal = section.getByRole('region', { name: 'Journal', exact: true });
+  await expect(journal).toBeVisible();
+  await expect(journal.getByRole('radiogroup', { name: 'Show' })).toBeVisible();
+  await expect(section.getByRole('region', { name: 'Actions', exact: true })).toBeVisible();
 });
 
 test(`on c017, take over mlefevre's claim (it asks first), then "I'm done", then "I'm on it"`, async ({
@@ -412,21 +420,63 @@ for (const width of [1920, 2560]) {
         page,
       }) => {
         await page.goto(`/hosts/${host}`);
-        const nav = page.getByRole('navigation', { name: 'Host sections' });
         await expect(page.getByRole('region', { name: 'Probes', exact: true })).toBeVisible();
-        const where = async () => {
-          const b = (await nav.boundingBox())!;
-          return [b.x, b.y, b.width].map(Math.round);
+        const top = {
+          header: page.getByRole('heading', { level: 1 }),
+          tiles: page.getByRole('region', { name: 'Systems' }),
+          links: page.getByRole('navigation', { name: 'Host sections' }),
         };
+        const where = async () => {
+          const at: Record<string, number[]> = {};
+          for (const [part, l] of Object.entries(top)) {
+            const b = await box(l);
+            at[part] = [b.x, b.y, b.width].map(Math.round);
+          }
+          return at;
+        };
+        // The scrollbar's room in <main>, and whether the section is long enough to scroll.
+        const scroll = () =>
+          page.locator('main').evaluate((el) => ({
+            room: (el as HTMLElement).offsetWidth - el.clientWidth,
+            scrolls: el.scrollHeight > el.clientHeight,
+          }));
         const overview = await where();
-        for (const name of ['Probes', 'Metrics']) {
-          await tab(page, name).click();
-          await expect(tab(page, name)).toHaveAttribute('aria-current', 'page');
-          await expect(page.getByRole('region', { name: 'Systems' })).toBeVisible();
+        // Every sub-page of the links row, read from its links, so a new section is in the loop
+        // too. The Overview is the host's own URL, with no sub-page.
+        const sections = (
+          await top.links
+            .getByRole('link')
+            .evaluateAll((links) =>
+              links.map((a) => new URL((a as HTMLAnchorElement).href).pathname.split('/')[3])
+            )
+        ).filter((s) => s !== undefined);
+        expect(sections).toEqual(
+          expect.arrayContaining([
+            'probes',
+            'metrics',
+            'jobs',
+            'journal',
+            'logs',
+            'console',
+            'inventory',
+          ])
+        );
+        const short: string[] = [];
+        for (const name of sections) {
+          const link = top.links.locator(`a[href^="/hosts/${host}/${name}"]`);
+          await link.click();
+          await expect(link).toHaveAttribute('aria-current', 'page');
+          await expect(page.locator(`[data-host-section="${name}"]`)).toBeVisible();
+          await expect(top.tiles).toBeVisible();
           expect(await where(), name).toEqual(overview);
+          // A long section has a scrollbar and a short one none: the page keeps the scrollbar's
+          // room either way, so the top keeps its width whatever the section.
+          const { room, scrolls } = await scroll();
+          expect(room, `${name}: the scrollbar's room`).toBeGreaterThan(0);
+          if (!scrolls) short.push(name);
         }
-        // A long section has a scrollbar and a short one none: the page keeps its room, so the
-        // top keeps its width whatever the section.
+        // Only a section with no scrollbar of its own shows that the room is kept.
+        expect(short.length, 'a section short enough not to scroll').toBeGreaterThan(0);
         expect(
           await page.locator('main').evaluate((el) => getComputedStyle(el).scrollbarGutter)
         ).toBe('stable');

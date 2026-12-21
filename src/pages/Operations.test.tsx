@@ -1,8 +1,10 @@
+import { Button } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
+import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { createWorld } from '../sim/world';
@@ -13,23 +15,25 @@ import { nowWrapper } from './operations/fixtures/source';
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 Element.prototype.scrollIntoView = () => {};
 
-function renderPage(role: Role) {
+function renderPage(role: Role, config: Config = DEFAULT_CONFIG) {
   render(
-    <DataSourceProvider source={createSimulatorSource()}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
-        <MemoryRouter>
-          <Operations />
-        </MemoryRouter>
-      </RoleContext>
-    </DataSourceProvider>
+    <ConfigContext value={{ config, warning: null }}>
+      <DataSourceProvider source={createSimulatorSource()}>
+        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <MemoryRouter>
+            <Operations />
+          </MemoryRouter>
+        </RoleContext>
+      </DataSourceProvider>
+    </ConfigContext>
   );
 }
 
 describe('Operations', () => {
-  it('shows the title, the line with the role, and the Demo badge with its tooltip', async () => {
-    renderPage('operator');
+  it('shows the title, the line with the cluster and the role, and the Demo badge with its tooltip', async () => {
+    renderPage('operator', { ...DEFAULT_CONFIG, clusterName: 'orion' });
     expect(screen.getByRole('heading', { level: 1, name: /Operations/ })).toBeInTheDocument();
-    expect(screen.getByText(/, 488 hosts\. You are jdoe \(operator\)\.$/)).toBeInTheDocument();
+    expect(screen.getByText('orion, 488 hosts. You are jdoe (operator).')).toBeInTheDocument();
     const badge = screen.getByText('Demo').closest('[tabindex]') as HTMLElement;
     fireEvent.focus(badge);
     expect(
@@ -56,8 +60,18 @@ describe('Operations', () => {
     const note = screen.getByRole('button', { name: 'Add a note' });
     expect(plan.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(plan.querySelector('svg')).not.toBeNull();
-    expect(plan).toHaveClass('bg-white');
-    expect(note).toHaveClass('bg-brand-500');
+    // Each looks as Cosmos draws its variant.
+    const { getByRole } = render(
+      <>
+        <Button variant="secondary">Secondary</Button>
+        <Button variant="primary">Primary</Button>
+      </>
+    );
+    const secondary = getByRole('button', { name: 'Secondary' }).className;
+    const primary = getByRole('button', { name: 'Primary' }).className;
+    expect(secondary).not.toBe(primary);
+    expect(plan).toHaveClass(secondary, { exact: true });
+    expect(note).toHaveClass(primary, { exact: true });
   });
 
   it('opens the plan dialog for an operator, and gives the focus back to its button', async () => {

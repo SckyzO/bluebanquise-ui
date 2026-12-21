@@ -1,4 +1,6 @@
+import { AlertBanner, Button, type ButtonProps } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { CirclePause } from 'lucide-react';
 import { createRef, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
@@ -7,7 +9,7 @@ import { PreferencesContext } from '../../app/preferencesContext';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from './fixtures/hosts';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
-import { TodoCard } from './TodoCard';
+import { DANGER_LINE_TONE, TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';
 
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
@@ -104,6 +106,38 @@ const hasRow = (n: number) => rows().some((li) => numberOf(li) === String(n));
 const doneLine = () => screen.getByText(/^Done:/).closest('p')!;
 const isPrimary = (b: HTMLElement) => b.className.includes('shadow-sm');
 
+/** The classes Cosmos draws a step's small primary `Button` with in `intent`: its whole look. */
+function primaryLook(intent: ButtonProps['intent']) {
+  const { container, unmount } = render(
+    <Button variant="primary" intent={intent} size="sm" icon={CirclePause}>
+      Look
+    </Button>
+  );
+  const look = (container.firstElementChild as HTMLElement).className;
+  unmount();
+  return look;
+}
+
+/**
+ * The tint Cosmos gives an `AlertBanner` of `intent`, by no colour's name: the classes of its
+ * `surface` (the banner) or of its `text` (the body) that a `warning` banner lacks. No run's tone is
+ * `warning`, so what is left is the intent's own.
+ */
+function bannerTint(intent: 'info' | 'success' | 'danger', part: 'surface' | 'text') {
+  const classesOf = (of: typeof intent | 'warning') => {
+    const { container, unmount } = render(<AlertBanner intent={of}>Body</AlertBanner>);
+    const banner = within(container);
+    const element = part === 'surface' ? banner.getByRole('alert') : banner.getByText('Body');
+    const classes = [...element.classList];
+    unmount();
+    return classes;
+  };
+  const warning = new Set(classesOf('warning'));
+  const tint = classesOf(intent).filter((name) => !warning.has(name));
+  if (tint.length === 0) throw new Error(`Cosmos draws ${intent} and warning alike`);
+  return tint.join(' ');
+}
+
 describe('TodoCard', () => {
   it('heads with "Back to production", "2 of 6 done", a segmented progress, and "Run the remaining steps"', () => {
     const { headingRef } = show('c017');
@@ -153,6 +187,8 @@ describe('TodoCard', () => {
     expect(doneLine()).toHaveTextContent(/^Done: Down since .* UTC: Not responding/);
   });
   it('c330: Drain is row 1, to do with its words, and the badge reads "1 of 6 done"', () => {
+    // Without this, the check below could pass on two intents Cosmos draws alike.
+    expect(primaryLook('danger')).not.toBe(primaryLook('brand'));
     const { onOpen } = show('c330');
     expect(screen.getByText('1 of 6 done')).toBeInTheDocument();
     expect(row(1)).toHaveTextContent('Drain it in Slurm');
@@ -160,8 +196,8 @@ describe('TodoCard', () => {
     const drain = within(row(1)).getByRole('button', { name: 'Drain…' });
     // The next step is the primary button; Drain left to do has the danger look.
     expect(isPrimary(drain)).toBe(true);
-    expect(drain.className).toMatch(/red/);
-    expect(row(1).querySelector('[aria-hidden="true"]')!.className).toMatch(/red/);
+    expect(drain).toHaveClass(primaryLook('danger'), { exact: true });
+    expect(row(1).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'failed');
     fireEvent.click(drain);
     expect(onOpen).toHaveBeenCalledWith('drain', expect.anything());
     // The other buttons are secondary.
@@ -349,6 +385,8 @@ describe('TodoCard', () => {
       { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
       { id: 'probe', state: 'todo' },
     ];
+    // Without this, the check below could pass on two intents Cosmos draws alike.
+    expect(bannerTint('info', 'text')).not.toBe(bannerTint('danger', 'text'));
     const first = show('c017', { steps });
     const status = screen.getByRole('status');
     expect(screen.getAllByRole('status')).toHaveLength(1);
@@ -357,7 +395,8 @@ describe('TodoCard', () => {
     // The same region now holds the message.
     expect(screen.getByRole('status')).toBe(status);
     expect(status).toHaveTextContent('back runs');
-    expect(status.parentElement!.className).toMatch(/text-blue-/);
+    // The run goes: the line has the text of an info banner.
+    expect(status.parentElement).toHaveClass(bannerTint('info', 'text'));
   });
 
   it("keeps Run, with the run's last status in place of its reason, once the run has ended", () => {
@@ -372,6 +411,7 @@ describe('TodoCard', () => {
       step: null,
       message: 'Stopped by you after Probe now.',
     };
+    expect(bannerTint('danger', 'text')).not.toBe(bannerTint('success', 'text'));
     const input = hostFixture('c017');
     render(
       <InUtc now={input.sources.slurm.asOf}>
@@ -390,7 +430,8 @@ describe('TodoCard', () => {
     expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
-    expect(screen.getByRole('status').parentElement!.className).toMatch(/text-red-/);
+    // Stopped: the text of a danger banner.
+    expect(screen.getByRole('status').parentElement).toHaveClass(bannerTint('danger', 'text'));
   });
 
   it('runs the remaining steps when it is enabled', () => {
@@ -554,14 +595,12 @@ describe('TodoCard', () => {
       ],
     });
     // Red, not the accent of the next step: its mark and the line that says what still fails.
-    const mark = row(2).querySelector('[aria-hidden="true"]')!;
-    expect(mark.className).toMatch(/red/);
-    expect(mark).not.toHaveClass('bg-brand-500');
+    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'failed');
     expect(
       within(row(2))
         .getByText(/still fail/)
-        .closest('span.block')!.className
-    ).toMatch(/red/);
+        .closest('span.block')
+    ).toHaveClass(DANGER_LINE_TONE);
   });
 
   it('gives the focus back to the next step once its dialog step is done, else to Run', () => {
@@ -756,13 +795,13 @@ describe('TodoCard', () => {
     expect(screen.getByRole('list', { name: 'Steps' }).tagName).toBe('OL');
     // A step done has no row: its tick is in the folded line, green, with no number.
     expect(hasRow(1)).toBe(false);
-    expect(doneLine().previousElementSibling).toHaveClass('border-green-600');
+    expect(doneLine().previousElementSibling).toHaveAttribute('data-tone', 'done');
     expect(doneLine().previousElementSibling).not.toHaveTextContent('1');
     expect(row(2)).toHaveTextContent(/^2Step 2, next: Probe now: every probe passes/);
     expect(row(3)).toHaveTextContent(/^3Step 3, to do: Acknowledge the error/);
     expect(row(2).querySelector('[aria-hidden="true"]')).toHaveTextContent('2');
     // The next step is filled with the accent.
-    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveClass('bg-brand-500');
+    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'next');
   });
 
   it('says the state of the step in flight as running', () => {

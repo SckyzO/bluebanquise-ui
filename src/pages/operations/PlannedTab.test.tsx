@@ -1,4 +1,4 @@
-import { toast } from '@sckyzo/cosmos-react';
+import { EventCalendar, toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -14,11 +14,16 @@ import { HOUR, MINUTE, NOW, makeBoard, makeHosts, makeSnapshot } from './fixture
 import { fakeSource, nowWrapper } from './fixtures/source';
 import { PlannedTab } from './PlannedTab';
 
-// The toasts the store writes say, spied on.
-vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
-}));
+// The toasts the store writes say, spied on. The calendar draws as Cosmos draws it, and keeps the
+// events the tab hands it: a plan's kind is the color it asks for; drawing it is Cosmos's part.
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
+  const cosmos = await importOriginal<typeof import('@sckyzo/cosmos-react')>();
+  return {
+    ...cosmos,
+    toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+    EventCalendar: vi.fn(cosmos.EventCalendar),
+  };
+});
 
 // The seeded world at NOW, Friday 11 December 2026 09:00 UTC, held there: only Date is faked, so
 // the source finds no tick due. Its plans: "rack r02 firmware" on Saturday 12, "Storage move" on
@@ -91,6 +96,9 @@ const seeded = (reason: string) => {
 const where = () => screen.getByLabelText('where').textContent;
 const calendar = () => screen.getByRole('group', { name: /^Schedule for/ });
 const day = (name: RegExp) => within(calendar()).getByRole('group', { name });
+/** The event titled `title` as the tab last handed it to the calendar. */
+const handed = (title: string) =>
+  vi.mocked(EventCalendar).mock.lastCall?.[0].events.find((e) => e.title === title);
 const panel = (name: string) => screen.getByRole('dialog', { name });
 /**
  * The value of a field of the panel, in its description list: the first of the drawer, as the
@@ -103,15 +111,19 @@ const field = (drawer: HTMLElement, label: string) =>
 describe('PlannedTab', () => {
   it('the three seeded plans sit in their weeks, in their colors', () => {
     renderTab('/operations?tab=planned');
-    const rack = within(day(/^Saturday,? 12 December 2026$/)).getByRole('button', {
-      name: /^rack r02 firmware, 32 nodes, mlefevre/,
-    });
-    expect(rack).toHaveClass('border-brand-500');
-    const storage = within(day(/^Sunday,? 13 December 2026$/)).getByRole('button', {
-      // A drain says so first, then its nodes and its reason as typed.
-      name: /^Drain c\[353-368\], Storage move/,
-    });
-    expect(storage).toHaveClass('border-amber-500');
+    expect(
+      within(day(/^Saturday,? 12 December 2026$/)).getByRole('button', {
+        name: /^rack r02 firmware, 32 nodes, mlefevre/,
+      })
+    ).toBeInTheDocument();
+    expect(handed('rack r02 firmware, 32 nodes, mlefevre')).toMatchObject({ intent: 'brand' });
+    expect(
+      within(day(/^Sunday,? 13 December 2026$/)).getByRole('button', {
+        // A drain says so first, then its nodes and its reason as typed.
+        name: /^Drain c\[353-368\], Storage move/,
+      })
+    ).toBeInTheDocument();
+    expect(handed('Drain c[353-368], Storage move')).toMatchObject({ intent: 'warning' });
     // The Update is the next week's.
     expect(
       within(calendar()).queryByRole('button', { name: /Slurm 24\.05\.5/ })
@@ -120,10 +132,14 @@ describe('PlannedTab', () => {
 
   it('?week= opens the week of that day, from its Monday', () => {
     renderTab('/operations?tab=planned&week=2026-12-16');
-    const update = within(day(/^Monday,? 14 December 2026$/)).getByRole('button', {
-      name: /^Slurm 24\.05\.5 on partition gpu, 32 nodes, jdoe/,
+    expect(
+      within(day(/^Monday,? 14 December 2026$/)).getByRole('button', {
+        name: /^Slurm 24\.05\.5 on partition gpu, 32 nodes, jdoe/,
+      })
+    ).toBeInTheDocument();
+    expect(handed('Slurm 24.05.5 on partition gpu, 32 nodes, jdoe')).toMatchObject({
+      intent: 'violet',
     });
-    expect(update).toHaveClass('border-violet-500');
     expect(day(/^Sunday,? 20 December 2026$/)).toBeInTheDocument();
     expect(
       within(calendar()).queryByRole('button', { name: /rack r02 firmware/ })

@@ -71,6 +71,20 @@ describe('operations params', () => {
     expect(since('2026-12-15')).toBeNull();
     expect(since('2026-12-15T10:00:00Z')).toBe(Date.UTC(2026, 11, 15, 10));
     expect(since('2026-12-15T11:00:00+01:00')).toBe(Date.UTC(2026, 11, 15, 10));
+    // A month or an hour out of range reads as no time.
+    expect(since('2026-13-15T10:00:00Z')).toBeNull();
+    expect(since('2026-12-15T25:00:00Z')).toBeNull();
+    // A day past the end of its month reads as no time, not as the next month's first days.
+    expect(since('2026-02-30T10:00:00Z')).toBeNull();
+    expect(since('2026-04-31T10:00:00Z')).toBeNull();
+    expect(since('2025-02-29T10:00:00Z')).toBeNull();
+    expect(since('2028-02-29T10:00:00Z')).toBe(Date.UTC(2028, 1, 29, 10));
+    // The day is the written one, whatever the offset moves the instant to.
+    expect(since('2026-03-01T00:30:00+01:00')).toBe(Date.UTC(2026, 1, 28, 23, 30));
+    // An offset with no colon reads as no time.
+    expect(since('2026-12-15T11:00:00+0100')).toBeNull();
+    // Fractional seconds count.
+    expect(since('2026-12-15T10:00:00.5Z')).toBe(Date.UTC(2026, 11, 15, 10, 0, 0, 500));
   });
 
   it('nowParams reads its parameters', () => {

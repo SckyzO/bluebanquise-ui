@@ -14,7 +14,8 @@ const TONE: Record<StepMarkTone, string> = {
 
 /**
  * The mark of a step in a checklist: a 24 px circle with its number, a tick, a spinner or an icon.
- * Hidden from a screen reader: the row's text says the state. Cosmos's
+ * Hidden from a screen reader: the row's text says the state. `data-tone` names the tone, so a
+ * test reads which one a card chose without knowing its colors. Cosmos's
  * `Stepper` draws a line of steps done in order, and `StackedList`'s `rank` a bare number; a
  * candidate for Cosmos (docs/cosmos-ports.md).
  */
@@ -22,6 +23,7 @@ export function StepMark({ tone, children }: { tone: StepMarkTone; children: Rea
   return (
     <span
       aria-hidden="true"
+      data-tone={tone}
       className={`inline-grid size-6 shrink-0 place-items-center rounded-full border-[1.5px] text-xs font-semibold tabular-nums ${TONE[tone]}`}
     >
       {children}

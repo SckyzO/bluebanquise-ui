@@ -150,12 +150,27 @@ describe('LogbookDialog', () => {
     expect(field(/^Part/)).toHaveFocus();
   });
 
-  it('calls onAdded once the store has the entry, and not on Cancel', () => {
+  it('calls onAdded on Add, and not on Cancel', () => {
     const onAdded = vi.fn();
     const first = renderDialog(undefined, { initialText: 'PSU swapped', onAdded });
     fireEvent.click(first.dialog.getByRole('button', { name: 'Cancel' }));
     expect(onAdded).not.toHaveBeenCalled();
     fireEvent.click(first.add());
     expect(onAdded).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onAdded once the store has the entry, then onClose', () => {
+    const onAdded = vi.fn();
+    // Called only once the dialog is rendered, when `source` below is set.
+    const newest = () => source.hostDetail('c017')!.store.logbook[0]?.text;
+    const { source, onClose, add } = renderDialog(undefined, {
+      initialText: 'PSU swapped',
+      onAdded: () => onAdded(newest()),
+    });
+    expect(newest()).not.toBe('PSU swapped');
+    fireEvent.click(add());
+    expect(onAdded).toHaveBeenCalledExactlyOnceWith('PSU swapped');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onAdded).toHaveBeenCalledBefore(onClose);
   });
 });
