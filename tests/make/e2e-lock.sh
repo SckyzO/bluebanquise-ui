@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# The e2e and lab test targets run through tests/e2e-lock.sh, so two runs on one machine take
-# turns instead of saturating it. Checked with a temporary lock: a second run waits while the
-# first holds the lock and says so, it starts when the first ends, and the wrapped command's exit
-# status is kept. Conditions are polled with a deadline, no fixed sleep. Needs flock (util-linux).
+# make check, the image builds and the e2e and lab test targets run through tests/e2e-lock.sh, so
+# that two heavy runs on one machine take turns instead of saturating it. Checked with a temporary
+# lock: a second run waits while the first holds the lock and says so, it starts when the first
+# ends, the wrapped command's exit status is kept, and a run whose parent holds the lock stops
+# instead of waiting on itself. Then the targets, with a stand-in docker: make check holds the lock
+# once for all its steps, every image build and test run holds it, no server does, no target waits
+# on itself, and make check installs first when node_modules is behind pnpm-lock.yaml. Conditions
+# are polled with a deadline, no fixed sleep. Needs flock (util-linux) and timeout (coreutils).
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -35,7 +39,7 @@ wait_for "the first run to hold the lock" exists held || exit 1
 tests/e2e-lock.sh touch "$dir/second" 2> "$dir/second.err" &
 pids+=($!)
 second=$!
-wait_for "the waiting line" grep -q '^e2e-lock: another e2e or lab test run holds .*, waiting for it to end$' "$dir/second.err" || exit 1
+wait_for "the waiting line" grep -q '^e2e-lock: another heavy run holds .*, waiting for it to end$' "$dir/second.err" || exit 1
 exists second && fail "the second run started while the first held the lock"
 
 # 3. Released: both end, and the second has run.
@@ -65,5 +69,204 @@ printf 'keep\n' > "$dir/lock2"
 E2E_LOCK="$dir/lock2" tests/e2e-lock.sh true || fail "an existing lock file: the run failed"
 [ "$(cat "$dir/lock2")" = keep ] || fail "an existing lock file was truncated"
 
-[ "$status" -eq 0 ] && echo "ok: e2e runs take turns under the lock and keep the command's exit status"
+# 6b. A lock file this user cannot write (another user's, in /tmp) still makes runs take turns: it is
+#     opened read-only, which flock locks just the same.
+: > "$dir/lock-ro"
+chmod 444 "$dir/lock-ro"
+# shellcheck disable=SC2016 # $E2E_LOCK is the inner shell's.
+out=$(E2E_LOCK="$dir/lock-ro" tests/e2e-lock.sh sh -c 'if flock -n "$E2E_LOCK" true; then echo free; else echo held; fi' 2>&1) || fail "a read-only lock file: the run failed: $out"
+[ "$out" = held ] || fail "a read-only lock file: the command did not run under the lock: $out"
+
+# 7. A run whose parent, or a process further up, already has the lock open stops at once and says
+#    so, instead of waiting on itself for ever, and every other run of the machine behind it: an
+#    outer flock on the lock around a target that takes it, with -o (the lock not handed down) or
+#    not, or a locked command that starts another locked one. The inner command does not run.
+nested() { # <what> <command...>
+  local what="$1" code=0
+  shift
+  timeout 10 "$@" 2> "$dir/nested.err" || code=$?
+  [ "$code" -eq 1 ] || fail "$what: exit status 1 expected, got $code (124: it waited on itself)"
+  grep -q '^e2e-lock: a parent of this run has .* open, so taking it here would wait on itself' "$dir/nested.err" || fail "$what: no message"
+  if exists nested; then fail "$what: the inner command ran"; fi
+}
+nested "an outer flock on the lock" flock "$E2E_LOCK" tests/e2e-lock.sh touch "$dir/nested"
+nested "an outer flock -o on the lock" flock -o "$E2E_LOCK" tests/e2e-lock.sh touch "$dir/nested"
+# shellcheck disable=SC2016 # $1 is the inner shell's.
+nested "a locked command that starts another" tests/e2e-lock.sh sh -c 'tests/e2e-lock.sh touch "$1"; exit $?' sh "$dir/nested"
+
+# The make targets from here on run with a stand-in docker first in PATH. It logs each call with the
+# state of the lock at that moment (held: a parent of the call holds it, free: nobody does) and
+# answers FAKE_STATUS, 0 by default. With FAKE_HOLD set (a directory), each call lasts until another
+# call runs beside it, or 0.3 s, and logs "overlap | <call>" when one does.
+mkdir "$dir/bin"
+cat > "$dir/bin/docker" << 'EOF'
+#!/usr/bin/env bash
+if flock -n "$E2E_LOCK" true; then state=free; else state=held; fi
+printf '%s | %s\n' "$state" "$*" >> "$FAKE_LOG"
+if [ -n "${FAKE_HOLD:-}" ]; then
+  mkdir -p "$FAKE_HOLD"
+  : > "$FAKE_HOLD/$$"
+  for _ in $(seq 1 6); do
+    if [ "$(find "$FAKE_HOLD" -type f | wc -l)" -gt 1 ]; then
+      printf 'overlap | %s\n' "$*" >> "$FAKE_LOG"
+      break
+    fi
+    sleep 0.05
+  done
+  rm -f "$FAKE_HOLD/$$"
+fi
+exit "${FAKE_STATUS:-0}"
+EOF
+chmod +x "$dir/bin/docker"
+export PATH="$dir/bin:$PATH"
+export FAKE_LOG="$dir/docker.log"
+if [ "$(command -v docker)" != "$dir/bin/docker" ]; then
+  echo "FAIL: the stand-in docker is not the one in PATH" >&2
+  exit 1
+fi
+# MAKEFLAGS and friends unset: run from make check, they would hand its flags to these makes. The
+# deadline turns a make that waits on its own lock into a failure (exit status 124).
+mk() { timeout 60 env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make -s --no-print-directory "$@"; }
+
+# 8. make check takes the lock once, for the whole run, and none of its steps takes it again. With
+#    the lock held elsewhere it waits and says so, then runs every step, node_modules checked first.
+#    -n prints the steps without running them, but runs check's own line, which starts make again
+#    (with -n too) under the lock.
+tests/e2e-lock.sh sh -c "touch '$dir/held-check'; until [ -e '$dir/release-check' ] || [ ! -d '$dir' ]; do sleep 0.05; done" &
+pids+=($!)
+holder=$!
+wait_for "another run to hold the lock" exists held-check || exit 1
+mk -n check > "$dir/check.out" 2> "$dir/check.err" &
+pids+=($!)
+check=$!
+wait_for "make check to wait for the lock" grep -q '^e2e-lock: another heavy run holds .*, waiting for it to end$' "$dir/check.err" || fail "make check does not wait for the lock"
+grep -q 'pnpm lint' "$dir/check.out" && fail "make check ran its steps while another run held the lock"
+: > "$dir/release-check"
+wait "$holder" || fail "the other run did not end cleanly"
+code=0
+wait "$check" || code=$?
+[ "$code" -eq 0 ] || fail "make -n check exits $code (124: it waited on its own lock)"
+locked=$(grep -c 'tests/e2e-lock\.sh' "$dir/check.out" || true)
+[ "$locked" -eq 1 ] || fail "make check takes the lock $locked times, not once"
+head -n 1 "$dir/check.out" | grep -q '^tests/e2e-lock\.sh make ' || fail "make check does not run its steps under the lock"
+sed -n 2p "$dir/check.out" | grep -qF 'cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml' || fail "make check does not check node_modules first"
+for step in 'pnpm lint' 'prettier --check' 'pnpm typecheck' 'pnpm test' 'tests/make/e2e-lock.sh' 'pnpm build' 'tests/build/chunk-size.sh'; do
+  grep -qF "$step" "$dir/check.out" || fail "make check does not run '$step'"
+done
+[ "$status" -eq 0 ] || sed 's/^/  | /' "$dir/check.out" "$dir/check.err" >&2
+
+# 9. Every image build of every target runs under the lock: a docker build, or lab/lab.sh image,
+#    that a target adds outside tests/e2e-lock.sh fails here. -n again: printed, not run.
+for target in $(awk -F: '/^[a-zA-Z0-9_-]+:.*##/ {print $1}' Makefile); do
+  out=$(mk -n "$target" 2>&1) || fail "make -n $target fails"
+  bad=$(grep -E 'docker build|lab/lab\.sh image' <<< "$out" | grep -v '^tests/e2e-lock\.sh ' || true)
+  [ -z "$bad" ] || fail "make $target builds an image outside the lock: $bad"
+done
+
+# 10. The targets run, with the stand-in docker: each ends, so none waits on its own lock; every
+#     image build and every test run holds the lock; a server never does, since it would hold it for
+#     as long as it runs. lab-test builds the site and then runs the tests: two takes in a row, never
+#     one inside the other. (test-e2e-image needs a real image: 9 and image-tags.sh check it.)
+real_run() { # <target>
+  : > "$FAKE_LOG"
+  local code=0
+  mk "$1" > "$dir/out" 2>&1 || code=$?
+  if [ "$code" -ne 0 ]; then
+    fail "make $1 exits $code (124: it waited on its own lock)"
+    sed 's/^/  | /' "$dir/out" >&2
+  fi
+}
+# expect <target> <held|free> <ERE> <what>: at least one call matched, each in that state.
+expect() {
+  local matched
+  matched=$(grep -E "^[a-z]+ \| ($3)" "$FAKE_LOG" || true)
+  if [ -z "$matched" ] || grep -qv "^$2 | " <<< "$matched"; then
+    fail "make $1: $4 does not run with the lock $2"
+    sed 's/^/  | /' "$FAKE_LOG" >&2
+  fi
+}
+real_run build-image
+expect build-image held 'build ' "the dev image's build"
+real_run image
+expect image held 'build ' "the build"
+real_run run
+expect run held 'build ' "the build"
+expect run free 'run --rm --read-only ' "the server"
+real_run dev
+expect dev free 'compose up dev$' "the dev server"
+real_run lab-image
+expect lab-image held 'build ' "the build"
+real_run test-e2e
+expect test-e2e held 'compose run --rm playwright ' "the tests"
+real_run lab-test
+expect lab-test held 'build ' "the site's build"
+expect lab-test held 'compose .* run --rm runner$' "the tests"
+real_run lab-test-slow
+expect lab-test-slow held 'build ' "the site's build"
+expect lab-test-slow held 'compose .* run --rm runner pnpm vitest run --config lab/tests/vitest\.slow\.config\.ts$' "the tests"
+real_run lab-up
+expect lab-up held 'build ' "the site's build"
+expect lab-up free 'compose .* up -d --wait ' "the lab"
+
+# 11. make check installs first when node_modules does not hold what pnpm-lock.yaml records (a merge
+#     that changed it), with make install's own command, a frozen install, and only then. pnpm keeps
+#     the lockfile it installed in node_modules/.pnpm/lock.yaml. Run in a directory of its own, with
+#     this Makefile, so that the worktree's files are left alone.
+copy="$dir/copy"
+mkdir -p "$copy/node_modules/.pnpm"
+ln -s "$(pwd -P)/Makefile" "$copy/Makefile"
+printf 'lockfileVersion: a\n' > "$copy/pnpm-lock.yaml"
+install=$(cd "$copy" && mk -n install)
+[[ "$install" == "docker run "*" pnpm install --frozen-lockfile" ]] || fail "make install is not a frozen install in the dev image: $install"
+deps() {
+  : > "$FAKE_LOG"
+  code=0
+  (cd "$copy" && mk deps) > "$dir/out" 2>&1 || code=$?
+}
+said() { grep -qxF 'deps: node_modules does not match pnpm-lock.yaml, running make install' "$dir/out"; }
+installed() { [ "$(sed 's/^[a-z]* | /docker /' "$FAKE_LOG")" = "$install" ]; }
+
+cp "$copy/pnpm-lock.yaml" "$copy/node_modules/.pnpm/lock.yaml"
+deps
+[ "$code" -eq 0 ] || fail "deps, that lockfile installed: exits $code"
+[ -s "$FAKE_LOG" ] && fail "deps, that lockfile installed: installs again"
+said && fail "deps, that lockfile installed: says it installs"
+
+printf 'lockfileVersion: b\n' > "$copy/node_modules/.pnpm/lock.yaml"
+deps
+[ "$code" -eq 0 ] || fail "deps, another lockfile installed: exits $code"
+said || fail "deps, another lockfile installed: does not say so"
+installed || fail "deps, another lockfile installed: does not run make install's command, once"
+
+rm -rf "$copy/node_modules"
+deps
+[ "$code" -eq 0 ] || fail "deps, no node_modules: exits $code"
+installed || fail "deps, no node_modules: does not run make install's command, once"
+
+export FAKE_STATUS=1
+deps
+unset FAKE_STATUS
+[ "$code" -ne 0 ] || fail "deps, the install fails: exits 0"
+
+# 12. Under make -j too, make check runs its steps one after the other, node_modules first: an install
+#     that runs while vitest or tsc read node_modules brings "Cannot find module" back. In the copy,
+#     node_modules is behind (11 removed it), and the scripts check runs are stand-ins that pass.
+mkdir -p "$copy/tests"
+ln -s "$(pwd -P)/tests/e2e-lock.sh" "$copy/tests/e2e-lock.sh"
+for script in $(cd "$copy" && mk -n test-make test-build); do
+  mkdir -p "$copy/$(dirname "$script")"
+  printf '#!/bin/sh\nexit 0\n' > "$copy/$script"
+  chmod +x "$copy/$script"
+done
+: > "$FAKE_LOG"
+code=0
+(cd "$copy" && FAKE_HOLD="$dir/hold" mk -j8 check) > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 0 ] || fail "make -j8 check exits $code"
+if grep -q '^overlap | ' "$FAKE_LOG"; then
+  fail "make -j8 check runs steps at the same time"
+  sed 's/^/  | /' "$FAKE_LOG" >&2
+fi
+head -n 1 "$FAKE_LOG" | grep -q ' pnpm install --frozen-lockfile$' || fail "make -j8 check does not install first"
+
+[ "$status" -eq 0 ] && echo "ok: heavy runs take turns under the lock, keep the command's exit status and never wait on themselves; make check, the image builds and the test runs hold it, no server does; make check installs when node_modules is behind pnpm-lock.yaml"
 exit "$status"
