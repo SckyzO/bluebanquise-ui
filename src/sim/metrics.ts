@@ -102,6 +102,13 @@ const gpuWave = (t: number) =>
 const isUp = (state: PowerState) => state !== 'off';
 
 /**
+ * Memory used, in percent, by a host out of memory: 3 % available, under both HostOutOfMemory
+ * thresholds. One value, with no noise: predict_linear on it never falls, so
+ * HostMemoryWillExhaustIn4Hours stays quiet however few samples a fresh Prometheus holds.
+ */
+export const OUT_OF_MEMORY_USED = 97;
+
+/**
  * How loaded the host is, in [0, 1]: the allocation of a Slurm node, 0.35 on a login host, 0.12 on
  * the others. `shift` is the backfill's drift of the allocation.
  */
@@ -142,8 +149,13 @@ export function hostSample(
   // Memory used, in percent: a base per host and what the jobs take. A full node stays under 75 %,
   // clear of the production rules: HostOutOfMemory fires under 10 % available, and
   // HostMemoryWillExhaustIn4Hours under 20 % on a falling trend, which a job starting gives.
+  // A host out of memory (c288 in the baseline) uses OUT_OF_MEMORY_USED from the time it ran out,
+  // whatever its jobs take.
   const memBase = 18 + hash(i, 9, 0) * 22;
-  const mem = Math.min(98, Math.max(2, memBase + r * 33 + n(1) * 3));
+  const outOfMemory = h.outOfMemorySince !== null && t >= h.outOfMemorySince;
+  const mem = outOfMemory
+    ? OUT_OF_MEMORY_USED
+    : Math.min(98, Math.max(2, memBase + r * 33 + n(1) * 3));
   // A GPU that fails its probe runs hot, and one a scenario heats runs as hot as it says.
   const boost = Math.max(h.heat, 'gpu_nvidia' in h.faults ? 22 : 0);
   const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2 + boost;
@@ -221,7 +233,12 @@ export function backfillMetrics(w: World): void {
   }
   for (const h of w.hosts) {
     for (const metric of HOST_METRICS) {
-      const values = hostSeries(w, h.inv.name, metric).map(([, v]) => v);
+      const ring = hostSeries(w, h.inv.name, metric);
+      // A host that ran out of memory inside the ring had room before: its past is drawn on the
+      // memory it had then. One that ran out before the ring has a full past.
+      const since = metric === 'memory' ? h.outOfMemorySince : null;
+      const before = since === null ? ring : ring.filter(([t]) => t < since);
+      const values = (before.length > 0 ? before : ring).map(([, v]) => v);
       scales.set(seriesKey(metric, h.inv.name), scaleOf(values));
     }
   }
