@@ -87,7 +87,7 @@ export function GpuTable({
   return (
     // The table runs edge to edge in the panel, which draws the border and the corners.
     <div className="[&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent">
-      <Table>
+      <Table density="compact">
         <TableHead>
           <TableRow>
             {HEADERS.map(([label, numeric]) => (
