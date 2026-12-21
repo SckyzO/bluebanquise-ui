@@ -169,6 +169,40 @@ describe('the GPU scenario', () => {
     RACK_PLAY_TIMEOUT
   );
 
+  it(
+    'GPU 2 of g042 through the steps',
+    () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select('gpu');
+      const gpu2 = (family: string) => {
+        const line = dcgmMetrics(world, 'g042')
+          ?.split('\n')
+          .find((l) => l.startsWith(`${family}{gpu="2"`));
+        return line === undefined ? NaN : Number(line.slice(line.lastIndexOf(' ') + 1));
+      };
+      source.director.next();
+      const replays = gpu2('DCGM_FI_DEV_PCIE_REPLAY_TOTAL');
+      vi.advanceTimersByTime(15_000);
+      expect(gpu2('DCGM_FI_DEV_GPU_TEMP_CELSIUS')).toBeGreaterThan(91);
+      expect(gpu2('DCGM_FI_DEV_GPU_TEMP_CELSIUS')).toBeLessThan(93);
+      expect(gpu2('DCGM_FI_DEV_SM_CLOCK_HERTZ')).toBeLessThan(1.5e9);
+      expect(gpu2('DCGM_FI_DEV_PCIE_REPLAY_TOTAL')).toBeGreaterThan(replays);
+      source.director.next();
+      vi.advanceTimersByTime(20_000);
+      expect(gpu2('DCGM_FI_DEV_XID_ERROR')).toBe(79);
+      expect(gpu2('DCGM_FI_DEV_GPU_UTIL_RATIO')).toBe(0);
+      expect(gpu2('DCGM_FI_DEV_FB_USED_BYTES')).toBe(0);
+      for (let s = 3; s <= 6; s++) source.director.next();
+      vi.advanceTimersByTime(60_000);
+      expect(gpu2('DCGM_FI_DEV_XID_ERROR')).toBe(0);
+      expect(gpu2('DCGM_FI_DEV_GPU_TEMP_CELSIUS')).toBeLessThan(70);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
   it('step 4 latches g042 and drains it with "[supervision] gpu_nvidia,drift"', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
     step(4);

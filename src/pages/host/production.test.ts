@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionJob, Host, LogbookEntry } from '../../data/model';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture } from '../../data/fixtures/hosts';
 import {
   nextRunMove,
   RUN_JOB_LIMIT_MS,

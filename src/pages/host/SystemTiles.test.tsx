@@ -9,7 +9,7 @@ import { PreferencesContext } from '../../app/preferencesContext';
 import type { Layer } from '../../components/mapLayers';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../../components/nodeMapStyle';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName } from './fixtures/hosts';
+import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
 import { SystemTiles } from './SystemTiles';
 
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
