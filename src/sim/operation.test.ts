@@ -8,6 +8,7 @@ import { bootSequence, consoleOf, power } from './operation';
 import { serialize } from './serialize';
 import { consoleWire } from './serialize/console';
 import { slurmState } from './slurm';
+import { resume } from './slurm-actions';
 import { advance, createWorld, freezeOperation, host, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -134,6 +135,21 @@ describe('power reset and on', () => {
       expect(hostOf(w, 'c145').slurm).toBe('down');
     }
   );
+
+  // A resume puts c145 back to idle without an answer from its slurmd (slurm.test.ts); the reset's
+  // boot does not bring one either. Slurm's SlurmdTimeout is 300 s by default.
+  it('after a resume, a reset leaves a node whose slurmd fails down "Not responding" once SlurmdTimeout has passed', () => {
+    const w = createWorld(NOW);
+    resume(w, ['c145'], 'jdoe');
+    run(w);
+    power(w, ['c145'], 'reset', 'jdoe');
+    run(w);
+    run(w, 10_000);
+    expect(last(w, 'c145')).toBe('c145 login: ');
+    advance(w, NOW + 300_000 + 160);
+    expect(host(w, 'c145').slurm).toMatchObject({ down: true, reason: 'Not responding' });
+    expect(hostOf(w, 'c145').slurm).toBe('down');
+  });
 
   it('brings a node back after its boot once its slurmd works again', () => {
     const w = createWorld(NOW);

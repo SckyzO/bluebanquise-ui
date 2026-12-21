@@ -2,21 +2,29 @@
 import { slurmPackState } from '../../data/rules';
 import type { PackState, SlurmHosts, SummaryV1 } from '../../data/wire';
 import { partitionsOf } from '../inventory';
-import { slurmState } from '../slurm';
-import type { SlurmNode, World } from '../world';
+import { notResponding, slurmState } from '../slurm';
+import type { SimHost, World } from '../world';
 import { counts, seconds, summary } from './common';
 
-// The state as sinfo writes it: a drained node with jobs left is still draining.
-function sinfoState(node: SlurmNode): string {
+// The state as sinfo writes it: a drained node with jobs left is still draining, and `*` marks a
+// node that does not respond.
+function sinfoState(h: SimHost): string {
+  const node = h.slurm!;
   const state = slurmState(node);
   if (state === 'drain') return node.jobs.length > 0 ? 'draining' : 'drained';
-  return { down: 'down*', idle: 'idle', alloc: 'allocated', mix: 'mixed' }[state];
+  const word = { down: 'down', idle: 'idle', alloc: 'allocated', mix: 'mixed' }[state];
+  return notResponding(h) ? `${word}*` : word;
 }
 
+// lib/common.py node_state reads a node that does not respond as an error, whatever its state.
+const packStateOf = (h: SimHost): PackState =>
+  notResponding(h) ? 'error' : slurmPackState(slurmState(h.slurm!), false)!;
+
 // lib/common.py node_state: the reason shows only when the node is out of production.
-function nodeText(node: SlurmNode, packState: PackState): string {
-  let text = sinfoState(node);
-  if (node.down) text += ' (not responding)';
+function nodeText(h: SimHost, packState: PackState): string {
+  const node = h.slurm!;
+  let text = sinfoState(h);
+  if (notResponding(h)) text += ' (not responding)';
   if (packState !== 'ok' && node.reason !== '') text += `: ${node.reason}`;
   return text;
 }
@@ -37,19 +45,19 @@ export function slurmHosts(w: World): SlurmHosts {
     .filter((h) => h.slurm !== null)
     .map((h) => {
       const node = h.slurm!;
-      const state = slurmPackState(slurmState(node), false)!;
+      const state = packStateOf(h);
       c[state]++;
       cpus.allocated += node.alloc;
       cpus.total += node.cpus;
       return {
         host: h.inv.name,
         group: h.inv.group,
-        slurm_state: sinfoState(node),
+        slurm_state: sinfoState(h),
         reason: node.reason,
         reason_time: sinfoTime(node.reasonAt),
         partitions: partitionsOf(h.inv.name, h.group),
         state,
-        text: nodeText(node, state),
+        text: nodeText(h, state),
         drained: slurmState(node) === 'drain' && node.jobs.length === 0,
         as_of: seconds(w.packs.slurm.asOf),
       };
@@ -74,11 +82,11 @@ export function slurmSummary(w: World, now: number): SummaryV1 {
   let total = 0;
   for (const h of w.hosts) {
     if (h.slurm === null) continue;
-    const packState = slurmPackState(slurmState(h.slurm), false)!;
+    const packState = packStateOf(h);
     c[packState]++;
     alloc += h.slurm.alloc;
     total += h.slurm.cpus;
-    const text = nodeText(h.slurm, packState);
+    const text = nodeText(h, packState);
     const name = h.inv.name;
     hosts[name] = {
       state: packState,

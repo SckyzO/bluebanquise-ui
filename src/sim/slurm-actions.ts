@@ -2,6 +2,7 @@
 // of the pack).
 import { drainReasonMax, validateReason } from '../data/validate';
 import { audit, refuseIfBusy, startJob } from './jobs';
+import { waitForSlurmd } from './slurm';
 import { host, type SimHost, type World } from './world';
 
 // The pack worker runs its wrapper node by node: the time one node takes.
@@ -69,11 +70,15 @@ export function drain(w: World, hosts: string[], reason: string, user: string) {
   });
 }
 
-/** Puts the nodes back in production, one every 160 ms: scontrol State=RESUME ends drain and down. */
+/**
+ * Puts the nodes back in production, one every 160 ms: scontrol State=RESUME ends drain and down.
+ * A node whose slurmd fails is not responding, and goes down again once SlurmdTimeout has passed.
+ */
 export function resume(w: World, hosts: string[], user: string) {
   const list = checked(w, hosts, user);
   return launch(w, 'resume', list, user, undefined, (h) => {
     Object.assign(h.slurm!, { drain: false, down: false, reason: '', reasonAt: null });
+    waitForSlurmd(w, h);
     return 'resumed';
   });
 }
