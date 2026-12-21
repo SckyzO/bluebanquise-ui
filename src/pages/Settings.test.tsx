@@ -1417,6 +1417,25 @@ describe('the Custom links card', () => {
     );
     // Shown under its lucide name, the alias stays in the draft until another icon is picked.
     expect(tab('General')).toHaveAccessibleName('General');
+    // Save writes only the fields that changed: an edit to the row itself puts the links in
+    // the save, so what is stored is the draft's row, icon included.
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Icon, Charts' })).toBeNull());
+    fireEvent.change(screen.getByRole('textbox', { name: 'URL, Charts' }), {
+      target: { value: 'https://charts2.example.org' },
+    });
+    fireEvent.click(saveButton());
+    expect(loadOverrides().customLinks).toEqual([
+      {
+        name: 'Charts',
+        url: 'https://charts2.example.org',
+        icon: 'bar-chart-3',
+        operatorsOnly: false,
+      },
+    ]);
+    // Once saved, the row still reads the alias as its lucide name, and nothing is unsaved.
+    expect(screen.getByRole('button', { name: 'Icon, Charts chart-column' })).toBeInTheDocument();
+    expect(tab('General')).toHaveAccessibleName('General');
   });
 
   it('picking an icon on a saved row marks the draft unsaved', () => {
