@@ -90,13 +90,16 @@ export function ChipBadge({ chip }: { chip: Chip }) {
   }
 }
 
+/** The color of the edge that marks my rows. */
+export const MINE_EDGE_TONE = 'bg-brand-500';
+
 function StageCell({ row }: { row: Row }) {
   return (
     <span className="flex items-center gap-2">
       {/* My rows' edge, in the cell: DataTable has no row tone (docs/cosmos-ports.md). */}
       <span
         aria-hidden
-        className={`h-6 w-1 shrink-0 rounded-full ${row.who.mine ? 'bg-brand-500' : ''}`}
+        className={`h-6 w-1 shrink-0 rounded-full ${row.who.mine ? MINE_EDGE_TONE : ''}`}
       />
       <Badge intent={STAGE_INTENT[row.stage]}>{STAGE_LABELS[row.stage]}</Badge>
       {row.who.mine && <span className="sr-only">, yours</span>}
