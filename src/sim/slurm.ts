@@ -267,10 +267,20 @@ export function loseNode(w: World, h: SimHost): void {
   }
 }
 
-/** A node Slurm marked not responding answers again: it is back in production. */
+// The services probe of the host says slurmd is not active: its output lists `<unit> <state>`,
+// as c145's baseline fault does ("slurmd inactive (failed), sshd active").
+const slurmdFails = (h: SimHost): boolean =>
+  (h.faults.services ?? '')
+    .split(', ')
+    .some((s) => s.startsWith('slurmd ') && s !== 'slurmd active');
+
+/**
+ * The host of a node Slurm marked not responding has booted: its slurmd answers again, and the node
+ * is back in production. A node whose slurmd fails stays down until slurmd works again.
+ */
 export function restoreNode(h: SimHost): void {
   const node = h.slurm!;
-  if (node.down && node.reason === 'Not responding')
+  if (node.down && node.reason === 'Not responding' && !slurmdFails(h))
     Object.assign(node, { down: false, reason: '', reasonAt: null });
 }
 
