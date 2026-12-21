@@ -7,7 +7,6 @@ const ROUTES = [
   { path: '/slurm', h1: 'Slurm' },
   { path: '/logs', h1: 'Logs' },
   { path: '/hosts/c017', h1: 'c017' },
-  { path: '/hosts_oldpage/c017', h1: 'c017' },
 ];
 
 for (const { path, h1 } of ROUTES) {

@@ -1,4 +1,5 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { toast } from '@sckyzo/cosmos-react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +27,15 @@ vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
   };
 });
 
-afterEach(() => charts.clear());
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => {
+  charts.clear();
+  vi.clearAllMocks();
+});
 
 type ChartProps = {
   series: { name: string; data: number[] }[];
@@ -206,5 +215,31 @@ describe('the host metrics', () => {
     expect(title.nextElementSibling).toContainElement(note);
     expect(within(note).queryByText('?')).toBeNull();
     expect(note).toHaveAccessibleName(/^Before \d\d:\d\d: generated history \(demo\)$/);
+  });
+
+  it('asks each series over the chosen range, and its value over the last 30 s', async () => {
+    const source = createSimulatorSource(createWorld(NOW + 1234));
+    const queryRange = vi.fn(source.queryRange);
+    mount({ ...source, queryRange } as DataSource, 'c017', '/?range=6h');
+    expect(
+      screen.getByText('Prometheus, last 6 hours · min, average and max over the range')
+    ).toBeInTheDocument();
+    // Each chart is named with its range, and its time axis is the 6 hours'.
+    expect(await screen.findByLabelText('Load (1 min), last 6 hours')).toBeInTheDocument();
+    const asked = queryRange.mock.calls.map(([q]) => q);
+    const charted = asked.filter((q) => q.end - q.start === 6 * 3_600_000);
+    expect(charted.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
+    for (const q of charted) expect(q).toMatchObject({ host: 'c017', stepMs: 60_000 });
+    const values = asked.filter((q) => q.end - q.start === 30_000);
+    expect(values.map((q) => q.metric).sort()).toEqual(['cpu', 'memory', 'powerW', 'temperature']);
+    for (const q of values) expect(q).toMatchObject({ host: 'c017', stepMs: 5000 });
+  });
+
+  it('shows the target of Open in Grafana in a toast', async () => {
+    await drawn('c001');
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Grafana' }));
+    expect(toast).toHaveBeenCalledWith('Open in Grafana', {
+      description: 'Would open http://mg1:3000/d/bb-node/node?var-host=c001',
+    });
   });
 });

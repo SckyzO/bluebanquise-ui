@@ -24,7 +24,7 @@ const ROWS = 30;
 
 // A function, not a component: `ActivityFeed` marks its last direct child, so the row must be the
 // `ActivityFeed.Item` itself.
-function eventRow(ev: GroupedEvent, now: number, hostLinks: boolean): ReactElement {
+function eventRow(ev: GroupedEvent, now: number): ReactElement {
   const { icon, intent } = EVENT_LOOKS[ev.kind];
   const many = ev.hosts.length > 1;
   const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` by ${ev.user}`}`;
@@ -41,7 +41,7 @@ function eventRow(ev: GroupedEvent, now: number, hostLinks: boolean): ReactEleme
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className="font-medium">{kindLabel(ev.kind)}</span>
         {ev.hosts.length > 0 &&
-          (hostLinks && !many ? (
+          (!many ? (
             <Link href={`/hosts/${ev.hosts[0]}`} className="font-mono text-sm">
               {ev.hosts[0]}
             </Link>
@@ -58,27 +58,18 @@ function eventRow(ev: GroupedEvent, now: number, hostLinks: boolean): ReactEleme
   );
 }
 
-/** The events of the packs and the audit trail, newest first. `label` names the feed. */
-export function Feed({
-  events,
-  now,
-  label = 'Activity',
-  hostLinks = false,
-  empty = 'The packs and the audit trail write their events here.',
-}: {
-  events: ClusterEvent[];
-  now: number;
-  label?: string;
-  /** Names a single host as a link to its page: for an operator, where the feed is not that host's own. */
-  hostLinks?: boolean;
-  /** The sentence that says why there is no event. */
-  empty?: string;
-}) {
+/** The events of the packs and the audit trail, newest first. A single host links to its page. */
+export function Feed({ events, now }: { events: ClusterEvent[]; now: number }) {
   const rows = useMemo(() => groupEvents(events.slice(0, RAW_EVENTS)).slice(0, ROWS), [events]);
   if (rows.length === 0) {
-    return <EmptyState compact icon={History} title="No event yet" description={empty} />;
+    return (
+      <EmptyState
+        compact
+        icon={History}
+        title="No event yet"
+        description="The packs and the audit trail write their events here."
+      />
+    );
   }
-  return (
-    <ActivityFeed aria-label={label}>{rows.map((ev) => eventRow(ev, now, hostLinks))}</ActivityFeed>
-  );
+  return <ActivityFeed aria-label="Activity">{rows.map((ev) => eventRow(ev, now))}</ActivityFeed>;
 }

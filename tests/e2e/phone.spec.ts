@@ -104,7 +104,6 @@ const visits: Visit[] = [
   { name: 'hosts-node-set', url: '/hosts?nodes=c[001-004]', ready: heading('Hosts') },
   { name: 'host', url: '/hosts/c017', ready: heading('c017') },
   { name: 'host-logs', url: '/hosts/c017/logs', ready: heading('c017') },
-  { name: 'host-oldpage', url: '/hosts_oldpage/c017', ready: heading('c017') },
   { name: 'slurm', url: '/slurm', ready: heading('Slurm') },
   {
     name: 'alert',

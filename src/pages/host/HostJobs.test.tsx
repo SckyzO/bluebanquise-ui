@@ -33,4 +33,13 @@ describe('HostJobs', () => {
     const cells = screen.getAllByRole('cell').map((c) => c.textContent);
     expect(cells).toContain('Operation: Next boot: network (PXE)');
   });
+
+  it('says why it is empty, with no table, when the host has no action yet', () => {
+    render(<HostJobs jobs={[]} now={5000} />);
+    expect(screen.getByText('No action on this host yet')).toBeInTheDocument();
+    expect(
+      screen.getByText('Probes, maintenances, drains and power actions run on it show up here.')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Actions on this host' })).not.toBeInTheDocument();
+  });
 });

@@ -1,8 +1,8 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext } from '../app/role';
+import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { useRunAction } from './useRunAction';
@@ -45,6 +45,50 @@ describe('useRunAction', () => {
     expect(job).toBe('4f2a1c');
     expect(toast.success).toHaveBeenCalledWith('Probe now c211', expect.anything());
     expect(onRefused).not.toHaveBeenCalled();
+  });
+
+  it('the toast of a started job writes its id in mono', () => {
+    const { wrapper } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
+    act(() => {
+      result.current('Probe now c211', {
+        name: 'Probe now',
+        hosts: ['c211'],
+        reason: '',
+        send: () => '4f2a1c',
+      });
+    });
+    const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
+      description: ReactNode;
+    };
+    const { container } = render(<>{description}</>);
+    expect(container).toHaveTextContent(/^Job 4f2a1c started$/);
+    expect(container.querySelector('.font-mono')).toHaveTextContent('4f2a1c');
+  });
+
+  it('a handler made before a downgrade sends nothing', () => {
+    const source = createSimulatorSource();
+    let role: Role = 'operator';
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <DataSourceProvider source={source}>
+        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          {children}
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    const { result, rerender } = renderHook(() => useRunAction(), { wrapper });
+    const handler = result.current;
+    role = 'viewer';
+    rerender();
+    const send = vi.fn(() => '4f2a1c');
+    let job: string | null = 'unset';
+    act(() => {
+      job = handler('Drain c001', { name: 'Drain', hosts: ['c001'], reason: 'disk swap', send });
+    });
+    expect(job).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('toasts nothing when `said` gives null: the screen shows the result itself', () => {

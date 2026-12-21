@@ -43,8 +43,25 @@ Everything runs in containers. The host needs `docker`, `make`, `git` and `flock
 - Push your branch and open its pull request freely. Squash-merge a code or docs pull request yourself once CI is green, the review is clean and, for a UI change, the screenshots match the approved mockup. Tags, releases, dependency bumps, a deliberate gap from the approved mockup and anything destructive wait for the maintainer's go-ahead.
 - `release.yml` publishes `ghcr.io/sckyzo/bluebanquise-ui` on `v*` tags, with `latest` on every tag, pre-releases included. That is the maintainer's choice while the UI runs on the simulator. Once real sources replace it and the BlueBanquise developers have approved the plan, `latest` goes to final releases only. The version in `package.json` matches the tag.
 
+## Working from the issues
+
+The backlog is the repository's GitHub issues. The milestones set the order: `UI complete`, then `Phase 2`. Some issues have a "Waits on #N" line that names the issues that must close first; an issue without one waits on nothing. Labels: `design` (a design before any code), `lab`, `phase 2`, `flaky test`, `in progress`.
+
+Several sessions can work at once, one issue each:
+
+1. **Take an issue**: the one the maintainer names, or else the first open issue of the earliest milestone that still has open issues, with no `in progress` label and whose "Waits on" issues are closed. Label it with `gh issue edit <N> --add-label "in progress"`. If you stop before the end, remove the label and say in a comment where you stopped.
+2. **Check for overlaps** before branching: the open pull requests and their files (`gh pr list`, `gh pr view <N> --json files`), and the issues labelled `in progress`. Two sessions never edit the same files at once. If yours would, wait for the other pull request to merge, or agree on a split with that session.
+3. **Work in your own worktree**, from the latest `origin/main`: from any checkout of the repository, `git worktree add ../bluebanquise-ui-<slug> -b <type>/<slug> origin/main`. Never work in another session's worktree.
+4. **Follow the kind of issue.** A `design` issue goes through brainstorming with the maintainer (asked in French, as multiple choice, in the chat; everything written stays in English), a mockup that fills a 2560x1440 px screen when screens change, a spec and a plan as docs pull requests, then the build. A bug or a `flaky test` starts with a test that fails. Anything else gets a plan when it spans several files, then the build.
+5. **Choose how to build.** Work inline, or hand the plan's tasks to subagents, one per task with a review after each: your call. Subagents pay off on a plan of several independent tasks, inline work on a small change. Either way every review the plan lists runs, and a final review covers the whole branch.
+6. **Check before the pull request**, after merging the latest `origin/main`: `make check`, `make test-e2e` and `make test-e2e-image`, plus `make lab-test` when `lab/`, `server/` or `src/sim/` change. A change to Markdown files only needs `make check`. The e2e and lab runs take turns through the `E2E_LOCK` file, so they may wait for another session. For a UI change, compare screenshots with the mockup linked in the issue or its spec, or before and after, at the same width. Take them with Playwright's `reducedMotion: 'reduce'`: the charts animate their draw, and without it the last pixels of each curve differ from run to run.
+7. **Open the pull request** with `Closes #<N>` in its body, the checks you ran and the review's outcome. Merge it as "Git and GitHub" says. The merge closes the issue; remove `in progress` if the label is still set.
+
+On the maintainer's machine the sessions also share a git-ignored folder: `.superpowers/handoffs/` in the `../bluebanquise-ui-batch` worktree. Before starting, read `common-rules.md` there (the machine's rules, among them the lock that makes heavy runs take turns and the demo on port 8080) and `tech-lead.md` (who works on what). A coordinating session, named in `tech-lead.md`, orders the work and checks overlaps: send it the issue, the branch and the files before branching. If none is running, `tech-lead-role.md` in the same folder says how to take that role. Without that folder, skip this paragraph: steps 1 to 7 are enough.
+
 ## Documents
 
+- What comes next: the GitHub issues ("Working from the issues").
 - Design spec: `docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md`. Plan: `docs/superpowers/plans/2026-12-11-bluebanquise-ui-poc.md`.
 - Local only (git-ignored): `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-rulings.md` (the decisions taken during the build, each with its cost if wrong) and `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-final-review.md` (the phase-2 backlog).
 - Cosmos 0.17.0 gaps: README, "Known limitations", and `docs/cosmos-ports.md`.

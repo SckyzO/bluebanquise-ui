@@ -1,7 +1,11 @@
+import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { DEFAULT_PREFERENCES } from '../../app/preferences';
+import { PreferencesContext } from '../../app/preferencesContext';
 import type { ActionJob, LogLine, SlurmJob } from '../../data/model';
 import { RoleContext } from '../../app/role';
 import { DataSourceProvider } from '../../data/source';
@@ -11,6 +15,13 @@ import { HostLogs } from './HostLogs';
 import { InventoryTab } from './InventoryTab';
 import { JobsTab } from './JobsTab';
 import { JournalPage } from './JournalPage';
+
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+}));
+
+afterEach(() => vi.clearAllMocks());
 
 const source = createSimulatorSource();
 const WithSource = ({ children }: { children: ReactNode }) => (
@@ -115,6 +126,41 @@ describe('HostLogs', () => {
     render(<HostLogs host="c017" logs={lines} />);
     expect(screen.getByRole('log', { name: 'Logs of c017' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Explore/ })).toBeInTheDocument();
+  });
+
+  it('opens Explore on the LogQL of the host, in the panes parameter', () => {
+    render(<HostLogs host="c017" logs={lines} />);
+    fireEvent.click(screen.getByRole('button', { name: /Explore/ }));
+    const [, options] = vi.mocked(toast).mock.calls[0]!;
+    const url = new URL(String(options!.description).replace('Would open ', ''));
+    const panes = JSON.parse(url.searchParams.get('panes')!) as Record<
+      string,
+      { queries: { expr: string }[] }
+    >;
+    expect(Object.values(panes)[0]!.queries[0]!.expr).toBe(
+      '{job="systemd-journal", host=~"c017.*"}'
+    );
+  });
+
+  it('says "Times in UTC." in UTC only', () => {
+    const inZone = (times: 'local' | 'utc') =>
+      render(
+        <PreferencesContext
+          value={{
+            preferences: { ...DEFAULT_PREFERENCES, times },
+            setPreference: () => {},
+            appearance: DEFAULT_APPEARANCE,
+            setAppearance: () => {},
+          }}
+        >
+          <HostLogs host="c017" logs={lines} />
+        </PreferencesContext>
+      );
+    const utc = inZone('utc');
+    expect(screen.getByText('Times in UTC.')).toBeInTheDocument();
+    utc.unmount();
+    inZone('local');
+    expect(screen.queryByText('Times in UTC.')).toBeNull();
   });
 });
 
