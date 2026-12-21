@@ -557,7 +557,7 @@ Phase 2 changes the transport, not the rules.
 - the board's construction from entries, claims, plans, the last visits and the first-seen times;
 - the role filter of #52.
 
-The checks of texts, node sets and plan windows stay in `src/data/validate.ts`, which the UI, the simulated packs and the lab's site already share: the store's checks call it. The preferences and configuration validation (`src/app/preferences.ts`, `src/config.ts`, `src/components/nodeMapStyle.ts`) reads `localStorage` and `config.json` in the browser, and nothing else calls it before S6: it moves to shared code with S6, its first server caller (corrected while planning S2).
+The checks of texts, node sets and plan windows stay in `src/data/validate.ts`, which the UI, the simulated packs and the lab's site already share: the store's checks call it. The preferences and configuration validation (`src/app/preferences.ts`, `src/config.ts`, `src/components/nodeMapStyle.ts`) checks what the browser reads from `localStorage` and `config.json`, and nothing else calls it before S6: it moves to shared code with S6, its first server caller (corrected while planning S2).
 
 It takes `now` as an argument and never reads a clock, by the simulator's rule.
 
