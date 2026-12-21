@@ -1,11 +1,15 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { isJson } from '../../../server/auth/check';
+import type { StepAlert } from '../../../src/sim/scenarios';
 import type { Director } from '../../../src/sim/director';
 import { hostAnswers } from '../../../src/sim/serialize/exporters';
 import { supervisionState } from '../../../src/sim/supervision';
 import type { World } from '../../../src/sim/world';
+import { LAB_AUTOPLAY_MS } from '../director';
 import type { HealthReport } from '../health';
+import type { Links } from '../links';
 import type { Notifications } from '../notifications';
+import type { StepAlertState } from '../step-alert';
 import { parseJson, readBody, sendJson } from './body';
 import { guard } from './pack';
 import type { Reply } from './router';
@@ -20,6 +24,10 @@ export type ControlDeps = {
   director: Director;
   notifications: Notifications;
   health(): Promise<HealthReport>;
+  /** The live state of a step's alert, read from Prometheus; it never throws. */
+  stepAlert(alert: StepAlert): Promise<StepAlertState>;
+  /** The links to the lab's tools, null for a tool the profile does not publish. */
+  links: Links;
   now(): number;
   log(line: string): void;
   /** Called after every write: the clock is rearmed and the new lines are printed. */
@@ -54,6 +62,7 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
       scenario: scenario?.id ?? null,
       step,
       auto,
+      autoplay_ms: LAB_AUTOPLAY_MS,
       error,
       operation_frozen: w.packs.operation.frozen,
     });
@@ -76,9 +85,22 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
           steps: steps.map((s) => ({
             label: s.label,
             view: s.view === undefined ? null : `/webui/bbui${s.view}`,
+            expect: s.expect.text,
+            alert: s.expect.alert ?? null,
           })),
         }))
       ),
+    'step/alert': async () => {
+      // Read once: the answer pairs this step with its own alert, whatever the Director does next.
+      const { scenario, step } = director.getState();
+      const alert = scenario === null || step < 0 ? undefined : scenario.steps[step].expect.alert;
+      return ok({
+        scenario: scenario?.id ?? null,
+        step,
+        alert: alert === undefined ? null : await deps.stepAlert(alert),
+      });
+    },
+    links: () => ok(deps.links),
     health: async () => {
       const report = await deps.health();
       return { status: report.ok ? 200 : 503, body: report };

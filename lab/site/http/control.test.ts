@@ -5,6 +5,8 @@ import { power } from '../../../src/sim/operation';
 import { createWorld } from '../../../src/sim/world';
 import { createLabDirector } from '../director';
 import type { HealthReport } from '../health';
+import type { StepAlertState } from '../step-alert';
+import type { StepAlert } from '../../../src/sim/scenarios';
 import { createNotifications } from '../notifications';
 import { createWorldRef, type WorldRef } from '../world';
 import { createControlHandler } from './control';
@@ -22,12 +24,25 @@ let clock: number;
 let logged: string[];
 let afterWrite: ReturnType<typeof vi.fn<() => void>>;
 let health: () => Promise<HealthReport>;
+let stepAlertCalls: StepAlert[];
+const LINKS = { grafana: 'http://127.0.0.1:18300', prometheus: null, alertmanager: null };
+const ALERT_STATE: StepAlertState = {
+  name: 'DemoGPUThermalThrottling',
+  hosts: 'g042',
+  for_s: 20,
+  total: 1,
+  pending: 1,
+  firing: 0,
+  left_s: 13,
+  error: null,
+};
 
 beforeEach(async () => {
   ref = createWorldRef(createWorld(NOW));
   clock = NOW;
   logged = [];
   afterWrite = vi.fn();
+  stepAlertCalls = [];
   health = () =>
     Promise.resolve({ ok: true, parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }] });
   const now = () => clock;
@@ -38,6 +53,11 @@ beforeEach(async () => {
       director,
       notifications: createNotifications(),
       health: () => health(),
+      stepAlert: (alert) => {
+        stepAlertCalls.push(alert);
+        return Promise.resolve(ALERT_STATE);
+      },
+      links: LINKS,
       now,
       log: (line) => logged.push(line),
       afterWrite: () => afterWrite(),
@@ -102,12 +122,61 @@ describe('the refusals', () => {
   });
 });
 
+describe("the state, the step's alert and the links", () => {
+  it('gives the autoplay interval', async () => {
+    expect((await get('state')).json().autoplay_ms).toBe(45000);
+  });
+
+  it('gives no alert before the first step, and does not ask Prometheus', async () => {
+    expect((await get('step/alert')).json()).toEqual({ scenario: null, step: -1, alert: null });
+    await post('scenario', { id: 'gpu' });
+    expect((await get('step/alert')).json()).toEqual({ scenario: 'gpu', step: -1, alert: null });
+    expect(stepAlertCalls).toEqual([]);
+  });
+
+  it("gives the last step's alert", async () => {
+    await post('scenario', { id: 'gpu' });
+    await post('scenario/next');
+    expect((await get('step/alert')).json()).toEqual({
+      scenario: 'gpu',
+      step: 0,
+      alert: ALERT_STATE,
+    });
+    expect(stepAlertCalls).toEqual([{ name: 'DemoGPUThermalThrottling', hosts: 'g042' }]);
+  });
+
+  it('gives null for a step that names no alert, and does not ask Prometheus', async () => {
+    await post('scenario', { id: 'rack' });
+    for (let i = 0; i < 4; i++) await post('scenario/next');
+    expect((await get('step/alert')).json()).toEqual({ scenario: 'rack', step: 3, alert: null });
+    expect(stepAlertCalls).toEqual([]);
+  });
+
+  it('refuses a POST on step/alert with 405', async () => {
+    const res = await post('step/alert');
+    expect(res.status).toBe(405);
+    expect(res.headers.allow).toBe('GET');
+  });
+
+  it('gives the links', async () => {
+    expect((await get('links')).json()).toEqual(LINKS);
+  });
+});
+
 describe('the scenarios', () => {
   it('lists them with their steps and views', async () => {
     const list = (await get('scenarios')).json();
     expect(list.map((s: { id: string }) => s.id)).toEqual(['gpu', 'rack', 'plan']);
     expect(list[0]).toMatchObject({ title: 'GPU failure on g042', steps: expect.any(Array) });
-    expect(list[0].steps[0]).toEqual({ label: expect.any(String), view: expect.anything() });
+    expect(list[0].steps[0]).toEqual({
+      label: expect.any(String),
+      view: expect.anything(),
+      expect: expect.any(String),
+      alert: { name: 'DemoGPUThermalThrottling', hosts: 'g042' },
+    });
+    expect(list[0].steps[1].alert).toEqual({ name: 'DemoGPUXidError', hosts: 'g042' });
+    expect(list[0].steps[1].expect).toMatch(/^An Xid 79 line/);
+    expect(list[0].steps[4].alert).toBeNull();
     expect(list[0].steps[0].view).toBe('/webui/bbui/hosts/g042');
     expect(list[2].steps.map((x: { view: unknown }) => x.view)).toContain(
       '/webui/bbui/operations?tab=planned'
@@ -188,6 +257,7 @@ describe('the state', () => {
       scenario: null,
       step: -1,
       auto: false,
+      autoplay_ms: 45000,
       error: null,
       operation_frozen: false,
     });

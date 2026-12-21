@@ -6,6 +6,8 @@ import { startClock } from './clock';
 import { createLabDirector } from './director';
 import { createControlHandler } from './http/control';
 import { checkHealth, unhealthyMessage, waitHealthy } from './health';
+import { readLinks } from './links';
+import { readStepAlert } from './step-alert';
 import { createNotifications } from './notifications';
 import { readSlurmrestdLogin, type SlurmrestdLogin } from './http/slurmrestd';
 import { createJournalPrinter } from './journal';
@@ -89,6 +91,7 @@ async function serve(): Promise<number> {
     rearm();
     publish();
   };
+  const links = readLinks(process.env);
   const director = createLabDirector({ ref, now: Date.now, afterWrite });
   const control = createControlHandler({
     world,
@@ -96,6 +99,8 @@ async function serve(): Promise<number> {
     notifications: createNotifications(),
     health: () =>
       checkHealth({ world, now: Date.now, prometheus, alertmanager, loki, alloy, prodRules }),
+    stepAlert: (alert) => readStepAlert({ prometheus, now: Date.now }, alert),
+    links,
     now: Date.now,
     log,
     afterWrite,
