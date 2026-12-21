@@ -3,9 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { GpuSeries, HostGpu, InventoryHost, Series } from '../../data/model';
+import type { GpuSeries, HostGpu, InventoryHost, Series, Snapshot } from '../../data/model';
 import type { GpuRangeQuery, RangeQuery } from '../../data/range';
-import { DataSourceProvider, type DataSource } from '../../data/source';
+import { DataSourceProvider, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld, host } from '../../sim/world';
 import { Gpus } from './Gpus';
@@ -13,6 +13,8 @@ import { GPU_CHARTS, gpuColor } from './gpus';
 
 /** The props each chart got, by its accessible name ("GPU temperature, last 30 minutes"). */
 const charts = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+/** How many times each chart has rendered, by its accessible name. */
+const draws = vi.hoisted(() => new Map<string, number>());
 
 vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sckyzo/cosmos-charts')>();
@@ -20,6 +22,7 @@ vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
     ...actual,
     LineAreaChart: (props: ComponentProps<typeof actual.LineAreaChart>) => {
       charts.set(props.ariaLabel!, props);
+      draws.set(props.ariaLabel!, (draws.get(props.ariaLabel!) ?? 0) + 1);
       return <actual.LineAreaChart {...props} />;
     },
   };
@@ -32,6 +35,7 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => {
   charts.clear();
+  draws.clear();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -69,6 +73,14 @@ function mount(source: DataSource, over: Partial<InventoryHost> = {}, url = '/?r
   );
   const view = render(section(false));
   return { pause: () => view.rerender(section(true)) };
+}
+
+const selectNow = (s: Snapshot) => s.now;
+
+/** The section under a parent that renders again at each tick of the clock, as the host page does. */
+function Ticking(props: ComponentProps<typeof Gpus>) {
+  useSnapshot(selectNow);
+  return <Gpus {...props} />;
 }
 
 /** The simulator on a fixed world, with its GPU answers bent by `bend`. */
@@ -356,6 +368,39 @@ describe('the GPUs section', () => {
     });
     expect(queryGpus).toHaveBeenCalledTimes(asked);
     expect(rowOf(2)).not.toHaveAttribute('data-trouble');
+  });
+
+  it('draws a chart again for its own answer only: not at each tick, nor at each answer of the GPUs now', async () => {
+    vi.useFakeTimers();
+    // The simulator's clock runs on the fake one: one tick of the world each second.
+    vi.setSystemTime(NOW);
+    // Charts with no line: what is counted is a chart's render, not its drawing.
+    const base = bent(NO_LINES);
+    const queryGpus = vi.fn(base.queryGpus);
+    const source = { ...base, queryGpus };
+    const page = (paused: boolean) => (
+      <DataSourceProvider source={source}>
+        <MemoryRouter initialEntries={['/?range=7d']}>
+          <Ticking host="g042" inventory={source.hostDetail('g042')!.inventory} paused={paused} />
+        </MemoryRouter>
+      </DataSourceProvider>
+    );
+    const view = render(page(false));
+    await act(async () => {});
+    expect(charts.size).toBe(6);
+    const asked = queryGpus.mock.calls.length;
+    const first = new Map(draws);
+    // 5 s: five ticks, each one a render of the page, and a new answer of the GPUs now. The charts
+    // of a week ask again in 28 minutes.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(queryGpus.mock.calls.length).toBeGreaterThan(asked);
+    expect(draws).toEqual(first);
+    // Pause: each chart asks once more, at the end it shows, and draws its new answer.
+    view.rerender(page(true));
+    await act(async () => {});
+    for (const [chart, n] of first) expect(draws.get(chart), chart).toBe(n + 1);
   });
 
   it('marks a GPU over the threshold amber, and in trouble; replays amber when not 0', async () => {
