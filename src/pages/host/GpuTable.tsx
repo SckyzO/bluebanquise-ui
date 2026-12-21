@@ -69,7 +69,7 @@ const HEADERS: [label: string, numeric: boolean][] = [
 /**
  * The GPUs now, one row per GPU by its index, then their totals. A GPU in trouble (an Xid, or over
  * `threshold`) has the danger tint and a danger bar at its start. The node's BMC power goes beside
- * the GPUs' sum when the BMC answers.
+ * the GPUs' power sum when the BMC answers and the GPUs have a power sample.
  */
 export function GpuTable({
   gpus,
@@ -196,7 +196,7 @@ export function GpuTable({
             </TableCell>
             <TableCell numeric>
               <span>{fixed(total.powerW, 0, ' W')}</span>
-              {total.bmcW !== undefined && (
+              {total.bmcW !== undefined && total.powerW !== null && (
                 <span className="ms-2 font-mono text-xs text-(--color-text-secondary)">
                   {`of ${total.bmcW.toFixed(0)} W (BMC)`}
                 </span>

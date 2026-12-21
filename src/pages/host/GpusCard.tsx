@@ -110,7 +110,8 @@ export function GpusCard({
   if (!hostHasGpus(inventory.gpus, now.value)) return null;
   const gpus = now.value ?? [];
   const threshold = gpuTempThreshold(inventory.probes);
-  const models = gpus.map((g) => g.model);
+  // Until the GPUs answer, the models the inventory lists, as the GPUs section's sub line.
+  const models = now.value === null ? (inventory.gpus ?? []) : gpus.map((g) => g.model);
   const meta = [modelsText(models, true), 'dcgm-exporter, now'].filter((p) => p !== '').join(' · ');
   return (
     <OverviewCard

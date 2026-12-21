@@ -36,6 +36,7 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 afterEach(() => {
   charts.clear();
   draws.clear();
+  ticks.length = 0;
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -77,9 +78,12 @@ function mount(source: DataSource, over: Partial<InventoryHost> = {}, url = '/?r
 
 const selectNow = (s: Snapshot) => s.now;
 
+/** The clock's `now` at each render of `Ticking`, the latest last. */
+const ticks: number[] = [];
+
 /** The section under a parent that renders again at each tick of the clock, as the host page does. */
 function Ticking(props: ComponentProps<typeof Gpus>) {
-  useSnapshot(selectNow);
+  ticks.push(useSnapshot(selectNow));
   return <Gpus {...props} />;
 }
 
@@ -402,11 +406,14 @@ describe('the GPUs section', () => {
     expect(charts.size).toBe(6);
     const asked = queryGpus.mock.calls.length;
     const first = new Map(draws);
+    const before = ticks.length;
+    const last = ticks.at(-1)!;
     // 5 s: five ticks, each one a render of the page, and a new answer of the GPUs now. The charts
     // of a week ask again in 28 minutes.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
+    expect([...new Set(ticks.slice(before))]).toEqual([1, 2, 3, 4, 5].map((s) => last + s * 1000));
     expect(queryGpus.mock.calls.length).toBeGreaterThan(asked);
     expect(draws).toEqual(first);
     // Pause: each chart asks once more, at the end it shows, and draws its new answer.
@@ -492,25 +499,33 @@ describe('the GPUs section', () => {
     expect(within(card('gpuTemperature')).queryByText(/^warn above/)).toBeNull();
   });
 
-  it('writes a dash in the total for a sum over no sample, not 0', async () => {
-    mount(
-      bent({
-        ...NO_LINES,
-        now: (gpus) =>
-          gpus.map((g) => ({
-            ...g,
-            memoryUsedBytes: null,
-            powerW: null,
-            pcieReplays: null,
-            energyKWh: null,
-          })),
-      })
-    );
+  it('writes a dash in the total for a sum over no sample, not 0, and no BMC power beside it', async () => {
+    const source = bent({
+      ...NO_LINES,
+      now: (gpus) =>
+        gpus.map((g) => ({
+          ...g,
+          memoryUsedBytes: null,
+          powerW: null,
+          pcieReplays: null,
+          energyKWh: null,
+        })),
+    });
+    const queryRange = vi.fn(source.queryRange);
+    mount({ ...source, queryRange });
     await screen.findByRole('table');
+    // The BMC answers a power: there is one to write, and no GPU sum to write it beside.
+    await waitFor(() =>
+      expect(queryRange).toHaveBeenCalledWith(expect.objectContaining({ metric: 'powerW' }))
+    );
+    const bmc = queryRange.mock.calls.findIndex(([q]) => q.metric === 'powerW');
+    await act(async () => {
+      expect((await queryRange.mock.results[bmc].value)!.points.length).toBeGreaterThan(0);
+    });
     const cells = [...footRow().querySelectorAll('td')].map((c) => c.textContent);
-    // Memory used, the power (the BMC's beside it), the PCIe replays and the energy.
+    // Memory used, the power, the PCIe replays and the energy.
     expect(cells[4]).toBe('—');
-    expect(cells[5]).toMatch(/^—(of \d+ W \(BMC\))?$/);
+    expect(cells[5]).toBe('—');
     expect(cells[7]).toBe('—');
     expect(cells[8]).toBe('—');
     expect(within(footRow()).queryByText(/\/ 320 GB$/)).toBeNull();

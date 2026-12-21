@@ -93,6 +93,12 @@ describe('the GPUs card of the Overview', () => {
     expect(screen.queryByText(/: Xid/)).toBeNull();
   });
 
+  it('writes the models the inventory lists in the head until the GPUs answer', async () => {
+    mount({ ...spied().source, queryGpus: () => new Promise<HostGpu[]>(() => {}) });
+    expect(await screen.findByText('4 × H100 · dcgm-exporter, now')).toBeInTheDocument();
+    expect(within(card()).queryByRole('list')).toBeNull();
+  });
+
   it('labels GPU 2: Xid 79', async () => {
     const world = createWorld(NOW);
     host(world, 'g042').xid[2] = 79;

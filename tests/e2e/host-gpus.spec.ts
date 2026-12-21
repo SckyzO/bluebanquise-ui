@@ -50,7 +50,7 @@ test("g042's GPUs section: four rows, a total, six charts, the threshold on the 
     await expect(card.locator('.recharts-reference-line'), key).toHaveCount(
       key === 'gpuTemperature' ? 1 : 0
     );
-    // Recharts 3 draws the line's label in a layer of its own, `.recharts-reference-label`.
+    // Cosmos's charts give the line's label the class `recharts-reference-label` (reference.tsx).
     await expect(card.locator('.recharts-reference-label'), key).toHaveCount(
       key === 'gpuTemperature' ? 1 : 0
     );
