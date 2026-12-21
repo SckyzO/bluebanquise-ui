@@ -442,10 +442,9 @@ It sends them as RFC 5424 over TCP to `alloy:1514`, after each publish:
   - `HostSystemReboot` after a boot;
   - `IpmiExporterDown` (once per collector), `IpmiChassisPowerOff`;
   - `SlurmNodeCritical`, `SlurmNodeWarning`, `SlurmPartitionNodesDown`;
-  - `HostOutOfMemory` on full nodes;
   - the dead man switch, always.
 
-  The CPU rules are evaluated on the login and service hosts (section 4). The others load and stay quiet until a scenario gives them a cause.
+  The CPU rules are evaluated on the login and service hosts (section 4). The others load and stay quiet until a scenario gives them a cause. No memory rule fires at rest: a full node keeps a quarter of its memory free, clear of `HostOutOfMemory` and `HostMemoryWillExhaustIn4Hours`.
 - **Updating them** is copying the files again from a newer commit and changing `SOURCE.md`, in its own pull request.
 
 **`bluebanquise.yml`,** the reference group of section 5, loads everywhere.
