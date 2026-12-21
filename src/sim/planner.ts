@@ -28,7 +28,7 @@ import {
   type PlanStep,
   type StorePlan,
 } from '../store/plans';
-import { write } from './bbui';
+import { known, write } from './bbui';
 import { busyHosts } from './jobs';
 import { drain, resume } from './slurm-actions';
 import { maintStart, maintStop, probe } from './supervision';
@@ -271,8 +271,7 @@ function planOf(w: World, id: string): SimPlan {
  */
 export function createPlan(w: World, input: PlanInput, user: string, at = w.now): SimPlan {
   const id = `p-${w.bbui.nextId}`;
-  const known = (name: string) => w.byName.has(name);
-  const hosts = checkPlan(input, id, user, w.now, known);
+  const hosts = checkPlan(input, id, user, w.now, known(w));
   const isSlurm = (name: string) => host(w, name).slurm !== null;
   const conflict = planConflictError(w.bbui.plans, { ...input, hosts }, isSlurm, w.now);
   if (conflict !== null) throw new Error(conflict);

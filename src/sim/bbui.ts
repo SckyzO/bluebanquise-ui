@@ -31,8 +31,8 @@ export interface SimSilenceLink {
   hosts: string[];
 }
 
-// The store's `known` on the world: the hosts of its inventory.
-const known = (w: World) => (name: string) => w.byName.has(name);
+/** The store's `known` on the world: the hosts of its inventory. */
+export const known = (w: World) => (name: string) => w.byName.has(name);
 
 /**
  * Writes an entry under the store's next id, in its place by time (a tie goes to the higher id), so
