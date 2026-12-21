@@ -428,10 +428,9 @@
 
 ## Overlaps
 
-- **#165** (outside pull request, fork branch `fix/drain-queue`, #148, open; the maintainer decides on it) changes `src/sim/jobs.ts`, `src/sim/planner.ts` and `src/sim/planner.test.ts`. In `planner.ts` it changes `busyPlan`'s comment and `bringBack`: a Drain only plan's node still drained after the resume, and not resumed, is held. That is Task 3's ground. Tasks 1, 2, 4, 5 and 6 do not touch it.
-  - **Merged before Task 3:** merge `origin/main` first. Task 3's in-place step reads #165's check through `nodeOf(name).drain !== null`. The move carries it into `src/store/plans.ts` as `stillDrained(plan: StorePlan, resumed: readonly string[], nodeOf): string[]`, empty for a plan that is not Drain only, and `bringBack` adds it to what it gives. #165's test (`held: ['c035', 'c036']`) pins it, as it is. `plans.test.ts` gains `a Drain only plan holds a node someone drained again`.
-  - **Merged after Task 3, before the pull request:** merge `origin/main`, take #165's lines into `bringBack` as it now reads, then move them into `stillDrained` in a commit of their own: `refactor(store): move the held rule of a Drain only plan to src/store/`.
-  - **Merged after S2:** #165's `bringBack` change lands in `src/store/plans.ts` and `src/sim/planner.ts`. The maintainer tells the contributor on #165.
+- **#148** (two drain edge cases of the planner, rewritten by another session) changes `src/sim/planner.ts` and its tests, maybe `src/sim/jobs.ts`. Its second case, a Drain only node that Supervision drains again, is held rather than counted as back: that is `bringBack`, Task 3's ground. Tasks 1, 2, 4, 5 and 6 do not touch it.
+  - #148 merges before Task 3 starts. Merge `origin/main` before Task 3's in-place step: what #148 changes in the return is then today's code, which Task 3 writes over a `PlanNode` with the rest and moves as it is, held by #148's tests as they are.
+  - A rule #148 adds that reads a node (a node drained again by someone else) moves into `src/store/plans.ts` with the return's rules, and `plans.test.ts` gains a case for it.
 - **#208** (another session: `src/sim/supervision.ts`, `src/sim/metrics.ts`, maybe `src/sim/scenarios.ts`): S2 changes none of these files. `scenarios.ts` calls `startPlanNow` and `endPlanNow`, whose signatures S2 keeps. Merge `origin/main` before the final checks.
 - At the start, check the open pull requests and the `in progress` issues for `src/sim/bbui.ts`, `planner.ts`, `serialize/bbui.ts`, `index.ts`, `world.ts` and `eslint.config.js` (CLAUDE.md, "Working from the issues", step 2).
 
@@ -464,15 +463,12 @@
 11. **The determinism messages speak to both directories,** and keep the words the existing test asserts.
 12. **`board.ts` exports `iso`,** the wire's time format, and the simulator's serializer imports it for the host record and the journal: one `iso`, and the moves stay pure.
 
-## Questions for the maintainer
+## Decisions (2026-12-21)
 
-1. **#165 and Task 3.** #165 changes the very return that Task 3 reshapes.
-   - A. Decide on #165 before Task 3 starts, while Tasks 1 and 2 go ahead. **Recommended:** merged first, its rule moves with the rest and its test pins it, and the contributor does not rebase onto moved code.
-   - B. Build S2 now, and #165 rebases onto `src/store/plans.ts` afterwards.
-   - C. Hold all of S2 until #165 is settled.
-2. **What S2 leaves to S5 and S6** (the corrected spec: the catch-up rule with S5, the preferences and configuration validation with S6).
-   - A. As corrected. **Recommended:** in S2, nothing would call either, and the repository refuses code without a user.
-   - B. Move the preferences and configuration validation in S2 anyway, as the approved spec listed it, and leave the catch-up rule to S5.
+1. **The plan is approved.**
+2. **What S2 leaves to S5 and S6:** as the spec is corrected. The catch-up rule comes with S5, and the preferences and configuration validation with S6. In S2 nothing would call either.
+3. **The build:** one subagent per task, a review after each, and a final review of the whole branch.
+4. **#148 merges before Task 3** ("Overlaps").
 
 ## What I could not check
 
