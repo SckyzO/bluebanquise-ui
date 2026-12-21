@@ -481,4 +481,18 @@ describe('fromBbuiThread', () => {
     expect(thread.entries[0].hosts).toEqual(['c001', 'c002']);
     expect(thread.more).toBe(true);
   });
+
+  it('keeps the order the store gave two entries written at the same time', () => {
+    // The store breaks the tie: j-9 was written first. As text, "j-10" would sort before it.
+    const at = '2026-12-11T09:00:00Z';
+    const thread = fromBbuiThread({
+      entries: [
+        entry({ id: 'j-8', created_at: '2026-12-11T09:30:00Z' }),
+        entry({ id: 'j-9', created_at: at }),
+        entry({ id: 'j-10', created_at: at }),
+      ],
+      more: false,
+    });
+    expect(thread.entries.map((e) => e.id)).toEqual(['j-9', 'j-10', 'j-8']);
+  });
 });
