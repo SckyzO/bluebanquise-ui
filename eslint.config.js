@@ -52,5 +52,43 @@ export default tseslint.config(
         { patterns: [{ group: ['**/fixtures/**'], message: 'Fixtures are for tests only.' }] },
       ],
     },
+  },
+  {
+    // The simulator is deterministic: it runs on the world's clock, scheduler and seeded draws.
+    // index.ts holds the real clock and timers that drive it, and the tests are left out.
+    files: ['src/sim/**/*.{ts,tsx}'],
+    ignores: ['src/sim/index.ts', 'src/sim/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Date',
+          property: 'now',
+          message: "Read the world's clock: only src/sim/index.ts reads the real one.",
+        },
+        {
+          object: 'Math',
+          property: 'random',
+          message: "Draw from the world's seeded generator (src/sim/rng.ts).",
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          // Also refuses globalThis.setTimeout, window.setTimeout and self.setTimeout.
+          checkGlobalObject: true,
+          globals: [
+            {
+              name: 'setTimeout',
+              message: "Use the world's scheduler: only src/sim/index.ts holds real timers.",
+            },
+            {
+              name: 'setInterval',
+              message: "Use the world's scheduler: only src/sim/index.ts holds real timers.",
+            },
+          ],
+        },
+      ],
+    },
   }
 );

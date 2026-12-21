@@ -24,7 +24,7 @@ Everything runs in containers. The host needs `docker`, `make`, `git` and `flock
 
 ## Rules that must keep holding
 
-- The simulator is deterministic. No `Date.now`, `Math.random`, `setTimeout` or `setInterval` in `src/sim/` outside `index.ts`, which holds the real clock. Randomness comes from `mulberry32`, seeded `20261211` by `createWorld`. No lint rule enforces this: grep for it in review.
+- The simulator is deterministic. No `Date.now`, `Math.random`, `setTimeout` or `setInterval` in `src/sim/` outside `index.ts`, which holds the real clock; `make lint` refuses them there (`eslint.config.js`). Randomness comes from `mulberry32`, seeded `20261211` by `createWorld`.
 - Data goes wire format, then `normalize/`, then the model, even from the simulator, so phase 2 changes the transport and not the screens. The UI never reads simulator internals. The Director is the one simulator-only API, through its own context, not through `DataSource`.
 - The BlueBanquise rules listed in the README ("The BlueBanquise rules the UI keeps") are covered by unit tests. Change them only against the pack READMEs.
 - No dead code: no `HttpSource` and no proxy until phase 2 uses them.
