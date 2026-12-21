@@ -29,9 +29,10 @@ export function supervisionState(h: SimHost): PackState {
 // What fails in a pass, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
 // id, then the drift check. The gate fails when the host has no power (`powered`: off, or lost
 // with its rack), and every via-SSH probe, the drift check included, behind it; bmc fails when
-// the BMC does not answer; then the faults of the host. A host that boots passes the gate: a
-// probe during a reset outside maintenance, or the rack scenario's probe right after its power
-// returns, would otherwise latch an error and drain the node.
+// the BMC does not answer; then the faults of the host. A host that boots passes the gate:
+// otherwise a probe during a reset outside maintenance would latch an error and drain the node,
+// and the rack scenario's probe right after its power returns would fail, leaving the rack in
+// error after its acknowledge.
 function failures(h: SimHost): Record<string, string> {
   const name = h.inv.name;
   const sshDown = !powered(h);

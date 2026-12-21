@@ -215,7 +215,7 @@ The items are computed by a pure function, `itemsOf(snapshot, board, details, co
 5. Slurm down;
 6. Slurm drained.
 
-The node's other signals are listed with the item ("Also on these nodes: Slurm down (32), BMC answers (32)"). A node with no signal is in no item.
+The node's other signals are listed with the item ("Also on these nodes: SSH reachable (32), Slurm down (32)"). A node with no signal is in no item.
 
 Why: a maintenance says why someone took the node out; a node that is gone explains everything else on it; BlueBanquiseHostError and NodeBMCUnreachable only restate a check, which on_fail drained the node for; a drain is most often the consequence of the rest.
 
@@ -297,7 +297,7 @@ A node is "ready to finish" when steps 1 and 2 of its Back to production are don
 | Column | Content | Sort |
 |---|---|---|
 | Stage | Detected, Taken, Maintenance or Back badge. My items have a blue edge on the row and "yours" read out | Stage order |
-| What | The chip (Critical, Error, Down, Warning, Info, Drained, Maintenance), then the label. A second line: "Also: Slurm down (32), BMC answers (32)", "Silenced until 15:00", "New" | Label |
+| What | The chip (Critical, Error, Down, Warning, Info, Drained, Maintenance), then the label. A second line: "Also: SSH reachable (32), Slurm down (32)", "Silenced until 15:00", "New" | Label |
 | Nodes | The folded set in mono, its count, and the named rack: "c[129-160] (r05, 32)" | Count |
 | Age | Detected and Taken: the age with its color. Maintenance: "since 09:12". Back: "back 10:41" | Time |
 | Who | Avatars and names; "you"; "nobody" in muted text | Name |
@@ -850,7 +850,7 @@ Gaps, for `docs/cosmos-ports.md`:
 
 **Director scenarios:**
 
-- **Rack r05 power loss:** after step 1, one item "Rack r05 is down", `c[129-160]`, 32 nodes, "Also on these nodes: BMC answers (32), Slurm down (32)". After power returns, "BMC answers (`bmc`) in rack r05"; after step 5, none. `RACK_PLAY_TIMEOUT`.
+- **Rack r05 power loss:** after step 1, one item "Rack r05 is down", `c[129-160]`, 32 nodes, "Also on these nodes: SSH reachable (32), Slurm down (32)". After power returns, "SSH reachable (`ssh`) in rack r05"; after step 5, none. `RACK_PLAY_TIMEOUT`.
 - **GPU failure:** g042 is Detected (GPUXidError), Taken after step 5, In maintenance, then Back today after the last step, when jdoe's claim ends with its journal entry.
 - **Planned maintenance:** c[065-068] drained, then in maintenance, then back on the plan's record, with the journal entries; a node made to fail stays in maintenance and shows in Now.
 
