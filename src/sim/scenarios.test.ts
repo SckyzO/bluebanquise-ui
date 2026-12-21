@@ -217,6 +217,88 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
+  it('Probe now once GPU 2 overheats fails gpu_nvidia, and on_fail drains g042 before the Xid', () => {
+    const { source, host, step, unsubscribe } = demo('gpu');
+    step(1);
+    source.act.probe(['g042'], 'jdoe');
+    vi.advanceTimersByTime(5000);
+    expect(source.getSnapshot().actions.find((j) => j.action === 'probe')).toMatchObject({
+      state: 'failed',
+      results: { g042: { ok: false, detail: 'g042: failed: gpu_nvidia' } },
+    });
+    expect(host('g042')).toMatchObject({
+      latched: true,
+      slurm: 'drain',
+      slurmReason: '[supervision] gpu_nvidia',
+    });
+    expect(source.getSnapshot().alerts.some((a) => a.name === 'GPUXidError')).toBe(false);
+    unsubscribe();
+  });
+
+  it(
+    'its later steps hold after a Probe now drained g042 before the Xid',
+    async () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select('gpu');
+      const next = () => {
+        source.director.next();
+        vi.advanceTimersByTime(20_000);
+      };
+      const g042 = () => source.getSnapshot().hosts.find((h) => h.name === 'g042')!;
+      const xid = () => source.getSnapshot().alerts.find((a) => a.name === 'GPUXidError');
+      const events = (kind: string) =>
+        source.getSnapshot().events.filter((e) => e.host === 'g042' && e.kind === kind);
+      next();
+      source.act.probe(['g042'], 'jdoe');
+      vi.advanceTimersByTime(5000);
+      expect(g042().latched).toBe(true);
+
+      // Step 2, the Xid, and step 3, its alert.
+      next();
+      expect(simHost(world, 'g042').xid[2]).toBe(79);
+      expect(xid()).toBeDefined();
+      next();
+      expect(xid()?.state).toBe('firing');
+
+      // Step 4: in error and drained already. The pack writes no second Error and runs no second
+      // on_fail while the first is latched, so the drain keeps its reason.
+      next();
+      expect(Object.keys(simHost(world, 'g042').sup.failed)).toEqual(['gpu_nvidia', 'drift']);
+      expect(events('Error')).toHaveLength(1);
+      expect(events('Action')).toHaveLength(1);
+      expect(g042()).toMatchObject({
+        latched: true,
+        slurm: 'drain',
+        slurmReason: '[supervision] gpu_nvidia',
+      });
+
+      // Step 5: acknowledged, in maintenance. Steps 6 to 8: swapped, probed, back in production.
+      next();
+      expect(g042()).toMatchObject({ latched: false, packs: { supervision: 'maintenance' } });
+      next();
+      next();
+      expect(simHost(world, 'g042').sup.failed).toEqual({});
+      next();
+      expect(source.director.getState()).toMatchObject({ step: 7, error: null });
+      expect(g042()).toMatchObject({
+        latched: false,
+        slurm: expect.not.stringMatching(/drain|down/),
+        packs: { supervision: 'ok' },
+      });
+      expect((await actionsOf(source, 'g042')).map(([name]) => name)).toEqual([
+        'Acknowledge error',
+        'Start maintenance',
+        'Power reset',
+        'End maintenance',
+        'Resume',
+      ]);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
   it('requeues the training job g042 ran, and the job stays off g042 until it is resumed', () => {
     const { source, step, unsubscribe } = demo('gpu');
     step(4);

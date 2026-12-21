@@ -179,7 +179,7 @@ const gpu: Scenario = {
       label: 'Supervision probe fails, on_fail drains g042',
       view: `/hosts/${GPU_HOST}`,
       expect: {
-        text: `${GPU_HOST} in error in Supervision and drained in Slurm, GPU 2 still at 92 °C: BlueBanquiseHostError on ${GPU_HOST}, critical, after 1 min.`,
+        text: `${GPU_HOST} in error in Supervision and drained in Slurm, GPU 2 still at 92 °C: BlueBanquiseHostError on ${GPU_HOST}, critical, 1 min after the error.`,
         alert: { name: 'BlueBanquiseHostError', hosts: GPU_HOST },
       },
       run: ({ w, later }) => {
