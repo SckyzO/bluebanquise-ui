@@ -57,9 +57,10 @@ typecheck: ## tsc --noEmit
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, and that make lab-test tears its lab down, and that each worktree's e2e image has its own tag (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that compose runs as a normal user without UID and GID, and that make lab-test tears its lab down, and that each worktree's e2e image has its own tag (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
+	tests/make/compose-user.sh
 	tests/make/lab.sh
 	tests/make/image-tags.sh
 

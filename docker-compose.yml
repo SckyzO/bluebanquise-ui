@@ -3,7 +3,7 @@
 services:
   dev:
     image: bluebanquise-ui-dev:latest
-    user: '${UID}:${GID}'
+    user: '${UID:-1000}:${GID:-1000}'
     working_dir: /workspace
     environment:
       HOME: /home/node
@@ -30,7 +30,7 @@ services:
   # `make test-e2e` runs the specs in it.
   playwright:
     image: mcr.microsoft.com/playwright:v1.64.1-noble
-    user: '${UID}:${GID}'
+    user: '${UID:-1000}:${GID:-1000}'
     working_dir: /workspace
     volumes:
       - .:/workspace
