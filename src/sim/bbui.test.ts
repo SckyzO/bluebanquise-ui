@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { JournalQuery } from '../data/model';
 import { expand } from '../data/nodeset';
 import { SILENCE_UNTIL_MAINTENANCE_MS } from '../data/silences';
+import type { StoreEntry } from '../store/entries';
 import { expireSilence, silence, silenceState } from './alerts';
 import {
   addLogbookEntry,
@@ -16,7 +17,6 @@ import {
   releaseHosts,
   reportFirstSeen,
   write,
-  type SimEntry,
 } from './bbui';
 import { STEPS } from './steps';
 import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
@@ -409,7 +409,7 @@ describe('one list of entries', () => {
 });
 
 describe('write', () => {
-  const PLAN_ENTRY: Omit<SimEntry, 'id' | 'at'> = {
+  const PLAN_ENTRY: Omit<StoreEntry, 'id' | 'at'> = {
     kind: 'plan',
     hosts: ['c033', 'c034'],
     action: 'drained',

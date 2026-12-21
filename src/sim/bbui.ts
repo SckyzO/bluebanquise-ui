@@ -8,53 +8,22 @@ import { fold } from '../data/nodeset';
 import { holdsClaim } from '../data/production';
 import { isStale } from '../data/rules';
 import type { ActionRecord } from '../data/runAction';
-import {
-  STORE_TEXT_MAX,
-  validateLogbookField,
-  validateNote,
-  validateOptionalLine,
-} from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
+import {
+  checkActionRecord,
+  checkClaim,
+  checkNote,
+  checkRelease,
+  checkSilenceLink,
+  logbookFields,
+  needUser,
+} from '../store/checks';
+import { endedClaims, leave, releaseOf, takeOf, type StoreClaim } from '../store/claims';
+import { ENTRY_PREFIX, type StoreEntry } from '../store/entries';
 import { expireSilence, silenceState } from './alerts';
 import { notResponding } from './slurm';
 import { supervisionState } from './supervision';
 import { host, type SimHost, type Step, type World } from './world';
-
-/**
- * An entry of the store: a note (`n-`), a logbook entry (`l-`), an action, a claim event or a plan's
- * (`j-`).
- */
-export interface SimEntry {
-  id: string;
-  kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan';
-  /** The nodes it is on; none for an action on no host. */
-  hosts: string[];
-  /** The action's name, or the claim's or the plan's event; null for a note or a logbook entry. */
-  action: string | null;
-  /** Empty for an action that asked none, and for a claim taken or released. */
-  text: string;
-  part: string | null;
-  serial: string | null;
-  ticket: string | null;
-  by: string;
-  /** World clock, ms. */
-  at: number;
-  /** End maintenance and Resume: when the hosts left production, as the client saw it. */
-  outSince?: number | null;
-  /** A power change sent in batches: how many. */
-  batches?: number;
-  /** The plan it belongs to: a plan's entries only. */
-  plan?: string;
-}
-
-/** A claim (`c-`): the nodes one user took together. */
-export interface SimClaim {
-  id: string;
-  hosts: string[];
-  by: string;
-  /** World clock, ms. */
-  since: number;
-}
 
 /** A silence set until the maintenance of its nodes ends: the worker expires it then. */
 export interface SimSilenceLink {
@@ -62,25 +31,16 @@ export interface SimSilenceLink {
   hosts: string[];
 }
 
-const PREFIX: Record<SimEntry['kind'], string> = {
-  note: 'n',
-  logbook: 'l',
-  action: 'j',
-  claim: 'j',
-  plan: 'j',
-};
-
-function needUser(user: string, what: string): void {
-  if (user.trim() === '') throw new Error(`${what} needs a user.`);
-}
+/** The store's `known` on the world: the hosts of its inventory. */
+export const known = (w: World) => (name: string) => w.byName.has(name);
 
 /**
  * Writes an entry under the store's next id, in its place by time (a tie goes to the higher id), so
  * the list stays newest first; past `caps.store` the oldest goes. Every write moves the revision.
  * The store's own writers check what they write first: this one checks nothing.
  */
-export function write(w: World, entry: Omit<SimEntry, 'id'>): SimEntry {
-  const made: SimEntry = { id: `${PREFIX[entry.kind]}-${w.bbui.nextId++}`, ...entry };
+export function write(w: World, entry: Omit<StoreEntry, 'id'>): StoreEntry {
+  const made: StoreEntry = { id: `${ENTRY_PREFIX[entry.kind]}-${w.bbui.nextId++}`, ...entry };
   const { entries } = w.bbui;
   const place = entries.findIndex((e) => e.at <= made.at);
   entries.splice(place === -1 ? entries.length : place, 0, made);
@@ -101,12 +61,8 @@ export function addNote(
   text: string,
   user: string,
   at = w.now
-): SimEntry {
-  if (hosts.length === 0) throw new Error('A note needs a node.');
-  for (const name of hosts) host(w, name);
-  needUser(user, 'A note');
-  const error = validateNote(text);
-  if (error !== null) throw new Error(error);
+): StoreEntry {
+  checkNote(hosts, text, user, known(w));
   return write(w, {
     kind: 'note',
     hosts: [...hosts],
@@ -130,28 +86,13 @@ export function addLogbookEntry(
   entry: BbuiLogbookPost,
   user: string,
   at = w.now
-): SimEntry {
-  host(w, name);
-  needUser(user, 'A logbook entry');
-  const error = validateLogbookField('text', entry.text);
-  if (error !== null) throw new Error(error);
-  const optional = (field: 'part' | 'serial' | 'ticket'): string | null => {
-    const text = entry[field] ?? '';
-    const refused = validateLogbookField(field, text);
-    if (refused !== null) throw new Error(refused);
-    return text.trim() === '' ? null : text.trim();
-  };
-  const part = optional('part');
-  const serial = optional('serial');
-  const ticket = optional('ticket');
+): StoreEntry {
+  const fields = logbookFields(name, entry, user, known(w));
   return write(w, {
     kind: 'logbook',
     hosts: [name],
     action: null,
-    text: entry.text.trim(),
-    part,
-    serial,
-    ticket,
+    ...fields,
     by: user,
     at,
   });
@@ -162,11 +103,8 @@ export function addLogbookEntry(
  * `STORE_TEXT_MAX` characters, or empty for an action that asked none; no host is a silence with no
  * host matcher. Throws, and changes nothing, for an unknown host, an empty user or a refused text.
  */
-export function recordAction(w: World, record: ActionRecord, user: string, at = w.now): SimEntry {
-  for (const name of record.hosts) host(w, name);
-  needUser(user, 'An action');
-  const error = validateOptionalLine(record.text, STORE_TEXT_MAX, 'reason');
-  if (error !== null) throw new Error(error);
+export function recordAction(w: World, record: ActionRecord, user: string, at = w.now): StoreEntry {
+  checkActionRecord(record, user, known(w));
   return write(w, {
     kind: 'action',
     hosts: [...record.hosts],
@@ -192,23 +130,8 @@ const claimEvent = (hosts: string[], action: string, text: string, by: string, a
 });
 
 /** The claim that holds the host, if any: a host is in one claim at most. */
-export function claimOf(w: World, name: string): SimClaim | undefined {
+export function claimOf(w: World, name: string): StoreClaim | undefined {
   return w.bbui.claims.find((c) => c.hosts.includes(name));
-}
-
-// The claim of each host held, in one pass over the claims rather than one per host.
-function holders(w: World): Map<string, SimClaim> {
-  const by = new Map<string, SimClaim>();
-  for (const c of w.bbui.claims) for (const name of c.hosts) by.set(name, c);
-  return by;
-}
-
-// Takes the hosts out of their claims. A claim left with no host ends with no entry of its own: the
-// take over or the release that emptied it says so.
-function leave(w: World, hosts: readonly string[]): void {
-  const gone = new Set(hosts);
-  for (const c of w.bbui.claims) c.hosts = c.hosts.filter((name) => !gone.has(name));
-  w.bbui.claims = w.bbui.claims.filter((c) => c.hosts.length > 0);
 }
 
 /**
@@ -224,19 +147,13 @@ export function claimHosts(
   takeOver: boolean,
   at = w.now
 ): string[] {
-  for (const name of hosts) host(w, name);
-  needUser(user, 'A claim');
-  const held = holders(w);
-  const taken = [...new Set(hosts)].filter((name) => {
-    const claim = held.get(name);
-    return claim === undefined || (takeOver && claim.by !== user);
-  });
-  if (taken.length === 0) return [];
-  leave(w, taken);
-  w.bbui.claims.push({ id: `c-${w.bbui.nextId++}`, hosts: taken, by: user, since: at });
-  const over = taken.some((name) => held.has(name));
-  write(w, claimEvent(taken, over ? 'take over' : 'take', '', user, at));
-  return [...taken];
+  checkClaim(hosts, user, known(w));
+  const take = takeOf(w.bbui.claims, hosts, user, takeOver);
+  if (take === null) return [];
+  w.bbui.claims = leave(w.bbui.claims, take.hosts);
+  w.bbui.claims.push({ id: `c-${w.bbui.nextId++}`, hosts: take.hosts, by: user, since: at });
+  write(w, claimEvent(take.hosts, take.action, '', user, at));
+  return [...take.hosts];
 }
 
 /**
@@ -245,21 +162,9 @@ export function claimHosts(
  * store's 409.
  */
 export function releaseHosts(w: World, hosts: string[], user: string): void {
-  if (hosts.length === 0) throw new Error('A release needs a node.');
-  for (const name of hosts) host(w, name);
-  needUser(user, 'A release');
-  const held = holders(w);
-  const names = [...new Set(hosts)];
-  const mine = names.filter((name) => held.get(name)?.by === user);
-  if (mine.length === 0) {
-    const others = names.filter((name) => held.has(name));
-    if (others.length === 0) throw new Error(`There is no claim on ${fold(names)}.`);
-    const by = [...new Set(others.map((name) => held.get(name)!.by))];
-    throw new Error(
-      `${by.join(', ')} ${by.length === 1 ? 'is' : 'are'} on ${fold(others)}, not ${user}.`
-    );
-  }
-  leave(w, mine);
+  checkRelease(hosts, user, known(w));
+  const mine = releaseOf(w.bbui.claims, hosts, user);
+  w.bbui.claims = leave(w.bbui.claims, mine);
   write(w, claimEvent(mine, 'release', '', user, w.now));
 }
 
@@ -291,8 +196,7 @@ function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
  * moves no revision: the board shows no link.
  */
 export function linkSilence(w: World, silenceId: string, hosts: string[]): void {
-  if (hosts.length === 0) throw new Error('A silence link needs a node.');
-  for (const name of hosts) host(w, name);
+  checkSilenceLink(hosts, known(w));
   if (!w.silences.some((s) => s.id === silenceId)) {
     throw new Error(`No silence has the id ${silenceId}`);
   }
@@ -340,9 +244,7 @@ export const bbuiWorker: Step = (w) => {
   for (const alert of w.alerts) {
     if (holdsClaim(alert) && alert.host !== null) alerting.add(alert.host);
   }
-  const ended = new Set(
-    w.bbui.claims.filter((c) => c.hosts.every((name) => clear(w, host(w, name), alerting)))
-  );
+  const ended = new Set(endedClaims(w.bbui.claims, (name) => clear(w, host(w, name), alerting)));
   if (ended.size === 0) return;
   w.bbui.claims = w.bbui.claims.filter((c) => !ended.has(c));
   for (const c of ended) {
@@ -369,7 +271,8 @@ const FIRST_SEEN_KEPT = 86_400_000;
  * store holds keeps its time, a new one takes `at`. A key goes a day after it was last sent, not at
  * once: a UI whose pack went stale sends none, and the times must not start over when the pack comes
  * back. The revision moves only when a key comes or goes, as the board shows the times alone. Who
- * may report is the source's to check, as for the journal: phase 2's store answers a viewer 403.
+ * may report is the caller's to check (src/sim/store.ts), as for the journal: a viewer's report
+ * changes nothing there, and the server answers it 403.
  */
 export function reportFirstSeen(w: World, at: number, keys: string[]): void {
   const { firstSeen } = w.bbui;

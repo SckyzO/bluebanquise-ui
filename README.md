@@ -368,7 +368,7 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 - the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
 - a relay in BBUI's own server (the store spec);
 - authentication with the user's own login, never a service secret in the browser;
-- BBUI's own store (notes, claims, logbook, journal, plans), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`.
+- BBUI's own store (notes, claims, logbook, journal, plans), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`, its rules in `src/store/`.
 - BBUI's backend runs the planned maintenances.
 - BBUI's backend ends the claims whose nodes are back in production.
 - The journal entry of a power change in batches names only the hosts sent, not those of the batches a closed tab stopped.

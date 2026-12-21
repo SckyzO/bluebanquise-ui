@@ -1,8 +1,9 @@
 // @vitest-environment node
 // The simulator is deterministic: no real clock, no real timer, no real randomness and no Node
-// built-in module in src/sim/, except in index.ts, which holds the real clock. eslint.config.js
-// enforces it; these cases lint sample code through the repository's own config to prove the rule
-// bites there and nowhere else.
+// built-in module in src/sim/, except in index.ts, which holds the real clock, and in src/store/,
+// which also imports from src/data/ only, and vitest in contract.ts alone. eslint.config.js enforces
+// it; these cases lint sample code through the repository's own config to prove the rule bites
+// there and nowhere else.
 import { ESLint, type Linter } from 'eslint';
 import { builtinModules } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -357,4 +358,112 @@ describe('the simulator determinism lint rule', () => {
       }
     }
   );
+});
+
+describe('the store determinism lint rule', () => {
+  beforeAll(async () => {
+    await eslint.lintText('', { filePath: 'src/store/claims.ts' });
+  }, 30_000);
+
+  it.each(SAMPLES)('refuses %s in a store module', async (_name, code, rule, instead) => {
+    for (const filePath of ['src/store/claims.ts', 'src/store/contract.ts']) {
+      const found = await restrictions(filePath, code);
+      expect(
+        found.map((m) => m.ruleId),
+        filePath
+      ).toEqual([rule]);
+      expect(found[0].message).toContain(instead);
+    }
+  });
+
+  it.each([
+    ['imported', (name: string) => `import '${name}';`, 'no-restricted-imports'],
+    ['loaded with import()', (name: string) => `void import('${name}');`, 'no-restricted-syntax'],
+  ])('refuses every Node built-in %s in a store module', async (_how, line, rule) => {
+    const code = BUILTIN_NAMES.map(line).join('\n') + '\n';
+    const found = await restrictions('src/store/claims.ts', code);
+    expect(found.map((m) => m.ruleId)).toEqual(BUILTIN_NAMES.map(() => rule));
+    expect(found.map((m) => m.line)).toEqual(BUILTIN_NAMES.map((_name, i) => i + 1));
+  });
+
+  it('still refuses a fixtures import in a store module', async () => {
+    const code =
+      "import { hosts } from '../data/fixtures/hosts';\nexport const first = hosts[0];\n";
+    const found = await restrictions('src/store/claims.ts', code);
+    expect(found.map((m) => m.ruleId)).toEqual(['no-restricted-imports']);
+    expect(found[0].message).toContain('Fixtures are for tests only.');
+  });
+
+  it.each(SAMPLES)("lets the store's tests use %s", async (_name, code) => {
+    expect(await restrictions('src/store/claims.test.ts', code)).toEqual([]);
+  });
+
+  it('lets a store module format a time it is given', async () => {
+    const code = 'export const iso = (at: number) => new Date(at).toISOString();\n';
+    expect(await restrictions('src/store/board.ts', code)).toEqual([]);
+  });
+
+  // contract.ts has a block of its own: it must refuse the same imports.
+  it.each([
+    "import { host } from '../sim/world';\nexport const h = host;\n",
+    // The folder: src/sim/index.ts, which holds the real clock and timers.
+    "import { createSimulatorSource } from '../sim';\nexport const s = createSimulatorSource;\n",
+    "import { roles } from '../app/roles';\nexport const r = roles;\n",
+    "import { routes } from '../app';\nexport const r = routes;\n",
+    "import { style } from '../components/nodeMapStyle';\nexport const s = style;\n",
+    "import { Card } from '../components';\nexport const c = Card;\n",
+    "import { page } from '../pages/Operations';\nexport const p = page;\n",
+    "import { Overview } from '../pages';\nexport const o = Overview;\n",
+    "import { root } from '../main';\nexport const r = root;\n",
+    "import { readSettings } from '../../server/settings';\nexport const s = readSettings;\n",
+    "import { useState } from 'react';\nexport const u = useState;\n",
+    "import { jsx } from 'react/jsx-runtime';\nexport const j = jsx;\n",
+    "import { createRoot } from 'react-dom/client';\nexport const c = createRoot;\n",
+    "import { Button } from '@sckyzo/cosmos-react';\nexport const b = Button;\n",
+    // Anything but src/data/ and the store: the UI's settings, a package, vitest's other entries.
+    "import { useConfig } from '../config';\nexport const c = useConfig;\n",
+    "import { LineChart } from 'recharts';\nexport const l = LineChart;\n",
+    "import { defineConfig } from 'vitest/config';\nexport const d = defineConfig;\n",
+    // Out of src/data/ again through `..`, and src/data/ named in another case.
+    "import { host } from '../data/../sim/world';\nexport const h = host;\n",
+    "import * as src from '../data/..';\nexport const s = src;\n",
+    "import { fold } from '../DATA/nodeset';\nexport const f = fold;\n",
+  ])('refuses %s in a store module', async (code) => {
+    for (const filePath of ['src/store/board.ts', 'src/store/contract.ts']) {
+      const found = await restrictions(filePath, code);
+      expect(
+        found.map((m) => m.ruleId),
+        filePath
+      ).toEqual(['no-restricted-imports']);
+      expect(found[0].message).toContain('src/store/ imports from src/data/ only');
+    }
+  });
+
+  it.each([
+    "import { describe } from 'vitest';\nexport const d = describe;\n",
+    // The contract suite itself, which imports vitest.
+    "import { storeContract } from './contract';\nexport const s = storeContract;\n",
+    "import { storeContract } from './contract.js';\nexport const s = storeContract;\n",
+  ])('refuses %s in a store module but the contract suite', async (code) => {
+    for (const filePath of ['src/store/claims.ts', 'src/store/board.ts']) {
+      const found = await restrictions(filePath, code);
+      expect(
+        found.map((m) => m.ruleId),
+        filePath
+      ).toEqual(['no-restricted-imports']);
+      expect(found[0].message).toContain('src/store/ imports vitest in contract.ts only');
+    }
+  });
+
+  it('lets a store module import src/data/ and the store', async () => {
+    const code =
+      "import { fold } from '../data/nodeset';\nimport { planSuffix } from '../data/validate';\nimport type { Identity } from '../data/source';\nimport { PLAN_USER } from './plans';\nexport const all = [fold, planSuffix, PLAN_USER];\nexport type Who = Identity;\n";
+    expect(await restrictions('src/store/claims.ts', code)).toEqual([]);
+  });
+
+  it('lets the contract suite import src/data/ and vitest', async () => {
+    const code =
+      "import { fold } from '../data/nodeset';\nimport type { Identity } from '../data/source';\nimport { describe } from 'vitest';\nexport const all = [fold, describe];\nexport type Who = Identity;\n";
+    expect(await restrictions('src/store/contract.ts', code)).toEqual([]);
+  });
 });

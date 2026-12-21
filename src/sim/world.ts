@@ -1,8 +1,10 @@
 // The simulated cluster: a mutable world, its clock and scheduler, and its tick. Time is world
 // time, in ms since 1970: nothing here reads the real clock or Math.random.
 import type { ActionJob, ClusterEvent, InventoryHost, PowerState } from '../data/model';
+import type { StoreClaim } from '../store/claims';
+import type { StoreEntry } from '../store/entries';
 import { baseline } from './baseline';
-import type { SimClaim, SimEntry, SimSilenceLink } from './bbui';
+import type { SimSilenceLink } from './bbui';
 import { GROUPS, INVENTORY, type Group } from './inventory';
 import { backfillMetrics, createMetricStore, hash, type MetricStore } from './metrics';
 import type { SimPlan } from './planner';
@@ -212,8 +214,8 @@ export interface World {
    * silence links, each kept until the worker expires its silence or finds it ended.
    */
   bbui: {
-    entries: SimEntry[];
-    claims: SimClaim[];
+    entries: StoreEntry[];
+    claims: StoreClaim[];
     lastVisit: Map<string, number>;
     firstSeen: Map<string, { at: number; lastSent: number }>;
     plans: SimPlan[];
