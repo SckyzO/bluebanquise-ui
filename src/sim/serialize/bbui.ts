@@ -1,162 +1,20 @@
 // BBUI's store in its wire format: `GET /api/v1/hosts/<host>`, `GET /api/v1/board` and
 // `GET /api/v1/journal`.
-import { chipOf, isReturn, isStart } from '../../data/journalKinds';
+import { chipOf } from '../../data/journalKinds';
 import type { JournalQuery } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import type { Identity } from '../../data/source';
 import type {
   BbuiBoard,
-  BbuiBoardEntry,
   BbuiHostRecord,
   BbuiJournalEntry,
   BbuiJournalPage,
   BbuiThread,
-  BbuiPlan,
 } from '../../data/wire';
-import type { StoreClaim } from '../../store/claims';
+import { buildBoard, iso } from '../../store/board';
 import type { StoreEntry } from '../../store/entries';
-import type { StorePlan } from '../../store/plans';
-import { readsText } from '../../store/roles';
 import { claimOf } from '../bbui';
 import { host, type World } from '../world';
-
-// The board (`GET /api/v1/board`): what one user reads of the store, built from its records alone.
-// A viewer gets no free text (Operations spec, section 11).
-
-/** A time as the wire gives it: ISO 8601, in UTC. */
-export const iso = (at: number) => new Date(at).toISOString();
-
-const DAY = 86_400_000;
-// The board's horizon: an item's last update, and the oldest return it lists.
-const WEEK = 7 * DAY;
-
-// Whether some host of `a` is in `b`.
-const meets = (a: readonly string[], b: ReadonlySet<string>) => a.some((name) => b.has(name));
-
-/**
- * What a return is titled: the newest logbook entry on its nodes written while they were out,
- * else the newest note of that time, else its own text. With no time out known, nothing is known to
- * have been written while they were out: its own text.
- */
-function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
-  const { outSince } = back;
-  if (outSince === undefined || outSince === null) return back.text;
-  const hosts = new Set(back.hosts);
-  const meanwhile = (kind: StoreEntry['kind']) =>
-    // Newest first: the first one found is the newest.
-    entries.find(
-      (e) => e.kind === kind && outSince <= e.at && e.at <= back.at && meets(e.hosts, hosts)
-    );
-  return (meanwhile('logbook') ?? meanwhile('note') ?? back).text;
-}
-
-// A plan as the board gives it. The worker's own state (the steps it ran, the nodes it drained)
-// stays in the store.
-function planToWire(p: StorePlan, canRead: boolean): BbuiPlan {
-  return {
-    id: p.id,
-    kind: p.kind,
-    hosts: fold(p.hosts),
-    reason: canRead ? p.reason : null,
-    drain_at: iso(p.drainAt),
-    starts_at: iso(p.startsAt),
-    ends_at: iso(p.endsAt),
-    assignee: p.assignee,
-    author: p.by,
-    created_at: iso(p.createdAt),
-    state: p.state,
-    held: p.held.length === 0 ? null : fold(p.held),
-  };
-}
-
-/** What the board reads of the store. */
-export interface BoardStore {
-  /** Newest first. */
-  entries: readonly StoreEntry[];
-  claims: readonly StoreClaim[];
-  plans: readonly StorePlan[];
-  /** By user. */
-  lastVisit: ReadonlyMap<string, number>;
-  /** By `<host>|<cause>`. */
-  firstSeen: ReadonlyMap<string, { at: number }>;
-  revision: number;
-}
-
-/**
- * `GET /api/v1/board?today=<ISO>` for `who`, `today` being midnight in their zone, at `now`. A
- * viewer gets no text, no title and no first-seen key (Operations spec, section 11).
- */
-export function buildBoard(
-  store: BoardStore,
-  who: Identity,
-  today: number,
-  now: number
-): BbuiBoard {
-  const { entries, claims, lastVisit, firstSeen } = store;
-  const canRead = readsText(who.role);
-  const visit = lastVisit.get(who.user) ?? null;
-  const toEntry = (e: StoreEntry): BbuiBoardEntry => ({
-    id: e.id,
-    kind: e.kind,
-    hosts: fold(e.hosts),
-    action: e.action,
-    author: e.by,
-    created_at: iso(e.at),
-    out_since: e.outSince === undefined || e.outSince === null ? null : iso(e.outSince),
-    text: canRead ? e.text : null,
-  });
-
-  // The entries are newest first: the first one on a host is its last update. One wire entry
-  // however many hosts it is the last update of: a note on a group holds 400.
-  const lastUpdates = new Map<string, BbuiBoardEntry>();
-  for (const e of entries) {
-    if (e.at < now - WEEK) break;
-    const fresh = e.hosts.filter((name) => !lastUpdates.has(name));
-    if (fresh.length === 0) continue;
-    const wire = toEntry(e);
-    for (const name of fresh) lastUpdates.set(name, wire);
-  }
-
-  const backFrom = Math.max(Math.min(today, visit ?? now - DAY), now - WEEK);
-  const back = entries
-    .filter((e) => e.at >= backFrom && isReturn(e.action))
-    .map((e) => ({ ...toEntry(e), title: canRead ? titleOf(entries, e) : null }));
-
-  // News is what others wrote after the visit: my own writes are not news to me.
-  const newsFrom = visit ?? now - DAY;
-  const news = entries.filter((e) => e.at > newsFrom && e.by !== who.user);
-
-  return {
-    revision: store.revision,
-    claims: claims.map((c) => ({
-      id: c.id,
-      hosts: fold(c.hosts),
-      user: c.by,
-      since: iso(c.since),
-    })),
-    // The scheduled and running plans, and those that ended or were held in the last 7 days, or
-    // were cancelled in them (a cancelled plan keeps its planned end).
-    plans: store.plans
-      .filter(
-        (p) =>
-          p.state === 'scheduled' ||
-          p.state === 'running' ||
-          (p.state === 'cancelled' ? (p.cancelledAt ?? p.endsAt) : p.endsAt) >= now - WEEK
-      )
-      .map((p) => planToWire(p, canRead)),
-    me: { user: who.user, last_visit: visit === null ? null : iso(visit) },
-    last_updates: Object.fromEntries(lastUpdates),
-    back,
-    since_last_visit: {
-      notes: news.filter((e) => e.kind === 'note').length,
-      maintenances: news.filter((e) => isStart(e.action)).length,
-    },
-    // Its keys carry Slurm reasons: free text.
-    first_seen: canRead
-      ? Object.fromEntries([...firstSeen].map(([key, seen]) => [key, iso(seen.at)]))
-      : {},
-  };
-}
 
 /**
  * What the store keeps about a host, newest first: the notes whose set holds it, its logbook and
