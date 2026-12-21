@@ -4,6 +4,8 @@ import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../../app/directorContext';
+import type { Series } from '../../data/model';
+import type { RangeQuery } from '../../data/range';
 import type { DataSource } from '../../data/source';
 import type { Director } from '../../sim/director';
 import { DataSourceProvider } from '../../data/source';
@@ -11,7 +13,7 @@ import { createSimulatorSource } from '../../sim';
 import { hostSeries } from '../../sim/metrics';
 import { createWorld } from '../../sim/world';
 import { Metrics } from './Metrics';
-import { axisFloor, METRICS, overThreshold, rangeStats, warnBand } from './metrics';
+import { axisFloor, METRICS, rangeStats, warnBand } from './metrics';
 
 /** The props each chart got, by its series' name (the metric's title). */
 const charts = vi.hoisted(() => new Map<string, Record<string, unknown>>());
@@ -133,12 +135,18 @@ describe('the host metrics', () => {
   });
 
   it('says the value in the warning colour above the threshold, and in none below or without one', async () => {
-    const world = createWorld(NOW + 1234);
-    const memory = metricOf('Memory used');
-    const above = world.hosts
-      .map((h) => h.inv.name)
-      .find((n) => overThreshold(memory, hostSeries(world, n, 'memory').at(-1)![1]))!;
-    await drawn(above, world);
+    // No host of the simulator uses more than 85 % of its memory at rest: c001's answers 92 %.
+    const source = createSimulatorSource(createWorld(NOW + 1234));
+    const full = {
+      ...source,
+      queryRange: async (q: RangeQuery): Promise<Series> => {
+        const series = await source.queryRange(q);
+        if (q.metric !== 'memory') return series;
+        return { ...series, points: series.points.map((p) => ({ ...p, v: 92 })) };
+      },
+    };
+    mount(full as DataSource, 'c001', '/?range=30m');
+    await waitFor(() => expect(charts.size).toBe(4));
     const value = (title: string) => card(title).querySelector('b')!;
     await waitFor(() => expect(value('Memory used')).toHaveAttribute('data-intent', 'warning'));
     expect(value('Load (1 min)')).not.toHaveAttribute('data-intent');
