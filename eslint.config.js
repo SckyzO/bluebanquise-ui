@@ -3,6 +3,7 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
+import { builtinModules } from 'node:module';
 
 // Only the tests import fixtures. The src/** block below refuses them elsewhere, and the simulator
 // block repeats the pattern.
@@ -12,6 +13,7 @@ const FIXTURES_FOR_TESTS = { group: ['**/fixtures/**'], message: 'Fixtures are f
 const REAL_CLOCK = "Read the world's clock: only src/sim/index.ts reads the real one.";
 const REAL_TIMER = "Use the world's scheduler: only src/sim/index.ts holds real timers.";
 const REAL_DRAW = "Draw from the world's seeded generator (src/sim/rng.ts).";
+const NODE_BUILTIN = 'Import no Node built-in module: the simulator also runs in the browser.';
 // Global objects: code can reach any global through globalThis, window, self or Node's global.
 const GLOBAL_OBJECTS = ['globalThis', 'window', 'self', 'global'];
 const GLOBAL_OBJECT = `/^(?:${GLOBAL_OBJECTS.join('|')})$/`;
@@ -31,6 +33,8 @@ const SIM_MEMBERS = [
   { object: 'process', property: 'hrtime', message: REAL_CLOCK },
   { object: 'process', property: 'uptime', message: REAL_CLOCK },
   { object: 'process', property: 'nextTick', message: REAL_TIMER },
+  // It loads a built-in module without an import.
+  { object: 'process', property: 'getBuiltinModule', message: NODE_BUILTIN },
 ];
 const SIM_TIMERS = [
   'setTimeout',
@@ -40,19 +44,23 @@ const SIM_TIMERS = [
   'requestAnimationFrame',
   'requestIdleCallback',
 ];
-// Node's modules that hand out the same clock, timers and draws under other names, with or
-// without the node: prefix.
-const SIM_MODULES = [
-  { module: 'crypto', message: REAL_DRAW },
-  { module: 'perf_hooks', message: REAL_CLOCK },
-  {
-    module: 'process',
-    message:
-      "Read the world's clock and use the world's scheduler: only src/sim/index.ts holds the real ones.",
-  },
-  { module: 'timers', message: REAL_TIMER },
-  { module: 'timers/promises', message: REAL_TIMER },
-].flatMap(({ module, message }) => [module, `node:${module}`].map((name) => ({ name, message })));
+// The simulator imports no Node built-in module. These ones hand out the same clock, timers and
+// draws under other names: their message says what to use instead.
+const SIM_MODULE_MESSAGES = {
+  crypto: REAL_DRAW,
+  perf_hooks: REAL_CLOCK,
+  process:
+    "Read the world's clock and use the world's scheduler: only src/sim/index.ts holds the real ones.",
+  timers: REAL_TIMER,
+  'timers/promises': REAL_TIMER,
+};
+// Every Node built-in, by its bare name and its node: name, or by its node: name alone for the
+// modules that exist only under it (node:test, node:sqlite and others).
+const SIM_MODULES = builtinModules.flatMap((name) => {
+  const message = SIM_MODULE_MESSAGES[name] ?? NODE_BUILTIN;
+  const names = name.startsWith('node:') ? [name] : [name, `node:${name}`];
+  return names.map((importName) => ({ name: importName, message }));
+});
 // A call or new whose callee is Date itself, named bare or reached through a global object.
 const DATE_CALLEE = `:is([callee.name='Date'], [callee.object.name=${GLOBAL_OBJECT}][callee.property.name='Date'])`;
 
