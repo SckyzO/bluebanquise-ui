@@ -400,9 +400,11 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
 
     it('refuses a node another plan holds then, naming it and its window in UTC', async () => {
       const input = pduSwap(h.now(), [a, b]);
-      await op.plan(input);
+      // Its window starts at its drain, 10 minutes before its start.
+      const first = { ...input, drainAt: input.startsAt - 10 * MINUTE };
+      await op.plan(first);
       expect(await refusal(() => other.plan({ ...input, reason: 'Other' }))).toBe(
-        `${a} is in "PDU swap" ${utcWindow(input.drainAt, input.endsAt)}.`
+        `${a} is in "PDU swap" ${utcWindow(first.drainAt, first.endsAt)}.`
       );
     });
 

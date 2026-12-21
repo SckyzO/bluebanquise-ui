@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlanInput } from '../data/plans';
 import { drainReasonMax, planSuffix } from '../data/validate';
+import type { BbuiLogbookPost } from '../data/wire';
 import {
   checkActionRecord,
   checkClaim,
@@ -58,6 +59,10 @@ const holder = (change: Partial<StorePlan> = {}): StorePlan => ({
 });
 const allSlurm = () => true;
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("the writes' checks", () => {
   it('checkNote refuses the nodes, the user, then the text, in that order', () => {
     // Each call fails every later check too: the message says which one comes first.
@@ -98,6 +103,30 @@ describe("the writes' checks", () => {
     );
   });
 
+  it('logbookFields refuses the host, the user, the text, the part, the serial, then the ticket, in that order', () => {
+    // Each call fails every later check too: the message says which one comes first.
+    const bad = {
+      text: ' ',
+      part: 'p'.repeat(101),
+      serial: 's'.repeat(101),
+      ticket: 't'.repeat(101),
+    };
+    const check = (change: Partial<BbuiLogbookPost>, host: string, user: string) => () =>
+      logbookFields(host, { ...bad, ...change }, user, known);
+    expect(check({}, 'c9', '')).toThrow('c9 is not in the inventory');
+    expect(check({}, 'c1', ' ')).toThrow('A logbook entry needs a user.');
+    expect(check({}, 'c1', 'jdoe')).toThrow('An entry is required.');
+    expect(check({ text: 'Swapped DIMM' }, 'c1', 'jdoe')).toThrow(
+      'At most 100 characters: this part has 101.'
+    );
+    expect(check({ text: 'Swapped DIMM', part: null }, 'c1', 'jdoe')).toThrow(
+      'At most 100 characters: this serial has 101.'
+    );
+    expect(check({ text: 'Swapped DIMM', part: null, serial: null }, 'c1', 'jdoe')).toThrow(
+      'At most 100 characters: this ticket has 101.'
+    );
+  });
+
   it('checkActionRecord takes an action on no node, and refuses an unknown node, no user and a reason on two lines', () => {
     const record = { hosts: [], action: 'Silence', text: '' };
     expect(() => checkActionRecord(record, 'jdoe', known)).not.toThrow();
@@ -107,6 +136,12 @@ describe("the writes' checks", () => {
     expect(() => checkActionRecord(record, ' ', known)).toThrow('An action needs a user.');
     expect(() => checkActionRecord({ ...record, text: 'fan\nswap' }, 'jdoe', known)).toThrow(
       'One line only: the reason holds a line break.'
+    );
+    // In that order: the hosts, the user, then the reason.
+    const bad = { hosts: ['c9'], action: 'Silence', text: 'fan\nswap' };
+    expect(() => checkActionRecord(bad, ' ', known)).toThrow('c9 is not in the inventory');
+    expect(() => checkActionRecord({ ...bad, hosts: [] }, ' ', known)).toThrow(
+      'An action needs a user.'
     );
   });
 
@@ -159,6 +194,10 @@ describe("a plan's checks", () => {
   });
 
   it('an overlap names the node, the plan and its window in UTC', () => {
+    // The runner's own zone is UTC: move the zone 9 hours ahead, so that 22:00 UTC falls on the
+    // next local day and a window worded in local time fails here.
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    expect(new Date(utc(21, 22)).getDate(), 'the zone moved').toBe(22);
     expect(planConflictError([holder()], planInput(), allSlurm, NOW)).toBe(
       'c1 is in "PDU swap" from 2026-12-21 08:00 to 12:00 UTC.'
     );
