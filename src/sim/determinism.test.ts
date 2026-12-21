@@ -420,6 +420,14 @@ describe('the store determinism lint rule', () => {
     "import { jsx } from 'react/jsx-runtime';\nexport const j = jsx;\n",
     "import { createRoot } from 'react-dom/client';\nexport const c = createRoot;\n",
     "import { Button } from '@sckyzo/cosmos-react';\nexport const b = Button;\n",
+    // Anything but src/data/ and the store: the UI's settings, a package, vitest's other entries.
+    "import { useConfig } from '../config';\nexport const c = useConfig;\n",
+    "import { LineChart } from 'recharts';\nexport const l = LineChart;\n",
+    "import { defineConfig } from 'vitest/config';\nexport const d = defineConfig;\n",
+    // Out of src/data/ again through `..`, and src/data/ named in another case.
+    "import { host } from '../data/../sim/world';\nexport const h = host;\n",
+    "import * as src from '../data/..';\nexport const s = src;\n",
+    "import { fold } from '../DATA/nodeset';\nexport const f = fold;\n",
   ])('refuses %s in a store module', async (code) => {
     for (const filePath of ['src/store/board.ts', 'src/store/contract.ts']) {
       const found = await restrictions(filePath, code);
@@ -431,8 +439,12 @@ describe('the store determinism lint rule', () => {
     }
   });
 
-  it('refuses vitest in a store module but the contract suite', async () => {
-    const code = "import { describe } from 'vitest';\nexport const d = describe;\n";
+  it.each([
+    "import { describe } from 'vitest';\nexport const d = describe;\n",
+    // The contract suite itself, which imports vitest.
+    "import { storeContract } from './contract';\nexport const s = storeContract;\n",
+    "import { storeContract } from './contract.js';\nexport const s = storeContract;\n",
+  ])('refuses %s in a store module but the contract suite', async (code) => {
     for (const filePath of ['src/store/claims.ts', 'src/store/board.ts']) {
       const found = await restrictions(filePath, code);
       expect(

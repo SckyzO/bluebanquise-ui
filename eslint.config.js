@@ -73,34 +73,24 @@ const SIM_MODULES = builtinModules.flatMap((name) => {
 });
 // A call or new whose callee is Date itself, named bare or reached through a global object.
 const DATE_CALLEE = `:is([callee.name='Date'], [callee.object.name=${GLOBAL_OBJECT}][callee.property.name='Date'])`;
-// What src/store/ may not import: the simulator's paths, React, and the rest of the app by its
-// folders, named as a folder (`../sim` is src/sim/index.ts) or deeper, and the server.
-const STORE_PATHS = [
-  ...SIM_MODULES,
-  { name: 'react', message: STORE_LAYERS },
-  { name: 'react-dom', message: STORE_LAYERS },
-];
-const STORE_PATTERNS = [
-  FIXTURES_FOR_TESTS,
-  {
-    group: [
-      '**/sim',
-      '**/sim/**',
-      '**/app',
-      '**/app/**',
-      '**/components',
-      '**/components/**',
-      '**/pages',
-      '**/pages/**',
-      '**/main',
-      '**/server/**',
-      'react/*',
-      'react-dom/*',
-      '@sckyzo/*',
-    ],
-    message: STORE_LAYERS,
-  },
-];
+// A text as a regular expression that matches it as it is.
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// What src/store/ may import: src/data/ and its own modules, with no `..` segment after them.
+// Everything else is refused, but the Node built-ins, which the paths refuse with their own
+// message, and vitest, which each store block refuses or allows. Case-sensitive: the import must
+// name the folder as it is.
+const STORE_ONLY = {
+  regex: `^(?!(?:\\.\\./data/|\\./)(?!(?:.*/)?\\.\\.(?:/|$))|(?:${SIM_MODULES.map(({ name }) => escapeRegex(name)).join('|')})$|vitest$)`,
+  caseSensitive: true,
+  message: STORE_LAYERS,
+};
+const STORE_PATTERNS = [FIXTURES_FOR_TESTS, STORE_ONLY];
+// The contract suite imports vitest: a store module that imports it takes vitest with it.
+const CONTRACT_SUITE = {
+  regex: '^\\./contract(?:\\.[cm]?[jt]s)?$',
+  caseSensitive: true,
+  message: STORE_VITEST,
+};
 
 export default tseslint.config(
   {
@@ -198,15 +188,15 @@ export default tseslint.config(
   {
     // The server imports src/store/ as it is: it reaches src/data/ and nothing else of the app.
     // Flat config replaces a rule's options instead of merging them, so this block repeats the
-    // simulator block's paths and the fixtures pattern, and adds the layers to them.
+    // simulator block's paths and the fixtures pattern, and allows src/data/ and the store alone.
     files: ['src/store/**/*.{ts,tsx}'],
     ignores: ['src/store/**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          paths: [...STORE_PATHS, { name: 'vitest', message: STORE_VITEST }],
-          patterns: STORE_PATTERNS,
+          paths: [...SIM_MODULES, { name: 'vitest', message: STORE_VITEST }],
+          patterns: [...STORE_PATTERNS, CONTRACT_SUITE],
         },
       ],
     },
@@ -215,7 +205,7 @@ export default tseslint.config(
     // contract.ts is the suite every store runs: the same imports, vitest allowed.
     files: ['src/store/contract.ts'],
     rules: {
-      'no-restricted-imports': ['error', { paths: STORE_PATHS, patterns: STORE_PATTERNS }],
+      'no-restricted-imports': ['error', { paths: SIM_MODULES, patterns: STORE_PATTERNS }],
     },
   }
 );
