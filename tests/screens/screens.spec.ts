@@ -1,7 +1,10 @@
 // The pages `make test-screens` compares: one picture of each, per project of
 // tests/screens/playwright.config.ts, taken the same way on the base and on the working tree.
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { openSettings } from '../e2e/helpers';
+import { RESULTS, SIDE } from './results';
 
 // The simulator builds its world from the clock at load: a fixed time gives the same cluster, the
 // same history and the same ages on both sides. Timers keep running, so the page settles.
@@ -119,6 +122,24 @@ for (const visit of visits) {
     await visit.ready(page);
     await visit.open?.(page);
     await growToContent(page);
+    // On the base, writes the picture once the page holds still; on the working tree, compares
+    // with it, and writes the diff picture of what differs.
     await expect(page).toHaveScreenshot(`${visit.name}.png`, { fullPage: true });
+    // pixelmatch leaves out the pixels it takes for anti-aliasing, so a line or an edge moved by a
+    // pixel can pass the comparison above: the bytes of one more picture of the page, taken with
+    // the same options, must be the base's too.
+    const raw = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
+    const file = `${RESULTS}/raw/${test.info().project.name}/${visit.name}.png`;
+    if (SIDE === 'base') {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, raw);
+      return;
+    }
+    const base = await readFile(file);
+    if (!raw.equals(base)) {
+      await test.info().attach('base', { body: base, contentType: 'image/png' });
+      await test.info().attach('working tree', { body: raw, contentType: 'image/png' });
+    }
+    expect(raw.equals(base), 'pixels differ that the comparison took for anti-aliasing').toBe(true);
   });
 }

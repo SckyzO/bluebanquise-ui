@@ -10,6 +10,9 @@ set -euo pipefail
 base="${1:?usage: screens.sh <base ref> <tag prefix>}"
 prefix="${2:?usage: screens.sh <base ref> <tag prefix>}"
 cd "$(dirname "$0")/../.."
+# A folder inside the worktree, which the Playwright container sees: tests/make/e2e-lock.sh points it
+# elsewhere, so that make check leaves the last run's pictures alone.
+results="${SCREENS_RESULTS:-test-results/screens}"
 
 sha=$(git rev-parse --verify --quiet "$base^{commit}") || {
   echo "screens: '$base' names no commit here (git fetch first, or pass SCREENS_BASE=<ref>)" >&2
@@ -56,25 +59,25 @@ start() { # name, image
 start "$run_id-base" "$base_image"
 start "$run_id-head" "$head_image"
 
-picture() { # server, playwright test arguments...
-  local server="$1"
-  shift
+picture() { # side (base or head), server, playwright test arguments...
+  local side="$1" server="$2"
+  shift 2
   docker run --rm --network "$network" \
     -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$PWD:/workspace" -v "$PWD/.git:/workspace/.git:ro" -w /workspace \
-    -e PLAYWRIGHT_BASE_URL="http://$server:8080" \
+    -e PLAYWRIGHT_BASE_URL="http://$server:8080" -e SCREENS_SIDE="$side" -e SCREENS_RESULTS="$results" \
     "$playwright" node_modules/.bin/playwright test --config tests/screens/playwright.config.ts "$@"
 }
 
-rm -rf test-results/screens
+rm -rf "$results"
 echo "screens: picturing the pages of $(git log --oneline -1 "$sha")"
-if ! picture "$run_id-base" --update-snapshots=all; then
+if ! picture base "$run_id-base" --update-snapshots=all; then
   echo "screens: the pages of $base could not all be pictured (see above)" >&2
   exit 1
 fi
 echo "screens: comparing the working tree's pages with them"
-if ! picture "$run_id-head" --update-snapshots=none; then
-  echo "screens: the working tree changes what a page shows: the pictures are in test-results/screens/run (expected, actual, diff)" >&2
+if ! picture head "$run_id-head" --update-snapshots=none; then
+  echo "screens: the working tree changes what a page shows: the pictures are in $results/run (expected, actual, diff)" >&2
   exit 1
 fi
 echo "screens: every page is the same as on $base, pixel for pixel"
