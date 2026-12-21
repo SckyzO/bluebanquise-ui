@@ -241,6 +241,9 @@ describe('HostPageHeader', () => {
   });
 
   it("the badge's icon and tone follow the verdict: success, neutral, warning, danger", () => {
+    // The four tones look different, so each check below tells one from the others.
+    const looks = (['success', 'neutral', 'warning', 'danger'] as const).map(badgeLook);
+    expect(new Set(looks).size).toBe(4);
     mount('c001');
     const production = verdictBadge('In production');
     expect(production).toHaveClass(badgeLook('success'), { exact: true });

@@ -18,7 +18,7 @@ import { PlanDialog } from './PlanDialog';
 import { PlannedTab } from './PlannedTab';
 
 // The toasts the store writes say, spied on. The calendar draws as Cosmos draws it, and keeps the
-// events the tab hands it: a plan's kind is the color it asks for, which Cosmos's own tests draw.
+// events the tab hands it: a plan's kind is the color it asks for; drawing it is Cosmos's part.
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
   const cosmos = await importOriginal<typeof import('@sckyzo/cosmos-react')>();
   return {
