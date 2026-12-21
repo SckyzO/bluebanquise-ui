@@ -92,7 +92,10 @@ export function rangeStats(values: number[]): { min: number; avg: number; max: n
  * lowest point, rounded down to the step and never under 0, else 0 (`LineAreaChart`'s own start).
  * The threshold counts as a point, so a host that runs past it still has its line on the chart.
  */
-export function axisFloor(metric: Metric, values: number[]): number {
+export function axisFloor(
+  metric: Pick<Metric, 'min' | 'axisStep' | 'warnAbove'>,
+  values: number[]
+): number {
   if (metric.min !== undefined) return metric.min;
   const stats = rangeStats(values);
   if (metric.axisStep === undefined || stats === null) return 0;
@@ -106,7 +109,10 @@ export function axisFloor(metric: Metric, values: number[]): number {
  * else `warnTop`), or to the highest point when it is higher, so a host past the zone's top is in
  * it whole. None for a metric with no threshold.
  */
-export function warnBand(metric: Metric, values: number[]): { from: number; to: number } | null {
+export function warnBand(
+  metric: Pick<Metric, 'warnAbove' | 'max' | 'warnTop'>,
+  values: number[]
+): { from: number; to: number } | null {
   if (metric.warnAbove === undefined) return null;
   const top = metric.max ?? metric.warnTop ?? metric.warnAbove;
   return { from: metric.warnAbove, to: Math.max(top, rangeStats(values)?.max ?? top) };
