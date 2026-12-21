@@ -498,6 +498,25 @@ describe('the control page', () => {
         await settle();
         expect(enabled()).toEqual(WRITE_CONTROLS);
       });
+
+      it('they stay off while the re-read is held after the answer, and come back once it is drawn', async () => {
+        await open();
+        onWrite = director;
+        let releaseRead: () => void = () => {};
+        reads.state = () => {
+          reads.state = () => ok(state);
+          return new Promise<Reply>((resolve) => (releaseRead = () => resolve(ok(state))));
+        };
+        button('next').click();
+        await settle();
+        expect(posts()).toHaveLength(1);
+        expect(text('scenario-where')).toBe('Step 2 of 8');
+        expect(enabled()).toEqual([]);
+        releaseRead();
+        await settle();
+        expect(text('scenario-where')).toBe('Step 3 of 8');
+        expect(enabled()).toEqual(WRITE_CONTROLS);
+      });
     });
 
     it('a write that succeeds clears the last refusal', async () => {
@@ -564,10 +583,60 @@ describe('the control page', () => {
       await open();
       expect(el<HTMLSelectElement>('scenario-select').value).toBe('gpu');
       expect(el<HTMLInputElement>('freeze').checked).toBe(false);
+      expect(shown('alert')).toBe(true);
       state = { ...state, scenario: 'rack', step: -1, operation_frozen: true };
       await tick();
       expect(el<HTMLSelectElement>('scenario-select').value).toBe('rack');
       expect(el<HTMLInputElement>('freeze').checked).toBe(true);
+      expect(text('scenario-where')).toBe('Not started');
+      expect(shown('alert')).toBe(false);
+    });
+
+    it('drops an alert answer about another scenario at the same step', async () => {
+      state = { ...state, step: 0 };
+      stepAlert = { scenario: 'gpu', step: 0, alert: XID_PENDING };
+      await open();
+      expect(shown('alert')).toBe(true);
+      // The poll that moves to rack's first step still gets gpu's answer for step 0.
+      state = { ...state, scenario: 'rack', step: 0 };
+      await tick();
+      expect(text('scenario-title')).toBe('Rack r05 power loss');
+      expect(text('scenario-where')).toBe('Step 1 of 1');
+      expect(shown('alert')).toBe(false);
+    });
+
+    it('a step the scenarios read does not hold: reads them again, draws no scenario until they answer, and keeps the error line', async () => {
+      await open();
+      // The lab restarted with a GPU scenario of 12 steps, while the page holds the one of 8.
+      const extra = [8, 9, 10, 11].map((n) => step(`Extra step ${n + 1}`, null, null));
+      const longer = SCENARIOS.map((s) =>
+        s.id === 'gpu' ? { ...s, steps: [...s.steps, ...extra] } : s
+      );
+      reads.scenarios = () => new Error('Failed to fetch');
+      state = { ...state, step: 10, error: 'g042 is not latched' };
+      stepAlert = { scenario: 'gpu', step: 10, alert: null };
+      await tick();
+      expect(text('scenario-title')).toBe('No scenario');
+      expect(shown('card')).toBe(false);
+      expect(shown('then')).toBe(false);
+      expect(enabled()).toEqual(['reset', 'scenario-select', 'freeze']);
+      expect(text('error')).toBe('Stopped: g042 is not latched');
+      const before = reads_of('scenarios');
+      state = { ...state, error: null };
+      await tick();
+      expect(reads_of('scenarios')).toBe(before + 1);
+      expect(text('scenario-title')).toBe('No scenario');
+      expect(text('error')).toBe('');
+      reads.scenarios = () => ok(longer);
+      await tick();
+      expect(reads_of('scenarios')).toBe(before + 2);
+      expect(text('scenario-title')).toBe('GPU failure on g042');
+      expect(text('scenario-where')).toBe('Step 11 of 12');
+      expect(text('then')).toBe('12 · Extra step 12');
+      const options = [...el<HTMLSelectElement>('scenario-select').options].map((o) => o.value);
+      expect(options).toEqual(['', 'gpu', 'rack', 'plan']);
+      await tick();
+      expect(reads_of('scenarios')).toBe(before + 2);
     });
 
     it('opens the settings at the first drawing with no scenario and at each move to none, not at every poll', async () => {
@@ -671,6 +740,16 @@ describe('the control page', () => {
       expect(text('error')).toBe('Refused: Select a scenario first');
       expect(sent.every((s) => s.signal instanceof AbortSignal)).toBe(true);
       expect(sent.every((s) => s.url.startsWith(API))).toBe(true);
+    });
+
+    it('leaves the error line alone while its message stays the same, so it is not announced again', async () => {
+      await open();
+      reads.state = () => new Error('Failed to fetch');
+      await tick();
+      const node = el('error').firstChild;
+      expect(node?.textContent).toBe("The lab's API does not answer");
+      await tick();
+      expect(el('error').firstChild).toBe(node);
     });
 
     it('a failed step/alert read hides the alert line, with no message', async () => {

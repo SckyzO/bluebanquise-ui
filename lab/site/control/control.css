@@ -289,6 +289,16 @@ summary {
   left: 23px;
 }
 
+/* Off while a write is in flight, as the buttons are. */
+.toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.settings label:has(.toggle:disabled) {
+  cursor: not-allowed;
+}
+
 /* "· " between the links shown, whichever the profile publishes. */
 .links a:not([hidden]) ~ a:not([hidden])::before {
   content: '· ';

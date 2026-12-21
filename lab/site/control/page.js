@@ -245,6 +245,8 @@ function elements(doc) {
  * @param {Catalog} catalog
  */
 function drawCatalog(els, doc, catalog) {
+  // Read again when the lab's scenarios changed: the options of the last read go, the placeholder stays.
+  for (const option of [...els.select.options]) if (option.value !== '') option.remove();
   for (const scenario of catalog.scenarios) {
     const option = doc.createElement('option');
     option.value = scenario.id;
@@ -383,6 +385,12 @@ export async function startPage(deps) {
   const els = elements(doc);
   /** The scenarios and the links: read at each tick until both have answered. @type {Catalog | null} */
   let catalog = null;
+  /**
+   * The last state drawn names a scenario or a step the catalog does not hold: the lab restarted
+   * with other scenarios while the page stayed open. The catalog is read again at each tick until
+   * it answers, and the state is drawn as with no scenario meanwhile.
+   */
+  let catalogStale = false;
   /** The last state drawn. @type {State | null} */
   let shown = null;
   /** The scenario of the last drawing, undefined before the first. @type {string | null | undefined} */
@@ -444,13 +452,25 @@ export async function startPage(deps) {
   }
 
   /**
+   * The state's scenario, if the catalog holds it and the state's step; undefined otherwise.
+   * @param {State} state
+   * @returns {Scenario | undefined}
+   */
+  function knownScenario(state) {
+    const scenario = catalog?.scenarios.find((s) => s.id === state.scenario);
+    if (scenario === undefined || state.step < -1 || state.step >= scenario.steps.length) {
+      return undefined;
+    }
+    return scenario;
+  }
+
+  /**
    * The write controls, from the last state drawn: the states table's rules, and all off while a
    * write is in flight, so that a double click never runs two steps.
    */
   function drawControls() {
     const state = shown;
-    const scenario =
-      state === null ? undefined : catalog?.scenarios.find((s) => s.id === state.scenario);
+    const scenario = state === null ? undefined : knownScenario(state);
     const last =
       state !== null && scenario !== undefined && state.step >= scenario.steps.length - 1;
     els.next.disabled = writing || scenario === undefined || last;
@@ -464,9 +484,8 @@ export async function startPage(deps) {
   /**
    * @param {State} state
    * @param {StepAlertAnswer | null} stepAlert
-   * @param {Scenario[]} scenarios
    */
-  function drawState(state, stepAlert, scenarios) {
+  function drawState(state, stepAlert) {
     shown = state;
     // A Director error is what the line says from now on; once a step clears it, the refusal
     // that came with it is stale and must not come back.
@@ -476,7 +495,8 @@ export async function startPage(deps) {
     els.autoplay.setAttribute('aria-pressed', String(state.auto));
     els.select.value = state.scenario ?? '';
     els.freeze.checked = state.operation_frozen;
-    const scenario = scenarios.find((s) => s.id === state.scenario);
+    const scenario = knownScenario(state);
+    catalogStale = state.scenario !== null && scenario === undefined;
     if (scenario === undefined) drawNoScenario(els);
     else drawScenario(els, scenario, state.step, stepAlert);
     drawControls();
@@ -494,8 +514,10 @@ export async function startPage(deps) {
     drawn = round;
     // A poll that fails keeps the last drawing, and says so.
     apiDown = read === null;
-    if (read !== null && catalog !== null) drawState(read.state, read.stepAlert, catalog.scenarios);
-    els.error.textContent = errorLine();
+    if (read !== null) drawState(read.state, read.stepAlert);
+    // The line is a live region: written again with the same text, it would be announced again.
+    const line = errorLine();
+    if (els.error.textContent !== line) els.error.textContent = line;
   }
 
   async function readHealth() {
@@ -518,7 +540,7 @@ export async function startPage(deps) {
     try {
       const slow = ticks % SLOW_EVERY === 0;
       ticks += 1;
-      if (catalog === null) await readCatalog();
+      if (catalog === null || catalogStale) await readCatalog();
       await Promise.all([
         refresh(),
         slow ? readHealth() : undefined,
