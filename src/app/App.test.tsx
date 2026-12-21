@@ -58,6 +58,24 @@ describe('App', () => {
     );
   });
 
+  it("moves the user menu's role badge when the Profile page switches the role", async () => {
+    renderAt('/profile?tab=account');
+    // The badge next to the name, in the menu's header.
+    const badge = async () => {
+      fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+      const menu = screen.getByRole('menu');
+      const said = ['viewer', 'operator', 'admin'].filter(
+        (role) => within(menu).queryByText(role, { exact: true }) !== null
+      );
+      fireEvent.keyDown(menu, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      return said;
+    };
+    expect(await badge()).toEqual(['operator']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Viewer' }));
+    expect(await badge()).toEqual(['viewer']);
+  });
+
   it('opens the new host page for an operator at /hosts/c017, titled "c017"', () => {
     renderAt('/hosts/c017');
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
