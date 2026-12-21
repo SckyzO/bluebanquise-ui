@@ -164,11 +164,15 @@ describe('gpuTotals', () => {
   });
 
   it('keeps the energy finite and flat while the host has no power', () => {
-    const { w, h } = g042();
+    const { w, h, i } = g042();
     sampleMetrics(w, w.now + 5000);
     const before = [0, 1, 2, 3].map((g) => gpuTotals(w, 'g042', g).energyJ);
     h.power.state = 'off';
-    sampleMetrics(w, w.now + 5000);
+    // sampleMetrics does not advance w.now: the power-off sample is at 10 s, 5 s after the first.
+    expect(gpuSample(h, i, 0, w.now + 10_000).powerW).toBeNaN();
+    const samples = w.metrics.samples;
+    sampleMetrics(w, w.now + 10_000);
+    expect(w.metrics.samples).toBe(samples + 1);
     const after = [0, 1, 2, 3].map((g) => gpuTotals(w, 'g042', g).energyJ);
     after.forEach((e) => expect(Number.isFinite(e)).toBe(true));
     expect(after).toEqual(before);
