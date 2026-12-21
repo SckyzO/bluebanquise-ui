@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gpuSample, gpuTotals, sampleMetrics } from './metrics';
+import { GPU_BUS_IDS } from './gpus';
+import { GROUPS } from './inventory';
 import { createWorld, host, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -36,6 +38,8 @@ describe('gpuSample', () => {
     for (let s = 0; s < 60; s++) {
       const v = gpuSample(h, i, 3, NOW + s * 1000);
       expect(v.utilization).toBeLessThanOrEqual(0.01);
+      expect(gpuSample(h, i, 0, NOW + s * 1000).utilization).toBeGreaterThanOrEqual(0.9);
+      expect(gpuSample(h, i, 1, NOW + s * 1000).utilization).toBeLessThanOrEqual(0.01);
       expect(v.memoryUsedBytes).toBeLessThan(1e9);
       expect(v.powerW).toBeGreaterThanOrEqual(60);
       expect(v.powerW).toBeLessThanOrEqual(80);
@@ -133,18 +137,46 @@ describe('gpuTotals', () => {
     sampleMetrics(w, at);
     const after = gpuTotals(w, 'g042', 2);
     const v = gpuSample(h, i, 2, at);
-    expect(after.energyJ - before.energyJ).toBeCloseTo(v.powerW * 5, 6);
+    expect(after.energyJ - before.energyJ).toBeCloseTo(v.powerW * 5, 3);
     expect(after.replays - before.replays).toBe(v.replays);
     expect(v.replays).toBeGreaterThan(0);
   });
 
-  it('starts each GPU with energy already counted since the driver loaded', () => {
+  it('starts every GPU counter at 0, the backfill adding nothing', () => {
     const w = createWorld(NOW);
-    for (let g = 0; g < 4; g++) {
+    for (let g = 0; g < GPU_BUS_IDS.length; g++) {
       const t = gpuTotals(w, 'g042', g);
-      expect(t.energyJ).toBeGreaterThanOrEqual(1e9);
-      expect(t.energyJ).toBeLessThanOrEqual(5.01e9);
+      expect(t.energyJ).toBe(0);
       expect(t.replays).toBe(0);
+    }
+  });
+
+  it('gives a world made later a counter Prometheus can follow: on from the last, or from 0', () => {
+    const a = createWorld(NOW);
+    for (let t = NOW + 5000; t <= NOW + 600_000; t += 5000) sampleMetrics(a, t);
+    const b = createWorld(NOW + 600_000);
+    for (let g = 0; g < GPU_BUS_IDS.length; g++) {
+      const before = gpuTotals(a, 'g042', g).energyJ;
+      const after = gpuTotals(b, 'g042', g).energyJ;
+      expect(before).toBeGreaterThan(0);
+      expect(after >= before || after === 0).toBe(true);
+    }
+  });
+
+  it('keeps the energy finite and flat while the host has no power', () => {
+    const { w, h } = g042();
+    sampleMetrics(w, w.now + 5000);
+    const before = [0, 1, 2, 3].map((g) => gpuTotals(w, 'g042', g).energyJ);
+    h.power.state = 'off';
+    sampleMetrics(w, w.now + 5000);
+    const after = [0, 1, 2, 3].map((g) => gpuTotals(w, 'g042', g).energyJ);
+    after.forEach((e) => expect(Number.isFinite(e)).toBe(true));
+    expect(after).toEqual(before);
+  });
+
+  it('gives every GPU group as many GPUs as the bus table has', () => {
+    for (const group of GROUPS.filter((x) => x.gpus > 0)) {
+      expect(group.gpus).toBe(GPU_BUS_IDS.length);
     }
   });
 

@@ -1,7 +1,8 @@
 // The views of the exporters a BlueBanquise site runs, as Prometheus scrapes them: node_exporter and
 // dcgm-exporter on each host, ipmi_exporter once for all the BMCs, slurm_exporter and the
 // Supervision exporter once for the cluster. Pure functions of the world:
-// every value reads the world clock and the hash of `metrics.ts`, and nothing draws.
+// every value reads the world clock and the hash of `metrics.ts` (the dcgm counters, the store's
+// accumulated `gpuCounters` through `gpuTotals`), and nothing draws.
 import { GPU_BUS_IDS, GPU_MEMORY_BYTES, GPU_MODEL } from '../gpus';
 import { partitionsOf } from '../inventory';
 import { gpuSample, gpuTotals, hostSample, loadRatio } from '../metrics';

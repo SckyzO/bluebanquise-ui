@@ -72,15 +72,9 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
   hosts.forEach((h) => {
     if (h.group.gpus > 0) gpuIndex.set(h.inv.name, gpuIndex.size);
   });
+  // Every GPU counter starts at 0, as after a driver reload: a world made later (a lab reset) then
+  // reads to Prometheus as a counter reset, not as a drop it counts in full.
   const gpuCounters = new Float64Array(gpuIndex.size * GPU_BUS_IDS.length * 2);
-  hosts.forEach((h, i) => {
-    const n = gpuIndex.get(h.inv.name);
-    if (n === undefined) return;
-    // The driver loaded long ago: each GPU has already spent 1 to 5 GJ.
-    for (let g = 0; g < GPU_BUS_IDS.length; g++) {
-      gpuCounters[(n * GPU_BUS_IDS.length + g) * 2] = 1e9 + 4e9 * hash(i, 39, g);
-    }
-  });
   return {
     samples: 0,
     times: new Float64Array(CLUSTER_POINTS),
@@ -306,8 +300,9 @@ const gpuDrift = (t: number) =>
   0.005 * (hash(6, 7, Math.floor(t / 30_000)) * 2 - 1);
 
 // Takes the sample at `t`: every host, then the cluster sums. `shift` is the backfill's drift of the
-// CPUs, `gpuShift` the one of the GPUs.
-function sample(w: World, t: number, shift = 0, gpuShift = 0): void {
+// CPUs, `gpuShift` the one of the GPUs. `count` is false in the backfill: the past it draws adds
+// nothing to the GPU counters, which only live samples advance.
+function sample(w: World, t: number, shift = 0, gpuShift = 0, count = true): void {
   const m = w.metrics;
   const s = m.samples++;
   const slot = s % CLUSTER_POINTS;
@@ -324,7 +319,7 @@ function sample(w: World, t: number, shift = 0, gpuShift = 0): void {
     // The IPMI sum has nothing for a BMC that does not answer.
     watts += Number.isNaN(values[3]) ? 0 : values[3];
     const n = m.gpuIndex.get(h.inv.name);
-    if (n !== undefined) {
+    if (n !== undefined && count) {
       for (let g = 0; g < GPU_BUS_IDS.length; g++) {
         const v = gpuSample(h, i, g, t);
         const at = (n * GPU_BUS_IDS.length + g) * 2;
@@ -355,7 +350,7 @@ function sample(w: World, t: number, shift = 0, gpuShift = 0): void {
 export function backfillMetrics(w: World): void {
   for (let k = CLUSTER_POINTS - 1; k >= 0; k--) {
     const t = w.now - k * SAMPLE_MS;
-    sample(w, t, allocDrift(t) - allocDrift(w.now), gpuDrift(t) - gpuDrift(w.now));
+    sample(w, t, allocDrift(t) - allocDrift(w.now), gpuDrift(t) - gpuDrift(w.now), false);
   }
   // The scale of every series is fixed here, from the ring as it is backfilled: the generated past
   // does not follow the ring as it slides.
