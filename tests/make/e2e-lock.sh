@@ -103,6 +103,8 @@ cat > "$dir/bin/docker" << 'EOF'
 #!/usr/bin/env bash
 if flock -n "$E2E_LOCK" true; then state=free; else state=held; fi
 printf '%s | %s\n' "$state" "$*" >> "$FAKE_LOG"
+# The containers a script starts and waits for are up at once.
+[ "$1" = inspect ] && echo healthy
 if [ -n "${FAKE_HOLD:-}" ]; then
   mkdir -p "$FAKE_HOLD"
   : > "$FAKE_HOLD/$$"
@@ -207,6 +209,16 @@ expect lab-test-slow held 'compose .* run --rm runner pnpm vitest run --config l
 real_run lab-up
 expect lab-up held 'build ' "the site's build"
 expect lab-up free 'compose .* up -d --wait ' "the lab"
+# test-screens holds the lock once, around both builds and both runs, from a base that exists here.
+export SCREENS_BASE=HEAD
+real_run test-screens
+unset SCREENS_BASE
+expect test-screens held 'build ' "the builds"
+expect test-screens held 'run --rm --network .*/playwright test --config tests/screens/' "the pictures and the comparison"
+builds=$(grep -c '^held | build ' "$FAKE_LOG" || true)
+[ "$builds" -eq 2 ] || fail "make test-screens builds $builds images, not the base's and the working tree's"
+runs=$(grep -c '/playwright test --config tests/screens/' "$FAKE_LOG" || true)
+[ "$runs" -eq 2 ] || fail "make test-screens runs Playwright $runs times, not on the base and then on the working tree"
 
 # 11. make check installs first when node_modules does not hold what pnpm-lock.yaml records (a merge
 #     that changed it), with make install's own command, a frozen install, and only then. pnpm keeps
