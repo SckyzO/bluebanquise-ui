@@ -158,16 +158,39 @@ function lineCount(l: Locator) {
   });
 }
 
-// Where the Probes section has room, a probe name keeps one line. g001 runs the drift check,
-// "Matches the inventory", the longest label of the seed.
+// Where the Probes section has room, a probe name keeps one line, whatever the appearance. The
+// longest label of the seed, "Matches the inventory" (the drift check), is at its widest in
+// Montserrat at the xl text size, the widest of the five web fonts at the largest size, and it
+// has 20 px less room behind the chevron of a failed check: c212 is switched off in the seed, so
+// Probe now fails its drift check. Cosmos's default name column, 10 rem, would wrap it, and so
+// would 13 rem.
 test.describe('host Probes at 1 920 px', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
 
-  test('the longest check label keeps one line', async ({ page }) => {
-    await page.goto('/hosts/g001/probes');
-    const name = panel(page, 'Probes').getByText('Matches the inventory', { exact: true });
-    await expect(name).toBeVisible();
-    expect(await lineCount(name)).toBe(1);
+  test('a failed check keeps the longest label on one line in the widest web font and text size', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'bbui.appearance',
+        JSON.stringify({ font: 'montserrat', textSize: 'xl' })
+      );
+    });
+    await page.goto('/hosts/c212/probes');
+    // At the default appearance the label fits 13 rem: the test proves nothing unless both apply.
+    await expect(page.locator('html')).toHaveAttribute('data-font', 'montserrat');
+    await expect(page.locator('html')).toHaveAttribute('data-text-size', 'xl');
+    const probes = panel(page, 'Probes');
+    await expect(probes.getByText('Matches the inventory', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Probe now', exact: true }).click();
+    // A check's name is a button, with the chevron, only when it failed with an output.
+    await expect(probes.getByRole('button', { name: 'Matches the inventory' })).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    expect(await lineCount(probes.getByText('Matches the inventory', { exact: true }))).toBe(1);
   });
 });
 
