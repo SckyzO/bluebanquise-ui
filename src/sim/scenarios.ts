@@ -180,7 +180,7 @@ const gpu: Scenario = {
       label: 'Supervision probe fails, on_fail drains g042',
       view: `/hosts/${GPU_HOST}`,
       expect: {
-        text: 'g042 in error in Supervision and drained in Slurm, then BlueBanquiseHostError on g042, critical, after 1 min.',
+        text: 'g042 in error in Supervision and drained in Slurm, its GPUs idle: DemoGPUThermalThrottling resolves, then BlueBanquiseHostError on g042, critical, after 1 min.',
         alert: { name: 'BlueBanquiseHostError', hosts: 'g042' },
       },
       run: ({ w, later }) => {
@@ -223,7 +223,7 @@ const gpu: Scenario = {
       label: 'GPU swapped, power reset through the BMC',
       view: `/hosts/${GPU_HOST}`,
       expect: {
-        text: 'g042 reboots: DemoGPUXidError and DemoGPUThermalThrottling resolve, then HostSystemReboot on g042, warning, after 1 min.',
+        text: 'g042 reboots: DemoGPUXidError resolves, then HostSystemReboot on g042, warning, after 1 min.',
         alert: { name: 'HostSystemReboot', hosts: 'g042' },
       },
       run: ({ w, run, store }) => {
@@ -354,7 +354,7 @@ const rack: Scenario = {
       label: 'Acknowledge and resume c[129-160]',
       view: '/slurm',
       expect: {
-        text: 'BlueBanquiseHostError resolves on c[129-160] but c145, whose slurmd still fails, and Slurm takes the other 31 nodes back.',
+        text: 'BlueBanquiseHostError resolves on c[129-160] but c145, whose slurmd still fails, and all 32 nodes are back in Slurm, c145 since it rebooted.',
       },
       run: ({ w, run }) => {
         const hosts = rackHosts();
@@ -420,7 +420,7 @@ const planned: Scenario = {
       label: 'The plan starts',
       view: '/operations?stage=maintenance',
       expect: {
-        text: 'c[065-068] drained in Slurm and in maintenance in Supervision.',
+        text: 'c[065-068] draining in Slurm, drained once their jobs end, and in maintenance in Supervision.',
       },
       // Its drain and its start move to now and run with the step, the drain first, as the world
       // runs what is due: the step ends with the plan running, however soon Next comes. Ten
