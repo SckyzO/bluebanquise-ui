@@ -52,7 +52,9 @@ export function Probes({
       flush
       fill
     >
-      {/* The longest label, "Matches the inventory", is 21 characters: 14 rem keeps it on one line. */}
+      {/* 14 rem keeps the longest label, "Matches the inventory", on one line in every font and
+          text size of Customize, even behind the chevron of a failed check: in Montserrat at xl
+          that takes 222 px. Cosmos's default, 10 rem, wraps it from the lg text size. */}
       <HealthCheckList
         ariaLabel="Probes"
         checks={checks}
