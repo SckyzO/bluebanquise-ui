@@ -7,7 +7,7 @@ import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName } from './fixtures/hosts';
+import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
 import { DANGER_LINE_TONE, TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';

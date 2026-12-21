@@ -55,6 +55,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// The download tests stub the object URLs: the last test of the file checks they are back.
+const OBJECT_URLS = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+
+// Spies, not an assignment: vi.restoreAllMocks() puts the real functions back after the test.
+function stubObjectUrls() {
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  return vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:config');
+}
+
 // What the rest of the UI sees of the config, and where the router is, next to the page.
 function Probe() {
   const { clusterName, links } = useConfig();
@@ -821,8 +830,7 @@ describe('the Settings page', () => {
   });
 
   it('Download config.json produces the saved config', async () => {
-    const create = vi.fn(() => 'blob:config');
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const create = stubObjectUrls();
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin');
     type('Cluster name', 'orion');
@@ -937,8 +945,7 @@ describe('the Tile expressions section', () => {
   });
 
   it('Download config.json carries the saved expressions', async () => {
-    const create = vi.fn(() => 'blob:config');
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const create = stubObjectUrls();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin', DATA);
     type('GPU allocated', 'avg(gpu_util)');
@@ -1158,8 +1165,7 @@ describe('the Operations thresholds', () => {
   });
 
   it('Download config.json carries the saved thresholds', async () => {
-    const create = vi.fn(() => 'blob:config');
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const create = stubObjectUrls();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     show('admin', OPERATIONS);
     typeNumber('No update after', '60');
@@ -1504,5 +1510,14 @@ describe('the Custom links card', () => {
     fireEvent.click(discard);
     expect(screen.queryByRole('textbox', { name: /^Name, / })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Cluster' }));
+  });
+});
+
+// Last in the file, so after every download test: a stub that outlived its test would stay on
+// URL for every later test of the file.
+describe('after the download tests', () => {
+  it('leaves URL.createObjectURL and URL.revokeObjectURL as they were', () => {
+    expect(URL.createObjectURL).toBe(OBJECT_URLS.create);
+    expect(URL.revokeObjectURL).toBe(OBJECT_URLS.revoke);
   });
 });

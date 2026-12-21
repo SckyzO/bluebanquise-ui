@@ -7,7 +7,7 @@ import { DataSourceProvider } from '../../data/source';
 import type { LogLine } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture } from '../../data/fixtures/hosts';
 import { JobsCard } from './JobsCard';
 import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
