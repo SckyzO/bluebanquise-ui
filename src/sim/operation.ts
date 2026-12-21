@@ -136,7 +136,7 @@ function apply(w: World, h: SimHost, action: PowerAction): { ok: boolean; detail
     // its slurmd fails.
     if (h.slurm !== null) {
       after(w, up, () => {
-        if (h.power.state === 'on') restoreNode(h);
+        if (h.power.state === 'on') restoreNode(w, h);
       });
     }
   }

@@ -37,10 +37,11 @@ describe('computeAlerts', () => {
     expect(find(w, 'NodeDown', 'c001')).toBeUndefined();
   });
 
-  it('derives NodeDown for a node whose BMC is gone and which Slurm lost, not for c330', () => {
+  it('derives NodeDown for a node whose rack lost its power, whatever Slurm says, not for c330', () => {
     const w = createWorld(NOW);
-    host(w, 'c001').power = { state: 'bmc', detail: 'no route to host' };
-    host(w, 'c001').slurm!.down = true;
+    // Resumed during the outage, the node is in production again: it still runs nothing.
+    host(w, 'c001').power = { state: 'bmc', detail: 'no route to host', lost: true };
+    expect(host(w, 'c001').slurm).toMatchObject({ down: false, drain: false });
     run(w, 1);
     expect(find(w, 'NodeDown', 'c001')).toMatchObject({ state: 'firing', severity: 'critical' });
     expect(find(w, 'NodeDown', 'c330')).toBeUndefined();
@@ -109,9 +110,8 @@ describe('computeAlerts', () => {
     const w = createWorld(NOW);
     // c212: switched off, the BMC answers.
     expect(find(w, 'NodeDown', 'c212')?.summary).toBe('c212 is not answering (node_exporter down)');
-    // c001 loses its BMC and Slurm marks it down.
-    host(w, 'c001').power = { state: 'bmc', detail: '' };
-    host(w, 'c001').slurm!.down = true;
+    // c001's rack loses its power, the BMC with it.
+    host(w, 'c001').power = { state: 'bmc', detail: '', lost: true };
     run(w, 1);
     expect(find(w, 'NodeDown', 'c001')?.summary).toBe(
       'c001 is not answering (node_exporter down, BMC unreachable)'

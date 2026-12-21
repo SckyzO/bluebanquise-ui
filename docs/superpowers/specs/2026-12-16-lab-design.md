@@ -241,7 +241,7 @@ users files: lab/users/ mounted read-only at /etc/bluebanquise/webui in site and
 
 - **`upAt` per host:** when its last boot ended. Power on and reset set it from `bootSequence`, and so does the rack scenario's return of power. The node exporter view uses it for `node_boot_time_seconds`, and does not answer before it. A host not booted during the run reports a boot some days before the run's start, taken from the hash.
 - **`xid` per GPU host:** the last Xid of each GPU. The GPU scenario's step 2 sets GPU 2 to 79, next to the alert it already pushes. Step 6 (the GPU swap) clears it.
-- **The lab's "host answers" predicate,** in the exporter views only. A host does not answer when it is off, when its BMC is mute while Slurm lost it (a rack without power, the condition of the world's `NodeDown`), or while it boots (`w.now` before `upAt`). Only the lab counts a booting host as not answering. The browser keeps `derivedAlerts` as it is (my call).
+- **The lab's "host answers" predicate,** in the exporter views only. A host does not answer when it does not run (`hostRuns` in `world.ts`, which Slurm's `slurmdAnswers` reads too): when it is off, when it has no power at all (`power.lost`, a rack without power; with off, the condition of the world's `NodeDown`), or while it boots (`w.now` before `upAt`). The browser's `NodeDown` does not fire while a host boots (my call).
 
 The browser's behavior does not change: the scenario tests stay green as they are.
 

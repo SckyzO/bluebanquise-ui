@@ -306,7 +306,11 @@ const rack: Scenario = {
         rackHosts().forEach((name, i) =>
           later(i * 90, (w) => {
             const h = host(w, name);
-            h.power = { state: 'bmc', detail: 'Redfish: no route to host (rack power lost)' };
+            h.power = {
+              state: 'bmc',
+              detail: 'Redfish: no route to host (rack power lost)',
+              lost: true,
+            };
             loseNode(w, h);
             probePass(w, h, w.now, later);
           })
@@ -334,7 +338,7 @@ const rack: Scenario = {
             h.power = { state: 'on', detail: '' };
             const up = bootSequence(w, h, 0, 'on');
             after(w, up, () => {
-              if (h.power.state === 'on') restoreNode(h);
+              if (h.power.state === 'on') restoreNode(w, h);
             });
           })
         ),

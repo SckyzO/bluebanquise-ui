@@ -3,7 +3,7 @@
 // snapshots show, as the client will make them from the polled data (data/feed.ts).
 import { uuid } from './rng';
 import { supervisionState } from './supervision';
-import type { SimAlert, SimSilence, World } from './world';
+import { powered, type SimAlert, type SimSilence, type World } from './world';
 
 /** Alertmanager keeps an expired silence for 120 h. */
 const SILENCE_RETENTION = 120 * 3600e3;
@@ -32,22 +32,23 @@ export function fingerprint(a: SimAlert): string {
   return hash.toString(16).padStart(16, '0');
 }
 
-// The alerts the hosts cause now: a host that is off, or whose BMC does not answer while Slurm lost
-// the node too (a rack without power: the node itself is gone, not only its BMC), one in error (not
-// in maintenance), one whose BMC does not answer.
+// The alerts the hosts cause now: a host that is off or without power (a rack that lost its power:
+// the node itself is gone, not only its BMC), one in error (not in maintenance), one whose BMC does
+// not answer. A host that boots raises no NodeDown: a boot ends well before the host-down rules'
+// `for` (15 s for the lab's DemoHostDown, 5 min for HostInstanceDown).
 function derivedAlerts(w: World, now: number): SimAlert[] {
   const list: SimAlert[] = [];
   for (const h of w.hosts) {
     const name = h.inv.name;
     const base = { host: name, since: now, state: 'firing', derived: true } as const;
-    const gone = h.power.state === 'bmc' && h.slurm?.down === true;
-    if (h.power.state === 'off' || gone) {
+    if (!powered(h)) {
+      const bmc = h.power.state === 'bmc' ? ', BMC unreachable' : '';
       list.push({
         ...base,
         name: 'NodeDown',
         severity: 'critical',
         rack: h.inv.rack,
-        summary: `${name} is not answering (node_exporter down${gone ? ', BMC unreachable' : ''})`,
+        summary: `${name} is not answering (node_exporter down${bmc})`,
       });
     }
     if (supervisionState(h) === 'error') {

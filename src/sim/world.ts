@@ -66,8 +66,12 @@ export interface SimHost {
    * it has room.
    */
   outOfMemorySince: number | null;
-  /** `detail` says why the BMC did not answer. */
-  power: { state: PowerState; detail: string };
+  /**
+   * The power as the BMC tells it; `detail` says why the BMC did not answer. `lost`: the host has
+   * no power at all, its BMC with it, as in a rack that lost its power. No BMC can tell it, so
+   * `state` says only that the BMC does not answer; the host runs nothing (`powered`).
+   */
+  power: { state: PowerState; detail: string; lost?: boolean };
   /** null for a host that is not a Slurm node. */
   slurm: SlurmNode | null;
 }
@@ -282,6 +286,15 @@ export function host(w: World, name: string): SimHost {
   if (h === undefined) throw new Error(`${name} is not in the inventory`);
   return h;
 }
+
+/**
+ * The host has power and is not powered off: it runs, or boots. A host whose BMC does not answer
+ * may still run, as c330 does; one that lost its power (`power.lost`) does not.
+ */
+export const powered = (h: SimHost): boolean => h.power.state !== 'off' && h.power.lost !== true;
+
+/** The host runs: it is powered and has booted, so its daemons (node_exporter, slurmd) answer. */
+export const hostRuns = (w: World, h: SimHost): boolean => powered(h) && w.now >= h.upAt;
 
 /** Adds an event, newest first, within the events cap. */
 export function pushEvent(w: World, event: Omit<ClusterEvent, 'id'>): void {

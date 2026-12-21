@@ -6,7 +6,8 @@ import { createSimulatorSource } from './index';
 import { createDirector } from './director';
 import { INVENTORY } from './inventory';
 import { SCENARIOS } from './scenarios';
-import { dcgmMetrics } from './serialize/exporters';
+import { dcgmMetrics, nodeExporterMetrics } from './serialize/exporters';
+import { resume } from './slurm-actions';
 import { advance, createWorld, host as simHost } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -354,6 +355,34 @@ describe('the rack scenario', () => {
     expect(notifications[0].title).toBe('NodeDown: 32 alerts, one notification');
     unsubscribe();
   });
+
+  it(
+    'keeps a rack node resumed during the outage dark: not responding, NodeDown, no node_exporter',
+    () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select('rack');
+      source.director.next();
+      vi.advanceTimersByTime(20_000);
+      // An operator resumes c130 while its rack has no power: no slurmd can answer.
+      resume(world, ['c130'], 'jdoe');
+      vi.advanceTimersByTime(1000);
+      expect(simHost(world, 'c130').slurm).toMatchObject({ drain: false, down: false });
+      const c130 = () => source.getSnapshot().hosts.find((h) => h.name === 'c130')!;
+      const nodeDown = () =>
+        source.getSnapshot().alerts.find((a) => a.name === 'NodeDown' && a.host === 'c130');
+      expect(c130()).toMatchObject({ power: 'bmc', slurm: 'down', packs: { slurm: 'error' } });
+      expect(nodeDown()?.state).toBe('firing');
+      expect(nodeExporterMetrics(world, 'c130')).toBeNull();
+      // Slurm's SlurmdTimeout, 300 s, sets it down again.
+      vi.advanceTimersByTime(300_000);
+      expect(c130()).toMatchObject({ slurm: 'down', slurmReason: 'Not responding' });
+      expect(nodeDown()?.state).toBe('firing');
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it(
     'ends with the rack in production again but c145, whose slurmd still fails',

@@ -5,6 +5,7 @@ import { int, pick } from './rng';
 import {
   after,
   host,
+  hostRuns,
   type PendingJob,
   type SimHost,
   type SimJob,
@@ -98,21 +99,21 @@ const syncGpus = (node: SlurmNode): void => {
 
 // A node takes a new job when it is in production: not drained, not down, powered on, not in
 // maintenance, and its slurmd answers (sinfo: a node marked `*` is not allocated any new work).
-const takesJobs = (h: SimHost, partition: string) =>
+const takesJobs = (w: World, h: SimHost, partition: string) =>
   h.slurm !== null &&
   h.group.partition === partition &&
   !h.slurm.drain &&
   !h.slurm.down &&
   h.power.state === 'on' &&
   h.sup.maintenance === null &&
-  slurmdAnswers(h);
+  slurmdAnswers(w, h);
 
 /**
  * Starts a job from its request at `start`, or gives null when it does not fit now. A job on one
  * node that may share takes a node already busy first; any other takes idle nodes, side by side.
  */
 export function spawnJob(w: World, p: PendingJob, start: number): SimJob | null {
-  const pool = w.hosts.filter((h) => takesJobs(h, p.partition));
+  const pool = w.hosts.filter((h) => takesJobs(w, h, p.partition));
   let nodes: SimHost[];
   let per = p.perNode;
   if (p.shared) {
@@ -281,12 +282,10 @@ function slurmdFails(h: SimHost): boolean {
   );
 }
 
-// Slurm hears from the node's slurmd: its host is not powered off, and its slurmd does not fail.
-// A host whose BMC does not answer may still run, as c330 does: only a host that is off counts. The
-// rack scenario's nodes without power are 'bmc' too: only their down state says they are dark, and
-// a resume clears it.
-function slurmdAnswers(h: SimHost): boolean {
-  return h.power.state !== 'off' && !slurmdFails(h);
+// Slurm hears from the node's slurmd: its host runs (powered, not booting: its slurmd registers
+// once the boot ends), and its slurmd does not fail.
+function slurmdAnswers(w: World, h: SimHost): boolean {
+  return hostRuns(w, h) && !slurmdFails(h);
 }
 
 // slurm.conf SlurmdTimeout: how long slurmctld waits for the slurmd of a node to answer before it
@@ -296,25 +295,26 @@ const SLURMD_TIMEOUT_MS = 300_000;
 /**
  * Slurm hears nothing from the node, as sinfo marks it with `*`: it is down, or in production
  * while its slurmd does not answer (a node resumed that never registered: its slurmd fails, or its
- * host is off). The simulator writes a drained node without `*`, as it does a drained node powered
- * off.
+ * host is off or without power; or a node whose host boots). The simulator writes a drained node
+ * without `*`, as it does a drained node powered off.
  */
-export function notResponding(h: SimHost): boolean {
+export function notResponding(w: World, h: SimHost): boolean {
   const node = h.slurm!;
-  return node.down || (!node.drain && !slurmdAnswers(h));
+  return node.down || (!node.drain && !slurmdAnswers(w, h));
 }
 
 /**
  * A resume asks the node's slurmd to register (scontrol: RESUME gives IDLE and NoResp until it
- * does). A slurmd that fails, or a host that is off, never answers: once SlurmdTimeout has passed,
- * Slurm sets the node down, not responding, unless it is already down or drained by then, or its
- * slurmd answers (its host was powered on, or its slurmd came back). Each resume waits on its own:
- * the first wait to end with the node in production and still silent sets it down.
+ * does). A slurmd that fails, or a host that is off or without power, never answers: once
+ * SlurmdTimeout has passed, Slurm sets the node down, not responding, unless it is already down or
+ * drained by then, or its slurmd answers (its host was powered on and booted, or its slurmd came
+ * back). Each resume waits on its own: the first wait to end with the node in production and still
+ * silent sets it down.
  */
 export function waitForSlurmd(w: World, h: SimHost): void {
-  if (slurmdAnswers(h)) return;
+  if (slurmdAnswers(w, h)) return;
   after(w, SLURMD_TIMEOUT_MS, () => {
-    if (!h.slurm!.down && !h.slurm!.drain && !slurmdAnswers(h)) loseNode(w, h);
+    if (!h.slurm!.down && !h.slurm!.drain && !slurmdAnswers(w, h)) loseNode(w, h);
   });
 }
 
@@ -322,9 +322,9 @@ export function waitForSlurmd(w: World, h: SimHost): void {
  * The host of a node Slurm marked not responding has booted: its slurmd answers again, and the node
  * is back in production. A node whose slurmd fails stays down: Slurm still hears nothing from it.
  */
-export function restoreNode(h: SimHost): void {
+export function restoreNode(w: World, h: SimHost): void {
   const node = h.slurm!;
-  if (node.down && node.reason === 'Not responding' && slurmdAnswers(h))
+  if (node.down && node.reason === 'Not responding' && slurmdAnswers(w, h))
     Object.assign(node, { down: false, reason: '', reasonAt: null });
 }
 

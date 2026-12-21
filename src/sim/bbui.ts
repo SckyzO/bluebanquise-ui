@@ -16,6 +16,7 @@ import {
 } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
 import { expireSilence, silenceState } from './alerts';
+import { notResponding } from './slurm';
 import { supervisionState } from './supervision';
 import { host, type SimHost, type Step, type World } from './world';
 
@@ -264,11 +265,12 @@ export function releaseHosts(w: World, hosts: string[], user: string): void {
 
 /**
  * A host is clear when the packs that judge it vouch for it, fresh: Supervision probed it, its last
- * pass is not stale, and it is not in error or maintenance; a Slurm node is idle, mixed or allocated,
- * from a Slurm read that is not stale; and no alert fires on it, silenced, inhibited or neither: a
- * silence mutes the alert, not the problem, and Now keeps its item. A pending alert does not fire
- * yet. A stale Slurm holds its own nodes only. Operation does not count, as for the
- * host page's production state: a host powered off fails its SSH check, so Supervision says it.
+ * pass is not stale, and it is not in error or maintenance; a Slurm node is idle, mixed or allocated
+ * and responds (no `*`), from a Slurm read that is not stale; and no alert fires on it, silenced,
+ * inhibited or neither: a silence mutes the alert, not the problem, and Now keeps its item. A
+ * pending alert does not fire yet. A stale Slurm holds its own nodes only. Operation does not count,
+ * as for the host page's production state: a host powered off fails its SSH check, so Supervision
+ * says it.
  * The worker's rule of the store design, section 7.
  */
 function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
@@ -276,7 +278,9 @@ function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
   // A host Supervision never probed is one no pack vouches for.
   if (supervisionState(h) !== 'ok' || isStale(h.sup.last, supervision.refresh, w.now)) return false;
   if (h.slurm !== null) {
-    if (isStale(slurm.asOf, slurm.refresh, w.now) || h.slurm.drain || h.slurm.down) return false;
+    if (isStale(slurm.asOf, slurm.refresh, w.now)) return false;
+    // A node that is down does not respond either.
+    if (h.slurm.drain || notResponding(w, h)) return false;
   }
   return !alerting.has(h.inv.name);
 }

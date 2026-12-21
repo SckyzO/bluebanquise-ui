@@ -64,12 +64,14 @@ describe('hostAnswers', () => {
     expect(dcgmMetrics(w, 'g001')).toBeNull();
   });
 
-  it('is false for a mute BMC when Slurm lost the node, true when Slurm has it', () => {
+  it('is false for a host whose rack lost its power, whatever Slurm says; true for a mute BMC alone', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c010');
     h.power = { state: 'bmc', detail: 'no answer' };
     expect(hostAnswers(w, h)).toBe(true);
-    h.slurm!.down = true;
+    // Resumed during the outage, the node is in production again: it still runs nothing.
+    h.power = { state: 'bmc', detail: 'no route to host (rack power lost)', lost: true };
+    expect(h.slurm).toMatchObject({ down: false, drain: false });
     expect(hostAnswers(w, h)).toBe(false);
     expect(nodeExporterMetrics(w, 'c010')).toBeNull();
     expect(host(w, 'c330').power.state).toBe('bmc');

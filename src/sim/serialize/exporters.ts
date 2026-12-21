@@ -6,7 +6,7 @@ import { partitionsOf } from '../inventory';
 import { hash, hostSample, loadRatio } from '../metrics';
 import { slurmState } from '../slurm';
 import { supervisionState } from '../supervision';
-import { host, type SimHost, type World } from '../world';
+import { host, hostRuns, type SimHost, type World } from '../world';
 import { slurmHosts } from './slurm';
 
 /** The text format of client_golang. */
@@ -49,13 +49,11 @@ function family(name: string, help: string, type: 'gauge' | 'counter', samples: 
 const text = (families: string[]): string => families.join('');
 
 /**
- * Whether the host's exporters answer a scrape: not while it is off, while its BMC is mute and Slurm
- * lost the node too (the condition of the world's `NodeDown`), or while it boots.
+ * Whether the host's exporters answer a scrape: while it runs, not while it is off, without power or
+ * booting.
  */
 export function hostAnswers(w: World, h: SimHost): boolean {
-  if (h.power.state === 'off') return false;
-  if (h.power.state === 'bmc' && h.slurm?.down === true) return false;
-  return w.now >= h.upAt;
+  return hostRuns(w, h);
 }
 
 /** The name of the BMC of a host, as the simulator's console names it. */
