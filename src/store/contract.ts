@@ -8,7 +8,11 @@ import type { PlanInput } from '../data/plans';
 import type { Identity } from '../data/source';
 import type { Awaitable, StoreOperations } from './operations';
 
-/** One store to run the suite on, made fresh for each case. */
+/**
+ * One store to run the suite on, made fresh for each case. The store's worker does not run during
+ * a case (a store that runs one pauses it for the suite), so nothing ends a claim on the `free`
+ * nodes mid-case.
+ */
 export interface StoreHarness {
   /** The store's clock, ms: the time a write made now is stamped with. */
   now(): number;

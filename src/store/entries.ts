@@ -17,7 +17,7 @@ export interface StoreEntry {
   serial: string | null;
   ticket: string | null;
   by: string;
-  /** World clock, ms. */
+  /** Ms since 1970. */
   at: number;
   /** End maintenance and Resume: when the hosts left production, as the client saw it. */
   outSince?: number | null;

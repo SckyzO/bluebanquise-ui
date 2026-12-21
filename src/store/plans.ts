@@ -16,7 +16,7 @@ export interface StorePlan {
   kind: PlanKind;
   hosts: string[];
   reason: string;
-  /** When it drains: never before it was made, and now when startPlanNow comes before it. */
+  /** When it drains: never before it was made, and moved to now when the plan starts early. */
   drainAt: number;
   startsAt: number;
   /** End now moves it to the moment the plan ended. */
@@ -31,7 +31,7 @@ export interface StorePlan {
   held: string[];
   /** When it was cancelled, null otherwise: its end stays as planned, so the calendar keeps its slot. */
   cancelledAt: number | null;
-  /** Its end or its cancel ran, and its return waits for its jobs: `planWorker` runs it then. */
+  /** Its end or its cancel ran: its return waits for its jobs, then the store's worker runs it. */
   returning: boolean;
   /** Whether its drain step ran. */
   drainRan: boolean;

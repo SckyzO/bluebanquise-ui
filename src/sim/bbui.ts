@@ -271,7 +271,8 @@ const FIRST_SEEN_KEPT = 86_400_000;
  * store holds keeps its time, a new one takes `at`. A key goes a day after it was last sent, not at
  * once: a UI whose pack went stale sends none, and the times must not start over when the pack comes
  * back. The revision moves only when a key comes or goes, as the board shows the times alone. Who
- * may report is the source's to check, as for the journal: phase 2's store answers a viewer 403.
+ * may report is the caller's to check (src/sim/store.ts), as for the journal: a viewer's report
+ * changes nothing there, and the server answers it 403.
  */
 export function reportFirstSeen(w: World, at: number, keys: string[]): void {
   const { firstSeen } = w.bbui;

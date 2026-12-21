@@ -188,7 +188,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
     reportFirstSeen(at, keys) {
       const revision = world.bbui.revision;
-      // A viewer's report changes nothing: the store answers it 403.
+      // A viewer's report changes nothing here; the server answers it 403.
       simStore(world, identity).reportFirstSeen(at, keys);
       // A key kept as it was changes nothing the board shows.
       if (world.bbui.revision !== revision) publish();

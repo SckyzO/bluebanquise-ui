@@ -7,7 +7,7 @@ export interface StoreClaim {
   id: string;
   hosts: string[];
   by: string;
-  /** World clock, ms. */
+  /** Ms since 1970. */
   since: number;
 }
 

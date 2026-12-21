@@ -1,6 +1,6 @@
 // BBUI's store as one user calls it, in the wire of wire.ts ("BBUI store, API v1"): what the UI's
 // store calls use today, and nothing more. The simulator answers at once (src/sim/store.ts), a
-// server over HTTP.
+// server over HTTP, later.
 import type { JournalQuery } from '../data/model';
 import type { PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';

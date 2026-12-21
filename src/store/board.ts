@@ -69,8 +69,9 @@ export interface BoardStore {
 }
 
 /**
- * `GET /api/v1/board?today=<ISO>` for `who`, `today` being midnight in their zone, at `now`. A
- * viewer gets no text, no title and no first-seen key (Operations spec, section 11).
+ * `GET /api/v1/board?today=<ISO>` for `who`, `today` being midnight in their zone, at `now`.
+ * A viewer gets no text, no title, no plan reason and no first-seen key (Operations spec,
+ * section 11).
  */
 export function buildBoard(
   store: BoardStore,

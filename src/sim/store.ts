@@ -40,7 +40,8 @@ export function simStore(w: World, who: Identity) {
     release: (hosts) => releaseHosts(w, hosts, who.user),
     markRead: () => markRead(w, who.user),
     reportFirstSeen(at, keys) {
-      // The store answers a viewer 403, as for the journal: the keys carry Slurm reasons.
+      // A viewer's report changes nothing here, and the server answers it 403: its keys carry
+      // Slurm reasons.
       if (!readsText(who.role)) return;
       reportFirstSeen(w, at, keys);
     },
