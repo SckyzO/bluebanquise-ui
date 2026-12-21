@@ -21,7 +21,7 @@ import { createSimulatorSource } from '../../sim';
 import { createWorld, type World } from '../../sim/world';
 import { createJobsOn } from './jobsOn';
 import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture } from '../../data/fixtures/hosts';
 import { HostPageHeader } from './HostPageHeader';
 import { productionOf, type HostInput } from './production';
 

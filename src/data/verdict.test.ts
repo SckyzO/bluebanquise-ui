@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostFixture } from '../pages/host/fixtures/hosts';
+import { hostFixture } from './fixtures/hosts';
 import { durationText } from './age';
 import type { Alert, Host, SlurmJob } from './model';
 import { latchedAt, toHandle, type HostInput } from './production';

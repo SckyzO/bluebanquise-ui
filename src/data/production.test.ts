@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Host, LogbookEntry } from './model';
-import { hostFixture } from '../pages/host/fixtures/hosts';
+import { hostFixture } from './fixtures/hosts';
 import {
   holdsClaim,
   latchedAt,
