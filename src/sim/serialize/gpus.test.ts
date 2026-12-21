@@ -118,20 +118,25 @@ describe('gpuNow', () => {
     expect([replays['0'], replays['1'], replays['3']]).toEqual([0, 0, 0]);
   });
 
-  it('counts the replays of a 7-day range from the ring, the same or more 5 s later', () => {
+  const replaysOf = (wire: ReturnType<typeof gpuNow>, gpu = '2') =>
+    Number(wire.pcieReplays.data.result.find((r) => r.metric.gpu === gpu)!.value[1]);
+
+  it('counts the replays of a 7-day range from the counter, the same or more 5 s later', () => {
     const w = createWorld(NOW);
     host(w, 'g042').heat = 24;
-    const replaysOf = (wire: ReturnType<typeof gpuNow>) =>
-      Number(wire.pcieReplays.data.result.find((r) => r.metric.gpu === '2')!.value[1]);
+    // 16 minutes of heat: the 15-minute ring has moved past its start, and slides on replays.
+    let end = NOW;
+    for (let s = 1; s <= 192; s++) sampleMetrics(w, (end += 5000));
+    expect(gpuSeries(w, 'g042', 2, 'gpuReplays')[0][0]).toBeGreaterThan(w.runStart);
     const counts: number[] = [];
-    for (let s = 1; s <= 6; s++) {
-      const end = NOW + s * 5000;
-      sampleMetrics(w, end);
-      // A week covers the whole run: every replay GPU 2 has counted since its driver loaded, the
-      // week's 28-minute step notwithstanding.
+    for (let s = 1; s <= 12; s++) {
+      sampleMetrics(w, (end += 5000));
+      // The week starts before the run: it counts every replay GPU 2 has counted since its
+      // driver loaded, those the ring no longer holds included.
       const week = replaysOf(gpuNow(w, { host: 'g042', start: end - 7 * DAY, end }));
-      expect(week, `+${s * 5} s`).toBe(gpuTotals(w, 'g042', 2).replays);
       counts.push(week);
+      expect(counts.at(-2) ?? 0, `+${s * 5} s`).toBeLessThanOrEqual(week);
+      expect(week, `+${s * 5} s`).toBe(gpuTotals(w, 'g042', 2).replays);
       // A window inside the ring sums its samples there, the start left out.
       const ring = gpuSeries(w, 'g042', 2, 'gpuReplays').filter(
         ([t]) => t > end - 20_000 && t <= end
@@ -141,8 +146,46 @@ describe('gpuNow', () => {
         ring.reduce((sum, [, v]) => sum + v, 0)
       );
     }
-    expect(counts[0]).toBeGreaterThan(0);
-    for (let k = 1; k < counts.length; k++) expect(counts[k]).toBeGreaterThanOrEqual(counts[k - 1]);
+  });
+
+  it('counts the replays of a heat the ring no longer holds on a range from before the run', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g042');
+    h.heat = 24;
+    let end = NOW;
+    for (let s = 1; s <= 12; s++) sampleMetrics(w, (end += 5000));
+    // 16 minutes cool: no replay left in the 15-minute ring.
+    h.heat = 0;
+    for (let s = 1; s <= 192; s++) sampleMetrics(w, (end += 5000));
+    expect(gpuSeries(w, 'g042', 2, 'gpuReplays').every(([, v]) => v === 0)).toBe(true);
+    const counted = gpuTotals(w, 'g042', 2).replays;
+    expect(counted).toBeGreaterThan(0);
+    const wire = gpuNow(w, { host: 'g042', start: end - 7 * DAY, end });
+    expect(replaysOf(wire)).toBe(counted);
+    // Since the run started, as the 7 days: the start is in the run's own past, not in the ring.
+    expect(replaysOf(gpuNow(w, { host: 'g042', start: w.runStart, end }))).toBe(counted);
+    expect([replaysOf(wire, '0'), replaysOf(wire, '1'), replaysOf(wire, '3')]).toEqual([0, 0, 0]);
+  });
+
+  it('counts no replay after a paused end the ring has moved past', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g042');
+    h.heat = 24;
+    let end = NOW;
+    for (let s = 1; s <= 12; s++) sampleMetrics(w, (end += 5000));
+    const paused = end;
+    const atPause = gpuTotals(w, 'g042', 2).replays;
+    // The heat goes on a minute past the pause, then 16 minutes cool.
+    for (let s = 1; s <= 12; s++) sampleMetrics(w, (end += 5000));
+    h.heat = 0;
+    for (let s = 1; s <= 192; s++) sampleMetrics(w, (end += 5000));
+    expect(gpuTotals(w, 'g042', 2).replays).toBeGreaterThan(atPause);
+    expect(gpuSeries(w, 'g042', 2, 'gpuReplays')[0][0]).toBeGreaterThan(paused);
+    // The counter at the pause is gone with the ring: the window counts the ring's part of it,
+    // none here, and never the replays that came after it.
+    const got = replaysOf(gpuNow(w, { host: 'g042', start: paused - 7 * DAY, end: paused }));
+    expect(got).toBeLessThanOrEqual(atPause);
+    expect(got).toBe(0);
   });
 
   it('counts the energy and the replays across a boot', () => {

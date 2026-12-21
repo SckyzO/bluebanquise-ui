@@ -9,7 +9,7 @@ import type {
 } from '../../data/wire';
 import { GPU_BUS_IDS, GPU_MEMORY_BYTES, GPU_MODEL } from '../gpus';
 import { gpuRangeSeries } from '../history';
-import { gpuSeries } from '../metrics';
+import { gpuSeries, gpuTotals } from '../metrics';
 import { hostRuns } from '../power';
 import { host, type World } from '../world';
 
@@ -82,10 +82,16 @@ const vector = (
 
 /**
  * What the GPUs table asks: each gauge is the value at `end`, the counters' increases are over
- * `(start, end]`. The energy is summed on the range's step. The replays are the sum of the ring's
- * own samples in that window, each the replays of its 5 s: one sample a step, scaled by the step,
- * would make a week's count jump as the window moves, and the generated past before the ring has
- * no replay to count. A host that does not run, or that has no GPU, answers empty vectors.
+ * `(start, end]`. The energy is summed on the range's step. The replays are the counter's increase
+ * where it is known, and the ring's own samples (each the replays of its 5 s) elsewhere; one
+ * sample a step, scaled by the step, would make a week's count jump as the window moves:
+ * - a window that starts at or before the world's creation, where the counter starts at 0, counts
+ *   the counter at `end`: its total less the ring's samples after `end`, while the ring still holds
+ *   every one of them (a pause the ring has moved past falls to the next case);
+ * - any other window counts the ring's samples inside it: all of its replays when the ring reaches
+ *   back to its start, else those of the part it covers. The replays before the ring count 0, as
+ *   the generated past has none.
+ * A host that does not run, or that has no GPU, answers empty vectors.
  */
 export function gpuNow(w: World, q: { host: string; start: number; end: number }): GpuNowWire {
   const h = host(w, q.host);
@@ -111,13 +117,21 @@ export function gpuNow(w: World, q: { host: string; start: number; end: number }
       (total, [, v]) => (Number.isFinite(v) ? total + v : total),
       0
     );
-  const replays = (gpu: number) =>
-    Math.round(
-      gpuSeries(w, q.host, gpu, 'gpuReplays').reduce(
-        (total, [t, v]) => (t > q.start && t <= q.end ? total + v : total),
-        0
-      )
+  const replays = (gpu: number) => {
+    const ring = gpuSeries(w, q.host, gpu, 'gpuReplays');
+    // Only the live samples, after the world's creation, advance the counter: the backfill's do
+    // not. Its value at `end` is known while the ring still holds every sample after `end`.
+    const after = Math.max(q.end, w.runStart);
+    const fromCounter = q.start <= w.runStart && ring.length > 0 && ring[0][0] <= after;
+    const counted = ring.reduce(
+      (total, [t, v]) =>
+        Number.isFinite(v) && (fromCounter ? t > after : t > q.start && t <= q.end)
+          ? total + v
+          : total,
+      0
     );
+    return Math.round(fromCounter ? gpuTotals(w, q.host, gpu).replays - counted : counted);
+  };
   const total = (get: (gpu: number) => number) =>
     vector(
       q.host,
