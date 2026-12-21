@@ -21,6 +21,7 @@ import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { NO_UPDATE_TONE, ageTone, formatDuration, noUpdateText } from './age';
+import { nodeCount } from './planned';
 import { ROW_NODES } from './rowFocus';
 import { STAGE_ORDER, freeHosts, holderNames, titleOf } from './rows';
 import { STAGE_INTENT } from './stageIntent';
@@ -159,8 +160,6 @@ function What({
   );
 }
 
-const nodes = (n: number) => `${n} ${n === 1 ? 'node' : 'nodes'}`;
-
 /**
  * "c[129-160] (r05, 32)": the set, the racks that name the item, the count. It names the row's nodes
  * for the focus to find the row by (`rowFocus.ts`).
@@ -170,7 +169,7 @@ function Nodes({ row }: { row: Row }) {
   const racks = whole?.racks ?? [];
   const outside = whole?.outside ?? 0;
   const where = [
-    racks.length > 0 ? racks.join(', ') + (outside > 0 ? ` + ${nodes(outside)}` : '') : null,
+    racks.length > 0 ? racks.join(', ') + (outside > 0 ? ` + ${nodeCount(outside)}` : '') : null,
     row.hosts.length > 1 ? String(row.hosts.length) : null,
   ].filter((part) => part !== null);
   return (
