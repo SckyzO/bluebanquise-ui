@@ -345,7 +345,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | `POST /plans/<id>/start` | none | 200: a waiting plan runs its late steps now; 409 unless waiting | Operator |
 
 - `POST /notes` also accepts `alert: { fingerprint, alertname }` (section 9).
-- **Cancel and End now** (#52) change their 409 rules (section 7): Cancel is accepted while `scheduled` or `waiting`, and End now while `running`.
+- **Cancel and End now** (#52) change their 409 rules (section 7): Cancel is accepted while `scheduled` or `waiting`, and End now while `running` and not already ending: once its end has run, a plan stays `running` while its return waits for its jobs, and a second End now is refused.
 - **Every body-less write** still needs `Content-Type: application/json`, as in the packs.
 
 **The packs' summary contract** (maintainer). BBUI answers contract v1, so it can be listed in `bluebanquise_webui_packs` and appear in the federator's menu, tiles and packs page. These two routes sit at `<base>/api/`, where the federator looks, outside v1:
@@ -403,7 +403,7 @@ A node whose probe fails stays in maintenance and drained, and shows in Now, as 
 
 | How it finishes | When | What runs | Final state |
 |---|---|---|---|
-| Its end comes | `running`, at `ends_at` | The return, however late (below) | `ended`, or `held` naming the nodes that did not come back |
+| Its end comes | `running`, at `ends_at` | The return, however late (below) | `ended`, or `held` naming the nodes that did not come back and those a step failed on |
 | End now | `running` | The return, at once | The same |
 | Cancel | `scheduled`, before or after its drain | The return on the nodes already drained; nothing when there are none | `cancelled` |
 | Cancel | `waiting` | The same | `cancelled` |

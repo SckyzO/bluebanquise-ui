@@ -688,7 +688,7 @@ The writes. The POC calls the same operations on the simulated world. The host s
 | `PUT /api/v1/me/last-visit` | none | 200, `{ last_visit }`, now |
 | `POST /api/v1/plans` | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | 201, `BbuiPlan` |
 | `POST /api/v1/plans/<id>/cancel` | `{ reason }` | 200, `BbuiPlan`; 409 unless scheduled |
-| `POST /api/v1/plans/<id>/end` | `{ reason }` | 200, `BbuiPlan`; 409 unless running |
+| `POST /api/v1/plans/<id>/end` | `{ reason }` | 200, `BbuiPlan`; 409 unless running and not already ending |
 | `POST /api/v1/silence-links` | `{ silence_id, hosts }` | 201: expire that silence when the last of these nodes leaves maintenance |
 
 An error answers `{ "error": "<message>" }`: 400 for a text or a window the checks refuse, 404 for an unknown host or plan, 409 for an overlap. Claims, notes and logbook entries write their own journal entries in the store. The client writes only the actions'.
