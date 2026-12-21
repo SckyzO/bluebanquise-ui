@@ -43,31 +43,32 @@ describe('the dcgm families of g042', () => {
   it(
     'g042 runs its four GPUs busy',
     async () => {
+      // The values are polled, not a verdict: a failure prints what Prometheus answered.
       await expect
         .poll(
-          async () => {
-            const s = await query('DCGM_FI_DEV_GPU_UTIL_RATIO{host="g042"}');
-            return s.length === 4 && s.every((x) => +x.value[1] >= 0.9 && +x.value[1] <= 0.99);
-          },
+          async () =>
+            (await query('DCGM_FI_DEV_GPU_UTIL_RATIO{host="g042"}')).map((x) => +x.value[1]),
           { timeout: 60_000, interval: 2000 }
         )
-        .toBe(true);
+        .toSatisfy((v: number[]) => v.length === 4 && v.every((x) => x >= 0.9 && x <= 0.99));
     },
     POLL_TIMEOUT
   );
 
   it(
-    'the energy counter of g042 grows',
+    'the energy counter of g042 grows, by about a minute of power and not by a reset',
     async () => {
+      // 60 s at 700 W is 42 kJ at most: the bound has room for the extrapolation of increase(), and
+      // a counter read as reset (its whole value added) is far above it.
       await expect
         .poll(
-          async () => {
-            const s = await query('increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"}[1m])');
-            return s.length === 4 && s.every((x) => +x.value[1] > 0);
-          },
+          async () =>
+            (await query('increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"}[1m])')).map(
+              (x) => +x.value[1]
+            ),
           { timeout: 60_000, interval: 2000 }
         )
-        .toBe(true);
+        .toSatisfy((v: number[]) => v.length === 4 && v.every((x) => x > 0 && x < 1e5));
     },
     POLL_TIMEOUT
   );
