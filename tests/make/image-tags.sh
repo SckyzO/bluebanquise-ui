@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 # MAKEFLAGS and friends too: run from `make check IMAGE=...`, they would hand it to the sub-make.
-clean_env=(-u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u IMAGE -u E2E_IMAGE)
+clean_env=(-u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u IMAGE -u E2E_IMAGE -u SCREENS_BASE)
 mk() { env "${clean_env[@]}" make -s -n "$@"; }
 
 status=0
@@ -56,7 +56,15 @@ grep -q 'latest' <<< "$out" && fail "clean-e2e-image names latest" "$out"
 # make -n prints the recipe without its leading `-` (ignore the exit status), so read it in the Makefile.
 grep -q "^	-docker image rm \$(E2E_IMAGE)\$" Makefile || fail "clean-e2e-image fails when the image does not exist" "$(grep -n -A2 '^clean-e2e-image' Makefile)"
 
-# 6. Two paths, two tags (the Makefile's directory is the path).
+# 6. test-screens tags its two images after this worktree's e2e tag (the script adds -screens-base
+#    and -screens-head), never latest, and compares with origin/main unless SCREENS_BASE says otherwise.
+out=$(mk test-screens 2>&1) || true
+grep -q "^tests/e2e-lock\.sh tests/screens/screens\.sh origin/main $expected\$" <<< "$out" || fail "test-screens does not compare origin/main under $expected" "$out"
+grep -q 'latest' <<< "$out" && fail "test-screens names latest" "$out"
+out=$(mk test-screens SCREENS_BASE=v1.2.3 2>&1) || true
+grep -q "screens\.sh v1\.2\.3 $expected\$" <<< "$out" || fail "SCREENS_BASE=v1.2.3 is not the base" "$out"
+
+# 7. Two paths, two tags (the Makefile's directory is the path).
 [ "$(tag_for /a/worktree)" != "$(tag_for /b/worktree)" ] || fail "two paths gave one tag" ""
 copy=$(mktemp -d)
 trap 'rm -rf "$copy"' EXIT
@@ -66,5 +74,5 @@ other=$(tag_for "$(cd "$copy" && pwd -P)")
 grep -q "e2e-image.sh $other\$" <<< "$out" || fail "another directory does not get its own tag $other" "$out"
 grep -q "e2e-image.sh $expected\$" <<< "$out" && fail "another directory got this worktree's tag" "$out"
 
-[ "$status" -eq 0 ] && echo "ok: test-e2e-image has a tag per worktree, run and image keep latest"
+[ "$status" -eq 0 ] && echo "ok: test-e2e-image and test-screens have tags per worktree, run and image keep latest"
 exit "$status"
