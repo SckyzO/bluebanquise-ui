@@ -6,7 +6,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 - **Exists:** the `prometheus` or `loki` role has the variable today.
 - **Planned:** the rewrite of the `prometheus` role plans it.
-- **Proposed:** the lab proposes it. These are the four proposals below.
+- **Proposed:** the lab proposes it, in proposals 1 to 4 below. Proposal 5 changes a probe of the Supervision pack, not a variable.
 - **Lab:** only the lab uses it, and it is not proposed.
 
 ## The files
@@ -41,7 +41,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 ## The proposals
 
-Each proposal is an item for the pull request of the rewrite that owns it. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference.
+Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 fixes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how.
 
 ### 1. Inventory labels on every target (the labels and file_sd PR)
 
@@ -124,6 +124,28 @@ rule {
 - **Why.** BBUI's log views filter by function group. Without the label, BBUI has to filter a group by the names of its hosts (lab spec, section 8, `logs.labels.group`). The label has the name of the Prometheus label of proposal 1.
 - **One group per host.** A unit test (`lab/render/alloy.test.ts`) checks that every host of the simulator falls in exactly one rule, its own group. The render refuses a host name that is not a DNS label, since the regex would need it escaped.
 - **Off by default.** Without the variable, the role renders no rule.
+
+### 5. `gpu_nvidia` checks every GPU's temperature (a Supervision pack PR)
+
+The Supervision pack's `ssh_check_gpu_nvidia` (`collections/management/roles/bluebanquise_supervision/files/probes/`) compares one temperature with its argument, 85 °C by default:
+
+```bash
+TEMP=$(nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader | head -n1)
+```
+
+The query prints one line per GPU, and `head -n1` keeps the first. On a node with several GPUs, any GPU after the first can run above the argument while the probe passes. The ECC check of the same script reads the lines of every GPU. The pack README says only that the probe checks the "temperature".
+
+- **The change.** Compare every line with the argument, and fail when a GPU is above it. The message names each such GPU, numbered from 0 in the order of the lines, with its temperature:
+
+  ```text
+  CRITICAL: GPU temperature too high (GPU 2: 92C, threshold 85C)
+  ```
+
+  When several GPUs are above it, they share the parentheses, separated by commas. The "Checks" column of the pack README would then say "temperature of every GPU".
+
+- **The simulator already does it.** Its probe reads each GPU in whole degrees, as nvidia-smi writes them, and writes the same message without `CRITICAL: ` (`hotGpus` in `src/sim/supervision.ts`). The `gpu_nvidia` tests in `src/sim/supervision.test.ts` cover the cases: a GPU at the argument passes, one a degree above fails, several GPUs above are all named, and a host that boots passes, since its GPUs have no reading yet.
+- **Shown by the GPU scenario.** At its first step (`make lab-scenario S=gpu`), GPU 2 of g042 heats to 92 °C, and the simulated probe fails from its next pass. The script as written would pass until step 2, when an Xid line reaches the kernel log.
+- **What changes for a site.** A node with one GPU sees no change. On a node with several, a GPU other than the first above the argument now fails `gpu_nvidia`. The host goes into error until someone acknowledges it, and the site's `actions.on_fail`, if it has one, runs on that first error (the pack README's example drains the node in Slurm). That is the fix, and the collection's release notes should name it as a behaviour change.
 
 ## What only the lab uses
 
