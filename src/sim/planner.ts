@@ -29,6 +29,8 @@ import { after, host, type SimHost, type Step, type World } from './world';
 
 /** The user BBUI's backend runs the plans as. */
 const BBUI = 'bbui';
+/** The user Supervision's on_fail drains a failing node as. */
+const SUPERVISION = 'supervision';
 // The pack actions' own names: a plan's start and return count as the people's do.
 const START_MAINTENANCE = actionName('supervision', 'maintenance start');
 const END_MAINTENANCE = actionName('supervision', 'maintenance stop');
@@ -170,11 +172,17 @@ function sendToSlurm(
 }
 
 // Whether a node is still as the plan left it: drained, or in maintenance, by bbui with the plan's
-// signed reason. A node someone changed since is theirs: the plan leaves it, and it counts as back.
+// signed reason. The plan leaves a node changed since: a person's is theirs, and counts as back.
 const drainedByPlan = (h: SimHost, plan: SimPlan) =>
   h.slurm?.drain === true && h.slurm.reason === `[${BBUI}] ${signed(plan)}`;
 const inPlanMaintenance = (h: SimHost, plan: SimPlan) =>
   h.sup.maintenance?.by === BBUI && h.sup.maintenance.reason === signed(plan);
+// Whether Supervision drained the node since, and no one put it in maintenance after: its on_fail
+// drains a failing node out of maintenance, under its own name. That node has not come back.
+const drainedBySupervision = (h: SimHost) =>
+  h.slurm?.drain === true &&
+  h.slurm.reason.startsWith(`[${SUPERVISION}] `) &&
+  h.sup.maintenance === null;
 
 // The nodes of `names` a step acts on: a node a step failed on goes no further, and a node already
 // in maintenance, or drained by someone else, is left as it was, under why.
@@ -246,8 +254,8 @@ function endStep(w: World, plan: SimPlan): void {
 const running = (w: World, job: string | null) =>
   job !== null && w.actions.some((j) => j.id === job && j.state === 'running');
 
-// A job of the plan still runs: its drain, which drains a node every 160 ms, or its end's probe. A
-// job the jobs cap dropped counts as ended.
+// A job of the plan still runs: its drain, which drains a node every 160 ms, or its end's probe. The
+// jobs cap drops a job only once it has ended.
 const busyPlan = (w: World, plan: SimPlan) =>
   running(w, plan.drainJob) || running(w, plan.probeJob);
 
@@ -275,9 +283,10 @@ function inPlanOrder(plan: SimPlan, names: string[]): string[] {
  * The return (store design, section 7), on what the plan took out itself and only while it is still
  * as the plan left it: End maintenance on the nodes still in its maintenance whose checks all pass
  * with no latched error, then Resume on the nodes it still holds drained, once out of maintenance.
- * A node someone brought back, drained again or put in maintenance since is theirs: it counts as
- * back. Both entries carry the drain time, when the nodes went out. Gives the nodes that did not
- * come back.
+ * A node a person brought back, drained again or put in maintenance since is theirs: it counts as
+ * back. A node it drained that Supervision drained again since, out of maintenance, failed: it has
+ * not come back. Both entries carry the drain time, when the nodes went out. Gives the nodes that
+ * did not come back.
  */
 function bringBack(w: World, plan: SimPlan, failures: Failures): string[] {
   const text = signed(plan);
@@ -294,7 +303,8 @@ function bringBack(w: World, plan: SimPlan, failures: Failures): string[] {
   });
   const resumed = sendToSlurm(w, back, (names) => resume(w, names, BBUI), failures).took;
   if (resumed.length > 0) record(w, plan, RESUME, resumed, text, BBUI, { outSince });
-  return [...inMaintenance.filter((name) => !stopped.has(name)), ...failedOn(failures)];
+  const failing = plan.drained.filter((name) => drainedBySupervision(host(w, name)));
+  return [...inMaintenance.filter((name) => !stopped.has(name)), ...failing, ...failedOn(failures)];
 }
 
 // The finish of its end: the return, then the plan ends, or is held with the nodes that did not
