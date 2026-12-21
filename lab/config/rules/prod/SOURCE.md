@@ -8,7 +8,7 @@ Six files come from commit `00f2c4925b4a8130259267f1e3a8960f3fc2c300` (2026-07-0
 |---|---|---|---|
 | `up.yml` | `00f2c4925b4a8130259267f1e3a8960f3fc2c300` | `6510d5f47ed0ed94327048b80fba780b181951f4` | `HostInstanceDown` and `HostSystemReboot`: the hosts the lab kills and reboots |
 | `cpu.yml` | `00f2c4925b4a8130259267f1e3a8960f3fc2c300` | `21725dbc4ab551f67151d9711b3c0296ff1d3e06` | The CPU recording rules and alerts, fed by the per-CPU series of the login and service hosts |
-| `memory.yml` | `00f2c4925b4a8130259267f1e3a8960f3fc2c300` | `278d57c361933b5b26c22bf60980c564caa4baee` | `HostOutOfMemory` on full nodes |
+| `memory.yml` | `00f2c4925b4a8130259267f1e3a8960f3fc2c300` | `278d57c361933b5b26c22bf60980c564caa4baee` | The memory recording rules and alerts, quiet at rest: a full node keeps a quarter of its memory free |
 | `hwmon.yml` | `00f2c4925b4a8130259267f1e3a8960f3fc2c300` | `4807b326185379ecd55d9f5bc1a04869dfd1e63e` | `HostPhysicalComponentTooHot` on `node_hwmon_temp_celsius`, which the GPU scenario's heat moves |
 | `ipmi_exporter.yml` | `00f2c4925b4a8130259267f1e3a8960f3fc2c300` | `eb719c0fec1d0a8210fc4867dea1c8a445c3dfa1` | `IpmiExporterDown` (once per collector) and `IpmiChassisPowerOff` |
 | `slurm.yml` | `52cc0d91735e7e0e2736fd88d39387c0d518c82f` | `be3384d874a2c35fee2b8bfbe730c580aa966e7d` | `SlurmNodeCritical`, `SlurmNodeWarning` and `SlurmPartitionNodesDown` |
