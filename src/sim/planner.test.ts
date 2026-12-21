@@ -484,7 +484,7 @@ describe('the planner', () => {
   );
 
   it(
-    'a node drained again by someone else is left to them',
+    'a node a person drained again is left to them, and counts as back',
     () => {
       const w = createWorld(NOW);
       const plan = createPlan(w, input({ kind: 'drain' }), 'alice');
@@ -493,21 +493,90 @@ describe('the planner', () => {
       resume(w, ['c035'], 'jdoe');
       to(w, START + 1000);
       drain(w, ['c035'], 'IB link flapping', 'jdoe');
-      // c036 starts failing: out of maintenance, Supervision probes it and its on_fail drains it.
-      host(w, 'c036').faults = { dmesg: 'EXT4-fs error (device nvme0n1p3)' };
-      for (const at of [START + 2000, START + 31 * MIN, START + 32 * MIN]) to(w, at);
-      expect(host(w, 'c036').slurm!.reason).toBe('[supervision] dmesg');
-      for (const at of [END, END + 1000]) to(w, at);
+      for (const at of [START + 2000, END, END + 1000]) to(w, at);
       expect(host(w, 'c035').slurm).toMatchObject({
         drain: true,
         reason: '[jdoe] IB link flapping',
       });
-      expect(host(w, 'c036').slurm).toMatchObject({ drain: true, reason: '[supervision] dmesg' });
-      expect(NODES.map((name) => drained(w, name))).toEqual([false, false, true, true]);
+      expect(NODES.map((name) => drained(w, name))).toEqual([false, false, true, false]);
       expect(plan).toMatchObject({ state: 'ended', held: [] });
       expect(steps(w, plan).slice(2)).toEqual([
-        ['Resume', 'c[033-034]', 'bbui'],
+        ['Resume', 'c[033-034,036]', 'bbui'],
         ['ended', 'c[033-036]', 'bbui'],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a node Supervision drained again is held, unless a person took it over',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input({ kind: 'drain' }), 'alice');
+      to(w, START + 1000);
+      // c034 and c036 start failing: out of maintenance, Supervision probes them, and its on_fail
+      // drains them again.
+      for (const name of ['c034', 'c036'])
+        host(w, name).faults = { dmesg: 'EXT4-fs error (device nvme0n1p3)' };
+      for (const at of [START + 2000, START + 31 * MIN, START + 32 * MIN]) to(w, at);
+      for (const name of ['c034', 'c036']) {
+        expect(host(w, name).slurm).toMatchObject({ drain: true, reason: '[supervision] dmesg' });
+      }
+      // jdoe takes c034 over: a maintenance of their own.
+      maintStart(w, ['c034'], 'Disk swap', 'jdoe');
+      for (const at of [END, END + 1000]) to(w, at);
+      expect(NODES.map((name) => drained(w, name))).toEqual([false, true, false, true]);
+      expect(plan).toMatchObject({ state: 'held', held: ['c036'] });
+      expect(steps(w, plan).slice(2)).toEqual([
+        ['Resume', 'c[033,035]', 'bbui'],
+        ['held', 'c036', 'bbui'],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a node Supervision drains before the start is left by the start, and held at the end',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, DRAIN + 1000);
+      host(w, 'c034').faults = { dmesg: 'EXT4-fs error (device nvme0n1p3)' };
+      for (const at of [DRAIN + 2000, DRAIN + 31 * MIN, DRAIN + 32 * MIN]) to(w, at);
+      expect(host(w, 'c034').slurm!.reason).toBe('[supervision] dmesg');
+      for (const at of [START, END, END + 1000, END + 2000]) to(w, at);
+      expect([maintenanceBy(w, 'c034'), drained(w, 'c034')]).toEqual([null, true]);
+      expect(plan).toMatchObject({ state: 'held', held: ['c034'] });
+      expect(
+        entriesOf(w, plan)
+          .map((e) => [e.action, fold(e.hosts), e.text])
+          .slice(2)
+      ).toEqual([
+        [START_MAINTENANCE, 'c[033-036]', `${SIGNED}. Already drained, left as it was: c034.`],
+        ['End maintenance', 'c[033,035-036]', SIGNED],
+        ['Resume', 'c[033,035-036]', SIGNED],
+        ['held', 'c034', SIGNED],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a cancel names in held a node Supervision drained again',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, DRAIN + 1000);
+      host(w, 'c034').faults = { dmesg: 'EXT4-fs error (device nvme0n1p3)' };
+      for (const at of [DRAIN + 2000, DRAIN + 31 * MIN, DRAIN + 32 * MIN]) to(w, at);
+      expect(host(w, 'c034').slurm!.reason).toBe('[supervision] dmesg');
+      cancelPlan(w, plan.id, 'Vendor late', 'mlefevre');
+      to(w, DRAIN + 33 * MIN);
+      expect(NODES.map((name) => drained(w, name))).toEqual([false, true, false, false]);
+      expect(plan).toMatchObject({ state: 'cancelled', held: ['c034'] });
+      expect(steps(w, plan).slice(2)).toEqual([
+        ['cancelled', 'c[033-036]', 'mlefevre'],
+        ['Resume', 'c[033,035-036]', 'bbui'],
       ]);
     },
     PLAN_TIMEOUT
