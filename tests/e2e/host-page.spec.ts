@@ -441,19 +441,32 @@ for (const width of [1920, 2560]) {
             scrolls: el.scrollHeight > el.clientHeight,
           }));
         const overview = await where();
+        // Every sub-page of the links row, read from its links, so a new section is in the loop
+        // too. The Overview is the host's own URL, with no sub-page.
+        const sections = (
+          await top.links
+            .getByRole('link')
+            .evaluateAll((links) =>
+              links.map((a) => new URL((a as HTMLAnchorElement).href).pathname.split('/')[3])
+            )
+        ).filter((s) => s !== undefined);
+        expect(sections).toEqual(
+          expect.arrayContaining([
+            'probes',
+            'metrics',
+            'jobs',
+            'journal',
+            'logs',
+            'console',
+            'inventory',
+          ])
+        );
         const short: string[] = [];
-        for (const name of [
-          'Probes',
-          'Metrics',
-          'Jobs',
-          'Journal',
-          'Logs',
-          'Console',
-          'Inventory',
-        ]) {
-          await tab(page, name).click();
-          await expect(tab(page, name)).toHaveAttribute('aria-current', 'page');
-          await expect(page.locator(`[data-host-section="${name.toLowerCase()}"]`)).toBeVisible();
+        for (const name of sections) {
+          const link = top.links.locator(`a[href^="/hosts/${host}/${name}"]`);
+          await link.click();
+          await expect(link).toHaveAttribute('aria-current', 'page');
+          await expect(page.locator(`[data-host-section="${name}"]`)).toBeVisible();
           await expect(top.tiles).toBeVisible();
           expect(await where(), name).toEqual(overview);
           // A long section has a scrollbar and a short one none: the page keeps the scrollbar's
@@ -462,7 +475,7 @@ for (const width of [1920, 2560]) {
           expect(room, `${name}: the scrollbar's room`).toBeGreaterThan(0);
           if (!scrolls) short.push(name);
         }
-        // The room is only shown kept by a section with no scrollbar of its own.
+        // Only a section with no scrollbar of its own shows that the room is kept.
         expect(short.length, 'a section short enough not to scroll').toBeGreaterThan(0);
         expect(
           await page.locator('main').evaluate((el) => getComputedStyle(el).scrollbarGutter)
