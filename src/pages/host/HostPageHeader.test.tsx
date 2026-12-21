@@ -1,4 +1,4 @@
-import { toast } from '@sckyzo/cosmos-react';
+import { Badge, toast, type BadgeProps } from '@sckyzo/cosmos-react';
 import {
   cleanup,
   act as reactAct,
@@ -30,7 +30,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
 }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
 
 const selectSources = (s: Snapshot) => s.sources;
 const selectAlerts = (s: Snapshot) => s.alerts;
@@ -146,6 +149,17 @@ function mountInput(input: HostInput, jobs: SlurmJob[] = []) {
 
 /** Cosmos's Badge holds its text in a `bdi` and draws its intent as classes on the badge. */
 const verdictBadge = (text: string) => screen.getByText(text).parentElement!;
+/** The classes Cosmos draws the header's badge with in `intent`: its tone, by no color's name. */
+function badgeLook(intent: BadgeProps['intent']) {
+  const { container, unmount } = render(
+    <Badge intent={intent} size="lg">
+      Look
+    </Badge>
+  );
+  const look = (container.firstElementChild as HTMLElement).className;
+  unmount();
+  return look;
+}
 const follows = (a: Element, b: Element) =>
   (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
@@ -184,13 +198,14 @@ describe('HostPageHeader', () => {
   });
 
   it('is the page header every page has: the name, the inventory, then the verdict, why, the claim and Open in', () => {
+    // The world held at its start: its last probe of c017 stays 15 min 47 s old.
+    vi.useFakeTimers({ toFake: ['Date'] });
     mount('c017');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
     expect(screen.getByText('fn_compute · os_rocky9 · rack r01 · 10.10.4.17')).toBeInTheDocument();
     const badge = verdictBadge('Out of production: 2 to fix');
-    expect(badge).toHaveClass('bg-amber-100', 'text-amber-700');
-    const why = screen.getByText(/^Kernel errors \(dmesg\) failed .+ ago; drained by supervision$/);
+    const why = screen.getByText('Kernel errors (dmesg) failed 15 min ago; drained by supervision');
     const claim = screen.getByText(/^mlefevre is on it since/);
     const grafana = screen.getByRole('button', { name: 'Open in Grafana' });
     expect(follows(badge, why)).toBe(true);
@@ -206,7 +221,7 @@ describe('HostPageHeader', () => {
 
   it('reads In production with No job running on c001, and the running job with one', () => {
     mount('c001');
-    expect(verdictBadge('In production')).toHaveClass('bg-green-100', 'text-green-700');
+    expect(screen.getByText('In production')).toBeInTheDocument();
     expect(screen.getByText('No job running')).toBeInTheDocument();
     cleanup();
     const job: SlurmJob = {
@@ -226,22 +241,28 @@ describe('HostPageHeader', () => {
   });
 
   it("the badge's icon and tone follow the verdict: success, neutral, warning, danger", () => {
+    // The four tones look different, so each check below tells one from the others.
+    const looks = (['success', 'neutral', 'warning', 'danger'] as const).map(badgeLook);
+    expect(new Set(looks).size).toBe(4);
     mount('c001');
-    expect(verdictBadge('In production').querySelector('.lucide-circle-check')).not.toBeNull();
+    const production = verdictBadge('In production');
+    expect(production).toHaveClass(badgeLook('success'), { exact: true });
+    expect(production.querySelector('.lucide-circle-check')).not.toBeNull();
     cleanup();
     mountInput(hostFixture('never-slurm'));
     const unknown = verdictBadge('State unknown');
-    expect(unknown).toHaveClass('bg-gray-100');
+    expect(unknown).toHaveClass(badgeLook('neutral'), { exact: true });
     expect(unknown.querySelector('.lucide-circle-question-mark')).not.toBeNull();
     cleanup();
     mount('c017');
     const out = verdictBadge('Out of production: 2 to fix');
+    expect(out).toHaveClass(badgeLook('warning'), { exact: true });
     expect(out.querySelector('.lucide-triangle-alert')).not.toBeNull();
     expect(out.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     cleanup();
     mount('c330');
     const danger = verdictBadge('Out of production: 1 to fix');
-    expect(danger).toHaveClass('bg-red-100', 'text-red-700');
+    expect(danger).toHaveClass(badgeLook('danger'), { exact: true });
     expect(danger.querySelector('.lucide-octagon-alert')).not.toBeNull();
   });
 
@@ -293,7 +314,7 @@ describe('HostPageHeader', () => {
     const world = createWorld(Date.now());
     stale(world, 'slurm');
     mount('c098', { source: createSimulatorSource(world) });
-    expect(verdictBadge('State unknown')).toHaveClass('bg-gray-100');
+    expect(screen.getByText('State unknown')).toBeInTheDocument();
     expect(screen.getByText(/^No fresh data from Slurm since \d\d:\d\d/)).toBeInTheDocument();
   });
 

@@ -1,3 +1,4 @@
+import { Button } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -56,8 +57,18 @@ describe('Operations', () => {
     const note = screen.getByRole('button', { name: 'Add a note' });
     expect(plan.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(plan.querySelector('svg')).not.toBeNull();
-    expect(plan).toHaveClass('bg-white');
-    expect(note).toHaveClass('bg-brand-500');
+    // Each looks as Cosmos draws its variant.
+    const { getByRole } = render(
+      <>
+        <Button variant="secondary">Secondary</Button>
+        <Button variant="primary">Primary</Button>
+      </>
+    );
+    const secondary = getByRole('button', { name: 'Secondary' }).className;
+    const primary = getByRole('button', { name: 'Primary' }).className;
+    expect(secondary).not.toBe(primary);
+    expect(plan).toHaveClass(secondary, { exact: true });
+    expect(note).toHaveClass(primary, { exact: true });
   });
 
   it('opens the plan dialog for an operator, and gives the focus back to its button', async () => {
