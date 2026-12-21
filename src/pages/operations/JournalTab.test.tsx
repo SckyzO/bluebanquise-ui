@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
 import { expand } from '../../data/nodeset';
 import type { JournalEntry, JournalPage, JournalQuery } from '../../data/model';
@@ -271,5 +271,66 @@ describe('JournalTab', () => {
     });
     await screen.findByText('row 25');
     expect(queryJournal.mock.calls.at(-1)![0].offset).toBe(25);
+  });
+});
+
+describe('JournalTab, with a journal that answers late', () => {
+  // Only Date is faked: the source's own timers still run, and its clock moves when the test says.
+  // Two seconds before a minute, so that the minute passes in two ticks of the simulator.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 21, 9, 59, 58));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Holds every query until `answer` lets the simulator's answers through.
+  function lateJournal() {
+    const waiting: (() => void)[] = [];
+    let asked = 0;
+    return {
+      asked: () => asked,
+      prepare(s: DataSource) {
+        const fast = s.queryJournal;
+        s.queryJournal = (q) => {
+          asked++;
+          return new Promise((resolve, reject) => waiting.push(() => fast(q).then(resolve, reject)));
+        };
+      },
+      answer: () =>
+        act(async () => {
+          for (const go of waiting.splice(0)) go();
+        }),
+    };
+  }
+  const busy = () => screen.getByRole('table', { name: 'Journal' }).getAttribute('aria-busy');
+
+  it('loads on a Period change and when Since your visit goes, not when a minute passes', async () => {
+    const late = lateJournal();
+    const visit = new Date(Date.now() - 3_600_000).toISOString();
+    renderTab(`/operations?since=${visit}`, 'operator', late.prepare);
+    await waitFor(() => expect(late.asked()).toBe(1));
+    await late.answer();
+    await waitFor(() => expect(busy()).toBeNull());
+
+    // The visit goes: the window is the 90 days now, not the hour since the visit.
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    await waitFor(() => expect(late.asked()).toBe(2));
+    expect(busy()).toBe('true');
+    await late.answer();
+    await waitFor(() => expect(busy()).toBeNull());
+
+    fireEvent.change(screen.getByLabelText('Period'), { target: { value: '7d' } });
+    await waitFor(() => expect(late.asked()).toBe(3));
+    expect(busy()).toBe('true');
+    await late.answer();
+    await waitFor(() => expect(busy()).toBeNull());
+
+    // The next minute slides the 7 days: asked again, the rows stay as they are.
+    vi.setSystemTime(Date.now() + 2_000);
+    await waitFor(() => expect(late.asked()).toBe(4), { timeout: 3_000 });
+    expect(busy()).toBeNull();
+    await late.answer();
   });
 });
