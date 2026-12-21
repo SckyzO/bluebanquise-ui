@@ -1,13 +1,20 @@
 // The checks of the store's writes, made before it writes anything: each throws the message the
 // user sees, the first refusal in the order given. `known` says whether the store knows a host.
+import { NO_SLURM_NODE, planConflict, type PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
 import {
   STORE_TEXT_MAX,
+  assigneeError,
+  drainReasonMax,
+  planSuffix,
+  planWindowError,
   validateLogbookField,
   validateNote,
   validateOptionalLine,
+  validateReason,
 } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
+import { PLAN_USER, type StorePlan } from './plans';
 
 /** Throws `<what> needs a user.` for a blank user. */
 export function needUser(user: string, what: string): void {
@@ -106,4 +113,80 @@ export function checkRelease(
 export function checkSilenceLink(hosts: readonly string[], known: (host: string) => boolean): void {
   if (hosts.length === 0) throw new Error('A silence link needs a node.');
   needKnown(hosts, known);
+}
+
+// The checks of a plan, made before the store takes it, and of a person's change to one.
+
+// The drain's own check, on the text it will send with the plan's real id: a reason the drain would
+// refuse is refused now, not hours later in a timer. The reason alone goes first, against what is
+// left of the limit, so the message counts what was typed.
+function reasonError(reason: string, id: string, author: string): string | null {
+  const suffix = planSuffix(id, author);
+  const dash = { noLeadingDash: true };
+  return (
+    validateReason(reason, drainReasonMax(PLAN_USER) - [...suffix].length, dash) ??
+    validateReason(`${reason.trim()}${suffix}`, drainReasonMax(PLAN_USER), dash)
+  );
+}
+
+/**
+ * A plan's checks, by `user`, its author, under the id `id` it will take: a node at least, every
+ * one known, a user, then its times (`planWindowError`), who intervenes (`assigneeError`) and its
+ * reason, as its drain will check it. Gives the plan's nodes, each once, in the order given.
+ */
+export function checkPlan(
+  input: PlanInput,
+  id: string,
+  user: string,
+  now: number,
+  known: (host: string) => boolean
+): string[] {
+  const hosts = [...new Set(input.hosts)];
+  if (hosts.length === 0) throw new Error('A plan needs a node.');
+  needKnown(hosts, known);
+  needUser(user, 'A plan');
+  const refused =
+    planWindowError(input, now) ??
+    assigneeError(input.assignee) ??
+    reasonError(input.reason, id, user);
+  if (refused !== null) throw new Error(refused);
+  return hosts;
+}
+
+// "2026-12-17 08:00", from the ISO form: never the machine's zone.
+const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace('T', ' ');
+
+// The refusal of an overlap, in UTC, with the window the check counted: from the drain.
+function overlapMessage(plan: StorePlan, name: string): string {
+  const from = minute(plan.drainAt);
+  const to = minute(plan.endsAt);
+  const end = to.slice(0, 10) === from.slice(0, 10) ? to.slice(11) : to;
+  return `${name} is in "${plan.reason}" from ${from} to ${end} UTC.`;
+}
+
+/**
+ * Why `plan` cannot take its nodes among `plans`, or null (`planConflict`): a Drain only plan with
+ * no Slurm node (`isSlurm`), or the first of its nodes another plan holds in its window, with that
+ * plan's reason and window in UTC.
+ */
+export function planConflictError(
+  plans: readonly StorePlan[],
+  plan: PlanInput,
+  isSlurm: (host: string) => boolean,
+  now: number
+): string | null {
+  const conflict = planConflict(plans, plan, isSlurm, now);
+  if (conflict === null) return null;
+  if (conflict.type === 'no-slurm') return NO_SLURM_NODE;
+  return overlapMessage(
+    plans.find((p) => p.id === conflict.plan)!,
+    conflict.host
+  );
+}
+
+/** A person's change to a plan, a cancel or an End now: a user, and a reason the store keeps. */
+export function checkPlanChange(reason: string, user: string): void {
+  needUser(user, 'A plan change');
+  const error = validateReason(reason, STORE_TEXT_MAX);
+  if (error !== null) throw new Error(error);
 }
