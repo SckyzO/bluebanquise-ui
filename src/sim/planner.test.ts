@@ -484,7 +484,7 @@ describe('the planner', () => {
   );
 
   it(
-    'a node drained again by someone else is left to them',
+    'a Drain-only node drained again by someone else is held',
     () => {
       const w = createWorld(NOW);
       const plan = createPlan(w, input({ kind: 'drain' }), 'alice');
@@ -504,10 +504,11 @@ describe('the planner', () => {
       });
       expect(host(w, 'c036').slurm).toMatchObject({ drain: true, reason: '[supervision] dmesg' });
       expect(NODES.map((name) => drained(w, name))).toEqual([false, false, true, true]);
-      expect(plan).toMatchObject({ state: 'ended', held: [] });
+      // It could not bring these two back, so it names them rather than ending as if it had.
+      expect(plan).toMatchObject({ state: 'held', held: ['c035', 'c036'] });
       expect(steps(w, plan).slice(2)).toEqual([
         ['Resume', 'c[033-034]', 'bbui'],
-        ['ended', 'c[033-036]', 'bbui'],
+        ['held', 'c[035-036]', 'bbui'],
       ]);
     },
     PLAN_TIMEOUT
@@ -535,6 +536,28 @@ describe('the planner', () => {
         ['cancelled', 'c[033-036]', 'mlefevre', DRAIN + 50, undefined],
         ['Resume', 'c[033-036]', 'bbui', DRAIN + 1000, DRAIN],
       ]);
+      expect(plan).toMatchObject({ state: 'cancelled', held: [] });
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'cancel while the drain runs waits for it even when newer jobs push it past the cap',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, DRAIN);
+      advance(w, DRAIN + 50);
+      cancelPlan(w, plan.id, 'Vendor late', 'mlefevre');
+      // Sixty newer jobs fill the action list. The plan's drain is still running, so it must not
+      // count as ended: the return waits for it and brings back every node it drains.
+      const flood = w.hosts
+        .filter((h) => h.slurm !== null && !NODES.includes(h.inv.name))
+        .slice(0, 60)
+        .map((h) => h.inv.name);
+      for (const name of flood) drain(w, [name], 'flood', 'jdoe');
+      for (const at of [DRAIN + 200, DRAIN + 1000, END + 2000]) to(w, at);
+      expect(NODES.some((name) => drained(w, name))).toBe(false);
       expect(plan).toMatchObject({ state: 'cancelled', held: [] });
     },
     PLAN_TIMEOUT

@@ -24,6 +24,16 @@ interface JobSpec {
 }
 
 /**
+ * Keeps the action list within its cap, newest first. Only finished jobs are dropped: a running
+ * job's timers still change the hosts, and a plan follows its drain by id until it ends.
+ */
+function trimActions(w: World): void {
+  for (let i = w.actions.length - 1; i >= 0 && w.actions.length > w.caps.actions; i--) {
+    if (w.actions[i]!.state !== 'running') w.actions.splice(i, 1);
+  }
+}
+
+/**
  * Starts a job, newest first in the world, within the jobs cap. Each batch runs `perHost` on its
  * hosts when it is due; the job ends when the last host is done: success when every host is ok.
  */
@@ -47,7 +57,7 @@ export function startJob(w: World, spec: JobSpec): ActionJob {
     results: {},
   };
   w.actions.unshift(job);
-  if (w.actions.length > w.caps.actions) w.actions.length = w.caps.actions;
+  trimActions(w);
 
   const run = (batch: string[]) => {
     for (const name of batch) {
@@ -57,6 +67,7 @@ export function startJob(w: World, spec: JobSpec): ActionJob {
     if (job.done === job.hosts.length) {
       job.state = Object.values(job.results).every((r) => r.ok) ? 'success' : 'failed';
       job.ended = w.now;
+      trimActions(w);
     }
   };
   for (let i = 0; i * spec.parallel < job.hosts.length; i++) {

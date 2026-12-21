@@ -246,8 +246,8 @@ function endStep(w: World, plan: SimPlan): void {
 const running = (w: World, job: string | null) =>
   job !== null && w.actions.some((j) => j.id === job && j.state === 'running');
 
-// A job of the plan still runs: its drain, which drains a node every 160 ms, or its end's probe. A
-// job the jobs cap dropped counts as ended.
+// A job of the plan still runs: its drain, which drains a node every 160 ms, or its end's probe.
+// The jobs cap keeps running jobs, so dropping history never ends one early.
 const busyPlan = (w: World, plan: SimPlan) =>
   running(w, plan.drainJob) || running(w, plan.probeJob);
 
@@ -294,7 +294,18 @@ function bringBack(w: World, plan: SimPlan, failures: Failures): string[] {
   });
   const resumed = sendToSlurm(w, back, (names) => resume(w, names, BBUI), failures).took;
   if (resumed.length > 0) record(w, plan, RESUME, resumed, text, BBUI, { outSince });
-  return [...inMaintenance.filter((name) => !stopped.has(name)), ...failedOn(failures)];
+  // A Drain-only plan promised these nodes back. One still drained by someone else did not come
+  // back, so name it in held rather than ending as if it had.
+  const resumedSet = new Set(resumed);
+  const stillOut =
+    plan.kind === 'drain'
+      ? plan.drained.filter((name) => !resumedSet.has(name) && host(w, name).slurm?.drain === true)
+      : [];
+  return [
+    ...inMaintenance.filter((name) => !stopped.has(name)),
+    ...stillOut,
+    ...failedOn(failures),
+  ];
 }
 
 // The finish of its end: the return, then the plan ends, or is held with the nodes that did not
