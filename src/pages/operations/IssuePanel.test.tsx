@@ -320,12 +320,14 @@ describe('IssuePanel', () => {
 
   it('a Slurm node in maintenance still taking jobs has Drain as its Cause, step 1', () => {
     const world = createWorld(NOW);
-    Object.assign(simHost(world, 'c212').slurm!, { drain: false, reason: '', reasonAt: null });
+    // c211 is on, so its slurmd answers: Slurm has it in production once its drain is gone. c212 is
+    // off: Slurm would not hear from it, and would hold it out undrained.
+    Object.assign(simHost(world, 'c211').slurm!, { drain: false, reason: '', reasonAt: null });
     renderAt('/operations?issue=c212', { world });
     const table = nodesTable(screen.getByRole('dialog'));
-    expect(causeCell(table, 'c212')).toHaveTextContent('Step 1: Drain');
+    expect(causeCell(table, 'c211')).toHaveTextContent('Step 1: Drain');
     // Its neighbour, drained already, is further on.
-    expect(causeCell(table, 'c211')).not.toHaveTextContent('Step 1: Drain');
+    expect(causeCell(table, 'c212')).not.toHaveTextContent('Step 1: Drain');
   });
 
   it("Drain… opens prefilled with the item's title and a comma", () => {
