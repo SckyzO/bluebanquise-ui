@@ -112,6 +112,23 @@ describe('gpuNow', () => {
     expect([replays['0'], replays['1'], replays['3']]).toEqual([0, 0, 0]);
   });
 
+  it('counts the energy and the replays across a boot', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g042');
+    h.upAt = NOW + 20_000;
+    for (let s = 1; s <= 12; s++) sampleMetrics(w, NOW + s * 5000);
+    w.now = NOW + 60_000;
+    const wire = gpuNow(w, { host: 'g042', start: w.now - 5 * MIN, end: w.now });
+    for (const key of ['energy', 'pcieReplays'] as const) {
+      expect(wire[key].data.result).toHaveLength(4);
+    }
+    const gpus = fromGpuNow(wire);
+    for (const g of gpus) {
+      expect(g.energyKWh).toBeGreaterThan(0);
+      expect(g.pcieReplays).not.toBeNull();
+    }
+  });
+
   it('answers nothing for a host that does not run, or has no GPU', () => {
     const w = createWorld(NOW);
     const q = { start: NOW - 30 * MIN, end: NOW };

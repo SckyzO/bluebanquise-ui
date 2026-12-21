@@ -99,7 +99,8 @@ export function gpuNow(w: World, q: { host: string; start: number; end: number }
     );
   const sum = (metric: GpuMetric | 'gpuReplays', gpu: number) =>
     gpuRangeSeries(w, { metric, host: q.host, start: q.start, end: q.end, stepMs }, gpu).reduce(
-      (total, [, v]) => total + v,
+      // A boot leaves NaN samples: the counter skips the gap, as Prometheus's increase does.
+      (total, [, v]) => (Number.isFinite(v) ? total + v : total),
       0
     );
   const total = (get: (gpu: number) => number) =>

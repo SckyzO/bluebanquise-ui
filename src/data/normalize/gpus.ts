@@ -1,5 +1,6 @@
 // The GPU answers of Prometheus (dcgm-exporter) → the GPUs of a host.
 import type { GpuSeries, HostGpu } from '../model';
+import { seriesOf } from './metrics';
 import type { GpuNowQuery, GpuNowWire, PromQueryRangeResponse, PromQueryResponse } from '../wire';
 
 const indexOf = (labels: Record<string, string>): number | null => {
@@ -9,18 +10,14 @@ const indexOf = (labels: Record<string, string>): number | null => {
 
 /**
  * One series per GPU, sorted by its `gpu` label, which stays its index. A result with no numeric
- * `gpu` label is dropped. The points are those of `fromPromRange`: times in ms, no `NaN`.
+ * `gpu` label is dropped. Its points are those of `fromPromRange`.
  */
 export function fromGpuRange(r: PromQueryRangeResponse): GpuSeries[] {
   const gpus: GpuSeries[] = [];
   for (const { metric, values } of r.data.result) {
     const gpu = indexOf(metric);
     if (gpu === null) continue;
-    const points = values
-      .map(([seconds, v]) => ({ t: Math.round(seconds * 1000), v: Number(v) }))
-      .filter((p) => Number.isFinite(p.v))
-      .sort((a, b) => a.t - b.t);
-    gpus.push({ gpu, series: { name: metric.__name__ ?? '', points } });
+    gpus.push({ gpu, series: seriesOf(metric.__name__ ?? '', values) });
   }
   return gpus.sort((a, b) => a.gpu - b.gpu);
 }
