@@ -7,6 +7,7 @@ import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, type Role } from '../app/role';
 import { ConfigContext, DEFAULT_CONFIG, type KpiKey } from '../config';
 import type { Series, Snapshot } from '../data/model';
+import { KPI_METRIC } from '../data/kpiMetric';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { formatAxis } from '../app/time';
 import { fromPromRange } from '../data/normalize';
@@ -90,6 +91,19 @@ function withRangeAnswer(
 
 const empty = (): Promise<Series> => Promise.resolve({ name: '', points: [] });
 
+// The simulator, with the answers of the GPU tile later than the others, as on a loaded machine:
+// its label is on screen, its sparkline and its history are not yet (#221).
+function withLateGpuAnswers(): Simulator {
+  const source = createSimulatorSource();
+  return {
+    ...source,
+    queryRange: (q) =>
+      q.metric === KPI_METRIC.gpuAllocated
+        ? new Promise((resolve) => setTimeout(resolve, 300)).then(() => source.queryRange(q))
+        : source.queryRange(q),
+  };
+}
+
 // The tile of a sparkline card: the closest ancestor of its label that holds its sparkline.
 function tile(label: string, spark = label): HTMLElement {
   for (const text of screen.getAllByText(label)) {
@@ -100,6 +114,9 @@ function tile(label: string, spark = label): HTMLElement {
   }
   throw new Error(`No tile labelled "${label}"`);
 }
+
+// The tile once its sparkline is drawn: its label is on screen before its first answer (#221).
+const findTile = (label: string, spark = label) => waitFor(() => tile(label, spark));
 
 const SPARK: Record<string, string> = { 'Power state': 'Cluster power' };
 const KPI_LABELS = /^(Hosts OK|Firing alerts|CPU allocated|GPU allocated|Power state)$/;
@@ -589,23 +606,21 @@ describe('Overview', () => {
 
   it('badges a tile whose expression is not the default, with the expression in its tooltip', async () => {
     const expr = 'sum(gpu_alloc) / sum(gpu_total)';
-    renderTiles({ kpis: { gpuAllocated: expr } });
-    await screen.findByText('GPU allocated');
-    const gpu = within(tile('GPU allocated'));
+    renderTiles({ source: withLateGpuAnswers(), kpis: { gpuAllocated: expr } });
+    const gpu = within(await findTile('GPU allocated'));
     expect(gpu.getByText('Simulated')).toBeInTheDocument();
     expect(
       gpu.getByRole('button', { name: new RegExp(`would run: ${expr.replace(/[()/]/g, '\\$&')}`) })
     ).toBeInTheDocument();
     // The others are on their defaults.
-    expect(within(tile('CPU allocated')).queryByText('Simulated')).toBeNull();
+    expect(within(await findTile('CPU allocated')).queryByText('Simulated')).toBeNull();
     expect(screen.getAllByText('Simulated')).toHaveLength(1);
   });
 
   it('shows the default expression in the help tooltip, with no badge', async () => {
-    renderTiles();
-    await screen.findByText('GPU allocated');
+    renderTiles({ source: withLateGpuAnswers() });
+    const gpu = within(await findTile('GPU allocated'));
     expect(screen.queryByText('Simulated')).toBeNull();
-    const gpu = within(tile('GPU allocated'));
     expect(
       gpu.getByRole('button', { name: /sum\(slurm_gpus_alloc\) \/ sum\(slurm_gpus_total\)/ })
     ).toBeInTheDocument();
@@ -636,14 +651,14 @@ describe('Overview', () => {
   });
 
   it('gives each tile one help, with the expression and the generated history', async () => {
-    renderTiles({ url: '/?range=6h' });
+    renderTiles({ source: withLateGpuAnswers(), url: '/?range=6h' });
     await waitFor(() => expect(within(tile('CPU allocated')).getByText('6 h ago')).toBeVisible());
     for (const [label, spark] of [
       ['CPU allocated', undefined],
       ['GPU allocated', undefined],
       ['Power state', 'Cluster power'],
     ] as const) {
-      const help = within(tile(label, spark)).getAllByRole('button');
+      const help = within(await findTile(label, spark)).getAllByRole('button');
       expect(help).toHaveLength(1);
       expect(help[0]).toHaveAccessibleName(
         /^Prometheus expression: sum\(.*\)( \/ sum\(.*\))?\. Before \d\d:\d\d: generated history \(demo\)$/
@@ -652,14 +667,16 @@ describe('Overview', () => {
   });
 
   it("a tile's help and Simulated badge sit right after its label", async () => {
-    renderTiles({ kpis: { gpuAllocated: 'sum(gpu_alloc)', clusterPower: 'sum(my_power)' } });
-    await screen.findByText('GPU allocated');
+    renderTiles({
+      source: withLateGpuAnswers(),
+      kpis: { gpuAllocated: 'sum(gpu_alloc)', clusterPower: 'sum(my_power)' },
+    });
     for (const [label, spark] of [
       ['CPU allocated', undefined],
       ['GPU allocated', undefined],
       ['Power state', 'Cluster power'],
     ] as const) {
-      const title = within(tile(label, spark)).getByText(label);
+      const title = within(await findTile(label, spark)).getByText(label);
       const trailing = title.parentElement!.nextElementSibling as HTMLElement;
       expect(
         within(trailing).getByRole('button', { name: /Prometheus expression|would run/ })

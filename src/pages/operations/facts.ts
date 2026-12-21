@@ -7,13 +7,13 @@ import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Silence, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { hostsOf, silencesOn } from '../../data/silences';
+import { HOUR } from '../../data/validate';
 import { formatDuration } from './age';
 import { holderNames } from './rows';
 import { whoOf } from './stages';
 import type { Item } from './types';
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
 
 /** One line of "What they have in common". */
 export interface Fact {

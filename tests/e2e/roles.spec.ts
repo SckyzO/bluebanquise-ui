@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { switchRole } from './helpers';
 
 type Role = 'Viewer' | 'Operator' | 'Admin';
 
@@ -6,15 +7,9 @@ type Role = 'Viewer' | 'Operator' | 'Admin';
 // An open dialog covers the menu (a real user cannot reach it), so the clicks can be dispatched
 // to the buttons: that is how the role changes under an open dialog.
 async function setRole(page: Page, role: Role, { behindDialog = false } = {}) {
-  const trigger = page.getByRole('button', { name: 'jdoe' });
-  const item = page.getByRole('menuitem', { name: new RegExp(`^${role}:`) });
-  if (behindDialog) {
-    await trigger.dispatchEvent('click');
-    await item.dispatchEvent('click');
-  } else {
-    await trigger.click();
-    await item.click();
-  }
+  if (!behindDialog) return switchRole(page, role);
+  await page.getByRole('button', { name: 'jdoe' }).dispatchEvent('click');
+  await page.getByRole('menuitem', { name: new RegExp(`^${role}:`) }).dispatchEvent('click');
 }
 
 const lock = (page: Page, what: string) => page.getByText(`${what} need the operator level`);

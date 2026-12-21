@@ -1,16 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openSettings, scrollWidths } from './helpers';
+import { openSettings, scrollWidths, switchRole } from './helpers';
 
 // Every page at 390 px (an iPhone 14), as operator then as admin: nothing scrolls sideways, nothing
 // in `main` ends past the screen, and a full-page screenshot goes to test-results/phone/.
 const WIDTH = 390;
 
 test.use({ viewport: { width: WIDTH, height: 844 } });
-
-async function setRole(page: Page, role: 'Operator' | 'Admin') {
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: new RegExp(`^${role}:`) }).click();
-}
 
 /**
  * What does not fit inside `roots` at 390 px, as "tag.class (why)": a box that ends past the root's
@@ -153,7 +148,7 @@ for (const role of ['Operator', 'Admin'] as const) {
         await page.goto(visit.url);
         await visit.ready(page);
         if (role === 'Admin') {
-          await setRole(page, role);
+          await switchRole(page, role);
           await visit.ready(page);
         }
       }

@@ -11,6 +11,19 @@ const tab = (page: Page, name: string) =>
     .getByRole('navigation', { name: 'Host sections' })
     .getByRole('link', { name: new RegExp(`^${name}`) });
 
+/**
+ * The header of host `name`'s page. Cosmos's PageHeader is no landmark and has no name, so it is
+ * the nearest box around the page's h1 that also holds the Actions menu, the last of the h1's
+ * ancestors that do in document order. What the page draws under it stays out, such as the Back to
+ * production card's own Probe now on the Overview.
+ */
+const header = (page: Page, name: string) =>
+  page
+    .getByRole('heading', { name, level: 1 })
+    .locator('xpath=ancestor::div')
+    .filter({ has: page.getByRole('button', { name: /^Actions/ }) })
+    .last();
+
 test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
@@ -247,10 +260,8 @@ test.describe('at 390 px', () => {
         .getByRole('heading', { name: 'c017', level: 1 })
         .evaluate((h) => h.scrollIntoView());
       for (const button of ['Probe now', 'Power', 'Actions']) {
-        // The header's, first on the page: on the Overview, the Back to production card has its
-        // own Probe now.
         await expect(
-          page.getByRole('button', { name: new RegExp(`^${button}`) }).first(),
+          header(page, 'c017').getByRole('button', { name: new RegExp(`^${button}`) }),
           `${name}: ${button}`
         ).toBeInViewport({ ratio: 1 });
       }
@@ -300,8 +311,9 @@ async function expectColumns(page: Page, oneLine: boolean) {
   expect(inventory.y, 'the inventory under the name').toBeGreaterThanOrEqual(
     name.y + name.height - 1
   );
-  const probe = await box(page.getByRole('button', { name: /^(Probe now|Probing…)$/ }).first());
-  const actions = await box(page.getByRole('button', { name: /^Actions/ }).first());
+  const controls = header(page, 'c017');
+  const probe = await box(controls.getByRole('button', { name: /^(Probe now|Probing…)$/ }));
+  const actions = await box(controls.getByRole('button', { name: /^Actions/ }));
   expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
   expect(Math.abs(badge.x - name.x), 'the badge at the name').toBeLessThan(2);
   expect(badge.y, 'the meta under the inventory').toBeGreaterThanOrEqual(

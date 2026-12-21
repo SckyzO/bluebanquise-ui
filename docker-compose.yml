@@ -1,9 +1,10 @@
 # The dev server, and the Playwright runner of `make test-e2e`. Everything else goes through the
-# Makefile / devctl. `make dev` exports UID and GID so the container user matches the host.
+# Makefile / devctl. `make dev` exports UID and GID so the container user matches the host; a
+# `docker compose` run outside make falls back to 1000:1000, never root (tests/make/compose-user.sh).
 services:
   dev:
     image: bluebanquise-ui-dev:latest
-    user: '${UID}:${GID}'
+    user: '${UID:-1000}:${GID:-1000}'
     working_dir: /workspace
     environment:
       HOME: /home/node
@@ -30,7 +31,7 @@ services:
   # `make test-e2e` runs the specs in it.
   playwright:
     image: mcr.microsoft.com/playwright:v1.64.1-noble
-    user: '${UID}:${GID}'
+    user: '${UID:-1000}:${GID:-1000}'
     working_dir: /workspace
     volumes:
       - .:/workspace

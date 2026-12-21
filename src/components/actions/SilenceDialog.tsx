@@ -28,7 +28,7 @@ import { fold } from '../../data/nodeset';
 import { inMaintenance } from '../../data/production';
 import { SILENCE_UNTIL_MAINTENANCE_MS, hostMatcher } from '../../data/silences';
 import { useSnapshot, useSource } from '../../data/source';
-import { validateReason } from '../../data/validate';
+import { HOUR, validateReason } from '../../data/validate';
 import { SILENCE_ASK } from '../actionAsks';
 import { ScrollRegion } from '../ScrollRegion';
 import { useStoreWrite } from '../useStoreWrite';
@@ -39,7 +39,6 @@ import { impactOf } from './impact';
 import type { MenuItem } from './menuItems';
 import { useNodeAction } from './useNodeAction';
 
-const HOUR = 3600e3;
 const MINUTE = 60e3;
 
 /** The lengths For offers, in hours, then "Until the maintenance ends" and Custom. */

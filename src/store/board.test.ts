@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+import { buildBoard, type BoardStore } from './board';
+import type { StoreEntry } from './entries';
+import type { StorePlan } from './plans';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+// 11 December 2026, 09:00 UTC; today is its midnight, in UTC.
+const NOW = Date.UTC(2026, 11, 11, 9);
+const TODAY = Date.UTC(2026, 11, 11);
+const JDOE = { user: 'jdoe', role: 'operator' } as const;
+const AKIM = { user: 'akim', role: 'viewer' } as const;
+
+const at = (ms: number) => new Date(ms).toISOString();
+
+// An entry by hand: a note by alice on c1, unless told otherwise.
+const entry = (id: string, change: Partial<StoreEntry>): StoreEntry => ({
+  id,
+  kind: 'note',
+  hosts: ['c1'],
+  action: null,
+  text: '',
+  part: null,
+  serial: null,
+  ticket: null,
+  by: 'alice',
+  at: NOW,
+  ...change,
+});
+
+// An action by alice on one node, written `ago` before now.
+const did = (
+  id: string,
+  name: string,
+  action: string,
+  text: string,
+  ago: number,
+  outSince: number | null = null
+): StoreEntry =>
+  entry(id, { kind: 'action', hosts: [name], action, text, at: NOW - ago, outSince });
+
+// A plan by alice on c1 to c4, made 9 days ago, that ran from 7 days ago and ended 6 days ago,
+// unless told otherwise.
+const plan = (id: string, change: Partial<StorePlan>): StorePlan => ({
+  id,
+  kind: 'maintenance',
+  hosts: ['c1', 'c2', 'c3', 'c4'],
+  reason: 'PDU swap',
+  drainAt: NOW - 8 * DAY,
+  startsAt: NOW - 7 * DAY,
+  endsAt: NOW - 6 * DAY,
+  assignee: 'jdoe',
+  by: 'alice',
+  createdAt: NOW - 9 * DAY,
+  state: 'ended',
+  held: [],
+  cancelledAt: null,
+  returning: false,
+  drainRan: true,
+  drained: [],
+  maintained: [],
+  failed: [],
+  ...change,
+});
+
+// A plan still to come: it drains tomorrow.
+const SCHEDULED: Partial<StorePlan> = {
+  state: 'scheduled',
+  drainAt: NOW + DAY,
+  startsAt: NOW + 2 * DAY,
+  endsAt: NOW + 3 * DAY,
+  drainRan: false,
+};
+
+// A store by hand, empty unless told otherwise. Its entries are given newest first.
+const store = (change: Partial<BoardStore>): BoardStore => ({
+  entries: [],
+  claims: [],
+  plans: [],
+  lastVisit: new Map(),
+  firstSeen: new Map(),
+  revision: 0,
+  ...change,
+});
+
+describe('the board', () => {
+  it("a viewer's board has no text, no title, no plan reason and no first-seen time", () => {
+    const s = store({
+      entries: [
+        entry('n-3', { hosts: ['c1', 'c2'], text: 'fan noisy', at: NOW - HOUR }),
+        did('j-2', 'c1', 'End maintenance', 'done', 2 * HOUR, NOW - 4 * HOUR),
+        entry('l-1', { kind: 'logbook', text: 'PSU swapped', at: NOW - 3 * HOUR }),
+      ],
+      claims: [{ id: 'c-1', hosts: ['c1'], by: 'alice', since: NOW - 5 * HOUR }],
+      plans: [plan('p-1', SCHEDULED)],
+      firstSeen: new Map([['c1|Not responding', { at: NOW - 5 * MIN }]]),
+      revision: 7,
+    });
+    const op = buildBoard(s, JDOE, TODAY, NOW);
+    const viewer = buildBoard(s, AKIM, TODAY, NOW);
+
+    // jdoe reads them all.
+    expect(op.last_updates.c1.text).toBe('fan noisy');
+    expect(op.back.map((e) => [e.text, e.title])).toEqual([['done', 'PSU swapped']]);
+    expect(op.plans.map((p) => p.reason)).toEqual(['PDU swap']);
+    expect(op.first_seen).toEqual({ 'c1|Not responding': '2026-12-11T08:55:00.000Z' });
+
+    // akim reads none of them.
+    expect(Object.values(viewer.last_updates).map((e) => e.text)).toEqual([null, null]);
+    expect(viewer.back.map((e) => [e.text, e.title])).toEqual([[null, null]]);
+    expect(viewer.plans.map((p) => p.reason)).toEqual([null]);
+    expect(viewer.first_seen).toEqual({});
+
+    // The rest is jdoe's: ids, kinds, authors, times and node sets.
+    expect(viewer.last_updates).toEqual(
+      Object.fromEntries(
+        Object.entries(op.last_updates).map(([name, e]) => [name, { ...e, text: null }])
+      )
+    );
+    expect(viewer.back).toEqual(op.back.map((e) => ({ ...e, text: null, title: null })));
+    expect(viewer.plans).toEqual(op.plans.map((p) => ({ ...p, reason: null })));
+    expect(viewer.claims).toEqual(op.claims);
+    expect(viewer.revision).toBe(7);
+  });
+
+  it("a node's last update is its newest entry of the last 7 days, one entry for all its nodes", () => {
+    const s = store({
+      entries: [
+        entry('n-3', { hosts: ['c1', 'c2'], text: 'fan noisy', at: NOW - HOUR }),
+        entry('n-2', { text: 'older', at: NOW - 3 * HOUR }),
+        entry('n-1', { hosts: ['c3'], text: 'too old', at: NOW - 8 * DAY }),
+      ],
+    });
+    const { last_updates } = buildBoard(s, JDOE, TODAY, NOW);
+    expect(last_updates.c1).toEqual({
+      id: 'n-3',
+      kind: 'note',
+      hosts: 'c[1-2]',
+      action: null,
+      author: 'alice',
+      created_at: '2026-12-11T08:00:00.000Z',
+      out_since: null,
+      text: 'fan noisy',
+    });
+    expect(last_updates.c2).toBe(last_updates.c1);
+    expect(last_updates.c3).toBeUndefined();
+    expect(Object.keys(last_updates)).toEqual(['c1', 'c2']);
+  });
+
+  it('back lists the returns since the earlier of today and the last visit, 7 days at most, titled by what was written while the nodes were out', () => {
+    const out = NOW - 6 * HOUR;
+    const entries = [
+      // c3: a note after its return, none while it was out: its own text.
+      entry('n-11', { hosts: ['c3'], text: 'after', at: NOW - 30 * MIN }),
+      did('j-10', 'c3', 'Resume', 'probes green', HOUR, out),
+      // c2: a note while it was out; its logbook entry is older than its time out.
+      did('j-9', 'c2', 'Resume', 'back', 2 * HOUR, out),
+      // c1: a logbook entry while it was out beats a newer note.
+      did('j-8', 'c1', 'End maintenance', 'done', 3 * HOUR, out),
+      entry('n-7', { text: 'cable reseated', at: NOW - 4 * HOUR }),
+      entry('n-6', { hosts: ['c2'], text: 'fan noisy', at: NOW - 4 * HOUR - 30 * MIN }),
+      entry('l-5', { kind: 'logbook', text: 'PSU swapped', at: NOW - 5 * HOUR }),
+      entry('l-4', { kind: 'logbook', hosts: ['c2'], text: 'old repair', at: NOW - 7 * HOUR }),
+      // c5 an hour before today, c4 three hours before, c6 8 days ago: no time out known.
+      did('j-3', 'c5', 'Resume', 'late', NOW - TODAY + HOUR),
+      did('j-2', 'c4', 'Resume', 'evening', NOW - TODAY + 3 * HOUR),
+      did('j-1', 'c6', 'Resume', 'last week', 8 * DAY),
+    ];
+    const backAfter = (visit: number) =>
+      buildBoard(
+        store({ entries, lastVisit: new Map([['jdoe', visit]]) }),
+        JDOE,
+        TODAY,
+        NOW
+      ).back.map((e) => [e.hosts, e.title]);
+    const today = [
+      ['c3', 'probes green'],
+      ['c2', 'fan noisy'],
+      ['c1', 'PSU swapped'],
+    ];
+    // A visit 2 hours before today: from the visit. c4 is older than both.
+    expect(backAfter(TODAY - 2 * HOUR)).toEqual([...today, ['c5', 'late']]);
+    // A visit an hour after today began: from today.
+    expect(backAfter(TODAY + HOUR)).toEqual(today);
+    // A visit 10 days ago: from 7 days ago.
+    expect(backAfter(NOW - 10 * DAY)).toEqual([...today, ['c5', 'late'], ['c4', 'evening']]);
+  });
+
+  it('news is what others wrote strictly after the last visit', () => {
+    const visit = NOW - 2 * HOUR;
+    const s = store({
+      entries: [
+        entry('n-5', { by: 'jdoe', text: 'mine', at: NOW - HOUR }),
+        entry('j-4', {
+          kind: 'action',
+          hosts: ['c2'],
+          action: 'Start maintenance',
+          text: 'PSU',
+          at: visit + 30 * MIN,
+        }),
+        entry('n-3', { by: 'bob', text: 'just after', at: visit + 1 }),
+        entry('n-2', { text: 'read at the visit', at: visit }),
+        entry('n-1', { text: 'before', at: visit - HOUR }),
+      ],
+      lastVisit: new Map([['jdoe', visit]]),
+    });
+    const board = buildBoard(s, JDOE, TODAY, NOW);
+    expect(board.since_last_visit).toEqual({ notes: 1, maintenances: 1 });
+    expect(board.me).toEqual({ user: 'jdoe', last_visit: '2026-12-11T07:00:00.000Z' });
+  });
+
+  it('the plans: scheduled and running ones, and those ended or cancelled in the last 7 days', () => {
+    const s = store({
+      plans: [
+        plan('p-1', SCHEDULED),
+        // Running whatever its end: its return can wait for jobs.
+        plan('p-2', { state: 'running', endsAt: NOW - 8 * DAY, returning: true }),
+        plan('p-3', { state: 'ended' }),
+        plan('p-4', { state: 'ended', endsAt: NOW - 8 * DAY }),
+        // Cancelled 8 days ago: gone, though its planned end is later.
+        plan('p-5', { ...SCHEDULED, state: 'cancelled', cancelledAt: NOW - 8 * DAY }),
+        plan('p-6', { ...SCHEDULED, state: 'cancelled', cancelledAt: NOW - DAY }),
+        plan('p-7', { state: 'held', held: ['c3', 'c4'] }),
+      ],
+    });
+    const { plans } = buildBoard(s, JDOE, TODAY, NOW);
+    expect(plans.map((p) => p.id)).toEqual(['p-1', 'p-2', 'p-3', 'p-6', 'p-7']);
+    expect(plans.find((p) => p.id === 'p-7')).toEqual({
+      id: 'p-7',
+      kind: 'maintenance',
+      hosts: 'c[1-4]',
+      reason: 'PDU swap',
+      drain_at: at(NOW - 8 * DAY),
+      starts_at: at(NOW - 7 * DAY),
+      ends_at: '2026-12-05T09:00:00.000Z',
+      assignee: 'jdoe',
+      author: 'alice',
+      created_at: at(NOW - 9 * DAY),
+      state: 'held',
+      held: 'c[3-4]',
+    });
+  });
+});

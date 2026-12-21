@@ -3,6 +3,7 @@
 import type { ActionJob, ClusterEvent } from '../data/model';
 import { expand } from '../data/nodeset';
 import type { PlanKind } from '../data/plans';
+import { HOUR } from '../data/validate';
 import { computeAlerts } from './alerts';
 import { addLogbookEntry, addNote, claimHosts, markRead, recordAction } from './bbui';
 import { genLogs } from './logs';
@@ -12,7 +13,6 @@ import { uuid, uuidFromSix } from './rng';
 import { fillCluster } from './slurm';
 import { host, pushEvent, type SimAlert, type World } from './world';
 
-const HOUR = 3600e3;
 const MINUTE = 60e3;
 const DAY = 24 * HOUR;
 

@@ -440,6 +440,45 @@ describe('createSimulatorSource actions', () => {
     expect(source.hostDetail('c017')?.store.notes).toEqual([]);
   });
 
+  it('Reset cluster leaves no claim of the old world on the board, the host, the journal or the thread', async () => {
+    const source = createSimulatorSource();
+    // Who took c001 from now on, as the journal and the thread read it.
+    const journal = async () =>
+      (
+        await source.queryJournal({
+          text: '',
+          chip: null,
+          hosts: ['c001'],
+          by: null,
+          plan: null,
+          since: NOW,
+          offset: 0,
+          limit: 50,
+        })
+      ).entries
+        .filter((e) => e.kind === 'claim')
+        .map((e) => e.by);
+    const thread = async () =>
+      (await source.queryThread(['c001'], NOW)).entries
+        .filter((e) => e.kind === 'claim')
+        .map((e) => e.by);
+    expect(source.store.claim(['c001'], 'jdoe', false)).toEqual(['c001']);
+    expect(source.getSnapshot().board.claimByHost.get('c001')?.by).toBe('jdoe');
+    expect(await journal()).toEqual(['jdoe']);
+    expect(await thread()).toEqual(['jdoe']);
+    source.director.reset();
+    expect(source.getSnapshot().board.claimByHost.has('c001')).toBe(false);
+    expect(source.hostDetail('c001')!.store.claim).toBeNull();
+    expect(await journal()).toEqual([]);
+    expect(await thread()).toEqual([]);
+    // The write after the reset goes to the new world, where c001 is free.
+    expect(source.store.claim(['c001'], 'mlefevre', false)).toEqual(['c001']);
+    expect(source.getSnapshot().board.claimByHost.get('c001')?.by).toBe('mlefevre');
+    expect(source.hostDetail('c001')!.store.claim).toEqual({ by: 'mlefevre', since: NOW });
+    expect(await journal()).toEqual(['mlefevre']);
+    expect(await thread()).toEqual(['mlefevre']);
+  });
+
   it('drains and resumes through the Slurm pack, one node every 160 ms', () => {
     const source = createSimulatorSource();
     const unsubscribe = source.subscribe(() => {});

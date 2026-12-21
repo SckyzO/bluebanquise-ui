@@ -5,91 +5,49 @@
 // number until a step calls a pack, which draws its job id.
 import { actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
-import { fold } from '../data/nodeset';
+import { drainFrom, type PlanInput } from '../data/plans';
+import { checkPlan, checkPlanChange, planConflictError } from '../store/checks';
 import {
-  NO_SLURM_NODE,
-  drainFrom,
-  planConflict,
-  type PlanInput,
-  type PlanKind,
-} from '../data/plans';
-import {
-  STORE_TEXT_MAX,
-  assigneeError,
-  drainReasonMax,
-  planSuffix,
-  planWindowError,
-  validateReason,
-} from '../data/validate';
-import { write } from './bbui';
+  PLAN_USER,
+  cancelRefusal,
+  dueStep,
+  endRefusal,
+  failedOn,
+  fileUnder,
+  finishOf,
+  heldBySupervision,
+  inPlanMaintenance,
+  inPlanOrder,
+  noted,
+  signed,
+  stepTargets,
+  toEndMaintenance,
+  toResume,
+  type Failures,
+  type PlanNode,
+  type PlanStep,
+  type StorePlan,
+} from '../store/plans';
+import { known, write } from './bbui';
 import { busyHosts } from './jobs';
 import { drain, resume } from './slurm-actions';
 import { maintStart, maintStop, probe } from './supervision';
 import { after, host, type SimHost, type Step, type World } from './world';
 
-/** The user BBUI's backend runs the plans as. */
-const BBUI = 'bbui';
-/** The user Supervision's on_fail drains a failing node as. */
-const SUPERVISION = 'supervision';
 // The pack actions' own names: a plan's start and return count as the people's do.
 const START_MAINTENANCE = actionName('supervision', 'maintenance start');
 const END_MAINTENANCE = actionName('supervision', 'maintenance stop');
 const RESUME = actionName('slurm', 'resume');
 
-/** A plan (`p-`), as the store keeps it. Times in ms since 1970. */
-export interface SimPlan {
-  id: string;
-  kind: PlanKind;
-  hosts: string[];
-  reason: string;
-  /** When it drains: never before it was made, and now when startPlanNow comes before it. */
-  drainAt: number;
-  startsAt: number;
-  /** End now moves it to the moment the plan ended. */
-  endsAt: number;
-  /** Who intervenes. */
-  assignee: string;
-  /** Its author. */
-  by: string;
-  createdAt: number;
-  state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
-  /** The nodes not brought back, or that a step failed on, once it finished. */
-  held: string[];
-  /** When it was cancelled, null otherwise: its end stays as planned, so the calendar keeps its slot. */
-  cancelledAt: number | null;
+/** A plan as the world plays it: the store's, with its timers' epoch and the jobs its return waits for. */
+export interface SimPlan extends StorePlan {
   /** Goes up when its times move or it ends early: a timer of an older epoch does nothing. */
   epoch: number;
   /** Its own drain job, which its return waits for; null until it drains. */
   drainJob: string | null;
   /** The Probe now of its end, which its return waits for; null until its end. */
   probeJob: string | null;
-  /** Its end or its cancel ran, and its return waits for its jobs: `planWorker` runs it then. */
-  returning: boolean;
-  /** Whether its drain step ran. */
-  drainRan: boolean;
-  /** The nodes it drained itself: the return resumes those it still holds drained. */
-  drained: string[];
-  /** The nodes it put in maintenance itself: the return probes those still in it. */
-  maintained: string[];
-  /** The nodes a step failed on: they go no further, and the plan holds them at its end. */
-  failed: string[];
 }
-
-// The failures of a step, by what the pack answered: the nodes it failed on.
-type Failures = Map<string, string[]>;
-
-// Files the nodes under why: a failure, or why a step left a node as it was.
-function fileUnder(notes: Map<string, string[]>, why: string, names: string[]): void {
-  if (names.length === 0) return;
-  const list = notes.get(why);
-  if (list === undefined) notes.set(why, [...names]);
-  else list.push(...names);
-}
-
-const failedOn = (failures: Failures) => [...failures.values()].flat();
-
-// How the steps sign: the reason, then " (plan p-3, alice)".
-const signed = (plan: SimPlan) => `${plan.reason}${planSuffix(plan.id, plan.by)}`;
 
 function record(
   w: World,
@@ -113,18 +71,6 @@ function record(
     plan: plan.id,
     ...(outSince === undefined ? {} : { outSince }),
   });
-}
-
-// What a step says after the signed reason: the nodes it left as they were, and those it failed on.
-function noted(plan: SimPlan, left: Map<string, string[]>, failures: Failures): string {
-  const notes = [
-    ...[...left].map(
-      ([why, names]) =>
-        `Already ${why}, left as ${names.length === 1 ? 'it was' : 'they were'}: ${fold(names)}.`
-    ),
-    ...[...failures].map(([why, names]) => `Failed on ${fold(names)}: ${why.replace(/\.$/, '')}.`),
-  ];
-  return notes.length === 0 ? signed(plan) : `${signed(plan)}. ${notes.join(' ')}`;
 }
 
 // Sends one pack call as bbui, and gives its job and the nodes it took: a refusal fails every node
@@ -171,39 +117,20 @@ function sendToSlurm(
   );
 }
 
-// Whether a node is still as the plan left it: drained, or in maintenance, by bbui with the plan's
-// signed reason. The plan leaves a node changed since: a person's is theirs, and counts as back.
-const drainedByPlan = (h: SimHost, plan: SimPlan) =>
-  h.slurm?.drain === true && h.slurm.reason === `[${BBUI}] ${signed(plan)}`;
-const inPlanMaintenance = (h: SimHost, plan: SimPlan) =>
-  h.sup.maintenance?.by === BBUI && h.sup.maintenance.reason === signed(plan);
-// Whether Supervision drained the node since, and no one put it in maintenance after: its on_fail
-// drains a failing node out of maintenance, under its own name. That node has not come back.
-const drainedBySupervision = (h: SimHost) =>
-  h.slurm?.drain === true &&
-  h.slurm.reason.startsWith(`[${SUPERVISION}] `) &&
-  h.sup.maintenance === null;
-
-// The nodes of `names` a step acts on: a node a step failed on goes no further, and a node already
-// in maintenance, or drained by someone else, is left as it was, under why.
-function toActOn(w: World, plan: SimPlan, names: string[], left: Map<string, string[]>): string[] {
-  const failed = new Set(plan.failed);
-  return names.filter((name) => {
-    if (failed.has(name)) return false;
-    const h = host(w, name);
-    const why =
-      h.sup.maintenance !== null
-        ? 'in maintenance'
-        : h.slurm?.drain === true && !drainedByPlan(h, plan)
-          ? 'drained'
-          : null;
-    if (why !== null) fileUnder(left, why, [name]);
-    return why === null;
-  });
-}
-
 // A node back from its probe: every check passes, and no error is latched.
 const passes = (h: SimHost) => Object.keys(h.sup.failed).length === 0 && !h.sup.latched;
+
+// What a step reads of a host: its maintenance, its drain reason and whether its checks pass.
+function planNode(h: SimHost): PlanNode {
+  return {
+    maintenance: h.sup.maintenance,
+    drain: h.slurm?.drain === true ? h.slurm.reason : null,
+    passes: passes(h),
+  };
+}
+
+// The world's nodes as a step reads them, each read off its host when asked.
+const nodesOf = (w: World) => (name: string) => planNode(host(w, name));
 
 // The drain: the plan's Slurm nodes, as bbui.
 function drainStep(w: World, plan: SimPlan): void {
@@ -216,12 +143,17 @@ function drainStep(w: World, plan: SimPlan): void {
   }
   const left = new Map<string, string[]>();
   const failures: Failures = new Map();
-  const targets = toActOn(w, plan, slurm, left);
-  const sent = sendToSlurm(w, targets, (names) => drain(w, names, signed(plan), BBUI), failures);
+  const targets = stepTargets(plan, slurm, nodesOf(w), left);
+  const sent = sendToSlurm(
+    w,
+    targets,
+    (names) => drain(w, names, signed(plan), PLAN_USER),
+    failures
+  );
   plan.drained = sent.took;
   plan.drainJob = sent.job?.id ?? null;
   plan.failed.push(...failedOn(failures));
-  record(w, plan, 'drained', slurm, noted(plan, left, failures), BBUI);
+  record(w, plan, 'drained', slurm, noted(plan, left, failures), PLAN_USER);
 }
 
 // The start: maintenance on every node, as bbui, under the pack action's name, so the band counts
@@ -232,21 +164,21 @@ function startStep(w: World, plan: SimPlan): void {
   const left = new Map<string, string[]>();
   const failures: Failures = new Map();
   if (plan.kind !== 'drain') {
-    const targets = toActOn(w, plan, plan.hosts, left);
-    const start = (names: string[]) => maintStart(w, names, signed(plan), BBUI);
+    const targets = stepTargets(plan, plan.hosts, nodesOf(w), left);
+    const start = (names: string[]) => maintStart(w, names, signed(plan), PLAN_USER);
     plan.maintained = send(targets, start, failures).took;
     plan.failed.push(...failedOn(failures));
   }
   if (plan.maintained.length === 0) w.bbui.revision++;
-  else record(w, plan, START_MAINTENANCE, plan.hosts, noted(plan, left, failures), BBUI);
+  else record(w, plan, START_MAINTENANCE, plan.hosts, noted(plan, left, failures), PLAN_USER);
 }
 
 // The end: Probe now on the nodes still in the plan's maintenance, then the finish, once that job
 // and the plan's drain have ended. A node whose probe was refused fails.
 function endStep(w: World, plan: SimPlan): void {
   const failures: Failures = new Map();
-  const probed = plan.maintained.filter((name) => inPlanMaintenance(host(w, name), plan));
-  plan.probeJob = send(probed, (names) => probe(w, names, BBUI), failures).job?.id ?? null;
+  const probed = plan.maintained.filter((name) => inPlanMaintenance(planNode(host(w, name)), plan));
+  plan.probeJob = send(probed, (names) => probe(w, names, PLAN_USER), failures).job?.id ?? null;
   plan.failed.push(...failedOn(failures));
   returnWhenIdle(w, plan, failures);
 }
@@ -273,12 +205,6 @@ function runReturn(w: World, plan: SimPlan, failures: Failures): void {
   else finish(w, plan, failures);
 }
 
-// The plan's nodes among these, in its order.
-function inPlanOrder(plan: SimPlan, names: string[]): string[] {
-  const set = new Set(names);
-  return plan.hosts.filter((name) => set.has(name));
-}
-
 /**
  * The return (store design, section 7), on what the plan took out itself and only while it is still
  * as the plan left it: End maintenance on the nodes still in its maintenance whose checks all pass
@@ -291,74 +217,50 @@ function inPlanOrder(plan: SimPlan, names: string[]): string[] {
 function bringBack(w: World, plan: SimPlan, failures: Failures): string[] {
   const text = signed(plan);
   const outSince = plan.drainAt;
-  const failed = new Set(plan.failed);
-  const inMaintenance = plan.maintained.filter((name) => inPlanMaintenance(host(w, name), plan));
-  const passing = inMaintenance.filter((name) => !failed.has(name) && passes(host(w, name)));
-  const stop = (names: string[]) => maintStop(w, names, text, BBUI);
+  const nodeOf = nodesOf(w);
+  const { inMaintenance, passing } = toEndMaintenance(plan, nodeOf);
+  const stop = (names: string[]) => maintStop(w, names, text, PLAN_USER);
   const stopped = new Set(send(passing, stop, failures).took);
-  if (stopped.size > 0) record(w, plan, END_MAINTENANCE, [...stopped], text, BBUI, { outSince });
-  const back = plan.drained.filter((name) => {
-    const h = host(w, name);
-    return drainedByPlan(h, plan) && h.sup.maintenance === null;
-  });
-  const resumed = sendToSlurm(w, back, (names) => resume(w, names, BBUI), failures).took;
-  if (resumed.length > 0) record(w, plan, RESUME, resumed, text, BBUI, { outSince });
-  const failing = plan.drained.filter((name) => drainedBySupervision(host(w, name)));
+  if (stopped.size > 0) {
+    record(w, plan, END_MAINTENANCE, [...stopped], text, PLAN_USER, { outSince });
+  }
+  const back = toResume(plan, nodeOf);
+  const resumed = sendToSlurm(w, back, (names) => resume(w, names, PLAN_USER), failures).took;
+  if (resumed.length > 0) record(w, plan, RESUME, resumed, text, PLAN_USER, { outSince });
+  const failing = heldBySupervision(plan, nodeOf);
   return [...inMaintenance.filter((name) => !stopped.has(name)), ...failing, ...failedOn(failures)];
 }
 
 // The finish of its end: the return, then the plan ends, or is held with the nodes that did not
 // come back and those a step failed on.
 function finish(w: World, plan: SimPlan, failures: Failures): void {
-  plan.held = inPlanOrder(plan, [...plan.failed, ...bringBack(w, plan, failures)]);
-  plan.state = plan.held.length > 0 ? 'held' : 'ended';
+  const { state, held } = finishOf(plan, bringBack(w, plan, failures));
+  plan.held = held;
+  plan.state = state;
   const hosts = plan.state === 'held' ? plan.held : plan.hosts;
-  record(w, plan, plan.state, hosts, noted(plan, new Map(), failures), BBUI);
+  record(w, plan, plan.state, hosts, noted(plan, new Map(), failures), PLAN_USER);
 }
 
 /**
- * Puts the plan's steps still to come on world timers. A step runs only if the plan is still in the
- * state it expects and of the same epoch, so a cancelled or moved plan's timers do nothing. Timers
- * due at the same time run in call order: the drain goes before the start.
+ * Puts the plan's steps still to come on world timers. A step runs only if `dueStep` says it is the
+ * one due, and in the same epoch, so a cancelled or moved plan's timers do nothing. Timers due at
+ * the same time run in call order: the drain goes before the start.
  */
 function schedulePlan(w: World, plan: SimPlan): void {
   const { epoch } = plan;
-  const at = (due: number, state: SimPlan['state'], step: (w: World, plan: SimPlan) => void) =>
+  const at = (due: number, step: PlanStep, run: (w: World, plan: SimPlan) => void) =>
     after(w, due - w.now, (world) => {
-      if (plan.epoch === epoch && plan.state === state) step(world, plan);
+      if (plan.epoch === epoch && dueStep(plan, world.now) === step) run(world, plan);
     });
-  if (!plan.drainRan) at(plan.drainAt, 'scheduled', drainStep);
-  if (plan.state === 'scheduled') at(plan.startsAt, 'scheduled', startStep);
-  at(plan.endsAt, 'running', endStep);
+  if (!plan.drainRan) at(plan.drainAt, 'drain', drainStep);
+  if (plan.state === 'scheduled') at(plan.startsAt, 'start', startStep);
+  at(plan.endsAt, 'end', endStep);
 }
 
 function planOf(w: World, id: string): SimPlan {
   const plan = w.bbui.plans.find((p) => p.id === id);
   if (plan === undefined) throw new Error(`There is no plan ${id}.`);
   return plan;
-}
-
-// The drain's own check, on the text it will send with the plan's real id: a reason the drain would
-// refuse is refused now, not hours later in a timer. The reason alone goes first, against what is
-// left of the limit, so the message counts what was typed.
-function reasonError(reason: string, id: string, author: string): string | null {
-  const suffix = planSuffix(id, author);
-  const dash = { noLeadingDash: true };
-  return (
-    validateReason(reason, drainReasonMax(BBUI) - [...suffix].length, dash) ??
-    validateReason(`${reason.trim()}${suffix}`, drainReasonMax(BBUI), dash)
-  );
-}
-
-// "2026-12-17 08:00", from the ISO form: never the machine's zone.
-const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace('T', ' ');
-
-// The refusal of an overlap, in UTC, with the window the check counted: from the drain.
-function overlapMessage(plan: SimPlan, name: string): string {
-  const from = minute(plan.drainAt);
-  const to = minute(plan.endsAt);
-  const end = to.slice(0, 10) === from.slice(0, 10) ? to.slice(11) : to;
-  return `${name} is in "${plan.reason}" from ${from} to ${end} UTC.`;
 }
 
 /**
@@ -368,22 +270,11 @@ function overlapMessage(plan: SimPlan, name: string): string {
  * refuse, a Drain only plan with no Slurm node, or a node another plan holds in that window.
  */
 export function createPlan(w: World, input: PlanInput, user: string, at = w.now): SimPlan {
-  const hosts = [...new Set(input.hosts)];
-  if (hosts.length === 0) throw new Error('A plan needs a node.');
-  for (const name of hosts) host(w, name);
-  if (user.trim() === '') throw new Error('A plan needs a user.');
   const id = `p-${w.bbui.nextId}`;
-  const refused =
-    planWindowError(input, w.now) ??
-    assigneeError(input.assignee) ??
-    reasonError(input.reason, id, user);
-  if (refused !== null) throw new Error(refused);
+  const hosts = checkPlan(input, id, user, w.now, known(w));
   const isSlurm = (name: string) => host(w, name).slurm !== null;
-  const conflict = planConflict(w.bbui.plans, { ...input, hosts }, isSlurm, w.now);
-  if (conflict?.type === 'no-slurm') throw new Error(NO_SLURM_NODE);
-  if (conflict?.type === 'overlap') {
-    throw new Error(overlapMessage(planOf(w, conflict.plan), conflict.host));
-  }
+  const conflict = planConflictError(w.bbui.plans, { ...input, hosts }, isSlurm, w.now);
+  if (conflict !== null) throw new Error(conflict);
   const drainAt = drainFrom(input.drainAt, w.now);
 
   w.bbui.nextId++;
@@ -416,19 +307,10 @@ export function createPlan(w: World, input: PlanInput, user: string, at = w.now)
   return plan;
 }
 
-// A person's write on a plan: a user, and a reason the store keeps.
-function checkWrite(reason: string, user: string): void {
-  if (user.trim() === '') throw new Error('A plan change needs a user.');
-  const error = validateReason(reason, STORE_TEXT_MAX);
-  if (error !== null) throw new Error(error);
-}
-
 // End now, by a person or the Director: a running plan whose end has not run yet.
 function endable(plan: SimPlan): void {
-  if (plan.state !== 'running') {
-    throw new Error(`Plan ${plan.id} is ${plan.state}: only a running plan can be ended.`);
-  }
-  if (plan.returning) throw new Error(`Plan ${plan.id} is already ending.`);
+  const refused = endRefusal(plan);
+  if (refused !== null) throw new Error(refused);
 }
 
 /**
@@ -439,10 +321,9 @@ function endable(plan: SimPlan): void {
  */
 export function cancelPlan(w: World, id: string, reason: string, user: string): void {
   const plan = planOf(w, id);
-  checkWrite(reason, user);
-  if (plan.state !== 'scheduled') {
-    throw new Error(`Plan ${id} is ${plan.state}: only a scheduled plan can be cancelled.`);
-  }
+  checkPlanChange(reason, user);
+  const refused = cancelRefusal(plan);
+  if (refused !== null) throw new Error(refused);
   plan.state = 'cancelled';
   plan.cancelledAt = w.now;
   plan.epoch++;
@@ -457,7 +338,7 @@ export function cancelPlan(w: World, id: string, reason: string, user: string): 
  */
 export function endPlan(w: World, id: string, reason: string, user: string): void {
   const plan = planOf(w, id);
-  checkWrite(reason, user);
+  checkPlanChange(reason, user);
   endable(plan);
   plan.endsAt = w.now;
   plan.epoch++;

@@ -10,10 +10,18 @@ import { builtinModules } from 'node:module';
 const FIXTURES_FOR_TESTS = { group: ['**/fixtures/**'], message: 'Fixtures are for tests only.' };
 
 // The simulator is deterministic: it runs on the world's clock, scheduler and seeded draws.
-const REAL_CLOCK = "Read the world's clock: only src/sim/index.ts reads the real one.";
-const REAL_TIMER = "Use the world's scheduler: only src/sim/index.ts holds real timers.";
-const REAL_DRAW = "Draw from the world's seeded generator (src/sim/rng.ts).";
-const NODE_BUILTIN = 'Load no Node built-in module: the simulator also runs in the browser.';
+// src/store/ is held to the same rules: its rules take now as an argument.
+const REAL_CLOCK =
+  "Read the world's clock: only src/sim/index.ts reads the real one. src/store/ takes now as an argument.";
+const REAL_TIMER =
+  "Use the world's scheduler: only src/sim/index.ts holds real timers. src/store/ starts none.";
+const REAL_DRAW = "Draw from the world's seeded generator (src/sim/rng.ts). src/store/ draws none.";
+const NODE_BUILTIN =
+  'Load no Node built-in module: the simulator and src/store/ also run in the browser.';
+// The store is shared with the server, which imports it as it is.
+const STORE_LAYERS = 'src/store/ imports from src/data/ only: the server imports it as it is.';
+const STORE_VITEST =
+  'src/store/ imports vitest in contract.ts only, the suite every store runs: the server imports the rest as it is.';
 // Global objects: code can reach any global through globalThis, window, self or Node's global.
 const GLOBAL_OBJECTS = ['globalThis', 'window', 'self', 'global'];
 const GLOBAL_OBJECT = `/^(?:${GLOBAL_OBJECTS.join('|')})$/`;
@@ -27,7 +35,8 @@ const SIM_MEMBERS = [
   {
     object: 'crypto',
     property: 'randomUUID',
-    message: "Draw it from the world's seeded generator: uuid() in src/sim/rng.ts.",
+    message:
+      "Draw it from the world's seeded generator: uuid() in src/sim/rng.ts. src/store/ draws none.",
   },
   // process.hrtime also covers process.hrtime.bigint.
   { object: 'process', property: 'hrtime', message: REAL_CLOCK },
@@ -64,6 +73,24 @@ const SIM_MODULES = builtinModules.flatMap((name) => {
 });
 // A call or new whose callee is Date itself, named bare or reached through a global object.
 const DATE_CALLEE = `:is([callee.name='Date'], [callee.object.name=${GLOBAL_OBJECT}][callee.property.name='Date'])`;
+// A text as a regular expression that matches it as it is.
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// What src/store/ may import: src/data/ and its own modules, with no `..` segment after them.
+// Everything else is refused, but the Node built-ins, which the paths refuse with their own
+// message, and vitest, which each store block refuses or allows. Case-sensitive: the import must
+// name the folder as it is.
+const STORE_ONLY = {
+  regex: `^(?!(?:\\.\\./data/|\\./)(?!(?:.*/)?\\.\\.(?:/|$))|(?:${SIM_MODULES.map(({ name }) => escapeRegex(name)).join('|')})$|vitest$)`,
+  caseSensitive: true,
+  message: STORE_LAYERS,
+};
+const STORE_PATTERNS = [FIXTURES_FOR_TESTS, STORE_ONLY];
+// The contract suite imports vitest: a store module that imports it takes vitest with it.
+const CONTRACT_SUITE = {
+  regex: '^\\./contract(?:\\.[cm]?[jt]s)?$',
+  caseSensitive: true,
+  message: STORE_VITEST,
+};
 
 export default tseslint.config(
   {
@@ -113,8 +140,9 @@ export default tseslint.config(
   },
   {
     // index.ts holds the real clock and timers that drive the simulator, and the tests are left out.
-    files: ['src/sim/**/*.{ts,tsx}'],
-    ignores: ['src/sim/index.ts', 'src/sim/**/*.test.{ts,tsx}'],
+    // src/store/ holds the rules the server shares: it takes the same rules, its tests left out too.
+    files: ['src/sim/**/*.{ts,tsx}', 'src/store/**/*.{ts,tsx}'],
+    ignores: ['src/sim/index.ts', 'src/sim/**/*.test.{ts,tsx}', 'src/store/**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-properties': ['error', ...SIM_MEMBERS],
       'no-restricted-globals': [
@@ -143,7 +171,7 @@ export default tseslint.config(
         {
           selector: `NewExpression[arguments.length=0]${DATE_CALLEE}`,
           message:
-            "Pass the world's time, as in new Date(w.now): with no argument it reads the real clock.",
+            "Pass the world's time, as in new Date(w.now), or in src/store/ the now it is given: with no argument it reads the real clock.",
         },
         {
           selector: `CallExpression${DATE_CALLEE}`,
@@ -155,6 +183,29 @@ export default tseslint.config(
           message,
         })),
       ],
+    },
+  },
+  {
+    // The server imports src/store/ as it is: it reaches src/data/ and nothing else of the app.
+    // Flat config replaces a rule's options instead of merging them, so this block repeats the
+    // simulator block's paths and the fixtures pattern, and allows src/data/ and the store alone.
+    files: ['src/store/**/*.{ts,tsx}'],
+    ignores: ['src/store/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...SIM_MODULES, { name: 'vitest', message: STORE_VITEST }],
+          patterns: [...STORE_PATTERNS, CONTRACT_SUITE],
+        },
+      ],
+    },
+  },
+  {
+    // contract.ts is the suite every store runs: the same imports, vitest allowed.
+    files: ['src/store/contract.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: SIM_MODULES, patterns: STORE_PATTERNS }],
     },
   }
 );
