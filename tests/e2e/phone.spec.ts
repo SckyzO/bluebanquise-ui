@@ -256,8 +256,8 @@ test('Settings is padded once at 390 px, its title where the title of Alerts is'
 
 // A rack without power fails every probe of its nodes, so the drain reason is one long word.
 const RACK_REASON =
-  'ssh,check_bmc,ssh_check_dmesg_errors,ssh_check_fs_usage,ssh_check_ib_errors,' +
-  'ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift';
+  'ssh,check_bmc,ssh_check_disk_smart,ssh_check_dmesg_errors,ssh_check_fs_usage,' +
+  'ssh_check_ib_errors,ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift';
 
 /** Every line of the text of `text` lies between the left and right edges of `frame`. */
 async function expectReadIn(text: Locator, frame: Locator) {
@@ -279,7 +279,8 @@ async function expectReadIn(text: Locator, frame: Locator) {
   expect(Math.max(...lines.map((l) => l.right))).toBeLessThanOrEqual(edges.x + edges.width + 0.5);
 }
 
-test('a long drain reason wraps on the host page at 390 px', async ({ page }) => {
+/** Plays the first `count` steps of the rack scenario from c129's page, and stays on it. */
+async function playRack(page: Page, count: number) {
   await page.goto('/hosts/c129?director=1');
   const director = page.getByRole('region', { name: 'Director' });
   await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
@@ -288,11 +289,15 @@ test('a long drain reason wraps on the host page at 390 px', async ({ page }) =>
   if (await follow.isChecked()) await follow.click();
   await expect(follow).not.toBeChecked();
   const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
-  await director.getByRole('button', { name: 'Start' }).click();
-  await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
-  await director.getByRole('button', { name: 'Next step' }).click();
-  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+  for (let i = 0; i < count; i++) {
+    await director.getByRole('button', { name: i === 0 ? 'Start' : 'Next step' }).click();
+    await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
+  }
   await director.getByRole('button', { name: 'Close' }).click();
+}
+
+test('a long drain reason wraps on the host page at 390 px', async ({ page }) => {
+  await playRack(page, 2);
 
   const slurm = page.getByRole('group', { name: 'Slurm' });
   const inTile = slurm.getByText(/^Down since /);
@@ -313,4 +318,32 @@ test('a long drain reason wraps on the host page at 390 px', async ({ page }) =>
   expect(await scrollWidths(page, WIDTH)).toEqual([]);
   expect(await misfits(page, 'main')).toEqual([]);
   await shoot(page, 'Operator', 'host-c129-rack-journal');
+});
+
+test('a long drain reason wraps in the items of Operations at 390 px', async ({ page }) => {
+  // Power is back and the rack is probed. c129 is acknowledged and not resumed: what is left of it
+  // is its state in Slurm, with the reason Supervision drained it for.
+  await playRack(page, 4);
+  const supervision = page.getByRole('group', { name: 'Supervision' });
+  await expect(supervision.getByText(/^Error latched/)).toBeVisible();
+  await page.getByRole('button', { name: /^Actions/ }).click();
+  await page.getByRole('menuitem', { name: /^Acknowledge error…/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^Reason/).fill('breaker reset');
+  await dialog.getByRole('button', { name: /^Acknowledge/ }).click();
+  await expect(supervision.getByText('OK', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  // In the app: a load would start a new cluster.
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.locator('a[href="/operations"]').first().click();
+  await expect(page.getByRole('heading', { name: 'Operations', level: 1 })).toBeVisible();
+  // The cards of a phone; the table is in the page too, hidden.
+  const items = page.getByRole('list', { name: 'Items' });
+  const title = /^Slurm: (down|drained), ssh,check_bmc,/;
+  await expectReadIn(items.getByText(title), items);
+  expect(await scrollWidths(page, WIDTH)).toEqual([]);
+  expect(await misfits(page, 'main')).toEqual([]);
+  await shoot(page, 'Operator', 'operations-rack');
 });

@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { send } from '../../../server/testing/http';
 import { packJobs } from '../../../src/sim/serialize/jobs';
 import {
+  supervisionConfig,
   supervisionEvents,
+  supervisionGroups,
   supervisionHosts,
   supervisionSummary,
 } from '../../../src/sim/serialize/supervision';
@@ -340,6 +342,33 @@ describe('events', () => {
     expect((await call('GET', `api/hosts/${quiet}/events`, { as: 'jdoe' })).json()).toEqual({
       events: [],
     });
+  });
+});
+
+describe('the probe configuration', () => {
+  it('gives an operator the merged configuration of a host', async () => {
+    const res = await call('GET', 'api/hosts/g042/config', { as: 'jdoe' });
+    expect(res.status).toBe(200);
+    expect(res.json()).toEqual(supervisionConfig(w, 'g042'));
+  });
+
+  it('gives an operator the block of each group', async () => {
+    const res = await call('GET', 'api/groups', { as: 'jdoe' });
+    expect(res.status).toBe(200);
+    expect(res.json()).toEqual(supervisionGroups(w));
+    expect(res.json().groups).toHaveLength(12);
+  });
+
+  it('answers a host the inventory does not have with 404', async () => {
+    const res = await call('GET', 'api/hosts/nope/config', { as: 'jdoe' });
+    expect(res.status).toBe(404);
+    expect(res.json()).toEqual({ error: 'nope is not a supervised host' });
+  });
+
+  it.each(['api/hosts/g042/config', 'api/groups'])('refuses a viewer %s with 403', async (path) => {
+    const res = await call('GET', path, { as: 'akim' });
+    expect(res.status).toBe(403);
+    expect(res.json()).toEqual({ error: 'operator level needed, akim is viewer' });
   });
 });
 

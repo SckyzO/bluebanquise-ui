@@ -56,13 +56,18 @@ export function SectionPage() {
         />
       );
     case 'probes':
-      return <Probes supervision={detail.supervision} group={detail.inventory.group} now={now} />;
+      return <Probes host={name} supervision={detail.supervision} now={now} />;
     case 'metrics':
       return <Metrics host={name} paused={paused} />;
     case 'gpus':
       // A host with no GPU: the page goes to the Overview once its GPU answer has come.
       return gpus === null ? null : (
-        <Gpus host={name} inventory={detail.inventory} paused={paused} />
+        <Gpus
+          host={name}
+          inventory={detail.inventory}
+          config={detail.supervision.config}
+          paused={paused}
+        />
       );
     case 'jobs':
       return <JobsTab input={input} jobs={jobs} />;

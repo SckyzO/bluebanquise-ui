@@ -1,5 +1,5 @@
 // The simulated BlueBanquise inventory: function groups, their hosts, and what each host is.
-import type { InventoryHost, ProbeDef } from '../data/model';
+import type { InventoryHost } from '../data/model';
 import { expand } from '../data/nodeset';
 import { GPU_MODEL } from './gpus';
 
@@ -103,50 +103,6 @@ export function partitionsOf(name: string, g: Group): string[] {
   return partitions;
 }
 
-/**
- * The probes of a group, as `bluebanquise_supervision_checks` would define them: the SSH gate
- * first, the checks by id, then the drift check on Slurm nodes. Every check but the gate and the
- * BMC runs over SSH.
- */
-export function probesFor(g: Group): ProbeDef[] {
-  const services =
-    g.partition !== null
-      ? `sshd,slurmd${g.gpus > 0 ? ',nvidia-persistenced' : ''}`
-      : g.id === 'fn_storage'
-        ? 'sshd,lnet'
-        : g.id === 'fn_management'
-          ? 'sshd,httpd,slurmctld'
-          : 'sshd,chronyd';
-  const direct = (id: string, args = ''): ProbeDef => ({ id, args, viaSsh: false });
-  const overSsh = (id: string, args = ''): ProbeDef => ({ id, args, viaSsh: true });
-  const checks: ProbeDef[] = [
-    direct('check_bmc'),
-    overSsh('ssh_check_dmesg_errors', 'crit'),
-    overSsh('ssh_check_fs_usage', '/ 90'),
-    overSsh('ssh_check_services', services),
-  ];
-  if (g.id === 'fn_compute') {
-    checks.push(
-      overSsh('ssh_check_ib_errors'),
-      overSsh('ssh_check_mce_errors'),
-      overSsh('ssh_check_ram_ecc_errors')
-    );
-  }
-  if (g.gpus > 0) {
-    checks.push(
-      overSsh('ssh_check_gpu_nvidia', '85'),
-      overSsh('ssh_check_ib_errors'),
-      overSsh('ssh_check_pcie_aer_errors')
-    );
-  }
-  if (g.id === 'fn_storage')
-    checks.push(overSsh('ssh_check_disk_smart'), overSsh('ssh_check_ib_errors'));
-  if (g.id === 'fn_login')
-    checks.push(overSsh('ssh_check_fs_mount', '/scratch 10.20.5.1@o2ib:/scratch'));
-  checks.sort((a, b) => a.id.localeCompare(b.id));
-  return [direct('ssh'), ...checks, ...(g.partition !== null ? [overSsh('drift')] : [])];
-}
-
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 
 function inventoryHost(name: string, g: Group): InventoryHost {
@@ -168,7 +124,6 @@ function inventoryHost(name: string, g: Group): InventoryHost {
     ibIp: g.id === 'fn_management' || g.id === 'fn_service' ? null : address(20),
     bmcIp: address(30),
     gpus: Array<string>(g.gpus).fill(GPU_MODEL),
-    probes: probesFor(g),
   };
 }
 

@@ -6,7 +6,7 @@ import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { HistoryNote } from '../../components/HistoryNote';
 import { Panel } from '../../components/Panel';
 import { useConfig } from '../../config';
-import type { GpuSeries, InventoryHost } from '../../data/model';
+import type { GpuSeries, InventoryHost, ProbeConfig } from '../../data/model';
 import type { GpuMetric } from '../../data/range';
 import { useGpuNow, useGpuRange } from '../../data/useGpuQuery';
 import type { PolledAnswer } from '../../data/usePolledQuery';
@@ -23,10 +23,12 @@ import { GpuTable } from './GpuTable';
 export function Gpus({
   host,
   inventory,
+  config,
   paused,
 }: {
   host: string;
   inventory: InventoryHost;
+  config: ProbeConfig;
   paused: boolean;
 }) {
   const { links } = useConfig();
@@ -48,7 +50,7 @@ export function Gpus({
   };
   const now = useGpuNow(host, rangeMs, paused, temperature.end);
   const bmc = useRangeQuery('powerW', host, CURRENT_RANGE_MS, paused, temperature.end);
-  const threshold = gpuTempThreshold(inventory.probes);
+  const threshold = gpuTempThreshold(config);
   const phrase = rangePhrase(range);
 
   const gpus = now.value ?? [];

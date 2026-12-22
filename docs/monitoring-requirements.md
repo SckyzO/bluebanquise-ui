@@ -101,21 +101,21 @@ The labels above are the POC's. A site that runs the `loki` role ships syslog, n
 
 ## Supervision probes and what measures the same thing
 
-The checks of each group are in `probesFor` in `src/sim/inventory.ts`. The Supervision pack still runs them over SSH. This table names what Prometheus or Loki measures about the same fault, for charts and alerts. BBUI does not need the right column to show a probe result, which comes from the pack.
+The checks of each group are in `GROUP_CHECKS` in `src/sim/checks.ts`, and a host has those of every group it is in. The Supervision pack still runs them over SSH. This table names what Prometheus or Loki measures about the same fault, for charts and alerts. BBUI does not need the right column to show a probe result, which comes from the pack.
 
 | Check                      | Group                          | What it checks                    | Measured by                                                                                                          |
 | -------------------------- | ------------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | SSH reachable, `ssh` (the gate)           | Every host                     | Port 22 answers                   | blackbox_exporter TCP module, `probe_success`. A node_exporter that is down (`up == 0`) says the host is unreachable too. |
 | BMC answers, `check_bmc`                | Every host                     | The BMC answers                   | `ipmi_up` of ipmi_exporter. The simulated probe message says Redfish: whether `ipmi_up` and the Redfish check always agree is to confirm. |
 | Kernel errors, `ssh_check_dmesg_errors`   | Every host                     | Kernel errors (`crit` and above)  | Loki, `{job="systemd-journal", unit="kernel"} \| level=~"error\|critical"`, to confirm the `level` values            |
-| Filesystem usage, `ssh_check_fs_usage`       | Every host                     | Usage of `/`, threshold 90 %      | node_exporter `filesystem`, `node_filesystem_avail_bytes` against `node_filesystem_size_bytes`                       |
+| Filesystem usage, `ssh_check_fs_usage`       | Every host                     | Usage of `/`, threshold 90 %, 95 % in rack g03 | node_exporter `filesystem`, `node_filesystem_avail_bytes` against `node_filesystem_size_bytes`                       |
 | Services running, `ssh_check_services`       | Every host                     | Units are active                  | node_exporter `systemd` (off by default), `node_systemd_unit_state`                                                  |
 | InfiniBand errors, `ssh_check_ib_errors`      | Compute, GPU, storage          | InfiniBand port errors            | node_exporter `infiniband`, counters to confirm                                                                      |
 | Machine check errors, `ssh_check_mce_errors`     | Compute                        | Machine check exceptions          | No node_exporter collector is known for it. Kernel `mce` lines in Loki, to confirm.                                  |
 | Memory ECC errors, `ssh_check_ram_ecc_errors` | Compute                        | ECC errors                        | node_exporter `edac`, metric names to confirm                                                                        |
 | NVIDIA GPUs, `ssh_check_gpu_nvidia`     | GPU                            | GPU temperature, threshold 85 °C. The simulator checks every GPU; the pack's script reads the first GPU's only (`lab/reference/README.md`, proposal 5) | dcgm-exporter, `DCGM_FI_DEV_GPU_TEMP_CELSIUS` and `DCGM_FI_DEV_XID_ERROR`                                         |
 | PCIe errors, `ssh_check_pcie_aer_errors`| GPU                            | PCIe AER errors                   | Kernel `AER` lines in Loki, to confirm. node_exporter has a `pcidevice` collector, off by default, which gives link status, not AER counts. |
-| Disk health (SMART), `ssh_check_disk_smart`     | Storage                        | SMART health                      | smartctl_exporter where there are disks; the `smartd` lines in Loki (the simulator logs one for `io07`)              |
+| Disk health (SMART), `ssh_check_disk_smart`     | Compute, GPU, storage          | SMART health                      | smartctl_exporter where there are disks; the `smartd` lines in Loki (the simulator logs one for `io07`)              |
 | Filesystem mounted, `ssh_check_fs_mount`       | Login                          | `/scratch` is mounted             | node_exporter `filesystem` with `mountpoint="/scratch"`, to confirm that a Lustre mount shows there                  |
 | Matches the inventory, `drift`                    | Slurm nodes                    | Host matches the inventory        | Nothing in Prometheus, see below                                                                                     |
 

@@ -6,7 +6,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 - **Exists:** the `prometheus` or `loki` role has the variable today.
 - **Planned:** the rewrite of the `prometheus` role plans it.
-- **Proposed:** the lab proposes it, in proposals 1 to 4 below. Proposal 5 changes a probe of the Supervision pack, not a variable.
+- **Proposed:** the lab proposes it, in proposals 1 to 4 below. Proposal 5 changes a probe of the Supervision pack, and proposal 6 adds two routes to it, not variables.
 - **Lab:** only the lab uses it, and it is not proposed.
 
 ## The files
@@ -41,7 +41,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 ## The proposals
 
-Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how.
+Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`. Its section gives the cost of the first, and says what a site with a secret in `on_fail` does.
 
 ### 1. Inventory labels on every target (the labels and file_sd PR)
 
@@ -146,6 +146,177 @@ The query prints one line per GPU, and `head -n1` keeps the first. On a node wit
 - **The simulator already does it.** Its probe reads each GPU in whole degrees, as nvidia-smi writes them, and writes the same message without `CRITICAL: ` (`hotGpus` in `src/sim/supervision.ts`). The `ssh_check_gpu_nvidia` tests in `src/sim/supervision.test.ts` cover the cases: a GPU at the argument passes, one a degree above fails, several GPUs above are all named, and a host that boots passes, since its GPUs have no reading yet.
 - **Shown by the GPU scenario.** At its first step (`make lab-scenario S=gpu`), GPU 2 of g042 heats toward 92 °C, and the simulated probe fails from its first pass above 85 °C. The script as written would pass until step 2, when an Xid line reaches the kernel log.
 - **What changes for a site.** A node with one GPU sees no change. On a node with several, a GPU other than the first above the argument now fails `ssh_check_gpu_nvidia`. The host goes into error until someone acknowledges it, and the site's `actions.on_fail`, if it has one, runs on that first error (the pack README's example drains the node in Slurm). That is the fix, and the collection's release notes should name it as a behaviour change.
+
+### 6. The API says which group gives each setting (a Supervision pack PR)
+
+**What the pack does today.** `templates/hosts.yml.j2` merges `bluebanquise_supervision_checks` for each host, going through the groups in the order they are written in the variable. For one probe or action name the later group wins, and `drift_check` and `ssh.username` come from the last group that sets them. `hosts.yml` keeps the result and not where it came from. `GET /api/hosts/<host>` answers the last probe pass, with each probe's name and arguments, and no route answers the configuration. An operator who wants to change a probe has to work out from the inventory which group set it.
+
+**The change to `templates/hosts.yml.j2`.** The template notes the source of each setting in the loop that merges them. Nothing it writes today changes.
+
+- Before `hosts:`, a namespace for the members of each group:
+
+  ```jinja
+  {% set members = namespace(data={}) %}
+  ```
+
+- Four more entries in the host's namespace (`ns`):
+
+  ```jinja
+  groups=[], probe_sources={}, action_sources={},
+  drift_source={'value': false, 'group': none, 'overrides': []},
+  ssh_source={'value': bluebanquise_supervision_ssh_username, 'group': none, 'overrides': []}
+  ```
+
+- In the loop over the groups, after `ns.found = true`:
+
+  ```jinja
+  {% set ns.groups = ns.groups + [group_name] %}
+  {# For each setting: the value, the group that gives it and the values that lost #}
+  {% for name, value in (group_checks['probes'] | default({}, true)).items() %}
+    {% set old = ns.probe_sources[name] | default({'group': none, 'overrides': []}) %}
+    {% set ns.probe_sources = ns.probe_sources | combine({name: {'value': value, 'group': group_name,
+        'overrides': old.overrides + ([{'group': old.group, 'value': old.value}] if old.group else [])}}) %}
+  {% endfor %}
+  {% for name, value in (group_checks['actions'] | default({}, true)).items() %}
+    {% set old = ns.action_sources[name] | default({'group': none, 'overrides': []}) %}
+    {% set ns.action_sources = ns.action_sources | combine({name: {'value': value, 'group': group_name,
+        'overrides': old.overrides + ([{'group': old.group, 'value': old.value}] if old.group else [])}}) %}
+  {% endfor %}
+  {% if group_checks['drift_check'] is defined %}
+    {% set old = ns.drift_source %}
+    {% set ns.drift_source = {'value': group_checks['drift_check'] | bool, 'group': group_name,
+        'overrides': old.overrides + ([{'group': old.group, 'value': old.value}] if old.group else [])} %}
+  {% endif %}
+  {% if group_checks['ssh'] is defined and group_checks['ssh']['username'] is defined %}
+    {% set old = ns.ssh_source %}
+    {% set ns.ssh_source = {'value': group_checks['ssh']['username'], 'group': group_name,
+        'overrides': old.overrides + ([{'group': old.group, 'value': old.value}] if old.group else [])} %}
+  {% endif %}
+  ```
+
+- For a supervised host, just before `{{ host }}:` is written:
+
+  ```jinja
+  {% set host_data = host_data | combine({'groups': ns.groups, 'sources': {
+      'probes': ns.probe_sources,
+      'drift_check': ns.drift_source,
+      'actions': ns.action_sources,
+      'ssh_username': ns.ssh_source
+  }}) %}
+  {% for group_name in ns.groups %}
+    {% set members.data = members.data | combine({group_name: members.data[group_name] | default([]) + [host]}) %}
+  {% endfor %}
+  ```
+
+- At the end of the file, each group's own block. It is a list because `to_nice_yaml` sorts the keys of a mapping, and the order written is the merge order:
+
+  ```jinja
+  {% set blocks = namespace(list=[]) %}
+  {% for group_name, group_checks in bluebanquise_supervision_checks.items() %}
+    {% set blocks.list = blocks.list + [{
+        'name': group_name,
+        'hosts': members.data[group_name] | default([]),
+        'probes': group_checks['probes'] | default({}, true),
+        'drift_check': (group_checks['drift_check'] | bool) if group_checks['drift_check'] is defined else none,
+        'actions': group_checks['actions'] | default({}, true),
+        'ssh_username': (group_checks['ssh'] | default({}, true))['username'] | default(none)
+    }] %}
+  {% endfor %}
+  groups:
+  {{ blocks.list | to_nice_yaml(indent=2) | indent(2, true) }}
+  ```
+
+I rendered the template with these additions (ansible-core 2.21) from the simulator's inventory and groups. For its 488 hosts and 12 groups, `sources` and `groups` hold what the simulator answers, with each group's hosts sorted by name, and every key the daemons read today is as before.
+
+**The change to `files/probes/check_bmc`,** in the same pull request. The probe reads the whole of `hosts.yml` with `yaml.safe_load`, the pure Python loader. It would choose its loader as `files/lib/common.py` does: `yaml.CSafeLoader` when PyYAML has libyaml.
+
+**The two routes.** The API daemon reads both from `hosts.yml`, at startup like the rest. Both need the `operator` level, so both go in `ROUTE_LEVELS`. `load_hosts` (`files/lib/common.py`) returns the `hosts` key only, and the CLI, the probe daemon and the exporter share it: it stays as it is, and the API reads `groups` itself.
+
+`GET /api/hosts/<host>/config` gives the merged configuration of a host, with a 404 (`<host> is not a supervised host`) for a host that is not supervised. For g042 of the simulated site:
+
+```json
+{
+  "host": "g042",
+  "groups": [
+    { "name": "fn_gpu", "hosts": 64 },
+    { "name": "hw_dell_xe8640", "hosts": 64 },
+    { "name": "os_rocky9", "hosts": 488 },
+    { "name": "rack_g03", "hosts": 16 }
+  ],
+  "probes": {
+    "ssh_check_dmesg_errors": { "value": "crit", "group": "fn_gpu", "overrides": [] },
+    "ssh_check_fs_usage": {
+      "value": "/ 95",
+      "group": "rack_g03",
+      "overrides": [{ "group": "fn_gpu", "value": "/ 90" }]
+    },
+    "ssh_check_services": {
+      "value": "sshd,slurmd,nvidia-persistenced",
+      "group": "fn_gpu",
+      "overrides": []
+    },
+    "ssh_check_gpu_nvidia": { "value": "85", "group": "fn_gpu", "overrides": [] },
+    "ssh_check_ib_errors": { "value": null, "group": "fn_gpu", "overrides": [] },
+    "check_bmc": { "value": null, "group": "hw_dell_xe8640", "overrides": [] },
+    "ssh_check_pcie_aer_errors": { "value": null, "group": "hw_dell_xe8640", "overrides": [] },
+    "ssh_check_disk_smart": { "value": null, "group": "hw_dell_xe8640", "overrides": [] }
+  },
+  "drift_check": { "value": true, "group": "fn_gpu", "overrides": [] },
+  "actions": {
+    "on_fail": {
+      "value": "sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason=\"[supervision] $SUPERVISION_PROBES\"",
+      "group": "fn_gpu",
+      "overrides": []
+    }
+  },
+  "ssh_username": { "value": "root", "group": "os_rocky9", "overrides": [] }
+}
+```
+
+- Every setting has one shape: its value, the group that gives it, and the values that lost, in merge order. `group` is null for a role default (no drift check, or `bluebanquise_supervision_ssh_username`).
+- `groups` lists the host's groups that have a block in the variable, `all` included, in merge order, each with its number of supervised hosts.
+- The pack's answer gives the probes by name, not in the order of this example, since `to_nice_yaml` sorts the keys of a mapping.
+
+`GET /api/groups` gives each group's own block, before any merge, in the order written, as `{"groups": [...]}`. One of the 12 entries of the simulated site:
+
+```json
+{
+  "name": "rack_g03",
+  "hosts": [
+    "g033",
+    "g034",
+    "g035",
+    "g036",
+    "g037",
+    "g038",
+    "g039",
+    "g040",
+    "g041",
+    "g042",
+    "g043",
+    "g044",
+    "g045",
+    "g046",
+    "g047",
+    "g048"
+  ],
+  "probes": { "ssh_check_fs_usage": "/ 95" },
+  "drift_check": null,
+  "actions": {},
+  "ssh_username": null
+}
+```
+
+- `hosts` holds the names of the group's supervised hosts, so that a WebUI can filter on a custom group, which nothing else describes. A group whose hosts are not supervised has an empty list.
+- `null` is "not set by this group". For a probe, it is "no argument".
+
+**What the routes never return.** The `bmc` entry of a host, with its address and its credentials, and the `expected` values of the drift check: neither route reads them.
+
+**Secrets.** Showing `on_fail` is new. No route returns the command today: it is in `hosts.yml`, which root and the daemons' group read, and in the probe daemon's journal when it runs. After the upgrade every operator can read it, whether or not the site uses the routes, so a site with a secret in `on_fail` moves it out before it upgrades. The routes show it, and the probe arguments, as the role writes them into `hosts.yml`: `$SUPERVISION_HOST` and `$SUPERVISION_PROBES` stay as names, but an Ansible variable is replaced by its value, from a vault too.
+
+**The simulator and the lab already do it.** `supervisionConfig` and `supervisionGroups` in `src/sim/serialize/supervision.ts` answer both routes, with `mergeChecks` (`src/sim/checks.ts`) as the role's merge, and the lab serves them behind Apache (`lab/tests/config.test.ts`).
+
+**What changes for a site,** even one that never calls the routes: operators can read `on_fail` (above), and `hosts.yml` grows, from 243 kB to 899 kB for the 488 hosts of the simulated site, since every host repeats where its settings come from. `check_bmc` reads that file each time it runs: on my machine one read goes from 0.21 s to 0.92 s with `safe_load`, and takes 0.13 s with the loader change, less than today. The daemons and the CLI, which already load it that way, go from 0.03 s to 0.13 s. The first run of the new role rewrites the file and restarts the services, as any change to it does.
 
 ## What only the lab uses
 

@@ -329,7 +329,7 @@ export function supervisionExporterMetrics(w: World): string {
     latched.push([id, h.sup.latched ? 1 : 0]);
     maintenance.push([id, h.sup.maintenance !== null ? 1 : 0]);
     if (h.sup.probed) last.push([id, Math.floor(h.sup.last / 1000)]);
-    for (const p of h.inv.probes) {
+    for (const p of h.checks.probes) {
       probes.push([{ ...id, probe: p.id }, h.sup.failed[p.id] !== undefined ? 0 : 1]);
     }
   }

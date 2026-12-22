@@ -14,7 +14,6 @@ describe('fromWire', () => {
     ip: '10.10.0.1',
     ibIp: null,
     bmcIp: '10.30.0.1',
-    probes: [],
   });
   const contractHost = (state: SummaryV1['cluster']['state'], text: string) => ({
     state,

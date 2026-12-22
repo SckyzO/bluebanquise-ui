@@ -2,9 +2,12 @@
 import type {
   SummaryV1,
   SupervisionEvents,
+  SupervisionGroups,
+  SupervisionHostConfig,
   SupervisionHostDetail,
   SupervisionHosts,
 } from '../../data/wire';
+import { GROUP_CHECKS } from '../checks';
 import { supervisionState } from '../supervision';
 import { host, type SimHost, type World } from '../world';
 import { seconds, summary, counts } from './common';
@@ -69,8 +72,8 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
       stderr: output ?? '',
     };
   };
-  const checks = h.inv.probes.filter(({ id }) => id !== 'drift');
-  const drift = h.inv.probes.find(({ id }) => id === 'drift');
+  const checks = h.checks.probes.filter(({ id }) => id !== 'drift');
+  const drift = h.checks.probes.find(({ id }) => id === 'drift');
   const driftOutput = h.sup.failed.drift;
   return {
     summary: {
@@ -94,7 +97,7 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
           started: iso(h.sup.last),
           finished: iso(h.sup.last),
           request_id: null,
-          ssh: h.inv.probes.some(({ id }) => id === 'ssh') ? !('ssh' in h.sup.failed) : null,
+          ssh: h.checks.probes.some(({ id }) => id === 'ssh') ? !('ssh' in h.sup.failed) : null,
           failed: Object.keys(h.sup.failed),
           probes: Object.fromEntries(checks.map(({ id, args }) => [id, result(id, args)])),
           ...(drift && {
@@ -107,6 +110,35 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
           }),
         }
       : null,
+  };
+}
+
+// The hosts a group gives checks to: every host of the world is supervised.
+const members = (w: World, group: string) =>
+  w.hosts.filter((h) => h.checks.merged.groups.includes(group));
+
+// GET /webui/supervision/api/hosts/<host>/config: the merged configuration of the host, each
+// setting with its group. The answer is a copy: the world keeps its own.
+export function supervisionConfig(w: World, name: string): SupervisionHostConfig {
+  const { groups, ...merged } = host(w, name).checks.merged;
+  return {
+    host: name,
+    groups: groups.map((g) => ({ name: g, hosts: members(w, g).length })),
+    ...structuredClone(merged),
+  };
+}
+
+// GET /webui/supervision/api/groups: the block of each group, before any merge.
+export function supervisionGroups(w: World): SupervisionGroups {
+  return {
+    groups: [...GROUP_CHECKS].map(([name, block]) => ({
+      name,
+      hosts: members(w, name).map((h) => h.inv.name),
+      probes: { ...block.probes },
+      drift_check: block.drift_check ?? null,
+      actions: { ...block.actions },
+      ssh_username: block.ssh?.username ?? null,
+    })),
   };
 }
 

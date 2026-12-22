@@ -6,6 +6,14 @@ import { Drift } from './Drift';
 const supervision = (drift?: Partial<ProbeResult>): HostDetail['supervision'] => ({
   lastProbe: 1,
   maintenance: null,
+  config: {
+    groups: [],
+    probes: [],
+    gate: true,
+    driftCheck: { value: true, group: 'fn_compute', overrides: [] },
+    onFail: null,
+    sshUser: { value: 'bluebanquise', group: null, overrides: [] },
+  },
   probes:
     drift === undefined
       ? []

@@ -1,7 +1,12 @@
-// Supervision events of a host.
+// Supervision events, probe configuration and last pass of a host.
 import { checkLabel } from '../checks';
-import type { ClusterEvent, HostDetail, ProbeDef } from '../model';
-import type { SupervisionEvents, SupervisionHostDetail } from '../wire';
+import type { ClusterEvent, GroupKind, HostDetail, ProbeConfig, Setting } from '../model';
+import type {
+  SupervisionEvents,
+  SupervisionHostConfig,
+  SupervisionHostDetail,
+  SupervisionSetting,
+} from '../wire';
 
 export const byNewest = (a: { ts: number }, b: { ts: number }) => b.ts - a.ts;
 
@@ -27,21 +32,61 @@ export function fromSupervisionEvents(byHost: Record<string, SupervisionEvents>)
   return list.sort(byNewest);
 }
 
+/** `fn_`, `hw_` and `os_` are BlueBanquise's prefixes; anything else, `all` included, is custom. */
+export function groupKind(name: string): GroupKind {
+  if (name.startsWith('fn_')) return 'function';
+  if (name.startsWith('hw_')) return 'hardware';
+  if (name.startsWith('os_')) return 'os';
+  return 'custom';
+}
+
+// No argument is null on the wire, a number may be a number: the model has text for both.
+function argsText({
+  value,
+  group,
+  overrides,
+}: SupervisionSetting<string | number | null>): Setting<string> {
+  return {
+    value: String(value ?? ''),
+    group,
+    overrides: overrides.map((o) => ({ group: o.group, value: String(o.value ?? '') })),
+  };
+}
+
+/** The configuration of a host, from `GET /webui/supervision/api/hosts/<host>/config`. */
+export function fromSupervisionConfig(wire: SupervisionHostConfig): ProbeConfig {
+  const ids = Object.keys(wire.probes).sort();
+  return {
+    groups: wire.groups.map(({ name, hosts }) => ({ name, kind: groupKind(name), hosts })),
+    probes: ids.map((id) => ({ id, args: argsText(wire.probes[id]) })),
+    gate: wire.drift_check.value || ids.some((id) => id.startsWith('ssh_')),
+    driftCheck: wire.drift_check,
+    onFail: wire.actions.on_fail ?? null,
+    sshUser: wire.ssh_username,
+  };
+}
+
 /**
- * The Supervision part of a host page, from `GET /webui/supervision/api/hosts/<host>`. `probes` are
- * the probes of the host's group, which fix the order and the arguments; the pack answers the last
- * pass of each (the drift check apart, which has a field of its own). A probe the last pass did not
- * run has not answered: its result is unknown.
+ * The Supervision part of a host page, from `GET /webui/supervision/api/hosts/<host>`. `config`
+ * fixes the checks, their order and their arguments; the pack answers the last pass of each (the
+ * drift check apart, which has a field of its own). A check the last pass did not run has not
+ * answered: its result is unknown.
  */
 export function fromSupervisionHost(
   detail: SupervisionHostDetail,
-  probes: ProbeDef[]
+  config: ProbeConfig
 ): HostDetail['supervision'] {
   const pass = detail.probes;
   const { maintenance } = detail;
+  const checks = [
+    ...(config.gate ? [{ id: 'ssh', args: '' }] : []),
+    ...config.probes.map(({ id, args }) => ({ id, args: args.value })),
+    ...(config.driftCheck.value ? [{ id: 'drift', args: '' }] : []),
+  ];
   return {
+    config,
     lastProbe: detail.summary.last_probe === null ? null : Date.parse(detail.summary.last_probe),
-    probes: probes.map(({ id, args }) => {
+    probes: checks.map(({ id, args }) => {
       const label = checkLabel(id);
       if (pass === null) return { id, label, args, ok: null, output: '' };
       const found =

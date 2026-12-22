@@ -65,7 +65,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // section. Before the first answer the inventory gives the count.
   const gpus: GpuPresence | null = hostHasGpus(detail.inventory.gpus, gpuNow.value)
     ? {
-        inTrouble: gpusInTrouble(gpuNow.value ?? [], gpuTempThreshold(detail.inventory.probes))
+        inTrouble: gpusInTrouble(gpuNow.value ?? [], gpuTempThreshold(detail.supervision.config))
           .length,
         total: gpuNow.value?.length ?? detail.inventory.gpus?.length ?? 0,
       }

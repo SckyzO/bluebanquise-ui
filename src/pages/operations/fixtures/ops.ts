@@ -161,9 +161,20 @@ export function maintenanceDetail(
       ip: '10.0.0.1',
       ibIp: null,
       bmcIp: '10.1.0.1',
-      probes: [],
     },
-    supervision: { lastProbe: maintenance.since, probes: [], maintenance },
+    supervision: {
+      lastProbe: maintenance.since,
+      probes: [],
+      config: {
+        groups: [],
+        probes: [],
+        gate: false,
+        driftCheck: { value: false, group: null, overrides: [] },
+        onFail: null,
+        sshUser: { value: 'bluebanquise', group: null, overrides: [] },
+      },
+      maintenance,
+    },
     console: [],
     store: { notes: [], claim: null, logbook: [] },
   };

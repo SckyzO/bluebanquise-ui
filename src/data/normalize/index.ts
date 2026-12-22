@@ -13,7 +13,12 @@ import { fromClusterMetrics, fromPromRange } from './metrics';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts } from './slurmNodes';
 import { fromSummaries, packTile, powerOf, slurmOf } from './summaries';
-import { byNewest, fromSupervisionEvents, fromSupervisionHost } from './supervision';
+import {
+  byNewest,
+  fromSupervisionConfig,
+  fromSupervisionEvents,
+  fromSupervisionHost,
+} from './supervision';
 
 export {
   fromBbuiBoard,
@@ -23,6 +28,7 @@ export {
   fromGpuNow,
   fromGpuRange,
   fromPromRange,
+  fromSupervisionConfig,
   fromSupervisionHost,
 };
 
