@@ -184,7 +184,10 @@ describe('verdictOf', () => {
     // The Supervision cause is the same either way: Supervision's data stays fresh.
     const cause = (input: HostInput) => systemStates(input, when).supervision.reason;
     for (const slurm of ['drain', 'down', 'idle'] as const) {
-      const fresh = withHost(hostFixture('c017'), { slurm, slurmReason: '[supervision] dmesg' });
+      const fresh = withHost(hostFixture('c017'), {
+        slurm,
+        slurmReason: '[supervision] ssh_check_dmesg_errors',
+      });
       const base = unclaimed({ ...fresh, alerts: [] });
       const old = verdictOf(stale(base), [], 'risk', when);
       expect(old).toMatchObject({ state: 'out', intent: 'warning', why: cause(base) });

@@ -84,7 +84,7 @@ describe('fromWire', () => {
           latched: false,
           maintenance: false,
           last_probe: '2026-11-15T09:26:00Z',
-          failed: ['ssh', 'dmesg'],
+          failed: ['ssh', 'ssh_check_dmesg_errors'],
         },
         {
           host: 'c',
@@ -117,7 +117,7 @@ describe('fromWire', () => {
 
   it('keeps the failed checks of a host', () => {
     // In the pack's order, as the wire gives them; none for a host Supervision does not list.
-    expect(at('a').failed).toEqual(['ssh', 'dmesg']);
+    expect(at('a').failed).toEqual(['ssh', 'ssh_check_dmesg_errors']);
     expect(at('c').failed).toEqual([]);
     expect(at('d').failed).toEqual([]);
   });

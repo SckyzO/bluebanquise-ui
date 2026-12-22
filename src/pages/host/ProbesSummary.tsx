@@ -1,5 +1,6 @@
 import { Badge, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
 import { Check, CircleCheck, ClipboardCheck } from 'lucide-react';
+import { checkShort } from '../../data/checks';
 import type { HostDetail, ProbeResult } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
@@ -17,7 +18,8 @@ function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number;
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
         {failed ? <Badge intent="danger">Critical</Badge> : <Badge>Unknown</Badge>}
         <span className="min-w-0">
-          {probe.label} <span className="font-mono text-(--color-text-secondary)">{probe.id}</span>
+          {probe.label}{' '}
+          <span className="font-mono text-(--color-text-secondary)">{checkShort(probe.id)}</span>
         </span>
         <span className="ms-auto text-xs text-(--color-text-secondary)">
           {failed ? (

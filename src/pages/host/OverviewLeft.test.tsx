@@ -2,6 +2,7 @@ import { render as rtlRender, screen, waitFor, within } from '@testing-library/r
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { checkShort } from '../../data/checks';
 import type { DataSource } from '../../data/source';
 import { DataSourceProvider } from '../../data/source';
 import type { LogLine } from '../../data/model';
@@ -48,8 +49,8 @@ describe('ProbesSummary', () => {
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Critical');
     expect(items[0]).toHaveTextContent(failing.label);
-    expect(items[0]).toHaveTextContent(failing.id);
-    expect(within(items[0]!).getByText(failing.id)).toHaveClass('font-mono');
+    expect(items[0]).toHaveTextContent(checkShort(failing.id));
+    expect(within(items[0]!).getByText(checkShort(failing.id))).toHaveClass('font-mono');
     expect(items[0]).toHaveTextContent('last run');
     const pre = items[0]!.querySelector('pre');
     expect(pre).not.toBeNull();

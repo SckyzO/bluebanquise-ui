@@ -124,7 +124,7 @@ describe('JournalLines', () => {
     {
       id: 'event:1',
       source: 'alertmanager',
-      text: 'Error: Failed: dmesg',
+      text: 'Error: Failed: ssh_check_dmesg_errors',
       by: null,
       at: NOW - 3 * HOUR,
       set: null,
@@ -146,7 +146,9 @@ describe('JournalLines', () => {
     expect(within(items[1]!).getByText('mlefevre · part PSU · ticket RMA-1')).toBeInTheDocument();
     expect(items[1]).not.toHaveTextContent('serial');
     expect(items[2]).toHaveTextContent('ALERTS');
-    expect(within(items[2]!).getByText('Error: Failed: dmesg')).toBeInTheDocument();
+    expect(
+      within(items[2]!).getByText('Error: Failed: ssh_check_dmesg_errors')
+    ).toBeInTheDocument();
     expect(within(items[2]!).getByText('3 hours ago')).toBeInTheDocument();
     expect(items[2]).not.toHaveTextContent(' on ');
   });

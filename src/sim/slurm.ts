@@ -276,7 +276,7 @@ export function loseNode(w: World, h: SimHost): void {
 // as c145's baseline fault does ("slurmd inactive (failed), sshd active"). The scheduler asks it of
 // every node at every tick: a host with no services fault answers at once.
 function slurmdFails(h: SimHost): boolean {
-  const services = h.faults.services;
+  const services = h.faults.ssh_check_services;
   return (
     services !== undefined &&
     services.split(', ').some((s) => s.startsWith('slurmd ') && s !== 'slurmd active')

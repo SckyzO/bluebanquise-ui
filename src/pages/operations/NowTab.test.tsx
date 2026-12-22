@@ -208,13 +208,13 @@ describe('NowTab', () => {
     const hosts = ['c001', 'c002'].map((name) =>
       makeHost(name, {
         packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
-        failed: ['dmesg'],
+        failed: ['ssh_check_dmesg_errors'],
       })
     );
     const fake = fakeSource(
       makeSnapshot({
         hosts,
-        events: hosts.map((h) => errorEvent(h.name, NOW - 10 * MINUTE, ['dmesg'])),
+        events: hosts.map((h) => errorEvent(h.name, NOW - 10 * MINUTE, ['ssh_check_dmesg_errors'])),
         board: makeBoard({ claims: [makeClaim('c-1', ['c001'], 'alice')] }),
       })
     );
@@ -231,13 +231,13 @@ describe('NowTab', () => {
     const hosts = ['c001', 'c002'].map((name) =>
       makeHost(name, {
         packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
-        failed: ['dmesg'],
+        failed: ['ssh_check_dmesg_errors'],
       })
     );
     const fake = fakeSource(
       makeSnapshot({
         hosts,
-        events: hosts.map((h) => errorEvent(h.name, NOW - 10 * MINUTE, ['dmesg'])),
+        events: hosts.map((h) => errorEvent(h.name, NOW - 10 * MINUTE, ['ssh_check_dmesg_errors'])),
       })
     );
     // The board says both are free; alice took c001 before the write reached the store.

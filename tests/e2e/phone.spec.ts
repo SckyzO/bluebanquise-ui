@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openSettings, scrollWidths, switchRole } from './helpers';
 
 // Every page at 390 px (an iPhone 14), as operator then as admin: nothing scrolls sideways, nothing
@@ -252,4 +252,65 @@ test('Settings is padded once at 390 px, its title where the title of Alerts is'
   await openSettings(page, 'general');
   const title = page.getByRole('heading', { name: 'Settings', level: 1 });
   expect((await title.boundingBox())!.x).toBe(alerts);
+});
+
+// A rack without power fails every probe of its nodes, so the drain reason is one long word.
+const RACK_REASON =
+  'ssh,check_bmc,ssh_check_dmesg_errors,ssh_check_fs_usage,ssh_check_ib_errors,' +
+  'ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift';
+
+/** Every line of the text of `text` lies between the left and right edges of `frame`. */
+async function expectReadIn(text: Locator, frame: Locator) {
+  await expect(text).toContainText(RACK_REASON);
+  const edges = (await frame.boundingBox())!;
+  const lines = await text.evaluate((el) => {
+    const out: { left: number; right: number }[] = [];
+    const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = nodes.nextNode(); node !== null; node = nodes.nextNode()) {
+      // Screen-reader text shows nothing.
+      if (node.parentElement!.closest('.sr-only') !== null) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const { left, right } of range.getClientRects()) out.push({ left, right });
+    }
+    return out;
+  });
+  expect(Math.min(...lines.map((l) => l.left))).toBeGreaterThanOrEqual(edges.x - 0.5);
+  expect(Math.max(...lines.map((l) => l.right))).toBeLessThanOrEqual(edges.x + edges.width + 0.5);
+}
+
+test('a long drain reason wraps on the host page at 390 px', async ({ page }) => {
+  await page.goto('/hosts/c129?director=1');
+  const director = page.getByRole('region', { name: 'Director' });
+  await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
+  // The steps open their own views: stay on the host.
+  const follow = director.getByRole('switch', { name: /^Follow/ });
+  if (await follow.isChecked()) await follow.click();
+  await expect(follow).not.toBeChecked();
+  const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  await director.getByRole('button', { name: 'Start' }).click();
+  await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
+  await director.getByRole('button', { name: 'Next step' }).click();
+  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+  await director.getByRole('button', { name: 'Close' }).click();
+
+  const slurm = page.getByRole('group', { name: 'Slurm' });
+  const inTile = slurm.getByText(/^Down since /);
+  const done = page.locator('p').filter({ hasText: /^Done: Down since / });
+  await expectReadIn(inTile, slurm);
+  await expectReadIn(done, done);
+  expect(await scrollWidths(page, WIDTH)).toEqual([]);
+  expect(await misfits(page, 'main')).toEqual([]);
+  await shoot(page, 'Operator', 'host-c129-rack');
+
+  await page.setViewportSize({ width: WIDTH, height: 844 });
+  await page
+    .getByRole('navigation', { name: 'Host sections' })
+    .getByRole('link', { name: /^Journal/ })
+    .click();
+  await expect(page.getByRole('list', { name: 'Journal of c129' })).toBeVisible();
+  await expectReadIn(inTile, slurm);
+  expect(await scrollWidths(page, WIDTH)).toEqual([]);
+  expect(await misfits(page, 'main')).toEqual([]);
+  await shoot(page, 'Operator', 'host-c129-rack-journal');
 });

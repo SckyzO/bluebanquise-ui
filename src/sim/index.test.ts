@@ -144,7 +144,7 @@ describe('createSimulatorSource', () => {
     expect(supervision.maintenance).toBeNull();
     expect(supervision.probes[0]).toMatchObject({ id: 'ssh', ok: true });
     const failed = supervision.probes.filter((p) => p.ok === false);
-    expect(failed.map((p) => p.id)).toEqual(['dmesg']);
+    expect(failed.map((p) => p.id)).toEqual(['ssh_check_dmesg_errors']);
     expect(failed[0]?.output).not.toBe('');
     source.act.maintStart(['c017'], 'disk swap', 'jdoe');
     expect(source.hostDetail('c017')!.supervision.maintenance).toMatchObject({

@@ -21,7 +21,7 @@ describe('Probes', () => {
   it('names a check by its label; its target is the id, then the arguments, in mono', () => {
     const probes = renderProbes('c017');
     expect(within(probes).getByText('Kernel errors')).toBeInTheDocument();
-    const target = within(probes).getByText('dmesg crit');
+    const target = within(probes).getByText('ssh_check_dmesg_errors crit');
     expect(target.closest('[class*="mono"]')).not.toBeNull();
   });
 

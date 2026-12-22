@@ -1,6 +1,7 @@
 // The host page's side of the way back to production: the runs of its steps. The production state
 // and the steps themselves are computed in `src/data/production.ts`.
 import { PACK_NAMES, actionName } from '../../data/actionNames';
+import { checkShort } from '../../data/checks';
 import type { ActionJob } from '../../data/model';
 import { joinNames, noFreshData, type ProductionStep, type StepId } from '../../data/production';
 
@@ -107,7 +108,7 @@ export function runStepsOf(steps: ProductionStep[], when: (t: number) => string)
       done: s.state === 'done',
       stop,
       ...(s.failing !== undefined && s.failing.length > 0
-        ? { failing: s.failing.map((p) => `${p.label} (${p.id})`) }
+        ? { failing: s.failing.map((p) => `${p.label} (${checkShort(p.id)})`) }
         : {}),
     });
   });

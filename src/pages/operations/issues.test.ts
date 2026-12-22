@@ -92,7 +92,7 @@ describe('signals', () => {
       makeHost('d1', { power: 'off' }),
       makeHost('k1', {
         latched: true,
-        failed: ['dmesg'],
+        failed: ['ssh_check_dmesg_errors'],
         packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
       }),
       makeHost('a1'),
@@ -114,7 +114,7 @@ describe('signals', () => {
       highLoad('a1', NOW - 30 * MINUTE),
       makeAlert({ name: 'NodeTempHigh', severity: 'info', host: 'i1', since: NOW - 35 * MINUTE }),
     ],
-    events: [errorEvent('k1', NOW - 20 * MINUTE, ['dmesg'])],
+    events: [errorEvent('k1', NOW - 20 * MINUTE, ['ssh_check_dmesg_errors'])],
   });
   const summary = (items: Item[]) =>
     byNode(items).map((i) => [fold(i.hosts), i.kind, i.title, i.chip, i.rank, i.start]);
@@ -164,14 +164,14 @@ describe('signals', () => {
       ['a1', 'alert:NodeHighLoad'],
       ['d1', 'alert:NodeDown'],
       ['i1', 'alert:NodeTempHigh'],
-      ['k1', 'check:dmesg'],
+      ['k1', 'check:ssh_check_dmesg_errors'],
       ['m1', 'maint:jdoe:DIMM swap'],
       ['s1', 'slurm:down:Not responding'],
       ['s2', 'slurm:drain:IB link'],
     ]);
     expect(on('k1').signals.get('k1')).toMatchObject({
       host: 'k1',
-      cause: 'check:dmesg',
+      cause: 'check:ssh_check_dmesg_errors',
       label: 'Kernel errors (dmesg)',
       at: NOW - 20 * MINUTE,
       summary: null,
@@ -216,12 +216,12 @@ describe('signals', () => {
   it('a host whose Supervision state is unknown gives no check and no maintenance signal', () => {
     const never = makeHost('c301', {
       latched: true,
-      failed: ['dmesg'],
+      failed: ['ssh_check_dmesg_errors'],
       packs: { supervision: 'unknown', operation: 'ok', slurm: 'ok' },
     });
     const items = run({
       hosts: [never],
-      events: [errorEvent('c301', NOW - HOUR, ['dmesg'])],
+      events: [errorEvent('c301', NOW - HOUR, ['ssh_check_dmesg_errors'])],
     }).items;
     expect(items).toEqual([]);
     // Its detail still says maintenance: Supervision does not, so it is not.
@@ -245,7 +245,7 @@ describe('signals', () => {
       hosts: [
         makeHost('c001', {
           latched: true,
-          failed: ['dmesg'],
+          failed: ['ssh_check_dmesg_errors'],
           slurm: 'down',
           slurmReason: 'Not responding',
           slurmReasonAt: NOW - 5 * MINUTE,
@@ -253,7 +253,7 @@ describe('signals', () => {
       ],
       maintenance: { c001: { since: NOW - HOUR, by: 'jdoe', reason: 'DIMM swap' } },
       alerts: [nodeDown('c001'), highLoad('c001', NOW - 20 * MINUTE)],
-      events: [errorEvent('c001', NOW - 30 * MINUTE, ['dmesg'])],
+      events: [errorEvent('c001', NOW - 30 * MINUTE, ['ssh_check_dmesg_errors'])],
     });
     const causes: string[] = [];
     const c = everything();
@@ -308,17 +308,17 @@ describe('signals', () => {
   it('the first failed check names it; a latched error that passes now takes the check of its newest Error event, else check:latched', () => {
     const items = itemsOfCase({
       hosts: [
-        makeHost('c001', { latched: true, failed: ['ssh', 'dmesg', 'drift'] }),
+        makeHost('c001', { latched: true, failed: ['ssh', 'ssh_check_dmesg_errors', 'drift'] }),
         makeHost('c002', { latched: true }),
         // The simulator's seeds write the event in lower case.
         makeHost('c003', { latched: true }),
         makeHost('c004', { latched: true }),
       ],
       events: [
-        errorEvent('c001', NOW - HOUR, ['ssh', 'dmesg', 'drift']),
-        errorEvent('c002', NOW - 2 * HOUR, ['mce']),
-        errorEvent('c002', NOW - HOUR, ['bmc', 'dmesg']),
-        { ...errorEvent('c003', NOW - HOUR, []), text: 'failed: disk_smart' },
+        errorEvent('c001', NOW - HOUR, ['ssh', 'ssh_check_dmesg_errors', 'drift']),
+        errorEvent('c002', NOW - 2 * HOUR, ['ssh_check_mce_errors']),
+        errorEvent('c002', NOW - HOUR, ['check_bmc', 'ssh_check_dmesg_errors']),
+        { ...errorEvent('c003', NOW - HOUR, []), text: 'failed: ssh_check_disk_smart' },
       ],
     });
     expect(byNode(items).map((i) => [fold(i.hosts), i.title, i.start])).toEqual([
@@ -333,37 +333,40 @@ describe('signals', () => {
   it('a check is timed by the newest Error event that names it; with none, it takes its first-seen time', () => {
     // Latched 41 min ago on services; bmc fails since, with no Error event of its own (the error
     // was latched already).
-    const c145 = makeHost('c145', { latched: true, failed: ['bmc', 'services'] });
+    const c145 = makeHost('c145', { latched: true, failed: ['check_bmc', 'ssh_check_services'] });
     const events = [
-      { ...errorEvent('c145', NOW - 41 * MINUTE, []), text: 'failed: services' },
-      errorEvent('c145', NOW - 3 * HOUR, ['dmesg']),
+      { ...errorEvent('c145', NOW - 41 * MINUTE, []), text: 'failed: ssh_check_services' },
+      errorEvent('c145', NOW - 3 * HOUR, ['ssh_check_dmesg_errors']),
     ];
     const { snapshot, items } = run({ hosts: [c145], events });
-    expect(untimedKeys(snapshot)).toEqual(['c145|check:bmc']);
+    expect(untimedKeys(snapshot)).toEqual(['c145|check:check_bmc']);
     expect(items.map((i) => [i.title, i.start])).toEqual([['BMC answers (bmc)', NOW]]);
-    const seen = makeBoard({ firstSeen: { 'c145|check:bmc': NOW - 2 * MINUTE } });
+    const seen = makeBoard({ firstSeen: { 'c145|check:check_bmc': NOW - 2 * MINUTE } });
     expect(itemsOfCase({ hosts: [c145], events, board: seen }).map((i) => i.start)).toEqual([
       NOW - 2 * MINUTE,
     ]);
     // An older event that names it times it.
-    const named = [...events, errorEvent('c145', NOW - 5 * HOUR, ['bmc', 'dmesg'])];
+    const named = [
+      ...events,
+      errorEvent('c145', NOW - 5 * HOUR, ['check_bmc', 'ssh_check_dmesg_errors']),
+    ];
     expect(itemsOfCase({ hosts: [c145], events: named }).map((i) => i.start)).toEqual([
       NOW - 5 * HOUR,
     ]);
   });
 
-  it('[supervision] dmesg and [jdoe] dmesg are one cause', () => {
+  it('[supervision] ssh_check_dmesg_errors and [jdoe] ssh_check_dmesg_errors are one cause', () => {
     const drained = (name: string, reason: string) =>
       makeHost(name, { slurm: 'drain', slurmReason: reason, slurmReasonAt: NOW - MINUTE });
     const items = itemsOfCase({
       hosts: [
-        drained('c001', '[supervision] dmesg'),
-        drained('c002', '[jdoe] dmesg'),
-        drained('c003', 'dmesg'),
+        drained('c001', '[supervision] ssh_check_dmesg_errors'),
+        drained('c002', '[jdoe] ssh_check_dmesg_errors'),
+        drained('c003', 'ssh_check_dmesg_errors'),
       ],
     });
     expect(items.map((i) => [i.title, i.hosts])).toEqual([
-      ['Slurm: drained, dmesg', ['c001', 'c002', 'c003']],
+      ['Slurm: drained, ssh_check_dmesg_errors', ['c001', 'c002', 'c003']],
     ]);
   });
 
@@ -514,7 +517,7 @@ describe('grouping', () => {
         drained('c002', NOW - 38 * MINUTE),
         drained('c003', null),
         // A failed check whose Error event is gone: no time of its own either.
-        makeHost('c004', { latched: true, failed: ['dmesg'] }),
+        makeHost('c004', { latched: true, failed: ['ssh_check_dmesg_errors'] }),
         // Stale: not a signal, so not sent.
         {
           ...drained('c005', null),
@@ -524,7 +527,7 @@ describe('grouping', () => {
       board: makeBoard({
         firstSeen: {
           'c001|slurm:drain:IB link': NOW - 40 * MINUTE,
-          'c004|check:dmesg': NOW - 15 * MINUTE,
+          'c004|check:ssh_check_dmesg_errors': NOW - 15 * MINUTE,
         },
       }),
     };
@@ -532,7 +535,7 @@ describe('grouping', () => {
     expect(untimedKeys(snapshot)).toEqual([
       'c001|slurm:drain:IB link',
       'c003|slurm:drain:IB link',
-      'c004|check:dmesg',
+      'c004|check:ssh_check_dmesg_errors',
     ]);
     // c001's first-seen time goes into the window like any other: c002 joins it. c003 was never
     // seen yet: the snapshot's time, said to be one.
@@ -596,7 +599,9 @@ describe('the rack rule', () => {
   const downOn = (ns: string) => expand(ns).map((name) => nodeDown(name));
   const dmesgOn = (hosts: Host[], ns: string) => {
     const names = new Set(expand(ns));
-    return hosts.map((h) => (names.has(h.name) ? { ...h, latched: true, failed: ['dmesg'] } : h));
+    return hosts.map((h) =>
+      names.has(h.name) ? { ...h, latched: true, failed: ['ssh_check_dmesg_errors'] } : h
+    );
   };
   const named = (items: Item[]) =>
     items.map((i) => [i.title, i.publicTitle, i.racks, i.outside, i.hosts.length]);
@@ -698,7 +703,10 @@ describe('a held plan', () => {
       titles({
         hosts: [
           makeHost('c066'),
-          makeHost('c067', { failed: ['dmesg', 'ib_errors'], latched: false }),
+          makeHost('c067', {
+            failed: ['ssh_check_dmesg_errors', 'ssh_check_ib_errors'],
+            latched: false,
+          }),
         ],
         maintenance: { c066: inPlan, c067: inPlan },
         board: makeBoard({ plans: [plan()] }),
@@ -724,7 +732,7 @@ describe('a held plan', () => {
   });
 
   it('keeps the reason while the plan runs, and on a maintenance someone started since on a held node', () => {
-    const failing = { failed: ['dmesg'] };
+    const failing = { failed: ['ssh_check_dmesg_errors'] };
     // Running: its nodes are in its maintenance, nothing is held yet.
     expect(
       titles({
@@ -744,7 +752,7 @@ describe('a held plan', () => {
   });
 
   it('keeps the reason on a node the plan signed but did not hold, alone or with a node it held', () => {
-    const failing = { failed: ['dmesg'] };
+    const failing = { failed: ['ssh_check_dmesg_errors'] };
     // c065 is in the plan and in its maintenance, but not in its held list.
     expect(
       titles({
@@ -938,7 +946,8 @@ describe('the planned maintenance scenario', () => {
         ['maintenance', 'c[065-068]', `BIOS 2.19 update (plan ${id}, jdoe)`, 'In maintenance'],
       ]);
       // c066's kernel log fills with errors, and still does at the end's probe.
-      simHost(play.world, 'c066').faults.dmesg = 'EXT4-fs error (device nvme0n1p3)';
+      simHost(play.world, 'c066').faults.ssh_check_dmesg_errors =
+        'EXT4-fs error (device nvme0n1p3)';
       play.step(1);
       expect(onPlan()).toEqual([
         ['maintenance', 'c066', 'Plan ended: still fails Kernel errors (dmesg)', 'In maintenance'],

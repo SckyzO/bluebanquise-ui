@@ -1,7 +1,7 @@
 // What an action does to the nodes, said before it is sent: one line each, from the state now.
 // Pure: the dialogs draw it. The idle nodes, the latched ones and the failing ones are each one
 // line, folded as a node set. A check reads "Kernel errors (dmesg)", plain text.
-import { checkLabel } from '../../data/checks';
+import { checkLabel, checkShort } from '../../data/checks';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Silence, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
@@ -59,7 +59,7 @@ function drainLines(hosts: string[], s: Pick<Snapshot, 'hosts' | 'jobs'>): Impac
 /** "Kernel errors (dmesg)"; the id alone for a check with no label, the label alone when it has its own brackets. */
 function checkName(id: string): string {
   const label = checkLabel(id);
-  return label === id || label.includes('(') ? label : `${label} (${id})`;
+  return label === id || label.includes('(') ? label : `${label} (${checkShort(id)})`;
 }
 
 function inSet(hosts: string[], s: Pick<Snapshot, 'hosts'>) {

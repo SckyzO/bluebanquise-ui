@@ -370,7 +370,7 @@ describe('productionSteps', () => {
       'probe'
     )!;
     expect(failed.state).toBe('failed');
-    expect(failed.failing?.map((p) => p.id)).toEqual(['dmesg']);
+    expect(failed.failing?.map((p) => p.id)).toEqual(['ssh_check_dmesg_errors']);
     // A pass from before the record proves nothing, whether it failed or not.
     const before = bend(c017, { notes: [{ text: 'tried', by: 'jdoe', at: t }], lastProbe: t - 1 });
     expect(stepOf(before, 'probe')).toMatchObject({ state: 'todo' });

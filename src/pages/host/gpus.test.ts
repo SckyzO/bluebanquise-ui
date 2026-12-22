@@ -31,7 +31,7 @@ function gpu(index: number, over: Partial<HostGpu> = {}): HostGpu {
   };
 }
 
-const probe = (args: string): ProbeDef => ({ id: 'gpu_nvidia', args, viaSsh: true });
+const probe = (args: string): ProbeDef => ({ id: 'ssh_check_gpu_nvidia', args, viaSsh: true });
 
 describe('gpuTempThreshold', () => {
   it('reads the first token of the probe args', () => {

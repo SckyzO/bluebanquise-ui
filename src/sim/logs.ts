@@ -50,7 +50,7 @@ function lineOf(w: World, h: SimHost): Omit<SimLog, 'ts' | 'host'> {
     text =
       'perf: interrupt took too long (2504 > 2500), lowering kernel.perf_event_max_sample_rate to 79750';
   }
-  const dmesg = h.faults.dmesg;
+  const dmesg = h.faults.ssh_check_dmesg_errors;
   if (dmesg !== undefined && rand() < 0.5) {
     unit = 'kernel';
     level = 'error';

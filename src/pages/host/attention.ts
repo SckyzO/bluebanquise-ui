@@ -1,4 +1,5 @@
 // What needs attention on a host, as rows: the title of the first one prefills an action's reason.
+import { checkShort } from '../../data/checks';
 import type { Alert, ProbeResult } from '../../data/model';
 import { SEVERITY_RANK } from '../../data/systemStates';
 import {
@@ -76,7 +77,7 @@ export function attentionRows(input: HostInput): AttentionRow[] {
 
 /** The checks by label and id: "Kernel errors (dmesg), BMC (ipmi)". */
 const checksText = (checks: ProbeResult[]): string =>
-  checks.map((c) => `${c.label} (${c.id})`).join(', ');
+  checks.map((c) => `${c.label} (${checkShort(c.id)})`).join(', ');
 
 /**
  * The title of a row as one line of text, the prefill of a reason on the host page (spec §7): the

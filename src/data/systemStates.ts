@@ -1,6 +1,7 @@
 // The four tiles of the host page: what each system says of the host, as one intent, one word, one
 // sentence of reason. Pure rules over what the page already holds; the tiles only draw them.
 import { durationText } from './age';
+import { checkShort } from './checks';
 import type { Alert } from './model';
 import { POWER_LOOKS } from './powerLooks';
 import {
@@ -92,7 +93,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
       return say(
         'danger',
         'Error',
-        `${first.label} (${first.id}) failed${since === null ? '' : ` ${ago(since)}`}` +
+        `${first.label} (${checkShort(first.id)}) failed${since === null ? '' : ` ${ago(since)}`}` +
           (others > 0 ? ` and ${others} more` : '')
       );
     }

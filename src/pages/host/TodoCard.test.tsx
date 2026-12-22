@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
+import { checkShort } from '../../data/checks';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
@@ -239,7 +240,9 @@ describe('TodoCard', () => {
     expect(onOpen).toHaveBeenCalledWith('note', expect.anything());
 
     expect(row(2)).toHaveTextContent('Step 2, failed: ');
-    expect(row(2)).toHaveTextContent(`${failing[0]!.label} (${failing[0]!.id}) still fail`);
+    expect(row(2)).toHaveTextContent(
+      `${failing[0]!.label} (${checkShort(failing[0]!.id)}) still fail`
+    );
     expect(row(2)).toHaveTextContent(/ago/);
     fireEvent.click(within(row(2)).getByRole('button', { name: 'Probe now' }));
     expect(onProbe).toHaveBeenCalledOnce();
@@ -454,7 +457,7 @@ describe('TodoCard', () => {
         // c017's BMC check fails: the case without it is the plain one.
         supervision: {
           ...taking.detail.supervision,
-          probes: taking.detail.supervision.probes.filter((p) => p.id !== 'bmc'),
+          probes: taking.detail.supervision.probes.filter((p) => p.id !== 'check_bmc'),
         },
       },
     };
@@ -472,7 +475,7 @@ describe('TodoCard', () => {
         ...input.detail,
         supervision: {
           ...input.detail.supervision,
-          probes: [{ id: 'bmc', label: 'BMC', args: '', ok: false, output: '' }],
+          probes: [{ id: 'check_bmc', label: 'BMC', args: '', ok: false, output: '' }],
         },
       },
     };

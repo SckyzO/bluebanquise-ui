@@ -1,32 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { CHECK_LABELS, checkLabel } from './checks';
+import { checkLabel, checkShort } from './checks';
 
-const PAIRS: [string, string][] = [
-  ['ssh', 'SSH reachable'],
-  ['bmc', 'BMC answers'],
-  ['dmesg', 'Kernel errors'],
-  ['fs_usage', 'Filesystem usage'],
-  ['fs_mount', 'Filesystem mounted'],
-  ['services', 'Services running'],
-  ['ib_errors', 'InfiniBand errors'],
-  ['mce', 'Machine check errors'],
-  ['ram_ecc', 'Memory ECC errors'],
-  ['gpu_nvidia', 'NVIDIA GPUs'],
-  ['pcie_aer', 'PCIe errors'],
-  ['disk_smart', 'Disk health (SMART)'],
-  ['drift', 'Matches the inventory'],
+const PAIRS: [id: string, short: string, label: string][] = [
+  ['ssh', 'ssh', 'SSH reachable'],
+  ['check_bmc', 'bmc', 'BMC answers'],
+  ['ssh_check_dmesg_errors', 'dmesg', 'Kernel errors'],
+  ['ssh_check_fs_usage', 'fs_usage', 'Filesystem usage'],
+  ['ssh_check_fs_mount', 'fs_mount', 'Filesystem mounted'],
+  ['ssh_check_services', 'services', 'Services running'],
+  ['ssh_check_ib_errors', 'ib_errors', 'InfiniBand errors'],
+  ['ssh_check_mce_errors', 'mce', 'Machine check errors'],
+  ['ssh_check_ram_ecc_errors', 'ram_ecc', 'Memory ECC errors'],
+  ['ssh_check_gpu_nvidia', 'gpu_nvidia', 'NVIDIA GPUs'],
+  ['ssh_check_pcie_aer_errors', 'pcie_aer', 'PCIe errors'],
+  ['ssh_check_disk_smart', 'disk_smart', 'Disk health (SMART)'],
+  ['drift', 'drift', 'Matches the inventory'],
 ];
 
 describe('checkLabel', () => {
-  it('holds the thirteen checks', () => {
-    expect(Object.keys(CHECK_LABELS)).toHaveLength(13);
-  });
-
-  it.each(PAIRS)('labels the thirteen checks as validated: %s', (id, label) => {
+  it.each(PAIRS)('labels the thirteen checks as validated: %s', (id, short, label) => {
     expect(checkLabel(id)).toBe(label);
+    expect(checkShort(id)).toBe(short);
   });
 
   it('gives an id it does not know as written', () => {
     expect(checkLabel('ssh_check_foo')).toBe('ssh_check_foo');
+  });
+
+  it('labels the pack names and keeps the short form', () => {
+    expect(checkLabel('ssh_check_dmesg_errors')).toBe('Kernel errors');
+    expect(checkShort('ssh_check_dmesg_errors')).toBe('dmesg');
+    expect(checkShort('ssh_check_mce_errors')).toBe('mce');
+    expect(checkShort('check_bmc')).toBe('bmc');
+    expect(checkShort('drift')).toBe('drift');
+  });
+
+  it('a probe the table does not know keeps its name', () => {
+    expect(checkLabel('ssh_check_site_quota')).toBe('ssh_check_site_quota');
+    expect(checkShort('ssh_check_site_quota')).toBe('ssh_check_site_quota');
+    expect(checkShort('constructor')).toBe('constructor');
   });
 });

@@ -1092,7 +1092,7 @@ const baselineOf = (l: Locator) =>
     probe.style.display = 'inline-block';
     probe.style.width = '0';
     probe.style.height = '0';
-    el.appendChild(probe);
+    el.prepend(probe);
     const top = probe.getBoundingClientRect().top;
     probe.remove();
     return top;

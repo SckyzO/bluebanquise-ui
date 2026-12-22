@@ -497,7 +497,9 @@ describe('the GPUs section', () => {
 
   it('draws no threshold without a gpu_nvidia probe', async () => {
     const source = bent();
-    const probes = source.hostDetail('g042')!.inventory.probes.filter((p) => p.id !== 'gpu_nvidia');
+    const probes = source
+      .hostDetail('g042')!
+      .inventory.probes.filter((p) => p.id !== 'ssh_check_gpu_nvidia');
     mount(source, { probes });
     await drawn();
     const temperature = chartOf('GPU temperature');

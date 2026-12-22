@@ -71,7 +71,7 @@ describe('fromSupervisionEvents', () => {
 describe('fromSupervisionHost', () => {
   const probes: ProbeDef[] = [
     { id: 'ssh', args: '', viaSsh: false },
-    { id: 'services', args: 'sshd', viaSsh: true },
+    { id: 'ssh_check_services', args: 'sshd', viaSsh: true },
     { id: 'drift', args: '', viaSsh: true },
   ];
   const ok = { args: '', exit_code: 0, error: false, duration: 1, stdout: '', stderr: '' };
@@ -83,7 +83,7 @@ describe('fromSupervisionHost', () => {
       latched: true,
       maintenance: false,
       last_probe: '2026-11-05T10:15:00+01:00',
-      failed: ['services', 'drift'],
+      failed: ['ssh_check_services', 'drift'],
     },
     maintenance: { active: false, since: null, by: null, reason: null },
     probes: {
@@ -92,10 +92,10 @@ describe('fromSupervisionHost', () => {
       finished: '2026-11-05T10:15:00+01:00',
       request_id: null,
       ssh: true,
-      failed: ['services', 'drift'],
+      failed: ['ssh_check_services', 'drift'],
       probes: {
         ssh: ok,
-        services: { ...ok, error: true, exit_code: 2, stderr: 'sshd inactive' },
+        ssh_check_services: { ...ok, error: true, exit_code: 2, stderr: 'sshd inactive' },
       },
       drift: { error: true, duration: 1, findings: ['kernel differs'], stderr: '' },
     },
@@ -108,7 +108,7 @@ describe('fromSupervisionHost', () => {
     expect(list).toEqual([
       { id: 'ssh', label: 'SSH reachable', args: '', ok: true, output: '' },
       {
-        id: 'services',
+        id: 'ssh_check_services',
         label: 'Services running',
         args: 'sshd',
         ok: false,

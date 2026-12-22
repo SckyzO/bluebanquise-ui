@@ -45,7 +45,7 @@ describe('systemStates', () => {
     expect(s.supervision).toMatchObject({ value: 'Error', intent: 'danger', detail: null });
     expect(s.supervision.reason).toMatch(/^Kernel errors \(dmesg\) failed \d+ h ago$/);
     expect(s.slurm).toMatchObject({ value: 'Drained', intent: 'warning' });
-    expect(s.slurm.reason).toMatch(/^By supervision \d+ h ago: dmesg$/);
+    expect(s.slurm.reason).toMatch(/^By supervision \d+ h ago: ssh_check_dmesg_errors$/);
     expect(s.power).toMatchObject({ value: 'On', intent: 'success' });
     expect(s.alerts).toMatchObject({
       value: '1 firing',
