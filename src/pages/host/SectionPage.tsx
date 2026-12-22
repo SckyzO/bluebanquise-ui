@@ -62,7 +62,12 @@ export function SectionPage() {
     case 'gpus':
       // A host with no GPU: the page goes to the Overview once its GPU answer has come.
       return gpus === null ? null : (
-        <Gpus host={name} inventory={detail.inventory} paused={paused} />
+        <Gpus
+          host={name}
+          inventory={detail.inventory}
+          config={detail.supervision.config}
+          paused={paused}
+        />
       );
     case 'jobs':
       return <JobsTab input={input} jobs={jobs} />;

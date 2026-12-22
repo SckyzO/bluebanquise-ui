@@ -1,7 +1,6 @@
 // The simulated BlueBanquise inventory: function groups, their hosts, and what each host is.
 import type { InventoryHost } from '../data/model';
 import { expand } from '../data/nodeset';
-import { GROUP_CHECKS, groupsOf, mergeChecks, passOf } from './checks';
 import { GPU_MODEL } from './gpus';
 
 export interface Group {
@@ -110,7 +109,7 @@ function inventoryHost(name: string, g: Group): InventoryHost {
   const num = Number(/\d+$/.exec(name)?.[0] ?? 1);
   const subnet = g.net * 2 + Math.floor((num - 1) / 250);
   const address = (first: number) => `10.${first}.${subnet}.${((num - 1) % 250) + 1}`;
-  const host: InventoryHost = {
+  return {
     name,
     group: g.id,
     hw: g.hw,
@@ -125,10 +124,7 @@ function inventoryHost(name: string, g: Group): InventoryHost {
     ibIp: g.id === 'fn_management' || g.id === 'fn_service' ? null : address(20),
     bmcIp: address(30),
     gpus: Array<string>(g.gpus).fill(GPU_MODEL),
-    probes: [],
   };
-  host.probes = passOf(mergeChecks(GROUP_CHECKS, groupsOf(host)));
-  return host;
 }
 
 /** Every host of the inventory, group by group. */

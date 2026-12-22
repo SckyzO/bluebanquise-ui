@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { checkLabel } from '../data/checks';
+import { GROUP_CHECKS, groupsOf, mergeChecks, passOf } from './checks';
 import { GROUPS, INVENTORY, partitionsOf } from './inventory';
 
 const group = (id: string) => GROUPS.find((g) => g.id === id)!;
-const probesOf = (name: string) => INVENTORY.find((h) => h.name === name)!.probes;
+const probesOf = (name: string) =>
+  passOf(mergeChecks(GROUP_CHECKS, groupsOf(INVENTORY.find((h) => h.name === name)!)));
 
 describe('inventory', () => {
   it('holds 488 hosts, 448 of them Slurm nodes', () => {

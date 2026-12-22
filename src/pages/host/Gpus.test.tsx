@@ -63,12 +63,17 @@ const MIN = 60_000;
 const FIRST_DRAW_TIMEOUT = 7_000;
 
 /** g042's section, live; `pause` presses Pause, as the page's header does. */
-function mount(source: DataSource, over: Partial<InventoryHost> = {}, url = '/?range=30m') {
+function mount(
+  source: DataSource,
+  over: Partial<InventoryHost> = {},
+  url = '/?range=30m',
+  config = source.hostDetail('g042')!.supervision.config
+) {
   const inventory = { ...source.hostDetail('g042')!.inventory, ...over };
   const section = (paused: boolean) => (
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
-        <Gpus host="g042" inventory={inventory} paused={paused} />
+        <Gpus host="g042" inventory={inventory} config={config} paused={paused} />
       </MemoryRouter>
     </DataSourceProvider>
   );
@@ -394,10 +399,11 @@ describe('the GPUs section', () => {
     const base = bent(NO_LINES);
     const queryGpus = vi.fn(base.queryGpus);
     const source = { ...base, queryGpus };
+    const { inventory, supervision } = source.hostDetail('g042')!;
     const page = (paused: boolean) => (
       <DataSourceProvider source={source}>
         <MemoryRouter initialEntries={['/?range=7d']}>
-          <Ticking host="g042" inventory={source.hostDetail('g042')!.inventory} paused={paused} />
+          <Ticking host="g042" inventory={inventory} config={supervision.config} paused={paused} />
         </MemoryRouter>
       </DataSourceProvider>
     );
@@ -497,10 +503,9 @@ describe('the GPUs section', () => {
 
   it('draws no threshold without a gpu_nvidia probe', async () => {
     const source = bent();
-    const probes = source
-      .hostDetail('g042')!
-      .inventory.probes.filter((p) => p.id !== 'ssh_check_gpu_nvidia');
-    mount(source, { probes });
+    const config = source.hostDetail('g042')!.supervision.config;
+    const probes = config.probes.filter((p) => p.id !== 'ssh_check_gpu_nvidia');
+    mount(source, {}, undefined, { ...config, probes });
     await drawn();
     const temperature = chartOf('GPU temperature');
     expect(temperature.referenceLines).toBeUndefined();

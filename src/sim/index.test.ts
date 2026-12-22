@@ -153,6 +153,22 @@ describe('createSimulatorSource', () => {
     });
   });
 
+  it('gives the probe configuration of a host, read once for each world', () => {
+    const source = createSimulatorSource();
+    const config = () => source.hostDetail('g042')!.supervision.config;
+    const first = config();
+    expect(first.groups.map((g) => g.name)).toEqual([
+      'fn_gpu',
+      'hw_dell_xe8640',
+      'os_rocky9',
+      'rack_g03',
+    ]);
+    expect(config()).toBe(first);
+    source.director.reset();
+    expect(config()).not.toBe(first);
+    expect(config()).toEqual(first);
+  });
+
   it('gives the console of a host with its detail', () => {
     const source = createSimulatorSource();
     expect(source.hostDetail('c001')?.console.at(-1)?.text).toBe('c001 login: ');

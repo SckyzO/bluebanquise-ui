@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GpuSeries, HostGpu, ProbeDef } from '../../data/model';
+import type { GpuSeries, HostGpu, ProbeConfig } from '../../data/model';
 import {
   alignGpuSeries,
   gpuColor,
@@ -31,19 +31,48 @@ function gpu(index: number, over: Partial<HostGpu> = {}): HostGpu {
   };
 }
 
-const probe = (args: string): ProbeDef => ({ id: 'ssh_check_gpu_nvidia', args, viaSsh: true });
+const setting = <T>(value: T) => ({ value, group: 'fn_gpu', overrides: [] });
+
+/** A configuration with these probes and nothing else. */
+const config = (probes: ProbeConfig['probes']): ProbeConfig => ({
+  groups: [],
+  probes,
+  gate: true,
+  driftCheck: setting(false),
+  onFail: null,
+  sshUser: setting('root'),
+});
+
+const probe = (args: string): ProbeConfig =>
+  config([{ id: 'ssh_check_gpu_nvidia', args: setting(args) }]);
 
 describe('gpuTempThreshold', () => {
   it('reads the first token of the probe args', () => {
-    expect(gpuTempThreshold([probe('85')])).toBe(85);
-    expect(gpuTempThreshold([probe('90 extra')])).toBe(90);
+    expect(gpuTempThreshold(probe('85'))).toBe(85);
+    expect(gpuTempThreshold(probe('90 extra'))).toBe(90);
   });
   it('falls back to the check default on empty args', () => {
-    expect(gpuTempThreshold([probe('')])).toBe(85);
+    expect(gpuTempThreshold(probe(''))).toBe(85);
   });
   it('is null for a token that is not a number, or no probe', () => {
-    expect(gpuTempThreshold([probe('hot')])).toBeNull();
-    expect(gpuTempThreshold([])).toBeNull();
+    expect(gpuTempThreshold(probe('hot'))).toBeNull();
+    expect(gpuTempThreshold(config([]))).toBeNull();
+  });
+  it('gives the merged value when a later group overrides 85 with 80', () => {
+    const merged = config([
+      {
+        id: 'ssh_check_gpu_nvidia',
+        args: {
+          value: '80',
+          group: 'rack_g03',
+          overrides: [
+            { group: 'fn_gpu', value: '85' },
+            { group: 'hw_x', value: '90' },
+          ],
+        },
+      },
+    ]);
+    expect(gpuTempThreshold(merged)).toBe(80);
   });
 });
 
