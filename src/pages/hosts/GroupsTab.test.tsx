@@ -119,8 +119,11 @@ describe('the rows', () => {
     expect(bmc).toHaveAttribute('tabindex', '0');
     expect(bmc).toHaveTextContent(/^check_bmc 24, runs on the management host$/);
     expect(within(bmc!).getByText(', runs on the management host')).toHaveClass('sr-only');
-    // The tooltip says it to the eye only: as a description it would be read a second time.
-    expect(tooltipOf(bmc!)).toHaveTextContent(/^Runs on the management host$/);
+    // The tooltip has its text for all, but does not describe the chip: it would be read twice.
+    const tooltip = tooltipOf(bmc!.parentElement!);
+    expect(tooltip).toHaveAccessibleName('Runs on the management host');
+    act(() => bmc!.focus());
+    expect(tooltip).toHaveClass('opacity-100');
     expect(bmc).not.toHaveAccessibleDescription();
     expect(disk).toHaveTextContent(/^ssh_check_disk_smart$/);
     expect(disk).not.toHaveClass('border-dashed');

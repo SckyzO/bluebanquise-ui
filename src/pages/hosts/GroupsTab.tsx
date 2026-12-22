@@ -56,15 +56,18 @@ function Probe({ id, args }: ProbeGroup['probes'][number]) {
   if (runsOverSsh(id)) {
     return <span className={`${PROBE_CHIP} border-(--color-border)`}>{text}</span>;
   }
-  // The chip says it to a screen reader; hidden from it, the tooltip is not read as well.
+  // The chip says it to a screen reader. The tooltip describes the span around it, which takes no
+  // focus, so that it is not read as well.
   return (
-    <Tooltip content={<span aria-hidden>Runs on the management host</span>}>
-      <span
-        tabIndex={0}
-        className={`${PROBE_CHIP} ${ABOVE_ROW_LINK} border-dashed border-gray-400 dark:border-gray-500`}
-      >
-        {text}
-        <span className="sr-only">, runs on the management host</span>
+    <Tooltip content="Runs on the management host">
+      <span className="flex">
+        <span
+          tabIndex={0}
+          className={`${PROBE_CHIP} ${ABOVE_ROW_LINK} border-dashed border-gray-400 dark:border-gray-500`}
+        >
+          {text}
+          <span className="sr-only">, runs on the management host</span>
+        </span>
       </span>
     </Tooltip>
   );
