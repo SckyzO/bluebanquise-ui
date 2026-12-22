@@ -82,6 +82,38 @@ describe('startServer', () => {
     });
   });
 
+  it('lets an answer under way end when it stops, whole, then closes its connection', async () => {
+    const body = Buffer.alloc(16 * 1024 * 1024);
+    let asked = () => {};
+    const arrived = new Promise<void>((resolve) => (asked = resolve));
+    const port = await freePort();
+    const server = await startServer({ host: '127.0.0.1', port, basePath: '/' }, (_req, res) => {
+      asked();
+      setTimeout(() => res.end(body), 200);
+    });
+    const agent = new Agent({ keepAlive: true });
+    const reading = new Promise<number>((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port, agent }, (res) => {
+        let read = 0;
+        res.on('data', (chunk: Buffer) => (read += chunk.length));
+        res.on('end', () => resolve(read));
+        res.on('error', reject);
+        // The end of the answer waits in the server meanwhile.
+        res.pause();
+        setTimeout(() => res.resume(), 500);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    await arrived;
+    const started = Date.now();
+    const stopped = server.stop();
+    expect(await reading).toBe(body.length);
+    await stopped;
+    agent.destroy();
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it('gives a relayed answer well over its own limits before it calls it a stall', () =>
     // The rest is for the login, which waits behind the other password checks.
     expect(STALL_TIMEOUT_MS).toBeGreaterThan(2 * (RELAY_TIMEOUT_MS + TOKEN_TIMEOUT_MS)));

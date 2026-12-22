@@ -27,17 +27,13 @@ export function listenOn(server: Server, port: number, host: string): Promise<vo
   });
 }
 
-/** Closes a server: each connection once its answer has gone, and what is left after 5 s. */
+/** Closes a server: its idle connections at once, the others after 5 s. */
 export function closeServer(server: Server): Promise<void> {
   return new Promise((done) => {
-    // A browser keeps its connection open: without this, close() would wait for it. Again and again,
-    // as an answer under way leaves its connection open too when it ends.
-    const idle = setInterval(() => server.closeIdleConnections(), 100);
+    // A browser keeps its connection open: without this, close() would wait for it.
     const force = setTimeout(() => server.closeAllConnections(), 5000);
-    idle.unref();
     force.unref();
     server.once('close', () => {
-      clearInterval(idle);
       clearTimeout(force);
       done();
     });
@@ -57,7 +53,14 @@ export async function startServer(
   handler: RequestListener,
   stallMs = STALL_TIMEOUT_MS
 ): Promise<Running> {
-  const server = createServer(handler);
+  let stopping = false;
+  const server = createServer((req, res) => {
+    // An answer that ends during the stop would leave its connection open for the next request.
+    res.once('finish', () => {
+      if (stopping) req.socket.end();
+    });
+    handler(req, res);
+  });
   // A reader who stops reading would keep the connection and the answer in memory for ever. A slow
   // one is left alone: Node looks at what is left to send when the time is up, and starts it again
   // if some of it went out. So a stalled reader is cut after one to two times this limit.
@@ -67,5 +70,11 @@ export async function startServer(
   } catch (error) {
     throw explain(error as NodeJS.ErrnoException, address);
   }
-  return { port: (server.address() as AddressInfo).port, stop: () => closeServer(server) };
+  return {
+    port: (server.address() as AddressInfo).port,
+    stop() {
+      stopping = true;
+      return closeServer(server);
+    },
+  };
 }
