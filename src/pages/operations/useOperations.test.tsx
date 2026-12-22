@@ -80,7 +80,7 @@ describe('useReportFirstSeen', () => {
     function Wrapper({ children }: { children: ReactNode }) {
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
             {children}
           </RoleContext>
         </DataSourceProvider>

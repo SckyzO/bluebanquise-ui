@@ -16,7 +16,7 @@ afterEach(() => vi.clearAllMocks());
 const asRole =
   (role: Role) =>
   ({ children }: { children: ReactNode }) => (
-    <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+    <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
       {children}
     </RoleContext>
   );

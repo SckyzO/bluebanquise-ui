@@ -18,7 +18,7 @@ afterEach(() => vi.clearAllMocks());
 function renderList(role: Role, { compact = false } = {}) {
   return render(
     <DataSourceProvider source={createSimulatorSource()}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter>
           <LinkProvider component={AppLink}>
             <Routes>

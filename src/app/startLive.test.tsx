@@ -53,6 +53,25 @@ describe('a live site that starts', () => {
     live();
     expect(within(await sidebar()).getByText('zephyr')).toBeInTheDocument();
     expect(screen.queryByText('BBUI does not answer')).toBeNull();
+    // Who is logged in, and that no source is connected yet.
+    expect(screen.getByRole('button', { name: /akim/ })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveTextContent('This page needs the Supervision pack.');
+  });
+
+  it('reads from the page which optional tools the site has', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'bbui-tools';
+    meta.content = 'loki';
+    document.head.append(meta);
+    try {
+      const started = await startLive('/', vi.fn());
+      expect([...started.tools]).toEqual(['loki']);
+      expect(started.director).toBeNull();
+      expect(started.missing).toHaveLength(8);
+      expect(started.session?.get()).toEqual({ user: 'akim', role: 'viewer' });
+    } finally {
+      meta.remove();
+    }
   });
 
   it('says that BBUI does not answer, tries again, then shows the shell with no reload', async () => {

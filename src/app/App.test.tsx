@@ -15,7 +15,7 @@ vi.mock('./lucideIcons.a-l', async () => {
 });
 vi.mock('./lucideIcons.m-z', () => ({ default: {} }));
 
-// Without a Director, as on a live site; `demo` renders with one.
+// The demo's roles with no Director; `demo` renders with one. Shell.test.tsx renders a live site.
 const renderAt = (path: string, config = DEFAULT_CONFIG, { demo = false } = {}) => {
   const source = createSimulatorSource();
   const app = (
@@ -160,7 +160,7 @@ describe('App', () => {
   });
 
   it('orders the topbar: search, simulated cluster, customize, notifications, profile', () => {
-    renderAt('/');
+    renderAt('/', DEFAULT_CONFIG, { demo: true });
     const controls = [
       screen.getByRole('button', { name: /Search pages and hosts/ }),
       screen.getByText('Simulated cluster'),
@@ -237,7 +237,7 @@ describe('App', () => {
       expect(sidebar().getByText('Monitoring')).toBeInTheDocument();
     });
 
-    it('opens a tool and a custom link in a new tab on a live site', () => {
+    it('opens a tool and a custom link in a new tab without a Director', () => {
       const open = vi.spyOn(window, 'open').mockReturnValue(null);
       renderAt('/', {
         ...DEFAULT_CONFIG,

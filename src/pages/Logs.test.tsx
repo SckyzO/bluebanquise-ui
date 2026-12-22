@@ -102,7 +102,7 @@ function mountLogs(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter initialEntries={[url]}>
             <Logs />
             <Where />

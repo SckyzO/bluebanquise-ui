@@ -8,6 +8,7 @@ import { routerBasename } from './basePath';
 import { DirectorProvider } from './directorContext';
 import type { Mode } from './mode';
 import { routes } from './routes';
+import { MissingContext, ToolsContext } from './site';
 import type { Started } from './started';
 import { StartScreen } from './StartScreen';
 
@@ -42,10 +43,15 @@ export async function start(
     <StrictMode>
       <DataSourceProvider source={started.source}>
         <DirectorProvider director={started.director}>
-          <App
-            router={createBrowserRouter(routes, { basename: routerBasename(basePath) })}
-            loaded={loaded}
-          />
+          <MissingContext value={started.missing}>
+            <ToolsContext value={started.tools}>
+              <App
+                router={createBrowserRouter(routes, { basename: routerBasename(basePath) })}
+                loaded={loaded}
+                session={started.session}
+              />
+            </ToolsContext>
+          </MissingContext>
         </DirectorProvider>
       </DataSourceProvider>
     </StrictMode>

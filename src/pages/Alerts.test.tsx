@@ -73,7 +73,7 @@ function renderAlerts(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
             <LinkProvider component={AppLink}>
               <Alerts />
@@ -635,7 +635,7 @@ describe('the alert detail drawer', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
             <MemoryRouter initialEntries={[`/?alert=${alert.fp}`]}>
               <Alerts />
               <button onClick={() => set('viewer')}>Be a viewer</button>

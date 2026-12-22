@@ -32,7 +32,7 @@ function Landed() {
 function renderOverview(role: Role = 'operator', source: DataSource = createSimulatorSource()) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter>
           <Routes>
             <Route path="/" element={<Overview />} />
@@ -65,7 +65,7 @@ function renderTiles({
   const page = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter initialEntries={[url]}>
             <Overview />
           </MemoryRouter>
@@ -135,7 +135,7 @@ function renderSwitchable(initial: Role) {
       switchRole = set;
     }, [set]);
     return (
-      <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
         <MemoryRouter>
           <Overview />
         </MemoryRouter>

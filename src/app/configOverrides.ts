@@ -69,9 +69,8 @@ export function clearOverrides(): void {
   }
 }
 
-// An invalid override field falls back to the deployed value, not to the built-in default:
-// the merged object is validated field by field, where each bad field is replaced by the
-// deployed one.
+// An invalid override field falls back to the deployed value: the merged object is validated field
+// by field over the deployed config, and a field that validation changed takes the deployed one.
 export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   const merged = {
     clusterName: o.clusterName ?? config.clusterName,
@@ -82,7 +81,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     kpis: { ...config.kpis, ...o.kpis },
     operations: { ...config.operations, ...o.operations },
   };
-  const { config: valid } = validateConfig(merged);
+  // Over the deployed config, not the built-in one: no default of the demo can come in.
+  const { config: valid } = validateConfig(merged, config);
   const links = { ...valid.links };
   for (const key of Object.keys(links) as (keyof Config['links'])[]) {
     if (merged.links[key] !== valid.links[key]) links[key] = config.links[key];
@@ -98,8 +98,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   for (const key of Object.keys(operations) as (keyof OperationsConfig)[]) {
     if (merged.operations[key] !== valid.operations[key]) operations[key] = config.operations[key];
   }
-  // An amber age at or above the red one: validation took the defaults for both, the deployed
-  // pair is what stays.
+  // An amber age at or above the red one, once each has fallen back on its own: the deployed pair
+  // is what stays.
   if (operations.ageAmberMin >= operations.ageRedMin) {
     operations.ageAmberMin = config.operations.ageAmberMin;
     operations.ageRedMin = config.operations.ageRedMin;

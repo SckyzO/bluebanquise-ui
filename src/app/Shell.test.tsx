@@ -1,17 +1,98 @@
-import { render } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG } from '../config';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CONFIG, LIVE_DEFAULTS } from '../config';
 import { DataSourceProvider } from '../data/source';
 import { createLiveSource } from '../live';
 import { createSimulatorSource } from '../sim';
 import { App } from './App';
+import { saveOverrides } from './configOverrides';
 import { DirectorProvider } from './directorContext';
+import type { OptionalTool } from './mode';
+import { DEFAULT_PREFERENCES } from './preferences';
 import { routes } from './routes';
+import type { Me, Session } from './session';
+import { MissingContext, ToolsContext, type Part } from './site';
 
-afterEach(() => localStorage.clear());
+// jsdom has no scrollIntoView, which the tab list calls: give it one, and take it away after.
+const realScrollIntoView = Element.prototype.scrollIntoView;
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+  Element.prototype.scrollIntoView = realScrollIntoView;
+  localStorage.clear();
+});
 
 const router = (path: string) => createMemoryRouter(routes, { initialEntries: [path] });
+
+const AKIM: Me = { user: 'akim', role: 'viewer' };
+const JDOE: Me = { user: 'jdoe', role: 'operator' };
+const ALICE: Me = { user: 'alice', role: 'admin' };
+const PARTS: Part[] = [
+  'alertmanager',
+  'prometheus',
+  'supervision',
+  'operation',
+  'slurm',
+  'loki',
+  'slurmrestd',
+  'settings',
+];
+
+/** The app as a live site starts it: nothing connected yet. `login` changes who is logged in. */
+function live(me: Me, path = '/', tools: OptionalTool[] = ['loki', 'slurmrestd']) {
+  let current = me;
+  const listeners = new Set<() => void>();
+  const session: Session = {
+    get: () => current,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const opened = router(path);
+  render(
+    <DataSourceProvider source={createLiveSource()}>
+      <DirectorProvider director={null}>
+        <MissingContext value={PARTS}>
+          <ToolsContext value={new Set(tools)}>
+            <App
+              router={opened}
+              loaded={{ config: LIVE_DEFAULTS, warning: null }}
+              session={session}
+            />
+          </ToolsContext>
+        </MissingContext>
+      </DirectorProvider>
+    </DataSourceProvider>
+  );
+  return {
+    path: () => opened.state.location.pathname,
+    login: (next: Me) =>
+      act(() => {
+        current = next;
+        for (const listener of listeners) listener();
+      }),
+  };
+}
+
+const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+const pages = () =>
+  sidebar()
+    .getAllByRole('link')
+    .map((link) => link.textContent)
+    .filter((name) => !name.includes('BlueBanquise'));
+const main = () => screen.getByRole('main');
+const openMenu = (user: string) => {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(user) }));
+  return screen.getByRole('menu');
+};
+const openPalette = () => {
+  fireEvent.click(screen.getByRole('button', { name: /Search pages and hosts/ }));
+  return screen.getAllByRole('option').map((option) => option.textContent);
+};
+const press = (key: string) => fireEvent.keyDown(document.body, { key });
 
 describe('the Shell and the store', () => {
   it('reports the first-seen times to the simulated store', () => {
@@ -27,15 +108,155 @@ describe('the Shell and the store', () => {
     expect(report).toHaveBeenCalled();
   });
 
-  it('writes nothing on its own without a Director', () => {
-    // The live store throws at any write: an effect that did would take the page down.
-    render(
-      <DataSourceProvider source={createLiveSource()}>
-        <DirectorProvider director={null}>
-          <App router={router('/profile')} loaded={{ config: DEFAULT_CONFIG, warning: null }} />
-        </DirectorProvider>
-      </DataSourceProvider>
+  // The live store throws at any write: an effect that did would take the page down.
+  it.each(['account', 'appearance', 'preferences', 'node-map', 'saved-filters', 'browser-data'])(
+    'writes nothing on its own on a live site, on the %s tab of Profile',
+    (tab) => {
+      live(JDOE, `/profile?tab=${tab}`);
+      expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
+      expect(screen.getByRole('tabpanel')).not.toBeEmptyDOMElement();
+    }
+  );
+});
+
+describe('the Shell of a live site', () => {
+  it('says who is logged in and how to sign out, with no role to switch', () => {
+    live(AKIM);
+    const menu = openMenu('akim');
+    expect(menu).toHaveTextContent(
+      /akimviewerSigned in as akimTo sign out, close the browser\.Profile$/
     );
-    expect(document.querySelector('h1')).toHaveTextContent('Profile');
+    expect(within(menu).getByText('viewer')).toBeInTheDocument();
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(1);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Profile' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
+  });
+
+  it('has nothing of the demo', () => {
+    live(JDOE, '/?director=1');
+    expect(screen.queryByText('Simulated cluster')).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'D', shiftKey: true });
+    expect(screen.queryByText(/Director/)).toBeNull();
+    expect(screen.getByText('Cluster')).toBeInTheDocument();
+  });
+
+  it('shows akim the pages of a viewer', () => {
+    live(AKIM);
+    expect(pages()).toEqual(['Overview', 'Operations', 'Hosts', 'Alerts']);
+  });
+
+  it('follows a role that the site changes', () => {
+    const { login } = live(AKIM, '/slurm');
+    expect(main()).toHaveTextContent('Slurm pages need the operator level');
+    login({ user: 'akim', role: 'operator' });
+    expect(pages()).toEqual(['Overview', 'Operations', 'Hosts', 'Slurm', 'Alerts', 'Logs']);
+    expect(main()).toHaveTextContent('This page needs the Slurm pack.');
+    expect(within(openMenu('akim')).getByText('operator')).toBeInTheDocument();
+  });
+
+  it('ignores what a demo saved in the browser over the configuration', () => {
+    saveOverrides({ clusterName: 'atlas', links: { grafana: 'http://mg1:3000/d/bb-node/node' } });
+    live(JDOE);
+    expect(sidebar().getByText('Cluster')).toBeInTheDocument();
+    expect(sidebar().queryByText('atlas')).toBeNull();
+    expect(sidebar().queryByText('Tools')).toBeNull();
+  });
+});
+
+describe('a page whose source is not connected yet', () => {
+  it.each([
+    ['/', 'Overview', 'the Supervision pack'],
+    ['/operations', 'Operations', 'the Supervision pack'],
+    ['/hosts', 'Hosts', 'the Supervision pack'],
+    ['/hosts/c017', 'Host', 'the Supervision pack'],
+    ['/hosts/c017/logs', 'Host', 'the Supervision pack'],
+    ['/slurm', 'Slurm', 'the Slurm pack'],
+    ['/alerts', 'Alerts', 'Alertmanager'],
+    ['/logs', 'Logs', 'Loki'],
+  ])('%s says what it waits for, under its heading', (path, heading, source) => {
+    live(JDOE, path);
+    expect(within(main()).getByRole('heading')).toHaveTextContent(heading);
+    expect(within(main()).getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(main()).toHaveTextContent(
+      `Not connected yetThis page needs ${source}. It comes with a next version.`
+    );
+  });
+
+  it.each([
+    ['/slurm', 'Slurm pages need the operator level'],
+    ['/logs', 'Logs need the operator level'],
+    ['/hosts/c017', 'Host pages need the operator level'],
+  ])('%s tells a viewer that the level is missing', (path, title) => {
+    live(AKIM, path);
+    expect(main()).toHaveTextContent(title);
+    expect(main()).toHaveTextContent("Your role is set in the site's users file.");
+    expect(main()).not.toHaveTextContent('Not connected yet');
+  });
+});
+
+describe('a site with no Loki', () => {
+  const noLoki = (me: Me, path?: string) => live(me, path, ['slurmrestd']);
+  const save = () =>
+    localStorage.setItem(
+      'bbui.preferences',
+      JSON.stringify({
+        ...DEFAULT_PREFERENCES,
+        savedFilters: [
+          { id: '1', page: 'alerts', name: 'Disk problems', search: 'q=disk', createdAt: 1 },
+          { id: '2', page: 'logs', name: 'Boot errors', search: 'level=error', createdAt: 2 },
+        ],
+      })
+    );
+
+  it('has no Logs in the sidebar', () => {
+    noLoki(JDOE);
+    expect(pages()).toEqual(['Overview', 'Operations', 'Hosts', 'Slurm', 'Alerts']);
+  });
+
+  it('has neither Logs nor its saved filters in the palette', () => {
+    save();
+    noLoki(JDOE);
+    const options = openPalette();
+    expect(options.some((o) => o?.includes('Slurm'))).toBe(true);
+    expect(options.some((o) => o?.includes('Disk problems'))).toBe(true);
+    expect(options.filter((o) => /Logs|Boot errors/.test(o ?? ''))).toEqual([]);
+  });
+
+  it.each([JDOE, AKIM])('answers /logs with the Not found page ($role)', (me) => {
+    noLoki(me, '/logs');
+    expect(main()).toHaveTextContent('Page not found');
+    expect(within(screen.getByRole('banner')).getByText('Not found')).toBeVisible();
+  });
+
+  it('g then l goes nowhere, and the help does not list it', async () => {
+    const { path } = noLoki(JDOE);
+    press('g');
+    press('l');
+    expect(path()).toBe('/');
+    press('g');
+    press('a');
+    await waitFor(() => expect(path()).toBe('/alerts'));
+    press('?');
+    const help = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(help).toHaveTextContent('Go to Slurm');
+    expect(help).not.toHaveTextContent('Go to Logs');
+  });
+
+  it('keeps a saved filter of Logs in Profile, to delete it, and does not open it', () => {
+    save();
+    noLoki(JDOE, '/profile?tab=saved-filters');
+    expect(screen.getByRole('button', { name: 'Open Disk problems' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Open Boot errors' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete Boot errors' })).toBeEnabled();
+    expect(screen.getByText('Not on this site')).toBeInTheDocument();
+  });
+});
+
+describe('Settings, while it is missing', () => {
+  it('is neither in the sidebar nor in the palette, and its route is the Not found page', () => {
+    live(ALICE, '/settings');
+    expect(pages()).not.toContain('Settings');
+    expect(main()).toHaveTextContent('Page not found');
+    expect(openPalette().filter((o) => o?.includes('Settings'))).toEqual([]);
   });
 });

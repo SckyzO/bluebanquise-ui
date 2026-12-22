@@ -75,7 +75,7 @@ describe('config overrides', () => {
     expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
   });
 
-  describe('on a live site', () => {
+  describe('over a configuration whose links are not set', () => {
     it('a link that is not set stays so, whatever is wrong in the overrides', () => {
       expect(applyOverrides(LIVE_DEFAULTS, {})).toEqual(LIVE_DEFAULTS);
       const links = {

@@ -149,7 +149,9 @@ function Harness({ initial, path, real }: { initial: Role; path: string; real?: 
   // The real provider (it starts as operator) holds a switch while the page guard is dirty.
   if (real) return <RoleProvider>{page}</RoleProvider>;
   return (
-    <RoleContext value={{ role: initial, setRole: () => {}, canAct: initial !== 'viewer' }}>
+    <RoleContext
+      value={{ user: 'jdoe', role: initial, setRole: () => {}, canAct: initial !== 'viewer' }}
+    >
       {page}
     </RoleContext>
   );

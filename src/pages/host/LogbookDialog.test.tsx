@@ -24,7 +24,7 @@ function renderDialog(
   const onClose = vi.fn();
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
         <LogbookDialog host="c017" onClose={onClose} {...extra} />
       </RoleContext>
     </DataSourceProvider>

@@ -41,13 +41,13 @@ import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
 import { useOpenLink } from './openLink';
-import { PAGES } from './pages';
+import { PAGES, usePageAccess } from './pages';
 import { useRouteFocus } from './routeFocus';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { useGlobalShortcuts } from './shortcuts';
 import { THEMES } from './themes';
 import { usePreferences } from './preferencesContext';
-import { USER, useRole, type Role } from './role';
+import { useRole, type Role } from './role';
 import { useIdentify } from './useIdentify';
 import { WatchList } from './WatchList';
 import type { RouteHandle } from './routes';
@@ -115,7 +115,8 @@ export function Shell() {
   const navigate = useNavigate();
   const matches = useMatches();
   const config = useConfig();
-  const { role, setRole, canAct } = useRole();
+  const { user, role, setRole, canAct } = useRole();
+  const access = usePageAccess();
   const avatar = useAvatar();
   const { appearance, setAppearance } = usePreferences();
   const [customizerOpen, setCustomizerOpen] = useState(false);
@@ -135,7 +136,10 @@ export function Shell() {
   });
   const customLinks = config.customLinks.filter((custom) => canAct || !custom.operatorsOnly);
   const last = matches.at(-1);
-  const title = (last?.handle as RouteHandle | undefined)?.title(last?.params ?? {});
+  const title =
+    access(last?.pathname ?? '') === 'absent'
+      ? 'Not found'
+      : (last?.handle as RouteHandle | undefined)?.title(last?.params ?? {});
 
   // The batches of a power change wrap the pages and the palette: a page change stops none.
   return (
@@ -160,9 +164,11 @@ export function Shell() {
             }
             endActions={
               <>
-                <Badge intent="warning" appearance="outline">
-                  Simulated cluster
-                </Badge>
+                {director !== null && (
+                  <Badge intent="warning" appearance="outline">
+                    Simulated cluster
+                  </Badge>
+                )}
                 <IconButton
                   variant="outline"
                   size="lg"
@@ -174,20 +180,29 @@ export function Shell() {
                 <Notifications />
                 <AlertNotifier />
                 <UserMenu>
-                  <UserMenu.Trigger name={USER} avatarSrc={avatar ?? undefined} hideName />
+                  <UserMenu.Trigger name={user} avatarSrc={avatar ?? undefined} hideName />
                   <UserMenu.Content width="w-72">
-                    <UserMenu.Header name={USER} badge={<Badge size="sm">{role}</Badge>} />
+                    <UserMenu.Header name={user} badge={<Badge size="sm">{role}</Badge>} />
                     <UserMenu.Items>
-                      {ROLES.map(({ role: option, label, hint, icon }) => (
-                        <UserMenu.Item
-                          key={option}
-                          icon={icon}
-                          aria-current={option === role}
-                          onClick={() => setRole(option)}
-                        >
-                          {label}: {hint}
-                        </UserMenu.Item>
-                      ))}
+                      {setRole === null ? (
+                        <div className="px-4 py-2 text-sm text-gray-700 dark:text-gray-300">
+                          Signed in as {user}
+                          <p className="mt-1 text-xs text-(--color-text-muted)">
+                            To sign out, close the browser.
+                          </p>
+                        </div>
+                      ) : (
+                        ROLES.map(({ role: option, label, hint, icon }) => (
+                          <UserMenu.Item
+                            key={option}
+                            icon={icon}
+                            aria-current={option === role}
+                            onClick={() => setRole(option)}
+                          >
+                            {label}: {hint}
+                          </UserMenu.Item>
+                        ))
+                      )}
                       <UserMenu.Separator />
                       <UserMenu.Item icon={UserRound} onClick={() => void navigate('/profile')}>
                         Profile
@@ -204,7 +219,7 @@ export function Shell() {
             variant={sidebar === 'compact' ? 'compact' : 'default'}
             expandOnHover={sidebar === 'hover' ? 'overlay' : false}
             footer={
-              role === 'admin' ? (
+              access('/settings') === 'open' ? (
                 <Sidebar.Item
                   icon={Settings}
                   label="Settings"
@@ -221,7 +236,7 @@ export function Shell() {
               href="/"
             />
             <Sidebar.Section label="Monitoring">
-              {PAGES.filter((page) => canAct || !page.operatorOnly).map(({ label, to, icon }) => (
+              {PAGES.filter(({ to }) => access(to) === 'open').map(({ label, to, icon }) => (
                 <Sidebar.Item
                   key={to}
                   icon={icon}

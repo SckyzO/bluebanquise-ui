@@ -28,7 +28,7 @@ describe('the preference sections', () => {
 
   it('Keyboard has no Most used list', () => {
     render(
-      <RoleContext value={{ role: 'admin', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'admin', setRole: () => {}, canAct: true }}>
         <PreferencesProvider>
           <KeyboardSection id="keyboard" title="Keyboard" />
         </PreferencesProvider>

@@ -63,7 +63,7 @@ function bell(initial: Notification[], role: Role = 'operator', times: 'local' |
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter>
             <Notifications />
           </MemoryRouter>
@@ -179,7 +179,7 @@ describe('the notifications bell', () => {
     render(
       <DataSourceProvider source={source}>
         <DirectorProvider director={director}>
-          <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
             <MemoryRouter>
               <Notifications />
             </MemoryRouter>

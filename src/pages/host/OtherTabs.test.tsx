@@ -190,7 +190,7 @@ describe('JournalPage', () => {
     };
     render(
       <WithSource>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter>
             <JournalPage input={input} actions={[actionJob]} onLogbook={() => {}} />
           </MemoryRouter>

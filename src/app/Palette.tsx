@@ -24,7 +24,7 @@ import { useSnapshot } from '../data/source';
 import { parseNodeset } from '../data/validate';
 import { focusPageHeading } from './focus';
 import { keepsFocus } from './routeFocus';
-import { PAGES, operatorOnly } from './pages';
+import { PAGES, usePageAccess } from './pages';
 import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
 import { useRole } from './role';
@@ -63,6 +63,7 @@ export function Palette({
   const sources = useSnapshot(selectSources);
   const silences = useSnapshot(selectSilences);
   const { role, canAct } = useRole();
+  const access = usePageAccess();
   const { preferences } = usePreferences();
   const send = useNodeAction();
   const navigate = useNavigate();
@@ -75,11 +76,11 @@ export function Palette({
   const byName = new Map(hosts.map((h) => [h.name, h]));
   const text = query.trim().toLowerCase();
   const pages = PAGES.filter(
-    (p) => (canAct || !p.operatorOnly) && p.label.toLowerCase().includes(text)
+    (p) => access(p.to) === 'open' && p.label.toLowerCase().includes(text)
   );
   // Settings and Profile are not in PAGES. The sidebar footer and the palette reach Settings, for
   // the admin only; the user menu and the palette reach Profile, for every role.
-  const showSettings = role === 'admin' && 'settings'.includes(text);
+  const showSettings = access('/settings') === 'open' && 'settings'.includes(text);
   const showProfile = 'profile'.includes(text);
   const showShortcuts = 'keyboard shortcuts help keys ?'.includes(text);
   const matching =
@@ -87,10 +88,8 @@ export function Palette({
   const parsed = canAct
     ? parseNodeset(query, (name) => (byName.has(name) ? null : `Not in the inventory: ${name}`))
     : { error: '' };
-  // A filter of a page this role cannot open is left out.
-  const saved = preferences.savedFilters.filter(
-    (f) => canAct || !operatorOnly(FILTER_PATHS[f.page])
-  );
+  // A filter of a page that does not open here, or not for this role, is left out.
+  const saved = preferences.savedFilters.filter((f) => access(FILTER_PATHS[f.page]) === 'open');
   const set = 'hosts' in parsed ? parsed.hosts : null;
   // The set's items as the node menus give them: a parsed set names inventory hosts only.
   const items =

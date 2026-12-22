@@ -23,7 +23,7 @@ function renderAdd() {
   const onLogbook = vi.fn();
   render(
     <DataSourceProvider source={source as DataSource}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
         <JournalAdd host="c017" onLogbook={onLogbook} />
       </RoleContext>
     </DataSourceProvider>

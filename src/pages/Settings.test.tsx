@@ -85,7 +85,7 @@ function RoleButtons() {
   return (
     <>
       {(['viewer', 'operator', 'admin'] as const).map((role) => (
-        <button key={role} type="button" onClick={() => setRole(role)}>
+        <button key={role} type="button" onClick={() => setRole!(role)}>
           become {role}
         </button>
       ))}

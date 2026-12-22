@@ -99,7 +99,7 @@ function mount(
   const Harness = () => {
     const [r, setR] = useState<Role>(role);
     return (
-      <RoleContext value={{ role: r, setRole: setR, canAct: r !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role: r, setRole: setR, canAct: r !== 'viewer' }}>
         <button onClick={() => setR('viewer')}>Become viewer</button>
         <button onClick={() => setR('operator')}>Become operator</button>
         <button onClick={() => setR('admin')}>Become admin</button>
@@ -135,7 +135,7 @@ function mountInput(input: HostInput, jobs: SlurmJob[] = []) {
   render(
     <DataSourceProvider source={{ ...real, getSnapshot: () => snapshot }}>
       <MemoryRouter>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <BatchRunner>
             <HostPageHeader
               input={input}
@@ -458,7 +458,7 @@ describe('HostPageHeader', () => {
     render(
       <DataSourceProvider source={source}>
         <MemoryRouter>
-          <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
             <BatchRunner>
               <HostPageHeader
                 input={input}

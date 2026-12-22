@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { useSource } from '../data/source';
 import { useDirector } from './directorContext';
-import { USER, useRole } from './role';
+import { useRole } from './role';
 import { useTimeZone } from './time';
 
 /**
@@ -14,11 +14,11 @@ import { useTimeZone } from './time';
 export function useIdentify(): void {
   const director = useDirector();
   const source = useSource();
-  const { role } = useRole();
+  const { user, role } = useRole();
   const timeZone = useTimeZone();
   useLayoutEffect(() => {
-    director?.setIdentity({ user: USER, role });
-  }, [director, role]);
+    director?.setIdentity({ user, role });
+  }, [director, user, role]);
   useLayoutEffect(() => {
     source.setTimeZone(timeZone);
   }, [source, timeZone]);

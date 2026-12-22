@@ -3,7 +3,7 @@
 // one that cannot be read must not turn a live site into the demo.
 export type Mode = 'demo' | 'live';
 
-const OPTIONAL_TOOLS = ['loki', 'slurmrestd'] as const;
+export const OPTIONAL_TOOLS = ['loki', 'slurmrestd'] as const;
 export type OptionalTool = (typeof OPTIONAL_TOOLS)[number];
 
 const metaContent = (doc: Document, name: string): string =>

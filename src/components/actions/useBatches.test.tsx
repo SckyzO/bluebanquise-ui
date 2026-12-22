@@ -50,7 +50,7 @@ function mount(role: Role) {
     () => ({ send: useNodeAction(), batches: useBatches(), role: useRole() }),
     { wrapper }
   );
-  act(() => result.current.role.setRole(role));
+  act(() => result.current.role.setRole!(role));
   const trySend = (...args: Parameters<typeof result.current.send>): SentAction | null => {
     let sent: SentAction | null = null;
     act(() => {
@@ -65,7 +65,7 @@ function mount(role: Role) {
   };
   /** The action as the result reads it now. */
   const now = (id: string) => result.current.batches.get(id)!;
-  const setRole = (next: Role) => act(() => result.current.role.setRole(next));
+  const setRole = (next: Role) => act(() => result.current.role.setRole!(next));
   return { source, power, recordAction, send, trySend, now, setRole, unmount };
 }
 
