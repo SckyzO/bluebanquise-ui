@@ -37,6 +37,7 @@ import { CustomizerContext } from './customizerContext';
 import { useDirector } from './directorContext';
 import { DirectorHost } from './DirectorHost';
 import { useLinkIcon } from './linkIcons';
+import { LoginBanner } from './LoginBanner';
 import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
@@ -266,6 +267,7 @@ export function Shell() {
         }
       >
         <PageContainer width="full">
+          <LoginBanner />
           <ConfigBanner />
           <CustomizerContext value={customizer}>
             <Outlet />

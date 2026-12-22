@@ -94,6 +94,20 @@ describe('a live site that starts', () => {
     expect(screen.queryByText('BBUI does not answer')).toBeNull();
   });
 
+  it('says that the login is refused, and asks nothing more', async () => {
+    answers['/api/v1/me'] = () => json({ error: 'Log in' }, 401);
+    live();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Your login is no longer accepted.' })
+    ).toBeVisible();
+    expect(screen.getByRole('main')).toHaveTextContent(
+      /^Your login is no longer accepted\.Reload the page to sign in again\.$/
+    );
+    const asked = vi.mocked(fetch).mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(fetch).toHaveBeenCalledTimes(asked);
+  });
+
   it('suggests a reload when its module cannot be loaded, and never shows the demo', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const gone = new TypeError('Failed to fetch dynamically imported module');

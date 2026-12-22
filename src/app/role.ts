@@ -23,6 +23,9 @@ export function useRole(): RoleContextValue {
   return value;
 }
 
+/** Whether a live site no longer accepts the login; never in the demo, which has none. */
+export const LoginRefusedContext = createContext(false);
+
 type RoleGuardValue = {
   setDirty: (dirty: boolean) => void;
   pending: Role | null;

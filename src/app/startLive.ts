@@ -18,7 +18,7 @@ const MISSING: readonly Part[] = [
 
 /**
  * A live site: it starts once the server has said who is logged in, and `onFailure` is called at
- * each try that fails until then.
+ * each try that fails until then. It rejects with `LoginRefused` when the server refuses the login.
  */
 export async function startLive(basePath: string, onFailure: () => void): Promise<Started> {
   const session = await openSession({ basePath, fetch, onFailure });

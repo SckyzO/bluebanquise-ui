@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openSession, SESSION_PERIOD_MS } from './session';
+import { LoginRefused, openSession, SESSION_PERIOD_MS } from './session';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -8,6 +8,7 @@ const json = (body: unknown, status = 200) =>
   });
 const akim = () => json({ user: 'akim', role: 'viewer' });
 const bad = () => json({ error: 'Bad gateway' }, 502);
+const refused = () => json({ error: 'Log in' }, 401);
 // A request that never answers: only its signal ends it.
 const hang = (signal: AbortSignal) =>
   new Promise<Response>((_, reject) => {
@@ -104,7 +105,41 @@ describe('openSession', () => {
     expect((await opening).get().user).toBe('akim');
   });
 
-  it('gives a request up after 10 s, and never has two at once', async () => {
+  it('asks nothing more once the first login is refused', async () => {
+    const fetch = server(bad, refused);
+    const onFailure = vi.fn();
+    const opening = openSession({ basePath: '/', fetch, onFailure });
+    const outcome = expect(opening).rejects.toBeInstanceOf(LoginRefused);
+    await pass(5_000);
+    await outcome;
+    expect(fetch).toHaveBeenCalledTimes(2);
+    // The 502 before it is a failure to try again after; the refusal is not one.
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    await pass(10 * SESSION_PERIOD_MS);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('says that a later login is refused, keeps who it was, and asks nothing more', async () => {
+    const fetch = server(akim, bad, refused);
+    const session = await openSession({ basePath: '/', fetch, onFailure: vi.fn() });
+    const me = session.get();
+    const heard = vi.fn();
+    session.subscribe(heard);
+    await pass(SESSION_PERIOD_MS);
+    // A server that restarts has refused nobody.
+    expect(session.refused()).toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+    await pass(SESSION_PERIOD_MS);
+    expect(session.refused()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(session.get()).toBe(me);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await pass(10 * SESSION_PERIOD_MS);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a request up after 10 s, 60 s once logged in, and never has two at once', async () => {
     const fetch = server(hang, akim, hang, () => json({ user: 'akim', role: 'admin' }));
     const onFailure = vi.fn();
     const opening = openSession({ basePath: '/', fetch, onFailure });
@@ -115,9 +150,13 @@ describe('openSession', () => {
     expect(onFailure).toHaveBeenCalledTimes(1);
     await pass(5_000);
     const session = await opening;
-    await pass(SESSION_PERIOD_MS + 9_999);
+    await pass(SESSION_PERIOD_MS + 59_999);
     expect(fetch).toHaveBeenCalledTimes(3);
-    await pass(1 + SESSION_PERIOD_MS);
+    expect(warn).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[1]![0]).toContain('did not answer in 60 s');
+    await pass(SESSION_PERIOD_MS);
     expect(fetch).toHaveBeenCalledTimes(4);
     expect(session.get().role).toBe('admin');
   });

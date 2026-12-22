@@ -8,7 +8,14 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { RoleContext, RoleGuardContext, USER, useRole, type Role } from './role';
+import {
+  LoginRefusedContext,
+  RoleContext,
+  RoleGuardContext,
+  USER,
+  useRole,
+  type Role,
+} from './role';
 import type { Session } from './session';
 
 /** Who is logged in and their role: the session's on a live site, the demo's own without one. */
@@ -25,11 +32,16 @@ export function RoleProvider({
 
 function SessionRole({ session, children }: { session: Session; children: ReactNode }) {
   const { user, role } = useSyncExternalStore(session.subscribe, session.get);
+  const refused = useSyncExternalStore(session.subscribe, session.refused);
   const value = useMemo(
     () => ({ user, role, setRole: null, canAct: role !== 'viewer' }),
     [user, role]
   );
-  return <RoleContext value={value}>{children}</RoleContext>;
+  return (
+    <RoleContext value={value}>
+      <LoginRefusedContext value={refused}>{children}</LoginRefusedContext>
+    </RoleContext>
+  );
 }
 
 // The role is demo state: it lives in memory only and starts as operator on every load.

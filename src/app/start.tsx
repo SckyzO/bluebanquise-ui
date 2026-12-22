@@ -8,6 +8,7 @@ import { routerBasename } from './basePath';
 import { DirectorProvider } from './directorContext';
 import type { Mode } from './mode';
 import { routes } from './routes';
+import { LOGIN_REFUSED, LoginRefused } from './session';
 import { MissingContext, ToolsContext } from './site';
 import type { Started } from './started';
 import { StartScreen } from './StartScreen';
@@ -32,6 +33,10 @@ export async function start(
       root.render(<StartScreen hint="Trying again every 5 seconds." />);
     });
   } catch (error) {
+    if (error instanceof LoginRefused) {
+      root.render(<StartScreen {...LOGIN_REFUSED} />);
+      return;
+    }
     // Most often a file of the app that an update has replaced since the page was opened.
     console.error(error);
     root.render(<StartScreen hint="Reload the page to try again." />);

@@ -7,19 +7,18 @@ import type { Me, Session } from './session';
 
 function sessionOf(me: Me) {
   let current = me;
-  let told = () => {};
+  const listeners = new Set<() => void>();
   const session: Session = {
     get: () => current,
+    refused: () => false,
     subscribe(listener) {
-      told = listener;
-      return () => {
-        told = () => {};
-      };
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
   const become = (next: Me) => {
     current = next;
-    told();
+    for (const listener of listeners) listener();
   };
   return { session, become };
 }

@@ -40,12 +40,17 @@ const PARTS: Part[] = [
   'settings',
 ];
 
-/** The app as a live site starts it: nothing connected yet. `login` changes who is logged in. */
+/**
+ * The app as a live site starts it: nothing connected yet. `login` changes who is logged in, and
+ * `refuse` has the site refuse the login.
+ */
 function live(me: Me, path = '/', tools: OptionalTool[] = ['loki', 'slurmrestd']) {
   let current = me;
+  let refused = false;
   const listeners = new Set<() => void>();
   const session: Session = {
     get: () => current,
+    refused: () => refused,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -72,6 +77,11 @@ function live(me: Me, path = '/', tools: OptionalTool[] = ['loki', 'slurmrestd']
     login: (next: Me) =>
       act(() => {
         current = next;
+        for (const listener of listeners) listener();
+      }),
+    refuse: () =>
+      act(() => {
+        refused = true;
         for (const listener of listeners) listener();
       }),
   };
@@ -152,6 +162,20 @@ describe('the Shell of a live site', () => {
     expect(pages()).toEqual(['Overview', 'Operations', 'Hosts', 'Slurm', 'Alerts', 'Logs']);
     expect(main()).toHaveTextContent('This page needs the Slurm pack.');
     expect(within(openMenu('akim')).getByText('operator')).toBeInTheDocument();
+  });
+
+  it('says in a banner that the login is refused, and leaves the rest as it was', () => {
+    const { refuse } = live(JDOE, '/slurm');
+    expect(screen.queryByRole('alert')).toBeNull();
+    const before = { pages: pages(), main: main().textContent };
+    refuse();
+    const banner = within(main()).getByRole('alert');
+    expect(banner).toHaveTextContent(
+      /^Your login is no longer accepted\. Reload the page to sign in again\.$/
+    );
+    expect(pages()).toEqual(before.pages);
+    expect(main()).toHaveTextContent(`${banner.textContent}${before.main}`);
+    expect(screen.getByRole('button', { name: /jdoe/ })).toBeInTheDocument();
   });
 
   it('ignores what a demo saved in the browser over the configuration', () => {
