@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import type { Notification, Snapshot } from '../data/model';
 import { JobId } from '../components/JobId';
 import { useSnapshot } from '../data/source';
+import { useRun } from './directorContext';
 import { useRole } from './role';
 import { formatClock, useTimeZone, zoneSuffix } from './time';
 
@@ -11,14 +12,15 @@ const selectNotifications = (s: Snapshot) => s.notifications;
 
 const INTENTS = { ok: 'success', warn: 'warning', err: 'danger', brand: 'info' } as const;
 
-// A reset starts a new feed, which numbers its notifications from 1 again: the time of the
-// snapshot tells the ones of the old feed apart.
+// The Director's reset and its step back start a new feed, which numbers its notifications from 1
+// again: the time of the snapshot tells the ones of the old feed apart.
 const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
 
 /**
  * The bell and its panel. The count is what was not read since the panel last opened; opening the
  * panel reads everything (the rows opened with it still show as unread). Each notification is also
- * said once in a toast, the ones there at the start excepted. A viewer gets the alerts only: the
+ * said once in a toast, the ones there at the start excepted. The ones a step back of the Director
+ * replayed were said the first time: they are read, and have no toast. A viewer gets the alerts only: the
  * result of a pack job is not part of the summaries.
  */
 export function Notifications() {
@@ -34,12 +36,19 @@ export function Notifications() {
   // The unread ones when the panel opened: what the open panel highlights.
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(false);
-  const toasted = useRef<Set<string> | null>(null);
+  const run = useRun();
+  const [readRun, setReadRun] = useState(run);
+  if (readRun !== run) {
+    setReadRun(run);
+    setRead(new Set(all.map(keyOf)));
+  }
+  const toasted = useRef<{ run: number; keys: Set<string> } | null>(null);
 
   useEffect(() => {
-    const seen = toasted.current;
-    toasted.current = new Set(notifications.map(keyOf));
-    if (seen === null) return;
+    const before = toasted.current;
+    toasted.current = { run, keys: new Set(notifications.map(keyOf)) };
+    if (before === null || before.run !== run) return;
+    const seen = before.keys;
     // Oldest first, so the toasts come in the order things happened.
     for (const n of [...notifications].reverse()) {
       if (seen.has(keyOf(n))) continue;
@@ -57,7 +66,7 @@ export function Notifications() {
           ),
       });
     }
-  }, [notifications]);
+  }, [notifications, run]);
 
   const unread = notifications.filter((n) => !read.has(keyOf(n)));
   const markRead = () => setRead(new Set(notifications.map(keyOf)));

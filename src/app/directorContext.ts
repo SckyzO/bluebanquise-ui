@@ -26,6 +26,18 @@ export function useDirector(): Director | null {
   return useContext(DirectorContext);
 }
 
+const NO_SUBSCRIBE = () => () => {};
+const NO_RUN = () => 0;
+
+/**
+ * Tells one run of the demo from another: it changes when the Director replaces the world (a reset,
+ * a step back). What was read of the older run is another world's. Always 0 with no Director.
+ */
+export function useRun(): number {
+  const director = useDirector();
+  return useSyncExternalStore(director?.subscribe ?? NO_SUBSCRIBE, director?.runStart ?? NO_RUN);
+}
+
 export function useDirectorState(director: Director): DirectorState {
   return useSyncExternalStore(director.subscribe, director.getState);
 }

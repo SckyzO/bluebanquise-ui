@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useDirector } from '../app/directorContext';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRun } from '../app/directorContext';
 import { stepFor } from './range';
 import { useSource } from './source';
 
@@ -28,9 +28,6 @@ type Answer<T> = {
 /** A time kept for one run of the demo: a new run (a Director reset) is another world's. */
 type AtRun = { run: number; at: number };
 
-const NO_SUBSCRIBE = () => () => {};
-const NO_RUN = () => 0;
-
 /**
  * One query over the last `rangeMs`, with the step of that range. While live it asks again every
  * max(5 s, step), the time a point takes to appear, or every `refreshMs` when it is given, and
@@ -58,11 +55,7 @@ export function usePolledQuery<T>(
 ): PolledAnswer<T> {
   const source = useSource();
   // A reset of the demo is a new world: what the charts hold is of the old one.
-  const director = useDirector();
-  const run = useSyncExternalStore(
-    director?.subscribe ?? NO_SUBSCRIBE,
-    director?.runStart ?? NO_RUN
-  );
+  const run = useRun();
   // Only a pause uses it: a live query does not ask again each time the chart answers.
   const freezeAt = paused ? pausedEnd : null;
   const question = `${key}/${rangeMs}/${run}`;

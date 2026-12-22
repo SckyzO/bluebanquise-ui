@@ -19,7 +19,7 @@ describe('ShortcutsHelp', () => {
     const caps = [...dialog.querySelectorAll('kbd')].map((k) => k.textContent).join(' ');
     // "Silence the focused alert" is `s`, "Silence its host" is `shift+s`, the clicker is PageDown.
     expect(caps).toContain('↵ s ⇧ S x');
-    expect(caps).toContain('→ PgDn Esc');
+    expect(caps).toContain('→ PgDn ← PgUp Esc');
   });
 
   it('gives the focus to the page heading when it closes and nothing had the focus', () => {

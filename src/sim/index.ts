@@ -17,12 +17,16 @@ import {
   fromSupervisionHost,
   fromWire,
 } from '../data/normalize';
+import { fromAmAlerts, fromPromAlerts } from '../data/normalize/alerts';
+import { fromPackJobs } from '../data/normalize/jobs';
 import { runAction, runEnvOf } from '../data/runAction';
 import type { DataSource, Identity } from '../data/source';
 import { expireSilence, silence } from './alerts';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
+import { amAlerts, promAlerts } from './serialize/alerts';
 import { gpuNow, gpuRangeMatrix } from './serialize/gpus';
+import { packJobs } from './serialize/jobs';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionConfig, supervisionGroups, supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
@@ -93,6 +97,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // World time of the last tick: ticks are exactly TICK_MS apart in world time, whenever the real
   // timers fire.
   let lastTick = world.now;
+  // The Director replays the run: the steps write to a world the screens must not see yet.
+  let replaying = false;
 
   // The Loki tails follow the buffer by arrival, not by time: lines are not in time order (a
   // scenario dates a line at the world clock, the tick generator back over the last second).
@@ -109,6 +115,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
 
   function publish() {
     snapshot = snapshotOf(world);
+    if (replaying) return;
     for (const listener of listeners) listener();
     for (const tail of tails) {
       const fresh = arrivedAfter(tail.last);
@@ -118,6 +125,35 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       if (lines.length > 0) tail.onLines(lines);
     }
     arm();
+  }
+
+  // A new world from the same seed, whose run started at `at`.
+  function renew(at: number) {
+    world = createWorld(at);
+    feed = createFeed(world.caps);
+    configs.clear();
+    lastTick = world.now;
+  }
+
+  // The tails go on from here: the lines before were not sent as they came.
+  function skipTails() {
+    for (const tail of tails) tail.last = world.logs.at(-1);
+  }
+
+  // Runs the world to `to` with nobody watching. The feed still reads each tick, as it does live:
+  // the events and the notifications of a replay are those of the run. A timer due when the last
+  // step ran waits, as it did then.
+  function runTo(to: number) {
+    while (lastTick + TICK_MS <= to) {
+      lastTick = catchUp(world, lastTick, lastTick + TICK_MS);
+      feed.note({
+        now: world.now,
+        alerts: [...fromAmAlerts(amAlerts(world, world.now)), ...fromPromAlerts(promAlerts(world))],
+        actions: fromPackJobs(packJobs(world)),
+      });
+    }
+    if (world.now < to) advance(world, to);
+    snapshot = snapshotOf(world);
   }
 
   // Work scheduled between two ticks (a drain step every 160 ms…) runs when it is due.
@@ -233,11 +269,21 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     store,
     publish,
     rebuild() {
-      world = createWorld(Date.now());
-      feed = createFeed(world.caps);
-      configs.clear();
-      lastTick = world.now;
-      for (const tail of tails) tail.last = world.logs.at(-1);
+      renew(Date.now());
+      skipTails();
+    },
+    replay(ms, play) {
+      renew(Date.now() - ms);
+      const start = world.now;
+      replaying = true;
+      try {
+        runTo(start);
+        play((at) => runTo(start + at));
+        runTo(start + ms);
+      } finally {
+        replaying = false;
+      }
+      skipTails();
     },
     identify(who) {
       if (who.user === identity.user && who.role === identity.role) return;

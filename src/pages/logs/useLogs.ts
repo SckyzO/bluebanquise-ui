@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRun } from '../../app/directorContext';
 import type { LogQuery } from '../../data/logQuery';
 import type { LogLine } from '../../data/model';
 import { useSource } from '../../data/source';
@@ -24,7 +25,7 @@ function append(view: LogLine[], more: LogLine[]): LogLine[] {
  * nothing grows with the time the page stays open). While paused the tail keeps running, only to
  * count `fresh`: it keeps the source ticking. `oldest` is the time of the oldest line in `lines`.
  * A query that fails gives `error` and stops the tail; a filter change, or pause then resume,
- * runs it again.
+ * runs it again. So does a new run of the demo: the lines on screen are of the world it replaced.
  */
 export function useLogs(
   q: LogQuery,
@@ -39,6 +40,7 @@ export function useLogs(
   run: number;
 } {
   const source = useSource();
+  const world = useRun();
 
   // `q` as of its last change by value, so a new object with the same values runs nothing.
   const [stable, setStable] = useState(q);
@@ -66,9 +68,14 @@ export function useLogs(
   }>({ lines: [], fresh: 0, loading: true, error: null });
 
   // A new run starts from an empty view that loads.
-  const [run, setRun] = useState({ source, stable, resumes, count: 0 });
-  if (run.source !== source || run.stable !== stable || run.resumes !== resumes) {
-    setRun({ source, stable, resumes, count: run.count + 1 });
+  const [run, setRun] = useState({ source, world, stable, resumes, count: 0 });
+  if (
+    run.source !== source ||
+    run.world !== world ||
+    run.stable !== stable ||
+    run.resumes !== resumes
+  ) {
+    setRun({ source, world, stable, resumes, count: run.count + 1 });
     setView({ lines: [], fresh: 0, loading: true, error: null });
   }
 
@@ -120,7 +127,7 @@ export function useLogs(
       current = false;
       stop?.();
     };
-  }, [source, stable, resumes]);
+  }, [source, world, stable, resumes]);
 
   let oldest: number | null = null;
   for (const l of view.lines) oldest = oldest === null ? l.ts : Math.min(oldest, l.ts);

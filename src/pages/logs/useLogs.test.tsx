@@ -1,9 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../../app/directorContext';
 import type { LogQuery } from '../../data/logQuery';
 import type { LogLine } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
+import type { Director } from '../../sim/director';
 import { MAX_LINES } from './lines';
 import { useLogs } from './useLogs';
 
@@ -263,5 +265,32 @@ describe('useLogs', () => {
     f.push(1, [line(3)]);
     expect(result.current.lines.map((l) => l.id)).toEqual(['l1', 'l2']);
     expect(result.current.fresh).toBe(1);
+  });
+
+  it('runs the query again on a new run of the demo, whose lines replace those of the older one', async () => {
+    const f = fake();
+    const listeners = new Set<() => void>();
+    let start = 1;
+    const director = {
+      runStart: () => start,
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    } as unknown as Director;
+    const { result } = renderHook(() => useLogs(query, false), {
+      wrapper: ({ children }: { children?: ReactNode }) => (
+        <DirectorProvider director={director}>{f.wrapper({ children })}</DirectorProvider>
+      ),
+    });
+    await f.answer(0, [line(1), line(2)]);
+    act(() => {
+      start = 2;
+      listeners.forEach((l) => l());
+    });
+    expect(f.tails[0]?.stop).toHaveBeenCalled();
+    expect(result.current).toMatchObject({ lines: [], loading: true });
+    await f.answer(1, [line(3)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(['l3']);
   });
 });
