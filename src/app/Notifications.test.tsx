@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { DirectorProvider } from './directorContext';
 import { Notifications } from './Notifications';
 import { DEFAULT_PREFERENCES } from './preferences';
 import { DEFAULT_APPEARANCE } from './appearance';
@@ -23,6 +24,7 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllEnvs();
 });
@@ -167,6 +169,44 @@ describe('the notifications bell', () => {
     fireEvent.click(trigger());
     expect(screen.getByText('c[001-004]')).toBeInTheDocument();
     expect(screen.getByText('Job 4f2a1c')).toBeInTheDocument();
+  });
+
+  it('the notifications a step back of the Director replays are listed, read and not toasted again', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 11, 9, 0, 0));
+    const source = createSimulatorSource();
+    const { director } = source;
+    render(
+      <DataSourceProvider source={source}>
+        <DirectorProvider director={director}>
+          <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+            <MemoryRouter>
+              <Notifications />
+            </MemoryRouter>
+          </RoleContext>
+        </DirectorProvider>
+      </DataSourceProvider>
+    );
+    const wait = (seconds: number) => act(() => vi.advanceTimersByTime(seconds * 1000));
+    act(() => director.select('gpu'));
+    for (let i = 0; i < 4; i++) {
+      act(() => director.next());
+      wait(20);
+    }
+    expect(toast.error).toHaveBeenCalled();
+    const title = 'GPUXidError firing';
+    expect(source.getSnapshot().notifications.map((n) => n.title)).toContain(title);
+    vi.mocked(toast.error).mockClear();
+    vi.mocked(toast.warning).mockClear();
+    act(() => director.previous());
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(trigger()).not.toHaveTextContent(/\d/);
+    expect(source.getSnapshot().notifications.map((n) => n.title)).toContain(title);
+    // What happens next is news again: the probe of step 4 fails.
+    act(() => director.next());
+    wait(20);
+    expect(trigger()).toHaveTextContent(/\d/);
   });
 
   it('says an empty panel is empty', () => {

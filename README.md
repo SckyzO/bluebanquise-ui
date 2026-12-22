@@ -180,9 +180,10 @@ There is no `BBUI_*` variable for them. Set them in your own template, mounted a
 | Ctrl+K / Cmd+K   | Command palette: jump to a page or a host (Enter on an exact host name opens it, Enter on a node set shows its hosts), run an action on a node set |
 | Shift+D          | Show or hide the Director                                                                                                                          |
 | `→` or Page Down | Next step of the chosen scenario (works with the Director hidden, so a remote clicker does)                                                        |
+| `←` or Page Up   | Back to the previous step, once a step has run                                                                                                     |
 | Esc              | Close the Director when it has focus                                                                                                               |
 
-The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field or while a dialog is open, and `→` stays with widgets that use the arrows (tabs, radios, menus, sliders).
+The Director also opens at load with `http://localhost:8080/?director=1`. The shortcuts do not fire while you type in a field or while a dialog is open, and `→` and `←` stay with widgets that use the arrows (tabs, radios, menus, sliders).
 
 ### Filters in the URL, and saved filters
 
@@ -216,6 +217,8 @@ Three scenarios, each run step by step or on autoplay:
 1. GPU failure on g042: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, then the presenter acknowledges, starts maintenance, swaps the GPU and writes it in g042's logbook, power resets it, probes, ends maintenance and resumes it in Slurm.
 2. Rack r05 power loss: 32 compute nodes (`c[129-160]`) go dark at once, BMC errors and Slurm nodes down, Alertmanager groups the alerts, then power returns, the rack is probed, acknowledged and resumed.
 3. Planned maintenance on c[065-068]: jdoe plans an Update that drains at its start, 10 minutes ahead, for 10 minutes. The Director moves its start to now, then its end: the plan drains the four nodes, puts them in maintenance, probes them and brings them back on its own, and Back today lists them.
+
+Previous step shows a step again. A step cannot be undone, so the Director rebuilds the cluster from its seed and replays the run up to the step before, with the same waits between the steps (a wait over 30 minutes counts as 30, and the jobs and logs of the rest of the cluster then differ): the cluster is as it was when that step ran, frozen Operation data included, on the clock of now. What you did by hand since the start (acknowledge, silence, notes) is lost, as with Reset cluster, and autoplay stops. The page waits for the replay: an instant at the usual pace of a demo, up to a few seconds after long waits on the steps. The notifications of the replay are in the bell, without a second toast. The lab only goes forward: Prometheus, Alertmanager and Loki keep their history.
 
 The Director also has Follow (the UI follows each step to its page), Freeze Operation data, and Reset cluster, which returns to the baseline.
 
@@ -380,7 +383,7 @@ The POC has no `HttpSource` and no proxy: shipping them unused would be dead cod
 - The journal entry of a power change in batches names only the hosts sent, not those of the batches a closed tab stopped.
 - BBUI's backend expires the silences set until a maintenance ends.
 - Expire silence ends several silences one by one. If one fails midway, the ones already ended stay ended, and the journal records none.
-- Every action's result follows its job by id. After the Director's Reset cluster, or past the 60-job cap, a result can lose track of its job.
+- Every action's result follows its job by id. After the Director's Reset cluster or Previous step, or past the 60-job cap, a result can lose track of its job.
 - BBUI's backend writes the "not sent" entry of a power change in batches whose user became a viewer before the last batch, since the store refuses a viewer's writes.
 
 The simulator already speaks the wire formats of these sources, so phase 2 is a change of transport, not a rewrite of the screens.

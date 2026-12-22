@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Alert, Snapshot } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import type { Director } from '../../sim/director';
 import { DEFAULT_APPEARANCE } from '../appearance';
+import { DirectorProvider } from '../directorContext';
 import { DEFAULT_PREFERENCES, type NotificationPrefs } from '../preferences';
 import { PreferencesContext } from '../preferencesContext';
 import { describeBurst, notifiedKey } from './burst';
@@ -76,7 +78,13 @@ function setup({
   prefs = {},
   initial = [],
   tabs = 1,
-}: { prefs?: Partial<NotificationPrefs>; initial?: Alert[]; tabs?: number } = {}) {
+  director = SIM.director,
+}: {
+  prefs?: Partial<NotificationPrefs>;
+  initial?: Alert[];
+  tabs?: number;
+  director?: Director;
+} = {}) {
   const listeners = new Set<() => void>();
   let snapshot: Snapshot = { ...BASE, alerts: initial };
   const source: DataSource = {
@@ -105,12 +113,14 @@ function setup({
           setAppearance: () => {},
         }}
       >
-        <MemoryRouter>
-          {Array.from({ length: tabs }, (_, i) => (
-            <Notifier key={i} />
-          ))}
-          <Where />
-        </MemoryRouter>
+        <DirectorProvider director={director}>
+          <MemoryRouter>
+            {Array.from({ length: tabs }, (_, i) => (
+              <Notifier key={i} />
+            ))}
+            <Where />
+          </MemoryRouter>
+        </DirectorProvider>
       </PreferencesContext>
     </DataSourceProvider>
   );
@@ -218,6 +228,35 @@ describe('useAlertNotifier', () => {
     expect(loadNotified(Date.now())).toEqual(
       new Set([0, 1, 2, 3, 4].map((i) => notifiedKey(alert(i))))
     );
+  });
+
+  it('a new run of the demo notifies nothing of the alerts it brings, and drops the open window', () => {
+    // The Director's step back: the same alerts again, dated anew, in another world.
+    const listeners = new Set<() => void>();
+    let start = 1;
+    const director: Director = {
+      ...SIM.director,
+      runStart: () => start,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const { fire, become, wait } = setup({ initial: [alert(0)], director });
+    fire(alert(1));
+    wait(4_000);
+    act(() => {
+      start = 2;
+      listeners.forEach((l) => l());
+      become(alert(0, { since: 5_000 }), alert(1, { since: 5_000 }));
+    });
+    wait(20_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+    // An alert that fires after it is news.
+    fire(alert(2));
+    wait(10_000);
+    expect(sent().map((n) => n.title)).toEqual([`NodeDown on ${RACKED[2].name}`]);
   });
 
   it('with group off each alert notifies at once', () => {

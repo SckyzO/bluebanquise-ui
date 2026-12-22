@@ -41,9 +41,13 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
   };
 }
 
+/** The part of a snapshot the feed reads. */
+type Observed = Pick<Snapshot, 'now' | 'alerts' | 'actions'>;
+
 /**
  * The feed of one source. `observe` takes each new snapshot, in order, and gives it back with the
- * alert events merged into `events` and the notifications; both are kept within `caps`.
+ * alert events merged into `events` and the notifications; both are kept within `caps`. `note`
+ * takes one that nobody will see, of which only the part the feed reads is made.
  */
 export function createFeed(caps: { events: number; notifications: number }) {
   let prev: Alert[] | null = null;
@@ -125,7 +129,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     );
   }
 
-  function observe(s: Snapshot): Snapshot {
+  function note(s: Observed): void {
     // The alerts and jobs of the first read were there before the demo: no event, no notification.
     if (prev !== null) {
       const { fired, resolved } = alertTransitions(prev, s.alerts);
@@ -155,7 +159,10 @@ export function createFeed(caps: { events: number; notifications: number }) {
     // Only the jobs the snapshot still lists need to be remembered.
     ended = new Set(s.actions.filter((j) => j.state !== 'running').map((j) => j.id));
     first = false;
+  }
 
+  function observe(s: Snapshot): Snapshot {
+    note(s);
     return {
       ...s,
       events: [...s.events, ...alertEvents].sort(byNewest).slice(0, caps.events),
@@ -163,5 +170,5 @@ export function createFeed(caps: { events: number; notifications: number }) {
     };
   }
 
-  return { observe };
+  return { observe, note };
 }

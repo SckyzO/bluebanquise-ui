@@ -228,6 +228,28 @@ describe('createFeed with alerts of the same key', () => {
   });
 });
 
+describe('createFeed note', () => {
+  it('counts a read nobody sees: the next snapshot tells what it saw', () => {
+    const seen = createFeed(CAPS);
+    const noted = createFeed(CAPS);
+    const reads = [
+      snap(0, []),
+      snap(1, [alert('NodeDown', 'c001')], { actions: [job('a', 'running')] }),
+      snap(6, [alert('NodeDown', 'c001')], { actions: [job('a', 'success')] }),
+      snap(7, []),
+    ];
+    for (const s of reads) {
+      seen.observe(s);
+      noted.note(s);
+    }
+    const last = snap(8, []);
+    const out = noted.observe(last);
+    expect(out).toEqual(seen.observe(last));
+    expect(out.notifications).toHaveLength(2);
+    expect(out.events.map((e) => e.kind)).toEqual(['Resolved', 'Firing']);
+  });
+});
+
 describe('createFeed caps', () => {
   it('keeps its own events within the cap, not only the merged list', () => {
     const feed = createFeed({ events: 10, notifications: 40 });
