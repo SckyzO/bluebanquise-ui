@@ -25,12 +25,13 @@
 # -m 1g, then a restart), 8 parallel `curl -u akim:akim-lab` on the three /webui/<pack>/api/summary,
 # rounds repeated for 30 s: memory.peak 220 MiB, all answers 200. 2 x 220 rounds up to 448m, above
 # the 320m that the demo's 159 MiB would give.
-# BBUI's limit is set by a login burst too, measured on 2026-12-22 in a project of its own, on the
-# tests' profile, with the limit lifted to 1g. memory.peak: 56 MiB at rest, 69 MiB after the tests of
-# make lab-test, 189 MiB after 8 parallel loops of logins on /webui/bbui/api/v1/me for 30 s (a new
-# wrong password each time, as BBUI remembers a login that passes: 2346 checks), and 193 MiB after 30 s
-# more with 4 loops of an operator's biggest reads through the relay beside them. 2 x 193 rounds up to
-# 448m. It was not measured over hours of the demo.
+# BBUI's limit is set by a login burst too, with reads beside it, measured on 2026-12-22 in projects
+# of their own, on the tests' profile. memory.peak, with the limit lifted to 1g: 56 MiB at rest, 69 MiB
+# after the tests of make lab-test, 189 MiB after 8 parallel loops of logins on /webui/bbui/api/v1/me
+# for 30 s (a new wrong password each time, as BBUI remembers a login that passes: 2346 checks). With
+# 4 loops of an operator's biggest reads through the relay beside the logins, for 30 s, under a limit
+# of 448m: 259 MiB, for 1353 rounds of reads. 2 x 259 rounds up to 576m. It was not measured over
+# hours of the demo.
 # The runners' limits are in compose.test.yml. Measure again after a change to the site or to BBUI's
 # server.
 services:
@@ -169,7 +170,7 @@ services:
     pull_policy: never
     read_only: true
     tmpfs: [/tmp]
-    mem_limit: 448m
+    mem_limit: 576m
     volumes:
       - ./users:/etc/bluebanquise/webui:ro
       - ./config/bbui:/etc/bluebanquise-ui:ro
