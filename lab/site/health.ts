@@ -3,7 +3,16 @@ import type { World } from '../../src/sim/world';
 // The lab's health: what /lab/api/health gives, and what `wait-healthy` waits on.
 
 export type HealthPart = {
-  name: 'site' | 'prometheus' | 'targets' | 'rules' | 'alertmanager' | 'loki' | 'logs' | 'alloy';
+  name:
+    | 'site'
+    | 'prometheus'
+    | 'targets'
+    | 'rules'
+    | 'alertmanager'
+    | 'loki'
+    | 'logs'
+    | 'alloy'
+    | 'bbui';
   ok: boolean;
   detail: string;
 };
@@ -17,6 +26,7 @@ type Deps = {
   alertmanager: string;
   loki: string;
   alloy: string;
+  bbui: string;
   /** The prod rule files, by name: each must be loaded from a `/rules/prod/` directory. */
   prodRules: readonly string[];
   timeoutMs?: number;
@@ -56,7 +66,7 @@ async function part(
   }
 }
 
-/** Asks `path` of `base` (Prometheus, Alertmanager and Alloy: `/-/ready`; Loki: `/ready`). */
+/** Asks `path` of `base` (Prometheus, Alertmanager and Alloy: `/-/ready`; Loki: `/ready`; BBUI: `/readyz`). */
 async function ready(
   base: string,
   path: string,
@@ -133,7 +143,7 @@ async function logsPart(
   return { ok: true, detail: `last line ${Math.floor((now - valueMs) / 1000)} s ago` };
 }
 
-/** Asks the site's clock, Prometheus, Alertmanager, Loki and Alloy at once. */
+/** Asks the site's clock, Prometheus, Alertmanager, Loki, Alloy and BBUI at once. */
 export async function checkHealth(deps: Deps): Promise<HealthReport> {
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const lag = deps.now() - deps.world().now;
@@ -146,6 +156,7 @@ export async function checkHealth(deps: Deps): Promise<HealthReport> {
     part('loki', timeoutMs, () => ready(deps.loki, '/ready', timeoutMs)),
     part('logs', timeoutMs, () => logsPart(deps.loki, deps.now(), timeoutMs)),
     part('alloy', timeoutMs, () => ready(deps.alloy, '/-/ready', timeoutMs)),
+    part('bbui', timeoutMs, () => ready(deps.bbui, '/readyz', timeoutMs)),
   ]);
   const parts = [site, ...others];
   return { ok: parts.every((p) => p.ok), parts };

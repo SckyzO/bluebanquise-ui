@@ -31,7 +31,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -126,8 +126,8 @@ SCREENS_BASE ?= origin/main
 test-screens: ## Picture the pages on SCREENS_BASE (origin/main) and on the working tree, fail on any pixel that differs (under the machine lock)
 	tests/e2e-lock.sh tests/screens/screens.sh $(SCREENS_BASE) $(E2E_IMAGE)
 
-# The tag is per worktree, from lab/lab.sh (LAB_SITE_IMAGE=name overrides it).
-lab-image: ## Build the lab's site image (never published)
+# The tags are per worktree, from lab/lab.sh (LAB_SITE_IMAGE=name and LAB_BBUI_IMAGE=name override them).
+lab-image: ## Build the lab's two images, the simulated site and BBUI (never published)
 	tests/e2e-lock.sh lab/lab.sh image
 
 lab-render: ## Render lab/reference/ and the simulator's inventory into lab/.render/ (dev image)
@@ -137,14 +137,14 @@ lab-check: lab-render lab-image ## Check the rendered configuration: promtool an
 	lab/lab.sh check
 
 # lab/lab.sh holds the logic, so tests/make/lab.sh can check the teardown with a stand-in docker. The
-# site's build (lab-image), then the tests: the lock taken twice in a row, never one inside the other.
-lab-test: lab-image lab-render ## The lab tests: the packs through Apache (no host port, under the machine lock)
+# builds (lab-image), then the tests: the lock taken twice in a row, never one inside the other.
+lab-test: lab-image lab-render ## The lab tests: the packs and BBUI through Apache, then BBUI in a browser (no host port, under the machine lock)
 	tests/e2e-lock.sh lab/lab.sh test
 
 lab-test-slow: lab-image lab-render ## The slow lab tests: the scenarios that wait for the rules' delays (no host port, under the machine lock)
 	tests/e2e-lock.sh lab/lab.sh test-slow
 
-lab-up: lab-image lab-render ## The lab on 127.0.0.1: Apache 18080, Grafana 18300, Prometheus 19090, Alertmanager 19093 (LAB_*_PORT move them), one per machine
+lab-up: lab-image lab-render ## The lab on 127.0.0.1: BBUI and the packs behind Apache 18080, Grafana 18300, Prometheus 19090, Alertmanager 19093 (LAB_*_PORT move them), one per machine
 	lab/lab.sh up
 
 lab-scenario: ## The next step of scenario S (gpu, rack or plan) on the running lab, or AUTO=1 for autoplay
@@ -162,3 +162,6 @@ lab-down: ## Stop the lab, its data kept
 lab-clean: ## Stop the lab and drop its data and its render
 	lab/lab.sh clean
 	rm -rf lab/.render
+
+clean-lab-image: ## Remove this worktree's two lab images (no error when they do not exist)
+	-lab/lab.sh clean-image

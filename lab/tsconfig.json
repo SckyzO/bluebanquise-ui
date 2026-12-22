@@ -2,5 +2,5 @@
   "extends": "../tsconfig.json",
   "compilerOptions": { "lib": ["ES2024"], "types": ["node"], "allowImportingTsExtensions": true },
   "include": ["."],
-  "exclude": ["site/control"]
+  "exclude": ["site/control", "tests/browser"]
 }
