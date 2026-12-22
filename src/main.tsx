@@ -16,8 +16,10 @@ import { createSimulatorSource } from './sim';
 applyAppearance(loadAppearance());
 
 const basePath = readBasePath(document);
-const loaded = await loadConfig(basePath);
+// The world is made while the browser fetches config.json, not after it.
+const loading = loadConfig(basePath);
 const source = createSimulatorSource();
+const loaded = await loading;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
