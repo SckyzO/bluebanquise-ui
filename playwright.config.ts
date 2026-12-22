@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { WORKERS } from './tests/workers';
 
 // `make test-e2e` runs this in the Playwright container of docker-compose.yml, which sets
 // PLAYWRIGHT_BASE_URL to the dev server of the compose network.
@@ -12,6 +13,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: true,
+  workers: WORKERS,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   use: { baseURL, trace: 'retain-on-failure' },
