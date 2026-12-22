@@ -1,12 +1,30 @@
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  closeSync,
+  constants,
+  mkdtempSync,
+  openSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UNKNOWN_USER_HASH, verifyPassword } from '../auth/hash';
 import { freePort } from '../testing/port';
 import { createRelay, RELAY_TIMEOUT_MS, type RelayAnswer } from './relay';
 import { createSlurmJobs, SLURM_SHARE_MS } from './slurmrestd';
+
+// The real ones, counted.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...real, stat: vi.fn(real.stat), readFile: vi.fn(real.readFile) };
+});
 
 const TOKEN = 'eyJhbGciOiJIUzI1NiJ9.first.sig';
 const REFUSED = `{"error":"slurmrestd refused BBUI's request"}`;
@@ -26,8 +44,13 @@ let asked: {
   encoding: unknown;
 }[];
 let answer: RequestListener;
+/** The server's stop. */
+let stop: AbortController;
 
 beforeEach(async () => {
+  vi.mocked(stat).mockReset();
+  vi.mocked(readFile).mockReset();
+  stop = new AbortController();
   dir = mkdtempSync(join(tmpdir(), 'bbui-slurm-'));
   tokenFile = join(dir, 'token');
   writeFileSync(tokenFile, `${TOKEN}\n`);
@@ -49,20 +72,44 @@ beforeEach(async () => {
   url = `http://127.0.0.1:${(tool.address() as AddressInfo).port}`;
 });
 afterEach(async () => {
+  // A test that failed may have left reads waiting on its FIFO: a writer who comes and goes ends
+  // them, and the next ones in line take their threads.
+  while (statSync(tokenFile, { throwIfNoEntry: false })?.isFIFO()) {
+    try {
+      closeSync(openSync(tokenFile, constants.O_WRONLY | constants.O_NONBLOCK));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    } catch {
+      break; // ENXIO: nobody reads it
+    }
+  }
   tool.closeAllConnections();
   await new Promise((done) => tool.close(done));
   rmSync(dir, { recursive: true });
 });
 
-function slurmJobs(more: { url?: string; timeoutMs?: number } = {}) {
+type More = {
+  url?: string;
+  timeoutMs?: number;
+  tokenTimeoutMs?: number;
+  fetch?: typeof globalThis.fetch;
+};
+function slurmJobs(more: More = {}) {
   return createSlurmJobs({
     settings: { url: more.url ?? url, version: 'v0.0.46', user: 'bbui-reader', tokenFile },
-    fetch,
+    fetch: more.fetch ?? fetch,
     now: () => clock,
     // Long enough for a loaded machine: only the tests of the delay shorten it.
     timeoutMs: more.timeoutMs ?? RELAY_TIMEOUT_MS,
+    tokenTimeoutMs: more.tokenTimeoutMs ?? RELAY_TIMEOUT_MS,
+    stop: stop.signal,
     log: (line) => void logs.push(line),
   });
+}
+
+/** Puts a FIFO in place of the token file: with nobody to write, opening it to read never ends. */
+function fifo(): void {
+  rmSync(tokenFile);
+  execFileSync('mkfifo', [tokenFile]);
 }
 
 const text = ({ body }: RelayAnswer) => {
@@ -100,6 +147,78 @@ describe('the token', () => {
     clock = SLURM_SHARE_MS + 1;
     await jobs();
     expect(asked.map(({ token }) => token)).toEqual([TOKEN, renewed]);
+  });
+
+  it('is read again when only the ctime of its file moves', async () => {
+    const past = new Date(1_600_000_000_000);
+    utimesSync(tokenFile, past, past);
+    const before = statSync(tokenFile);
+    const jobs = slurmJobs();
+    await jobs();
+    // A kernel may stamp a file's times a few milliseconds apart at best.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const renewed = TOKEN.replace('first', 'other');
+    writeFileSync(tokenFile, `${renewed}\n`);
+    utimesSync(tokenFile, past, past);
+    const after = statSync(tokenFile);
+    expect([after.mtimeMs, after.size]).toEqual([before.mtimeMs, before.size]);
+    clock = SLURM_SHARE_MS + 1;
+    await jobs();
+    expect(asked.map(({ token }) => token)).toEqual([TOKEN, renewed]);
+  });
+
+  it('has its file looked at once per request, and read once while nothing changes', async () => {
+    const jobs = slurmJobs();
+    for (const requests of [1, 2, 3]) {
+      await Promise.all([jobs(), jobs()]);
+      expect(asked).toHaveLength(requests);
+      expect(stat).toHaveBeenCalledTimes(requests);
+      clock += SLURM_SHARE_MS + 1;
+    }
+    expect(readFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('is refused when its file is not a regular one, which is never opened', async () => {
+    fifo();
+    const got = await slurmJobs()();
+    expect(got.status).toBe(502);
+    expect(text(got)).toBe(REFUSED);
+    expect(readFile).not.toHaveBeenCalled();
+    expect(asked).toEqual([]);
+    expect(logs).toEqual([
+      `Can not use slurmrestd's token file ${tokenFile}: it is not a regular file`,
+    ]);
+  });
+
+  it('has one read at a time: a stuck one keeps one thread, and readers are told', async () => {
+    fifo();
+    // A file on a mount that stopped answering: regular, and its read does not come back.
+    vi.mocked(stat).mockImplementation(async () =>
+      Object.assign(statSync(tokenFile, { bigint: true }), { isFile: () => true })
+    );
+    const jobs = slurmJobs({ tokenTimeoutMs: 50 });
+    // One more than Node has threads for the files and the passwords.
+    for (let request = 1; request <= 5; request += 1) {
+      const got = await jobs();
+      expect(got.status).toBe(502);
+      expect(text(got)).toBe(REFUSED);
+      expect(logs).toHaveLength(request);
+    }
+    expect(new Set(logs)).toEqual(
+      new Set([`Can not use slurmrestd's token file ${tokenFile}: it was not read in 0.05 s`])
+    );
+    expect(await verifyPassword(UNKNOWN_USER_HASH, 'unknown user', () => {})).toBe(true);
+    expect(stat).toHaveBeenCalledTimes(1);
+    expect(readFile).toHaveBeenCalledTimes(1);
+    expect(asked).toEqual([]);
+
+    // The read comes back: the next one is a new one.
+    const writer = openSync(tokenFile, constants.O_WRONLY | constants.O_NONBLOCK);
+    rmSync(tokenFile);
+    writeFileSync(tokenFile, TOKEN);
+    closeSync(writer);
+    await vi.waitFor(async () => expect((await jobs()).status).toBe(200));
+    expect(asked.map(({ token }) => token)).toEqual([TOKEN]);
   });
 
   it('is refused when its file cannot be read, until it can', async () => {
@@ -263,14 +382,48 @@ describe('a failure', () => {
 
   it('is no answer in time', async () => {
     answer = () => {};
-    await shared(slurmJobs({ timeoutMs: 500 }), 504, 'took more than 30 seconds');
+    await shared(slurmJobs({ timeoutMs: 2000 }), 504, 'took more than 30 seconds');
     expect(logs).toEqual(['slurmrestd took more than 30 seconds']);
   });
 
   it('is an answer that does not end in time', async () => {
     answer = (_req, res) => void res.write('{"jobs":[');
-    await shared(slurmJobs({ timeoutMs: 500 }), 504, 'took more than 30 seconds');
+    await shared(slurmJobs({ timeoutMs: 2000 }), 504, 'took more than 30 seconds');
     expect(logs).toEqual(["slurmrestd's answer was cut after 30 seconds"]);
+  });
+
+  it('is the stop of the server while the tool is silent, with no log line', async () => {
+    const left = new Promise<void>((resolve) => {
+      answer = (_req, res) => {
+        res.once('close', resolve);
+        stop.abort();
+      };
+    });
+    const got = await slurmJobs()();
+    await left;
+    expect(got.status).toBe(502);
+    expect(text(got)).toBe('{"error":"slurmrestd does not answer"}');
+    expect(logs).toEqual([]);
+  });
+
+  it('is the stop of the server in the middle of an answer, with no log line', async () => {
+    answer = (_req, res) => void res.write('{"jobs":[');
+    let begun = () => {};
+    const headers = new Promise<void>((resolve) => (begun = resolve));
+    const asking = slurmJobs({
+      fetch: async (...request) => {
+        const response = await fetch(...request);
+        // Once the body is being read.
+        setImmediate(begun);
+        return response;
+      },
+    })();
+    await headers;
+    stop.abort();
+    const got = await asking;
+    expect(got.status).toBe(502);
+    expect(text(got)).toBe('{"error":"slurmrestd does not answer"}');
+    expect(logs).toEqual([]);
   });
 
   it('is nobody there, and the log does not hold the address', async () => {

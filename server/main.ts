@@ -17,7 +17,7 @@ import { createLiveHandler } from './http/live';
 import { createMetrics } from './http/metrics';
 import { loadSite, makeAsset, SiteError, type Asset } from './http/site';
 import { createRelay, RELAY_TIMEOUT_MS } from './relay/relay';
-import { createSlurmJobs } from './relay/slurmrestd';
+import { createSlurmJobs, TOKEN_TIMEOUT_MS } from './relay/slurmrestd';
 import { ServeError, startServer } from './serve';
 import { readAddress, readSettings, SettingsError, type LiveSettings } from './settings';
 
@@ -71,6 +71,7 @@ function liveHandler(
   { basePath, tools }: LiveSettings,
   config: Asset,
   users: UsersSource,
+  stop: AbortSignal,
   io: Io
 ): RequestListener {
   const log = (line: string) => io.err(line);
@@ -84,7 +85,14 @@ function liveHandler(
   });
   const asking = { fetch, timeoutMs: RELAY_TIMEOUT_MS, log };
   const slurmJobs =
-    tools.slurmrestd && createSlurmJobs({ ...asking, settings: tools.slurmrestd, now });
+    tools.slurmrestd &&
+    createSlurmJobs({
+      ...asking,
+      settings: tools.slurmrestd,
+      now,
+      tokenTimeoutMs: TOKEN_TIMEOUT_MS,
+      stop,
+    });
   return createLiveHandler({
     site: loadSite(dist, { basePath, mode: 'live', tools: optional }),
     config,
@@ -127,14 +135,17 @@ async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<numb
   }
   const rendered = renderTemplate(template, configEnv(settings.mode, env));
   const config = makeAsset(Buffer.from(rendered), 'application/json');
+  const stop = new AbortController();
   const handler = live
-    ? liveHandler(paths.dist, live.settings, config, live.users, io)
+    ? liveHandler(paths.dist, live.settings, config, live.users, stop.signal, io)
     : demoHandler(paths.dist, settings.basePath, config);
   const running = await startServer(settings, handler);
   const served = live ? 'live' : 'the demo';
   io.out(`bbui: serving ${served} on ${settings.host}:${running.port} under ${settings.basePath}`);
   await io.waitForStop();
   await running.stop();
+  // Last: a reader who still waited had the time of the server's own stop to get an answer.
+  stop.abort();
   return 0;
 }
 

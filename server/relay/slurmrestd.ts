@@ -17,15 +17,49 @@ export const SLURM_SHARE_MS = 15_000;
 
 const TOKEN_HEADER = 'X-SLURM-USER-TOKEN';
 
-/** The token, read again when its file changes: it lives 30 minutes by default. */
-function createTokenReader(path: string): () => Promise<string> {
+/**
+ * How long a request waits for the token file. A healthy one takes milliseconds, and under a second
+ * in line behind 32 password checks at once. slurmrestd has its 30 s after that, so a reader has an
+ * answer in 33 s at most.
+ */
+export const TOKEN_TIMEOUT_MS = 3_000;
+
+/** Why the token file gives no token. The message is what the log says of it. */
+class TokenFileError extends Error {}
+
+/**
+ * The token, read again when its file changes: it lives 30 minutes by default.
+ *
+ * A file on a mount that stopped answering holds one of Node's four threads until it comes back,
+ * and nothing can take the thread back: the limit frees the reader only. The password checks need
+ * those threads, so there is one read at a time, and whoever asks meanwhile waits for that one.
+ */
+function createTokenReader(path: string, timeoutMs: number): () => Promise<string> {
   let last: { stamp: string; token: string } | null = null;
-  return async () => {
-    const { mtimeNs, ctimeNs, size } = await stat(path, { bigint: true });
+  let reading: Promise<string> | null = null;
+
+  async function read(): Promise<string> {
+    const file = await stat(path, { bigint: true });
+    // Opening a FIFO to read it waits for a writer, for ever, and holds the process at its stop.
+    if (!file.isFile()) throw new TokenFileError('it is not a regular file');
     // ctime as well: a renewed token has the same size, and a copy can keep the mtime.
-    const stamp = `${mtimeNs} ${ctimeNs} ${size}`;
+    const stamp = `${file.mtimeNs} ${file.ctimeNs} ${file.size}`;
     if (last?.stamp !== stamp) last = { stamp, token: (await readFile(path, 'utf8')).trim() };
     return last.token;
+  }
+
+  return async () => {
+    reading ??= read().finally(() => (reading = null));
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => {
+      const why = `it was not read in ${timeoutMs / 1000} s`;
+      timer = setTimeout(() => reject(new TokenFileError(why)), timeoutMs);
+    });
+    try {
+      return await Promise.race([reading, late]);
+    } finally {
+      clearTimeout(timer);
+    }
   };
 }
 
@@ -42,7 +76,7 @@ function tokenFault(token: string): string | null {
 
 /**
  * Slurm's jobs, asked once for every reader. The function never rejects, and it takes no signal: a
- * reader who leaves does not stop the request the others wait for.
+ * reader who leaves does not stop the request the others wait for. Only the server's stop does.
  */
 export function createSlurmJobs(deps: {
   settings: SlurmrestdSettings;
@@ -50,11 +84,14 @@ export function createSlurmJobs(deps: {
   /** Milliseconds of a clock that never goes back. */
   now(): number;
   timeoutMs: number;
+  tokenTimeoutMs: number;
+  /** The server's stop: a silent slurmrestd must not hold the process. */
+  stop: AbortSignal;
   log(line: string): void;
 }): () => Promise<RelayAnswer> {
-  const { settings, now, log } = deps;
+  const { settings, now, stop, log } = deps;
   const { url, version, user, tokenFile } = settings;
-  const readToken = createTokenReader(tokenFile);
+  const readToken = createTokenReader(tokenFile, deps.tokenTimeoutMs);
   let kept: { answer: RelayAnswer; at: number } | null = null;
   let asking: Promise<RelayAnswer> | null = null;
 
@@ -68,19 +105,22 @@ export function createSlurmJobs(deps: {
     try {
       token = await readToken();
     } catch (error) {
-      return refuseToken(errorCode(error));
+      return refuseToken(error instanceof TokenFileError ? error.message : errorCode(error));
     }
     const fault = tokenFault(token);
     if (fault !== null) return refuseToken(fault);
 
     const answer = await askTool('slurmrestd', `${url}/slurm/${version}/jobs`, deps, {
       headers: { 'X-SLURM-USER-NAME': user, [TOKEN_HEADER]: token },
+      reader: stop,
     });
     if (Buffer.isBuffer(answer.body)) return answer;
     try {
       // Whole before anyone gets it: several readers cannot share a stream.
       return { ...answer, body: Buffer.from(await new Response(answer.body).arrayBuffer()) };
     } catch (error) {
+      // The server stops: the tool did not fail.
+      if (stop.aborted) return failed('slurmrestd', 502, NO_ANSWER);
       const broken = error instanceof BrokenAnswer ? error : null;
       log(broken?.message ?? `slurmrestd's answer could not be read: ${errorCode(error)}`);
       return broken?.late

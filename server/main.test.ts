@@ -274,6 +274,41 @@ describe('main in live mode', () => {
     ]);
   });
 
+  it('stops without waiting for a slurmrestd that does not answer', async () => {
+    let asked = false;
+    let left = false;
+    const tool = createHttpServer((_req, res) => {
+      asked = true;
+      res.once('close', () => (left = true));
+    });
+    await new Promise<void>((ready) => tool.listen(0, '127.0.0.1', ready));
+    const tokenFile = join(appDir, 'token');
+    writeFileSync(tokenFile, 'secret\n');
+    const slurm = {
+      BBUI_SLURMRESTD_API: `http://127.0.0.1:${(tool.address() as AddressInfo).port}`,
+      BBUI_SLURMRESTD_USER: 'bbui',
+      BBUI_SLURMRESTD_TOKEN_FILE: tokenFile,
+    };
+    try {
+      await serving(slurm, async (get) => {
+        const reader = new AbortController();
+        const init = { headers: login('jdoe'), signal: reader.signal };
+        const reading = get('/relay/slurmrestd/jobs', init);
+        await expect.poll(() => asked).toBe(true);
+        // The request goes on without its reader: others may wait for it.
+        reader.abort();
+        await expect(reading).rejects.toThrow('aborted');
+        expect(left).toBe(false);
+      });
+      // A request left open would hold the process for the relay's 30 seconds.
+      await expect.poll(() => left).toBe(true);
+      expect(err).toEqual([]);
+    } finally {
+      tool.closeAllConnections();
+      tool.close();
+    }
+  });
+
   it.each([
     ['is missing', () => rmSync(usersFile)],
     ['is not YAML', () => writeFileSync(usersFile, 'users: {"alice": [')],
