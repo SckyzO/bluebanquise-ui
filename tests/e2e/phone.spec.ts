@@ -347,3 +347,49 @@ test('a long drain reason wraps in the items of Operations at 390 px', async ({ 
   expect(await misfits(page, 'main')).toEqual([]);
   await shoot(page, 'Operator', 'operations-rack');
 });
+
+/** Goes to `url` in the app: a load would start a new cluster. */
+async function navigate(page: Page, url: string) {
+  await page.evaluate((to) => {
+    history.pushState(null, '', to);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, url);
+}
+
+test('a long drain reason wraps in the panel of an issue at 390 px', async ({ page }) => {
+  // Two nodes drained for one reason, further apart than the storm window: two items, and the panel
+  // of one names the other with the whole reason.
+  await page.clock.install();
+  await page.goto('/hosts/c001');
+  for (const host of ['c001', 'c002']) {
+    if (host === 'c002') {
+      await page.clock.fastForward('10:00');
+      await navigate(page, '/hosts/c002');
+    }
+    await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: /^Actions/ }).click();
+    await page.getByRole('menuitem', { name: /^Drain…/ }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(/^Reason/).fill(RACK_REASON);
+    await dialog.getByRole('button', { name: /^Drain/ }).click();
+    // The dialog then follows the job.
+    await expect(page.getByRole('dialog', { name: `Drain ${host}: 1 of 1 done` })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('group', { name: 'Slurm' })).toContainText(RACK_REASON);
+  }
+
+  await navigate(page, '/operations?issue=c001');
+  const panel = page.locator('[role="dialog"]:not([aria-hidden="true"])');
+  const fact = panel.getByRole('listitem').filter({ hasText: /also on c002/ });
+  await expect(fact).toBeVisible();
+  // The drawer slides in: measure it once it has stopped.
+  await expect
+    .poll(async () => {
+      const box = await panel.boundingBox();
+      return box!.x + box!.width;
+    })
+    .toBeLessThanOrEqual(WIDTH + 0.5);
+  await expectReadIn(fact, panel);
+  await shoot(page, 'Operator', 'operations-panel-elsewhere');
+});
