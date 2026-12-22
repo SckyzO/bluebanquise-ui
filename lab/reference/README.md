@@ -41,7 +41,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 ## The proposals
 
-Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`, and its section says what a site does about it.
+Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`. Its section gives the cost of the first, and says what a site with a secret in `on_fail` does.
 
 ### 1. Inventory labels on every target (the labels and file_sd PR)
 
@@ -151,7 +151,7 @@ The query prints one line per GPU, and `head -n1` keeps the first. On a node wit
 
 **What the pack does today.** `templates/hosts.yml.j2` merges `bluebanquise_supervision_checks` for each host, going through the groups in the order they are written in the variable. For one probe or action name the later group wins, and `drift_check` and `ssh.username` come from the last group that sets them. `hosts.yml` keeps the result and not where it came from. `GET /api/hosts/<host>` answers the last probe pass, with each probe's name and arguments, and no route answers the configuration. An operator who wants to change a probe has to work out from the inventory which group set it.
 
-**The change to `templates/hosts.yml.j2`.** The template notes the source while it merges, in the same loop as the merge. Nothing it writes today changes.
+**The change to `templates/hosts.yml.j2`.** The template notes the source of each setting in the loop that merges them. Nothing it writes today changes.
 
 - Before `hosts:`, a namespace for the members of each group:
 
@@ -316,7 +316,7 @@ I rendered the template with these additions (ansible-core 2.21) from the simula
 
 **The simulator and the lab already do it.** `supervisionConfig` and `supervisionGroups` in `src/sim/serialize/supervision.ts` answer both routes, with `mergeChecks` (`src/sim/checks.ts`) as the role's merge, and the lab serves them behind Apache (`lab/tests/config.test.ts`).
 
-**What changes for a site,** even one that never calls the routes: operators can read `on_fail` (above), and `hosts.yml` grows, from 243 kB to 899 kB for the 488 hosts of the simulated site, since every host repeats where its settings come from. `check_bmc` reads that file each time it runs: on my machine one read goes from 0.21 s to 0.92 s with `safe_load`, and takes 0.13 s with the loader change, less than today. The daemons and the CLI, which already load it that way, go from 0.03 s to 0.13 s. The keys they read are the same. The first run of the new role rewrites the file and restarts the services, as any change to it does.
+**What changes for a site,** even one that never calls the routes: operators can read `on_fail` (above), and `hosts.yml` grows, from 243 kB to 899 kB for the 488 hosts of the simulated site, since every host repeats where its settings come from. `check_bmc` reads that file each time it runs: on my machine one read goes from 0.21 s to 0.92 s with `safe_load`, and takes 0.13 s with the loader change, less than today. The daemons and the CLI, which already load it that way, go from 0.03 s to 0.13 s. The first run of the new role rewrites the file and restarts the services, as any change to it does.
 
 ## What only the lab uses
 
