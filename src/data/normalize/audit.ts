@@ -2,7 +2,7 @@
 import type { ClusterEvent } from '../model';
 import { expand, NodesetError } from '../nodeset';
 import type { LokiQueryResponse } from '../wire';
-import { streamKey } from './loki';
+import { lineText, streamKey } from './loki';
 import { byNewest } from './supervision';
 
 // A value quoted as JSON (webui_auth.audit): quotes and backslashes are escaped inside.
@@ -31,14 +31,14 @@ function parseAudit(line: string) {
 /**
  * The AUDIT lines of the pack APIs, as events, newest first. A line that is not a valid AUDIT line
  * is skipped. The event is on a host when the action was on one host. The id is the stream, the
- * time and the line, as for `fromLoki`.
+ * time and the raw line, as for `fromLoki`.
  */
 export function fromAudit(r: LokiQueryResponse): ClusterEvent[] {
   const list: ClusterEvent[] = [];
   for (const { stream, values } of r.data.result) {
     const key = streamKey(stream);
-    for (const [ns, text] of values) {
-      const audit = /^\d+$/.test(ns) ? parseAudit(text) : null;
+    for (const [ns, raw] of values) {
+      const audit = /^\d+$/.test(ns) ? parseAudit(lineText(raw)) : null;
       if (audit === null) continue;
       let hosts: string[] = [];
       try {
@@ -48,7 +48,7 @@ export function fromAudit(r: LokiQueryResponse): ClusterEvent[] {
         if (!(e instanceof NodesetError)) throw e;
       }
       list.push({
-        id: `audit/${key}|${ns}|${text}`,
+        id: `audit/${key}|${ns}|${raw}`,
         ts: Number(BigInt(ns) / 1_000_000n),
         host: hosts.length === 1 ? hosts[0] : null,
         src: audit.pack as ClusterEvent['src'],

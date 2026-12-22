@@ -61,6 +61,16 @@ describe('fromAudit', () => {
     expect(event.text).toBe('acknowledge: say "hi" café');
   });
 
+  it('reads a line that ends with a line feed, as Alloy sends it', () => {
+    const text = line('jdoe', 'supervision', 'maintenance.start', 'c001', 'ok', 'DIMM swap');
+    const [event] = fromAudit(audit([['1794746697000000000', `${text}\n`]]));
+    expect(event).toMatchObject({
+      host: 'c001',
+      user: 'jdoe',
+      text: 'maintenance.start: DIMM swap',
+    });
+  });
+
   it('skips a malformed line without throwing, and keeps the others', () => {
     const good = line('jdoe', 'supervision', 'acknowledge', 'c001', 'ok', 'fine');
     const events = fromAudit(
