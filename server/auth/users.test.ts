@@ -222,6 +222,26 @@ describe('createUsersSource', () => {
     }
   });
 
+  // A kernel may stamp a file's times a few milliseconds apart at best.
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  // root reads anything, so the permission check cannot fail there.
+  it.skipIf(process.getuid?.() === 0)('sees a change of permissions, both ways', async () => {
+    const dir = tmp({ 'users.yml': entry('bob') });
+    const path = join(dir, 'users.yml');
+    chmodSync(path, 0o000);
+    const users = source(dir);
+    expect(users.readable()).toBe(false);
+    const first = users.version();
+    await tick();
+    chmodSync(path, 0o644);
+    expect(users.readable()).toBe(true);
+    expect(users.version()).toBe(first + 1);
+    await tick();
+    chmodSync(path, 0o000);
+    expect(users.readable()).toBe(false);
+  });
+
   it('counts the times the files are read', () => {
     const dir = tmp({ 'users.yml': entry('bob') });
     const users = source(dir);

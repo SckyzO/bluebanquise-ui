@@ -40,11 +40,14 @@ function usersPaths(dir: string): string[] {
   return [join(dir, 'users.yml'), ...extra];
 }
 
-/** `[path, mtimeNs, size]` of a file, or its path and why there is nothing to stamp. */
+/**
+ * `[path, mtimeNs, ctimeNs, size]` of a file, or its path and why there is nothing to stamp.
+ * ctime is what a `chmod` or a `chown` moves.
+ */
 function stamp(path: string): string {
   try {
     const st = statSync(path, { bigint: true, throwIfNoEntry: false });
-    return st ? `${path}\0${st.mtimeNs}\0${st.size}` : `${path}\0missing`;
+    return st ? `${path}\0${st.mtimeNs}\0${st.ctimeNs}\0${st.size}` : `${path}\0missing`;
   } catch (error) {
     // A directory that cannot be entered: the read that follows logs it.
     return `${path}\0${(error as NodeJS.ErrnoException).code}`;
@@ -60,8 +63,8 @@ export type UsersSource = {
 };
 
 /**
- * The users files of a directory. Each call looks at the files' mtime and size and reads them again
- * only when one changed, so a broken file is logged once and not on every request.
+ * The users files of a directory. Each call looks at the files' mtime, ctime and size and reads them
+ * again only when one changed, so a broken file is logged once and not on every request.
  */
 export function createUsersSource(dir: string, log: (line: string) => void): UsersSource {
   let signature: string | null = null;
