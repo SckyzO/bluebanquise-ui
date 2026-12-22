@@ -40,6 +40,7 @@ services:
   browser:
     image: mcr.microsoft.com/playwright:v1.64.1-noble
     profiles: [runner]
+    # Not measured, unlike the other limits.
     mem_limit: 1g
     user: '${LAB_UID}:${LAB_GID}'
     working_dir: /workspace

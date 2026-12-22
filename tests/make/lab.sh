@@ -26,11 +26,11 @@ mkdir "$dir/bin"
 cat > "$dir/bin/docker" << 'EOF'
 #!/usr/bin/env bash
 # The stand-in docker. `compose … up` answers FAKE_UP_STATUS, `run` FAKE_RUN_STATUS (of the browser
-# tests, FAKE_BROWSER_STATUS) and `down` FAKE_DOWN_STATUS (0 by default). FAKE_BLOCK names `up` or `run`: that command blocks until the
-# file FAKE_RELEASE exists, then logs "<command> returned". `down` creates the file: down ends a run
-# (it removes the runner's container), and an up that had created nothing yet goes on and starts
-# the lab after that down. A blocked command also ends once the check's files are gone, so that it
-# never outlives the check.
+# tests, FAKE_BROWSER_STATUS) and `down` FAKE_DOWN_STATUS (0 by default). FAKE_BLOCK names `up` or
+# `run`: that command blocks until the file FAKE_RELEASE exists, then logs "<command> returned".
+# `down` creates the file: down ends a run (it removes the runner's container), and an up that had
+# created nothing yet goes on and starts the lab after that down. A blocked command also ends once
+# the check's files are gone, so that it never outlives the check.
 # `exec` answers FAKE_EXEC_STATUS (0 by default), `kill`, `restart`, `logs` and `image rm` 0.
 # `ps` is the guard of lab-up: it answers FAKE_PS, the worktrees whose lab runs, and is not logged.
 if [ "${1:-}" = ps ]; then
@@ -199,10 +199,10 @@ for ps in "" "$here" "$(printf '%s\n%s' "$here" "$here")"; do
   FAKE_PS="$ps" lab/lab.sh up > "$dir/out" 2>&1 || code=$?
   [ "$code" -eq 0 ] || fail "FAKE_PS='$ps': up exits 0, lab.sh exits $code"
   # Up, then a reload of what the render rewrote and of BBUI's template, which it reads at its start
-  # only, then the health wait (Review Focus 4).
-  expect_calls "FAKE_PS='$ps': up, SIGHUP, BBUI restarted, health wait under -p bbui-lab" \
+  # only, then Apache's, once no address moves any more, then the health wait (Review Focus 4).
+  expect_calls "FAKE_PS='$ps': up, SIGHUP, BBUI restarted, Apache reloaded, health wait under -p bbui-lab" \
     "$demo up -d --wait --wait-timeout 60" "$demo kill -s SIGHUP prometheus alertmanager alloy" \
-    "$demo restart bbui" "$demo $wait_healthy"
+    "$demo restart bbui" "$demo kill -s SIGUSR1 apache" "$demo $wait_healthy"
   [ "$(head -n 1 "$dir/out")" = "BBUI: http://127.0.0.1:18080/webui/bbui/" ] || fail "FAKE_PS='$ps': BBUI is not the first line"
   grep -qF "http://127.0.0.1:18080/lab/api/health" "$dir/out" || fail "FAKE_PS='$ps': no health URL"
   for line in "Control page: http://127.0.0.1:18080/lab/" "Grafana: http://127.0.0.1:18300/" \

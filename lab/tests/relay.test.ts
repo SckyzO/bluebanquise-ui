@@ -7,13 +7,13 @@ const BBUI = `${HTTP}/webui/bbui/`;
 const akim = { user: 'akim', password: PASSWORDS.akim };
 const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
 
-const range = (query: string, unit: string) => {
+const range = (expr: string, unit: string) => {
   const now = Date.now();
   // Loki's nanoseconds are written from the milliseconds, never computed as numbers past 2^53.
   const [start, end] = [now - 60_000, now].map((ms) =>
     unit === 'ns' ? `${ms}000000` : `${Math.floor(ms / 1000)}`
   );
-  return `query=${encodeURIComponent(query)}&start=${start}&end=${end}`;
+  return `query=${encodeURIComponent(expr)}&start=${start}&end=${end}`;
 };
 
 /** The five paths a viewer reads, then the three that need the operator level. */
