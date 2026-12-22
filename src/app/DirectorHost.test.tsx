@@ -1,5 +1,5 @@
 import { Modal, SegmentedControl } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -145,7 +145,7 @@ describe('the Director', () => {
     act(() => pill.focus());
     fireEvent.click(pill);
     expect(pill).toBeDisabled();
-    expect(screen.getByRole('button', { name: /^Next step, step 0 of 5/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Step 0/5: Next step' })).toHaveFocus();
   });
 
   it('leaves a key a widget handled and prevented, like an arrow on a map cell', () => {
@@ -177,6 +177,22 @@ describe('the Director', () => {
     expect(screen.getByRole('button', { name: /Next step/ })).toHaveTextContent('Step 1/5: Next');
     fireEvent.click(screen.getByRole('button', { name: 'Expand the Director' }));
     expect(panel()).toBeInTheDocument();
+  });
+
+  it('names each button of the pill with the words it shows, for voice control', () => {
+    show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the Director' }));
+    const buttons = within(screen.getByRole('group', { name: 'Director controls' })).getAllByRole(
+      'button'
+    );
+    expect(buttons.map((b) => b.textContent)).toEqual(['', 'Step 0/5: Next', '']);
+    for (const b of buttons) {
+      expect(b).toHaveAccessibleName(expect.stringContaining(b.textContent ?? ''));
+    }
+    // An icon alone: the name starts with the words of the button of the card, as its tooltip does.
+    expect(buttons[0]).toHaveAccessibleName(/^Previous step/);
+    expect(buttons[0]).toHaveAttribute('title', expect.stringMatching(/^Previous step/));
   });
 
   it('leaves the arrows to a widget that uses them', () => {

@@ -84,7 +84,7 @@ export function Director({
               icon={SkipForward}
               disabled={done}
               onClick={() => director.next()}
-              aria-label={`Next step, step ${step + 1} of ${last + 1} done`}
+              aria-label={`Step ${step + 1}/${last + 1}: Next step`}
             >
               Step {step + 1}/{last + 1}: Next
             </Button>
