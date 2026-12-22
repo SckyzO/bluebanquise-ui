@@ -58,6 +58,19 @@ describe('MetricTiles tone', () => {
   });
 });
 
+describe('MetricTiles, for a screen reader', () => {
+  it('says that a value is above its threshold, after it, and nothing at it or with none', () => {
+    render(
+      <MemoryRouter initialEntries={['/hosts/c001']}>
+        <MetricTiles host="c001" paused={false} />
+      </MemoryRouter>
+    );
+    // Memory's alone: Temperature is at its threshold, the two others have none.
+    expect(screen.getByText(', above the warning threshold')).toHaveClass('sr-only');
+    expect(screen.getByText('90 %')).toHaveTextContent('90 %, above the warning threshold');
+  });
+});
+
 describe('MetricTiles threshold lines', () => {
   it('draws a dashed warning line at 85 % on Memory and 80 °C on Temperature, none without a threshold', () => {
     render(

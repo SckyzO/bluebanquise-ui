@@ -147,7 +147,11 @@ describe('the GPUs card of the Overview', () => {
       gpus.map((g) => (g.index === 1 ? { ...g, temperature: 86 } : g))
     );
     mount(source);
-    expect(await screen.findByText('86 °C')).toHaveAttribute('data-intent', 'warning');
+    const hot = await screen.findByText('86 °C');
+    expect(hot).toHaveAttribute('data-intent', 'warning');
+    // In words too, for a screen reader, and for GPU 1 alone.
+    expect(hot).toHaveTextContent('86 °C, above the warning threshold');
+    expect(screen.getByText(', above the warning threshold')).toHaveClass('sr-only');
     expect(within(lineOf(1)).getByText('GPU 1')).not.toHaveAttribute('data-intent');
   });
 

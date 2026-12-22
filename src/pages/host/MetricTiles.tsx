@@ -4,6 +4,7 @@ import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
+import { AboveThreshold } from './AboveThreshold';
 import { METRICS, overThreshold, smooth, tileScaleOf, type Metric } from './metrics';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
@@ -28,16 +29,26 @@ function Tile({
   const data = smooth((chart.series?.points ?? []).map((p) => p.v));
   const scale = tileScaleOf(metric);
   const last = current.series?.points.at(-1)?.v;
+  const over = overThreshold(metric, last);
   const empty = last === undefined && current.series !== null ? metric.empty : undefined;
   const sub =
     metric.warnAbove === undefined ? empty : `warn above ${metric.format(metric.warnAbove)}`;
   return (
     <KpiCard
       label={metric.title}
-      value={last === undefined ? '—' : metric.format(last)}
+      value={
+        last === undefined ? (
+          '—'
+        ) : (
+          <>
+            {metric.format(last)}
+            {over && <AboveThreshold />}
+          </>
+        )
+      }
       // No answer yet: say nothing, rather than that the series is empty.
       sub={sub}
-      intent={overThreshold(metric, last) ? 'warning' : 'neutral'}
+      intent={over ? 'warning' : 'neutral'}
       chart={
         chart.error !== null ? (
           <ErrorState compact title="Could not read this series" description={chart.error} />

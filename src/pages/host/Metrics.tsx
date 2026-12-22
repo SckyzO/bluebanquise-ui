@@ -10,6 +10,7 @@ import { useConfig } from '../../config';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
+import { AboveThreshold } from './AboveThreshold';
 import {
   axisCategories,
   axisFloor,
@@ -69,6 +70,7 @@ function MetricCard({
     [ticks]
   );
   const last = current.series?.points.at(-1)?.v;
+  const over = overThreshold(metric, last);
   const stats = chart.error === null && last !== undefined ? rangeStats(data) : null;
   const band = warnBand(metric, data);
   // Paused, the time the chart ends at, which the value is read up to; nothing before the chart's
@@ -94,14 +96,13 @@ function MetricCard({
         )}
         <span className="ms-auto flex items-baseline gap-1.5">
           <b
-            data-intent={overThreshold(metric, last) ? 'warning' : undefined}
+            data-intent={over ? 'warning' : undefined}
             className={`text-2xl font-semibold tabular-nums ${
-              overThreshold(metric, last)
-                ? 'text-amber-700 dark:text-amber-400'
-                : 'text-(--color-text-primary)'
+              over ? 'text-amber-700 dark:text-amber-400' : 'text-(--color-text-primary)'
             }`}
           >
             {last === undefined ? '—' : f(last)}
+            {over && <AboveThreshold />}
           </b>
           {readAt !== null && (
             <span className="text-xs text-(--color-text-secondary)">{readAt}</span>

@@ -438,6 +438,13 @@ describe('the GPUs section', () => {
     // The legend of the temperature says it in the same colour.
     const legend = within(card('gpuTemperature').querySelector<HTMLElement>('[data-gpu-legend]')!);
     expect(legend.getByText('92 °C')).toHaveAttribute('data-intent', 'warning');
+    // Both say it in words too, for a screen reader; the replays have no threshold to be above.
+    const said = screen.getAllByText(', above the warning threshold');
+    expect(said).toHaveLength(2);
+    for (const hint of said) expect(hint).toHaveClass('sr-only');
+    expect(row.getByText('92 °C')).toHaveTextContent('92 °C, above the warning threshold');
+    expect(legend.getByText('92 °C')).toHaveTextContent('92 °C, above the warning threshold');
+    expect(row.getByText('37')).toHaveTextContent(/^37$/);
   });
 
   it('says the exporter does not answer when now has no GPU', async () => {
