@@ -157,7 +157,7 @@ There is no `BBUI_*` variable for them: a deployment sets `operations` in its ow
 
 ### Custom links
 
-`config.json` also takes a `customLinks` list: more links for the Tools of the sidebar, after the five services. Each is a `name` (1 to 40 characters), a `url` (`http` or `https` only) and, if you want them, an `icon` and `operatorsOnly: true`, which hides the link from viewers. These are the only keys an entry accepts. The `icon` is a [lucide](https://lucide.dev/icons/) icon name in kebab-case, such as `book-open`; with none, or one this build does not know, the link shows the `link` icon. There can be at most 20. A bad entry shows the warning banner and is left out.
+`config.json` also takes a `customLinks` list: more links for the Tools of the sidebar, after the five services. Each is a `name` (1 to 40 characters), a `url` (`http` or `https` only) and, if you want them, an `icon` and `operatorsOnly: true`, which hides the link from viewers. It only hides it on screen: `config.json` is the same for everyone, so a viewer can still read the address there. These are the only keys an entry accepts. The `icon` is a [lucide](https://lucide.dev/icons/) icon name in kebab-case, such as `book-open`; with none, or one this build does not know, the link shows the `link` icon. There can be at most 20. A bad entry shows the warning banner and is left out.
 
 There is no `BBUI_*` variable for them. Set them in your own template, mounted as for `kpis` above, or in Settings, General, where an admin adds and removes links under "Custom links", picks each one's icon (30 at hand, every lucide icon behind All icons) and then downloads the file. In the demo, a click shows a "Would open" toast, as the services do.
 
@@ -216,7 +216,7 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 - Mount the directories, not the files. A file replaced by a new one is not seen through a mount of the file itself.
 - `users.yml` holds the password hashes and the token file opens slurmrestd, so not everyone on the host may read them. Give them mode 0640 and a dedicated group, and pass its number to `--group-add` (990 here; repeat the option if the two files have different groups).
 - The container runs as uid 1000, which may be somebody's account on the host. Do not make the files belong to it: that person could read them.
-- A `config.json` template of your own goes in `/etc/bluebanquise-ui` too, as `config.json.template`, since the example mounts the whole directory.
+- A `config.json` template of your own goes in `/etc/bluebanquise-ui` too, as `config.json.template`, since the example mounts the whole directory. Put every `${BBUI_...}` in quotes in it, the numbers too: in live mode a variable that is not set renders as nothing, and without its quotes the whole file is invalid.
 
 | Variable                     | Meaning                                                        | Default                   |
 | ---------------------------- | -------------------------------------------------------------- | ------------------------- |
