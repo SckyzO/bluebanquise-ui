@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG, DEFAULT_OPERATIONS, loadConfig } from './config';
+import {
+  DEFAULT_CONFIG,
+  DEFAULT_OPERATIONS,
+  LIVE_DEFAULTS,
+  loadConfig,
+  validateConfig,
+} from './config';
 import { DEFAULT_NODE_MAP_STYLE } from './components/nodeMapStyle';
 
 const respond = (body: string, init: { status?: number; type?: string } = {}) =>
@@ -93,7 +99,7 @@ describe('loadConfig', () => {
       expect(warning).toMatch(/slurm\.partitionsLayout/);
     });
 
-    it.each([0, -1, 'x', '', '2.5', 1.5])(
+    it.each([0, -1, 'x', ' ', '2.5', 1.5])(
       'a card limit of %j gives the default limit and a warning naming the key',
       async (bad) => {
         respond(JSON.stringify({ slurm: { partitionsLayout: 'table', partitionsCardsMax: bad } }));
@@ -517,6 +523,91 @@ describe('loadConfig', () => {
       const { config, warning } = await load(links);
       expect(config.customLinks).toEqual(links.slice(0, 20));
       expect(warning).toBe(dropped('customLinks has more than 20 links: the rest are dropped'));
+    });
+  });
+});
+
+// What the image's template gives when none of its variables is set.
+const EMPTY = {
+  clusterName: '',
+  links: { grafana: '', explore: '', alertmanager: '', prometheus: '', thanos: '' },
+  slurm: { partitionsLayout: '', partitionsCardsMax: '' },
+  hosts: { verdictColor: '' },
+  nodeMapStyle: { preset: '' },
+};
+
+describe('an empty string', () => {
+  it('is a value that is not set in the demo too: its defaults, no warning', () => {
+    expect(validateConfig(EMPTY)).toEqual({ config: DEFAULT_CONFIG, warning: null });
+  });
+
+  it('as the preset keeps the edits to single states', () => {
+    const edit = { intent: 'violet', fill: 'hatched', shape: 'square' };
+    const states = { slurm: { mix: edit } };
+    const { config, warning } = validateConfig({ nodeMapStyle: { preset: '', states } });
+    expect(config.nodeMapStyle).toEqual({ preset: 'bluebanquise', states });
+    expect(warning).toBeNull();
+  });
+
+  it('is still refused as an expression, which the template does not write', () => {
+    const { config, warning } = validateConfig({ kpis: { cpuAllocated: '' } });
+    expect(config.kpis).toEqual(DEFAULT_CONFIG.kpis);
+    expect(warning).toMatch(/kpis\.cpuAllocated/);
+  });
+
+  it('is not a blank one: spaces are an invalid name', () => {
+    expect(validateConfig({ clusterName: '  ' }).warning).toMatch(/clusterName/);
+  });
+});
+
+describe('a live site', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('has no link and a plain name when nothing is set', () => {
+    expect(validateConfig(EMPTY, LIVE_DEFAULTS)).toEqual({ config: LIVE_DEFAULTS, warning: null });
+    expect(LIVE_DEFAULTS.clusterName).toBe('Cluster');
+    expect(Object.values(LIVE_DEFAULTS.links)).toEqual([null, null, null, null, null]);
+  });
+
+  it('a broken config.json on a live site keeps it live, with a warning', async () => {
+    respond('{"clusterName": ');
+    const { config, warning } = await loadConfig('/webui/bbui/', 'live');
+    expect(config).toEqual(LIVE_DEFAULTS);
+    expect(warning).toBe('config.json is not valid JSON: using the defaults.');
+  });
+
+  it('keeps what is set, and leaves out a link that is not valid, with its warning', async () => {
+    respond(
+      JSON.stringify({
+        ...EMPTY,
+        clusterName: 'hpc',
+        links: { grafana: 'https://g.example/d/x', prometheus: 'javascript:alert(1)' },
+      })
+    );
+    const { config, warning } = await loadConfig('/', 'live');
+    expect(config).toEqual({
+      ...LIVE_DEFAULTS,
+      clusterName: 'hpc',
+      links: { ...LIVE_DEFAULTS.links, grafana: 'https://g.example/d/x' },
+    });
+    expect(warning).toMatch(/links\.prometheus must be an http\(s\) URL/);
+  });
+
+  it.each([
+    ['a 404', '', { status: 404, type: 'text/plain' }, null],
+    ['a page that is not JSON', '<!doctype html>', { type: 'text/html' }, null],
+    ['an HTTP error', '', { status: 502 }, 'config.json answered HTTP 502: using the defaults.'],
+    ['a list', '[]', {}, 'config.json is not a JSON object: using the defaults.'],
+  ])('%s gives none of the demo', async (_, body, init, warning) => {
+    respond(body, init);
+    expect(await loadConfig('/', 'live')).toEqual({ config: LIVE_DEFAULTS, warning });
+  });
+
+  it('no answer at all gives none of the demo', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    expect(await loadConfig('/', 'live')).toEqual({
+      config: LIVE_DEFAULTS,
+      warning: 'config.json could not be fetched: using the defaults.',
     });
   });
 });

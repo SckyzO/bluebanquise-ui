@@ -10,7 +10,6 @@ import {
   Toaster,
   Topbar,
   UserMenu,
-  toast,
 } from '@sckyzo/cosmos-react';
 import {
   ChartLine,
@@ -41,6 +40,7 @@ import { useLinkIcon } from './linkIcons';
 import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
+import { useOpenLink } from './openLink';
 import { PAGES } from './pages';
 import { useRouteFocus } from './routeFocus';
 import { ShortcutsHelp } from './ShortcutsHelp';
@@ -52,7 +52,7 @@ import { useIdentify } from './useIdentify';
 import { WatchList } from './WatchList';
 import type { RouteHandle } from './routes';
 
-// Deep links are out of scope for the POC: each tool shows its target URL in a toast.
+// A tool whose link the site has not set is left out.
 // Logs are operator-level, as the Logs page is: a viewer gets no link to them either.
 const TOOLS: {
   label: string;
@@ -69,11 +69,12 @@ const TOOLS: {
 
 // A custom link of the Tools, with its icon. A component of its own: useLinkIcon is a hook.
 function CustomLinkItem({ link }: { link: CustomLink }) {
+  const openLink = useOpenLink();
   return (
     <Sidebar.Item
       icon={useLinkIcon(link.icon)}
       label={link.name}
-      onClick={() => toast(link.name, { description: `Would open ${link.url}` })}
+      onClick={() => openLink(link.name, link.url)}
     />
   );
 }
@@ -115,6 +116,7 @@ export function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const director = useDirector();
+  const openLink = useOpenLink();
   useIdentify();
   // Here, so the first-seen times are kept whatever page is open.
   useReportFirstSeen();
@@ -122,6 +124,11 @@ export function Shell() {
   useRouteFocus();
 
   const { sidebar = 'expanded', container = 'fluid' } = appearance;
+  const tools = TOOLS.flatMap(({ operatorOnly, link, ...tool }) => {
+    const url = config.links[link];
+    return url !== null && (canAct || !operatorOnly) ? [{ ...tool, url }] : [];
+  });
+  const customLinks = config.customLinks.filter((custom) => canAct || !custom.operatorsOnly);
   const last = matches.at(-1);
   const title = (last?.handle as RouteHandle | undefined)?.title(last?.params ?? {});
 
@@ -220,21 +227,21 @@ export function Shell() {
               ))}
             </Sidebar.Section>
             <WatchList compact={sidebar === 'compact'} />
-            <Sidebar.Section label="Tools">
-              {TOOLS.filter((tool) => canAct || !tool.operatorOnly).map(({ label, link, icon }) => (
-                <Sidebar.Item
-                  key={link}
-                  icon={icon}
-                  label={label}
-                  onClick={() => toast(label, { description: `Would open ${config.links[link]}` })}
-                />
-              ))}
-              {config.customLinks
-                .filter((custom) => canAct || !custom.operatorsOnly)
-                .map((custom, index) => (
+            {tools.length + customLinks.length > 0 && (
+              <Sidebar.Section label="Tools">
+                {tools.map(({ label, icon, url }) => (
+                  <Sidebar.Item
+                    key={label}
+                    icon={icon}
+                    label={label}
+                    onClick={() => openLink(label, url)}
+                  />
+                ))}
+                {customLinks.map((custom, index) => (
                   <CustomLinkItem key={`custom-${index}`} link={custom} />
                 ))}
-            </Sidebar.Section>
+              </Sidebar.Section>
+            )}
           </Sidebar>
         }
       >

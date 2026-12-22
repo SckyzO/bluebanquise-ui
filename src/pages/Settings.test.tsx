@@ -454,7 +454,7 @@ describe('the Settings page', () => {
     type('Grafana', 'ftp://nope');
     expect(screen.getByText('Enter an http or https URL')).toBeInTheDocument();
     fireEvent.click(saveButton());
-    expect(screen.getByTestId('grafana')).toHaveTextContent(DEFAULT_CONFIG.links.grafana);
+    expect(screen.getByTestId('grafana')).toHaveTextContent(DEFAULT_CONFIG.links.grafana!);
     expect(localStorage.getItem('bbui.config')).toBeNull();
     expect(toast.success).not.toHaveBeenCalled();
     // The error state names what the click does next, not "Try again".

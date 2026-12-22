@@ -53,7 +53,7 @@ export function SourceTiles() {
   };
   // The link to the tool, for the sources whose URL config.json holds (the packs have none yet).
   // None to the logs for a viewer: they are operator-level, as the Logs page is.
-  const tools: Partial<Record<SourceId, { label: string; url: string }>> = {
+  const tools: Partial<Record<SourceId, { label: string; url: string | null }>> = {
     alertmanager: { label: 'Alertmanager', url: alertmanagerUrl(links) },
     prometheus: { label: 'Prometheus', url: links.prometheus },
     loki: canAct ? { label: 'Open in Explore', url: exploreUrl(links, toLogQL({})) } : undefined,

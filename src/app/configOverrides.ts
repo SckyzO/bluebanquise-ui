@@ -135,12 +135,12 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
 }
 
 // The shape of docker/config.json.template, plus `customLinks` (the template has none): the file
-// drops into a deployment as is.
+// drops into a deployment as is. A link that is not set is empty there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(
     {
       clusterName: config.clusterName,
-      links: config.links,
+      links: Object.fromEntries(Object.entries(config.links).map(([key, url]) => [key, url ?? ''])),
       customLinks: config.customLinks,
       slurm: {
         partitionsLayout: config.slurm.partitionsLayout,

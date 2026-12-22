@@ -67,14 +67,16 @@ const TITLES = METRICS.map((m) => m.title);
 
 const NOW = Date.UTC(2026, 11, 14, 9, 0, 0);
 
-function mount(source: DataSource, host: string, url: string, paused = false) {
-  return render(
+// With a Director, the page is the demo's.
+function mount(source: DataSource, host: string, url: string, paused = false, director?: Director) {
+  const page = (
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
         <Metrics host={host} paused={paused} />
       </MemoryRouter>
     </DataSourceProvider>
   );
+  return render(director ? <DirectorProvider director={director}>{page}</DirectorProvider> : page);
 }
 
 const card = (title: string) =>
@@ -296,8 +298,9 @@ describe('the host metrics', () => {
   });
 
   it('shows the target of Open in Grafana in a toast', async () => {
-    await drawn('c001');
-    fireEvent.click(screen.getByRole('button', { name: 'Open in Grafana' }));
+    const source = createSimulatorSource(createWorld(NOW + 1234));
+    mount(source, 'c001', '/?range=30m', false, source.director);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open in Grafana' }));
     expect(toast).toHaveBeenCalledWith('Open in Grafana', {
       description: 'Would open http://mg1:3000/d/bb-node/node?var-host=c001',
     });

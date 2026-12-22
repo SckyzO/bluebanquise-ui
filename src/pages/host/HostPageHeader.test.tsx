@@ -10,6 +10,7 @@ import {
 import { useCallback, useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../../app/directorContext';
 import { RoleContext, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -18,6 +19,7 @@ import { verdictOf } from '../../data/verdict';
 import type { Snapshot, SlurmJob } from '../../data/model';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import type { Director } from '../../sim/director';
 import { createWorld, type World } from '../../sim/world';
 import { createJobsOn } from './jobsOn';
 import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
@@ -84,13 +86,15 @@ function Page({ name }: { name: string }) {
   );
 }
 
+// With a Director, the page is the demo's.
 function mount(
   name: string,
   {
     role = 'operator',
     source = createSimulatorSource(),
     config = DEFAULT_CONFIG,
-  }: { role?: Role; source?: DataSource; config?: Config } = {}
+    director,
+  }: { role?: Role; source?: DataSource; config?: Config; director?: Director } = {}
 ) {
   const Harness = () => {
     const [r, setR] = useState<Role>(role);
@@ -105,7 +109,7 @@ function mount(
       </RoleContext>
     );
   };
-  render(
+  const page = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
         <MemoryRouter>
@@ -114,6 +118,7 @@ function mount(
       </DataSourceProvider>
     </ConfigContext>
   );
+  render(director ? <DirectorProvider director={director}>{page}</DirectorProvider> : page);
   return source;
 }
 
@@ -267,7 +272,8 @@ describe('HostPageHeader', () => {
   });
 
   it('has four Open in buttons, each toasting its target', () => {
-    mount('c017');
+    const source = createSimulatorSource();
+    mount('c017', { source, director: source.director });
     const names = ['Grafana', 'Loki', 'Prometheus', 'Alertmanager'].map((n) => `Open in ${n}`);
     for (const name of names) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open in Grafana' }));
