@@ -45,12 +45,12 @@ What each pull request edits outside folders of its own, to order it against #12
 | 6 | `src/data/{source,silences}.ts`, `src/sim/{index,alerts}.ts`, `src/components/actions/SilenceDialog.tsx`, `src/pages/alerts/`, `server/relay/` |
 
 - **PR 0 and PR 1 meet neither #122's second lot nor #142**, except that #142 may edit `Shell.tsx` and `SourceTiles.tsx`: whichever merges second takes the other's version in.
-- **PR 2a conflicts with #122's second lot** on `src/data/model.ts` and the host page. The second to start waits for the first to merge. PR 2a's task 4 touches many components: never beside #142 or #176.
+- **PR 2a conflicts with #122's second lot** on `src/data/model.ts` and the host page. The second to start waits for the first to merge. PR 2a's task 4 touches about 60 files and goes alone: tell the Tech Lead before it starts, who holds #142, #176 and #122's second lot around it.
 - **From 2b on, the pull requests are a line, not a fan.** Each needs `source.ts`, `model.ts` and `normalize/index.ts`.
 
 ### Issues to open
 
-Nothing is created before the Tech Lead has checked the list against #132 and the Phase 2 milestone. All go in Phase 2, with the label `phase 2`.
+All go in the Phase 2 milestone, with the label `phase 2`. The numbers of the pull requests are this plan's, and the titles leave them out.
 
 | Title | Waits on |
 |---|---|
@@ -64,7 +64,13 @@ Nothing is created before the Tech Lead has checked the list against #132 and th
 | Live mode: create and expire silences (PR 6) | The issue of PR 5 |
 | Propose `groups` on the federator's `GET /api/hosts` to BlueBanquise | PR 1, which writes the proposal |
 
-#132 changes: its "Waits on" becomes the issue of PR 1, and its text loses the live mode, the guard, the login cache, `/me` and the user menu.
+Three issues change:
+
+- **#132** waits on the issue of PR 1, and its text loses the live mode, the guard, the login cache, `/me` and the user menu.
+- **#153** (regex and negated silence matchers) waits on the issue of PR 6. It stays apart: PR 6 teaches `src/data/silences.ts` the three forms BBUI writes, and #153 the ones it does not.
+- **#154** (an action's result) waits on the issue of PR 5.
+
+The issue on `groups` holds the proposal only. Nothing goes to the BlueBanquise developers without the maintainer's word.
 
 ## Global Constraints
 
@@ -164,7 +170,7 @@ New files, and what each is for:
 ### Task 1.1: The settings of live mode
 
 **Files:**
-- Modify: `server/settings.ts`, `server/healthcheck.ts`, `server/main.ts` (the `healthcheck` command), `server/auth/users.ts`
+- Modify: `server/settings.ts`, `server/healthcheck.ts`, `server/serve.ts` (it takes an `Address`), `server/main.ts` (the `healthcheck` command), `server/auth/users.ts`
 - Test: `server/settings.test.ts`, `server/auth/users.test.ts`, `server/main.test.ts`
 
 **Interfaces — produces:**
@@ -250,7 +256,7 @@ it('never repeats a password written in a URL', () => {
 });
 ```
 
-A variable set to an empty string counts as not set, for every live setting.
+A variable set to an empty string counts as not set, for every live setting and for `BBUI_MODE`, which is then `demo`.
 
 In `users.test.ts`: `readable()` is false when `users.yml` is missing, true again once it is written, false when it is not YAML, and still true when only a `users.d` file is broken; `version()` goes up when a file changes and not between two calls. In `main.test.ts`: `healthcheck` with `BBUI_MODE=live` and a bad `BBUI_LOKI_API` still probes the address.
 
@@ -270,7 +276,7 @@ In `users.test.ts`: `readable()` is false when `users.yml` is missing, true agai
 - Produces: `createLoginCache(deps: { verify(hash: string, password: string): Promise<boolean>; now(): number; version(): number }): { verify(hash: string, password: string, user: string): Promise<boolean> }`, and `LOGIN_TTL_MS = 300_000`.
 - `AuthDeps.verify(hash: string, password: string, user: string): Promise<boolean>`. The lab's two-parameter function still fits.
 
-The key is a SHA-256 of `JSON.stringify([user, password, hash])`. Only checks that pass are remembered. Checks that run at the same time with the same key share one promise, pass or fail. When `version()` changes, everything is forgotten, and a check that began under the old version is not remembered.
+The key is a SHA-256 of `JSON.stringify([user, password, hash])`. Only checks that pass are remembered, and never one against `UNKNOWN_USER_HASH`: its password is in this public repository, so it passes for any name that does not exist. Remembered, the second try would answer at once and tell which names exist, and anyone could fill the map. Checks that run at the same time with the same key share one promise, pass or fail. When `version()` changes, everything is forgotten, and a check that began under the old version is not remembered.
 
 - [ ] **Step 1: Write the failing tests**, with a counting `verify` whose promises the test settles:
 
@@ -296,6 +302,7 @@ And, in the same style:
   - "never remembers a failure": after a `false`, the next call checks again.
   - "keeps two users apart, even with the same password and hash": 2 calls.
   - "a check that throws reaches everyone who waits, and is not remembered".
+  - "never remembers an unknown name": the real `verifyPassword` with `UNKNOWN_USER_HASH` and its password, twice for the same name: 2 calls. In `check.test.ts`, that request gets a 401 both times.
 
 - [ ] **Step 2: Run them.** Expected: FAIL, no such module.
 - [ ] **Step 3: Implement.** Expired entries go away when a new one is written, so the map stays as small as the users who came in 5 minutes.
@@ -330,6 +337,8 @@ export function createRelay(deps: {
   log(line: string): void;
 }): (route: { tool: Tool; path: string }, query: string, signal: AbortSignal) => Promise<RelayAnswer>;
 export function failed(tool: Tool, status: 502 | 504 | 404, what: string): RelayAnswer;
+/** Sends the answer with the server's headers. A body that breaks off cuts the connection. */
+export function sendRelay(res: ServerResponse, answer: RelayAnswer, log: (line: string) => void): Promise<void>;
 
 // metrics.ts gains
 countRelay(tool: Tool, code: number): void; // bbui_relay_requests_total{tool,code}
@@ -353,10 +362,10 @@ countRelay(tool: Tool, code: number): void; // bbui_relay_requests_total{tool,co
 | breaks off | sends half a body, then destroys the socket | the reader's connection ends, one log line, and the next request answers 200 |
 | the reader leaves | answers slowly; the test aborts `signal` | the tool sees its socket close within 1 s, and nothing is logged |
 
-The 504's text is fixed, so the test reads the sentence with its own short timeout.
+The last two rows go through `sendRelay` on a real server. One more: a tool that starts its body and stalls past `timeoutMs`. The headers are gone, so no 504 is possible: the connection is cut, with one log line. The 504's text is fixed, so the test reads the sentence with its own short timeout.
 
 - [ ] **Step 2: Run them.** Expected: FAIL, no such module.
-- [ ] **Step 3: Implement** with `fetch(url, { redirect: 'manual', signal })`, no header of the browser copied but `Accept`. The 30 s cover the whole answer, body included. Only `Content-Type` comes back, `application/json` when the tool gives none.
+- [ ] **Step 3: Implement** with `fetch(url, { redirect: 'manual', signal })`, no header of the browser copied but `Accept`. The 30 s cover the whole answer, body included. Only `Content-Type` comes back, `application/json` when the tool gives none. The body of an answer that is not passed on (401, 403, 3xx) is cancelled, or its connection stays held.
 - [ ] **Step 4: Run them again.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(server): relay the tools' reads`.
 
@@ -412,7 +421,7 @@ export function createLiveHandler(deps: {
 }): RequestListener;
 ```
 
-The order in the handler: `/healthz`, `/readyz`, `/metrics` (no login, GET and HEAD only); the redirect to the base path; 404 outside it; the login, with the level of the relay's route; then the method (405 with `Allow`), then the answer. A rejection is a 500 and one log line, as the lab's `guard` does.
+The order in the handler: 400 for a target that does not start with `/`, as today; `/healthz`, `/readyz`, `/metrics` (no login, GET and HEAD only); the redirect to the base path; 404 outside it; the login, with the level of the relay's route; then the method (405 with `Allow`), then the answer. A rejection is a 500 and one log line, as the lab's `guard` does.
 
 - [ ] **Step 1: Write the failing tests**, on a real server under `/webui/bbui/`, with `alice` (admin), `jdoe` (operator) and `akim` (viewer) from `server/auth/fixtures`:
   - `/webui/bbui/`, `/webui/bbui/hosts/c017`, `/webui/bbui/config.json`, an asset, `/webui/bbui/api/v1/me` and `/webui/bbui/relay/prometheus/api/v1/query` give 401 without a login, with `WWW-Authenticate: Basic realm="BlueBanquise"` and the security headers.
@@ -420,7 +429,7 @@ The order in the handler: `/healthz`, `/readyz`, `/metrics` (no login, GET and H
   - `/api/v1/nope`: JSON 404 `{"error":"Not found"}` with a login.
   - akim on `relay/loki/…`: 403 `{"error":"operator level needed, akim is viewer"}`; jdoe passes. A path off the list: 404 for both.
   - An asset: `Cache-Control: private, max-age=31536000, immutable`. In `handler.test.ts` it stays `public`.
-  - `POST relay/prometheus/api/v1/query` as JSON: 405, `Allow: GET`. As a form: 415 and one audit line, `AUDIT user="jdoe" pack="bbui" action="POST /relay/prometheus/api/v1/query" hosts="" result="refused" job="" message="POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"`. Without a login: 401 and no line.
+  - `POST relay/prometheus/api/v1/query` as JSON: 405, `Allow: GET`. As a form: 415 and one audit line, `AUDIT user="jdoe" pack="bbui" action="POST /relay/prometheus/api/v1/query" hosts="" result="refused" job="" message="POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"`. Without a login: 401 and no line. An `X-BlueBanquise-Job` header goes to the line's `job`, as in the packs.
   - `/readyz` is 200, then 503 `users.yml cannot be read` once the file is gone, then 200. `/healthz` stays 200.
   - A relay answer that is a 200 carries `no-store` and the security headers, and `bbui_relay_requests_total{tool="prometheus",code="200"} 1` shows in `/metrics`.
   - A handler dependency that throws gives a 500, and the next request a 200.
@@ -433,6 +442,7 @@ The order in the handler: `/healthz`, `/readyz`, `/metrics` (no login, GET and H
 
 **Files:**
 - Modify: `server/main.ts`, `server/http/site.ts`, `server/http/configJson.ts`, `server/testing/site.ts`, `index.html`, `Dockerfile`
+- Modify: `tests/make/run-env.sh`. It reads the variables from the Dockerfile's `ENV`, where only `BBUI_BASE_PATH` is left: it would still pass and check nothing. It reads the names of `DEMO_ENV` in `server/http/configJson.ts` too, and fails when it finds fewer than eleven
 - Test: `server/main.test.ts`, `server/http/site.test.ts`, `server/http/configJson.test.ts`
 
 **Interfaces — produces:**
@@ -567,9 +577,9 @@ export function createLiveSource(): DataSource; // an empty snapshot, every quer
 
 **Files:**
 - Create: `lab/site/http/federator.ts`, `lab/site/proposed.ts`
-- Modify: `lab/site/{site,main}.ts`, `lab/site/http/{pack,supervision,control,slurmrestd}.ts`, `lab/users/slurmrestd.yml`, `lab/reference/README.md`
+- Modify: `lab/site/{site,main}.ts` (the start line too), `lab/site/Dockerfile` (`EXPOSE 8090` and its comment), `lab/site/http/{pack,root,supervision,control,slurmrestd}.ts`, `lab/users/slurmrestd.yml` (its header too: the spec has decided), `lab/reference/README.md`
 - Create: `lab/users/slurmrestd.token` (`lab-slurmrestd-token` and a line feed)
-- Test: `lab/site/http/{federator,supervision,control,slurmrestd}.test.ts`, `lab/site/site.test.ts`
+- Test: `lab/site/http/{federator,root,supervision,control,slurmrestd}.test.ts`, `lab/site/site.test.ts`
 
 **Interfaces — produces:**
 
@@ -587,14 +597,15 @@ export type FederatorHost = {
 };
 ```
 
-- `Pack` gains `'cluster'`, and `SitePorts` gains `federator: 8090`.
+- `Pack` gains `'cluster'`, `root.ts` its text ("Cluster", "the hosts of the inventory, with their groups and network interfaces"), and `SitePorts` gains `federator: 8090`.
+- The federator takes no write. One that is refused is one line in the site's log: the simulator's journal knows the three packs only.
 - `GET api/hosts` is viewer level, sorted by name, `groups` sorted and present only while the switch is on. `GET api/hosts/:host` is operator level; it always has `groups`, as upstream. An unknown host: 404 `{"error":"zz9 is not in the inventory"}`.
 - The interfaces: `eno1` with the host's address on `net-admin`, and `ib0` on `net-ib` when it has InfiniBand.
-- While the switch is off, `GET api/hosts/:host/config` and `GET api/groups` of Supervision answer as an unknown path does.
+- While the switch is off, `GET api/hosts/:host/config` and `GET api/groups` of Supervision are out of the routing, not refused by their handler: `PackDeps.routes` becomes `() => readonly Route[]`. So akim gets the 404 of today's packs and not a 403, the 401 still comes first, and the page at the root does not list `api/groups`.
 - The control API: `GET /lab/api/proposed` gives `{"on": true}`, `POST /lab/api/proposed` takes the same body and refuses another with a 400.
 - `slurmrestd.yml`'s user becomes `bbui-reader`.
 
-- [ ] **Step 1: Write the failing tests** for each line above, among them: akim gets `api/hosts` with 488 hosts and a 403 on `api/hosts/c017`; `c017` has `["fn_compute","hw_supermicro_as2125","os_rocky9","rack_r00"]` or the rack `groupsOf` gives it, read from `groupsOf` in the test; the answer has no `bmc` key anywhere; the text of `slurmrestd.token`, trimmed, equals the token of `slurmrestd.yml`.
+- [ ] **Step 1: Write the failing tests** for each line above, among them: akim gets `api/hosts` with 488 hosts and a 403 on `api/hosts/c017`; `c017` has `["fn_compute","hw_supermicro_as2125","os_rocky9","rack_r00"]` or the rack `groupsOf` gives it, read from `groupsOf` in the test; the answer has no `bmc` key anywhere; with the switch off, akim gets a 404 on both routes, no login gets a 401, and the root page does not name `api/groups`; the text of `slurmrestd.token`, trimmed, equals the token of `slurmrestd.yml`.
 - [ ] **Step 2: Run them.** `./devctl run pnpm vitest run lab/site`. Expected: FAIL.
 - [ ] **Step 3: Implement**, `groups` from `groupsOf` (`src/sim/checks.ts`).
 - [ ] **Step 4: Write proposal 7** in `lab/reference/README.md`: the field, why, the line that changes in the federator's `get_hosts` (`hosts.yml` already holds the groups), and that it widens what a viewer sees.
@@ -635,14 +646,16 @@ bbui:
     org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 ```
 
-- `lab.sh` sets `LAB_BBUI_IMAGE=${LAB_BBUI_IMAGE:-bluebanquise-ui:lab-$worktree_hash}` and `image` builds both images. The image has its own healthcheck. Apache waits for it.
+- `lab.sh` sets `LAB_BBUI_IMAGE=${LAB_BBUI_IMAGE:-bluebanquise-ui:lab-$worktree_hash}` and exports it with the others, since every command reads `compose.yml`, `down` and `clean` included. `image` builds both images, and `make clean-lab-image` removes both, as `make clean-e2e-image` does for its own.
+- The image checks its health every 10 s with no start interval, so `up --wait` could wait 10 s for nothing. The service sets its own: `start_period: 30s`, `start_interval: 1s`, `interval: 30s`. Apache waits for it.
+- BBUI reads its template once, at its start, and compose does not recreate a container for a changed mounted file. `up` therefore restarts `bbui` where it sends SIGHUP to the tools.
 - Apache: `/webui/bbui/` to `http://bbui:8099/webui/bbui/`, `/webui/cluster/` to `http://mg1:8090/webui/cluster/`, each with its redirect and its `ProxyPassReverse`.
 - `compose.demo.yml` sets `BBUI_GRAFANA_URL`, `BBUI_EXPLORE_URL`, `BBUI_ALERTMANAGER_URL` and `BBUI_PROMETHEUS_URL` from the lab's ports. No Thanos. The template is a copy of the image's.
 - `HealthPart` gains `bbui`, from `LAB_BBUI_URL` (`http://bbui:8099`): 200 on `/readyz`.
-- `compose.test.yml` gains the `browser` service (profile `runner`): `mcr.microsoft.com/playwright:v1.64.1-noble`, the same mounts, user and `LAB_*` variables as `runner`, `LAB_BBUI=http://apache/webui/bbui/`, `mem_limit: 1g`, command `node_modules/.bin/playwright test --config lab/tests/playwright.config.ts`. `lab_test` runs it after the runner, and the exit status is the first that failed. `test-slow` does not run it.
+- `compose.test.yml` gains the `browser` service (profile `runner`): `mcr.microsoft.com/playwright:v1.64.1-noble`, the same mounts, user and `LAB_*` variables as `runner`, `LAB_BBUI=http://apache/webui/bbui/`, `mem_limit: 1g`, command `node_modules/.bin/playwright test --config lab/tests/playwright.config.ts`. The config sets `outputDir` to `test-results/lab-browser`: Playwright empties it at each start. `lab/tests/browser` has a `tsconfig.json` of its own with the `DOM` library, and `lab/tsconfig.json` leaves the folder out. `lab_test` runs it after the runner, and the exit status is the first that failed. `test-slow` does not run it.
 - `up` prints `BBUI: http://127.0.0.1:$LAB_HTTP_PORT/webui/bbui/` first.
 
-- [ ] **Step 1: Write the failing checks.** In `tests/make/lab.sh`: `test` runs `run --rm runner` then `run --rm browser`, still tears down when the second fails, and returns its status. In `health.test.ts`: `bbui` is not ok on a 503.
+- [ ] **Step 1: Write the failing checks.** In `tests/make/lab.sh`: `test` runs `run --rm runner` then `run --rm browser`, still tears down when the second fails, and returns its status; `up` restarts `bbui`; `down` runs with `LAB_BBUI_IMAGE` set. In `health.test.ts`: `bbui` is not ok on a 503.
 - [ ] **Step 2: Write the lab tests.**
 
 `relay.test.ts`, through Apache at `${HTTP}/webui/bbui/`:
@@ -659,7 +672,7 @@ bbui:
   - jdoe opens `/webui/bbui/`: the heading or empty state "Not connected yet", the menu says "Signed in as jdoe", and no "Simulated cluster".
   - No request of the page load matches `/startDemo-/`, and one matches `/startLive-/`.
   - akim has no Slurm and no Logs in the sidebar.
-  - Every request to BBUI answered below 400.
+  - Every request to BBUI answered below 400, the first 401 of the login apart. Playwright may show it or not: check, and send the header from the start (`httpCredentials.send: 'always'`) if it does.
 - [ ] **Step 3: Run** `make lab-test`. Expected: FAIL, no `bbui` service.
 - [ ] **Step 4: Implement** the service, Apache, `lab.sh`, the health part.
 - [ ] **Step 5: Run** `make lab-check`, `make lab-test`. Expected: PASS.
@@ -670,7 +683,7 @@ bbui:
 
 **Files:** `README.md`, `CLAUDE.md` (Commands and Layout), `docs/superpowers/specs/2026-12-16-lab-design.md` (only what was built differently).
 
-- [ ] **Step 1: Write** "Live mode" in the README: what works after this pull request (the login, the relay, no page yet), the table of the spec's section 2 with its defaults, the token file holds the token alone (`scontrol token` prints `SLURM_JWT=` before it), and `PrivateData=jobs` (the spec's section 14). In `CLAUDE.md`: `server/relay/`, `src/live/`, the lab's `bbui` service and browser tests.
+- [ ] **Step 1: Write** "Live mode" in the README: what works after this pull request (the login, the relay, no page yet), the table of the spec's section 2 with its defaults, the token file holds the token alone (`scontrol token` prints `SLURM_JWT=` before it), and `PrivateData=jobs` (the spec's section 14). Then the lines that say BBUI is not in the lab: the lab section of the README ("BBUI does not read it yet", "answers 404 until BBUI joins the lab") and the same 404 in section 10 of the lab spec. In `CLAUDE.md`: `server/relay/`, `src/live/`, the lab's `bbui` service and browser tests.
 - [ ] **Step 2: Run** `make check`. Expected: PASS.
 - [ ] **Step 3: Commit** `docs: describe live mode`.
 
