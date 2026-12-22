@@ -31,7 +31,7 @@ export function supervisionState(h: SimHost): PackState {
 // when none is. In whole degrees, as nvidia-smi writes them; a GPU with no reading (the host boots)
 // is not above. The pack's script compares its first GPU only: here each GPU counts, and is named.
 function hotGpus(w: World, h: SimHost, now: number): string | null {
-  const max = Number(h.inv.probes.find((p) => p.id === 'ssh_check_gpu_nvidia')!.args);
+  const max = Number(h.checks.probes.find((p) => p.id === 'ssh_check_gpu_nvidia')!.args);
   const i = w.metrics.index.get(h.inv.name)!;
   const hot: string[] = [];
   for (let g = 0; g < h.group.gpus; g++) {
@@ -54,13 +54,13 @@ function hotGpus(w: World, h: SimHost, now: number): string | null {
 function failures(w: World, h: SimHost, now: number): Record<string, string> {
   const name = h.inv.name;
   const sshDown = !powered(h);
-  const ids = h.inv.probes.map((p) => p.id);
+  const ids = h.checks.probes.map((p) => p.id);
   const ordered = [
     ...ids.filter((p) => p === 'ssh'),
     ...ids.filter((p) => p !== 'ssh' && p !== 'drift').sort(),
     ...ids.filter((p) => p === 'drift'),
   ];
-  const viaSsh = new Set(h.inv.probes.filter((p) => p.viaSsh).map((p) => p.id));
+  const viaSsh = new Set(h.checks.probes.filter((p) => p.viaSsh).map((p) => p.id));
   const failed: Record<string, string> = {};
   for (const probe of ordered) {
     if (probe === 'ssh' && sshDown) {
@@ -127,7 +127,9 @@ export function probePass(
       text: `Failed: ${probes.join(', ')}`,
       user: 'supervision',
     });
-    if (h.slurm !== null) defer(ON_FAIL_DELAY, (world) => runOnFail(world, h, probes));
+    if (h.slurm !== null && h.checks.merged.actions.on_fail !== undefined) {
+      defer(ON_FAIL_DELAY, (world) => runOnFail(world, h, probes));
+    }
   }
   return probes.length === 0;
 }

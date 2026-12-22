@@ -66,6 +66,44 @@ export interface SupervisionHostDetail {
   } | null;
 }
 
+/** A merged setting of a host: its value, the group that gives it, and the values that lost. */
+export interface SupervisionSetting<T> {
+  value: T;
+  /** null for the role's default. */
+  group: string | null;
+  /** The values that lost, in merge order. */
+  overrides: { group: string; value: T }[];
+}
+
+/** The arguments of a probe, null for none. */
+type ProbeArgs = string | number | null;
+
+/** `GET /webui/supervision/api/hosts/<host>/config`, a route proposed to the pack. */
+export interface SupervisionHostConfig {
+  host: string;
+  /** The host's groups that set checks, in merge order, with the supervised hosts of each. */
+  groups: { name: string; hosts: number }[];
+  probes: Record<string, SupervisionSetting<ProbeArgs>>;
+  drift_check: SupervisionSetting<boolean>;
+  actions: Record<string, SupervisionSetting<string>>;
+  ssh_username: SupervisionSetting<string>;
+}
+
+/**
+ * `GET /webui/supervision/api/groups`, a route proposed to the pack: the block of each group before
+ * any merge, in the order written. null is "not set by this group"; for a probe, "no argument".
+ */
+export interface SupervisionGroups {
+  groups: {
+    name: string;
+    hosts: string[];
+    probes: Record<string, ProbeArgs>;
+    drift_check: boolean | null;
+    actions: Record<string, string>;
+    ssh_username: string | null;
+  }[];
+}
+
 /**
  * A node as `GET /webui/slurm/api/hosts` gives it (bluebanquise-slurm-api node_answer). `reason`
  * is Slurm's, empty when it has none; `reason_time` is the sinfo `%H` time, local time of the

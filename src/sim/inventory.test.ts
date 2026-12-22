@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { checkLabel } from '../data/checks';
-import { GROUPS, INVENTORY, partitionsOf, probesFor } from './inventory';
+import { GROUPS, INVENTORY, partitionsOf } from './inventory';
 
 const group = (id: string) => GROUPS.find((g) => g.id === id)!;
+const probesOf = (name: string) => INVENTORY.find((h) => h.name === name)!.probes;
 
 describe('inventory', () => {
   it('holds 488 hosts, 448 of them Slurm nodes', () => {
@@ -59,9 +60,9 @@ describe('inventory', () => {
   });
 });
 
-describe('probesFor', () => {
+describe('the probes of a host', () => {
   it('starts with the SSH gate and ends with the drift check on a Slurm node', () => {
-    const probes = probesFor(group('fn_gpu'));
+    const probes = probesOf('g001');
     expect(probes[0]).toEqual({ id: 'ssh', args: '', viaSsh: false });
     expect(probes.at(-1)).toEqual({ id: 'drift', args: '', viaSsh: true });
     expect(probes).toContainEqual({ id: 'ssh_check_gpu_nvidia', args: '85', viaSsh: true });
@@ -74,25 +75,20 @@ describe('probesFor', () => {
   });
 
   it('gives a storage host its SMART check and no drift check', () => {
-    const ids = probesFor(group('fn_storage')).map((p) => p.id);
+    const ids = probesOf('io01').map((p) => p.id);
     expect(ids).toContain('ssh_check_disk_smart');
     expect(ids).not.toContain('drift');
   });
 
   it('lists the checks by id between the gate and the drift check', () => {
-    const ids = probesFor(group('fn_gpu')).map((p) => p.id);
+    const ids = probesOf('g001').map((p) => p.id);
     const middle = ids.slice(1, -1);
     expect(middle).toEqual([...middle].sort());
   });
 
   it('every probe has the name the pack gives it', () => {
-    for (const g of [
-      group('fn_gpu'),
-      group('fn_compute'),
-      group('fn_storage'),
-      group('fn_login'),
-    ]) {
-      for (const { id, viaSsh } of probesFor(g)) {
+    for (const name of ['g001', 'c001', 'io01', 'login1']) {
+      for (const { id, viaSsh } of probesOf(name)) {
         expect(id).toMatch(/^(ssh|drift|check_bmc|ssh_check_\w+)$/);
         expect(checkLabel(id), id).not.toBe(id);
         expect(viaSsh, id).toBe(id === 'drift' || id.startsWith('ssh_check_'));

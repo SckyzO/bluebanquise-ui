@@ -68,7 +68,7 @@ export interface InventoryHost {
    * The GPU names of `hw_specs.gpu`: `[]` for `none`, absent when the inventory does not say.
    */
   gpus?: string[];
-  /** Supervision probes of its group, the SSH gate first, then by id, the drift check last. */
+  /** Supervision probes of its groups, the SSH gate first, then by id, the drift check last. */
   probes: ProbeDef[];
 }
 

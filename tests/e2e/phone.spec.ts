@@ -256,8 +256,8 @@ test('Settings is padded once at 390 px, its title where the title of Alerts is'
 
 // A rack without power fails every probe of its nodes, so the drain reason is one long word.
 const RACK_REASON =
-  'ssh,check_bmc,ssh_check_dmesg_errors,ssh_check_fs_usage,ssh_check_ib_errors,' +
-  'ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift';
+  'ssh,check_bmc,ssh_check_disk_smart,ssh_check_dmesg_errors,ssh_check_fs_usage,' +
+  'ssh_check_ib_errors,ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift';
 
 /** Every line of the text of `text` lies between the left and right edges of `frame`. */
 async function expectReadIn(text: Locator, frame: Locator) {

@@ -5,6 +5,7 @@ import type { StoreClaim } from '../store/claims';
 import type { StoreEntry } from '../store/entries';
 import { baseline } from './baseline';
 import type { SimSilenceLink } from './bbui';
+import { GROUP_CHECKS, groupsOf, mergeChecks, passOf, type SimProbe } from './checks';
 import { GROUPS, INVENTORY, type Group } from './inventory';
 import { backfillMetrics, createMetricStore, hash, type MetricStore } from './metrics';
 import type { SimPlan } from './planner';
@@ -39,6 +40,8 @@ export interface SlurmNode {
 export interface SimHost {
   inv: InventoryHost;
   group: Group;
+  /** The checks its inventory groups give it, and what a probe pass runs of them. */
+  checks: { merged: ReturnType<typeof mergeChecks>; probes: SimProbe[] };
   /** Probes that fail on this host until it is repaired, with their output. */
   faults: Record<string, string>;
   sup: {
@@ -329,9 +332,11 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
   const day = Math.floor(now / 86_400_000) * 86_400_000;
   const hosts = INVENTORY.map((inv, i): SimHost => {
     const group = groups.get(inv.group)!;
+    const merged = mergeChecks(GROUP_CHECKS, groupsOf(inv));
     return {
       inv,
       group,
+      checks: { merged, probes: passOf(merged) },
       faults: {},
       sup: {
         probed: true,

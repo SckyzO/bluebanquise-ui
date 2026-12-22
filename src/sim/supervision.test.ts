@@ -73,14 +73,14 @@ describe('probePass', () => {
     expect(h.slurm).toMatchObject({ reason: '[supervision] ssh_check_dmesg_errors' });
   });
 
-  it('lists the failures as the pack does, whatever the order of the inventory', () => {
+  it('lists the failures as the pack does, whatever the order of its checks', () => {
     const w = createWorld(NOW);
     const h = host(w, 'g001');
-    h.inv = { ...h.inv, probes: [...h.inv.probes].reverse() };
+    h.checks = { ...h.checks, probes: [...h.checks.probes].reverse() };
     h.power = { state: 'off', detail: '' };
     h.faults = { check_bmc: 'no answer' };
     probePass(w, h, NOW);
-    const names = h.inv.probes.map((p) => p.id);
+    const names = h.checks.probes.map((p) => p.id);
     const middle = names.filter((n) => n !== 'ssh' && n !== 'drift').sort();
     expect(Object.keys(h.sup.failed)).toEqual(['ssh', ...middle, 'drift']);
     expect(middle[0]).toBe('check_bmc');
@@ -93,9 +93,9 @@ describe('probePass', () => {
       const w = createWorld(NOW);
       const h = host(w, 'g042');
       h.heat = 24;
-      h.inv = {
-        ...h.inv,
-        probes: h.inv.probes.map((p) => (p.id === 'ssh_check_gpu_nvidia' ? { ...p, args } : p)),
+      h.checks = {
+        ...h.checks,
+        probes: h.checks.probes.map((p) => (p.id === 'ssh_check_gpu_nvidia' ? { ...p, args } : p)),
       };
       // In whole degrees, as nvidia-smi writes them.
       const read = (g: number) =>
@@ -159,11 +159,11 @@ describe('probePass', () => {
     const h = host(w, 'g001');
     h.power = { state: 'off', detail: '' };
     probePass(w, h, NOW);
-    const names = h.inv.probes.map((p) => p.id);
-    expect(h.inv.probes.filter((p) => p.viaSsh).map((p) => p.id)).toContain('drift');
+    const names = h.checks.probes.map((p) => p.id);
+    expect(h.checks.probes.filter((p) => p.viaSsh).map((p) => p.id)).toContain('drift');
     expect(Object.keys(h.sup.failed)).toEqual([
       'ssh',
-      ...h.inv.probes.filter((p) => p.viaSsh && p.id !== 'drift').map((p) => p.id),
+      ...h.checks.probes.filter((p) => p.viaSsh && p.id !== 'drift').map((p) => p.id),
       'drift',
     ]);
     expect(h.sup.failed).not.toHaveProperty('check_bmc');
@@ -182,6 +182,7 @@ describe('probePass', () => {
     expect(Object.keys(h.sup.failed)).toEqual([
       'ssh',
       'check_bmc',
+      'ssh_check_disk_smart',
       'ssh_check_dmesg_errors',
       'ssh_check_fs_usage',
       'ssh_check_ib_errors',
@@ -198,6 +199,17 @@ describe('probePass', () => {
 });
 
 describe('on_fail', () => {
+  it('leaves a Slurm node whose groups set no command', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'c001');
+    h.checks = { ...h.checks, merged: { ...h.checks.merged, actions: {} } };
+    h.faults = { ssh_check_dmesg_errors: 'EXT4-fs error' };
+    probePass(w, h, NOW);
+    advance(w, NOW + 1600);
+    expect(h.slurm).toMatchObject({ drain: false });
+    expect(kinds(w, 'c001')).toEqual(['Error']);
+  });
+
   const failing = (w: World, name: string, faults: Record<string, string>) => {
     const h = host(w, name);
     h.faults = faults;

@@ -425,7 +425,7 @@ describe('the rack scenario', () => {
     const { host, step, unsubscribe } = demo('rack');
     step(1, 20);
     expect(host('c129').slurmReason).toBe(
-      '[supervision] ssh,check_bmc,ssh_check_dmesg_errors,ssh_check_fs_usage,ssh_check_ib_errors,ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift'
+      '[supervision] ssh,check_bmc,ssh_check_disk_smart,ssh_check_dmesg_errors,ssh_check_fs_usage,ssh_check_ib_errors,ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift'
     );
     unsubscribe();
   });
