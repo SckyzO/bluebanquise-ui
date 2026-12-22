@@ -94,6 +94,8 @@ describe('on-fail command', () => {
       true
     );
     expect(drainsNode('SCONTROL update NodeName=c001 State=DRAIN')).toBe(true);
+    expect(drainsNode('scontrol update nodename=c001 state="drain"')).toBe(true);
+    expect(drainsNode("scontrol update nodename=c001 state='drain'")).toBe(true);
     expect(drainsNode('scontrol update nodename=c001 state=resume')).toBe(false);
     expect(drainsNode('/bin/notify state=drain')).toBe(false);
   });

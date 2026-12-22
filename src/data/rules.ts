@@ -52,4 +52,4 @@ export function hasHiddenError(
 }
 
 /** Whether an on-fail command drains the host's Slurm node. */
-export const drainsNode = (command: string) => /\bscontrol\b.*\bstate=drain/i.test(command);
+export const drainsNode = (command: string) => /\bscontrol\b.*\bstate=["']?drain/i.test(command);
