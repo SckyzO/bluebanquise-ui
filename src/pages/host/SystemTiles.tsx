@@ -70,7 +70,9 @@ export function SystemTiles({ input, className }: { input: HostInput; className?
                 }
                 sub={
                   <>
-                    <span className="block text-(--color-text-secondary)">{state.reason}</span>
+                    <span className="block wrap-anywhere text-(--color-text-secondary)">
+                      {state.reason}
+                    </span>
                     {state.detail !== null && (
                       <span className="block text-xs text-(--color-text-secondary)">
                         {state.detail}

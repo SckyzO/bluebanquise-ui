@@ -450,7 +450,7 @@ export function TodoCard({
             <StepMark tone="done">
               <Check className="size-3.5" strokeWidth={2.5} />
             </StepMark>
-            <p className="min-w-0 text-sm text-(--color-text-secondary)">
+            <p className="min-w-0 text-sm wrap-anywhere text-(--color-text-secondary)">
               <span className="sr-only">Done: </span>
               {doneSteps
                 .map((step) => ({ id: step.id, fact: factOf(step) }))
