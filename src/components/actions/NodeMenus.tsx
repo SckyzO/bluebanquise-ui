@@ -282,8 +282,8 @@ export function NodeMenus({
             disabled={none}
             aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
           >
-            Actions
-            {/* The mockup's filled counter. */}
+            Actions{' '}
+            {/* The mockup's filled counter. The space keeps it a word apart: "Actions 2". */}
             {n > 0 && (
               <Badge size="sm" intent="brand" appearance="solid" className="ms-2">
                 {n}
