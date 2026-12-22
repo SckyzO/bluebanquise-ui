@@ -1,6 +1,6 @@
-import { toast } from '@sckyzo/cosmos-react';
+import { NodeGrid, toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { Profiler, type ReactNode } from 'react';
+import { Profiler, useEffect, useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PreferencesProvider } from '../app/PreferencesProvider';
@@ -15,10 +15,14 @@ import { handTicked } from '../test-ticks';
 import { ClusterMap } from './ClusterMap';
 import { legend } from './mapLayers';
 
-vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: Object.assign(vi.fn(), { warning: vi.fn() }),
-}));
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@sckyzo/cosmos-react')>();
+  return {
+    ...actual,
+    NodeGrid: vi.fn(actual.NodeGrid),
+    toast: Object.assign(vi.fn(), { warning: vi.fn() }),
+  };
+});
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -174,6 +178,22 @@ describe('ClusterMap', () => {
       onRender.mockClear();
       act(() => tick());
       expect(onRender).not.toHaveBeenCalled();
+    });
+
+    // The Overview is drawn again with each answer of its queries, and its cards with it.
+    it('draws no mark again when the page around it is drawn again', () => {
+      let redraw = () => {};
+      function Page() {
+        const [, count] = useState(0);
+        useEffect(() => {
+          redraw = () => count((n) => n + 1);
+        }, []);
+        return <ClusterMap layer="fed" />;
+      }
+      renderMap('operator', <Page />);
+      vi.mocked(NodeGrid).mockClear();
+      act(() => redraw());
+      expect(vi.mocked(NodeGrid)).not.toHaveBeenCalled();
     });
 
     it('draws the new state of a host', () => {

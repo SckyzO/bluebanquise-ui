@@ -88,7 +88,8 @@ function AlertsKpi() {
 }
 
 // The sparkline of a tile with its time axis. Nothing while the series has no point (loading, failed).
-// A tile follows the clock or the jobs, so it is drawn at every tick; its sparkline only with new points.
+// The CPU and Power tiles follow the jobs or the clock, so they are drawn at every tick; a sparkline
+// only with new points.
 const TileVisual = memo(function TileVisual({
   data,
   points,
