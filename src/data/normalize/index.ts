@@ -17,6 +17,7 @@ import {
   byNewest,
   fromSupervisionConfig,
   fromSupervisionEvents,
+  fromSupervisionGroups,
   fromSupervisionHost,
 } from './supervision';
 
@@ -29,6 +30,7 @@ export {
   fromGpuRange,
   fromPromRange,
   fromSupervisionConfig,
+  fromSupervisionGroups,
   fromSupervisionHost,
 };
 

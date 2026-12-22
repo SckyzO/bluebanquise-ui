@@ -1,8 +1,16 @@
 // Supervision events, probe configuration and last pass of a host.
 import { checkLabel } from '../checks';
-import type { ClusterEvent, GroupKind, HostDetail, ProbeConfig, Setting } from '../model';
+import type {
+  ClusterEvent,
+  GroupKind,
+  HostDetail,
+  ProbeConfig,
+  ProbeGroup,
+  Setting,
+} from '../model';
 import type {
   SupervisionEvents,
+  SupervisionGroups,
   SupervisionHostConfig,
   SupervisionHostDetail,
   SupervisionSetting,
@@ -64,6 +72,19 @@ export function fromSupervisionConfig(wire: SupervisionHostConfig): ProbeConfig 
     onFail: wire.actions.on_fail ?? null,
     sshUser: wire.ssh_username,
   };
+}
+
+/** The block of each group, from `GET /webui/supervision/api/groups`, in the order written. */
+export function fromSupervisionGroups(wire: SupervisionGroups): ProbeGroup[] {
+  return wire.groups.map((group) => ({
+    name: group.name,
+    kind: groupKind(group.name),
+    hosts: group.hosts,
+    probes: Object.entries(group.probes).map(([id, args]) => ({ id, args: String(args ?? '') })),
+    driftCheck: group.drift_check,
+    onFail: group.actions.on_fail ?? null,
+    sshUser: group.ssh_username,
+  }));
 }
 
 /**

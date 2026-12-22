@@ -124,6 +124,19 @@ export interface ProbeConfig {
   sshUser: Setting<string>;
 }
 
+/** What one inventory group sets, before any merge. null is "not set by this group". */
+export interface ProbeGroup {
+  name: string;
+  kind: GroupKind;
+  /** The supervised hosts of the group. */
+  hosts: string[];
+  /** In the order written; empty `args` for no argument. */
+  probes: { id: string; args: string }[];
+  driftCheck: boolean | null;
+  onFail: string | null;
+  sshUser: string | null;
+}
+
 /**
  * A power or boot action of the Operation pack, as the Operation screens name it. `on`, `off` and
  * `reset` are the pack's `power` action; `pxe`, `disk` and `bios` its `boot` action, the device of
