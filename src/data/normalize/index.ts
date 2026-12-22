@@ -6,6 +6,7 @@ import type { WireBundle } from '../wire';
 import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
 import { fromAudit } from './audit';
 import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './bbui';
+import { fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromClusterMetrics, fromPromRange } from './metrics';
@@ -19,6 +20,8 @@ export {
   fromBbuiHost,
   fromBbuiJournal,
   fromBbuiThread,
+  fromGpuNow,
+  fromGpuRange,
   fromPromRange,
   fromSupervisionHost,
 };

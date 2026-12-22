@@ -286,6 +286,49 @@ export interface ClusterMetricsWire {
   gpuAllocRatio: PromQueryRangeResponse;
 }
 
+/** An instant query answers a `vector`: one result per series, its sample at the time asked. */
+export interface PromQueryResponse {
+  status: 'success';
+  data: {
+    resultType: 'vector';
+    result: {
+      metric: Record<string, string>;
+      /** [unix time in seconds, sample value as a string]. */
+      value: [number, string];
+    }[];
+  };
+}
+
+/** The instant queries of a host's GPUs table. */
+export type GpuNowQuery =
+  | 'temperature'
+  | 'memoryTemperature'
+  | 'utilization'
+  | 'memoryUsed'
+  | 'memoryCapacity'
+  | 'power'
+  | 'smClock'
+  | 'xid'
+  | 'pcieReplays'
+  | 'energy';
+
+/**
+ * What the GPUs table reads, each answer with the labels `gpu`, `modelName` and `pci_bus_id`, for
+ * the host selected as the other host queries are:
+ *
+ * - temperature: `DCGM_FI_DEV_GPU_TEMP_CELSIUS`
+ * - memoryTemperature: `DCGM_FI_DEV_MEMORY_TEMP_CELSIUS`
+ * - utilization: `DCGM_FI_DEV_GPU_UTIL_RATIO * 100`
+ * - memoryUsed: `DCGM_FI_DEV_FB_USED_BYTES`
+ * - memoryCapacity: `DCGM_FI_DEV_FB_CAPACITY_BYTES`
+ * - power: `DCGM_FI_DEV_BOARD_POWER_WATTS`
+ * - smClock: `DCGM_FI_DEV_SM_CLOCK_HERTZ / 1e6`
+ * - xid: `DCGM_FI_DEV_XID_ERROR`
+ * - pcieReplays: `increase(DCGM_FI_DEV_PCIE_REPLAY_TOTAL[<range>])`
+ * - energy: `increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL[<range>]) / 3.6e6`
+ */
+export type GpuNowWire = Record<GpuNowQuery, PromQueryResponse>;
+
 // ─── BBUI store, API v1 ──────────────────────────────────────────────────────────
 
 /** A note on hosts, kept by BBUI. Times are ISO 8601 in UTC. */

@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { useOutletContext } from 'react-router';
 import { Console } from '../../components/Console';
 import type { ActionJob, LogLine, SlurmJob } from '../../data/model';
+import { Gpus } from './Gpus';
+import type { GpuPresence } from './gpus';
 import type { OpenLogbook } from './HostActionDialogs';
 import { HostLogs } from './HostLogs';
 import { InventoryTab } from './InventoryTab';
@@ -24,6 +26,8 @@ export type HostOutlet = {
   /** The host's actions, for the Journal. */
   actions: ActionJob[];
   paused: boolean;
+  /** The host's GPUs, null for a host with none. */
+  gpus: GpuPresence | null;
   onLogbook: OpenLogbook;
   /** The to-do card, while the host is out of production. */
   todo: ReactNode | undefined;
@@ -34,7 +38,7 @@ export type HostOutlet = {
  * runs twice.
  */
 export function SectionPage() {
-  const { section, input, logs, jobs, actions, paused, onLogbook, todo } =
+  const { section, input, logs, jobs, actions, paused, gpus, onLogbook, todo } =
     useOutletContext<HostOutlet>();
   const { detail, now } = input;
   const { name } = detail.host;
@@ -46,6 +50,7 @@ export function SectionPage() {
           logs={logs}
           jobs={jobs}
           paused={paused}
+          gpus={gpus}
           onLogbook={onLogbook}
           todo={todo}
         />
@@ -54,6 +59,11 @@ export function SectionPage() {
       return <Probes supervision={detail.supervision} group={detail.inventory.group} now={now} />;
     case 'metrics':
       return <Metrics host={name} paused={paused} />;
+    case 'gpus':
+      // A host with no GPU: the page goes to the Overview once its GPU answer has come.
+      return gpus === null ? null : (
+        <Gpus host={name} inventory={detail.inventory} paused={paused} />
+      );
     case 'jobs':
       return <JobsTab input={input} jobs={jobs} />;
     case 'journal':

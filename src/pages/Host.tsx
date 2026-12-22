@@ -12,6 +12,8 @@ import { useNodeAction } from '../components/actions/useNodeAction';
 import { journalOf, lastDay } from '../data/hostJournal';
 import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot } from '../data/source';
+import { useGpuNow } from '../data/useGpuQuery';
+import { CURRENT_RANGE_MS } from '../data/useRangeQuery';
 import { verdictOf } from '../data/verdict';
 import { attentionRows, attentionText } from './host/attention';
 import {
@@ -21,13 +23,14 @@ import {
   type OpenLogbook,
 } from './host/HostActionDialogs';
 import { HostPageHeader } from './host/HostPageHeader';
+import { gpusInTrouble, gpuTempThreshold, hostHasGpus, type GpuPresence } from './host/gpus';
 import { createJobsOn } from './host/jobsOn';
 import { NextLine } from './host/NextLine';
 import { TodoCard } from './host/TodoCard';
 import { productionOf, productionSteps, runStepsOf } from './host/production';
 import { SectionLinks } from './host/SectionLinks';
 import { SystemTiles } from './host/SystemTiles';
-import { redirectOf, sectionOf, type HostSection } from './host/sections';
+import { redirectOf, sectionOf, sectionPath, type HostSection } from './host/sections';
 import type { HostOutlet } from './host/SectionPage';
 import { useStepRun } from './host/useStepRun';
 
@@ -56,6 +59,17 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const running = useSnapshot(
     useCallback((s: Snapshot) => jobsOn(s.jobs.running, name), [jobsOn, name])
   );
+  // The host's GPUs now: the link and its count read them live, whatever the section and the pause.
+  const gpuNow = useGpuNow(name, CURRENT_RANGE_MS, false);
+  // A host has GPUs when its inventory lists them or when they answer: null hides the link and the
+  // section. Before the first answer the inventory gives the count.
+  const gpus: GpuPresence | null = hostHasGpus(detail.inventory.gpus, gpuNow.value)
+    ? {
+        inTrouble: gpusInTrouble(gpuNow.value ?? [], gpuTempThreshold(detail.inventory.probes))
+          .length,
+        total: gpuNow.value?.length ?? detail.inventory.gpus?.length ?? 0,
+      }
+    : null;
   const input = { detail, alerts, events, sources, now };
   const timeZone = useTimeZone();
   const { hosts } = useConfig();
@@ -107,7 +121,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // the links row holds the link that takes the focus when the section changes.
   const row = useRef<HTMLElement>(null);
   const cardHeading = useRef<HTMLHeadingElement>(null);
-  const { hash } = useLocation();
+  const { hash, search } = useLocation();
 
   // A link to #back-to-production, to a host out of production: once the card has rendered on the
   // Overview, its heading takes the focus, which brings it into view. The hash is settled at the
@@ -127,9 +141,14 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // A change of section within the host: the way back to production goes to the card's heading,
   // any other link to its own link in the row. Not on mount: the page's first render is a load.
   const shown = useRef(section);
+  const noGpus = gpus === null;
   useEffect(() => {
     if (shown.current === section) return;
+    const from = shown.current;
     shown.current = section;
+    // A host with no GPU, sent from its GPUs address to its Overview: as for a section the page does
+    // not know, the route focus takes the page's heading.
+    if (from === 'gpus' && noGpus) return;
     // A dialog holds the focus: Cosmos leaves the page behind it focusable, so do not take it.
     if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"]') != null) return;
     // The scroll first, so that the link takes the focus without moving the page again.
@@ -149,7 +168,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         else if (at.right > nav.right) row.current.scrollLeft += at.right - nav.right;
       }
     }
-  }, [section, hash, out]);
+  }, [section, hash, out, noGpus]);
 
   const { probes } = detail.supervision;
   const failed = probes.filter((p) => p.ok === false).length;
@@ -167,6 +186,12 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     (out || run.view !== null) && !(section === 'overview' && out) ? (
       <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
     ) : null;
+
+  // The GPUs section of a host with none, once the answer says so: its Overview, as for a section
+  // the page does not know, with the range and the hash.
+  if (section === 'gpus' && gpus === null && (gpuNow.value !== null || gpuNow.error !== null)) {
+    return <Navigate replace to={{ pathname: sectionPath(name, 'overview'), search, hash }} />;
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -195,6 +220,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         total={probes.length}
         running={running.length}
         journal={journal}
+        gpus={gpus}
       />
       {next}
       <div data-host-section={section}>
@@ -207,6 +233,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
               jobs: running,
               actions,
               paused,
+              gpus,
               onLogbook: openLogbook,
               todo: out ? (
                 <TodoCard

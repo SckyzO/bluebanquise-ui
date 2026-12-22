@@ -5,22 +5,48 @@
 // Memory is bounded by the rings below, allocated once with the world:
 //   cluster: 4 × 360 doubles (time and three series)                      ≈ 12 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
-//   GPUs:    2 counters × 8 B per GPU, 4 GPUs on each GPU host: a few KB, nothing per sample
-import type { HostMetric } from '../data/range';
+//   GPUs:    7 series × 180 samples × 4 B and 2 counters × 8 B per GPU, 4 GPUs on each of the
+//            64 GPU hosts                                                  ≈ 1.3 MB
+import { isGpuMetric, type GpuMetric, type HostMetric } from '../data/range';
 import { GPU_BUS_IDS } from './gpus';
 import { powered } from './power';
 import type { SimHost, Step, World } from './world';
 
-/** Seconds between two samples, as the scrape-and-record interval of the demo. */
-const SAMPLE_MS = 5000;
+/** The time between two samples, in ms: the scrape-and-record interval of the demo. */
+export const SAMPLE_MS = 5000;
 /** 30 minutes of cluster samples. */
 const CLUSTER_POINTS = 360;
-/** 15 minutes of samples per host. */
+/** 15 minutes of samples per host, and per GPU. */
 const HOST_POINTS = 180;
+/** The GPUs of a GPU host. */
+const GPUS = GPU_BUS_IDS.length;
 
 type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio';
 // In the order of a host's rings.
 const HOST_METRICS: readonly HostMetric[] = ['cpu', 'memory', 'temperature', 'powerW'];
+
+/**
+ * The series of a GPU, in the order of its rings: the six of the GPU charts, then the PCIe replays
+ * of each sample. A ring holds its field of GpuSample (GPU_FIELD), in GpuSample's units.
+ */
+const GPU_RING: readonly (GpuMetric | 'gpuReplays')[] = [
+  'gpuTemperature',
+  'gpuMemoryTemperature',
+  'gpuUtilization',
+  'gpuMemoryUsed',
+  'gpuPowerW',
+  'gpuSmClock',
+  'gpuReplays',
+];
+const GPU_FIELD: Record<GpuMetric | 'gpuReplays', keyof GpuSample> = {
+  gpuTemperature: 'temperature',
+  gpuMemoryTemperature: 'memoryTemperature',
+  gpuUtilization: 'utilization',
+  gpuMemoryUsed: 'memoryUsedBytes',
+  gpuPowerW: 'powerW',
+  gpuSmClock: 'smClockHz',
+  gpuReplays: 'replays',
+};
 
 /** The rings of the world's metrics. Sample `n` is at slot `n % capacity`. */
 export interface MetricStore {
@@ -38,13 +64,40 @@ export interface MetricStore {
    * generated past is drawn on. Null for a series with no sample, which has no past to generate.
    */
   scales: Map<string, SeriesScale | null>;
-  /** The index of each GPU host among the GPU hosts, by name. */
-  gpuIndex: Map<string, number>;
   /**
-   * The two counters of each GPU, energy in J then PCIe replays: slot
-   * `(gpuIndex * GPUS + g) * 2 + k`, with `GPUS = GPU_BUS_IDS.length`.
+   * The index of each host among the GPU hosts, by its index in `w.hosts`: -1 for a host with no
+   * GPU. The sample loop reads it at each host, so it is an array, not a map by name.
    */
+  gpuIndex: Int32Array;
+  /** The two counters of each GPU, energy in J then PCIe replays: GPU slot `gs` at `gs * 2`. */
   gpuCounters: Float64Array;
+  /**
+   * The rings of each GPU, in GPU_RING's order: ring `r` of GPU slot `gs` starts at
+   * `gpuRing(gs, r)`, and sample `n` is `n % HOST_POINTS` into it.
+   */
+  gpus: Float32Array;
+}
+
+/**
+ * The slot of GPU `g` of the GPU host `n` (its `gpuIndex`): where its counters and its rings are.
+ * Its counters start at `slot * 2`, its rings at `gpuRing(slot, 0)`.
+ */
+const gpuSlot = (n: number, g: number): number => n * GPUS + g;
+
+/** Where ring `r` of GPU slot `gs` starts in `MetricStore.gpus`. */
+const gpuRing = (gs: number, r: number): number => (gs * GPU_RING.length + r) * HOST_POINTS;
+
+/**
+ * The slot of GPU `g` of host `name`. It throws for a host the inventory does not have, a host with
+ * no GPU, or a GPU the host does not have.
+ */
+function gpuSlotOf(m: MetricStore, name: string, g: number): number {
+  const i = m.index.get(name);
+  if (i === undefined) throw new Error(`${name} is not in the inventory`);
+  const n = m.gpuIndex[i];
+  if (n < 0) throw new Error(`${name} has no GPU`);
+  if (!Number.isInteger(g) || g < 0 || g >= GPUS) throw new RangeError(`${name} has no GPU ${g}`);
+  return gpuSlot(n, g);
 }
 
 export interface SeriesScale {
@@ -53,28 +106,36 @@ export interface SeriesScale {
   mean: number;
 }
 
-/** The key of a series in `MetricStore.scales`. */
-export const seriesKey = (metric: string, host: string | undefined): string =>
-  `${metric}/${host ?? ''}`;
+/** The key of a series in `MetricStore.scales`; the one of a GPU's series also names the GPU. */
+export const seriesKey = (metric: string, host: string | undefined, gpu?: number): string =>
+  gpu === undefined ? `${metric}/${host ?? ''}` : `${metric}/${host ?? ''}/${gpu}`;
 
-function scaleOf(values: number[]): SeriesScale | null {
-  const finite = values.filter(Number.isFinite);
-  if (finite.length === 0) return null;
-  return {
-    min: Math.min(...finite),
-    max: Math.max(...finite),
-    mean: finite.reduce((a, b) => a + b, 0) / finite.length,
-  };
+// One pass and no copy: the backfill takes the scale of every series of the world.
+function scaleOf(values: ArrayLike<number>): SeriesScale | null {
+  let min = Infinity;
+  let max = -Infinity;
+  let sum = 0;
+  let finite = 0;
+  for (let k = 0; k < values.length; k++) {
+    const v = values[k];
+    if (!Number.isFinite(v)) continue;
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+    sum += v;
+    finite++;
+  }
+  return finite === 0 ? null : { min, max, mean: sum / finite };
 }
 
 export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
-  const gpuIndex = new Map<string, number>();
-  hosts.forEach((h) => {
-    if (h.group.gpus > 0) gpuIndex.set(h.inv.name, gpuIndex.size);
+  const gpuIndex = new Int32Array(hosts.length).fill(-1);
+  let gpuHosts = 0;
+  hosts.forEach((h, i) => {
+    if (h.group.gpus > 0) gpuIndex[i] = gpuHosts++;
   });
   // Every GPU counter starts at 0, as after a driver reload: a world made later (a lab reset) then
   // reads to Prometheus as a counter reset, not as a drop it counts in full.
-  const gpuCounters = new Float64Array(gpuIndex.size * GPU_BUS_IDS.length * 2);
+  const gpuCounters = new Float64Array(gpuHosts * GPUS * 2);
   return {
     samples: 0,
     times: new Float64Array(CLUSTER_POINTS),
@@ -88,6 +149,7 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
     scales: new Map(),
     gpuIndex,
     gpuCounters,
+    gpus: new Float32Array(gpuHosts * GPUS * GPU_RING.length * HOST_POINTS),
   };
 }
 
@@ -145,13 +207,14 @@ export function loadRatio(h: SimHost, shift = 0): number {
 /**
  * The four host series at `t`, in HOST_METRICS order; the power is NaN while the BMC is mute. A
  * host without power (`powered`) has no load and no memory used, and its chassis is at the room's
- * temperature.
+ * temperature. `wave` is `gpuWave(t)`, which the sample loop computes once for every host.
  */
 export function hostSample(
   h: SimHost,
   i: number,
   t: number,
-  shift: number
+  shift: number,
+  wave = gpuWave(t)
 ): [number, number, number, number] {
   const s = Math.floor(t / 1000);
   const u = (m: number) => hash(i, m, s); // [0, 1)
@@ -181,7 +244,7 @@ export function hostSample(
   const boost = Math.max(h.heat, 'gpu_nvidia' in h.faults ? 22 : 0);
   const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2 + boost;
   const base = gpus ? 900 + r * 3700 : h.slurm !== null ? 320 + r * 560 : 420 + u(3) * 60;
-  const swing = gpus ? 1 + 0.1 * gpuWave(t) : h.slurm !== null ? 1 + 0.05 * jobWave(t) : 1;
+  const swing = gpus ? 1 + 0.1 * wave : h.slurm !== null ? 1 + 0.05 * jobWave(t) : 1;
   return [load, mem, temp, watts(base * swing + n(4) * 30)];
 }
 
@@ -206,9 +269,16 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /**
  * GPU `g` of host `h` (index `i` in `w.hosts`) at `t`. A GPU is busy when a job holds it. Only GPU 2
- * takes the heat of a scenario. The noise is a hash, so nothing is drawn from `w.rand`.
+ * takes the heat of a scenario. The noise is a hash, so nothing is drawn from `w.rand`. `wave` is
+ * `gpuWave(t)`, which the sample loop computes once for every GPU.
  */
-export function gpuSample(h: SimHost, i: number, g: number, t: number): GpuSample {
+export function gpuSample(
+  h: SimHost,
+  i: number,
+  g: number,
+  t: number,
+  wave = gpuWave(t)
+): GpuSample {
   if (!powered(h) || t < h.upAt) {
     return {
       temperature: NaN,
@@ -224,7 +294,6 @@ export function gpuSample(h: SimHost, i: number, g: number, t: number): GpuSampl
   // Gauge `k` of this GPU: a base that holds, and the noise of this second, both in [0, 1).
   const base = (k: number) => hash(i, 40 + 8 * g + k, 0);
   const noise = (k: number) => hash(i, 40 + 8 * g + k, s) - 0.5;
-  const wave = gpuWave(t);
   const busy = h.slurm !== null && g < h.slurm.gpuAlloc;
   const heat = g === 2 ? h.heat : 0;
   const fallen = (h.xid[g] ?? 0) !== 0;
@@ -278,11 +347,12 @@ export function gpuSample(h: SimHost, i: number, g: number, t: number): GpuSampl
   };
 }
 
-/** The energy (J) and PCIe replays GPU `g` of host `name` has counted since its driver loaded. */
+/**
+ * The energy (J) and PCIe replays GPU `g` of host `name` has counted since its driver loaded. It
+ * throws for a host with no GPU, or a GPU the host does not have.
+ */
 export function gpuTotals(w: World, name: string, g: number): { energyJ: number; replays: number } {
-  const n = w.metrics.gpuIndex.get(name);
-  if (n === undefined) throw new Error(`${name} has no GPU`);
-  const at = (n * GPU_BUS_IDS.length + g) * 2;
+  const at = gpuSlotOf(w.metrics, name, g) * 2;
   return { energyJ: w.metrics.gpuCounters[at], replays: w.metrics.gpuCounters[at + 1] };
 }
 
@@ -299,32 +369,61 @@ const gpuDrift = (t: number) =>
   0.012 * sine(t, 23 * MIN, 0.4) +
   0.005 * (hash(6, 7, Math.floor(t / 30_000)) * 2 - 1);
 
-// Takes the sample at `t`: every host, then the cluster sums. `shift` is the backfill's drift of the
-// CPUs, `gpuShift` the one of the GPUs. `count` is false in the backfill: the past it draws adds
-// nothing to the GPU counters, which only live samples advance.
-function sample(w: World, t: number, shift = 0, gpuShift = 0, count = true): void {
+interface SampleOptions {
+  /** The backfill's drift of the CPU allocation. */
+  shift: number;
+  /** The backfill's drift of the GPU allocation. */
+  gpuShift: number;
+  /**
+   * Whether the sample reads the GPUs. The backfill's oldest do not: the GPU rings keep the last
+   * HOST_POINTS samples only, and no cluster sum reads a GPU.
+   */
+  readGpus: boolean;
+  /**
+   * Whether the sample advances the GPU counters. The backfill's do not: the past they draw adds
+   * nothing to the counters, which only live samples advance.
+   */
+  count: boolean;
+}
+
+const LIVE: SampleOptions = { shift: 0, gpuShift: 0, readGpus: true, count: true };
+
+// Takes the sample at `t`: every host and its GPUs, then the cluster sums.
+function sample(
+  w: World,
+  t: number,
+  { shift, gpuShift, readGpus, count }: SampleOptions = LIVE
+): void {
   const m = w.metrics;
   const s = m.samples++;
   const slot = s % CLUSTER_POINTS;
+  const point = s % HOST_POINTS;
+  // The GPU jobs' wave is the same for every host and every GPU at `t`.
+  const wave = gpuWave(t);
   let watts = 0;
   let alloc = 0;
   let cpus = 0;
   let gpuAlloc = 0;
   let gpus = 0;
   w.hosts.forEach((h, i) => {
-    const values = hostSample(h, i, t, shift);
+    const values = hostSample(h, i, t, shift, wave);
     values.forEach((v, k) => {
-      m.hosts[(i * HOST_METRICS.length + k) * HOST_POINTS + (s % HOST_POINTS)] = v;
+      m.hosts[(i * HOST_METRICS.length + k) * HOST_POINTS + point] = v;
     });
     // The IPMI sum has nothing for a BMC that does not answer.
     watts += Number.isNaN(values[3]) ? 0 : values[3];
-    const n = m.gpuIndex.get(h.inv.name);
-    if (n !== undefined && count) {
-      for (let g = 0; g < GPU_BUS_IDS.length; g++) {
-        const v = gpuSample(h, i, g, t);
-        const at = (n * GPU_BUS_IDS.length + g) * 2;
-        if (Number.isFinite(v.powerW)) m.gpuCounters[at] += (v.powerW * SAMPLE_MS) / 1000;
-        m.gpuCounters[at + 1] += v.replays;
+    const n = m.gpuIndex[i];
+    if (n >= 0 && readGpus) {
+      for (let g = 0; g < GPUS; g++) {
+        const v = gpuSample(h, i, g, t, wave);
+        const gs = gpuSlot(n, g);
+        for (let r = 0; r < GPU_RING.length; r++) {
+          m.gpus[gpuRing(gs, r) + point] = v[GPU_FIELD[GPU_RING[r]]];
+        }
+        if (count) {
+          if (Number.isFinite(v.powerW)) m.gpuCounters[gs * 2] += (v.powerW * SAMPLE_MS) / 1000;
+          m.gpuCounters[gs * 2 + 1] += v.replays;
+        }
       }
     }
     if (h.slurm !== null) {
@@ -350,7 +449,12 @@ function sample(w: World, t: number, shift = 0, gpuShift = 0, count = true): voi
 export function backfillMetrics(w: World): void {
   for (let k = CLUSTER_POINTS - 1; k >= 0; k--) {
     const t = w.now - k * SAMPLE_MS;
-    sample(w, t, allocDrift(t) - allocDrift(w.now), gpuDrift(t) - gpuDrift(w.now), false);
+    sample(w, t, {
+      shift: allocDrift(t) - allocDrift(w.now),
+      gpuShift: gpuDrift(t) - gpuDrift(w.now),
+      readGpus: k < HOST_POINTS,
+      count: false,
+    });
   }
   // The scale of every series is fixed here, from the ring as it is backfilled: the generated past
   // does not follow the ring as it slides.
@@ -373,6 +477,21 @@ export function backfillMetrics(w: World): void {
       scales.set(seriesKey(metric, h.inv.name), scaleOf(values));
     }
   }
+  // Each GPU's chart series. The replays have no scale: no range query draws their past, and the
+  // GPUs table counts them from their ring and their counter. The backfill has filled every ring,
+  // so a ring is its window.
+  w.hosts.forEach((h, i) => {
+    const n = w.metrics.gpuIndex[i];
+    if (n < 0) return;
+    for (let g = 0; g < GPUS; g++) {
+      GPU_RING.forEach((metric, r) => {
+        if (!isGpuMetric(metric)) return;
+        const at = gpuRing(gpuSlot(n, g), r);
+        const ring = w.metrics.gpus.subarray(at, at + HOST_POINTS);
+        scales.set(seriesKey(metric, h.inv.name, g), scaleOf(ring));
+      });
+    }
+  });
 }
 
 /** A step of the tick: takes a sample when 5 s have passed since the last one. */
@@ -414,4 +533,19 @@ export function hostSeries(w: World, name: string, metric: HostMetric): [number,
     HOST_POINTS,
     (s) => w.metrics.hosts[(i * HOST_METRICS.length + k) * HOST_POINTS + (s % HOST_POINTS)]
   );
+}
+
+/**
+ * The series of GPU `g` of a host (15 minutes), as [time ms, value] pairs in GpuSample's units; NaN
+ * is a missing sample. It throws for a host the inventory does not have, a host with no GPU, or a
+ * GPU the host does not have.
+ */
+export function gpuSeries(
+  w: World,
+  name: string,
+  g: number,
+  metric: GpuMetric | 'gpuReplays'
+): [number, number][] {
+  const at = gpuRing(gpuSlotOf(w.metrics, name, g), GPU_RING.indexOf(metric));
+  return window(w.metrics, HOST_POINTS, (s) => w.metrics.gpus[at + (s % HOST_POINTS)]);
 }

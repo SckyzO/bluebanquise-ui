@@ -1,8 +1,23 @@
 // The history a range query reads: the measured samples where the rings have them, and a generated
 // past before them. The demo has no recorded past, so a 7-day chart shows a daily rhythm on the
 // scale of the series, and joins the measured samples without a jump.
-import { isClusterMetric, type RangeMetric, type RangeQuery } from '../data/range';
-import { clusterSeries, hash, hostSeries, OUT_OF_MEMORY_USED, seriesKey } from './metrics';
+import {
+  isClusterMetric,
+  isGpuMetric,
+  type GpuMetric,
+  type GpuRangeQuery,
+  type RangeMetric,
+  type RangeQuery,
+} from '../data/range';
+import {
+  clusterSeries,
+  gpuSeries,
+  hash,
+  hostSeries,
+  OUT_OF_MEMORY_USED,
+  seriesKey,
+  type SeriesScale,
+} from './metrics';
 import type { World } from './world';
 
 const MIN = 60_000;
@@ -22,11 +37,18 @@ function idOf(text: string): number {
 /**
  * Where the measured history of a series starts: the run start, or the oldest sample its ring
  * still holds once the run has outlived the ring. Before it, a range query answers with the
- * generated past.
+ * generated past. A GPU series reads the host's GPU 0, and throws for a host with no GPU.
  */
-export function measuredSince(w: World, metric: RangeMetric, host?: string): number {
-  const oldest = measured(w, { metric, host })[0];
+export function measuredSince(w: World, metric: RangeMetric | GpuMetric, host?: string): number {
+  // Every GPU of a host is sampled at once: GPU 0's ring says when all of them start.
+  const ring = isGpuMetric(metric) ? gpuMeasured(w, metric, host) : measured(w, { metric, host });
+  const oldest = ring[0];
   return oldest === undefined ? w.runStart : Math.max(w.runStart, oldest[0]);
+}
+
+function gpuMeasured(w: World, metric: GpuMetric, host: string | undefined): [number, number][] {
+  if (host === undefined) throw new Error(`${metric} is a GPU metric: it needs a host`);
+  return gpuSeries(w, host, 0, metric);
 }
 
 function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, number][] {
@@ -49,22 +71,60 @@ function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, nu
  * past. A step of 0 or less, or NaN, is a RangeError.
  */
 export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
-  if (!(q.stepMs > 0)) throw new RangeError('The step must be more than 0 ms');
   const ring = measured(w, q);
-  if (ring.length === 0) return [];
-  const id = idOf(`${w.seed}/${seriesKey(q.metric, q.host)}`);
+  const key = seriesKey(q.metric, q.host);
+  const ratio = q.metric === 'cpuAllocRatio' || q.metric === 'gpuAllocRatio';
+  const bounds: [number, number] | undefined = ratio ? [0, 1] : undefined;
+  // Its past before that time has no sample left to slide to: the step is the fault.
+  const fullSince =
+    q.metric === 'memory' && q.host !== undefined
+      ? (w.byName.get(q.host)?.outOfMemorySince ?? null)
+      : null;
   // The scale is the one of the world's start, so the past stays where it was drawn.
-  const scale = w.metrics.scales.get(seriesKey(q.metric, q.host)) ?? null;
+  const scale = w.metrics.scales.get(key) ?? null;
+  return seriesOver(w, key, ring, scale, { ratio, bounds, fullSince }, q);
+}
+
+/**
+ * The series of GPU `gpu` of `q.host`, as `rangeSeries` draws a host's: its ring, and a generated
+ * past on its own scale before it. The utilization stays in [0, 1]. It throws for a host the
+ * inventory does not have, a host with no GPU, or a GPU the host does not have.
+ */
+export function gpuRangeSeries(w: World, q: GpuRangeQuery, gpu: number): [number, number][] {
+  const ring = gpuSeries(w, q.host, gpu, q.metric);
+  const key = seriesKey(q.metric, q.host, gpu);
+  const bounds: [number, number] | undefined = q.metric === 'gpuUtilization' ? [0, 1] : undefined;
+  const scale = w.metrics.scales.get(key) ?? null;
+  return seriesOver(w, key, ring, scale, { ratio: false, bounds, fullSince: null }, q);
+}
+
+/**
+ * What `rangeSeries` draws from a ring: the series `key`, its `ring` and its `scale`, at the times
+ * of `q`. `ratio` gives its past the slow wander of an allocation ratio in place of white noise.
+ * `bounds` holds that past in a range; without them, the past of a series whose scale never went
+ * below 0 stays at 0 or above. `fullSince` is when a host ran out of memory, for its memory series.
+ */
+function seriesOver(
+  w: World,
+  key: string,
+  ring: [number, number][],
+  scale: SeriesScale | null,
+  opts: { ratio: boolean; bounds?: [number, number]; fullSince: number | null },
+  q: { start: number; end: number; stepMs: number }
+): [number, number][] {
+  if (!(q.stepMs > 0)) throw new RangeError('The step must be more than 0 ms');
+  if (ring.length === 0) return [];
+  const id = idOf(`${w.seed}/${key}`);
   const { min, max, mean } = scale ?? { min: 0, max: 0, mean: 0 };
   const range = max - min;
-  const isRatio = q.metric === 'cpuAllocRatio' || q.metric === 'gpuAllocRatio';
+  const { ratio, bounds, fullSince } = opts;
   const phase = hash(id, 2, 0) * 2 * Math.PI;
   const slowPhases = [hash(id, 3, 0), hash(id, 4, 0)].map((h) => h * 2 * Math.PI);
 
   // What lifts the generated past off the daily sine. The ratios wander as their ring does: slow
   // sines, hash phases, about as wide as the ring's spread. Any other series gets white noise.
   const wander = (t: number, noise: number): number =>
-    isRatio
+    ratio
       ? range *
         (0.3 * Math.sin((2 * Math.PI * t) / (13 * MIN) + slowPhases[0]) +
           0.2 * Math.sin((2 * Math.PI * t) / (31 * MIN) + slowPhases[1]) +
@@ -73,16 +133,11 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
 
   const generated = (t: number, noise: number): number => {
     const v = mean + 0.3 * range * Math.sin((2 * Math.PI * t) / DAY + phase) + wander(t, noise);
-    if (isRatio) return Math.min(1, Math.max(0, v));
+    if (bounds !== undefined) return Math.min(bounds[1], Math.max(bounds[0], v));
     return min >= 0 ? Math.max(0, v) : v;
   };
 
   const [oldestT, oldestV] = ring[0];
-  // Its past before that time has no sample left to slide to: the step is the fault.
-  const fullSince =
-    q.metric === 'memory' && q.host !== undefined
-      ? (w.byName.get(q.host)?.outOfMemorySince ?? null)
-      : null;
   const fullBeforeRing = fullSince !== null && fullSince <= oldestT;
   // What the generated past is off by at the seam, and slides away over BLEND_MS.
   const offset = Number.isNaN(oldestV) ? 0 : oldestV - generated(oldestT, 0);

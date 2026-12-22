@@ -1,6 +1,6 @@
 // The Director: the demo's script. It runs a scenario step by step, or on autoplay, against the
 // world of the simulator. It is not part of the DataSource: phase 2 has no Director.
-import type { RangeMetric } from '../data/range';
+import type { GpuMetric, RangeMetric } from '../data/range';
 import type { ActionRequest } from '../data/runAction';
 import type { Identity } from '../data/source';
 import { measuredSince } from './history';
@@ -41,9 +41,10 @@ export interface Director {
   runStart(): number;
   /**
    * Where the measured history of a series starts, ms since 1970: the run start, or the oldest
-   * sample its ring still holds. Before it, the history of a range query is generated.
+   * sample its ring still holds. Before it, the history of a range query is generated. A GPU
+   * series reads the host's GPU 0, and throws for a host with no GPU.
    */
-  measuredSince(metric: RangeMetric, host?: string): number;
+  measuredSince(metric: RangeMetric | GpuMetric, host?: string): number;
   /**
    * The demo's stand-in for the login: who the store answers to (a viewer reads no journal). It
    * publishes when the identity changes. The data source of phase 2 has no Director: the server

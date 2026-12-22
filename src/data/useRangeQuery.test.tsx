@@ -24,6 +24,8 @@ function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
     queryLogs: () => Promise.resolve([]),
     tailLogs: () => () => {},
     queryRange,
+    queryGpuRange: () => Promise.resolve([]),
+    queryGpus: () => Promise.resolve([]),
     act: {
       ack: unused,
       maintStart: unused,

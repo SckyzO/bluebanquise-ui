@@ -1,6 +1,8 @@
+import { Gpu } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import {
   HOST_SECTIONS,
+  SECTION_ICONS,
   SECTION_LABELS,
   redirectOf,
   sectionHref,
@@ -17,6 +19,7 @@ describe('the host sections', () => {
       'overview',
       'probes',
       'metrics',
+      'gpus',
       'jobs',
       'journal',
       'logs',
@@ -27,18 +30,21 @@ describe('the host sections', () => {
       'Overview',
       'Probes',
       'Metrics',
+      'GPUs',
       'Jobs',
       'Journal',
       'Logs',
       'Console',
       'Inventory',
     ]);
+    expect(SECTION_ICONS.gpus).toBe(Gpu);
   });
 
   it('sectionOf reads the rest of the URL: none is the Overview, a sub-page is itself, else null', () => {
     expect(sectionOf(undefined)).toBe('overview');
     expect(sectionOf('')).toBe('overview');
     expect(sectionOf('logs')).toBe('logs');
+    expect(sectionOf('gpus')).toBe('gpus');
     for (const rest of ['overview', 'events', 'nope', 'logs/x']) {
       expect(sectionOf(rest), rest).toBeNull();
     }

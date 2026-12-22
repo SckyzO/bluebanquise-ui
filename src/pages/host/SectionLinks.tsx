@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from 'react';
+import type { GpuPresence } from './gpus';
 import { SectionLink } from './SectionLink';
 import { HOST_SECTIONS, SECTION_ICONS, SECTION_LABELS, type HostSection } from './sections';
 
@@ -24,7 +25,7 @@ function Count({ shown, said, danger }: { shown: string; said: string; danger?: 
 /**
  * The host page's row of section links: a `nav` of links, not tabs, since a section is a route.
  * The current one has `aria-current="page"`. The row scrolls sideways inside itself on a narrow
- * screen, and never moves the page.
+ * screen, and never moves the page. GPUs shows on a host with GPUs only.
  */
 export function SectionLinks({
   current,
@@ -32,6 +33,7 @@ export function SectionLinks({
   total,
   running,
   journal,
+  gpus,
   ref,
 }: {
   current: HostSection;
@@ -42,6 +44,8 @@ export function SectionLinks({
   running: number;
   /** The Journal's lines of the last 24 h. */
   journal: number;
+  /** The host's GPUs, null for a host with none. */
+  gpus: GpuPresence | null;
   ref?: Ref<HTMLElement>;
 }) {
   const counts: Partial<Record<HostSection, ReactNode>> = {
@@ -52,6 +56,14 @@ export function SectionLinks({
     jobs: <Count shown={String(running)} said={`: ${running} running`} />,
     journal:
       journal > 0 ? <Count shown={String(journal)} said={`: ${journal} in 24 h`} /> : undefined,
+    gpus:
+      gpus !== null && gpus.inTrouble > 0 ? (
+        <Count
+          shown={String(gpus.inTrouble)}
+          said={`: ${gpus.inTrouble} of ${gpus.total} in trouble`}
+          danger
+        />
+      ) : undefined,
   };
   return (
     <nav
@@ -63,7 +75,7 @@ export function SectionLinks({
       // `relative`: the screen-reader words of a count are absolute, and stay inside the scroll box.
       className="relative flex w-0 min-w-full gap-1 overflow-x-auto rounded-xl border border-(--color-border) p-1"
     >
-      {HOST_SECTIONS.map((section) => {
+      {HOST_SECTIONS.filter((section) => section !== 'gpus' || gpus !== null).map((section) => {
         const Icon = SECTION_ICONS[section];
         const active = section === current;
         return (

@@ -64,8 +64,40 @@ export interface InventoryHost {
   /** null for a host without InfiniBand. */
   ibIp: string | null;
   bmcIp: string;
+  /**
+   * The GPU names of `hw_specs.gpu`: `[]` for `none`, absent when the inventory does not say.
+   */
+  gpus?: string[];
   /** Supervision probes of its group, the SSH gate first, then by id, the drift check last. */
   probes: ProbeDef[];
+}
+
+/** The series of one GPU of a host, by its `gpu` index. */
+export interface GpuSeries {
+  gpu: number;
+  series: Series;
+}
+
+/** One GPU of a host: what it is, and its numbers now. `null` is a number with no sample. */
+export interface HostGpu {
+  index: number;
+  model: string;
+  busId: string;
+  /** °C. */
+  temperature: number | null;
+  memoryTemperature: number | null;
+  /** Percent. */
+  utilization: number | null;
+  memoryUsedBytes: number | null;
+  memoryCapacityBytes: number | null;
+  powerW: number | null;
+  smClockMHz: number | null;
+  /** The last Xid, 0 for none. */
+  xid: number | null;
+  /** The increase over the range. */
+  pcieReplays: number | null;
+  /** The increase over the range. */
+  energyKWh: number | null;
 }
 
 /** A Supervision probe as its group's `probes.yml` defines it. */

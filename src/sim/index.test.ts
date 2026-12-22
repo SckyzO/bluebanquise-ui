@@ -1124,3 +1124,34 @@ describe('plans through the source', () => {
     expect(ending.outSince).toBe(NOW);
   });
 });
+
+describe('the GPU answers of the source', () => {
+  it('answers the GPUs of g042 and none for c017', async () => {
+    const source = createSimulatorSource();
+    const q = { start: NOW - 30 * 60_000, end: NOW };
+    expect(await source.queryGpus({ host: 'g042', ...q })).toHaveLength(4);
+    expect(await source.queryGpus({ host: 'c017', ...q })).toHaveLength(0);
+  });
+
+  it('rejects the GPUs of an unknown host', async () => {
+    const source = createSimulatorSource();
+    await expect(
+      source.queryGpuRange({
+        metric: 'gpuTemperature',
+        host: 'nope',
+        start: NOW - 60_000,
+        end: NOW,
+        stepMs: 5000,
+      })
+    ).rejects.toThrow('nope is not in the inventory');
+    await expect(source.queryGpus({ host: 'nope', start: NOW - 60_000, end: NOW })).rejects.toThrow(
+      'nope is not in the inventory'
+    );
+  });
+
+  it('lists the inventory GPUs of g042 and none for c017', () => {
+    const source = createSimulatorSource();
+    expect(source.hostDetail('g042')!.inventory.gpus).toHaveLength(4);
+    expect(source.hostDetail('c017')!.inventory.gpus).toEqual([]);
+  });
+});

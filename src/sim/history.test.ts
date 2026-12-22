@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stepFor } from '../data/range';
-import { rangeSeries } from './history';
-import { clusterSeries, hostSeries, sampleMetrics } from './metrics';
+import { gpuRangeSeries, measuredSince, rangeSeries } from './history';
+import { clusterSeries, gpuSeries, hostSeries, sampleMetrics } from './metrics';
 import { createWorld } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -248,8 +248,78 @@ describe('rangeSeries', () => {
     }
   );
 
+  it('gives the host series the same values as before', () => {
+    // The first 5 points of this answer, taken before the GPU series shared its code.
+    const got = rangeSeries(createWorld(NOW), {
+      metric: 'temperature',
+      host: 'c017',
+      start: NOW - 6 * HOUR,
+      end: NOW,
+      stepMs: 60_000,
+    });
+    expect(got.slice(0, 5)).toEqual([
+      [1796958060000, 37.56663946102394],
+      [1796958120000, 37.68199905438121],
+      [1796958180000, 37.50191240661184],
+      [1796958240000, 37.98908093252728],
+      [1796958300000, 37.6809425162027],
+    ]);
+  });
+
   it('is fed by no real clock or random source', () => {
     const text = readFileSync('src/sim/history.ts', 'utf8');
     expect(text).not.toMatch(/Date\.now|Math\.random|setTimeout|setInterval/);
+  });
+});
+
+describe('gpuRangeSeries', () => {
+  it("draws a GPU series' past on its own scale, joined to the ring", () => {
+    const w = createWorld(NOW);
+    const got = gpuRangeSeries(
+      w,
+      { metric: 'gpuUtilization', host: 'g042', start: NOW - 6 * HOUR, end: NOW, stepMs: 60_000 },
+      0
+    );
+    expect(got).toHaveLength(Math.ceil((6 * HOUR) / 60_000));
+    for (const [, v] of got) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+    const ring = gpuSeries(w, 'g042', 0, 'gpuUtilization');
+    expect(got[got.length - 1]).toEqual(ring[ring.length - 1]);
+    // Its own scale: the past stays about the busy GPU's ring, not on another series' scale.
+    const values = ring.map(([, v]) => v);
+    const [low, high] = [Math.min(...values), Math.max(...values)];
+    const past = got.filter(([t]) => t < ring[0][0]).map(([, v]) => v);
+    expect(past.length).toBeGreaterThan(300);
+    expect(Math.min(...past)).toBeGreaterThanOrEqual(low - (high - low));
+    expect(Math.max(...past)).toBeLessThanOrEqual(high + (high - low));
+  });
+
+  it('gives each GPU its own past', () => {
+    const w = createWorld(NOW);
+    const q = {
+      metric: 'gpuTemperature' as const,
+      host: 'g042',
+      start: NOW - 24 * HOUR,
+      end: NOW - HOUR,
+      stepMs: 240_000,
+    };
+    expect(gpuRangeSeries(w, q, 0)).not.toEqual(gpuRangeSeries(w, q, 1));
+  });
+});
+
+describe('measuredSince', () => {
+  it('measures a GPU series from the run start, as the host ones', () => {
+    const w = createWorld(NOW);
+    expect(measuredSince(w, 'gpuPowerW', 'g042')).toBe(measuredSince(w, 'powerW', 'g042'));
+    expect(measuredSince(w, 'gpuPowerW', 'g042')).toBe(w.runStart);
+    // Once the run outlives the rings, both start at their oldest sample.
+    w.now = NOW + 20 * MIN;
+    for (let t = NOW + 5000; t <= w.now; t += 5000) sampleMetrics(w, t);
+    expect(measuredSince(w, 'gpuPowerW', 'g042')).toBe(measuredSince(w, 'powerW', 'g042'));
+    expect(measuredSince(w, 'gpuPowerW', 'g042')).toBeGreaterThan(w.runStart);
+    // A host with no GPU has no GPU series to measure.
+    expect(() => measuredSince(w, 'gpuPowerW', 'c017')).toThrow('c017 has no GPU');
   });
 });

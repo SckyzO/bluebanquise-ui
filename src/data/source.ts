@@ -10,7 +10,9 @@ import {
 } from 'react';
 import type { LogQuery } from './logQuery';
 import type {
+  GpuSeries,
   HostDetail,
+  HostGpu,
   JournalPage,
   JournalQuery,
   JournalThread,
@@ -20,7 +22,7 @@ import type {
   Snapshot,
 } from './model';
 import type { PlanInput } from './plans';
-import type { RangeQuery } from './range';
+import type { GpuRangeQuery, RangeQuery } from './range';
 import type { ActionRecord } from './runAction';
 import type { BbuiLogbookPost } from './wire';
 
@@ -166,6 +168,17 @@ export interface DataSource {
    * what it has, or a generated past, as the simulator does. Rejects an unknown host.
    */
   queryRange(q: RangeQuery): Promise<Series>;
+  /**
+   * One `query_range` for a chart of the GPUs: one series per GPU of the host, by `gpu`. Rejects
+   * an unknown host.
+   */
+  queryGpuRange(q: GpuRangeQuery): Promise<GpuSeries[]>;
+  /**
+   * The GPUs of a host and their numbers at `end`: one `GET /api/v1/query` per number of the GPUs
+   * table (dcgm-exporter's families, see `GpuNowWire`), the increases over `(start, end]`. Empty
+   * for a host with no GPU or that does not answer. Rejects an unknown host.
+   */
+  queryGpus(q: { host: string; start: number; end: number }): Promise<HostGpu[]>;
   /**
    * `GET /api/v1/journal`: a page of what was done through BBUI, newest first. Rejects for a viewer,
    * who reads no free text (phase 2: 403).
