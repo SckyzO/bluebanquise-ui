@@ -146,9 +146,9 @@ async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<numb
   if (live) io.out(`bbui: serving live ${where}, ${live.users.users().size} WebUI user(s)`);
   else io.out(`bbui: serving the demo ${where}`);
   await io.waitForStop();
-  await running.stop();
-  // Last: a reader who still waited had the time of the server's own stop to get an answer.
+  // Before the server's own stop, which waits for the readers this lets go.
   stop.abort();
+  await running.stop();
   return 0;
 }
 

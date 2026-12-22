@@ -27,13 +27,17 @@ export function listenOn(server: Server, port: number, host: string): Promise<vo
   });
 }
 
-/** Closes a server: its idle connections at once, the others after 5 s. */
+/** Closes a server: each connection once its answer has gone, and what is left after 5 s. */
 export function closeServer(server: Server): Promise<void> {
   return new Promise((done) => {
-    // A browser keeps its connection open: without this, close() would wait for it.
+    // A browser keeps its connection open: without this, close() would wait for it. Again and again,
+    // as an answer under way leaves its connection open too when it ends.
+    const idle = setInterval(() => server.closeIdleConnections(), 100);
     const force = setTimeout(() => server.closeAllConnections(), 5000);
+    idle.unref();
     force.unref();
     server.once('close', () => {
+      clearInterval(idle);
       clearTimeout(force);
       done();
     });

@@ -317,9 +317,14 @@ describe('main in live mode', () => {
     ]);
   });
 
-  it('stops without waiting for a slurmrestd that does not answer', async () => {
+  it.each([
+    ['its reader has left', true],
+    ['its reader still waits', false],
+  ])('stops at once when slurmrestd does not answer and %s', async (_, leaves) => {
     let asked = false;
     let left = false;
+    let waiting: Promise<Response> | undefined;
+    let began = 0;
     const tool = createHttpServer((_req, res) => {
       asked = true;
       res.once('close', () => (left = true));
@@ -338,11 +343,18 @@ describe('main in live mode', () => {
         const init = { headers: login('jdoe'), signal: reader.signal };
         const reading = get('/relay/slurmrestd/jobs', init);
         await expect.poll(() => asked).toBe(true);
-        // The request goes on without its reader: others may wait for it.
-        reader.abort();
-        await expect(reading).rejects.toThrow('aborted');
+        if (leaves) {
+          // The request goes on without its reader: others may wait for it.
+          reader.abort();
+          await expect(reading).rejects.toThrow('aborted');
+        } else {
+          waiting = reading;
+        }
         expect(left).toBe(false);
+        began = performance.now();
       });
+      expect(performance.now() - began).toBeLessThan(2000);
+      if (waiting) expect((await waiting).status).toBe(502);
       // A request left open would hold the process for the relay's 30 seconds.
       await expect.poll(() => left).toBe(true);
       expect(err).toEqual([]);
