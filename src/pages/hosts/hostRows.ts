@@ -33,18 +33,22 @@ export function inInventory(names: string[] | null, known: ReadonlySet<string>):
 }
 
 /**
- * The hosts in the picked states (every host when none is picked) and in the node set (every host
- * when there is none), worst first, then by name.
+ * The hosts in the picked states (every host when none is picked), in the node set and among the
+ * members of the group (every host when there is none), worst first, then by name.
  */
 export function hostsInStates(
   hosts: Host[],
   states: Set<PackState>,
-  nodes: string[] | null = null
+  nodes: string[] | null = null,
+  members: ReadonlySet<string> | null = null
 ): Host[] {
   const inSet = nodes === null ? null : new Set(nodes);
   return hosts
     .filter(
-      (h) => (states.size === 0 || states.has(h.fed)) && (inSet === null || inSet.has(h.name))
+      (h) =>
+        (states.size === 0 || states.has(h.fed)) &&
+        (inSet === null || inSet.has(h.name)) &&
+        (members === null || members.has(h.name))
     )
     .sort(worstFirst);
 }

@@ -3,6 +3,7 @@ import { Bookmark } from 'lucide-react';
 import { useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { usePreferences } from '../app/preferencesContext';
+import { useRole } from '../app/role';
 import { useTimeRange } from '../app/timeRangeContext';
 import {
   addFilter,
@@ -11,6 +12,7 @@ import {
   NAME_MAX,
   type FilterPage,
 } from '../app/savedFilters';
+import { withParams } from '../app/withParams';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { pageSearch } from '../pages/filterSearch';
@@ -20,9 +22,11 @@ const selectHosts = (s: Snapshot) => s.hosts;
 // What each page keeps in a saved filter: its own parameters, as pageSearch writes them.
 const KEEPS: Record<FilterPage, string> = {
   alerts: 'the severities, the state, the label filters and the search',
-  hosts: 'the states, the node set and the search',
+  hosts: 'the states, the group, the node set and the search',
   logs: 'the filters and the time range',
 };
+// A viewer may not read the groups: the Hosts page ignores their `?group=`.
+const VIEWER_HOSTS_KEEPS = 'the states, the node set and the search';
 
 const ERRORS = {
   duplicate: 'This name is already used',
@@ -31,11 +35,14 @@ const ERRORS = {
 
 function SaveDialog({
   page,
+  keeps,
   search,
   returnFocus,
   onClose,
 }: {
   page: FilterPage;
+  /** What `search` holds, in words. */
+  keeps: string;
   search: string;
   /** What takes the focus back on close: Save filter, which a click does not focus in Safari. */
   returnFocus: RefObject<HTMLButtonElement | null>;
@@ -59,7 +66,7 @@ function SaveDialog({
     <Modal open onClose={onClose} size="md" initialFocus={field} returnFocus={returnFocus}>
       <Modal.Header
         title="Save filter"
-        description={`Keeps ${KEEPS[page]} now set on this page, to open again from the Saved menu.`}
+        description={`Keeps ${keeps} now set on this page, to open again from the Saved menu.`}
         onClose={onClose}
       />
       <Modal.Body>
@@ -102,6 +109,9 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   const saveButton = useRef<HTMLButtonElement>(null);
   const hosts = useSnapshot(selectHosts);
   const known = useMemo(() => new Set(hosts.map((h) => h.name)), [hosts]);
+  const { canAct } = useRole();
+  const noGroup = page === 'hosts' && !canAct;
+  const applied = noGroup ? withParams(params, ['group'], new URLSearchParams()) : params;
   const saved = preferences.savedFilters.filter((f) => f.page === page);
   return (
     <div className="flex items-center gap-2">
@@ -127,7 +137,8 @@ export function SavedFilters({ page }: { page: FilterPage }) {
       {saving && (
         <SaveDialog
           page={page}
-          search={pageSearch(page, params, range, known)}
+          keeps={noGroup ? VIEWER_HOSTS_KEEPS : KEEPS[page]}
+          search={pageSearch(page, applied, range, known)}
           returnFocus={saveButton}
           onClose={() => setSaving(false)}
         />

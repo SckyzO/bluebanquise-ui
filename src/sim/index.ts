@@ -13,6 +13,7 @@ import {
   fromGpuRange,
   fromPromRange,
   fromSupervisionConfig,
+  fromSupervisionGroups,
   fromSupervisionHost,
   fromWire,
 } from '../data/normalize';
@@ -23,7 +24,7 @@ import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
 import { gpuNow, gpuRangeMatrix } from './serialize/gpus';
 import { rangeMatrix } from './serialize/metrics';
-import { supervisionConfig, supervisionHost } from './serialize/supervision';
+import { supervisionConfig, supervisionGroups, supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
 import { queryLines, tailLines } from './query';
 import { createDirector, type Director } from './director';
@@ -37,6 +38,7 @@ import { advance, createWorld, type SimLog, type World } from './world';
 // read again once a minute.
 const BOARD_EVERY_MS = 60_000;
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
+const GROUPS_FOR_OPERATORS = 'The groups hold the on-fail commands: operators only.';
 
 /** The simulator: a DataSource, and the Director that scripts its world (the DataSource has none). */
 type SimulatorSource = DataSource & { director: Director };
@@ -295,6 +297,12 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       new Promise((resolve) =>
         resolve(fromBbuiThread(simStore(world, identity).thread(hosts, since)))
       ),
+    // The pack's route needs the operator level.
+    queryProbeGroups: () =>
+      new Promise((resolve) => {
+        if (identity.role === 'viewer') throw new Error(GROUPS_FOR_OPERATORS);
+        resolve(fromSupervisionGroups(supervisionGroups(world)));
+      }),
     setTimeZone(zone) {
       if (zone === timeZone) return;
       timeZone = zone;

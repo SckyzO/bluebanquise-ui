@@ -18,6 +18,7 @@ import type {
   JournalThread,
   LogLine,
   PowerAction,
+  ProbeGroup,
   Series,
   Snapshot,
 } from './model';
@@ -189,6 +190,11 @@ export interface DataSource {
    * newest, oldest first; `more` when older ones were left out. Rejects for a viewer (phase 2: 403).
    */
   queryThread(hosts: string[], since: number): Promise<JournalThread>;
+  /**
+   * `GET /webui/supervision/api/groups`: what each inventory group sets, in the order written.
+   * Rejects for a viewer, as the route needs the operator level (phase 2: 403).
+   */
+  queryProbeGroups(): Promise<ProbeGroup[]>;
   /**
    * The zone of the Times preference (`undefined`: the browser's own). The board's `today` is
    * midnight there, as phase 2's client sends `?today=`.

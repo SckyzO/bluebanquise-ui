@@ -4,10 +4,12 @@ import type {
   SupervisionHostConfig,
   SupervisionHostDetail,
   SupervisionSetting,
+  SupervisionGroups,
 } from '../wire';
 import {
   fromSupervisionConfig,
   fromSupervisionEvents,
+  fromSupervisionGroups,
   fromSupervisionHost,
   groupKind,
 } from './supervision';
@@ -302,5 +304,60 @@ describe('fromSupervisionHost', () => {
       by: 'jdoe',
       reason: 'disk swap',
     });
+  });
+});
+
+describe('fromSupervisionGroups', () => {
+  const block = (
+    over: Partial<SupervisionGroups['groups'][number]> & { name: string }
+  ): SupervisionGroups['groups'][number] => ({
+    hosts: [],
+    probes: {},
+    drift_check: null,
+    actions: {},
+    ssh_username: null,
+    ...over,
+  });
+
+  it('keeps the groups, their hosts and their probes in the order written', () => {
+    const groups = fromSupervisionGroups({
+      groups: [
+        block({
+          name: 'os_rocky9',
+          hosts: ['g002', 'c001'],
+          probes: { ssh_check_ib_errors: null, check_bmc: 24, ssh_check_fs_usage: '/ 95' },
+        }),
+        block({ name: 'fn_gpu' }),
+        block({ name: 'all' }),
+      ],
+    });
+    expect(groups.map(({ name, kind }) => [name, kind])).toEqual([
+      ['os_rocky9', 'os'],
+      ['fn_gpu', 'function'],
+      ['all', 'custom'],
+    ]);
+    expect(groups[0].hosts).toEqual(['g002', 'c001']);
+    // No argument is null on the wire, a number may be a number: the model has text for both.
+    expect(groups[0].probes).toEqual([
+      { id: 'ssh_check_ib_errors', args: '' },
+      { id: 'check_bmc', args: '24' },
+      { id: 'ssh_check_fs_usage', args: '/ 95' },
+    ]);
+  });
+
+  it('gives what a group sets besides its probes, and null for what it does not', () => {
+    const [set, unset] = fromSupervisionGroups({
+      groups: [
+        block({
+          name: 'fn_gpu',
+          drift_check: false,
+          actions: { on_recover: 'true', on_fail: 'drain' },
+          ssh_username: 'root',
+        }),
+        block({ name: 'fn_login', actions: { on_recover: 'true' } }),
+      ],
+    });
+    expect(set).toMatchObject({ driftCheck: false, onFail: 'drain', sshUser: 'root' });
+    expect(unset).toMatchObject({ driftCheck: null, onFail: null, sshUser: null });
   });
 });

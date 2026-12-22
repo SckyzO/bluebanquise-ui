@@ -123,3 +123,55 @@ test('/ focuses the search field of Hosts, Alerts and Logs', async ({ page }) =>
     await expect(field).toHaveValue('');
   }
 });
+
+test("goes from a host's probes to the hosts of a group, back, then to the Groups tab", async ({
+  page,
+}) => {
+  await page.goto('/hosts/g042/probes');
+  const card = page.getByRole('region', { name: 'Where the probes come from' });
+  await card.getByRole('link', { name: '16 hosts of rack_g03' }).click();
+  await expect(page).toHaveURL(/\/hosts\?group=rack_g03$/);
+  await expect(page.getByText('16 of 488 hosts')).toBeVisible();
+  const names = page.getByRole('table').locator('tbody tr td:first-child');
+  await expect(names).toHaveText(Array.from({ length: 16 }, (_, i) => `g0${i + 33}`));
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/hosts\/g042\/probes$/);
+  await expect(card).toBeVisible();
+
+  await page.goForward();
+  await page.getByRole('tab', { name: /^Groups/ }).click();
+  await expect(page).toHaveURL(/[?&]tab=groups(&|$)/);
+  const groups = page.getByRole('table', { name: 'Groups' });
+  await expect(groups.locator('tbody tr')).toHaveCount(12);
+  // The link of the name covers the row: a click beside any text follows it.
+  await groups.getByRole('link', { name: 'fn_storage' }).click();
+  await expect(page).toHaveURL(/\/hosts\?group=fn_storage$/);
+  await expect(page.getByText('26 of 488 hosts')).toBeVisible();
+});
+
+// The link of a row lies over its cells: what has a tooltip must be above it, for the pointer too.
+test('the on-fail command and a dashed probe open their tooltip, and a click on them stays', async ({
+  page,
+}) => {
+  await page.goto('/hosts?tab=groups');
+  const row = (name: string) =>
+    page
+      .getByRole('table', { name: 'Groups' })
+      .getByRole('row')
+      .filter({ has: page.getByRole('link', { name, exact: true }) });
+  for (const [group, text, tip] of [
+    ['fn_gpu', 'Yes, drain', /^sudo \/usr\/bin\/scontrol update .* state=drain /],
+    ['hw_dell_r660', 'check_bmc', /^Runs on the management host$/],
+  ] as const) {
+    const word = row(group).getByText(text);
+    await word.click();
+    const tooltip = page.locator('[role="tooltip"].opacity-100');
+    await expect(tooltip).toHaveText(tip);
+    await expect(page).toHaveURL(/\/hosts\?tab=groups$/);
+    await page.getByRole('heading', { level: 1 }).click();
+  }
+  // The same click on a cell with no tooltip follows the row. `force`, since the link lies over it.
+  await row('fn_gpu').getByRole('cell').last().click({ force: true });
+  await expect(page).toHaveURL(/\/hosts\?group=fn_gpu$/);
+});

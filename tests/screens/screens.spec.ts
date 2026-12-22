@@ -46,6 +46,13 @@ const visits: Visit[] = [
     ready: heading('Operations'),
   })),
   { name: 'hosts', url: '/hosts', ready: heading('Hosts') },
+  {
+    name: 'hosts-groups',
+    url: '/hosts?tab=groups',
+    ready: async (page) => {
+      await expect(page.getByRole('table', { name: 'Groups' }).getByText('rack_g03')).toBeVisible();
+    },
+  },
   { name: 'host', url: `/hosts/${HOST}`, ready: heading(HOST) },
   ...HOST_SUB_PAGES.map((sub) => ({
     name: `host-${sub}`,

@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppLink } from '../app/AppLink';
 import { PreferencesProvider } from '../app/PreferencesProvider';
-import { RoleContext } from '../app/role';
+import { RoleContext, type Role } from '../app/role';
 import type { SavedFilter } from '../app/savedFilters';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -42,11 +42,11 @@ function Where() {
   return <output data-testid="where">{pathname + search}</output>;
 }
 
-function show(url: string) {
+function show(url: string, role: Role = 'operator') {
   const source = createSimulatorSource();
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <PreferencesProvider>
           <MemoryRouter initialEntries={[url]}>
             <LinkProvider component={AppLink}>
@@ -272,10 +272,29 @@ describe('the Save dialog and the focus', () => {
     expect(name).toHaveAccessibleDescription('This name is already used');
   });
 
+  it('saves the group of the Hosts page, but not for a viewer, whose page ignores it', () => {
+    const first = show('/hosts?group=fn_gpu&state=ok');
+    expect(within(openDialog()).getByLabelText('Name')).toHaveValue('Ok, group fn_gpu');
+    first.unmount();
+    show('/hosts?group=fn_gpu&state=ok', 'viewer');
+    const dialog = within(openDialog());
+    expect(dialog.getByLabelText('Name')).toHaveValue('Ok');
+    expect(dialog.getByText(/^Keeps the states, the node set and the search now/)).toBeVisible();
+  });
+
+  it('opens a filter saved with a group from the menu', async () => {
+    seed({ page: 'hosts', name: 'Rack g03', search: 'state=ok&group=rack_g03' });
+    show('/hosts');
+    openSaved();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rack g03' }));
+    expect(where()).toBe('/hosts?state=ok&group=rack_g03');
+    expect(await screen.findByText('16 of 488 hosts')).toBeInTheDocument();
+  });
+
   it('describes what each page saves', () => {
     show('/hosts');
     expect(
-      within(openDialog()).getByText(/states, the node set and the search/)
+      within(openDialog()).getByText(/the states, the group, the node set and the search/)
     ).toBeInTheDocument();
   });
 });

@@ -1,13 +1,5 @@
 import type { GroupKind, ProbeConfig, Setting } from '../../data/model';
 
-/** What the UI calls each kind of inventory group. */
-export const KIND_LABELS: Record<GroupKind, string> = {
-  function: 'Function',
-  hardware: 'Hardware',
-  os: 'OS',
-  custom: 'Custom',
-};
-
 /** The keys of the settings that are not probes: where each is in a group's block. */
 export const ON_FAIL_KEY = 'actions.on_fail';
 const DRIFT_KEY = 'drift_check';
@@ -74,6 +66,3 @@ export function groupBlocks(config: ProbeConfig): GroupBlock[] {
 
 /** Whether a line is a probe, and not one of the group's other settings. */
 export const isProbe = (line: Line) => line.key.startsWith('probes.');
-
-/** Whether an on-fail command drains the host's Slurm node. */
-export const drainsNode = (command: string) => /\bscontrol\b.*\bstate=drain/i.test(command);

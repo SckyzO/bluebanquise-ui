@@ -35,10 +35,31 @@ describe('ProbeSources', () => {
     );
     const [gpu, hw, os, rack, ...rest] = blocks(card);
     expect(rest).toEqual([]);
-    expect(gpu).toHaveTextContent(/^1fn_gpuFunction64 hosts/);
-    expect(hw).toHaveTextContent(/^2hw_dell_xe8640Hardware64 hosts/);
-    expect(os).toHaveTextContent(/^3os_rocky9OS488 hosts/);
-    expect(rack).toHaveTextContent(/^4rack_g03Custom16 hosts/);
+    expect(gpu).toHaveTextContent(/^1fn_gpuFunction64 hosts of fn_gpu/);
+    expect(hw).toHaveTextContent(/^2hw_dell_xe8640Hardware64 hosts of hw_dell_xe8640/);
+    expect(os).toHaveTextContent(/^3os_rocky9OS488 hosts of os_rocky9/);
+    expect(rack).toHaveTextContent(/^4rack_g03Custom16 hosts of rack_g03/);
+  });
+
+  it('links each host count to the hosts of the group, the first focus stop of its block', () => {
+    const { card } = renderCard('g042');
+    const stops = blocks(card).map((block) =>
+      [...block.querySelectorAll('a, button, [tabindex]')].map((e) => [
+        e.textContent,
+        e.getAttribute('href'),
+      ])
+    );
+    const { value } = supervisionOf('g042').config.onFail!;
+    expect(stops).toEqual([
+      [
+        ['64 hosts of fn_gpu', '/hosts?group=fn_gpu'],
+        // The on-fail command, whose tooltip opens on focus.
+        [value, null],
+      ],
+      [['64 hosts of hw_dell_xe8640', '/hosts?group=hw_dell_xe8640']],
+      [['488 hosts of os_rocky9', '/hosts?group=os_rocky9']],
+      [['16 hosts of rack_g03', '/hosts?group=rack_g03']],
+    ]);
   });
 
   it('says which value wins and which it overrides', () => {
@@ -47,6 +68,27 @@ describe('ProbeSources', () => {
     expect(within(gpu).getByText('rack_g03 wins')).toBeInTheDocument();
     expect(within(rack).getByText('overrides fn_gpu')).toBeInTheDocument();
     expect(within(card).getAllByText('on the management host')).toHaveLength(1);
+  });
+
+  it('says it of any probe that does not run over SSH, once it wins', () => {
+    const { config } = supervisionOf('g042');
+    const { card } = renderCard('g042', {
+      probes: [
+        ...config.probes,
+        {
+          id: 'check_switch_port',
+          args: { value: '', group: 'rack_g03', overrides: [{ group: 'fn_gpu', value: '1' }] },
+        },
+      ],
+    });
+    const [gpu, hw, , rack] = blocks(card);
+    const where = (block: HTMLElement) =>
+      within(block)
+        .queryAllByText('on the management host')
+        .map((e) => e.closest('li')!.textContent);
+    expect(where(gpu)).toEqual([]);
+    expect(where(hw)).toEqual([expect.stringMatching(/^check_bmc/)]);
+    expect(where(rack)).toEqual([expect.stringMatching(/^check_switch_port/)]);
   });
 
   it('says overridden to a screen reader', () => {
@@ -176,7 +218,7 @@ describe('ProbeSources', () => {
       groups: [...config.groups, { name: 'rack_empty', kind: 'custom', hosts: 1 }],
     });
     const last = blocks(card).at(-1)!;
-    expect(last).toHaveTextContent(/^5rack_emptyCustom1 host$/);
+    expect(last).toHaveTextContent(/^5rack_emptyCustom1 host of rack_empty$/);
     expect(within(last).queryByRole('list')).toBeNull();
   });
 });

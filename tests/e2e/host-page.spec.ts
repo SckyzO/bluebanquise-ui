@@ -161,13 +161,12 @@ test('a group of the probe sources lights the checks it gives, by pointer and ke
   await page.getByRole('heading', { level: 1 }).hover();
   await expect(lit).toHaveCount(0);
 
-  // From the last group's name, Shift+Tab goes up to the one before, os_rocky9, which gives no check.
+  // From the last group's link, Shift+Tab goes up to the one before, os_rocky9, which gives no check.
   // The focus scrolls the page under a pointer at rest: the group it brings there lights nothing.
-  const name = card.locator('[tabindex="0"]').filter({ hasText: /^rack_g03$/ });
-  await name.focus();
+  await card.getByRole('link', { name: '16 hosts of rack_g03' }).focus();
   await expect(lit).toContainText('Filesystem usage');
   await page.keyboard.press('Shift+Tab');
-  await expect(card.locator('[tabindex="0"]').filter({ hasText: /^os_rocky9$/ })).toBeFocused();
+  await expect(card.getByRole('link', { name: '488 hosts of os_rocky9' })).toBeFocused();
   await expect(lit).toHaveCount(0);
 });
 

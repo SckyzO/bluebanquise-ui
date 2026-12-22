@@ -400,6 +400,19 @@ describe('createSimulatorSource actions', () => {
       await expect(source.queryThread(['c017'], 0)).rejects.toThrow('operators only');
     });
 
+    it('queryProbeGroups gives the groups in the order written, and refuses a viewer', async () => {
+      const source = createSimulatorSource();
+      const groups = await source.queryProbeGroups();
+      expect(groups).toHaveLength(12);
+      expect(groups.map((g) => g.name).slice(0, 3)).toEqual(['fn_compute', 'fn_gpu', 'fn_storage']);
+      expect(groups.at(-1)).toMatchObject({ name: 'rack_g03', kind: 'custom' });
+      expect(groups.at(-1)!.hosts).toHaveLength(16);
+      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+      await expect(source.queryProbeGroups()).rejects.toThrow('operators only');
+      source.director.setIdentity({ user: 'jdoe', role: 'admin' });
+      await expect(source.queryProbeGroups()).resolves.toEqual(groups);
+    });
+
     it('publishes when the identity changes, and not when it stays', () => {
       const source = createSimulatorSource();
       const listener = vi.fn();
