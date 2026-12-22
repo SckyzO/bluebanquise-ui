@@ -14,10 +14,20 @@ export type RelayAnswer = {
 
 /** How long a tool has for its whole answer, body included. */
 export const RELAY_TIMEOUT_MS = 30_000;
-const TOO_SLOW = 'took more than 30 seconds';
+export const TOO_SLOW = 'took more than 30 seconds';
+export const NO_ANSWER = 'does not answer';
+export const REFUSED = "refused BBUI's request";
 
 /** An answer that stopped after its headers. The message is the log line. */
-class BrokenAnswer extends Error {}
+export class BrokenAnswer extends Error {
+  constructor(
+    message: string,
+    /** Whether its time was up. */
+    readonly late: boolean
+  ) {
+    super(message);
+  }
+}
 
 /** An answer of the relay's own. `what` follows the tool's name. */
 export function failed(tool: Tool, status: 502 | 504 | 404, what: string): RelayAnswer {
@@ -26,7 +36,7 @@ export function failed(tool: Tool, status: 502 | 504 | 404, what: string): Relay
 }
 
 /** The code of a failed fetch, never its message: a message may quote the tool's address. */
-function errorCode(error: unknown): string {
+export function errorCode(error: unknown): string {
   const cause = error instanceof Error ? (error.cause ?? error) : error;
   if (!(cause instanceof Error)) return 'unknown error';
   const { code } = cause as NodeJS.ErrnoException;
@@ -43,7 +53,7 @@ const passes = (status: number) =>
  * One request to a tool. It stops when the reader leaves or when its time is up, and `end` must be
  * called once nothing is left to stop.
  */
-function createDeadline(timeoutMs: number, reader: AbortSignal) {
+function createDeadline(timeoutMs: number, reader?: AbortSignal) {
   const controller = new AbortController();
   const stop = () => controller.abort();
   let late = false;
@@ -51,14 +61,14 @@ function createDeadline(timeoutMs: number, reader: AbortSignal) {
     late = true;
     stop();
   }, timeoutMs);
-  if (reader.aborted) stop();
-  else reader.addEventListener('abort', stop, { once: true });
+  if (reader?.aborted) stop();
+  else reader?.addEventListener('abort', stop, { once: true });
   return {
     signal: controller.signal,
     late: () => late,
     end() {
       clearTimeout(timer);
-      reader.removeEventListener('abort', stop);
+      reader?.removeEventListener('abort', stop);
     },
   };
 }
@@ -81,7 +91,7 @@ function watchBody(
       // Not left to `pull`: nothing calls it while the reader does not read.
       cut = () => {
         end();
-        const late = new BrokenAnswer(`${name}'s answer was cut after 30 seconds`);
+        const late = new BrokenAnswer(`${name}'s answer was cut after 30 seconds`, true);
         out.error(deadline.late() ? late : deadline.signal.reason);
       };
       if (deadline.signal.aborted) cut();
@@ -93,7 +103,7 @@ function watchBody(
         chunk = await reader.read();
       } catch (error) {
         end();
-        throw new BrokenAnswer(`${name} broke off its answer: ${errorCode(error)}`);
+        throw new BrokenAnswer(`${name} broke off its answer: ${errorCode(error)}`, false);
       }
       // `cut` has failed the stream while this read was pending.
       if (deadline.signal.aborted) return;
@@ -111,69 +121,83 @@ function watchBody(
   });
 }
 
+type AskDeps = { fetch: typeof fetch; timeoutMs: number; log(line: string): void };
+
+/**
+ * One request to a tool. Never rejects: a failure is an answer, with its log line. The body of the
+ * tool's own answer may still break off, with a `BrokenAnswer`.
+ */
+export async function askTool(
+  tool: Tool,
+  url: string,
+  { fetch, timeoutMs, log }: AskDeps,
+  /** `reader` stops the request when it aborts. */
+  { headers, reader }: { headers?: Record<string, string>; reader?: AbortSignal }
+): Promise<RelayAnswer> {
+  const name = TOOL_NAMES[tool];
+  const deadline = createDeadline(timeoutMs, reader);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      // Followed, a redirect would take the request, and its token, to an address nobody configured.
+      redirect: 'manual',
+      headers: { Accept: 'application/json', ...headers },
+      signal: deadline.signal,
+    });
+  } catch (error) {
+    deadline.end();
+    if (deadline.late()) {
+      log(`${name} ${TOO_SLOW}`);
+      return failed(tool, 504, TOO_SLOW);
+    }
+    // When the reader left, this answer goes nowhere.
+    if (!reader?.aborted) log(`${name} ${NO_ANSWER}: ${errorCode(error)}`);
+    return failed(tool, 502, NO_ANSWER);
+  }
+
+  const { status, body } = response;
+  if (!passes(status)) {
+    deadline.end();
+    // Left unread, the body would hold its connection. One that is already broken holds nothing.
+    body?.cancel().catch(() => {});
+    const refused = status === 401 || status === 403;
+    const what = refused ? REFUSED : `gave an unexpected answer (${status})`;
+    log(`${name} ${what}${refused ? ` (${status})` : ''}`);
+    return failed(tool, 502, what);
+  }
+  const type = response.headers.get('content-type') || 'application/json';
+  if (body === null) {
+    deadline.end();
+    return { status, type, body: Buffer.alloc(0) };
+  }
+  return { status, type, body: watchBody(name, body, deadline) };
+}
+
 /**
  * Asks a tool for a path of the list (`relayRoute`). `query` is the request's, without its question
  * mark. Nothing else of the reader's request comes in here, so its login cannot reach a tool.
  */
-export function createRelay(deps: {
-  tools: ToolSettings;
-  /** null when slurmrestd is not configured. */
-  slurmJobs: (() => Promise<RelayAnswer>) | null;
-  fetch: typeof fetch;
-  timeoutMs: number;
-  log(line: string): void;
-}): (
+export function createRelay(
+  deps: AskDeps & {
+    tools: ToolSettings;
+    /** null when slurmrestd is not configured. */
+    slurmJobs: (() => Promise<RelayAnswer>) | null;
+  }
+): (
   route: { tool: Tool; path: string },
   query: string,
   signal: AbortSignal
 ) => Promise<RelayAnswer> {
-  const { tools, slurmJobs, timeoutMs, log } = deps;
+  const { tools, slurmJobs } = deps;
 
   return async ({ tool, path }, query, signal) => {
-    const name = TOOL_NAMES[tool];
     if (tool === 'slurmrestd') {
       // The answer is shared: a reader who leaves does not stop it for the others.
       return slurmJobs ? slurmJobs() : failed(tool, 404, 'is not configured');
     }
     const base = tools[tool];
     if (base === null) return failed(tool, 404, 'is not configured');
-
-    const deadline = createDeadline(timeoutMs, signal);
-    let response: Response;
-    try {
-      response = await deps.fetch(`${base}/${path}${query && `?${query}`}`, {
-        // Followed, a redirect would take the request to an address nobody configured.
-        redirect: 'manual',
-        headers: { Accept: 'application/json' },
-        signal: deadline.signal,
-      });
-    } catch (error) {
-      deadline.end();
-      if (deadline.late()) {
-        log(`${name} ${TOO_SLOW}`);
-        return failed(tool, 504, TOO_SLOW);
-      }
-      // When the reader left, this answer goes nowhere.
-      if (!signal.aborted) log(`${name} does not answer: ${errorCode(error)}`);
-      return failed(tool, 502, 'does not answer');
-    }
-
-    const { status, body } = response;
-    if (!passes(status)) {
-      deadline.end();
-      // Left unread, the body would hold its connection. One that is already broken holds nothing.
-      body?.cancel().catch(() => {});
-      const refused = status === 401 || status === 403;
-      const what = refused ? "refused BBUI's request" : `gave an unexpected answer (${status})`;
-      log(`${name} ${what}${refused ? ` (${status})` : ''}`);
-      return failed(tool, 502, what);
-    }
-    const type = response.headers.get('content-type') || 'application/json';
-    if (body === null) {
-      deadline.end();
-      return { status, type, body: Buffer.alloc(0) };
-    }
-    return { status, type, body: watchBody(name, body, deadline) };
+    return askTool(tool, `${base}/${path}${query && `?${query}`}`, deps, { reader: signal });
   };
 }
 
