@@ -188,6 +188,9 @@ describe('the host metrics', () => {
     const value = (title: string) => card(title).querySelector('b')!;
     await waitFor(() => expect(value('Memory used')).toHaveAttribute('data-intent', 'warning'));
     expect(value('Load (1 min)')).not.toHaveAttribute('data-intent');
+    // The colour alone says nothing to a screen reader: the value says it in words too.
+    expect(value('Memory used')).toHaveTextContent('92 %, above the warning threshold');
+    expect(screen.getByText(', above the warning threshold')).toHaveClass('sr-only');
   });
 
   it('writes no statistics line for a series it could not read', async () => {

@@ -11,6 +11,7 @@ import {
 } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
 import type { HostGpu } from '../../data/model';
+import { AboveThreshold } from './AboveThreshold';
 import { GpuSquare, Toned } from './GpuParts';
 import { fixed, GB, gpusInTrouble, gpuTotalsRow, overGpuThreshold, xidText } from './gpus';
 
@@ -100,6 +101,7 @@ export function GpuTable({
         <TableBody>
           {gpus.map((g) => {
             const bad = trouble.has(g.index);
+            const hot = overGpuThreshold(g.temperature, threshold);
             return (
               <TableRow
                 key={g.index}
@@ -123,10 +125,9 @@ export function GpuTable({
                   </span>
                 </TableCell>
                 <TableCell numeric>
-                  <Toned
-                    intent={overGpuThreshold(g.temperature, threshold) ? 'warning' : undefined}
-                  >
+                  <Toned intent={hot ? 'warning' : undefined}>
                     {fixed(g.temperature, 0, ' °C')}
+                    {hot && <AboveThreshold />}
                   </Toned>
                 </TableCell>
                 <TableCell numeric>{fixed(g.memoryTemperature, 0, ' °C')}</TableCell>

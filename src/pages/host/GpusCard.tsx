@@ -2,6 +2,7 @@ import { Badge, ErrorState, ProgressBar } from '@sckyzo/cosmos-react';
 import type { HostGpu, InventoryHost } from '../../data/model';
 import { useGpuNow } from '../../data/useGpuQuery';
 import { CURRENT_RANGE_MS } from '../../data/useRangeQuery';
+import { AboveThreshold } from './AboveThreshold';
 import { GpuSquare, Toned } from './GpuParts';
 import {
   fixed,
@@ -49,6 +50,7 @@ function Gauge({
 /** One GPU now: its name, temperature, utilization, memory used, power and last Xid. */
 function Line({ gpu: g, threshold }: { gpu: HostGpu; threshold: number | null }) {
   const xidIntent = hasXid(g) ? 'danger' : undefined;
+  const hot = overGpuThreshold(g.temperature, threshold);
   const used = g.memoryUsedBytes;
   const capacity = g.memoryCapacityBytes;
   return (
@@ -57,8 +59,9 @@ function Line({ gpu: g, threshold }: { gpu: HostGpu; threshold: number | null })
         <GpuSquare index={g.index} />
         <Toned intent={xidIntent}>{`GPU ${g.index}`}</Toned>
       </span>
-      <Toned intent={overGpuThreshold(g.temperature, threshold) ? 'warning' : undefined}>
+      <Toned intent={hot ? 'warning' : undefined}>
         {fixed(g.temperature, 0, ' °C')}
+        {hot && <AboveThreshold />}
       </Toned>
       {g.utilization === null ? (
         <span>—</span>

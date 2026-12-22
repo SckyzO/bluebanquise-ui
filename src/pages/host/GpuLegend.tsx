@@ -1,4 +1,5 @@
 import type { HostGpu } from '../../data/model';
+import { AboveThreshold } from './AboveThreshold';
 import { GpuSquare } from './GpuParts';
 import { overGpuThreshold, type GpuChart } from './gpus';
 
@@ -44,6 +45,7 @@ export function GpuLegend({
               }`}
             >
               {value === null ? 'no sample' : chart.format(value)}
+              {warn && <AboveThreshold />}
             </b>
           </li>
         );
