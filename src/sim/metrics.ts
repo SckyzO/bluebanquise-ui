@@ -469,7 +469,8 @@ export function backfillMetrics(w: World): void {
   for (const metric of ['cpuAllocRatio', 'gpuAllocRatio'] as const) {
     scales.set(seriesKey(metric, undefined), scaleOf(clusterSeries(w, metric).map(([, v]) => v)));
   }
-  // The backfill has filled every ring, its oldest sample first: a ring is its window, read in place.
+  // The backfill has filled every ring, and CLUSTER_POINTS is a multiple of HOST_POINTS, so a ring
+  // starts at its oldest sample: it is its window, read in place.
   w.hosts.forEach((h, i) => {
     HOST_METRICS.forEach((metric, k) => {
       const at = (i * HOST_METRICS.length + k) * HOST_POINTS;
