@@ -161,6 +161,11 @@ describe('readSettings, live mode', () => {
     'http://a:s3cret@loki:port',
     // No scheme: the URL parser takes "a" for one.
     'a:s3cret@loki',
+    // The parser ends the host at the password's slash, question mark or hash, and finds no login.
+    'http://a:12/s3cret@loki:3100',
+    'http://a:12?s3cret@loki:3100',
+    'http://a:12#s3cret@loki:3100',
+    'http://a/s3cret@loki:3100',
   ])('never repeats a password written in a URL, as in %s', (value) => {
     expect(() => readSettings({ ...live, BBUI_LOKI_API: value })).toThrow(
       new SettingsError('BBUI_LOKI_API must not carry a login')

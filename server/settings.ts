@@ -47,20 +47,16 @@ export function readAddress(env: NodeJS.ProcessEnv): Address {
 
 /** The base URL of a tool, without its last slash. */
 function readUrl(name: string, value: string): string {
+  // Any "@", not only where the parser finds a login: it takes `http://user:12/secret@loki:3100`
+  // for the host "user". The value may hold a password: never quote it here.
+  if (value.includes('@')) throw new SettingsError(`${name} must not carry a login`);
   let url: URL | null;
   try {
     url = new URL(value);
   } catch {
     url = null; // refused below
   }
-  const login = url !== null && (url.username !== '' || url.password !== '');
-  const valid =
-    url !== null && ['http:', 'https:'].includes(url.protocol) && url.search + url.hash === '';
-  // A refused value with an "@" may hold a password the parser did not see as one: never quote it.
-  if (login || (!valid && value.includes('@'))) {
-    throw new SettingsError(`${name} must not carry a login`);
-  }
-  if (url === null || !valid) {
+  if (url === null || !['http:', 'https:'].includes(url.protocol) || url.search + url.hash !== '') {
     throw new SettingsError(`${name} must be an http or https URL, got "${value}"`);
   }
   return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
