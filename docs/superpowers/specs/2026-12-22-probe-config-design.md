@@ -152,7 +152,7 @@ The simulator uses the pack's names everywhere the pack would write them: the wi
 
 ### 4. The host page, Probes section
 
-Two cards from 1280 px of content: the list, and at its right **Where the probes come from**, 34 rem wide at most. Below that width the card goes under the list.
+Two cards from 1280 px of content: the list, and at its right **Where the probes come from**, 34 rem wide. Below that width the card goes under the list and is as wide as the list.
 
 **The list** stays as it is, failed first. Its target shows the pack's name and the arguments. Its subtitle reads `Last pass <time>, 10 checks from 4 groups`.
 

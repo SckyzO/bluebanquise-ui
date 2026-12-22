@@ -91,15 +91,13 @@ export function Probes({
             />
           </div>
         </Panel>
-        <div className="max-w-[34rem]">
-          <ProbeSources
-            host={host}
-            config={config}
-            checks={probes.length}
-            lit={litGroup}
-            onLight={setLitGroup}
-          />
-        </div>
+        <ProbeSources
+          host={host}
+          config={config}
+          checks={probes.length}
+          lit={litGroup}
+          onLight={setLitGroup}
+        />
       </div>
     </div>
   );
