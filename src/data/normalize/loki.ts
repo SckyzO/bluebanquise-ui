@@ -8,28 +8,34 @@ export const streamKey = (stream: Record<string, string>) =>
     .map((label) => `${label}=${stream[label]}`)
     .join(',');
 
+/**
+ * The text of a Loki line, without the one line feed that can end it: Alloy keeps the one that ends
+ * rsyslog's message.
+ */
+export const lineText = (raw: string): string => (raw.endsWith('\n') ? raw.slice(0, -1) : raw);
+
 type LokiStreams = { stream: Record<string, string>; values: [string, string][] }[];
 
 /**
- * Every line of every stream, oldest first. The id is the stream, the time and the text: Loki
- * keeps one entry per time and text in a stream, so it is unique, and it does not depend on the
- * order of the answer.
+ * Every line of every stream, oldest first. The id is the stream, the time and the raw text:
+ * Loki keeps one entry per time and text in a stream, so it is unique, and it does not depend on
+ * the order of the answer.
  */
 function linesOf(streams: LokiStreams): LogLine[] {
   const entries: { ns: bigint; line: LogLine }[] = [];
   for (const { stream, values } of streams) {
     const key = streamKey(stream);
-    for (const [ns, text] of values) {
+    for (const [ns, raw] of values) {
       const nanoseconds = BigInt(ns);
       entries.push({
         ns: nanoseconds,
         line: {
-          id: `${key}|${ns}|${text}`,
+          id: `${key}|${ns}|${raw}`,
           ts: Number(nanoseconds / 1_000_000n),
           host: stream.host ?? null,
           unit: stream.unit ?? null,
           level: stream.level ?? null,
-          text,
+          text: lineText(raw),
         },
       });
     }
