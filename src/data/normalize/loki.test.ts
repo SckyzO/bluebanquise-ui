@@ -52,6 +52,38 @@ describe('fromLoki', () => {
     });
     expect(lines[0]).toMatchObject({ host: null, unit: null, level: null, text: 'x' });
   });
+
+  it('drops one trailing line feed, and no other character', () => {
+    const texts = ['a\n', 'b\n\n', ' c ', '\nd'];
+    const lines = fromLoki({
+      status: 'success',
+      data: {
+        resultType: 'streams',
+        result: [{ stream: {}, values: texts.map((t, i) => [String((i + 1) * 1_000_000), t]) }],
+      },
+    });
+    expect(lines.map((l) => l.text)).toEqual(['a', 'b\n', ' c ', '\nd']);
+  });
+
+  it('tells apart two lines that differ only by the line feed', () => {
+    const lines = fromLoki({
+      status: 'success',
+      data: {
+        resultType: 'streams',
+        result: [
+          {
+            stream: {},
+            values: [
+              ['1000000', 'a'],
+              ['1000000', 'a\n'],
+            ],
+          },
+        ],
+      },
+    });
+    expect(lines.map((l) => l.text)).toEqual(['a', 'a']);
+    expect(new Set(lines.map((l) => l.id)).size).toBe(2);
+  });
 });
 
 describe('fromLokiTail', () => {
