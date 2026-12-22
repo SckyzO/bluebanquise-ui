@@ -97,6 +97,20 @@ const visits: Visit[] = [
   { name: 'overview', url: '/', ready: heading('Overview') },
   { name: 'hosts', url: '/hosts', ready: heading('Hosts') },
   { name: 'hosts-node-set', url: '/hosts?nodes=c[001-004]', ready: heading('Hosts') },
+  {
+    name: 'hosts-groups',
+    url: '/hosts?tab=groups',
+    ready: async (page) => {
+      await expect(page.getByRole('table', { name: 'Groups' }).getByText('rack_g03')).toBeVisible();
+    },
+  },
+  {
+    name: 'hosts-group',
+    url: '/hosts?group=rack_g03',
+    ready: async (page) => {
+      await expect(page.getByText('16 of 488 hosts')).toBeVisible();
+    },
+  },
   { name: 'host', url: '/hosts/c017', ready: heading('c017') },
   { name: 'host-logs', url: '/hosts/c017/logs', ready: heading('c017') },
   { name: 'slurm', url: '/slurm', ready: heading('Slurm') },

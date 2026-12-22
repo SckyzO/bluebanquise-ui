@@ -113,16 +113,15 @@ describe('Probes', () => {
 
   it('lights them on keyboard focus too', () => {
     const probes = renderProbes('g042');
-    const name = within(block('rack_g03')).getByText('rack_g03').closest('[tabindex="0"]')!;
-    fireEvent.focus(name);
+    const link = within(block('rack_g03')).getByRole('link', { name: '16 hosts' });
+    fireEvent.focus(link);
     expect(lit(probes)).toEqual(['Filesystem usage']);
-    fireEvent.blur(name);
+    fireEvent.blur(link);
     expect(lit(probes)).toEqual([]);
   });
 
-  /** The part of a group's block that takes the focus: its name, or its on-fail command. */
-  const stop = (group: string, text: string | RegExp = group) =>
-    within(block(group)).getByText(text).closest('[tabindex="0"]')!;
+  /** The link of a group's block to its hosts, the part that takes the focus. */
+  const stop = (group: string) => within(block(group)).getByRole('link');
 
   /** The number of the marked group. */
   const marked = () =>
@@ -166,13 +165,15 @@ describe('Probes', () => {
     expect([lit(probes), marked()]).toEqual([['Filesystem usage'], ['4']]);
   });
 
-  it("keeps the light from a group's name to its on-fail command", () => {
+  it("keeps the light from a group's link to its on-fail command", () => {
     const probes = renderProbes('g042');
-    const name = stop('fn_gpu');
-    const command = stop('fn_gpu', /^sudo /);
-    fireEvent.focus(name);
-    fireEvent.blur(name, { relatedTarget: command });
-    fireEvent.focus(command, { relatedTarget: name });
+    const link = stop('fn_gpu');
+    const command = within(block('fn_gpu'))
+      .getByText(/^sudo /)
+      .closest('[tabindex="0"]')!;
+    fireEvent.focus(link);
+    fireEvent.blur(link, { relatedTarget: command });
+    fireEvent.focus(command, { relatedTarget: link });
     expect(lit(probes)).toEqual(OF_GPU);
   });
 

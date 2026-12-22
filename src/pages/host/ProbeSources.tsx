@@ -1,4 +1,4 @@
-import { Badge } from '@sckyzo/cosmos-react';
+import { Badge, Link } from '@sckyzo/cosmos-react';
 import { Layers } from 'lucide-react';
 import { useMemo, useRef, type ReactNode } from 'react';
 import type { ProbeConfig } from '../../data/model';
@@ -163,25 +163,23 @@ export function ProbeSources({
               <Mark on={lit === name}>{i + 1}</Mark>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                  <span
-                    tabIndex={0}
-                    className="focus-visible:focus-indicator inline-flex min-w-0 rounded-md"
+                  <Badge
+                    intent="brand"
+                    shape="rounded"
+                    className="border-brand-200 dark:border-brand-500/40 border font-mono font-medium! wrap-anywhere"
                   >
-                    <Badge
-                      intent="brand"
-                      shape="rounded"
-                      className="border-brand-200 dark:border-brand-500/40 border font-mono font-medium! wrap-anywhere"
-                    >
-                      {name}
-                    </Badge>
-                  </span>
+                    {name}
+                  </Badge>
                   <span className="flex items-center gap-1.5">
                     <span aria-hidden className={`size-2 rounded-xs ${KIND_SWATCHES[kind]}`} />
                     {KIND_LABELS[kind]}
                   </span>
-                  <span className="ms-auto text-(--color-text-secondary)">
+                  <Link
+                    href={`/hosts?${new URLSearchParams({ group: name })}`}
+                    className="ms-auto whitespace-nowrap"
+                  >
                     {hosts} {hosts === 1 ? 'host' : 'hosts'}
-                  </span>
+                  </Link>
                 </div>
                 {lines.length > 0 && (
                   <ul className="mt-2 flex flex-col gap-1">

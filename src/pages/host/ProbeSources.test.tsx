@@ -41,6 +41,27 @@ describe('ProbeSources', () => {
     expect(rack).toHaveTextContent(/^4rack_g03Custom16 hosts/);
   });
 
+  it('links each host count to the hosts of the group, the first focus stop of its block', () => {
+    const { card } = renderCard('g042');
+    const stops = blocks(card).map((block) =>
+      [...block.querySelectorAll('a, button, [tabindex]')].map((e) => [
+        e.textContent,
+        e.getAttribute('href'),
+      ])
+    );
+    const { value } = supervisionOf('g042').config.onFail!;
+    expect(stops).toEqual([
+      [
+        ['64 hosts', '/hosts?group=fn_gpu'],
+        // The on-fail command, whose tooltip opens on focus.
+        [value, null],
+      ],
+      [['64 hosts', '/hosts?group=hw_dell_xe8640']],
+      [['488 hosts', '/hosts?group=os_rocky9']],
+      [['16 hosts', '/hosts?group=rack_g03']],
+    ]);
+  });
+
   it('says which value wins and which it overrides', () => {
     const { card } = renderCard('g042');
     const [gpu, , , rack] = blocks(card);
