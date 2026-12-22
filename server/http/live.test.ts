@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -155,6 +155,86 @@ describe('under /webui/bbui/', () => {
       }
       expect(audits).toEqual([]);
     });
+  });
+
+  describe('the login while users.yml cannot be read', () => {
+    const UNCHECKED = 'BBUI cannot check logins at the moment. Try again later.';
+
+    beforeEach(async () => {
+      await start('/webui/bbui/');
+      // The files of users.d still count.
+      mkdirSync(join(dir, 'users.d'));
+      copyFileSync(FIXTURES, join(dir, 'users.d', 'site.yml'));
+      writeFileSync(usersFile, 'users: [');
+    });
+
+    it('is a 503 when it fails, in JSON on the API and the relay', async () => {
+      const headers = login('alice', 'wrong');
+      for (const path of ['api/v1/me', 'api/v1/nope', 'relay/prometheus/api/v1/query']) {
+        const res = await send(server, `/webui/bbui/${path}`, { headers });
+        expect(res.status).toBe(503);
+        expect(res.headers['content-type']).toBe('application/json');
+        expect(res.headers['www-authenticate']).toBeUndefined();
+        expectOwnHeaders(res);
+        expect(textOf(res)).toBe(JSON.stringify({ error: UNCHECKED }));
+      }
+      for (const path of ['', 'hosts/c017', 'config.json', 'assets/index-abc.js']) {
+        const res = await send(server, `/webui/bbui/${path}`, { headers });
+        expect(res.status).toBe(503);
+        expect(res.headers['content-type']).toBe('text/plain; charset=utf-8');
+        expect(res.headers['www-authenticate']).toBeUndefined();
+        expectOwnHeaders(res);
+        expect(textOf(res)).toBe(`${UNCHECKED}\n`);
+      }
+      expect(asked).toEqual([]);
+      expect((await send(server, '/healthz')).status).toBe(200);
+    });
+
+    it('does not tell whether the login exists', async () => {
+      const seen = [];
+      for (const headers of [
+        login('alice', 'wrong'),
+        login('nobody', 'wrong'),
+        // The password of the hash an unknown name is checked against.
+        login('nobody', 'unknown user'),
+        { Authorization: 'Basic ?' },
+      ]) {
+        const { status, headers: got, body } = await send(server, '/webui/bbui/', { headers });
+        seen.push({ status, headers: { ...got, date: '' }, body: body.toString() });
+      }
+      expect(seen[0]!.status).toBe(503);
+      expect(seen).toEqual(Array(4).fill(seen[0]));
+    });
+
+    it('is not touched when it passes', async () => {
+      expect((await as('akim', '/webui/bbui/api/v1/me')).status).toBe(200);
+      expect((await as('akim', LOKI)).status).toBe(403);
+    });
+
+    it('is still asked for when there is none, for those who can log in', async () => {
+      const res = await send(server, '/webui/bbui/');
+      expect(res.status).toBe(401);
+      expect(res.headers['www-authenticate']).toBe('Basic realm="BlueBanquise"');
+    });
+
+    it('is refused again once the file can be read', async () => {
+      copyFileSync(FIXTURES, usersFile);
+      const res = await send(server, '/webui/bbui/', { headers: login('alice', 'wrong') });
+      expect(res.status).toBe(401);
+    });
+  });
+
+  it('answers a login that fails by the users file it was checked against', async () => {
+    let check = (_ok: boolean) => {};
+    const checking = vi.fn(() => new Promise<boolean>((resolve) => (check = resolve)));
+    await start('/webui/bbui/', { verify: checking });
+    writeFileSync(usersFile, 'users: [');
+    const answer = as('alice', '/webui/bbui/api/v1/me');
+    await vi.waitFor(() => expect(checking).toHaveBeenCalled());
+    // Repaired while the check runs: the login may well be a good one.
+    copyFileSync(FIXTURES, usersFile);
+    check(false);
+    expect((await answer).status).toBe(503);
   });
 
   describe('the pages', () => {

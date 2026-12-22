@@ -191,8 +191,10 @@ describe('createUsersSource', () => {
     const dir = tmp({ 'users.d/a.yml': entry('bob') });
     const users = source(dir);
     expect(users.readable()).toBe(false);
+    expect(users.fault()).toBe('ENOENT');
     writeFileSync(join(dir, 'users.yml'), entry('carl'));
     expect(users.readable()).toBe(true);
+    expect(users.fault()).toBeNull();
   });
 
   it('is not readable when users.yml is not YAML', () => {
@@ -201,11 +203,14 @@ describe('createUsersSource', () => {
     expect(users.readable()).toBe(true);
     writeFileSync(join(dir, 'users.yml'), 'users: [\n');
     expect(users.readable()).toBe(false);
+    // The first line only: the parser goes on with the lines around the error.
+    expect(users.fault()).toMatch(/^Flow sequence .+ at line 2, column 1:$/);
   });
 
   it('stays readable when only a users.d file is broken', () => {
     const users = source(tmp({ 'users.yml': entry('bob'), 'users.d/a.yml': 'users: [\n' }));
     expect(users.readable()).toBe(true);
+    expect(users.fault()).toBeNull();
   });
 
   // root reads anything, so the permission check cannot fail there.

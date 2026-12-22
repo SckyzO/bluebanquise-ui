@@ -27,6 +27,7 @@ type Deps = {
 const OPEN = ['/healthz', '/readyz', '/metrics'];
 const RELAY = '/relay/';
 const NOT_ALLOWED = { error: 'Method not allowed' };
+const UNCHECKED = 'BBUI cannot check logins at the moment. Try again later.';
 
 /** What an answer of this file counts as. The pages count their own. */
 function routeOf(rel: string): Route {
@@ -101,8 +102,18 @@ export function createLiveHandler(deps: Deps): RequestListener {
     const tool = rel.startsWith(RELAY) ? relayRoute(rel.slice(RELAY.length)) : null;
     const { authorization, 'content-type': contentType } = req.headers;
     const request = { method, path: rel, authorization, contentType };
+    // Before the check: it reads the same users, and they may change while it runs.
+    const readable = users.readable();
     const checked = await checkRequest(request, tool?.level ?? null, auth);
     if ('refusal' in checked) {
+      // users.yml is broken, so a good login may fail: an open page would take a 401 for the last
+      // word and stop asking. The same answer to any login, known or not. Without one, the 401 is
+      // still what makes a browser ask for it: the users of users.d can log in.
+      if (checked.refusal.status === 401 && authorization !== undefined && !readable) {
+        if (routeOf(rel) === 'other') front.text(req, res, 'other', 503, `${UNCHECKED}\n`);
+        else json(req, res, routeOf(rel), 503, { error: UNCHECKED });
+        return;
+      }
       refuse(req, res, rel, checked.refusal);
       return;
     }

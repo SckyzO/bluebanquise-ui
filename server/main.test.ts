@@ -178,10 +178,14 @@ describe('main in live mode', () => {
     Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`,
   });
 
-  /** Runs the server for the time of `during`, which gets a fetch under the base path. */
+  /**
+   * Runs the server for the time of `during`, which gets a fetch under the base path. The fixture
+   * has three users.
+   */
   async function serving(
     more: NodeJS.ProcessEnv,
-    during: (get: (path: string, init?: RequestInit) => Promise<Response>) => Promise<void>
+    during: (get: (path: string, init?: RequestInit) => Promise<Response>) => Promise<void>,
+    users = 3
   ): Promise<void> {
     const port = await freePort();
     let stop = () => {};
@@ -190,7 +194,9 @@ describe('main in live mode', () => {
     const running = main([], { ...liveEnv(port), ...more }, io, paths);
     try {
       await expect.poll(() => out).toHaveLength(1);
-      expect(out).toEqual([`bbui: serving live on 127.0.0.1:${port} under /webui/bbui/`]);
+      expect(out).toEqual([
+        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s)`,
+      ]);
       out = [];
       await during((path, init) => fetch(`http://127.0.0.1:${port}/webui/bbui${path}`, init));
     } finally {
@@ -310,17 +316,32 @@ describe('main in live mode', () => {
   });
 
   it.each([
-    ['is missing', () => rmSync(usersFile)],
-    ['is not YAML', () => writeFileSync(usersFile, 'users: {"alice": [')],
-  ])('refuses to start, in one line, when users.yml %s', async (_, spoil) => {
+    ['is missing', () => rmSync(usersFile), 'ENOENT'],
+    [
+      'is not YAML',
+      () => writeFileSync(usersFile, 'users:\n  alice: s3cret: hash\n'),
+      'Nested mappings are not allowed in compact mappings at line 2, column 10:',
+    ],
+  ])('refuses to start, in one line, when users.yml %s', async (_, spoil, reason) => {
     spoil();
     const port = await freePort();
     let waited = false;
     const io = makeIo(async () => void (waited = true));
     expect(await main([], liveEnv(port), io, paths)).toBe(1);
-    expect(err).toEqual([`bbui: cannot read ${usersFile}`]);
+    expect(err).toEqual([`bbui: cannot read ${usersFile}: ${reason}`]);
     expect(out).toEqual([]);
     expect(waited).toBe(false);
+  });
+
+  it.each([
+    ['is empty', ''],
+    ['has no valid user', 'users: {"eve": {"role": "viewer"}}'],
+  ])('starts when users.yml %s, and says that nobody can log in', async (_, text) => {
+    writeFileSync(usersFile, text);
+    const during = async (get: (path: string, init?: RequestInit) => Promise<Response>) => {
+      expect((await get('/', { headers: login('eve') })).status).toBe(401);
+    };
+    await serving({}, during, 0);
   });
 
   it('starts without a user it ignores, and says so', async () => {
@@ -333,7 +354,7 @@ describe('main in live mode', () => {
       // Once running, a line comes as it happens.
       rmSync(usersFile);
       expect((await get('/')).status).toBe(401);
-      expect((await get('/', { headers: login('akim') })).status).toBe(401);
+      expect((await get('/', { headers: login('akim') })).status).toBe(503);
       expect(err).toEqual([ignored, `Can not read WebUI users file ${usersFile}: ENOENT`, ignored]);
     });
   });

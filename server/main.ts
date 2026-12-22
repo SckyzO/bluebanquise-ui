@@ -48,13 +48,14 @@ function isPresent(path: string): boolean {
 
 /**
  * The users files of a live site. Without `users.yml` nobody could log in: the server does not
- * start, and says it in one line. The source's own lines wait until then.
+ * start, and says why in one line. The source's own lines wait until then.
  */
 function openUsers(dir: string, log: (line: string) => void): UsersSource {
   const held: string[] = [];
   let write = (line: string): void => void held.push(line);
   const users = createUsersSource(dir, (line) => write(line));
-  if (!users.readable()) throw new SettingsError(`cannot read ${join(dir, 'users.yml')}`);
+  const fault = users.fault();
+  if (fault !== null) throw new SettingsError(`cannot read ${join(dir, 'users.yml')}: ${fault}`);
   for (const line of held) log(line);
   write = log;
   return users;
@@ -140,8 +141,10 @@ async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<numb
     ? liveHandler(paths.dist, live.settings, config, live.users, stop.signal, io)
     : demoHandler(paths.dist, settings.basePath, config);
   const running = await startServer(settings, handler);
-  const served = live ? 'live' : 'the demo';
-  io.out(`bbui: serving ${served} on ${settings.host}:${running.port} under ${settings.basePath}`);
+  const where = `on ${settings.host}:${running.port} under ${settings.basePath}`;
+  // With no valid user in it, users.yml is still readable: the number tells why nobody can log in.
+  if (live) io.out(`bbui: serving live ${where}, ${live.users.users().size} WebUI user(s)`);
+  else io.out(`bbui: serving the demo ${where}`);
   await io.waitForStop();
   await running.stop();
   // Last: a reader who still waited had the time of the server's own stop to get an answer.

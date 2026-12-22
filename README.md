@@ -252,6 +252,8 @@ Three paths stay outside the base path and need no login. Ask BBUI's own port fo
 - `/readyz` answers 200 while `users.yml` can be read, and 503 otherwise. Watch this one.
 - `/metrics` counts the requests, and the relay's answers by tool and status code.
 
+While `users.yml` cannot be read, a login that fails gets a 503 and not a 401, since it may be a good one. The pages already open stay as they are and ask again every minute. The accounts of `users.d` still work.
+
 A connection that stalls is cut after two to four minutes, in the demo too.
 
 ### The relay

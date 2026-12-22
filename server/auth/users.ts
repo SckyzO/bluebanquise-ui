@@ -58,6 +58,8 @@ export type UsersSource = {
   users(): ReadonlyMap<string, StoredUser>;
   /** Whether `users.yml` was read and parsed the last time the files changed. */
   readable(): boolean;
+  /** Why it was not, on one line, or null. */
+  fault(): string | null;
   /** Goes up by one each time the files are read again. */
   version(): number;
 };
@@ -69,35 +71,37 @@ export type UsersSource = {
 export function createUsersSource(dir: string, log: (line: string) => void): UsersSource {
   let signature: string | null = null;
   let users: ReadonlyMap<string, StoredUser> = new Map();
-  let readable = false;
+  let fault: string | null = null;
   let version = 0;
 
-  function readFile(path: string): unknown {
+  /** The parsed file, or why there is none: that is logged. */
+  function readFile(path: string): { data: unknown } | { why: string } {
+    const refuse = (why: string) => {
+      log(`Can not read WebUI users file ${path}: ${why}`);
+      return { why };
+    };
     let text: string;
     try {
       text = readFileSync(path, 'utf8');
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      log(`Can not read WebUI users file ${path}: ${code ?? String(error)}`);
-      return undefined;
+      return refuse((error as NodeJS.ErrnoException).code ?? String(error));
     }
     try {
       // PyYAML reads YAML 1.1 and keeps the last of two equal keys.
-      return parse(text, { version: '1.1', uniqueKeys: false });
+      return { data: parse(text, { version: '1.1', uniqueKeys: false }) };
     } catch (error) {
-      const first = (error instanceof Error ? error.message : String(error)).split('\n')[0];
-      log(`Can not read WebUI users file ${path}: ${first}`);
-      return undefined;
+      return refuse((error instanceof Error ? error.message : String(error)).split('\n')[0]);
     }
   }
 
   function load(paths: string[]): ReadonlyMap<string, StoredUser> {
     const found = new Map<string, StoredUser>();
     for (const [index, path] of paths.entries()) {
-      const data = readFile(path);
-      // The first path is users.yml; a file that cannot be read or parsed gives undefined.
-      if (index === 0) readable = data !== undefined;
-      const section = isMapping(data) ? data.users : undefined;
+      const read = readFile(path);
+      // The first path is users.yml.
+      if (index === 0) fault = 'why' in read ? read.why : null;
+      if ('why' in read) continue;
+      const section = isMapping(read.data) ? read.data.users : undefined;
       if (section === undefined || section === null) continue;
       if (!isMapping(section)) {
         log(`WebUI users file ${path}: "users" must be a mapping of user names`);
@@ -139,7 +143,11 @@ export function createUsersSource(dir: string, log: (line: string) => void): Use
     },
     readable() {
       refresh();
-      return readable;
+      return fault === null;
+    },
+    fault() {
+      refresh();
+      return fault;
     },
     version() {
       refresh();
