@@ -1,7 +1,7 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
 import { Sparkline } from '@sckyzo/cosmos-charts';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
-import type { ElementType, ReactNode } from 'react';
+import { memo, type ElementType, type ReactNode } from 'react';
 import type { KpiKey } from '../../config';
 import { useSnapshot } from '../../data/source';
 import { ExpressionNote } from '../../components/ExpressionNote';
@@ -88,34 +88,36 @@ function AlertsKpi() {
 }
 
 // The sparkline of a tile with its time axis. Nothing while the series has no point (loading, failed).
-function TileVisual({
-  tile,
+// A tile follows the clock or the jobs, so it is drawn at every tick; its sparkline only with new points.
+const TileVisual = memo(function TileVisual({
+  data,
+  points,
+  pausedAt,
   label,
   unit,
   ariaLabel,
-}: {
-  tile: Tile;
+}: Pick<Tile, 'data' | 'points' | 'pausedAt'> & {
   label: string;
   unit: string;
   ariaLabel: string;
 }) {
   return (
     <KpiVisual>
-      {tile.data.length > 0 && (
+      {data.length > 0 && (
         <>
           <Sparkline
-            data={tile.data}
+            data={data}
             height={40}
             label={label}
             formatValue={(v) => `${v.toFixed(1)} ${unit}`}
             ariaLabel={ariaLabel}
           />
-          <SparkAxis points={tile.points} pausedAt={tile.pausedAt} />
+          <SparkAxis points={points} pausedAt={pausedAt} />
         </>
       )}
     </KpiVisual>
   );
-}
+});
 
 // The share of the CPUs or of the GPUs of Slurm that jobs hold: one tile, two metrics.
 function AllocKpi({
@@ -140,7 +142,14 @@ function AllocKpi({
       value={tile.failed ? 'No data' : tile.last === undefined ? '—' : `${tile.last.toFixed(1)} %`}
       sub={tile.failed ? 'The query failed' : sub}
       chart={
-        <TileVisual tile={tile} label={label} unit="%" ariaLabel={`${label}, ${tile.phrase}`} />
+        <TileVisual
+          data={tile.data}
+          points={tile.points}
+          pausedAt={tile.pausedAt}
+          label={label}
+          unit="%"
+          ariaLabel={`${label}, ${tile.phrase}`}
+        />
       }
     />
   );
@@ -192,7 +201,9 @@ function PowerKpi({ tile }: { tile: Tile }) {
       }
       chart={
         <TileVisual
-          tile={tile}
+          data={tile.data}
+          points={tile.points}
+          pausedAt={tile.pausedAt}
           label="Cluster power"
           unit="kW"
           ariaLabel={`Cluster power, ${tile.phrase}`}
