@@ -1,5 +1,6 @@
-/* The lab's control page: dark only, one column at most 640 px wide. Palette, spacing and sizes
-   are mockup/lab-control-page.html's; its inline styles are the classes below. */
+/* The lab's control page, and the page at each pack's root (http/root.ts): dark only,
+   one column at most 640 px wide. Palette, spacing and sizes are mockup/lab-control-page.html's;
+   its inline styles are the classes below. */
 
 :root {
   --bg: #0f1218;

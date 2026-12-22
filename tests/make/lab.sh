@@ -189,10 +189,12 @@ for ps in "" "$here" "$(printf '%s\n%s' "$here" "$here")"; do
     "$demo up -d --wait --wait-timeout 60" "$demo kill -s SIGHUP prometheus alertmanager alloy" "$demo $wait_healthy"
   grep -qF "http://127.0.0.1:18080/lab/api/health" "$dir/out" || fail "FAKE_PS='$ps': no health URL"
   for line in "Control page: http://127.0.0.1:18080/lab/" "Grafana: http://127.0.0.1:18300/" \
-    "Prometheus: http://127.0.0.1:19090/" "Alertmanager: http://127.0.0.1:19093/"; do
+    "Prometheus: http://127.0.0.1:19090/" "Alertmanager: http://127.0.0.1:19093/" \
+    "Supervision API: http://127.0.0.1:18080/webui/supervision/" \
+    "Operation API: http://127.0.0.1:18080/webui/operation/" \
+    "Slurm API: http://127.0.0.1:18080/webui/slurm/"; do
     grep -qxF "$line" "$dir/out" || fail "FAKE_PS='$ps': no line '$line'"
   done
-  grep -qF "http://127.0.0.1:18080/webui/supervision/" "$dir/out" || fail "FAKE_PS='$ps': no supervision URL"
   grep -qF "Logins: lab/users/users.yml" "$dir/out" || fail "FAKE_PS='$ps': no logins line"
 done
 
@@ -207,7 +209,7 @@ for var in LAB_HTTP_PORT LAB_GRAFANA_PORT LAB_PROMETHEUS_PORT LAB_ALERTMANAGER_P
 done
 : > "$FAKE_LOG"
 LAB_HTTP_PORT=18090 lab/lab.sh up > "$dir/out" 2>&1 || fail "port 18090: up fails"
-grep -qF "http://127.0.0.1:18090/webui/slurm/" "$dir/out" || fail "port 18090: no slurm URL"
+grep -qxF "Slurm API: http://127.0.0.1:18090/webui/slurm/" "$dir/out" || fail "port 18090: no slurm URL"
 grep -qxF "Control page: http://127.0.0.1:18090/lab/" "$dir/out" || fail "port 18090: no control page URL"
 : > "$FAKE_LOG"
 LAB_GRAFANA_PORT=18301 lab/lab.sh up > "$dir/out" 2>&1 || fail "grafana port 18301: up fails"

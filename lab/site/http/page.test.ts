@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SiteError } from '../site';
-import { PAGE_CSP, PAGE_FILES, readPage } from './page';
+import { PAGE_FILES, readPage } from './page';
+import { PAGE_CSP } from './page-headers';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = join(HERE, '..', 'control');

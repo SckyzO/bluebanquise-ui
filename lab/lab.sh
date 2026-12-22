@@ -141,11 +141,10 @@ lab_up() {
   # and so the wait above, covers.
   "${demo[@]}" kill -s SIGHUP prometheus alertmanager alloy
   "${demo[@]}" "${wait_healthy[@]}"
-  local pack
   echo "Control page: http://127.0.0.1:$LAB_HTTP_PORT/lab/"
-  for pack in supervision operation slurm; do
-    echo "http://127.0.0.1:$LAB_HTTP_PORT/webui/$pack/"
-  done
+  echo "Supervision API: http://127.0.0.1:$LAB_HTTP_PORT/webui/supervision/"
+  echo "Operation API: http://127.0.0.1:$LAB_HTTP_PORT/webui/operation/"
+  echo "Slurm API: http://127.0.0.1:$LAB_HTTP_PORT/webui/slurm/"
   echo "Grafana: http://127.0.0.1:$LAB_GRAFANA_PORT/"
   echo "Prometheus: http://127.0.0.1:$LAB_PROMETHEUS_PORT/"
   echo "Alertmanager: http://127.0.0.1:$LAB_ALERTMANAGER_PORT/"
