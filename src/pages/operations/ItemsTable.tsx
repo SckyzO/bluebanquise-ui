@@ -135,7 +135,7 @@ function What({
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {item !== null && <ChipBadge chip={item.chip} />}
-        <span className={`font-medium break-words ${row.stage === 'back' ? MUTED : ''}`}>
+        <span className={`min-w-0 font-medium wrap-anywhere ${row.stage === 'back' ? MUTED : ''}`}>
           {titleOf(row, canRead)}
         </span>
       </span>
