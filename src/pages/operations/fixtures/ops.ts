@@ -130,7 +130,9 @@ export function makeAlert(over: Partial<Alert> & Pick<Alert, 'name'>): Alert {
   };
 }
 
-/** The Error event Supervision writes when a host latches: "Failed: ssh_check_dmesg_errors, drift". */
+/**
+ * The Error event Supervision writes when a host latches: "Failed: ssh_check_dmesg_errors, drift".
+ */
 export function errorEvent(host: string, ts: number, checks: string[]): ClusterEvent {
   return {
     id: `supervision/${host}/${ts}`,

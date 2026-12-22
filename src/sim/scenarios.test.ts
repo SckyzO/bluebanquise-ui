@@ -217,7 +217,7 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
-  it('Probe now once GPU 2 overheats fails gpu_nvidia, and on_fail drains g042 before the Xid', () => {
+  it('Probe now once GPU 2 overheats fails ssh_check_gpu_nvidia, and on_fail drains g042 before the Xid', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
     step(1);
     source.act.probe(['g042'], 'jdoe');

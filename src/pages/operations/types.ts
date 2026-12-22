@@ -13,7 +13,10 @@ export type Chip = 'Critical' | 'Error' | 'Down' | 'Warning' | 'Info' | 'Drained
 /** One thing wrong on one node, read from a pack or from Alertmanager. */
 export interface Signal {
   host: string;
-  /** `alert:NodeDown`, `check:ssh_check_dmesg_errors`, `slurm:down:Not responding`, `maint:<by>:<reason>`. */
+  /**
+   * `alert:NodeDown`, `check:ssh_check_dmesg_errors`, `slurm:down:Not responding`,
+   * `maint:<by>:<reason>`.
+   */
   cause: string;
   /** "Slurm: drained, IB link flapping"; `publicLabel` has no free text: "Slurm: drained". */
   label: string;

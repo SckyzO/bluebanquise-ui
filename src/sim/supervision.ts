@@ -27,9 +27,9 @@ export function supervisionState(h: SimHost): PackState {
 
 // ─── The probe pass ──────────────────────────────────────────────────────────────
 
-// The output of ssh_check_gpu_nvidia when a GPU of `h` is above the probe's argument, in °C; null when none
-// is. In whole degrees, as nvidia-smi writes them; a GPU with no reading (the host boots) is not
-// above. The pack's script compares its first GPU only: here each GPU counts, and is named.
+// The output of ssh_check_gpu_nvidia when a GPU of `h` is above the probe's argument, in °C; null
+// when none is. In whole degrees, as nvidia-smi writes them; a GPU with no reading (the host boots)
+// is not above. The pack's script compares its first GPU only: here each GPU counts, and is named.
 function hotGpus(w: World, h: SimHost, now: number): string | null {
   const max = Number(h.inv.probes.find((p) => p.id === 'ssh_check_gpu_nvidia')!.args);
   const i = w.metrics.index.get(h.inv.name)!;
@@ -47,9 +47,9 @@ function hotGpus(w: World, h: SimHost, now: number): string | null {
 // id, then the drift check. The gate fails when the host has no power (`powered`: off, or lost
 // with its rack), and every via-SSH probe, the drift check included, behind it; check_bmc fails
 // when the BMC does not answer; then the faults of the host. ssh_check_gpu_nvidia fails on a GPU
-// too hot as well, which its script reads after the faults it looks for. A host that boots passes the gate:
-// otherwise a probe during a reset outside maintenance would latch an error and drain the node,
-// and the rack scenario's probe right after its power returns would fail, leaving the rack in
+// too hot as well, which its script reads after the faults it looks for. A host that boots passes
+// the gate: otherwise a probe during a reset outside maintenance would latch an error and drain the
+// node, and the rack scenario's probe right after its power returns would fail, leaving the rack in
 // error after its acknowledge.
 function failures(w: World, h: SimHost, now: number): Record<string, string> {
   const name = h.inv.name;

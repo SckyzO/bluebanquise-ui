@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { checkLabel } from '../data/checks';
 import { GROUPS, INVENTORY, partitionsOf, probesFor } from './inventory';
 
 const group = (id: string) => GROUPS.find((g) => g.id === id)!;
@@ -93,6 +94,7 @@ describe('probesFor', () => {
     ]) {
       for (const { id, viaSsh } of probesFor(g)) {
         expect(id).toMatch(/^(ssh|drift|check_bmc|ssh_check_\w+)$/);
+        expect(checkLabel(id), id).not.toBe(id);
         expect(viaSsh, id).toBe(id === 'drift' || id.startsWith('ssh_check_'));
       }
     }

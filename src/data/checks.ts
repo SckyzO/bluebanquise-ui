@@ -17,17 +17,14 @@ const CHECKS: Readonly<Record<string, readonly [short: string, label: string]>> 
   drift: ['drift', 'Matches the inventory'],
 };
 
-/** The label of each check the pack ships, as the UI shows it beside the short form of its name. */
-export const CHECK_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(CHECKS).map(([id, [, label]]) => [id, label])
-);
-
 /** The label of a check; the id as written for one this table does not know. */
 export function checkLabel(id: string): string {
   return Object.hasOwn(CHECKS, id) ? CHECKS[id][1] : id;
 }
 
-/** What the UI writes beside a label, "Kernel errors (dmesg)"; the id as written for an unknown one. */
+/**
+ * What the UI writes beside a label, "Kernel errors (dmesg)"; the id as written for an unknown one.
+ */
 export function checkShort(id: string): string {
   return Object.hasOwn(CHECKS, id) ? CHECKS[id][0] : id;
 }
