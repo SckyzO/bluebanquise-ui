@@ -18,7 +18,13 @@ let clock: number;
 let tool: Server;
 let url: string;
 /** What the stand-in was asked, and how it answers. */
-let asked: { url: string | undefined; user: unknown; token: unknown; accept: unknown }[];
+let asked: {
+  url: string | undefined;
+  user: unknown;
+  token: unknown;
+  accept: unknown;
+  encoding: unknown;
+}[];
 let answer: RequestListener;
 
 beforeEach(async () => {
@@ -35,6 +41,7 @@ beforeEach(async () => {
       user: req.headers['x-slurm-user-name'],
       token: req.headers['x-slurm-user-token'],
       accept: req.headers.accept,
+      encoding: req.headers['accept-encoding'],
     });
     answer(req, res);
   });
@@ -77,6 +84,7 @@ describe('the token', () => {
         user: 'bbui-reader',
         token: 'abc',
         accept: 'application/json',
+        encoding: 'identity',
       },
     ]);
     expect(logs).toEqual([]);

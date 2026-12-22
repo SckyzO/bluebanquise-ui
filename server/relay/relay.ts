@@ -141,7 +141,13 @@ export async function askTool(
     response = await fetch(url, {
       // Followed, a redirect would take the request, and its token, to an address nobody configured.
       redirect: 'manual',
-      headers: { Accept: 'application/json', ...headers },
+      headers: {
+        Accept: 'application/json',
+        // Left alone, fetch asks for gzip and decompresses it on Node's four threads, piece by piece,
+        // each piece in line behind the password checks: a burst of logins would hold every read.
+        'Accept-Encoding': 'identity',
+        ...headers,
+      },
       signal: deadline.signal,
     });
   } catch (error) {
@@ -212,7 +218,7 @@ export async function sendRelay(
 ): Promise<void> {
   const { status, type, body } = answer;
   res.statusCode = status;
-  // Not the tool's length: fetch has decompressed the body.
+  // Not the tool's length: one that compresses all the same has its body decompressed by fetch.
   const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'no-store', 'Content-Type': type };
   for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
   if (Buffer.isBuffer(body)) {

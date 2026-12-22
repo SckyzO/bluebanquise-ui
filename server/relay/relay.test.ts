@@ -126,6 +126,11 @@ describe('createRelay', () => {
     expect(names.filter((name) => /^(authorization|cookie|x-)/.test(name))).toEqual([]);
   });
 
+  it('asks for an answer that is not compressed', async () => {
+    const tool = await serve((req, res) => res.end(req.headers['accept-encoding']));
+    expect(await read(await relayTo(tool)(QUERY, '', staying()))).toBe('identity');
+  });
+
   it.each([400, 404, 422, 429, 500, 503])('passes a %i with its body', async (status) => {
     const tool = await serve((_req, res) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
