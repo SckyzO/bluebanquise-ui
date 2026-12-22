@@ -29,7 +29,7 @@ const HOST_METRICS: readonly HostMetric[] = ['cpu', 'memory', 'temperature', 'po
  * The series of a GPU, in the order of its rings: the six of the GPU charts, then the PCIe replays
  * of each sample. A ring holds its field of GpuSample (GPU_FIELD), in GpuSample's units.
  */
-export const GPU_RING: readonly (GpuMetric | 'gpuReplays')[] = [
+const GPU_RING: readonly (GpuMetric | 'gpuReplays')[] = [
   'gpuTemperature',
   'gpuMemoryTemperature',
   'gpuUtilization',
