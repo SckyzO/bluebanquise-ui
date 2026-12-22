@@ -16,16 +16,20 @@ const group = (name: string): ProbeGroup => ({
 });
 
 /** A source whose answers come when the test says, in the order the test says. */
-function heldSource() {
+function heldAnswers() {
   const asked: { answer: (g: ProbeGroup[]) => void; refuse: (e: unknown) => void }[] = [];
   const queryProbeGroups = vi.fn(
     () => new Promise<ProbeGroup[]>((answer, refuse) => asked.push({ answer, refuse }))
   );
-  const source = { queryProbeGroups } as unknown as DataSource;
+  return { asked, queryProbeGroups, source: { queryProbeGroups } as unknown as DataSource };
+}
+
+function heldSource() {
+  const { source, ...held } = heldAnswers();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>{children}</DataSourceProvider>
   );
-  return { asked, queryProbeGroups, wrapper };
+  return { ...held, wrapper };
 }
 
 const names = (groups: ProbeGroup[] | null) => groups?.map((g) => g.name) ?? null;
@@ -100,5 +104,23 @@ describe('useProbeGroups', () => {
     rerender({ on: true });
     expect(result.current.groups).toBeNull();
     expect(queryProbeGroups).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks a new source, and forgets what the one before it answered', async () => {
+    const before = heldAnswers();
+    const after = heldAnswers();
+    let source = before.source;
+    const { result, rerender } = renderHook(() => useProbeGroups(true), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <DataSourceProvider source={source}>{children}</DataSourceProvider>
+      ),
+    });
+    await act(async () => before.asked[0].answer([group('old')]));
+    source = after.source;
+    rerender();
+    expect(result.current.groups).toBeNull();
+    expect(after.queryProbeGroups).toHaveBeenCalledTimes(1);
+    await act(async () => after.asked[0].answer([group('new')]));
+    expect(names(result.current.groups)).toEqual(['new']);
   });
 });
