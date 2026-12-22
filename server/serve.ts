@@ -42,8 +42,22 @@ export function closeServer(server: Server): Promise<void> {
   });
 }
 
-export async function startServer(address: Address, handler: RequestListener): Promise<Running> {
+/**
+ * How long a connection may stay without a byte either way. The wait for an answer counts too, so
+ * this is well over the longest one: the login's wait, then a relayed read's 33 s.
+ */
+export const STALL_TIMEOUT_MS = 120_000;
+
+export async function startServer(
+  address: Address,
+  handler: RequestListener,
+  stallMs = STALL_TIMEOUT_MS
+): Promise<Running> {
   const server = createServer(handler);
+  // A reader who stops reading would keep the connection and the answer in memory for ever. A slow
+  // one is left alone: Node looks at what is left to send when the time is up, and starts it again
+  // if some of it went out. So a stalled reader is cut after one to two times this limit.
+  server.timeout = stallMs;
   try {
     await listenOn(server, address.port, address.host);
   } catch (error) {

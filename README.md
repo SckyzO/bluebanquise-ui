@@ -252,7 +252,7 @@ Three paths stay outside the base path and need no login. Ask BBUI's own port fo
 - `/readyz` answers 200 while `users.yml` can be read, and 503 otherwise. Watch this one.
 - `/metrics` counts the requests, and the relay's answers by tool and status code.
 
-A connection that stalls for 120 seconds is cut, in the demo too.
+A connection that stalls is cut after two to four minutes, in the demo too.
 
 ### The relay
 
