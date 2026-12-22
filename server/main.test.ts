@@ -1,4 +1,12 @@
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -122,6 +130,35 @@ describe('main', () => {
     expect(err).toEqual([]);
     stop();
     expect(await serving).toBe(0);
+  });
+
+  it("is the demo when nothing is set, with every tool and the demo's cluster", async () => {
+    // Neither value can come from the build: the server has to write both.
+    const index = join(paths.dist, 'index.html');
+    const built = readFileSync(index, 'utf8');
+    writeFileSync(
+      index,
+      built
+        .replace('name="bbui-mode" content="demo"', 'name="bbui-mode" content=""')
+        .replace('name="bbui-tools" content="loki slurmrestd"', 'name="bbui-tools" content=""')
+    );
+    const port = await freePort();
+    let stop = () => {};
+    const stopped = new Promise<void>((resolve) => (stop = resolve));
+    const io = makeIo(() => stopped);
+    const serving = main([], listen(port), io, paths);
+    try {
+      await expect.poll(() => out.length).toBe(1);
+      const page = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+      expect(page).toContain('<meta name="bbui-mode" content="demo" />');
+      expect(page).toContain('<meta name="bbui-tools" content="loki slurmrestd" />');
+      const config = await fetch(`http://127.0.0.1:${port}/config.json`);
+      expect(await config.json()).toEqual({ clusterName: 'atlas' });
+      expect(err).toEqual([]);
+    } finally {
+      stop();
+      expect(await serving).toBe(0);
+    }
   });
 
   it('serves until told to stop, then frees the port, and healthcheck follows it', async () => {
