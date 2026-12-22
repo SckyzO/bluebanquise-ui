@@ -12,9 +12,10 @@ import { DEFAULT_SEED, after, freezeOperation, type World } from './world';
 export const AUTOPLAY_MS = 7000;
 
 /**
- * The longest wait between two steps that `previous` replays. All a step starts is over well before
- * (the longest is the plan's 10 minutes ahead and 10 minutes long), so a demo left on a step for
- * hours goes back to the same state, and as fast.
+ * The longest wait between two steps that `previous` replays, so a demo left on a step for hours
+ * does not replay them all. All a step starts is over well before (the longest is the plan's 10
+ * minutes ahead and 10 minutes long): the hosts of the scenario come back to the same state. The
+ * rest of the cluster (its jobs, its logs) had less time to move, so it differs.
  */
 export const MAX_WAIT_MS = 30 * 60_000;
 
@@ -41,8 +42,9 @@ export interface Director {
   next(): void;
   /**
    * Back to the step before, as it was when it had just run: a new world, on which the run is
-   * played again up to that step, waits included. What was done by hand since the start is lost, as
-   * with a reset. It stops autoplay, and does nothing before the first step.
+   * played again up to that step, waits and freezes of the Operation data included. What was done by
+   * hand since the start is lost, as with a reset. It stops autoplay, and does nothing before the
+   * first step.
    */
   previous(): void;
   autoplay(on: boolean): void;
@@ -90,12 +92,15 @@ export interface DirectorEnv {
   identify(who: Identity): void;
 }
 
-/** What the presenter did, for `previous`: ran a step, or chose a scenario (`step` is null). */
-interface Move {
-  /** Ms since the run started. */
-  at: number;
-  step: Scenario['steps'][number] | null;
-}
+type Step = Scenario['steps'][number];
+
+/** What the presenter did, for `previous` to play again. `at` is in ms since the run started. */
+type Move = { at: number } & (
+  | { kind: 'select' }
+  /** `auto`: autoplay ran it, in a timer of the world. */
+  | { kind: 'step'; step: Step; auto: boolean }
+  | { kind: 'freeze'; on: boolean }
+);
 
 // The moves with no wait longer than MAX_WAIT_MS.
 function shorten(moves: Move[]): Move[] {
@@ -156,17 +161,18 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
   function schedule() {
     const mine = generation;
     after(env.world(), autoplayMs, () => {
-      if (mine === generation && state.auto) next();
+      if (mine === generation && state.auto) next(true);
     });
   }
 
-  function record(step: Move['step']) {
+  /** The time of a move made now. */
+  function sinceStart(): number {
     const w = env.world();
-    moves.push({ at: w.now - w.runStart, step });
+    return w.now - w.runStart;
   }
 
   // Runs a step on the world. Gives why a pack refused it, or null.
-  function play(step: Scenario['steps'][number]): string | null {
+  function play(step: Step): string | null {
     const later = (ms: number, run: (w: World) => void) => {
       const w = env.world();
       const effect = { at: w.now + ms, seq: effects.length, done: false, run };
@@ -188,7 +194,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
 
   // Never throws: a step a pack refuses stops the script where it is and is told in `error`. It
   // also runs in a world timer, where an exception would break the tick.
-  function next() {
+  function next(auto = false) {
     const { scenario, step } = state;
     generation++;
     flush();
@@ -196,13 +202,14 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
       set({ auto: false });
       return;
     }
-    const error = play(scenario.steps[step + 1]);
+    const following = scenario.steps[step + 1];
+    const error = play(following);
     if (error !== null) {
       set({ auto: false, error });
       env.publish();
       return;
     }
-    record(scenario.steps[step + 1]);
+    moves.push({ at: sinceStart(), kind: 'step', step: following, auto });
     set({ step: step + 1, error: null });
     env.publish();
     if (state.auto) schedule();
@@ -213,29 +220,50 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
     if (env.replay === undefined) throw new Error('This demo only goes forward.');
     generation++;
     cancel();
-    // The last move is the step to undo: `select` puts the scenario back before its first one.
-    const kept = shorten(moves.slice(0, -1));
+    // Without the last step, and what came after the move before it.
+    const past = [...moves];
+    while (past.at(-1)?.kind === 'freeze') past.pop();
+    past.pop();
+    while (past.at(-1)?.kind === 'freeze') past.pop();
+    const kept = shorten(past);
     moves = [];
     let step = -1;
+    let frozen = false;
     let error: string | null = null;
-    env.replay(kept.at(-1)?.at ?? 0, (runTo) => {
-      for (const move of kept) {
-        runTo(move.at);
-        if (move.step === null) {
-          cancel();
-          step = -1;
-        } else {
-          flush();
-          // It ran before, but maybe thanks to something done by hand, which is lost.
-          error = play(move.step);
-          if (error !== null) return;
-          step++;
+    const playMove = (i: number) => {
+      const move = kept[i];
+      if (move.kind === 'select') {
+        cancel();
+        step = -1;
+        error = null;
+      } else if (move.kind === 'freeze') {
+        frozen = move.on;
+        freezeOperation(env.world(), frozen);
+      } else {
+        // The rest of a scenario is skipped once a step is refused: it ran before, but maybe thanks
+        // to something done by hand, which is lost.
+        if (error !== null) return;
+        flush();
+        error = play(move.step);
+        if (error !== null) return;
+        step++;
+        // Autoplay runs the next step in a timer set now, before the rest of the tick: the order is
+        // part of the seed.
+        const j = kept.findIndex((m, k) => k > i && m.kind !== 'freeze');
+        const then = kept[j];
+        if (then?.kind === 'step' && then.auto) {
+          after(env.world(), then.at - move.at, () => playMove(j));
         }
-        moves.push(move);
       }
+      moves.push(move);
+    };
+    env.replay(kept.at(-1)?.at ?? 0, (runTo) => {
+      kept.forEach((move, i) => {
+        runTo(move.at);
+        if (move.kind !== 'step' || !move.auto) playMove(i);
+      });
     });
-    if (state.frozen) freezeOperation(env.world(), true);
-    set({ step, auto: false, error });
+    set({ step, auto: false, frozen, error });
     env.publish();
   }
 
@@ -249,7 +277,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
     select(id) {
       generation++;
       cancel();
-      record(null);
+      moves.push({ at: sinceStart(), kind: 'select' });
       set({
         scenario: SCENARIOS.find((s) => s.id === id) ?? null,
         step: -1,
@@ -257,7 +285,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
         error: null,
       });
     },
-    next,
+    next: () => next(),
     previous,
     autoplay(on) {
       generation++;
@@ -267,6 +295,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
     setFollow: (follow) => set({ follow }),
     freezeOperation(on) {
       freezeOperation(env.world(), on);
+      moves.push({ at: sinceStart(), kind: 'freeze', on });
       set({ frozen: on });
       env.publish();
     },

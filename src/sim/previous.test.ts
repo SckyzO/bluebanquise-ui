@@ -1,7 +1,7 @@
 // The Director's Previous step: the world rebuilt, and the scenario replayed up to the step before.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Snapshot } from '../data/model';
-import { createDirector, MAX_WAIT_MS, type DirectorEnv } from './director';
+import { AUTOPLAY_MS, createDirector, MAX_WAIT_MS, type DirectorEnv } from './director';
 import { createSimulatorSource } from './index';
 import { SCENARIOS } from './scenarios';
 import { advance, createWorld } from './world';
@@ -77,10 +77,54 @@ describe("the Director's previous step", () => {
   // would show its times rounded the other way.
   const WAITS = [21_300, 47_700, 8_150, 35_000, 12_400, 64_900, 18_000, 26_250];
 
+  // Goes back from the last step to before the first: `states` holds each one, as it was live.
+  type Seen = { is: unknown; ages: number[] };
+  function goBack({ source, director, state }: ReturnType<typeof demo>, states: Seen[]) {
+    for (let step = states.length - 3; step >= -1; step--) {
+      director.previous();
+      expect(director.getState()).toMatchObject({ step, auto: false, error: null });
+      expect(source.getSnapshot().now).toBe(Date.now());
+      const was = states[step + 1]!;
+      expect(state(), `step ${step}`).toEqual(was.is);
+      // The feed dates what it makes by the read that saw it: live, a read may come between two
+      // ticks.
+      ages(source.getSnapshot()).forEach((age, i) => {
+        expect(Math.abs(age - was.ages[i]!)).toBeLessThanOrEqual(1000);
+      });
+    }
+  }
+
+  // The first step of an autoplay runs at the click, the others in a timer of the world, before the
+  // rest of their tick: the order is part of the seed.
+  it.each(SCENARIOS.map((s) => s.id))(
+    'brings the cluster of %s back to each step of an autoplay',
+    (id) => {
+      const run = demo();
+      const { source, director, unsubscribe, state } = run;
+      const see = () => ({ is: state(), ages: ages(source.getSnapshot()) });
+      vi.advanceTimersByTime(33_000);
+      director.select(id);
+      const states = [see()];
+      director.autoplay(true);
+      states.push(see());
+      const { steps } = director.getState().scenario!;
+      for (let i = 1; i < steps.length; i++) {
+        vi.advanceTimersByTime(AUTOPLAY_MS);
+        expect(director.getState().step).toBe(i);
+        states.push(see());
+      }
+      vi.advanceTimersByTime(20_000);
+      goBack(run, states);
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
+
   it.each(SCENARIOS.map((s) => s.id))(
     'brings the cluster of %s back to each step as it was when it ran',
     (id) => {
-      const { source, director, unsubscribe, state } = demo();
+      const run = demo();
+      const { source, director, unsubscribe, state } = run;
       vi.advanceTimersByTime(33_400);
       director.select(id);
       const states = [{ is: state(), ages: ages(source.getSnapshot()) }];
@@ -91,18 +135,7 @@ describe("the Director's previous step", () => {
         states.push({ is: state(), ages: ages(source.getSnapshot()) });
       });
       vi.advanceTimersByTime(21_000 - (Date.now() % 1000));
-      for (let step = steps.length - 2; step >= -1; step--) {
-        director.previous();
-        expect(director.getState()).toMatchObject({ step, auto: false, error: null });
-        expect(source.getSnapshot().now).toBe(Date.now());
-        const was = states[step + 1]!;
-        expect(state(), `step ${step}`).toEqual(was.is);
-        // The feed dates what it makes by the read that saw it: live, a read may come between two
-        // ticks.
-        ages(source.getSnapshot()).forEach((age, i) => {
-          expect(Math.abs(age - was.ages[i]!)).toBeLessThanOrEqual(1000);
-        });
-      }
+      goBack(run, states);
       unsubscribe();
     },
     REPLAY_TIMEOUT
@@ -187,18 +220,53 @@ describe("the Director's previous step", () => {
     unsubscribe();
   });
 
-  it('keeps Follow and the frozen Operation worker', () => {
+  it('keeps Follow, and the Operation data frozen as they were at that step', () => {
     const { source, director, unsubscribe } = demo();
+    const operation = () => {
+      const { now, sources } = source.getSnapshot();
+      return { age: now - sources.operation.asOf, frozen: director.getState().frozen };
+    };
     director.select('rack');
     director.next();
+    const before = operation();
     director.setFollow(false);
     director.freezeOperation(true);
+    vi.advanceTimersByTime(10 * MINUTE);
+    director.next();
+    const stale = operation();
+    expect(stale).toMatchObject({ frozen: true });
+    expect(stale.age).toBeGreaterThan(10 * MINUTE);
+    vi.advanceTimersByTime(5000);
+    director.freezeOperation(false);
     director.next();
     director.previous();
-    expect(director.getState()).toMatchObject({ follow: false, frozen: true });
-    const { asOf } = source.getSnapshot().sources.operation;
-    vi.advanceTimersByTime(3 * MINUTE);
-    expect(source.getSnapshot().sources.operation.asOf).toBe(asOf);
+    expect(operation()).toEqual(stale);
+    // The freeze came after the first step: it is undone with what followed.
+    director.previous();
+    expect(operation()).toEqual(before);
+    expect(director.getState().follow).toBe(false);
+    unsubscribe();
+  });
+
+  it('skips a step of an older scenario that a pack now refuses, and stays in the current one', () => {
+    const { source, director, unsubscribe } = demo();
+    const planOf = () =>
+      source.getSnapshot().board.plans.find((p) => p.reason === 'BIOS 2.19 update')!;
+    director.select('plan');
+    director.next();
+    // Cancelled by hand, so the scenario can plan it again. The replay has no such cancel.
+    source.store.cancelPlan(planOf().id, 'again', 'jdoe');
+    director.select('plan');
+    director.next();
+    expect(director.getState()).toMatchObject({ step: 0, error: null });
+    director.select('rack');
+    for (let i = 0; i < 3; i++) director.next();
+    director.previous();
+    expect(director.getState()).toMatchObject({
+      scenario: { id: 'rack' },
+      step: 1,
+      error: null,
+    });
     unsubscribe();
   });
 
