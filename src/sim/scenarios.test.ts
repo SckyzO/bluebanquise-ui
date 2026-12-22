@@ -203,13 +203,13 @@ describe('the GPU scenario', () => {
     RACK_PLAY_TIMEOUT
   );
 
-  it('step 4 latches g042 and drains it with "[supervision] gpu_nvidia,drift"', () => {
+  it('step 4 latches g042 and drains it with "[supervision] ssh_check_gpu_nvidia,drift"', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
     step(4);
     expect(host('g042')).toMatchObject({
       latched: true,
       slurm: 'drain',
-      slurmReason: '[supervision] gpu_nvidia,drift',
+      slurmReason: '[supervision] ssh_check_gpu_nvidia,drift',
     });
     expect(
       source.getSnapshot().events.find((e) => e.host === 'g042' && e.kind === 'Error')
@@ -224,12 +224,12 @@ describe('the GPU scenario', () => {
     vi.advanceTimersByTime(5000);
     expect(source.getSnapshot().actions.find((j) => j.action === 'probe')).toMatchObject({
       state: 'failed',
-      results: { g042: { ok: false, detail: 'g042: failed: gpu_nvidia' } },
+      results: { g042: { ok: false, detail: 'g042: failed: ssh_check_gpu_nvidia' } },
     });
     expect(host('g042')).toMatchObject({
       latched: true,
       slurm: 'drain',
-      slurmReason: '[supervision] gpu_nvidia',
+      slurmReason: '[supervision] ssh_check_gpu_nvidia',
     });
     expect(source.getSnapshot().alerts.some((a) => a.name === 'GPUXidError')).toBe(false);
     unsubscribe();
@@ -265,13 +265,16 @@ describe('the GPU scenario', () => {
       // Step 4: in error and drained already. The pack writes no second Error and runs no second
       // on_fail while the first is latched, so the drain keeps its reason.
       next();
-      expect(Object.keys(simHost(world, 'g042').sup.failed)).toEqual(['gpu_nvidia', 'drift']);
+      expect(Object.keys(simHost(world, 'g042').sup.failed)).toEqual([
+        'ssh_check_gpu_nvidia',
+        'drift',
+      ]);
       expect(events('Error')).toHaveLength(1);
       expect(events('Action')).toHaveLength(1);
       expect(g042()).toMatchObject({
         latched: true,
         slurm: 'drain',
-        slurmReason: '[supervision] gpu_nvidia',
+        slurmReason: '[supervision] ssh_check_gpu_nvidia',
       });
 
       // Step 5: acknowledged, in maintenance. Steps 6 to 8: swapped, probed, back in production.
@@ -422,7 +425,7 @@ describe('the rack scenario', () => {
     const { host, step, unsubscribe } = demo('rack');
     step(1, 20);
     expect(host('c129').slurmReason).toBe(
-      '[supervision] ssh,bmc,dmesg,fs_usage,ib_errors,mce,ram_ecc,services,drift'
+      '[supervision] ssh,check_bmc,ssh_check_dmesg_errors,ssh_check_fs_usage,ssh_check_ib_errors,ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift'
     );
     unsubscribe();
   });
@@ -662,7 +665,7 @@ describe('the planned maintenance scenario', () => {
       const play = planned();
       play.step(2);
       // c066's kernel log fills with errors during the maintenance, and still does at the end's probe.
-      simHost(play.world, 'c066').faults.dmesg = EXT4;
+      simHost(play.world, 'c066').faults.ssh_check_dmesg_errors = EXT4;
       play.step(1);
       expect(play.plan()).toMatchObject({ state: 'held', held: ['c066'] });
       expect(play.state('c066')).toMatchObject({

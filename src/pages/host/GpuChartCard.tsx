@@ -113,7 +113,7 @@ export function GpuChartCard({
   answer: PolledAnswer<GpuSeries[]>;
   /** The GPUs now, for the legend. */
   now: HostGpu[];
-  /** The `gpu_nvidia` probe's threshold, in °C, on the chart it applies to: null for none. */
+  /** The `ssh_check_gpu_nvidia` probe's threshold, in °C, on the chart it applies to: null for none. */
   threshold: number | null;
   /** The top of the axis of a chart with no `max` of its own, in GB: null for none. */
   capacityGB: number | null;

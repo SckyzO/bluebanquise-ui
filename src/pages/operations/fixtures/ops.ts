@@ -130,7 +130,7 @@ export function makeAlert(over: Partial<Alert> & Pick<Alert, 'name'>): Alert {
   };
 }
 
-/** The Error event Supervision writes when a host latches: "Failed: dmesg, drift". */
+/** The Error event Supervision writes when a host latches: "Failed: ssh_check_dmesg_errors, drift". */
 export function errorEvent(host: string, ts: number, checks: string[]): ClusterEvent {
   return {
     id: `supervision/${host}/${ts}`,
@@ -245,7 +245,7 @@ export function makeBoard(parts: BoardParts = {}): Board {
  */
 export function makeItem(over: Partial<Item> = {}): Item {
   const hosts = over.hosts ?? ['c001'];
-  const cause = over.cause ?? 'check:dmesg';
+  const cause = over.cause ?? 'check:ssh_check_dmesg_errors';
   const start = over.start ?? NOW - HOUR;
   const startIsFallback = over.startIsFallback ?? false;
   const signal = (host: string): Signal => ({

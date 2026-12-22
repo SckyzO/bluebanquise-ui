@@ -120,19 +120,29 @@ export function probesFor(g: Group): ProbeDef[] {
   const direct = (id: string, args = ''): ProbeDef => ({ id, args, viaSsh: false });
   const overSsh = (id: string, args = ''): ProbeDef => ({ id, args, viaSsh: true });
   const checks: ProbeDef[] = [
-    direct('bmc'),
-    overSsh('dmesg', 'crit'),
-    overSsh('fs_usage', '/ 90'),
-    overSsh('services', services),
+    direct('check_bmc'),
+    overSsh('ssh_check_dmesg_errors', 'crit'),
+    overSsh('ssh_check_fs_usage', '/ 90'),
+    overSsh('ssh_check_services', services),
   ];
   if (g.id === 'fn_compute') {
-    checks.push(overSsh('ib_errors'), overSsh('mce'), overSsh('ram_ecc'));
+    checks.push(
+      overSsh('ssh_check_ib_errors'),
+      overSsh('ssh_check_mce_errors'),
+      overSsh('ssh_check_ram_ecc_errors')
+    );
   }
   if (g.gpus > 0) {
-    checks.push(overSsh('gpu_nvidia', '85'), overSsh('ib_errors'), overSsh('pcie_aer'));
+    checks.push(
+      overSsh('ssh_check_gpu_nvidia', '85'),
+      overSsh('ssh_check_ib_errors'),
+      overSsh('ssh_check_pcie_aer_errors')
+    );
   }
-  if (g.id === 'fn_storage') checks.push(overSsh('disk_smart'), overSsh('ib_errors'));
-  if (g.id === 'fn_login') checks.push(overSsh('fs_mount', '/scratch 10.20.5.1@o2ib:/scratch'));
+  if (g.id === 'fn_storage')
+    checks.push(overSsh('ssh_check_disk_smart'), overSsh('ssh_check_ib_errors'));
+  if (g.id === 'fn_login')
+    checks.push(overSsh('ssh_check_fs_mount', '/scratch 10.20.5.1@o2ib:/scratch'));
   checks.sort((a, b) => a.id.localeCompare(b.id));
   return [direct('ssh'), ...checks, ...(g.partition !== null ? [overSsh('drift')] : [])];
 }

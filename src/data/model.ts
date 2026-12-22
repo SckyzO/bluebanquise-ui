@@ -102,7 +102,7 @@ export interface HostGpu {
 
 /** A Supervision probe as its group's `probes.yml` defines it. */
 export interface ProbeDef {
-  /** The check's short id: `dmesg`, `fs_usage`, `drift`. */
+  /** The check's name in the pack: `check_bmc`, `ssh_check_fs_usage`, `drift`. */
   id: string;
   args: string;
   /** True when the check runs over SSH, so the host's SSH gate must pass first. */

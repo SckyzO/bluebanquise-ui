@@ -35,6 +35,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { StepMark, type StepMarkTone } from '../../components/StepMark';
 import { menuLabel } from '../../components/actionAsks';
+import { checkShort } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import type { HostDialog } from './HostActionDialogs';
@@ -363,7 +364,7 @@ export function TodoCard({
         const checks = failing.map((p, i) => (
           <span key={p.id}>
             {i > 0 && ', '}
-            {p.label} (<span className="font-mono">{p.id}</span>)
+            {p.label} (<span className="font-mono">{checkShort(p.id)}</span>)
           </span>
         ));
         return (
@@ -375,7 +376,7 @@ export function TodoCard({
       }
       case 'todo':
         if (step.id === 'drain') {
-          return supervision.probes.some((p) => p.ok === false && p.id === 'bmc')
+          return supervision.probes.some((p) => p.ok === false && p.id === 'check_bmc')
             ? 'Still takes jobs: drain it before you touch the BMC'
             : 'Still takes jobs: drain it before the repair';
         }

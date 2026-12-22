@@ -94,7 +94,7 @@ const gpuAlerts = (w: World) =>
   w.alerts.filter((a) => a.host === GPU_HOST && a.name.startsWith('GPU'));
 
 const GPU_FAULTS = {
-  gpu_nvidia: 'GPU count 3/4: 0000:c1:00.0 missing, Xid 79 in the kernel log',
+  ssh_check_gpu_nvidia: 'GPU count 3/4: 0000:c1:00.0 missing, Xid 79 in the kernel log',
   drift: 'gpu: expected 4 × NVIDIA H100 80GB HBM3, found 3',
 };
 
@@ -301,7 +301,7 @@ const rack: Scenario = {
         alert: { name: 'DemoHostDown', hosts: RACK },
       },
       // A rack without power takes the BMCs with it: the nodes are down for Slurm, and their BMC
-      // does not answer (bmc fails by itself).
+      // does not answer (check_bmc fails by itself).
       run: ({ later }) =>
         rackHosts().forEach((name, i) =>
           later(i * 90, (w) => {

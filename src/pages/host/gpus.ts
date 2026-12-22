@@ -94,9 +94,12 @@ export const GPU_CHARTS: readonly GpuChart[] = [
 /** `ssh_check_gpu_nvidia`'s default threshold, in °C (Supervision README). */
 export const DEFAULT_GPU_MAX_TEMP = 85;
 
-/** The threshold the host's `gpu_nvidia` probe is run with: `null` when it has none or it is not a number. */
+/**
+ * The threshold the host's `ssh_check_gpu_nvidia` probe is run with: `null` when it has none or it
+ * is not a number.
+ */
 export function gpuTempThreshold(probes: ProbeDef[]): number | null {
-  const probe = probes.find((p) => p.id === 'gpu_nvidia');
+  const probe = probes.find((p) => p.id === 'ssh_check_gpu_nvidia');
   if (probe === undefined) return null;
   const token = probe.args.trim().split(/\s+/)[0];
   if (token === '') return DEFAULT_GPU_MAX_TEMP;

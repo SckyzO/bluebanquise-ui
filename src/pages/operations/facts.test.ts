@@ -83,7 +83,7 @@ function bend(hosts: Host[], nodeset: string, over: Partial<Host>): Host[] {
 // A node whose kernel log fills with errors: latched, its dmesg check failing.
 const KERNEL: Partial<Host> = {
   latched: true,
-  failed: ['dmesg'],
+  failed: ['ssh_check_dmesg_errors'],
   packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
 };
 
@@ -129,13 +129,15 @@ function rackCase(): Case & Required<Pick<Case, 'events' | 'claims'>> {
       ...bend(r10, 'c[301-304]', {
         ...KERNEL,
         slurm: 'drain',
-        slurmReason: '[supervision] dmesg',
+        slurmReason: '[supervision] ssh_check_dmesg_errors',
         slurmReasonAt: NOW - 8 * MINUTE,
       }),
     ],
     events: [
-      errorEvent('c017', NOW - 3 * HOUR, ['dmesg']),
-      ...expand('c[301-304]').map((n, i) => errorEvent(n, NOW - (12 - i) * MINUTE, ['dmesg'])),
+      errorEvent('c017', NOW - 3 * HOUR, ['ssh_check_dmesg_errors']),
+      ...expand('c[301-304]').map((n, i) =>
+        errorEvent(n, NOW - (12 - i) * MINUTE, ['ssh_check_dmesg_errors'])
+      ),
     ],
     claims: [makeClaim('c-1', ['c017'], 'mlefevre', NOW - 2 * HOUR)],
     jobs: [
@@ -211,8 +213,8 @@ describe('factsOf', () => {
     // c003's check fails with no Error event naming it, and nobody saw it yet: it stands at NOW,
     // within the window of c001's, so in its item.
     const events = [
-      errorEvent('c001', NOW - 3 * MINUTE, ['dmesg']),
-      errorEvent('c002', NOW - MINUTE, ['dmesg']),
+      errorEvent('c001', NOW - 3 * MINUTE, ['ssh_check_dmesg_errors']),
+      errorEvent('c002', NOW - MINUTE, ['ssh_check_dmesg_errors']),
     ];
     expect(ofKind(factsOn('c003', { hosts, events }), 'when')).toEqual([
       'Started within 2 min of each other',
@@ -266,12 +268,16 @@ describe('factsOf', () => {
       // Its check fails with no Error event naming it, and nobody saw it yet: no time of its own.
       makeHost('c070', KERNEL),
       // The same words, another cause.
-      makeHost('c080', { slurm: 'drain', slurmReason: '[supervision] dmesg', slurmReasonAt: NOW })
+      makeHost('c080', {
+        slurm: 'drain',
+        slurmReason: '[supervision] ssh_check_dmesg_errors',
+        slurmReasonAt: NOW,
+      })
     );
     c.events.push(
-      errorEvent('c050', NOW - HOUR, ['dmesg']),
-      errorEvent('c060', NOW - 2 * HOUR, ['dmesg']),
-      errorEvent('c061', NOW - 2 * HOUR, ['dmesg'])
+      errorEvent('c050', NOW - HOUR, ['ssh_check_dmesg_errors']),
+      errorEvent('c060', NOW - 2 * HOUR, ['ssh_check_dmesg_errors']),
+      errorEvent('c061', NOW - 2 * HOUR, ['ssh_check_dmesg_errors'])
     );
     // jdoe reads it.
     c.claims.push(makeClaim('c-2', ['c060'], 'jdoe'), makeClaim('c-3', ['c061'], 'alice'));

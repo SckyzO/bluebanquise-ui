@@ -27,11 +27,11 @@ export function supervisionState(h: SimHost): PackState {
 
 // ─── The probe pass ──────────────────────────────────────────────────────────────
 
-// The output of gpu_nvidia when a GPU of `h` is above the probe's argument, in °C; null when none
+// The output of ssh_check_gpu_nvidia when a GPU of `h` is above the probe's argument, in °C; null when none
 // is. In whole degrees, as nvidia-smi writes them; a GPU with no reading (the host boots) is not
 // above. The pack's script compares its first GPU only: here each GPU counts, and is named.
 function hotGpus(w: World, h: SimHost, now: number): string | null {
-  const max = Number(h.inv.probes.find((p) => p.id === 'gpu_nvidia')!.args);
+  const max = Number(h.inv.probes.find((p) => p.id === 'ssh_check_gpu_nvidia')!.args);
   const i = w.metrics.index.get(h.inv.name)!;
   const hot: string[] = [];
   for (let g = 0; g < h.group.gpus; g++) {
@@ -45,9 +45,9 @@ function hotGpus(w: World, h: SimHost, now: number): string | null {
 
 // What fails in a pass, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
 // id, then the drift check. The gate fails when the host has no power (`powered`: off, or lost
-// with its rack), and every via-SSH probe, the drift check included, behind it; bmc fails when
-// the BMC does not answer; then the faults of the host. gpu_nvidia fails on a GPU too hot as well,
-// which its script reads after the faults it looks for. A host that boots passes the gate:
+// with its rack), and every via-SSH probe, the drift check included, behind it; check_bmc fails
+// when the BMC does not answer; then the faults of the host. ssh_check_gpu_nvidia fails on a GPU
+// too hot as well, which its script reads after the faults it looks for. A host that boots passes the gate:
 // otherwise a probe during a reset outside maintenance would latch an error and drain the node,
 // and the rack scenario's probe right after its power returns would fail, leaving the rack in
 // error after its acknowledge.
@@ -68,11 +68,11 @@ function failures(w: World, h: SimHost, now: number): Record<string, string> {
       failed[probe] = `ssh: connect to host ${name} port 22: No route to host (${why})`;
     } else if (viaSsh.has(probe) && sshDown) {
       failed[probe] = 'Skipped: SSH connection to the host failed';
-    } else if (probe === 'bmc' && h.power.state === 'bmc') {
+    } else if (probe === 'check_bmc' && h.power.state === 'bmc') {
       failed[probe] = `Redfish: no answer from ${name}-bmc (${h.inv.bmcIp}) after 10 s`;
     } else if (h.faults[probe] !== undefined) {
       failed[probe] = h.faults[probe];
-    } else if (probe === 'gpu_nvidia') {
+    } else if (probe === 'ssh_check_gpu_nvidia') {
       const hot = hotGpus(w, h, now);
       if (hot !== null) failed[probe] = hot;
     }

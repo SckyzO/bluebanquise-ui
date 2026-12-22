@@ -152,7 +152,7 @@ export const STEP_NAMES: Record<StepId, string> = {
 
 const DRAIN = actionName('slurm', 'drain');
 
-// on_fail drains a node as the pack, `[supervision] dmesg`: no person wrote it.
+// on_fail drains a node as the pack, `[supervision] ssh_check_dmesg_errors`: no person wrote it.
 const PACK_AUTHOR = 'supervision';
 
 /** What the rows read of the snapshot, indexed once. */

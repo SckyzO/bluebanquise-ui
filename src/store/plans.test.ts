@@ -157,7 +157,7 @@ describe('the return', () => {
 
   it('the return holds a node the plan drained that Supervision drained again, unless someone put it in maintenance', () => {
     const p = plan({ state: 'running', drained: ['c1', 'c2'] });
-    const failing = node({ drain: '[supervision] dmesg' });
+    const failing = node({ drain: '[supervision] ssh_check_dmesg_errors' });
     const fan = node({ drain: '[jdoe] fan' });
     expect(heldBySupervision(p, nodesOf({ c1: failing, c2: fan }))).toEqual(['c1']);
     // jdoe takes c1 over: a maintenance of their own.

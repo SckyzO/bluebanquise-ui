@@ -203,7 +203,7 @@ describe('the run reducer', () => {
     const probeFailed = job({
       state: 'failed',
       ended: 1500,
-      results: { c017: { ok: false, detail: 'failed: dmesg' } },
+      results: { c017: { ok: false, detail: 'failed: ssh_check_dmesg_errors' } },
     });
     expect(move(run({ job: sent }), fromFixture, [probeFailed])).toEqual({
       move: 'stop',
