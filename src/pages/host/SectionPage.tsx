@@ -56,7 +56,7 @@ export function SectionPage() {
         />
       );
     case 'probes':
-      return <Probes supervision={detail.supervision} group={detail.inventory.group} now={now} />;
+      return <Probes host={name} supervision={detail.supervision} now={now} />;
     case 'metrics':
       return <Metrics host={name} paused={paused} />;
     case 'gpus':
