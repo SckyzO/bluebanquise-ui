@@ -4,8 +4,9 @@
 # dist/index.html loads either, or when the simulator lands in what a live page loads. That is the
 # static import closure of index.html's scripts and preloads and of startLive-….js: each chunk's
 # `import … from "./x.js"` and `import "./x.js"`, followed to the end. The simulator is known by its
-# marker, the seed of src/sim/world.ts, which must be in startDemo-….js. Reads dist/ as `make build`
-# left it.
+# marker, the seed of src/sim/world.ts, which must be in startDemo-….js and in no other file of
+# dist/assets: a chunk that a live page would load on demand may not hold it either. Reads dist/ as
+# `make build` left it.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -74,14 +75,14 @@ if ! grep -qF "$marker" "dist/assets/$demo"; then
   echo "FAIL: dist/assets/$demo does not hold the simulator's seed ($marker)" >&2
   status=1
 fi
-# shellcheck disable=SC2086 # One chunk per word.
-loaded=$(closure $eager "$live")
-for f in $loaded; do
-  if grep -qF "$marker" "dist/assets/$f"; then
-    echo "FAIL: dist/assets/$f, loaded on a live site, holds the simulator ($marker)" >&2
+for f in dist/assets/*; do
+  if [ "$f" != "dist/assets/$demo" ] && grep -qF "$marker" "$f"; then
+    echo "FAIL: $f holds the simulator ($marker), which belongs in dist/assets/$demo alone" >&2
     status=1
   fi
 done
+# shellcheck disable=SC2086 # One chunk per word.
+loaded=$(closure $eager "$live")
 if grep -qxF "$demo" <<< "$loaded"; then
   echo "FAIL: dist/assets/$demo, the demo, is loaded on a live site" >&2
   status=1
