@@ -89,11 +89,16 @@ describe('useProbeGroups', () => {
     expect(names(result.current.groups)).toEqual(['new']);
   });
 
-  it('drops an answer that comes after the unmount', async () => {
-    const { asked, wrapper } = heldSource();
-    const { result, unmount } = renderHook(() => useProbeGroups(true), { wrapper });
-    unmount();
+  it('drops an answer that comes while it is out of use, and asks again', async () => {
+    const { asked, queryProbeGroups, wrapper } = heldSource();
+    const { result, rerender } = renderHook(({ on }) => useProbeGroups(on), {
+      wrapper,
+      initialProps: { on: true },
+    });
+    rerender({ on: false });
     await act(async () => asked[0].answer([group('late')]));
+    rerender({ on: true });
     expect(result.current.groups).toBeNull();
+    expect(queryProbeGroups).toHaveBeenCalledTimes(2);
   });
 });

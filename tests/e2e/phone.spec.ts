@@ -391,5 +391,16 @@ test('a long drain reason wraps in the panel of an issue at 390 px', async ({ pa
     })
     .toBeLessThanOrEqual(WIDTH + 0.5);
   await expectReadIn(fact, panel);
+  // Nor does the panel's body, the box around the fact that scrolls, scroll sideways.
+  const body = await fact.evaluate((el) => {
+    let box = el.parentElement;
+    while (box && !['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) {
+      box = box.parentElement;
+    }
+    return box && { holds: box.scrollWidth, shows: box.clientWidth };
+  });
+  expect(body).not.toBeNull();
+  expect(body!.holds).toBeLessThanOrEqual(body!.shows);
+  expect(await scrollWidths(page, WIDTH)).toEqual([]);
   await shoot(page, 'Operator', 'operations-panel-elsewhere');
 });
