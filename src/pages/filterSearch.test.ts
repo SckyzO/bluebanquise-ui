@@ -22,6 +22,18 @@ describe('pageSearch', () => {
     expect(pageSearch('hosts', new URLSearchParams('nodes=c[1-'), '1h', known)).toBe('');
   });
 
+  it('a Hosts filter keeps the group, and not the tab', () => {
+    expect(
+      pageSearch(
+        'hosts',
+        new URLSearchParams('q=g0&tab=groups&group=fn_gpu&nodes=c001&state=ok'),
+        '1h',
+        known
+      )
+    ).toBe('state=ok&group=fn_gpu&nodes=c001&q=g0');
+    expect(pageSearch('hosts', new URLSearchParams('group='), '1h', known)).toBe('');
+  });
+
   it('a Hosts filter drops a node set that names an unknown host, without expanding it', () => {
     expect(pageSearch('hosts', new URLSearchParams('nodes=c[001-009]&q=cn'), '1h', known)).toBe(
       'q=cn'

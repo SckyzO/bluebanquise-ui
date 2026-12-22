@@ -33,6 +33,8 @@ export function pageSearch(
   const p = new URLSearchParams();
   const states = statesParam(parseStates(current.get('state')));
   if (states !== '') p.set('state', states);
+  const group = current.get('group') ?? '';
+  if (group !== '') p.set('group', group);
   const nodes = foldedNodes(current.get('nodes'), known);
   if (nodes !== null) p.set('nodes', nodes);
   const q = current.get('q') ?? '';

@@ -1,14 +1,17 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../app/role';
-import type { Host, Snapshot } from '../data/model';
+import type { Host, ProbeGroup, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import { nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../components/nodeMapStyle';
 import { Hosts } from './Hosts';
+
+// jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
+Element.prototype.scrollIntoView = () => {};
 
 function Location() {
   const { pathname, search } = useLocation();
@@ -169,6 +172,184 @@ describe('Hosts', () => {
     renderHosts('/hosts?state=error', 'viewer');
     expect(within(bodyRows()[0] as HTMLElement).queryByRole('link')).toBeNull();
     expect(screen.getByText(/Host pages need the operator level/)).toBeInTheDocument();
+  });
+});
+
+describe('the tabs and the group filter', () => {
+  const location = () => screen.getByRole('status', { name: 'Location' });
+  const tab = (name: RegExp) => screen.getByRole('tab', { name });
+  const names = () => bodyRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+  const groupTag = () => screen.queryByRole('button', { name: /^Remove Group / });
+
+  /** The simulator, whose groups come when the test says: `answer` gives them, `refuse` an error. */
+  function heldGroups() {
+    const real = createSimulatorSource();
+    const asked: { answer: (g: ProbeGroup[]) => void; refuse: (e: Error) => void }[] = [];
+    const queryProbeGroups = vi.fn(
+      () => new Promise<ProbeGroup[]>((answer, refuse) => asked.push({ answer, refuse }))
+    );
+    return {
+      source: { ...real, queryProbeGroups } as DataSource,
+      queryProbeGroups,
+      answer: async (n = 0) => {
+        const groups = await real.queryProbeGroups();
+        await act(async () => asked[n]!.answer(groups));
+      },
+      refuse: (n = 0) => act(async () => asked[n]!.refuse(new Error('The groups are away.'))),
+    };
+  }
+
+  /** The page once its groups have come. */
+  async function renderReady(path: string) {
+    const held = heldGroups();
+    renderHosts(path, 'operator', held.source);
+    await held.answer();
+  }
+
+  it('?group=rack_g03 lists its 16 hosts, and its tag brings every host back', async () => {
+    await renderReady('/hosts?group=rack_g03&range=1h');
+    expect(screen.getByText(/^16 of 488 hosts, \d+ need a look$/)).toBeInTheDocument();
+    expect(names().sort()).toEqual(Array.from({ length: 16 }, (_, i) => `g0${String(i + 33)}`));
+    expect(groupTag()).toHaveAccessibleName('Remove Group rack_g03');
+    expect(screen.getByRole('group', { name: 'State' })).not.toContainElement(groupTag());
+    fireEvent.click(groupTag()!);
+    expect(location()).toHaveTextContent(/^\/hosts\?range=1h$/);
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(groupTag()).toBeNull();
+  });
+
+  it('applies the group with the states, the node set and the search', async () => {
+    await renderReady('/hosts?group=rack_g03&nodes=g[030-040]&state=ok&q=g034');
+    // g033 to g040 are in both.
+    expect(screen.getByText(/^8 of 488 hosts/)).toBeInTheDocument();
+    expect(names()).toEqual(['g034']);
+    fireEvent.click(chip('OK'));
+    fireEvent.click(chip('Error'));
+    expect(screen.getByText(/^0 of 488 hosts/)).toBeInTheDocument();
+    const params = () =>
+      Object.fromEntries(new URLSearchParams(location().textContent!.split('?')[1]));
+    const others = { nodes: 'g[030-040]', state: 'error', q: 'g034' };
+    expect(params()).toEqual({ group: 'rack_g03', ...others });
+    fireEvent.click(groupTag()!);
+    expect(params()).toEqual(others);
+  });
+
+  it('waits for the members of the group: no host, and no word that none matches', async () => {
+    const held = heldGroups();
+    renderHosts('/hosts?group=rack_g03&state=ok', 'operator', held.source);
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('link', { name: /^[a-z]+\d+$/ })).toBeNull();
+    expect(screen.queryByText('No host matches these filters')).toBeNull();
+    // Nor a count it does not know.
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(groupTag()).toBeInTheDocument();
+    await held.answer();
+    expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy');
+    expect(bodyRows()).toHaveLength(16);
+  });
+
+  it('says that the groups could not be read, and asks again on Retry', async () => {
+    const held = heldGroups();
+    renderHosts('/hosts?group=rack_g03', 'operator', held.source);
+    await held.refuse();
+    expect(screen.getByText('The groups are away.')).toBeInTheDocument();
+    expect(screen.queryByText('No host matches these filters')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByText('The groups are away.')).toBeNull();
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    await held.answer(1);
+    expect(bodyRows()).toHaveLength(16);
+  });
+
+  it('without ?group=, lists the hosts before the groups come, and whether they come or not', async () => {
+    const held = heldGroups();
+    renderHosts('/hosts', 'operator', held.source);
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(bodyRows()).toHaveLength(50);
+    expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy');
+    expect(tab(/^Groups/)).toHaveTextContent(/^Groups$/);
+    await held.refuse();
+    expect(bodyRows()).toHaveLength(50);
+    expect(tab(/^Groups/)).toHaveTextContent(/^Groups$/);
+  });
+
+  it('an unknown group keeps its tag and matches no host', async () => {
+    await renderReady('/hosts?group=nope');
+    expect(groupTag()).toHaveAccessibleName('Remove Group nope');
+    expect(screen.getByText(/^0 of 488 hosts/)).toBeInTheDocument();
+    expect(screen.getByText('No host matches these filters')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Clear the search, the group, the node set, the state chips or the column filters to see more.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('an empty ?group= is no filter', async () => {
+    await renderReady('/hosts?group=');
+    expect(groupTag()).toBeNull();
+    expect(bodyRows()).toHaveLength(50);
+  });
+
+  it('goes from one tab to the other, with the counts, and keeps the other parameters', async () => {
+    await renderReady('/hosts?state=error');
+    expect(tab(/^Hosts/)).toHaveTextContent(/^Hosts488$/);
+    expect(tab(/^Hosts/)).toHaveAttribute('aria-selected', 'true');
+    expect(tab(/^Groups/)).toHaveTextContent(/^Groups12$/);
+    fireEvent.click(tab(/^Groups/));
+    expect(location()).toHaveTextContent(/^\/hosts\?state=error&tab=groups$/);
+    expect(tab(/^Groups/)).toHaveAttribute('aria-selected', 'true');
+    // The header stays, and counts no filtered host over a list of groups.
+    expect(screen.getByRole('heading', { level: 1, name: 'Hosts' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save filter' })).toBeInTheDocument();
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'State' })).toBeNull();
+    fireEvent.click(tab(/^Hosts/));
+    expect(location()).toHaveTextContent(/^\/hosts\?state=error$/);
+    expect(chip('Error')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('an unknown ?tab= is the Hosts tab', async () => {
+    await renderReady('/hosts?tab=nope');
+    expect(tab(/^Hosts/)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it.each(['/hosts?tab=groups', '/hosts?group=fn_gpu', '/hosts?tab=groups&group=fn_gpu'])(
+    'a viewer gets the plain list on %s, and the groups are not asked for',
+    (path) => {
+      const held = heldGroups();
+      renderHosts(path, 'viewer', held.source);
+      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(groupTag()).toBeNull();
+      expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+      expect(bodyRows()).toHaveLength(50);
+      expect(held.queryProbeGroups).not.toHaveBeenCalled();
+    }
+  );
+
+  it('follows a role that changes while the page is open', async () => {
+    const held = heldGroups();
+    const page = (role: Role) => (
+      <DataSourceProvider source={held.source}>
+        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <MemoryRouter initialEntries={['/hosts?group=rack_g03']}>
+            <Hosts />
+          </MemoryRouter>
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    const { rerender } = render(page('viewer'));
+    expect(bodyRows()).toHaveLength(50);
+    rerender(page('operator'));
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    await held.answer();
+    expect(bodyRows()).toHaveLength(16);
+    rerender(page('viewer'));
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(groupTag()).toBeNull();
+    expect(bodyRows()).toHaveLength(50);
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(held.queryProbeGroups).toHaveBeenCalledTimes(1);
   });
 });
 

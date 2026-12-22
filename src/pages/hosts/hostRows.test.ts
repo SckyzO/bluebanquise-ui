@@ -93,4 +93,15 @@ describe('hostsInStates with a node set', () => {
       'c001',
     ]);
   });
+
+  it('keeps the members of the group, in the picked states and in the node set', () => {
+    const names = (...args: Parameters<typeof hostsInStates>) =>
+      hostsInStates(...args).map((h) => h.name);
+    const members = new Set(['c002', 'c003']);
+    expect(names(hosts, new Set(), null, members)).toEqual(['c002', 'c003']);
+    expect(names(hosts, new Set(['ok']), null, members)).toEqual(['c003']);
+    expect(names(hosts, new Set(), ['c001', 'c002'], members)).toEqual(['c002']);
+    expect(names(hosts, new Set(), null, new Set())).toEqual([]);
+    expect(names(hosts, new Set(), null, null)).toHaveLength(3);
+  });
 });
