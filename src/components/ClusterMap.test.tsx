@@ -1,6 +1,6 @@
-import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { NodeGrid, toast } from '@sckyzo/cosmos-react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { Profiler, useEffect, useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PreferencesProvider } from '../app/PreferencesProvider';
@@ -8,24 +8,30 @@ import { PreferencesContext, type PreferencesContextValue } from '../app/prefere
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { RoleContext, type Role } from '../app/role';
 import { nodeGridStateClass } from '@sckyzo/cosmos-react';
-import { DataSourceProvider } from '../data/source';
+import type { Snapshot } from '../data/model';
+import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { handTicked } from '../test-ticks';
 import { ClusterMap } from './ClusterMap';
 import { legend } from './mapLayers';
 
-vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: Object.assign(vi.fn(), { warning: vi.fn() }),
-}));
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@sckyzo/cosmos-react')>();
+  return {
+    ...actual,
+    NodeGrid: vi.fn(actual.NodeGrid),
+    toast: Object.assign(vi.fn(), { warning: vi.fn() }),
+  };
+});
 
 afterEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
 });
 
-function renderMap(role: Role, map: ReactNode) {
+function renderMap(role: Role, map: ReactNode, source: DataSource = createSimulatorSource()) {
   return render(
-    <DataSourceProvider source={createSimulatorSource()}>
+    <DataSourceProvider source={source}>
       <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter>
           <Routes>
@@ -149,6 +155,69 @@ describe('ClusterMap', () => {
     expect(stops()[0]).not.toBe(first);
     expect(document.activeElement).toBe(stops()[0]);
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  });
+
+  // A tick makes a new snapshot every second: drawing 488 hosts again for each kept a slow machine
+  // busy from one tick to the next (#232).
+  describe('on a tick', () => {
+    const errorOn = (name: string) => (s: Snapshot) => ({
+      ...s,
+      hosts: s.hosts.map((h) => (h.name === name ? { ...h, fed: 'error' as const } : h)),
+    });
+
+    it('draws nothing again when no host looks different', () => {
+      const { source, tick } = handTicked(createSimulatorSource());
+      const onRender = vi.fn();
+      renderMap(
+        'operator',
+        <Profiler id="map" onRender={onRender}>
+          <ClusterMap layer="fed" />
+        </Profiler>,
+        source
+      );
+      onRender.mockClear();
+      act(() => tick());
+      expect(onRender).not.toHaveBeenCalled();
+    });
+
+    // The Overview is drawn again with each answer of its queries, and its cards with it.
+    it('draws no mark again when the page around it is drawn again', () => {
+      let redraw = () => {};
+      function Page() {
+        const [, count] = useState(0);
+        useEffect(() => {
+          redraw = () => count((n) => n + 1);
+        }, []);
+        return <ClusterMap layer="fed" />;
+      }
+      renderMap('operator', <Page />);
+      vi.mocked(NodeGrid).mockClear();
+      act(() => redraw());
+      expect(vi.mocked(NodeGrid)).not.toHaveBeenCalled();
+    });
+
+    it('draws the new state of a host', () => {
+      const { source, tick } = handTicked(createSimulatorSource());
+      renderMap('operator', <ClusterMap layer="fed" />, source);
+      expect(screen.getByRole('button', { name: 'mg1, OK' })).toBeInTheDocument();
+      act(() => tick(errorOn('mg1')));
+      expect(screen.getByRole('button', { name: 'mg1, Error' })).toBeInTheDocument();
+    });
+
+    it('keeps the open tooltip up to date, whatever the map draws', () => {
+      const { source, tick } = handTicked(createSimulatorSource());
+      renderMap('operator', <ClusterMap layer="fed" />, source);
+      fireEvent.mouseOver(screen.getByRole('button', { name: 'mg1, OK' }));
+      const tip = () => within(screen.getByRole('tooltip'));
+      expect(tip().queryByText('BMC error')).not.toBeInTheDocument();
+      act(() =>
+        tick((s) => ({
+          ...s,
+          hosts: s.hosts.map((h) => (h.name === 'mg1' ? { ...h, power: 'bmc' as const } : h)),
+        }))
+      );
+      expect(tip().getByText('BMC error')).toBeInTheDocument();
+    });
   });
 
   describe('the effective node map style', () => {

@@ -5,12 +5,13 @@ import {
   type NodeGridLabels,
   type NodeGridNode,
 } from '@sckyzo/cosmos-react';
-import { Fragment, useMemo } from 'react';
+import { Fragment, memo, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { useNodeMapStyle } from '../app/useNodeMapStyle';
 import { useRole } from '../app/role';
-import type { Host, Snapshot } from '../data/model';
+import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
+import { unchanged } from '../data/unchanged';
 import {
   hostLook,
   hostRows,
@@ -41,10 +42,18 @@ interface ClusterMapProps {
   onHostClick?: (name: string) => void;
 }
 
+// The grid draws a mark per host: it is drawn again only for a prop that changed, so ClusterMap
+// keeps each of them as it was while the map looks the same.
+const Grid = memo(NodeGrid);
+
 // The tooltip under the host's state: what each source says, then where the host is. NodeGrid
-// renders it for the node under the pointer or the focus only.
-function HostTip({ host, snapshot }: { host: Host; snapshot: Snapshot }) {
+// renders it for the node under the pointer or the focus only. It reads the snapshot itself: it
+// says more than the marks, and changes when they do not.
+function HostTip({ name }: { name: string }) {
+  const snapshot = useSnapshot(wholeSnapshot);
   const { canAct } = useRole();
+  const host = snapshot.hosts.find((h) => h.name === name);
+  if (host === undefined) return null;
   return (
     <>
       <span className="mt-1 grid grid-cols-[auto_auto] gap-x-4">
@@ -66,42 +75,53 @@ function HostTip({ host, snapshot }: { host: Host; snapshot: Snapshot }) {
 }
 
 export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
-  const snapshot = useSnapshot(wholeSnapshot);
   const { canAct } = useRole();
   const navigate = useNavigate();
   const { style } = useNodeMapStyle();
 
   // Only the groups drawn: NodeGrid counts the legend over the groups it is given, so the Slurm
   // page's legend counts the Slurm groups only.
+  const selectLooks = useMemo(
+    () =>
+      unchanged((s) =>
+        mapGroups(s, groups).map(({ id, hosts, wide }) => ({
+          id,
+          wide,
+          nodes: hosts.map((h) => ({ id: h.name, ...hostLook(h, layer, s) })),
+        }))
+      ),
+    [groups, layer]
+  );
+  const looks = useSnapshot(selectLooks);
   const drawn = useMemo(
-    (): NodeGridGroup[] =>
-      mapGroups(snapshot, groups).map(({ id, hosts, wide }) => ({
+    () =>
+      looks.map(({ id, wide, nodes }): NodeGridGroup => ({
         id,
         label: id,
         wide,
-        nodes: hosts.map((h): NodeGridNode => ({
-          id: h.name,
-          ...hostLook(h, layer, snapshot),
-          detail: <HostTip host={h} snapshot={snapshot} />,
-        })),
+        nodes: nodes.map((node) => ({ ...node, detail: <HostTip name={node.id} /> })),
       })),
-    [snapshot, groups, layer]
+    [looks]
+  );
+  const states = useMemo(() => layerStates(style, layer), [style, layer]);
+
+  const onNodeSelect = useCallback(
+    ({ id: name }: NodeGridNode) => {
+      if (onHostClick) onHostClick(name);
+      else if (canAct) void navigate(`/hosts/${name}`);
+      else
+        toast.warning('Operator level needed', {
+          description:
+            'Viewers see the overview and the map. Host pages need the operator level, as in the BlueBanquise packs.',
+        });
+    },
+    [onHostClick, canAct, navigate]
   );
 
-  function onNodeSelect({ id: name }: NodeGridNode) {
-    if (onHostClick) onHostClick(name);
-    else if (canAct) void navigate(`/hosts/${name}`);
-    else
-      toast.warning('Operator level needed', {
-        description:
-          'Viewers see the overview and the map. Host pages need the operator level, as in the BlueBanquise packs.',
-      });
-  }
-
   return (
-    <NodeGrid
+    <Grid
       groups={drawn}
-      states={layerStates(style, layer)}
+      states={states}
       markers={LAYER_MARKERS[layer]}
       legend
       showGroupCounts

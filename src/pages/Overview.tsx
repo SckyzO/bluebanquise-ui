@@ -20,11 +20,16 @@ const selectEvents = (s: Snapshot) => s.events;
 const selectNow = (s: Snapshot) => s.now;
 const selectHostCount = (s: Snapshot) => s.hosts.length;
 
+// A component of its own: the clock moves on every tick, and that draws the feed again, not the page.
+function Activity() {
+  const events = useSnapshot(selectEvents);
+  const now = useSnapshot(selectNow);
+  return <Feed events={events} now={now} />;
+}
+
 export function Overview() {
   const { clusterName } = useConfig();
   const { canAct } = useRole();
-  const events = useSnapshot(selectEvents);
-  const now = useSnapshot(selectNow);
   const hostCount = useSnapshot(selectHostCount);
   // The pause belongs to this page: the range is the only thing that carries to another.
   const [paused, setPaused] = useState(false);
@@ -58,7 +63,7 @@ export function Overview() {
                 </Card.Header>
                 <Card.Body className="flex min-h-0 flex-1 flex-col">
                   <ScrollRegion label="Activity, scrollable">
-                    <Feed events={events} now={now} />
+                    <Activity />
                   </ScrollRegion>
                 </Card.Body>
               </Card>
