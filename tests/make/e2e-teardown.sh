@@ -4,8 +4,8 @@
 # left behind would run beside the next heavy run. Checked with a stand-in docker first in PATH, in
 # which a container is a file that outlives the client that started it, as a real one does.
 # A run killed outright (SIGKILL) cannot clean up: the next one that takes the lock does, and leaves
-# every other container alone. (tests/make/lab.sh checks the same of make lab-test.) No docker is needed. Conditions are polled
-# with a deadline, no fixed sleep.
+# every other container alone. (tests/make/lab.sh checks the same of make lab-test.) No docker is
+# needed. Conditions are polled with a deadline, no fixed sleep.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -24,11 +24,12 @@ mkdir "$dir/bin"
 cat > "$dir/bin/docker" << 'EOF'
 #!/usr/bin/env bash
 # The stand-in docker. $FAKE/up holds a file per container, named after it (anonymous-<pid> without
-# --name), with its label inside. compose run's
-# client ends on TERM and leaves its container, which compose down removes only with --remove-orphans;
-# with FAKE_DOWN_FAILS=1 the first down fails. docker run is different: A client in the foreground lasts as long as its container and ignores TERM: the real one
-# hands TERM to the container, whose PID 1 may ignore it. With FAKE_LATE=1 the foreground container
-# only comes up after a first removal has found nothing. Without FAKE_BLOCK=1 it ends at once.
+# --name), with its label inside. Without FAKE_BLOCK=1 a container in the foreground ends at once.
+# docker run's client lasts as long as its container and ignores TERM: the real one hands TERM to the
+# container, whose PID 1 may ignore it. compose run's client ends on TERM and leaves its container,
+# which compose down removes only with --remove-orphans.
+# FAKE_LATE=1: the foreground container only comes up after a first removal has found nothing.
+# FAKE_DOWN_FAILS=1: the first compose down fails. FAKE_STUCK=1: docker rm removes nothing.
 printf '%s\n' "$*" >> "$FAKE/log"
 foreground() { # container, label
   if [ "${FAKE_BLOCK:-}" != 1 ]; then exit "${FAKE_RUN_STATUS:-0}"; fi
@@ -81,6 +82,7 @@ case "$1" in
     ;;
   rm)
     shift
+    if [ "${FAKE_STUCK:-}" = 1 ]; then exit 1; fi
     for name in "$@"; do rm -f "$FAKE/up/$name"; done
     : > "$FAKE/removal"
     ;;
@@ -180,6 +182,20 @@ if wait_for "e2e-dev.sh to start Playwright" client_up; then
 else
   fail "a removal that fails once: Playwright never started"
 fi
+
+# 1c. A container that cannot be removed does not keep the run, and the machine lock with it, for ever.
+fresh stuck
+FAKE_BLOCK=1 FAKE_STUCK=1 TEARDOWN_SECONDS=1 tests/e2e-lock.sh docker/e2e-image.sh image > "$dir/out" 2>&1 &
+run=$!
+pids+=("$run")
+if wait_for "e2e-image.sh to start Playwright" client_up; then
+  kill -TERM "$run"
+  wait_for "e2e-image.sh to end" make_ended || fail "a container that cannot be removed: e2e-image.sh does not end"
+  wait_for "the lock" lock_free || fail "a container that cannot be removed: the lock is still held"
+else
+  fail "a container that cannot be removed: Playwright never started"
+fi
+rm -rf "$FAKE/up"
 
 # 2. A run killed outright, client and all, leaves its containers: the next run that takes the lock,
 #    whichever it is, removes them before it starts, and says so. Containers that are not an e2e
