@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkRequest, type AuthDeps, type AuthRequest } from './check';
-import { UNKNOWN_USER_HASH } from './hash';
+import { UNKNOWN_USER_HASH, verifyPassword } from './hash';
+import { createLoginCache } from './login';
 import { createUsersReader } from './users';
 
 const users = createUsersReader(join(__dirname, 'fixtures', 'users'), () => {});
@@ -15,7 +16,7 @@ function basic(user: string, password: string): string {
 }
 
 let log: string[];
-let verify: ReturnType<typeof vi.fn<(hash: string, password: string) => Promise<boolean>>>;
+let verify: ReturnType<typeof vi.fn<AuthDeps['verify']>>;
 let deps: AuthDeps;
 
 beforeEach(() => {
@@ -81,7 +82,7 @@ describe('401', () => {
     expect(lower).toEqual({ user: { name: 'jdoe', role: 'operator' } });
     const bare = `Basic ${Buffer.from('jdoe').toString('base64')}`;
     expect((await refusal(req({ authorization: bare }), 'viewer')).status).toBe(401);
-    expect(verify).toHaveBeenLastCalledWith(expect.any(String), '');
+    expect(verify).toHaveBeenLastCalledWith(expect.any(String), '', 'jdoe');
   });
 
   it('splits at the first colon', async () => {
@@ -91,14 +92,25 @@ describe('401', () => {
       deps
     );
     expect('refusal' in out).toBe(true);
-    expect(verify).toHaveBeenLastCalledWith(expect.any(String), 'jdoe-pw:more');
+    expect(verify).toHaveBeenLastCalledWith(expect.any(String), 'jdoe-pw:more', 'jdoe');
   });
 
   it('checks an unknown user against UNKNOWN_USER_HASH, once', async () => {
     const r = await refusal(req({ authorization: basic('mallory', 'x') }), 'viewer');
     expect(r.status).toBe(401);
     expect(verify).toHaveBeenCalledTimes(1);
-    expect(verify).toHaveBeenCalledWith(UNKNOWN_USER_HASH, 'x');
+    expect(verify).toHaveBeenCalledWith(UNKNOWN_USER_HASH, 'x', 'mallory');
+  });
+
+  it('refuses an unknown user with the password of UNKNOWN_USER_HASH, checked each time', async () => {
+    const real = vi.fn((hash: string, password: string) =>
+      verifyPassword(hash, password, () => {})
+    );
+    deps.verify = createLoginCache({ verify: real, now: () => 0, version: () => 1 }).verify;
+    const mallory = req({ authorization: basic('mallory', 'unknown user') });
+    expect((await refusal(mallory, 'viewer')).status).toBe(401);
+    expect((await refusal(mallory, 'viewer')).status).toBe(401);
+    expect(real).toHaveBeenCalledTimes(2);
   });
 
   it('logs a wrong password', async () => {

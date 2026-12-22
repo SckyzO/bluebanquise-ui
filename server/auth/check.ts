@@ -24,7 +24,7 @@ export type Refusal = {
 
 export type AuthDeps = {
   users(): ReadonlyMap<string, StoredUser>;
-  verify(hash: string, password: string): Promise<boolean>;
+  verify(hash: string, password: string, user: string): Promise<boolean>;
   log(line: string): void;
 };
 
@@ -79,7 +79,11 @@ export async function checkRequest(
   if (!given) return unauthorized();
   const stored = deps.users().get(given.name);
   // An unknown user costs the same check as a known one, so the answer takes as long.
-  const passed = await deps.verify(stored?.passwordHash ?? UNKNOWN_USER_HASH, given.password);
+  const passed = await deps.verify(
+    stored?.passwordHash ?? UNKNOWN_USER_HASH,
+    given.password,
+    given.name
+  );
   if (!stored || !passed) {
     if (stored) deps.log(`Authentication failed for user '${given.name}'`);
     return unauthorized();
