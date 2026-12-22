@@ -62,7 +62,7 @@ export function createLabDirector({ ref, now, afterWrite }: Deps): Director {
       rebuild() {
         ref.renew(now());
       },
-      // BBUI is not in the lab yet: nobody to identify.
+      // BBUI has its own login in the lab: the Director has nobody to identify.
       identify() {},
     },
     LAB_AUTOPLAY_MS

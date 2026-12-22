@@ -1,6 +1,6 @@
 # The reference monitoring configuration
 
-This folder holds the monitoring configuration the lab runs. It is written as BlueBanquise inventory variables, so the monitoring rewrite of the collection can take it as it is. `make lab-render` turns these four files, the simulator's inventory and the lab's own rules (`lab/config/rules/prod/`, `lab/config/demo.yml`) into `lab/.render/`. What the four files cover, the lab's containers take from the render only. Loki, Apache and Grafana also mount files of their own from `lab/config/`. The design is in the lab spec, `docs/superpowers/specs/2026-12-16-lab-design.md`, section 9.
+This folder holds the monitoring configuration the lab runs. It is written as BlueBanquise inventory variables, so the monitoring rewrite of the collection can take it as it is. `make lab-render` turns these four files, the simulator's inventory and the lab's own rules (`lab/config/rules/prod/`, `lab/config/demo.yml`) into `lab/.render/`. What the four files cover, the lab's containers take from the render only. Loki, Apache, BBUI and Grafana also mount files of their own from `lab/config/`. The design is in the lab spec, `docs/superpowers/specs/2026-12-16-lab-design.md`, section 9.
 
 The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`, and the table below, give each variable one of these statuses. In `loki.yml`, every variable is the loki role's except `loki_group_label`, which is proposed.
 
