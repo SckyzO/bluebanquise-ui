@@ -47,7 +47,9 @@ describe('openSession', () => {
     await pass(0);
     expect(fetch.mock.calls[0]![0]).toBe('/webui/bbui/api/v1/me');
     expect(onFailure).toHaveBeenCalledTimes(1);
-    expect(onFailure.mock.calls[0]![0]).toContain('HTTP 502');
+    // What went wrong goes to the console, not to the page.
+    expect(onFailure).toHaveBeenCalledWith();
+    expect(warn.mock.calls[0]![0]).toContain('HTTP 502');
     await pass(4_999);
     expect(fetch).toHaveBeenCalledTimes(1);
     await pass(1);

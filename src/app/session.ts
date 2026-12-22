@@ -71,13 +71,14 @@ export async function openSession({
 }: {
   basePath: string;
   fetch: typeof globalThis.fetch;
-  /** Called while there is no first answer, with what went wrong. */
-  onFailure(message: string): void;
+  /** Called at each try that fails before the first answer. */
+  onFailure(): void;
 }): Promise<Session> {
   const url = `${basePath}api/v1/me`;
   // What the console was last told: an outage is one line there, not one per try.
   let said: string | null = null;
-  const read = async (timeoutMs: number): Promise<Me | LoginRefused | { failure: string }> => {
+  /** null for a failure, which the console tells. */
+  const read = async (timeoutMs: number): Promise<Me | LoginRefused | null> => {
     try {
       const answer = await ask(url, fetch, timeoutMs);
       said = null;
@@ -87,14 +88,14 @@ export async function openSession({
       const failure = error instanceof Error ? error.message : String(error);
       if (failure !== said) console.warn(`The login could not be read: ${failure}`);
       said = failure;
-      return { failure };
+      return null;
     }
   };
 
   let answer = await read(FIRST_TIMEOUT_MS);
-  while (!('user' in answer)) {
-    if (answer instanceof LoginRefused) throw answer;
-    onFailure(answer.failure);
+  while (answer === null || answer instanceof LoginRefused) {
+    if (answer !== null) throw answer;
+    onFailure();
     await sleep(RETRY_MS);
     answer = await read(FIRST_TIMEOUT_MS);
   }
@@ -115,7 +116,7 @@ export async function openSession({
         return;
       }
       // The last answer stays: a server that restarts logs nobody out.
-      if ('failure' in next || (next.user === me.user && next.role === me.role)) continue;
+      if (next === null || (next.user === me.user && next.role === me.role)) continue;
       me = next;
       tell();
     }
