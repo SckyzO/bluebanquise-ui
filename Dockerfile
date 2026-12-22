@@ -24,7 +24,7 @@ FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f
 LABEL org.opencontainers.image.source=https://github.com/SckyzO/bluebanquise-ui \
       org.opencontainers.image.url=https://github.com/SckyzO/bluebanquise-ui \
       org.opencontainers.image.title=bluebanquise-ui \
-      org.opencontainers.image.description="One pane over a BlueBanquise cluster, on a simulated cluster" \
+      org.opencontainers.image.description="One pane over a BlueBanquise cluster: a demo on a simulated cluster, or a live site" \
       org.opencontainers.image.licenses=MIT
 
 # The runtime needs `node` only.

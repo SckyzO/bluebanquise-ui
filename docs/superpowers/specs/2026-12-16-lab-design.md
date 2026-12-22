@@ -136,7 +136,7 @@ What I checked on 2026-12-16, by source:
   - The local single-binary example is a filesystem store with a `tsdb` index, schema `v13`, `auth_enabled: false`. `max_global_streams_per_user` is 5000 by default (configuration reference). Loki 3 adds a `service_name` label at ingestion, copied from the first label of `discover_service_name` a stream has: `app` here.
 - **Apache 2.4** (`mod_proxy`, `mod_proxy_wstunnel`): since 2.4.47, `mod_proxy_http` handles the WebSocket upgrade itself, and `mod_proxy_wstunnel` is deprecated. When the first argument of `ProxyPass` ends with `/`, the second must too. `ProxyPreserveHost` is `Off` by default. Whether `Authorization` reaches the backend unchanged is not on those pages: unverified, and the logins test proves it.
 - **Grafana provisioning** (documentation): data sources go in `provisioning/datasources`, with `apiVersion: 1` and a list of `name`, `type`, `access`, `url`, `uid` and `jsonData`. Alertmanager takes `jsonData.implementation`. The exact `type` strings are not on that page: unverified.
-- **The images**, checked on Docker Hub and on the projects' latest releases on 2026-12-16. Every one is pinned by digest, as the repository pins its Node image:
+- **The images**, checked on Docker Hub and on the projects' latest releases on 2026-12-16. Every one of the table is pinned by digest, as the repository pins its Node image. The Playwright image of the browser tests, `mcr.microsoft.com/playwright:v1.64.1-noble`, is pinned by its tag only, as `make test-e2e` has it (corrected while building live mode):
 
   | Image | Tag | Index digest |
   |---|---|---|
@@ -635,7 +635,7 @@ BBUI itself gains nothing.
 
 ### 13. What this spec changes elsewhere
 
-1. **The store spec.** `server/auth/` (users files, hashes, levels, 401, 403 and 415, audit line format) lands with the lab's first PR as shared code, used first by the simulated packs, then by BBUI's server from S3. Section "Delivery" says what S3 keeps.
+1. **The store spec.** `server/auth/` (users files, hashes, levels, 401, 403 and 415, audit line format) lands with the lab's first PR as shared code, used first by the simulated packs, then by BBUI's live mode, which the sources spec builds before S3 (corrected while building live mode). Section "Delivery" says what S3 keeps.
 2. **`docs/monitoring-requirements.md`** gains, with L5:
    - the label convention;
    - `DCGM_FI_DEV_GPU_TEMP_CELSIUS` in dcgm-exporter 4.10;
@@ -715,9 +715,10 @@ BBUI itself gains nothing.
 - **The sources spec:** its normalizers read the lab's real answers:
   - alert hosts from `host`, from `node` and from the `instance` fallback;
   - Loki read with the settings of section 8;
-  - host charts.
+  - host charts;
+  - 401 in live mode, and the relay by level (corrected while building live mode).
 - **The store spec** (its "Tests"):
-  - 401 in live mode, and a note that survives a restart (S3, S4);
+  - a note that survives a restart (S4);
   - the worker drains through the Slurm pack as `bbui`, with its audit line (S5);
   - the rack scenario's 32 alert occurrences recorded in the alert history (S7);
   - BBUI's summary contract (S8).
@@ -738,7 +739,7 @@ BBUI itself gains nothing.
 | `lab/tests/` | The lab tests, run from the runner container, and `lab/tests/browser/`, run from the Playwright one |
 | `src/sim/drive.ts`, `src/sim/serialize/exporters.ts` | The catch-up, the exporter views |
 | `src/sim/scenarios.ts` | Each step's `expect` (section 10) |
-| `server/auth/` | The packs' login rules, shared with S3 |
+| `server/auth/` | The packs' login rules, shared with BBUI's live mode |
 | `.gitignore`, `.dockerignore`, `eslint.config.js` | `lab/.render/` and `dist-lab/` |
 | `Makefile` | The `lab-*` targets and the lock |
 | `docs/monitoring-requirements.md`, `README.md` | Section 13 and the section below |
@@ -771,14 +772,13 @@ The lab comes after S1 and S2 of the store spec, and before the sources spec and
 - L4 and L5 can be built alongside each other.
 - **BBUI joins the lab** in the first PR that gives BBUI a live mode, which is the first of the sources spec. That PR adds the `bbui` service, its `config.json` template and its readiness in the health check. The template holds the name and the links; each setting of section 8 joins it with the pull request that reads it, since the UI warns about a key it does not know (corrected while building live mode).
 - S2 does not touch the lab and can land at any time.
-- **What this changes in S3** (my call). The Basic-login code arrives with L1 as shared code in `server/auth/`: users files, Werkzeug hashes, levels, the 401, 403 and 415 answers, and the audit line format, with their tests and fixtures. S3 no longer builds them. It uses them in BBUI's server:
-  - `BBUI_MODE=live`, with `identify` guarding pages and API under the base path;
+- **What this changes in S3** (my call). The Basic-login code arrives with L1 as shared code in `server/auth/`: users files, Werkzeug hashes, levels, the 401, 403 and 415 answers, and the audit line format, with their tests and fixtures. S3 no longer builds them. The first pull request of the sources spec uses them in BBUI's server, so S3 does not build these either (corrected while building live mode):
+  - `BBUI_MODE=live`, with the login guarding pages and API under the base path;
   - the 5-minute login cache, emptied when a users file changes;
   - `/me` and the user menu;
-  - BBUI's own audit lines (`pack="bbui"`, no free text) through the shared format;
-  - the database, migrations, `/status`, `hash-password` on the shared hashing, and `backup`.
+  - BBUI's own audit lines (`pack="bbui"`) through the shared format, for refused writes.
 
-  S3's login tests reuse L1's cases and add only the cache and BBUI's routes.
+  S3 keeps `last_visit` in `/me`, the database, the migrations, `/status`, `hash-password` on the shared hashing, and `backup`.
 
 ## Left to the builder
 
@@ -818,13 +818,13 @@ From the brainstorm, kept: the lab lives in this repository under `lab/` with `m
 21. Ports 18080, 18300, 19090 and 19093, on `127.0.0.1`, demo only.
 22. The profiles are compose override files picked by `make`. Every service has a memory limit, set after measuring.
 23. One demo lab per machine. `lab-test` uses its own project. `lab-test`, `lab-test-slow`, `test-e2e` and `test-e2e-image` share the lock `/tmp/bbui-e2e.lock`.
-24. The Basic-login code (users files, hashes, levels, audit lines) moves into L1 as shared code in `server/auth/`, used by the simulated packs and, from S3, by BBUI's server. S3 keeps its wiring (section "Delivery").
+24. The Basic-login code (users files, hashes, levels, audit lines) moves into L1 as shared code in `server/auth/`, used by the simulated packs and by BBUI's live mode, which the sources spec builds before S3 (section "Delivery") (corrected while building live mode).
 25. The site's image is built locally, never published, and kept out of `pnpm build`.
 26. Prometheus keeps 2 days and Loki 7 days in the demo. The test profile uses `tmpfs`.
 27. `lab-check` also checks the reference files with `promtool` 2.55 and `amtool` 0.28.
 28. No Grafana dashboards, data sources only.
 29. Before S4, the Director's store writes stay in the world. From S4, they go to BBUI's API as `jdoe`.
-30. The slurmrestd stand-in checks the JWT header pair against a lab token until the sources spec decides.
+30. The slurmrestd stand-in checks the JWT header pair against a lab token. The sources spec has settled on that pair (corrected while building live mode).
 31. The page's settings are folded under its main column, and Back to the start selects the same scenario again.
 32. The time left on a pending alert comes from Prometheus's rules API, the only one that gives the rule's `for`.
 33. `GET /lab/api/links` gives the published URLs, which the demo's compose file sets on the site.

@@ -185,12 +185,12 @@ A live site never loads the simulator, so it has no Director. Settings is not th
 
 ### Starting it
 
-BBUI speaks plain http and the login is Basic, so the password travels with every request. Put BBUI behind the site's TLS proxy, as the packs are, on the same origin.
+BBUI speaks plain http and the login is Basic, so the password travels with every request. Put BBUI behind the site's TLS proxy, as the packs are, on the same origin, and let nothing but the proxy reach BBUI's own port: whoever connects to it directly sends their password in clear.
 
 This example runs it on the management host, beside Apache and the tools. No release has live mode yet, and an older image ignores `BBUI_MODE` and starts the demo, so build the image first with `make image`:
 
 ```bash
-docker run --read-only --tmpfs /tmp --network host \
+docker run --read-only --tmpfs /tmp --network host --group-add 990 \
   -v /etc/bluebanquise/webui:/etc/bluebanquise/webui:ro \
   -v /etc/bluebanquise-ui:/etc/bluebanquise-ui:ro \
   -e BBUI_MODE=live \
@@ -204,7 +204,7 @@ docker run --read-only --tmpfs /tmp --network host \
   bluebanquise-ui:latest
 ```
 
-And in Apache, as the lab does it (`lab/config/apache/lab.conf`):
+And in the https virtual host of Apache:
 
 ```apache
 RedirectMatch "^/webui/bbui$" "/webui/bbui/"
@@ -212,9 +212,11 @@ ProxyPass "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 ```
 
-- `--network host` is there for the addresses on `127.0.0.1`. Without it, `127.0.0.1` is the container itself: give every tool an address the container can reach, Alertmanager and Prometheus included.
+- `--network host` is there for the addresses on `127.0.0.1`: BBUI listens there, out of the network's reach, and finds the tools there. Without it, `127.0.0.1` is the container itself. Listen with `BBUI_LISTEN=0.0.0.0:8099`, publish with `-p 127.0.0.1:8099:8099` and never a bare `-p 8099:8099`, and give every tool an address the container can reach, Alertmanager and Prometheus included.
 - Mount the directories, not the files. A file replaced by a new one is not seen through a mount of the file itself.
-- The container runs as uid 1000, which has to be able to read the users files and the token. If only a group can, add `--group-add <gid>`.
+- `users.yml` holds the password hashes and the token file opens slurmrestd, so not everyone on the host may read them. Give them mode 0640 and a dedicated group, and pass its number to `--group-add` (990 here; repeat the option if the two files have different groups).
+- The container runs as uid 1000, which may be somebody's account on the host. Do not make the files belong to it: that person could read them.
+- A `config.json` template of your own goes in `/etc/bluebanquise-ui` too, as `config.json.template`, since the example mounts the whole directory.
 
 | Variable                     | Meaning                                                        | Default                   |
 | ---------------------------- | -------------------------------------------------------------- | ------------------------- |
@@ -230,17 +232,27 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 
 The variables of [Configuration](#configuration) work too, `BBUI_BASE_PATH` and `BBUI_LISTEN` with the same defaults. None of the demo's names and addresses reaches a live site: with no `BBUI_CLUSTER_NAME` the cluster is called "Cluster", and a link that is not set is not shown. The `…_URL` variables are the links people click; the `…_API` ones are what the server calls.
 
-BBUI refuses to start, with one line that names the setting and exit status 1, when:
+BBUI refuses to start, with exit status 1 and one line that says what is wrong, when:
 
 - `BBUI_MODE` is neither `demo` nor `live`;
 - `BBUI_LISTEN` is not `<host>:<port>`, or `BBUI_BASE_PATH` is not a plain path;
-- one of the four `…_API` addresses is not an http or https URL, or it carries a login, a query or a fragment;
+- one of the four `…_API` addresses is not an http or https URL, or it has a query, a fragment or an `@` anywhere, since a login does not belong there;
 - `BBUI_SLURMRESTD_API` is set without its user or its token file, or the version does not look like `v0.0.46`;
-- `users.yml` cannot be read or parsed.
+- `users.yml` cannot be read or parsed (the line gives the reason);
+- the `config.json` template cannot be read;
+- the port is taken, or the machine does not have the address of `BBUI_LISTEN`.
 
-It does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
+An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
 
-`/healthz`, `/readyz` and `/metrics` stay outside the base path and need no login. `/readyz` answers 200 while `users.yml` can be read, and 503 otherwise. `/metrics` also counts the relay's answers, by tool and status code.
+### Watching it
+
+Three paths stay outside the base path and need no login. Ask BBUI's own port for them, as in `http://127.0.0.1:8099/metrics`: through Apache, under `/webui/bbui/`, the same names give the HTML page.
+
+- `/healthz` answers 200 whenever the process answers. The image's health check uses it, so a container stays healthy with a `users.yml` it can no longer read.
+- `/readyz` answers 200 while `users.yml` can be read, and 503 otherwise. Watch this one.
+- `/metrics` counts the requests, and the relay's answers by tool and status code.
+
+A connection that stalls for 120 seconds is cut, in the demo too.
 
 ### The relay
 
@@ -259,9 +271,11 @@ The user's login stays in BBUI: no tool receives it. A tool has 30 seconds to an
 
 Give BBUI a Slurm account of its own with no privilege, never `slurm`. The token stays in the server, but whoever gets hold of it can do what the account can.
 
-The token file holds the token alone. `scontrol token` prints `SLURM_JWT=` before it: leave that out. A token lives 30 minutes by default, so the site has to renew it; BBUI reads the file again when it changes, without a restart. One answer of slurmrestd serves every reader for 15 seconds.
+If slurmrestd runs on another machine, reach it over https: over `http://`, the token crosses the network in clear.
 
-Check two things once, on the real slurmrestd:
+The token file is a regular file that holds the token alone. `scontrol token` prints `SLURM_JWT=` before it: leave that out. A token lives 30 minutes by default, so the site has to renew it; BBUI reads the file again when it changes, without a restart. One answer of slurmrestd serves every reader for 15 seconds.
+
+Check two things once, on the real slurmrestd. If one of them fails, leave `BBUI_SLURMRESTD_API` unset:
 
 - **That the account sees everyone's jobs.** On a site that sets `PrivateData=jobs`, Slurm may give an account with no privilege an empty list, which would read as "no jobs".
 - **That slurmrestd's errors do not repeat the request's headers.** BBUI passes the body of most errors (400, 404, 422, 429 and 5xx) on to the reader as it is, and the token is in one of those headers.
@@ -330,7 +344,7 @@ People who know BlueBanquise will check these first, so the simulator follows th
 - A viewer gets the summaries only.
 - A status is never told by color alone. With an editable node map style, the presets keep the rule, an edit that breaks it (two states of a layer that differ by color alone) shows a warning in the style editor (Settings, Node map, or Profile, Node map), and two states drawn the same cannot be saved.
 
-Roles (in the demo, switched in the user menu; on a live site, the level in `users.yml`):
+Roles (in the demo, switched in the user menu; on a live site, the level in `users.yml`). On a live site the table applies once the pages are connected, and BBUI cannot send any action there yet:
 
 | Role     | Can                                                                                                                                                                                                                                                                                                                                             |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -415,7 +429,7 @@ make lab-clean   # stop it, drop its data and its render
 | Prometheus                                                                                                                                                                              | http://127.0.0.1:19090/     | `LAB_PROMETHEUS_PORT`   |
 | Alertmanager                                                                                                                                                                            | http://127.0.0.1:19093/     | `LAB_ALERTMANAGER_PORT` |
 
-The packs' addresses are APIs: the lab does not have the packs' web pages. After the login, each one opens on a short page that lists a few API addresses to try, such as `api/summary`, and links back to the control page.
+The packs' addresses are APIs: the lab does not have the packs' web pages. After the login, each one opens on a short page that lists the API addresses to try, such as `api/summary` (the federator's has `api/hosts` only), and links back to the control page.
 
 The lab never uses port 8080, which is the demo's (`make run`), and `make lab-up` refuses it for any of the four. The `make lab-test` runs publish nothing. One lab runs per machine.
 
