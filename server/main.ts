@@ -10,7 +10,7 @@ import { createHandler } from './http/handler';
 import { createMetrics } from './http/metrics';
 import { loadSite, makeAsset, SiteError } from './http/site';
 import { ServeError, startServer } from './serve';
-import { readSettings, SettingsError } from './settings';
+import { readAddress, readSettings, SettingsError } from './settings';
 
 export type Paths = {
   dist: string;
@@ -84,7 +84,7 @@ export async function main(
   const command = argv[0] ?? 'serve';
   try {
     if (command === 'serve') return await serve(env, io, paths);
-    if (command === 'healthcheck') return (await healthcheck(readSettings(env))) ? 0 : 1;
+    if (command === 'healthcheck') return (await healthcheck(readAddress(env))) ? 0 : 1;
   } catch (error) {
     if (
       error instanceof SettingsError ||

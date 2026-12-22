@@ -40,22 +40,34 @@ function usersPaths(dir: string): string[] {
   return [join(dir, 'users.yml'), ...extra];
 }
 
-/** `[path, mtimeNs, size]` of a file, or just its path when it does not exist. */
+/** `[path, mtimeNs, size]` of a file, or its path and why there is nothing to stamp. */
 function stamp(path: string): string {
-  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
-  return st ? `${path}\0${st.mtimeNs}\0${st.size}` : `${path}\0missing`;
+  try {
+    const st = statSync(path, { bigint: true, throwIfNoEntry: false });
+    return st ? `${path}\0${st.mtimeNs}\0${st.size}` : `${path}\0missing`;
+  } catch (error) {
+    // A directory that cannot be entered: the read that follows logs it.
+    return `${path}\0${(error as NodeJS.ErrnoException).code}`;
+  }
 }
 
+export type UsersSource = {
+  users(): ReadonlyMap<string, StoredUser>;
+  /** Whether `users.yml` was read and parsed the last time the files changed. */
+  readable(): boolean;
+  /** Goes up by one each time the files are read again. */
+  version(): number;
+};
+
 /**
- * A reader of the users files. Each call looks at the files' mtime and size and reads them again
+ * The users files of a directory. Each call looks at the files' mtime and size and reads them again
  * only when one changed, so a broken file is logged once and not on every request.
  */
-export function createUsersReader(
-  dir: string,
-  log: (line: string) => void
-): () => ReadonlyMap<string, StoredUser> {
+export function createUsersSource(dir: string, log: (line: string) => void): UsersSource {
   let signature: string | null = null;
   let users: ReadonlyMap<string, StoredUser> = new Map();
+  let readable = false;
+  let version = 0;
 
   function readFile(path: string): unknown {
     let text: string;
@@ -78,8 +90,10 @@ export function createUsersReader(
 
   function load(paths: string[]): ReadonlyMap<string, StoredUser> {
     const found = new Map<string, StoredUser>();
-    for (const path of paths) {
+    for (const [index, path] of paths.entries()) {
       const data = readFile(path);
+      // The first path is users.yml; a file that cannot be read or parsed gives undefined.
+      if (index === 0) readable = data !== undefined;
       const section = isMapping(data) ? data.users : undefined;
       if (section === undefined || section === null) continue;
       if (!isMapping(section)) {
@@ -105,13 +119,36 @@ export function createUsersReader(
     return found;
   }
 
-  return () => {
+  function refresh(): void {
     const paths = usersPaths(dir);
     const next = paths.map(stamp).join('\n');
     if (next !== signature) {
       signature = next;
       users = load(paths);
+      version += 1;
     }
-    return users;
+  }
+
+  return {
+    users() {
+      refresh();
+      return users;
+    },
+    readable() {
+      refresh();
+      return readable;
+    },
+    version() {
+      refresh();
+      return version;
+    },
   };
+}
+
+/** The users alone, for a caller that has no use for the rest of the source. */
+export function createUsersReader(
+  dir: string,
+  log: (line: string) => void
+): () => ReadonlyMap<string, StoredUser> {
+  return createUsersSource(dir, log).users;
 }

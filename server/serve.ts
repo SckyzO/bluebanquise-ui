@@ -1,12 +1,12 @@
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Settings } from './settings';
+import type { Address } from './settings';
 
 export class ServeError extends Error {}
 
 export type Running = { port: number; stop(): Promise<void> };
 
-function explain(error: NodeJS.ErrnoException, { host, port }: Settings): ServeError {
+function explain(error: NodeJS.ErrnoException, { host, port }: Address): ServeError {
   if (error.code === 'EADDRINUSE') {
     return new ServeError(`port ${port} is already taken on ${host} (BBUI_LISTEN)`);
   }
@@ -42,12 +42,12 @@ export function closeServer(server: Server): Promise<void> {
   });
 }
 
-export async function startServer(settings: Settings, handler: RequestListener): Promise<Running> {
+export async function startServer(address: Address, handler: RequestListener): Promise<Running> {
   const server = createServer(handler);
   try {
-    await listenOn(server, settings.port, settings.host);
+    await listenOn(server, address.port, address.host);
   } catch (error) {
-    throw explain(error as NodeJS.ErrnoException, settings);
+    throw explain(error as NodeJS.ErrnoException, address);
   }
   return { port: (server.address() as AddressInfo).port, stop: () => closeServer(server) };
 }

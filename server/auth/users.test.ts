@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createUsersReader } from './users';
+import { createUsersReader, createUsersSource } from './users';
 
 const FIXTURE = join(__dirname, 'fixtures', 'users');
 const dirs: string[] = [];
@@ -174,5 +174,62 @@ describe('createUsersReader', () => {
       reader();
       expect(log).toHaveLength(1);
     });
+  });
+});
+
+describe('createUsersSource', () => {
+  const source = (dir: string) => createUsersSource(dir, () => {});
+
+  it('gives the users', () =>
+    expect(
+      source(tmp({ 'users.yml': entry('bob') }))
+        .users()
+        .has('bob')
+    ).toBe(true));
+
+  it('is not readable without users.yml, and is once it is written', () => {
+    const dir = tmp({ 'users.d/a.yml': entry('bob') });
+    const users = source(dir);
+    expect(users.readable()).toBe(false);
+    writeFileSync(join(dir, 'users.yml'), entry('carl'));
+    expect(users.readable()).toBe(true);
+  });
+
+  it('is not readable when users.yml is not YAML', () => {
+    const dir = tmp({ 'users.yml': entry('bob') });
+    const users = source(dir);
+    expect(users.readable()).toBe(true);
+    writeFileSync(join(dir, 'users.yml'), 'users: [\n');
+    expect(users.readable()).toBe(false);
+  });
+
+  it('stays readable when only a users.d file is broken', () => {
+    const users = source(tmp({ 'users.yml': entry('bob'), 'users.d/a.yml': 'users: [\n' }));
+    expect(users.readable()).toBe(true);
+  });
+
+  // root reads anything, so the permission check cannot fail there.
+  it.skipIf(process.getuid?.() === 0)('is not readable in a directory it cannot enter', () => {
+    const dir = tmp({ 'users.yml': entry('bob') });
+    chmodSync(dir, 0o000);
+    try {
+      const log: string[] = [];
+      const users = createUsersSource(dir, (line) => log.push(line));
+      expect(users.readable()).toBe(false);
+      expect(log).toEqual([`Can not read WebUI users file ${join(dir, 'users.yml')}: EACCES`]);
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+  });
+
+  it('counts the times the files are read', () => {
+    const dir = tmp({ 'users.yml': entry('bob') });
+    const users = source(dir);
+    const first = users.version();
+    expect(users.version()).toBe(first);
+    users.users();
+    expect(users.version()).toBe(first);
+    writeFileSync(join(dir, 'users.yml'), entry('bob', 'admin'));
+    expect(users.version()).toBe(first + 1);
   });
 });

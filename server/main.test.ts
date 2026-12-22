@@ -105,6 +105,24 @@ describe('main', () => {
     expect(err[0]).toContain('/etc/bluebanquise-ui/config.json.template');
   });
 
+  it('probes the address whatever the live settings say', async () => {
+    const port = await freePort();
+    let stop = () => {};
+    const stopped = new Promise<void>((resolve) => (stop = resolve));
+    const serving = main(
+      [],
+      listen(port),
+      makeIo(() => stopped),
+      paths
+    );
+    await expect.poll(() => out.length).toBe(1);
+    const env = { ...listen(port), BBUI_MODE: 'live', BBUI_LOKI_API: 'ftp://loki' };
+    expect(await main(['healthcheck'], env, makeIo(), paths)).toBe(0);
+    expect(err).toEqual([]);
+    stop();
+    expect(await serving).toBe(0);
+  });
+
   it('serves until told to stop, then frees the port, and healthcheck follows it', async () => {
     const port = await freePort();
     const env = { ...listen(port), BBUI_CLUSTER_NAME: 'lab' };
