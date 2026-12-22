@@ -62,6 +62,8 @@ export const PRESENTER_GROUP: ShortcutGroup = {
     { keys: 'shift+d', label: 'Show or hide the Director' },
     { keys: 'arrowright', label: 'Run the next step' },
     { keys: 'PageDown', label: 'Run the next step, as a clicker does' },
+    { keys: 'arrowleft', label: 'Go back to the previous step' },
+    { keys: 'PageUp', label: 'Go back to the previous step, as a clicker does' },
     { keys: 'esc', label: 'Close the Director card' },
   ],
 };

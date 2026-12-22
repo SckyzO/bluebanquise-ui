@@ -1,5 +1,31 @@
 import { expect, test } from '@playwright/test';
 
+test('Previous step shows the step before again, with its page, and says what it loses', async ({
+  page,
+}) => {
+  await page.goto('/?director=1');
+  const director = page.getByRole('region', { name: 'Director' });
+  await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
+  const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  const previous = director.getByRole('button', { name: 'Previous step' });
+  await expect(previous).toBeDisabled();
+  await expect(previous).toHaveAccessibleDescription(/what you did by hand is lost/);
+
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('PageDown');
+  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByRole('heading', { name: 'Alerts', level: 1 })).toBeVisible();
+
+  await previous.click();
+  await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
+  await expect(page.getByText('Step refused')).toHaveCount(0);
+
+  await page.keyboard.press('PageUp');
+  await expect(director.getByRole('button', { name: 'Start' })).toBeEnabled();
+  await expect(previous).toBeDisabled();
+});
+
 test('the GPU scenario runs to the end and g042 is back to OK', async ({ page }) => {
   // The Slurm pack reads its data every 30 s: the federated state may follow the last step by up to
   // that long, in real time, so the last check waits for it instead of sleeping.

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import type { Alert, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { useRun } from '../directorContext';
 import { usePreferences } from '../preferencesContext';
 import { describeBurst, notifiable, notifiedKey } from './burst';
 import { loadNotified, rememberNotified } from './memory';
@@ -63,7 +64,8 @@ export function showNotification(
  * Tells of new firing alerts, at or above the chosen severity: a system notification while the tab
  * is hidden (a visible tab has the toast), and a sound in both cases. With grouping on, the first
  * new alert opens a fixed window and the alerts of the window go out as one burst when it closes.
- * Nothing runs while both switches are off.
+ * Nothing runs while both switches are off. A new run of the demo (the Director's reset or step
+ * back) starts over: the alerts it brings are not new ones.
  */
 export function useAlertNotifier(): void {
   const { browser, sound, from, group } = usePreferences().preferences.notifications;
@@ -71,6 +73,7 @@ export function useAlertNotifier(): void {
   const alerts = useSnapshot(selectAlerts);
   const hosts = useSnapshot(selectHosts);
   const navigate = useNavigate();
+  const run = useRun();
 
   // The keys of the firing alerts already looked at: notified, below the threshold, or firing when
   // notifying started (at mount, or when a switch turned on). null while both switches are off.
@@ -106,8 +109,8 @@ export function useAlertNotifier(): void {
     });
   });
 
-  // Both switches off, or the shell gone: the open window is dropped, and the next start seeds
-  // afresh.
+  // Both switches off, the shell gone or a new run of the demo: the open window is dropped, and the
+  // next start seeds afresh.
   useEffect(() => {
     if (!enabled) return;
     return () => {
@@ -116,7 +119,7 @@ export function useAlertNotifier(): void {
       gathered.current = [];
       seen.current = null;
     };
-  }, [enabled]);
+  }, [enabled, run]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -151,7 +154,7 @@ export function useAlertNotifier(): void {
       rememberNotified(closed.map(notifiedKey), Date.now());
       if (burst.length > 0) send([burst]);
     }, WINDOW_MS);
-  }, [alerts, enabled, from, group]);
+  }, [alerts, enabled, run, from, group]);
 
   // After a reload the browser lets the sound start only in a gesture: a click, a touch or a key
   // anywhere on the page starts it.

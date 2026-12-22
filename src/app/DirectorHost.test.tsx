@@ -1,5 +1,5 @@
 import { Modal, SegmentedControl } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -86,6 +86,68 @@ describe('the Director', () => {
     expect(source.director.getState().step).toBe(1);
   });
 
+  it('goes back to the previous step on the left arrow and Page Up, but not before the first step', () => {
+    const { source } = show('/?director=1');
+    const previous = vi.spyOn(source.director, 'previous');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    // Page Up scrolls the page as usual: nothing prevents its default.
+    expect(press('PageUp')).toBe(true);
+    expect(press('ArrowLeft')).toBe(true);
+    expect(previous).not.toHaveBeenCalled();
+    press('PageDown');
+    press('PageDown');
+    press('ArrowLeft', {}, screen.getByLabelText('Field'));
+    expect(source.director.getState().step).toBe(1);
+    expect(press('ArrowLeft')).toBe(false);
+    expect(source.director.getState().step).toBe(0);
+    expect(press('PageUp')).toBe(false);
+    expect(source.director.getState().step).toBe(-1);
+    expect(previous).toHaveBeenCalledTimes(2);
+  });
+
+  it('has a Previous step button that says what is lost, disabled before the first step', () => {
+    const { source } = show('/?director=1');
+    const previous = () => screen.getByRole('button', { name: 'Previous step' });
+    expect(previous()).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    expect(previous()).toBeDisabled();
+    expect(previous()).toHaveAccessibleDescription(/what you did by hand is lost/);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/alerts');
+    fireEvent.click(previous());
+    expect(source.director.getState().step).toBe(0);
+    // Follow goes back to the page of that step.
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/);
+  });
+
+  it('stops autoplay when it goes back', () => {
+    const { source } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Autoplay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Previous step' }));
+    expect(source.director.getState()).toMatchObject({ step: -1, auto: false });
+    expect(screen.getByRole('button', { name: 'Autoplay' })).toBeEnabled();
+  });
+
+  it('moves the focus to Start when going back disables Previous step, in the card and the pill', () => {
+    show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const previous = screen.getByRole('button', { name: 'Previous step' });
+    act(() => previous.focus());
+    fireEvent.click(previous);
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the Director' }));
+    const pill = screen.getByRole('button', { name: /^Previous step: .*by hand is lost$/ });
+    act(() => pill.focus());
+    fireEvent.click(pill);
+    expect(pill).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Step 0/5: Next step' })).toHaveFocus();
+  });
+
   it('leaves a key a widget handled and prevented, like an arrow on a map cell', () => {
     const { source } = show('/?director=1');
     fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
@@ -115,6 +177,22 @@ describe('the Director', () => {
     expect(screen.getByRole('button', { name: /Next step/ })).toHaveTextContent('Step 1/5: Next');
     fireEvent.click(screen.getByRole('button', { name: 'Expand the Director' }));
     expect(panel()).toBeInTheDocument();
+  });
+
+  it('names each button of the pill with the words it shows, for voice control', () => {
+    show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the Director' }));
+    const buttons = within(screen.getByRole('group', { name: 'Director controls' })).getAllByRole(
+      'button'
+    );
+    expect(buttons.map((b) => b.textContent)).toEqual(['', 'Step 0/5: Next', '']);
+    for (const b of buttons) {
+      expect(b).toHaveAccessibleName(expect.stringContaining(b.textContent ?? ''));
+    }
+    // An icon alone: the name starts with the words of the button of the card, as its tooltip does.
+    expect(buttons[0]).toHaveAccessibleName(/^Previous step/);
+    expect(buttons[0]).toHaveAttribute('title', expect.stringMatching(/^Previous step/));
   });
 
   it('leaves the arrows to a widget that uses them', () => {

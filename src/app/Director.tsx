@@ -8,11 +8,12 @@ import {
   CirclePlay,
   Clapperboard,
   RotateCcw,
+  SkipBack,
   SkipForward,
   Snowflake,
   X,
 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { Director as DirectorModel } from '../sim/director';
 import { useDirectorState } from './directorContext';
 
@@ -37,6 +38,7 @@ export function Director({
   const { scenario, step, auto, follow, frozen } = useDirectorState(director);
   const last = scenario === null ? -1 : scenario.steps.length - 1;
   const done = scenario === null || step >= last;
+  const lost = useId();
 
   // The last step disables Next step (and Autoplay, when it was the one running), with the focus on
   // it: the focus goes to Reset cluster, or to the button that opens the card when it is a pill.
@@ -46,13 +48,18 @@ export function Director({
   // disable itself.
   const over = done && !auto;
   const wasOver = useRef(over);
+  // Going back before the first step disables Previous step the same way: the focus goes to Start.
+  const next = useRef<HTMLButtonElement>(null);
+  const wasStep = useRef(step);
   useEffect(() => {
     const focused = document.activeElement;
-    const lost =
+    const nowhere =
       focused === document.body || (focused instanceof HTMLButtonElement && focused.disabled);
-    if (over && !wasOver.current && lost) (collapsed ? expand : reset).current?.focus();
+    if (nowhere && over && !wasOver.current) (collapsed ? expand : reset).current?.focus();
+    if (nowhere && step < 0 && wasStep.current >= 0) next.current?.focus();
     wasOver.current = over;
-  }, [over, collapsed]);
+    wasStep.current = step;
+  }, [over, step, collapsed]);
 
   if (collapsed) {
     return (
@@ -63,14 +70,25 @@ export function Director({
         className={`${FLOAT} flex gap-1.5`}
       >
         {scenario !== null && (
-          <Button
-            icon={SkipForward}
-            disabled={done}
-            onClick={() => director.next()}
-            aria-label={`Next step, step ${step + 1} of ${last + 1} done`}
-          >
-            Step {step + 1}/{last + 1}: Next
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              icon={SkipBack}
+              disabled={step < 0}
+              onClick={() => director.previous()}
+              aria-label="Previous step: what was done by hand is lost"
+              title="Previous step: what was done by hand is lost"
+            />
+            <Button
+              ref={next}
+              icon={SkipForward}
+              disabled={done}
+              onClick={() => director.next()}
+              aria-label={`Step ${step + 1}/${last + 1}: Next step`}
+            >
+              Step {step + 1}/{last + 1}: Next
+            </Button>
+          </>
         )}
         <Button
           ref={expand}
@@ -126,6 +144,7 @@ export function Director({
             {scenario === null ? (
               <p className="text-sm text-(--color-text-secondary)">
                 Pick a scenario. Next step: the button, → or Page Down (a presenter remote).
+                Previous step: ← or Page Up.
               </p>
             ) : (
               <ol aria-label="Steps" className="flex max-h-56 flex-col gap-1 overflow-y-auto">
@@ -157,11 +176,28 @@ export function Director({
                 ))}
               </ol>
             )}
-            <div className="flex gap-2">
-              <Button icon={SkipForward} disabled={done} onClick={() => director.next()}>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={SkipBack}
+                disabled={step < 0}
+                aria-describedby={lost}
+                onClick={() => director.previous()}
+              >
+                Previous step
+              </Button>
+              <Button
+                ref={next}
+                size="sm"
+                icon={SkipForward}
+                disabled={done}
+                onClick={() => director.next()}
+              >
                 {step < 0 ? 'Start' : 'Next step'}
               </Button>
               <Button
+                size="sm"
                 variant="secondary"
                 icon={auto ? CirclePause : CirclePlay}
                 disabled={scenario === null || (done && !auto)}
@@ -170,6 +206,9 @@ export function Director({
                 {auto ? 'Pause' : 'Autoplay'}
               </Button>
             </div>
+            <p id={lost} className="text-xs text-(--color-text-secondary)">
+              Previous step: what you did by hand is lost.
+            </p>
             <div className="flex flex-col gap-3 border-t border-(--color-border) pt-3">
               <Toggle
                 label="Follow"
