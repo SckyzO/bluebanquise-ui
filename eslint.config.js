@@ -152,12 +152,7 @@ export default tseslint.config(
   },
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: [
-      'src/**/*.test.{ts,tsx}',
-      'src/**/fixtures/**',
-      'src/sim/**',
-      'src/app/startDemo.ts',
-    ],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/**/fixtures/**', 'src/sim/**', 'src/app/startDemo.ts'],
     rules: {
       // Flat config replaces a rule's options instead of merging them: repeat the block's above.
       'no-restricted-imports': ['error', { patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] }],
