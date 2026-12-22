@@ -199,10 +199,10 @@ for ps in "" "$here" "$(printf '%s\n%s' "$here" "$here")"; do
   FAKE_PS="$ps" lab/lab.sh up > "$dir/out" 2>&1 || code=$?
   [ "$code" -eq 0 ] || fail "FAKE_PS='$ps': up exits 0, lab.sh exits $code"
   # Up, then a reload of what the render rewrote and of BBUI's template, which it reads at its start
-  # only, then Apache's, once no address moves any more, then the health wait (Review Focus 4).
-  expect_calls "FAKE_PS='$ps': up, SIGHUP, BBUI restarted, Apache reloaded, health wait under -p bbui-lab" \
+  # only, then the health wait (Review Focus 4).
+  expect_calls "FAKE_PS='$ps': up, SIGHUP, BBUI restarted, health wait under -p bbui-lab" \
     "$demo up -d --wait --wait-timeout 60" "$demo kill -s SIGHUP prometheus alertmanager alloy" \
-    "$demo restart bbui" "$demo kill -s SIGUSR1 apache" "$demo $wait_healthy"
+    "$demo restart bbui" "$demo $wait_healthy"
   [ "$(head -n 1 "$dir/out")" = "BBUI: http://127.0.0.1:18080/webui/bbui/" ] || fail "FAKE_PS='$ps': BBUI is not the first line"
   grep -qF "http://127.0.0.1:18080/lab/api/health" "$dir/out" || fail "FAKE_PS='$ps': no health URL"
   for line in "Control page: http://127.0.0.1:18080/lab/" "Grafana: http://127.0.0.1:18300/" \

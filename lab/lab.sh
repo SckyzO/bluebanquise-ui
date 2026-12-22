@@ -12,8 +12,8 @@
 #         behind Apache, Grafana, Prometheus and Alertmanager on 127.0.0.1 (18080, 18300, 19090 and
 #         19093, set again by LAB_HTTP_PORT, LAB_GRAFANA_PORT, LAB_PROMETHEUS_PORT and
 #         LAB_ALERTMANAGER_PORT, never to 8080). A render written again is read by Prometheus,
-#         Alertmanager and Alloy (SIGHUP), an edited template by BBUI (a restart), the addresses of
-#         new containers by Apache (a graceful reload), and the lab's health is awaited.
+#         Alertmanager and Alloy (SIGHUP), an edited template by BBUI (a restart), and the lab's
+#         health is awaited.
 #   check The render checked (make lab-check) by promtool and amtool, at the versions the lab runs
 #         and at the floors (the oldest the rules and the configuration must still load in), then
 #         config.alloy by alloy validate and lab/config/loki.yml by loki -verify-config, at the
@@ -155,10 +155,6 @@ lab_up() {
   # BBUI reads its template once, at its start, and compose does not recreate a container for a
   # mounted file that changed. The health wait covers its new start.
   "${demo[@]}" restart bbui
-  # Apache resolves a backend's name once and keeps the address until it reloads. When up recreates
-  # the site and BBUI, their addresses can move, or swap, while Apache stays as it was. After the
-  # restart above, the last step that can move one. The health wait does not go through Apache.
-  "${demo[@]}" kill -s SIGUSR1 apache
   "${demo[@]}" "${wait_healthy[@]}"
   echo "BBUI: http://127.0.0.1:$LAB_HTTP_PORT/webui/bbui/"
   echo "Control page: http://127.0.0.1:$LAB_HTTP_PORT/lab/"
