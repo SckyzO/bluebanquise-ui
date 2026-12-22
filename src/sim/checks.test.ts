@@ -28,7 +28,7 @@ describe('mergeChecks', () => {
       'fn_compute',
       'hw_supermicro_X11'
     );
-    const from = (group: string, value: string | null) => ({ value, group, overrides: [] });
+    const from = <T>(group: string, value: T) => ({ value, group, overrides: [] });
     expect(config.groups).toEqual(['fn_compute', 'hw_supermicro_X11']);
     expect(config.probes).toEqual({
       ssh_check_fs_usage: from('fn_compute', '/ 90'),
@@ -39,6 +39,9 @@ describe('mergeChecks', () => {
       ssh_check_ram_ecc_errors: from('hw_supermicro_X11', null),
     });
     expect(config.actions).toEqual({ on_fail: from('fn_compute', 'drain') });
+    expect(config.drift_check).toEqual(from('fn_compute', true));
+    // The host is not in os_rhcos: the role's default.
+    expect(config.ssh_username).toEqual({ value: 'bluebanquise', group: null, overrides: [] });
   });
 
   it('the later group wins and says what it overrides', () => {
@@ -55,13 +58,14 @@ describe('mergeChecks', () => {
       actions: { on_fail: args },
       ssh: { username: args },
     });
-    const config = merge({ a: block('1'), b: block('2'), c: block('3') }, 'c', 'b', 'a');
+    // Written c, a, b: neither the names nor the memberships give that order.
+    const config = merge({ c: block('1'), a: block('2'), b: block('3') }, 'a', 'b', 'c');
     const third = {
       value: '3',
-      group: 'c',
+      group: 'b',
       overrides: [
-        { group: 'a', value: '1' },
-        { group: 'b', value: '2' },
+        { group: 'c', value: '1' },
+        { group: 'a', value: '2' },
       ],
     };
     expect(config.probes.check_bmc).toEqual(third);
@@ -86,18 +90,22 @@ describe('mergeChecks', () => {
   it('`all` applies to every host, at its place in the order', () => {
     const config = merge(
       {
-        a: { probes: { check_bmc: '1' } },
+        z: { probes: { check_bmc: '1' } },
         all: { probes: { check_bmc: '2' } },
-        b: { probes: { check_bmc: '3' } },
+        a: { probes: { check_bmc: '3' } },
       },
       'a',
-      'b'
+      'z'
     );
-    expect(config.groups).toEqual(['a', 'all', 'b']);
-    expect(config.probes.check_bmc.overrides).toEqual([
-      { group: 'a', value: '1' },
-      { group: 'all', value: '2' },
-    ]);
+    expect(config.groups).toEqual(['z', 'all', 'a']);
+    expect(config.probes.check_bmc).toEqual({
+      value: '3',
+      group: 'a',
+      overrides: [
+        { group: 'z', value: '1' },
+        { group: 'all', value: '2' },
+      ],
+    });
   });
 
   it('a host in no group with checks gets nothing', () => {

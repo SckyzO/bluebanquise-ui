@@ -127,7 +127,7 @@ test(`on c017, take over mlefevre's claim (it asks first), then "I'm done", then
   await expect(done).toBeFocused();
 });
 
-test('/probes survives a reload, and All 9 opens it', async ({ page }) => {
+test('/probes survives a reload, and All 10 opens it', async ({ page }) => {
   await page.goto('/hosts/c017/probes');
   await expect(tab(page, 'Probes')).toHaveAttribute('aria-current', 'page');
   await page.reload();
@@ -135,7 +135,7 @@ test('/probes survives a reload, and All 9 opens it', async ({ page }) => {
 
   await page.goto('/hosts/c017');
   await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
-  await page.getByRole('link', { name: 'All 9' }).click();
+  await page.getByRole('link', { name: 'All 10' }).click();
   await expect(page).toHaveURL(/\/hosts\/c017\/probes$/);
   await expect(tab(page, 'Probes')).toHaveAttribute('aria-current', 'page');
   // A change of section within the host leaves the focus on the row's link, and the page at the top.
