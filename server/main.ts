@@ -1,16 +1,25 @@
 import { readFileSync, statSync } from 'node:fs';
+import type { RequestListener } from 'node:http';
+import { join } from 'node:path';
+import { verifyPassword } from './auth/hash';
+import { createLoginCache } from './auth/login';
+import { createUsersSource, type UsersSource } from './auth/users';
 import { healthcheck } from './healthcheck';
 import {
   chooseTemplate,
+  configEnv,
   LEGACY_TEMPLATE_PATH,
   renderTemplate,
   TEMPLATE_PATH,
 } from './http/configJson';
 import { createHandler } from './http/handler';
+import { createLiveHandler } from './http/live';
 import { createMetrics } from './http/metrics';
-import { loadSite, makeAsset, SiteError } from './http/site';
+import { loadSite, makeAsset, SiteError, type Asset } from './http/site';
+import { createRelay, RELAY_TIMEOUT_MS } from './relay/relay';
+import { createSlurmJobs } from './relay/slurmrestd';
 import { ServeError, startServer } from './serve';
-import { readAddress, readSettings, SettingsError } from './settings';
+import { readAddress, readSettings, SettingsError, type LiveSettings } from './settings';
 
 export type Paths = {
   dist: string;
@@ -37,8 +46,64 @@ function isPresent(path: string): boolean {
   }
 }
 
+/**
+ * The users files of a live site. Without `users.yml` nobody could log in: the server does not
+ * start, and says it in one line. The source's own lines wait until then.
+ */
+function openUsers(dir: string, log: (line: string) => void): UsersSource {
+  const held: string[] = [];
+  let write = (line: string): void => void held.push(line);
+  const users = createUsersSource(dir, (line) => write(line));
+  if (!users.readable()) throw new SettingsError(`cannot read ${join(dir, 'users.yml')}`);
+  for (const line of held) log(line);
+  write = log;
+  return users;
+}
+
+function demoHandler(dist: string, basePath: string, config: Asset): RequestListener {
+  // The simulator plays every tool.
+  const site = loadSite(dist, { basePath, mode: 'demo', tools: ['loki', 'slurmrestd'] });
+  return createHandler({ site, config, basePath, metrics: createMetrics() });
+}
+
+function liveHandler(
+  dist: string,
+  { basePath, tools }: LiveSettings,
+  config: Asset,
+  users: UsersSource,
+  io: Io
+): RequestListener {
+  const log = (line: string) => io.err(line);
+  // A clock set back must not make a login, or Slurm's jobs, live longer.
+  const now = () => performance.now();
+  const optional = (['loki', 'slurmrestd'] as const).filter((tool) => tools[tool] !== null);
+  const { verify } = createLoginCache({
+    verify: (hash, password) => verifyPassword(hash, password, log),
+    now,
+    version: () => users.version(),
+  });
+  const asking = { fetch, timeoutMs: RELAY_TIMEOUT_MS, log };
+  const slurmJobs =
+    tools.slurmrestd && createSlurmJobs({ ...asking, settings: tools.slurmrestd, now });
+  return createLiveHandler({
+    site: loadSite(dist, { basePath, mode: 'live', tools: optional }),
+    config,
+    basePath,
+    metrics: createMetrics(),
+    users,
+    verify,
+    relay: createRelay({ ...asking, tools, slurmJobs }),
+    audit: (line) => io.out(line),
+    log,
+  });
+}
+
 async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<number> {
   const settings = readSettings(env);
+  const live =
+    settings.mode === 'live'
+      ? { settings, users: openUsers(settings.usersDir, (line) => io.err(line)) }
+      : null;
   const chosen = chooseTemplate(
     {
       mounted: paths.mountedTemplate,
@@ -60,16 +125,14 @@ async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<numb
     io.err(`bbui: cannot read ${chosen.path}: ${code}`);
     return 1;
   }
-  const config = makeAsset(Buffer.from(renderTemplate(template, env)), 'application/json');
-  const site = loadSite(paths.dist, settings.basePath);
-  const handler = createHandler({
-    site,
-    config,
-    basePath: settings.basePath,
-    metrics: createMetrics(),
-  });
+  const rendered = renderTemplate(template, configEnv(settings.mode, env));
+  const config = makeAsset(Buffer.from(rendered), 'application/json');
+  const handler = live
+    ? liveHandler(paths.dist, live.settings, config, live.users, io)
+    : demoHandler(paths.dist, settings.basePath, config);
   const running = await startServer(settings, handler);
-  io.out(`bbui: serving the demo on ${settings.host}:${running.port} under ${settings.basePath}`);
+  const served = live ? 'live' : 'the demo';
+  io.out(`bbui: serving ${served} on ${settings.host}:${running.port} under ${settings.basePath}`);
   await io.waitForStop();
   await running.stop();
   return 0;

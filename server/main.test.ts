@@ -1,5 +1,6 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -152,5 +153,153 @@ describe('main', () => {
       probe.listen(port, '127.0.0.1', resolve);
     });
     probe.close();
+  });
+});
+
+describe('main in live mode', () => {
+  const USERS = join(import.meta.dirname, 'auth', 'fixtures', 'users', 'users.yml');
+  let usersDir: string;
+  let usersFile: string;
+
+  beforeEach(() => {
+    usersDir = join(appDir, 'webui');
+    mkdirSync(usersDir);
+    usersFile = join(usersDir, 'users.yml');
+    copyFileSync(USERS, usersFile);
+  });
+
+  const liveEnv = (port: number) => ({
+    ...listen(port),
+    BBUI_MODE: 'live',
+    BBUI_BASE_PATH: '/webui/bbui/',
+    BBUI_USERS_DIR: usersDir,
+  });
+  const login = (user: string, password = `${user}-pw`) => ({
+    Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`,
+  });
+
+  /** Runs the server for the time of `during`, which gets a fetch under the base path. */
+  async function serving(
+    more: NodeJS.ProcessEnv,
+    during: (get: (path: string, init?: RequestInit) => Promise<Response>) => Promise<void>
+  ): Promise<void> {
+    const port = await freePort();
+    let stop = () => {};
+    const stopped = new Promise<void>((resolve) => (stop = resolve));
+    const io = makeIo(() => stopped);
+    const running = main([], { ...liveEnv(port), ...more }, io, paths);
+    try {
+      await expect.poll(() => out).toHaveLength(1);
+      expect(out).toEqual([`bbui: serving live on 127.0.0.1:${port} under /webui/bbui/`]);
+      out = [];
+      await during((path, init) => fetch(`http://127.0.0.1:${port}/webui/bbui${path}`, init));
+    } finally {
+      stop();
+      expect(await running).toBe(0);
+    }
+  }
+
+  it('serves the page behind the login, with its mode and its tools', async () => {
+    await serving({ BBUI_LOKI_API: 'http://127.0.0.1:3100' }, async (get) => {
+      expect((await get('/')).status).toBe(401);
+      const page = await get('/', { headers: login('akim') });
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      expect(html).toContain('<meta name="bbui-mode" content="live" />');
+      expect(html).toContain('<meta name="bbui-tools" content="loki" />');
+    });
+    expect(err).toEqual([]);
+  });
+
+  it("renders a mounted template with none of the demo's defaults", async () => {
+    writeFileSync(
+      paths.mountedTemplate,
+      '${BBUI_CLUSTER_NAME}|${BBUI_GRAFANA_URL}|${BBUI_OTHER}|${HOME}'
+    );
+    await serving({ BBUI_CLUSTER_NAME: 'x', HOME: '/home/node' }, async (get) => {
+      const config = await get('/config.json', { headers: login('akim') });
+      expect(await config.text()).toBe('x||${BBUI_OTHER}|${HOME}');
+    });
+  });
+
+  it('prints the audit lines on stdout and the log on stderr', async () => {
+    await serving({}, async (get) => {
+      const headers = { ...login('akim'), 'Content-Type': 'text/plain' };
+      expect((await get('/api/v1/me', { method: 'POST', headers })).status).toBe(415);
+      expect(out).toHaveLength(1);
+      expect(out[0]).toMatch(/^AUDIT user="akim" pack="bbui" action="POST \/api\/v1\/me"/);
+      expect(err).toEqual([]);
+      expect((await get('/', { headers: login('akim', 'wrong') })).status).toBe(401);
+      expect(err).toEqual(["Authentication failed for user 'akim'"]);
+      expect(out).toHaveLength(1);
+    });
+  });
+
+  it('relays to the tools that are set, slurmrestd with its token', async () => {
+    const asked: (string | undefined)[][] = [];
+    const tool = createHttpServer((req, res) => {
+      const { 'x-slurm-user-name': user, 'x-slurm-user-token': token } = req.headers;
+      asked.push([req.url, user?.toString(), token?.toString()]);
+      res.setHeader('Content-Type', 'application/json').end('{}');
+    });
+    await new Promise<void>((ready) => tool.listen(0, '127.0.0.1', ready));
+    const url = `http://127.0.0.1:${(tool.address() as AddressInfo).port}`;
+    const tokenFile = join(appDir, 'token');
+    writeFileSync(tokenFile, 'secret\n');
+    const headers = login('jdoe');
+    try {
+      await serving({ BBUI_PROMETHEUS_API: url }, async (get) => {
+        const query = await get('/relay/prometheus/api/v1/query?query=up', { headers });
+        expect(query.status).toBe(200);
+        const jobs = await get('/relay/slurmrestd/jobs', { headers });
+        expect(jobs.status).toBe(404);
+        expect(await jobs.json()).toEqual({ error: 'slurmrestd is not configured' });
+      });
+      out = [];
+      const slurm = {
+        BBUI_SLURMRESTD_API: url,
+        BBUI_SLURMRESTD_USER: 'bbui',
+        BBUI_SLURMRESTD_TOKEN_FILE: tokenFile,
+      };
+      await serving(slurm, async (get) => {
+        expect((await get('/relay/slurmrestd/jobs', { headers })).status).toBe(200);
+      });
+    } finally {
+      tool.closeAllConnections();
+      tool.close();
+    }
+    expect(asked).toEqual([
+      ['/api/v1/query?query=up', undefined, undefined],
+      ['/slurm/v0.0.46/jobs', 'bbui', 'secret'],
+    ]);
+  });
+
+  it.each([
+    ['is missing', () => rmSync(usersFile)],
+    ['is not YAML', () => writeFileSync(usersFile, 'users: {"alice": [')],
+  ])('refuses to start, in one line, when users.yml %s', async (_, spoil) => {
+    spoil();
+    const port = await freePort();
+    let waited = false;
+    const io = makeIo(async () => void (waited = true));
+    expect(await main([], liveEnv(port), io, paths)).toBe(1);
+    expect(err).toEqual([`bbui: cannot read ${usersFile}`]);
+    expect(out).toEqual([]);
+    expect(waited).toBe(false);
+  });
+
+  it('starts without a user it ignores, and says so', async () => {
+    mkdirSync(join(usersDir, 'users.d'));
+    const extra = join(usersDir, 'users.d', 'site.yml');
+    writeFileSync(extra, 'users: {"eve": {"role": "viewer"}}');
+    const ignored = `WebUI users file ${extra}: user eve needs a password_hash and a role (viewer, operator, admin), ignored`;
+    await serving({}, async (get) => {
+      expect(err).toEqual([ignored]);
+      // Once running, a line comes as it happens.
+      rmSync(usersFile);
+      expect((await get('/')).status).toBe(401);
+      expect((await get('/', { headers: login('akim') })).status).toBe(401);
+      expect(err).toEqual([ignored, `Can not read WebUI users file ${usersFile}: ENOENT`, ignored]);
+    });
   });
 });

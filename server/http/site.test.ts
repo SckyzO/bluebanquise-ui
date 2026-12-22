@@ -1,10 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeFixtureDist } from '../testing/site';
 import { loadSite, SiteError } from './site';
+
+const demo = (basePath: string) =>
+  ({ basePath, mode: 'demo', tools: ['loki', 'slurmrestd'] }) as const;
 
 let dir: string;
 beforeEach(() => {
@@ -15,7 +17,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe('loadSite', () => {
   it('rewrites the page under a base path', () => {
     writeFixtureDist(dir);
-    const html = loadSite(dir, '/webui/bbui/').index.body.toString();
+    const html = loadSite(dir, demo('/webui/bbui/')).index.body.toString();
     expect(html).toContain('content="/webui/bbui/"');
     expect(html).toContain('src="/webui/bbui/assets/index-abc.js"');
     expect(html).toContain('href="/webui/bbui/assets/index-abc.css"');
@@ -23,12 +25,12 @@ describe('loadSite', () => {
 
   it('rewrites the page under the root', () => {
     writeFixtureDist(dir);
-    expect(loadSite(dir, '/').index.body.toString()).toContain('src="/assets/index-abc.js"');
+    expect(loadSite(dir, demo('/')).index.body.toString()).toContain('src="/assets/index-abc.js"');
   });
 
   it('types, gzips and keeps index.html out of the files', () => {
     writeFixtureDist(dir);
-    const { files } = loadSite(dir, '/');
+    const { files } = loadSite(dir, demo('/'));
     const js = files.get('/assets/index-abc.js');
     expect(js?.type).toBe('text/javascript; charset=utf-8');
     expect(js?.gzip).not.toBeNull();
@@ -39,16 +41,35 @@ describe('loadSite', () => {
     expect(files.has('/index.html')).toBe(false);
   });
 
-  it('refuses a page without the meta', () => {
+  it('tells the page its mode and the optional tools of the site', () => {
     writeFixtureDist(dir);
-    writeFileSync(join(dir, 'index.html'), '<script src="./assets/a.js"></script>');
-    expect(() => loadSite(dir, '/')).toThrow(/bbui-base-path/);
-    expect(() => loadSite(dir, '/')).toThrow(SiteError);
+    const page = (mode: 'demo' | 'live', tools: ('loki' | 'slurmrestd')[]) =>
+      loadSite(dir, { basePath: '/', mode, tools }).index.body.toString();
+    const live = page('live', ['loki']);
+    expect(live).toContain('<meta name="bbui-mode" content="live" />');
+    expect(live).toContain('<meta name="bbui-tools" content="loki" />');
+    expect(page('live', [])).toContain('<meta name="bbui-tools" content="" />');
+    const both = page('demo', ['loki', 'slurmrestd']);
+    expect(both).toContain('<meta name="bbui-mode" content="demo" />');
+    expect(both).toContain('<meta name="bbui-tools" content="loki slurmrestd" />');
   });
+
+  it.each(['bbui-base-path', 'bbui-mode', 'bbui-tools'])(
+    'refuses a page without the %s meta',
+    (name) => {
+      writeFixtureDist(dir);
+      const index = join(dir, 'index.html');
+      const html = readFileSync(index, 'utf8');
+      writeFileSync(index, html.replace(`<meta name="${name}"`, '<meta name="other"'));
+      expect(() => loadSite(dir, demo('/'))).toThrow(SiteError);
+      expect(() => loadSite(dir, demo('/'))).toThrow(`has no <meta name="${name}">`);
+    }
+  );
 
   it('refuses a page without ./assets/', () => {
     writeFixtureDist(dir);
-    writeFileSync(join(dir, 'index.html'), '<meta name="bbui-base-path" content="/" />');
-    expect(() => loadSite(dir, '/')).toThrow(/base "\.\/"/);
+    const index = join(dir, 'index.html');
+    writeFileSync(index, readFileSync(index, 'utf8').replaceAll('./assets/', '/assets/'));
+    expect(() => loadSite(dir, demo('/'))).toThrow(/base "\.\/"/);
   });
 });
