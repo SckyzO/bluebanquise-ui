@@ -1,23 +1,12 @@
-import { Badge, Tooltip } from '@sckyzo/cosmos-react';
+import { Badge } from '@sckyzo/cosmos-react';
 import { Layers } from 'lucide-react';
 import { useMemo, useRef, type ReactNode } from 'react';
-import type { GroupKind, ProbeConfig } from '../../data/model';
+import type { ProbeConfig } from '../../data/model';
+import { Command } from '../../components/Command';
+import { KIND_LABELS, KIND_SWATCHES } from '../../components/groupKinds';
 import { Panel } from '../../components/Panel';
-import {
-  KIND_LABELS,
-  ON_FAIL_KEY,
-  drainsNode,
-  groupBlocks,
-  isProbe,
-  type Line,
-} from './probeSources';
-
-const KIND_SWATCHES: Record<GroupKind, string> = {
-  function: 'bg-brand-500',
-  hardware: 'bg-cyan-500',
-  os: 'bg-violet-500',
-  custom: 'bg-gray-400',
-};
+import { drainsNode } from '../../data/rules';
+import { ON_FAIL_KEY, groupBlocks, isProbe, type Line } from './probeSources';
 
 /** The round mark at the start of a block: its place in the merge order. */
 function Mark({ on = false, children }: { on?: boolean; children: ReactNode }) {
@@ -30,33 +19,6 @@ function Mark({ on = false, children }: { on?: boolean; children: ReactNode }) {
       }`}
     >
       {children}
-    </span>
-  );
-}
-
-/**
- * An on-fail command on one line, struck through when it lost; its full text in a tooltip, on hover
- * and on keyboard focus.
- */
-function Command({ command, lost }: { command: string; lost: boolean }) {
-  return (
-    <span className="max-w-75 min-w-0">
-      <Tooltip
-        block
-        maxWidth="max-w-[min(40rem,90vw)]"
-        content={<span className="font-mono wrap-anywhere">{command}</span>}
-      >
-        <span
-          tabIndex={0}
-          className={`focus-visible:focus-indicator block cursor-help truncate rounded-md border border-(--color-border) bg-gray-50 px-2 py-0.5 font-mono text-xs dark:bg-black/20 ${
-            lost
-              ? 'line-through'
-              : 'text-(--color-text-primary) underline decoration-dotted underline-offset-3'
-          }`}
-        >
-          {command}
-        </span>
-      </Tooltip>
     </span>
   );
 }
