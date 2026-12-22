@@ -103,6 +103,8 @@ nested "a locked command that starts another" tests/e2e-lock.sh sh -c 'tests/e2e
 mkdir "$dir/bin"
 cat > "$dir/bin/docker" << 'EOF'
 #!/usr/bin/env bash
+# The lock's look for the containers of a killed run (tests/make/e2e-teardown.sh checks it): none, not logged.
+if [ "$1" = ps ]; then exit 0; fi
 if flock -n "$E2E_LOCK" true; then state=free; else state=held; fi
 printf '%s | %s\n' "$state" "$*" >> "$FAKE_LOG"
 # The containers a script starts and waits for are up at once.
@@ -227,7 +229,7 @@ runs=$(grep -c '/playwright test --config tests/screens/' "$FAKE_LOG" || true)
 grep -q 'SCREENS_SIDE=base .*--update-snapshots=all$' "$FAKE_LOG" || fail "make test-screens does not picture the base first"
 grep -q 'SCREENS_SIDE=head .*--update-snapshots=none$' "$FAKE_LOG" || fail "make test-screens does not compare the working tree"
 cleaned() { # what: the containers, the network and both images are removed
-  expect test-screens held 'rm -f bbui-screens-[0-9]+-base bbui-screens-[0-9]+-head$' "$1: the containers' removal"
+  expect test-screens held 'rm -f bbui-screens-[0-9]+-playwright bbui-screens-[0-9]+-base bbui-screens-[0-9]+-head$' "$1: the containers' removal"
   expect test-screens held 'network rm bbui-screens-[0-9]+$' "$1: the network's removal"
   expect test-screens held 'image rm [^ ]+-screens-base [^ ]+-screens-head$' "$1: the images' removal"
 }
