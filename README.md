@@ -298,7 +298,7 @@ make dev         # Vite dev server on http://localhost:5173
 
 ## The lab
 
-The lab is a simulated BlueBanquise site: the packs, slurmrestd and the exporters play the simulator's cluster behind Apache, with real Prometheus, Alertmanager, Loki, Alloy and Grafana reading them. It is for developing against the real wire formats, for local tests and for demos. Never run it on a site: its accounts, data and open ports are for one machine. Its design is in [the lab spec](docs/superpowers/specs/2026-12-16-lab-design.md), and its reference configuration, with what it proposes to the BlueBanquise collection, is in [`lab/reference/`](lab/reference/README.md).
+The lab is a simulated BlueBanquise site: the packs, slurmrestd and the exporters play the simulator's cluster behind Apache, with real Prometheus, Alertmanager, Loki, Alloy and Grafana reading them. Today it is for building phase 2: real Prometheus, Alertmanager and Loki, and the packs' wire formats, to develop and test against. BBUI does not read it yet ([#131](https://github.com/SckyzO/bluebanquise-ui/issues/131)), so the lab shows no BBUI screen; for the UI itself, use `make run`. Never run it on a site: its accounts, data and open ports are for one machine. Its design is in [the lab spec](docs/superpowers/specs/2026-12-16-lab-design.md), and its reference configuration, with what it proposes to the BlueBanquise collection, is in [`lab/reference/`](lab/reference/README.md).
 
 ```bash
 make lab-up      # start it, and print the URLs
@@ -308,12 +308,14 @@ make lab-clean   # stop it, drop its data and its render
 
 `make lab-up` publishes four ports on `127.0.0.1`:
 
-| What                                                                                                 | URL                         | Variable                |
-| ---------------------------------------------------------------------------------------------------- | --------------------------- | ----------------------- |
-| The control page, and the packs under `/webui/supervision/`, `/webui/operation/` and `/webui/slurm/` | http://127.0.0.1:18080/lab/ | `LAB_HTTP_PORT`         |
-| Grafana                                                                                              | http://127.0.0.1:18300/     | `LAB_GRAFANA_PORT`      |
-| Prometheus                                                                                           | http://127.0.0.1:19090/     | `LAB_PROMETHEUS_PORT`   |
-| Alertmanager                                                                                         | http://127.0.0.1:19093/     | `LAB_ALERTMANAGER_PORT` |
+| What                                                                                                       | URL                         | Variable                |
+| ---------------------------------------------------------------------------------------------------------- | --------------------------- | ----------------------- |
+| The control page, and the packs' APIs under `/webui/supervision/`, `/webui/operation/` and `/webui/slurm/` | http://127.0.0.1:18080/lab/ | `LAB_HTTP_PORT`         |
+| Grafana                                                                                                    | http://127.0.0.1:18300/     | `LAB_GRAFANA_PORT`      |
+| Prometheus                                                                                                 | http://127.0.0.1:19090/     | `LAB_PROMETHEUS_PORT`   |
+| Alertmanager                                                                                               | http://127.0.0.1:19093/     | `LAB_ALERTMANAGER_PORT` |
+
+The packs' addresses are APIs: the lab does not have the packs' web pages. After the login, each one opens on a short page that lists a few API addresses to try, such as `api/summary`, and links back to the control page.
 
 The lab never uses port 8080, which is the demo's (`make run`), and `make lab-up` refuses it for any of the four. The `make lab-test` runs publish nothing. One lab runs per machine.
 
@@ -343,7 +345,7 @@ make lab-scenario S=gpu AUTO=1 # autoplay
 make lab-logs                  # follow the site's log
 ```
 
-Start a demo from `make lab-reset`, so that the world is at its baseline. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. A step's link into BBUI answers 404 until BBUI joins the lab.
+Start from `make lab-reset`, so that the world is at its baseline. The baseline is not all green: some hosts are already in error or in maintenance. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. A step's link into BBUI answers 404 until BBUI joins the lab.
 
 ### The rules
 

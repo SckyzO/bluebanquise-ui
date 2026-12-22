@@ -15,9 +15,6 @@ export const PAGE_FILES: Readonly<Record<string, string>> = {
   'view.js': JS,
 };
 
-export const PAGE_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-
 export type Page = ReadonlyMap<string, { type: string; body: Buffer }>;
 
 /** The files of `PAGE_FILES` in `dir`; a file it cannot read is a SiteError, at start. */
