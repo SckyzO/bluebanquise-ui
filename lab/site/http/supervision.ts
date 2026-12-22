@@ -1,7 +1,9 @@
 import { SUPERVISION_MAX, validateReason } from '../../../src/data/validate';
 import { packJobs } from '../../../src/sim/serialize/jobs';
 import {
+  supervisionConfig,
   supervisionEvents,
+  supervisionGroups,
   supervisionHost,
   supervisionHosts,
   supervisionSummary,
@@ -12,7 +14,8 @@ import type { Ctx, Reply, Route } from './router';
 // The routes of bluebanquise-supervision-api, under /webui/supervision/. A host in the path that
 // the inventory does not have is a 404, before the body is looked at. Acknowledge and maintenance
 // are done at once and answer 200 or 409 (`result()` in the pack): only the probe has a job to
-// follow.
+// follow. The configuration of a host and of the groups are two routes proposed to the pack
+// (proposal 6 of lab/reference/README.md).
 
 const NO_REASON = 'A reason is needed (one line of text, at most 1000 characters)';
 
@@ -77,6 +80,18 @@ export const SUPERVISION_ROUTES: readonly Route[] = [
     path: 'api/hosts/:host/events',
     level: 'operator',
     run: onHost(({ world }, host) => ok(supervisionEvents(world)[host] ?? { events: [] })),
+  },
+  {
+    method: 'GET',
+    path: 'api/hosts/:host/config',
+    level: 'operator',
+    run: onHost(({ world }, host) => ok(supervisionConfig(world, host))),
+  },
+  {
+    method: 'GET',
+    path: 'api/groups',
+    level: 'operator',
+    run: ({ world }) => ok(supervisionGroups(world)),
   },
   {
     method: 'GET',

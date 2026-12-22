@@ -45,9 +45,9 @@ const hosts = [
   node('c003'),
   node('c004'),
   node('c303', { slurm: 'idle' }),
-  node('c017', { latched: true, failed: ['dmesg'] }),
-  node('c211', { failed: ['dmesg'] }),
-  node('c212', { failed: ['dmesg', 'disk_smart'] }),
+  node('c017', { latched: true, failed: ['ssh_check_dmesg_errors'] }),
+  node('c211', { failed: ['ssh_check_dmesg_errors'] }),
+  node('c212', { failed: ['ssh_check_dmesg_errors', 'ssh_check_disk_smart'] }),
   node('c145', { latched: true, failed: ['ipmi_sel'] }),
   node('c146', { latched: true }),
 ];

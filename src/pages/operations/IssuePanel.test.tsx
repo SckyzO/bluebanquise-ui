@@ -485,7 +485,9 @@ describe('IssuePanel', () => {
   it('an item with no start of its own reads its whole thread', async () => {
     // A check that fails with no Error event, and no first-seen time yet: no start of its own.
     const world = rackWorld();
-    simHost(world, 'c305').sup.failed = { dmesg: 'EDAC MC0: 1 CE memory read error' };
+    simHost(world, 'c305').sup.failed = {
+      ssh_check_dmesg_errors: 'EDAC MC0: 1 CE memory read error',
+    };
     addNote(world, ['c305'], 'DIMM A1 reseated', 'bob', AT - 3 * 24 * HOUR);
     let queryThread = vi.fn();
     renderAt('/operations?issue=c305', {

@@ -798,10 +798,10 @@ describe('bbuiWorker', () => {
     const h = host(w, 'c018');
     claimHosts(w, ['c018', 'c019'], 'jdoe', false);
     // No probe pass since: Supervision still vouches for it, and only Slurm says idle*.
-    h.faults.services = 'slurmd inactive (failed), sshd active';
+    h.faults.ssh_check_services = 'slurmd inactive (failed), sshd active';
     bbuiWorker(w, w.now);
     expect(claimOf(w, 'c018')).toBeDefined();
-    delete h.faults.services;
+    delete h.faults.ssh_check_services;
     h.upAt = w.now + 1;
     bbuiWorker(w, w.now);
     expect(claimOf(w, 'c018')).toBeDefined();
@@ -1039,7 +1039,7 @@ describe('last visits and first-seen times', () => {
     const w = createWorld(NOW);
     const DRAIN = 'c018|slurm:drain:bad fan';
     const SSH = 'c019|check:ssh';
-    const DMESG = 'c020|check:dmesg';
+    const DMESG = 'c020|check:ssh_check_dmesg_errors';
     const revision = w.bbui.revision;
     reportFirstSeen(w, NOW, [DRAIN, SSH]);
     expect(w.bbui.firstSeen).toEqual(

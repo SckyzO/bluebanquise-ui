@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openSettings, scrollWidths, switchRole } from './helpers';
 
 // Every page at 390 px (an iPhone 14), as operator then as admin: nothing scrolls sideways, nothing
@@ -97,6 +97,20 @@ const visits: Visit[] = [
   { name: 'overview', url: '/', ready: heading('Overview') },
   { name: 'hosts', url: '/hosts', ready: heading('Hosts') },
   { name: 'hosts-node-set', url: '/hosts?nodes=c[001-004]', ready: heading('Hosts') },
+  {
+    name: 'hosts-groups',
+    url: '/hosts?tab=groups',
+    ready: async (page) => {
+      await expect(page.getByRole('table', { name: 'Groups' }).getByText('rack_g03')).toBeVisible();
+    },
+  },
+  {
+    name: 'hosts-group',
+    url: '/hosts?group=rack_g03',
+    ready: async (page) => {
+      await expect(page.getByText('16 of 488 hosts')).toBeVisible();
+    },
+  },
   { name: 'host', url: '/hosts/c017', ready: heading('c017') },
   { name: 'host-logs', url: '/hosts/c017/logs', ready: heading('c017') },
   { name: 'slurm', url: '/slurm', ready: heading('Slurm') },
@@ -252,4 +266,155 @@ test('Settings is padded once at 390 px, its title where the title of Alerts is'
   await openSettings(page, 'general');
   const title = page.getByRole('heading', { name: 'Settings', level: 1 });
   expect((await title.boundingBox())!.x).toBe(alerts);
+});
+
+// A rack without power fails every probe of its nodes, so the drain reason is one long word.
+const RACK_REASON =
+  'ssh,check_bmc,ssh_check_disk_smart,ssh_check_dmesg_errors,ssh_check_fs_usage,' +
+  'ssh_check_ib_errors,ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift';
+
+/** Every line of the text of `text` lies between the left and right edges of `frame`. */
+async function expectReadIn(text: Locator, frame: Locator) {
+  await expect(text).toContainText(RACK_REASON);
+  const edges = (await frame.boundingBox())!;
+  const lines = await text.evaluate((el) => {
+    const out: { left: number; right: number }[] = [];
+    const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = nodes.nextNode(); node !== null; node = nodes.nextNode()) {
+      // Screen-reader text shows nothing.
+      if (node.parentElement!.closest('.sr-only') !== null) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const { left, right } of range.getClientRects()) out.push({ left, right });
+    }
+    return out;
+  });
+  expect(Math.min(...lines.map((l) => l.left))).toBeGreaterThanOrEqual(edges.x - 0.5);
+  expect(Math.max(...lines.map((l) => l.right))).toBeLessThanOrEqual(edges.x + edges.width + 0.5);
+}
+
+/** Plays the first `count` steps of the rack scenario from c129's page, and stays on it. */
+async function playRack(page: Page, count: number) {
+  await page.goto('/hosts/c129?director=1');
+  const director = page.getByRole('region', { name: 'Director' });
+  await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
+  // The steps open their own views: stay on the host.
+  const follow = director.getByRole('switch', { name: /^Follow/ });
+  if (await follow.isChecked()) await follow.click();
+  await expect(follow).not.toBeChecked();
+  const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  for (let i = 0; i < count; i++) {
+    await director.getByRole('button', { name: i === 0 ? 'Start' : 'Next step' }).click();
+    await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
+  }
+  await director.getByRole('button', { name: 'Close' }).click();
+}
+
+test('a long drain reason wraps on the host page at 390 px', async ({ page }) => {
+  await playRack(page, 2);
+
+  const slurm = page.getByRole('group', { name: 'Slurm' });
+  const inTile = slurm.getByText(/^Down since /);
+  const done = page.locator('p').filter({ hasText: /^Done: Down since / });
+  await expectReadIn(inTile, slurm);
+  await expectReadIn(done, done);
+  expect(await scrollWidths(page, WIDTH)).toEqual([]);
+  expect(await misfits(page, 'main')).toEqual([]);
+  await shoot(page, 'Operator', 'host-c129-rack');
+
+  await page.setViewportSize({ width: WIDTH, height: 844 });
+  await page
+    .getByRole('navigation', { name: 'Host sections' })
+    .getByRole('link', { name: /^Journal/ })
+    .click();
+  await expect(page.getByRole('list', { name: 'Journal of c129' })).toBeVisible();
+  await expectReadIn(inTile, slurm);
+  expect(await scrollWidths(page, WIDTH)).toEqual([]);
+  expect(await misfits(page, 'main')).toEqual([]);
+  await shoot(page, 'Operator', 'host-c129-rack-journal');
+});
+
+test('a long drain reason wraps in the items of Operations at 390 px', async ({ page }) => {
+  // Power is back and the rack is probed. c129 is acknowledged and not resumed: what is left of it
+  // is its state in Slurm, with the reason Supervision drained it for.
+  await playRack(page, 4);
+  const supervision = page.getByRole('group', { name: 'Supervision' });
+  await expect(supervision.getByText(/^Error latched/)).toBeVisible();
+  await page.getByRole('button', { name: /^Actions/ }).click();
+  await page.getByRole('menuitem', { name: /^Acknowledge error…/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^Reason/).fill('breaker reset');
+  await dialog.getByRole('button', { name: /^Acknowledge/ }).click();
+  await expect(supervision.getByText('OK', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  // In the app: a load would start a new cluster.
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.locator('a[href="/operations"]').first().click();
+  await expect(page.getByRole('heading', { name: 'Operations', level: 1 })).toBeVisible();
+  // The cards of a phone; the table is in the page too, hidden.
+  const items = page.getByRole('list', { name: 'Items' });
+  const title = /^Slurm: (down|drained), ssh,check_bmc,/;
+  await expectReadIn(items.getByText(title), items);
+  expect(await scrollWidths(page, WIDTH)).toEqual([]);
+  expect(await misfits(page, 'main')).toEqual([]);
+  await shoot(page, 'Operator', 'operations-rack');
+});
+
+/** Goes to `url` in the app: a load would start a new cluster. */
+async function navigate(page: Page, url: string) {
+  await page.evaluate((to) => {
+    history.pushState(null, '', to);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, url);
+}
+
+test('a long drain reason wraps in the panel of an issue at 390 px', async ({ page }) => {
+  // Two nodes drained for one reason, further apart than the storm window: two items, and the panel
+  // of one names the other with the whole reason.
+  await page.clock.install();
+  await page.goto('/hosts/c001');
+  for (const host of ['c001', 'c002']) {
+    if (host === 'c002') {
+      await page.clock.fastForward('10:00');
+      await navigate(page, '/hosts/c002');
+    }
+    await expect(page.getByRole('heading', { name: host, level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: /^Actions/ }).click();
+    await page.getByRole('menuitem', { name: /^Drain…/ }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(/^Reason/).fill(RACK_REASON);
+    await dialog.getByRole('button', { name: /^Drain/ }).click();
+    // The dialog then follows the job.
+    await expect(page.getByRole('dialog', { name: `Drain ${host}: 1 of 1 done` })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('group', { name: 'Slurm' })).toContainText(RACK_REASON);
+  }
+
+  await navigate(page, '/operations?issue=c001');
+  const panel = page.locator('[role="dialog"]:not([aria-hidden="true"])');
+  const fact = panel.getByRole('listitem').filter({ hasText: /also on c002/ });
+  await expect(fact).toBeVisible();
+  // The drawer slides in: measure it once it has stopped.
+  await expect
+    .poll(async () => {
+      const box = await panel.boundingBox();
+      return box!.x + box!.width;
+    })
+    .toBeLessThanOrEqual(WIDTH + 0.5);
+  await expectReadIn(fact, panel);
+  // Nor does the panel's body, the box around the fact that scrolls, scroll sideways.
+  const body = await fact.evaluate((el) => {
+    let box = el.parentElement;
+    while (box && !['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) {
+      box = box.parentElement;
+    }
+    return box && { holds: box.scrollWidth, shows: box.clientWidth };
+  });
+  expect(body).not.toBeNull();
+  expect(body!.holds).toBeLessThanOrEqual(body!.shows);
+  expect(await scrollWidths(page, WIDTH)).toEqual([]);
+  await shoot(page, 'Operator', 'operations-panel-elsewhere');
 });

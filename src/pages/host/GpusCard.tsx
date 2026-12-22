@@ -1,5 +1,5 @@
 import { Badge, ErrorState, ProgressBar } from '@sckyzo/cosmos-react';
-import type { HostGpu, InventoryHost } from '../../data/model';
+import type { HostGpu, InventoryHost, ProbeConfig } from '../../data/model';
 import { useGpuNow } from '../../data/useGpuQuery';
 import { CURRENT_RANGE_MS } from '../../data/useRangeQuery';
 import { AboveThreshold } from './AboveThreshold';
@@ -103,16 +103,18 @@ function Line({ gpu: g, threshold }: { gpu: HostGpu; threshold: number | null })
 export function GpusCard({
   host,
   inventory,
+  config,
   paused,
 }: {
   host: string;
   inventory: InventoryHost;
+  config: ProbeConfig;
   paused: boolean;
 }) {
   const now = useGpuNow(host, CURRENT_RANGE_MS, paused);
   if (!hostHasGpus(inventory.gpus, now.value)) return null;
   const gpus = now.value ?? [];
-  const threshold = gpuTempThreshold(inventory.probes);
+  const threshold = gpuTempThreshold(config);
   // Until the GPUs answer, the models the inventory lists, as the GPUs section's sub line.
   const models = now.value === null ? (inventory.gpus ?? []) : gpus.map((g) => g.model);
   const meta = [modelsText(models, true), 'dcgm-exporter, now'].filter((p) => p !== '').join(' · ');

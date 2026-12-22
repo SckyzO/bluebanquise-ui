@@ -2,7 +2,7 @@
 // cause per node, the nodes of a cause grouped by the storm rule, and a group named by its rack
 // past a share of it. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
-import { checkLabel } from '../../data/checks';
+import { checkLabel, checkShort } from '../../data/checks';
 import type { Alert, Board, Host, HostDetail, Plan, Snapshot } from '../../data/model';
 import { inMaintenance, isStale, slurmReasonParts } from '../../data/production';
 import { planSuffix } from '../../data/validate';
@@ -33,7 +33,7 @@ interface SupervisionError {
   checks: string[];
 }
 
-// "Failed: ssh, dmesg", as the pack writes it; the simulator's seeds write "failed: dmesg".
+// "Failed: ssh, drift", as the pack writes it; the simulator's seeds write "failed: check_bmc".
 const FAILED = /^failed:(.*)$/is;
 const checksOf = (text: string) =>
   (FAILED.exec(text)?.[1] ?? '')
@@ -128,7 +128,7 @@ function alertSignal(a: Alert, label: string, silenceEnds: ReadonlyMap<string, n
 /** A check as Now names it: "Kernel errors (dmesg)", or its id alone for one the UI does not know. */
 function checkTitle(id: string): string {
   const name = checkLabel(id);
-  return name === id ? name : `${name} (${id})`;
+  return name === id ? name : `${name} (${checkShort(id)})`;
 }
 
 /**

@@ -2,6 +2,7 @@ import { render as rtlRender, screen, waitFor, within } from '@testing-library/r
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { checkShort } from '../../data/checks';
 import type { DataSource } from '../../data/source';
 import { DataSourceProvider } from '../../data/source';
 import type { LogLine } from '../../data/model';
@@ -40,27 +41,27 @@ describe('ProbesSummary', () => {
     return { supervision: detail.supervision };
   };
 
-  it('c017: "1 of 9 failed", the failed check with its whole output, then one line of the 8 others', () => {
+  it('c017: "1 of 10 failed", the failed check with its whole output, then one line of the 9 others', () => {
     const { detail } = hostFixture('c017');
     const failing = detail.supervision.probes.find((p) => p.ok === false)!;
     const { supervision } = show('c017');
-    expect(screen.getByText('1 of 9 failed')).toBeInTheDocument();
+    expect(screen.getByText('1 of 10 failed')).toBeInTheDocument();
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Critical');
     expect(items[0]).toHaveTextContent(failing.label);
-    expect(items[0]).toHaveTextContent(failing.id);
-    expect(within(items[0]!).getByText(failing.id)).toHaveClass('font-mono');
+    expect(items[0]).toHaveTextContent(checkShort(failing.id));
+    expect(within(items[0]!).getByText(checkShort(failing.id))).toHaveClass('font-mono');
     expect(items[0]).toHaveTextContent('last run');
     const pre = items[0]!.querySelector('pre');
     expect(pre).not.toBeNull();
     expect(pre!.textContent).toBe(failing.output);
     const passed = supervision.probes.filter((p) => p.ok === true);
-    expect(passed).toHaveLength(8);
+    expect(passed).toHaveLength(9);
     expect(
-      screen.getByText(`8 others pass: ${passed.map((p) => p.label).join(', ')}`)
+      screen.getByText(`9 others pass: ${passed.map((p) => p.label).join(', ')}`)
     ).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.getByRole('link', { name: 'All 9' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'All 10' })).toHaveAttribute(
       'href',
       '/hosts/c017/probes'
     );
@@ -92,7 +93,7 @@ describe('ProbesSummary', () => {
     expect(failed).toBeGreaterThanOrEqual(0);
     expect(unknown).toBeGreaterThan(failed);
     expect(items[unknown]).toHaveTextContent('Unknown');
-    expect(screen.getByText('1 of 9 failed')).toBeInTheDocument();
+    expect(screen.getByText('1 of 10 failed')).toBeInTheDocument();
   });
 
   it('says the time of the pass on the failed row, not in the header', () => {
@@ -101,7 +102,7 @@ describe('ProbesSummary', () => {
     expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/last run .*ago/);
   });
 
-  it('all passed: "9 of 9 passed", a list named Checks with the 9 labels in order, and "Last pass"', () => {
+  it('all passed: "10 of 10 passed", a list named Checks with the 10 labels in order, and "Last pass"', () => {
     const { detail } = hostFixture('c001');
     const supervision = {
       ...detail.supervision,
@@ -109,7 +110,7 @@ describe('ProbesSummary', () => {
       probes: detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' })),
     };
     render(<ProbesSummary supervision={supervision} now={NOW} />);
-    expect(screen.getByText('9 of 9 passed')).toBeInTheDocument();
+    expect(screen.getByText('10 of 10 passed')).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Checks' });
     expect(
       within(list)

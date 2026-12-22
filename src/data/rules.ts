@@ -50,3 +50,9 @@ export function hasHiddenError(
 ): boolean {
   return fed === 'maintenance' && (latched || states.includes('error'));
 }
+
+/** Whether the pack runs a probe over SSH, on the host itself, and not on the management host. */
+export const runsOverSsh = (probe: string) => probe.startsWith('ssh_');
+
+/** Whether an on-fail command drains the host's Slurm node. */
+export const drainsNode = (command: string) => /\bscontrol\b.*\bstate=["']?drain/i.test(command);

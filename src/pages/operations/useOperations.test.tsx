@@ -29,7 +29,7 @@ const SCENARIO_TIMEOUT = 30_000;
 const failing = (name: string): Host =>
   makeHost(name, {
     packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
-    failed: ['dmesg'],
+    failed: ['ssh_check_dmesg_errors'],
   });
 
 describe('useReportFirstSeen', () => {
@@ -38,7 +38,7 @@ describe('useReportFirstSeen', () => {
     const { source, reportFirstSeen, publish } = fakeSource(first);
     renderHook(() => useReportFirstSeen(), { wrapper: nowWrapper(source) });
     expect(reportFirstSeen).toHaveBeenCalledTimes(1);
-    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, ['c001|check:dmesg']);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, ['c001|check:ssh_check_dmesg_errors']);
 
     const at = (ms: number, over: Partial<Snapshot> = {}) =>
       makeSnapshot({ hosts: first.hosts, board: first.board, now: NOW + ms, ...over });
@@ -51,8 +51,8 @@ describe('useReportFirstSeen', () => {
     act(() => publish(at(31_000, { hosts: both })));
     expect(reportFirstSeen).toHaveBeenCalledTimes(2);
     expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 31_000, [
-      'c001|check:dmesg',
-      'c002|check:dmesg',
+      'c001|check:ssh_check_dmesg_errors',
+      'c002|check:ssh_check_dmesg_errors',
     ]);
 
     // Another write to the store: the keys go again.
@@ -66,8 +66,8 @@ describe('useReportFirstSeen', () => {
     act(() => publish(at(10 * MINUTE, { hosts: both, board })));
     expect(reportFirstSeen).toHaveBeenCalledTimes(4);
     expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 10 * MINUTE, [
-      'c001|check:dmesg',
-      'c002|check:dmesg',
+      'c001|check:ssh_check_dmesg_errors',
+      'c002|check:ssh_check_dmesg_errors',
     ]);
   });
 
@@ -98,7 +98,10 @@ describe('useReportFirstSeen', () => {
     role = 'operator';
     rerender();
     expect(reportFirstSeen).toHaveBeenCalledTimes(1);
-    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, ['c001|check:dmesg', 'c002|check:dmesg']);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, [
+      'c001|check:ssh_check_dmesg_errors',
+      'c002|check:ssh_check_dmesg_errors',
+    ]);
     rerender();
     expect(reportFirstSeen).toHaveBeenCalledTimes(1);
 

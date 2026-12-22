@@ -495,8 +495,14 @@ describe('Supervision exporter view', () => {
   it('gives the probes of a host', () => {
     const p = (probe: string) =>
       m.get(`bluebanquise_supervision_probe_ok{host="c017",group="fn_compute",probe="${probe}"}`);
-    expect(p('dmesg')).toBe(0);
+    expect(p('ssh_check_dmesg_errors')).toBe(0);
     expect(p('ssh')).toBe(1);
+  });
+
+  it('labels a probe with the name the pack gives it', () => {
+    const gpuProbe =
+      'bluebanquise_supervision_probe_ok{host="g042",group="fn_gpu",probe="ssh_check_gpu_nvidia"}';
+    expect(m.get(gpuProbe)).toBe(1);
   });
 
   it('gives the time of the last probe', () => {

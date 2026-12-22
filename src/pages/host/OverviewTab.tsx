@@ -82,7 +82,12 @@ export function OverviewTab({
               <div className={PLACES.probes}>{probes}</div>
               <div className={PLACES.metrics}>{metrics}</div>
               <div className={PLACES.gpus}>
-                <GpusCard host={name} inventory={detail.inventory} paused={paused} />
+                <GpusCard
+                  host={name}
+                  inventory={detail.inventory}
+                  config={detail.supervision.config}
+                  paused={paused}
+                />
               </div>
               <div className={PLACES.jobs}>{jobsCard}</div>
               <div className={PLACES.logs}>{latest}</div>

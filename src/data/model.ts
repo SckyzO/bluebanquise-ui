@@ -68,8 +68,6 @@ export interface InventoryHost {
    * The GPU names of `hw_specs.gpu`: `[]` for `none`, absent when the inventory does not say.
    */
   gpus?: string[];
-  /** Supervision probes of its group, the SSH gate first, then by id, the drift check last. */
-  probes: ProbeDef[];
 }
 
 /** The series of one GPU of a host, by its `gpu` index. */
@@ -100,13 +98,43 @@ export interface HostGpu {
   energyKWh: number | null;
 }
 
-/** A Supervision probe as its group's `probes.yml` defines it. */
-export interface ProbeDef {
-  /** The check's short id: `dmesg`, `fs_usage`, `drift`. */
-  id: string;
-  args: string;
-  /** True when the check runs over SSH, so the host's SSH gate must pass first. */
-  viaSsh: boolean;
+/** What the prefix of an inventory group's name says it is. */
+export type GroupKind = 'function' | 'hardware' | 'os' | 'custom';
+
+/** A setting merged from the groups of a host: its value, its group and the values that lost. */
+export interface Setting<T> {
+  value: T;
+  /** null for the role's default. */
+  group: string | null;
+  /** In merge order. */
+  overrides: { group: string; value: T }[];
+}
+
+/** What Supervision checks on a host, merged from its groups. */
+export interface ProbeConfig {
+  /** The host's groups that set checks, in merge order, with the supervised hosts of each. */
+  groups: { name: string; kind: GroupKind; hosts: number }[];
+  /** By name, as a pass runs them, the gate and the drift check apart. */
+  probes: { id: string; args: Setting<string> }[];
+  /** The pack's own SSH check runs first. */
+  gate: boolean;
+  driftCheck: Setting<boolean>;
+  /** null when no group sets one. */
+  onFail: Setting<string> | null;
+  sshUser: Setting<string>;
+}
+
+/** What one inventory group sets, before any merge. null is "not set by this group". */
+export interface ProbeGroup {
+  name: string;
+  kind: GroupKind;
+  /** The supervised hosts of the group. */
+  hosts: string[];
+  /** In the order written; empty `args` for no argument. */
+  probes: { id: string; args: string }[];
+  driftCheck: boolean | null;
+  onFail: string | null;
+  sshUser: string | null;
 }
 
 /**
@@ -313,8 +341,9 @@ export interface HostDetail {
   supervision: {
     /** End of the last probe pass, null when the host was never probed. */
     lastProbe: number | null;
-    /** The probes of the host's group, SSH gate first, drift check last when the group has it. */
+    /** The checks of `config`, SSH gate first, drift check last when the host has it. */
     probes: ProbeResult[];
+    config: ProbeConfig;
     /** null when the host is not in maintenance. */
     maintenance: { since: number; by: string; reason: string } | null;
   };

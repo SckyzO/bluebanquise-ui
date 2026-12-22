@@ -52,8 +52,20 @@ describe('genLogs', () => {
     const errors = read(w).filter((l) => l.host === 'c017' && l.level === 'error');
     expect(errors.map((l) => [l.unit, l.text])).toContainEqual([
       'kernel',
-      host(w, 'c017').faults.dmesg,
+      host(w, 'c017').faults.ssh_check_dmesg_errors,
     ]);
+  });
+
+  it('logs the kernel error of a host whose dmesg probe has a fault', () => {
+    const w = createWorld(NOW);
+    host(w, 'c001').faults = { ssh_check_dmesg_errors: 'EDAC MC0: 1 CE memory read error' };
+    for (let i = 1; i <= 1200; i++) {
+      w.now = NOW + i * 1000;
+      genLogs(w, w.now);
+    }
+    expect(w.logs).toContainEqual(
+      expect.objectContaining({ host: 'c001', text: 'EDAC MC0: 1 CE memory read error' })
+    );
   });
 
   it('logs for c330, which runs with a BMC that does not answer', () => {

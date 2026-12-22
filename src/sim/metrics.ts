@@ -243,7 +243,7 @@ export function hostSample(
     ? OUT_OF_MEMORY_USED
     : Math.min(98, Math.max(2, memBase + r * 33 + n(1) * 3));
   // A GPU that fails its probe runs hot, and one a scenario heats runs as hot as it says.
-  const boost = Math.max(h.heat, 'gpu_nvidia' in h.faults ? 22 : 0);
+  const boost = Math.max(h.heat, 'ssh_check_gpu_nvidia' in h.faults ? 22 : 0);
   const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2 + boost;
   const base = gpus ? 900 + r * 3700 : h.slurm !== null ? 320 + r * 560 : 420 + u(3) * 60;
   const swing = gpus ? 1 + 0.1 * wave : h.slurm !== null ? 1 + 0.05 * jobs : 1;

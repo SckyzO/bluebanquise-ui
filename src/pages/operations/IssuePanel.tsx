@@ -347,7 +347,7 @@ function IssueFacts({
       <h3 className="text-sm font-semibold">What they have in common</h3>
       <ul className="list-disc space-y-1 ps-5 text-sm">
         {facts.map((fact) => (
-          <li key={`${fact.kind}:${fact.silence?.id ?? fact.text}`}>
+          <li key={`${fact.kind}:${fact.silence?.id ?? fact.text}`} className="wrap-anywhere">
             {fact.text}
             {fact.kind === 'silence' && expire !== null && (
               <>

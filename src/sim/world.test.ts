@@ -63,12 +63,14 @@ describe('baseline', () => {
       fed: 'maintenance',
       hiddenError: true,
     });
-    expect(summary(w, NOW, 'slurm').hosts.c017.text).toBe('drained: [supervision] dmesg');
+    expect(summary(w, NOW, 'slurm').hosts.c017.text).toBe(
+      'drained: [supervision] ssh_check_dmesg_errors'
+    );
   });
 
   it('io07: latched SMART error, not a Slurm node', () => {
     expect(at('io07')).toMatchObject({ latched: true, slurm: null, fed: 'error' });
-    expect(summary(w, NOW, 'supervision').hosts.io07.text).toBe('failed: disk_smart');
+    expect(summary(w, NOW, 'supervision').hosts.io07.text).toBe('failed: ssh_check_disk_smart');
   });
 
   it('c145: Slurm node down', () => {

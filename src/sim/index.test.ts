@@ -144,13 +144,52 @@ describe('createSimulatorSource', () => {
     expect(supervision.maintenance).toBeNull();
     expect(supervision.probes[0]).toMatchObject({ id: 'ssh', ok: true });
     const failed = supervision.probes.filter((p) => p.ok === false);
-    expect(failed.map((p) => p.id)).toEqual(['dmesg']);
+    expect(failed.map((p) => p.id)).toEqual(['ssh_check_dmesg_errors']);
     expect(failed[0]?.output).not.toBe('');
     source.act.maintStart(['c017'], 'disk swap', 'jdoe');
     expect(source.hostDetail('c017')!.supervision.maintenance).toMatchObject({
       by: 'jdoe',
       reason: 'disk swap',
     });
+  });
+
+  it('gives the probe configuration of a host, read once for each world', () => {
+    const source = createSimulatorSource();
+    const config = () => source.hostDetail('g042')!.supervision.config;
+    const first = config();
+    expect(first.groups.map((g) => g.name)).toEqual([
+      'fn_gpu',
+      'hw_dell_xe8640',
+      'os_rocky9',
+      'rack_g03',
+    ]);
+    expect(config()).toBe(first);
+    // Each host has its own.
+    expect(source.hostDetail('c001')!.supervision.config.groups.map((g) => g.name)).toEqual([
+      'fn_compute',
+      'hw_supermicro_as2125',
+      'os_rocky9',
+    ]);
+    source.director.reset();
+    expect(config()).not.toBe(first);
+    expect(config()).toEqual(first);
+  });
+
+  // The rule that makes the list of a pass is written twice: passOf in the simulator, the
+  // normalizer of the host page from the configuration.
+  it('lists on a host the checks a pass runs, with their arguments, in every function group', () => {
+    const source = createSimulatorSource();
+    const world = createWorld(NOW);
+    const hosts = [...new Map(world.hosts.map((h) => [h.inv.group, h])).values()];
+    expect(hosts).toHaveLength(6);
+    const list = (checks: { id: string; args: string }[]) =>
+      checks.map(({ id, args }) => ({ id, args }));
+    for (const h of hosts) {
+      const name = h.inv.name;
+      expect(list(source.hostDetail(name)!.supervision.probes), name).toEqual(
+        list(h.checks.probes)
+      );
+    }
   });
 
   it('gives the console of a host with its detail', () => {
@@ -359,6 +398,19 @@ describe('createSimulatorSource actions', () => {
       await expect(source.queryThread(['c017'], 0)).resolves.toMatchObject({ more: false });
       source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
       await expect(source.queryThread(['c017'], 0)).rejects.toThrow('operators only');
+    });
+
+    it('queryProbeGroups gives the groups in the order written, and refuses a viewer', async () => {
+      const source = createSimulatorSource();
+      const groups = await source.queryProbeGroups();
+      expect(groups).toHaveLength(12);
+      expect(groups.map((g) => g.name).slice(0, 3)).toEqual(['fn_compute', 'fn_gpu', 'fn_storage']);
+      expect(groups.at(-1)).toMatchObject({ name: 'rack_g03', kind: 'custom' });
+      expect(groups.at(-1)!.hosts).toHaveLength(16);
+      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+      await expect(source.queryProbeGroups()).rejects.toThrow('operators only');
+      source.director.setIdentity({ user: 'jdoe', role: 'admin' });
+      await expect(source.queryProbeGroups()).resolves.toEqual(groups);
     });
 
     it('publishes when the identity changes, and not when it stays', () => {

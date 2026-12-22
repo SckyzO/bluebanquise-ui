@@ -43,7 +43,7 @@ function event(
     host: 'c017',
     src: 'supervision',
     kind: 'Error',
-    text: 'Failed: dmesg',
+    text: 'Failed: ssh_check_dmesg_errors',
     user: 'supervision',
     ...over,
   };
@@ -97,12 +97,14 @@ describe('journalOf', () => {
 
   it('writes an event as its kind and its text', () => {
     const [line] = journalOf(inputWith({ events: [event('e', T)] }));
-    expect(line!.text).toBe('Error: Failed: dmesg');
+    expect(line!.text).toBe('Error: Failed: ssh_check_dmesg_errors');
   });
 
   it('writes the seeded on_fail as the drain it did', () => {
     const lines = journalOf(hostFixture('c017'));
-    expect(lines.map((l) => l.text)).toContain('drained c017 in Slurm: [supervision] dmesg');
+    expect(lines.map((l) => l.text)).toContain(
+      'drained c017 in Slurm: [supervision] ssh_check_dmesg_errors'
+    );
   });
 
   it("writes the live on_fail with Slurm's reason", () => {
@@ -110,7 +112,7 @@ describe('journalOf', () => {
     const [line] = journalOf(
       inputWith({ events: [LIVE_ON_FAIL(base.detail.host.slurmReasonAt!)] }, base)
     );
-    expect(line!.text).toBe('drained c017 in Slurm: [supervision] dmesg');
+    expect(line!.text).toBe('drained c017 in Slurm: [supervision] ssh_check_dmesg_errors');
   });
 
   it('leaves out a reason Slurm no longer holds', () => {
@@ -128,7 +130,7 @@ describe('journalOf', () => {
       inputWith({ events: [LIVE_ON_FAIL(at - 1000, 'old'), LIVE_ON_FAIL(at, 'new')] }, base)
     );
     expect(lines.map((l) => [l.id, l.text])).toEqual([
-      ['event:new', 'drained c017 in Slurm: [supervision] dmesg'],
+      ['event:new', 'drained c017 in Slurm: [supervision] ssh_check_dmesg_errors'],
       ['event:old', 'drained c017 in Slurm'],
     ]);
   });
@@ -137,7 +139,9 @@ describe('journalOf', () => {
     const mockup = hostFixture('c017-mockup');
     const lines = journalOf(mockup);
     expect(mockup.detail.host.slurmReason).toContain('[mlefevre]');
-    expect(lines.map((l) => l.text)).toContain('drained c017 in Slurm: [supervision] dmesg');
+    expect(lines.map((l) => l.text)).toContain(
+      'drained c017 in Slurm: [supervision] ssh_check_dmesg_errors'
+    );
   });
 
   it("keeps a failed on_fail in the pack's words", () => {

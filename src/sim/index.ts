@@ -3,7 +3,7 @@
 import { startOfDay } from '../data/day';
 import { createFeed } from '../data/feed';
 import { compileLogQuery } from '../data/logQuery';
-import type { Board, LogLine, Snapshot } from '../data/model';
+import type { Board, LogLine, ProbeConfig, Snapshot } from '../data/model';
 import {
   fromBbuiBoard,
   fromBbuiHost,
@@ -12,6 +12,8 @@ import {
   fromGpuNow,
   fromGpuRange,
   fromPromRange,
+  fromSupervisionConfig,
+  fromSupervisionGroups,
   fromSupervisionHost,
   fromWire,
 } from '../data/normalize';
@@ -22,7 +24,7 @@ import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
 import { gpuNow, gpuRangeMatrix } from './serialize/gpus';
 import { rangeMatrix } from './serialize/metrics';
-import { supervisionHost } from './serialize/supervision';
+import { supervisionConfig, supervisionGroups, supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
 import { queryLines, tailLines } from './query';
 import { createDirector, type Director } from './director';
@@ -36,6 +38,7 @@ import { advance, createWorld, type SimLog, type World } from './world';
 // read again once a minute.
 const BOARD_EVERY_MS = 60_000;
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
+const GROUPS_FOR_OPERATORS = 'The groups hold the on-fail commands: operators only.';
 
 /** The simulator: a DataSource, and the Director that scripts its world (the DataSource has none). */
 type SimulatorSource = DataSource & { director: Director };
@@ -74,6 +77,17 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       board: boardFor(w),
     });
   let snapshot = snapshotOf(world);
+  // The probe configuration of each host asked for. It never changes in a world, and reading it
+  // scans every host for each of its groups: a Reset cluster empties it.
+  const configs = new Map<string, ProbeConfig>();
+  function configOf(name: string): ProbeConfig {
+    let config = configs.get(name);
+    if (config === undefined) {
+      config = fromSupervisionConfig(supervisionConfig(world, name));
+      configs.set(name, config);
+    }
+    return config;
+  }
   let interval: ReturnType<typeof setInterval> | undefined;
   let pump: ReturnType<typeof setTimeout> | undefined;
   // World time of the last tick: ticks are exactly TICK_MS apart in world time, whenever the real
@@ -221,6 +235,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     rebuild() {
       world = createWorld(Date.now());
       feed = createFeed(world.caps);
+      configs.clear();
       lastTick = world.now;
       for (const tail of tails) tail.last = world.logs.at(-1);
     },
@@ -250,7 +265,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
         : {
             host,
             inventory,
-            supervision: fromSupervisionHost(supervisionHost(world, name), inventory.probes),
+            supervision: fromSupervisionHost(supervisionHost(world, name), configOf(name)),
             console: consoleOf(world, name),
             store: fromBbuiHost(simStore(world, identity).host(name)),
           };
@@ -282,6 +297,12 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       new Promise((resolve) =>
         resolve(fromBbuiThread(simStore(world, identity).thread(hosts, since)))
       ),
+    // The pack's route needs the operator level.
+    queryProbeGroups: () =>
+      new Promise((resolve) => {
+        if (identity.role === 'viewer') throw new Error(GROUPS_FOR_OPERATORS);
+        resolve(fromSupervisionGroups(supervisionGroups(world)));
+      }),
     setTimeZone(zone) {
       if (zone === timeZone) return;
       timeZone = zone;

@@ -91,7 +91,13 @@ describe('attentionRows', () => {
   it('shows the failing checks of a host in maintenance that is not latched', () => {
     const input = hostFixture('g013');
     const probes = [
-      { id: 'dmesg', label: 'Kernel errors', args: '', ok: false, output: 'oops\nmore' },
+      {
+        id: 'ssh_check_dmesg_errors',
+        label: 'Kernel errors',
+        args: '',
+        ok: false,
+        output: 'oops\nmore',
+      },
     ];
     input.detail = { ...input.detail, supervision: { ...input.detail.supervision, probes } };
     expect(attentionRows(input).map((r) => r.kind)).toEqual(['failing', 'drained', 'maintenance']);
@@ -160,7 +166,7 @@ describe('attentionRows', () => {
 describe('attentionText', () => {
   const when = (t: number) => `at ${t}`;
   const dmesg: ProbeResult = {
-    id: 'dmesg',
+    id: 'ssh_check_dmesg_errors',
     label: 'Kernel errors',
     args: '',
     ok: false,

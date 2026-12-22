@@ -27,7 +27,7 @@ const supervisionEvent = (
 // The probe passes fail on these probes since `since`: the error is latched.
 function latch(w: World, name: string, failed: Record<string, string>, since: number): void {
   const h = host(w, name);
-  h.faults = Object.fromEntries(Object.entries(failed).filter(([n]) => n !== 'bmc'));
+  h.faults = Object.fromEntries(Object.entries(failed).filter(([n]) => n !== 'check_bmc'));
   h.sup.failed = failed;
   h.sup.latched = true;
   const text = `failed: ${Object.keys(failed).join(', ')}`;
@@ -281,7 +281,7 @@ function baselineAlerts(w: World, now: number): void {
 /** Puts a new world in the baseline state. */
 export function baseline(w: World, now: number): void {
   for (const h of w.hosts) h.console = initialConsole(h.inv.name);
-  const dmesg = 'dmesg';
+  const dmesg = 'ssh_check_dmesg_errors';
   const ext4 =
     'EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0';
   host(w, 'c017').console.push(`[10834.551902] ${ext4}`);
@@ -302,12 +302,18 @@ export function baseline(w: World, now: number): void {
     w,
     'io07',
     {
-      disk_smart: '/dev/sdk: SMART overall-health FAILED, 8 currently unreadable (pending) sectors',
+      ssh_check_disk_smart:
+        '/dev/sdk: SMART overall-health FAILED, 8 currently unreadable (pending) sectors',
     },
     now - 52 * MINUTE
   );
 
-  latch(w, 'c145', { services: 'slurmd inactive (failed), sshd active' }, now - 41 * MINUTE);
+  latch(
+    w,
+    'c145',
+    { ssh_check_services: 'slurmd inactive (failed), sshd active' },
+    now - 41 * MINUTE
+  );
   Object.assign(host(w, 'c145').slurm!, {
     down: true,
     reason: 'Not responding',
@@ -318,7 +324,7 @@ export function baseline(w: World, now: number): void {
   latch(
     w,
     'c330',
-    { bmc: `Redfish: no answer from c330-bmc (${host(w, 'c330').inv.bmcIp}) after 10 s` },
+    { check_bmc: `Redfish: no answer from c330-bmc (${host(w, 'c330').inv.bmcIp}) after 10 s` },
     now - 2.2 * HOUR
   );
 

@@ -127,7 +127,7 @@ test(`on c017, take over mlefevre's claim (it asks first), then "I'm done", then
   await expect(done).toBeFocused();
 });
 
-test('/probes survives a reload, and All 9 opens it', async ({ page }) => {
+test('/probes survives a reload, and All 10 opens it', async ({ page }) => {
   await page.goto('/hosts/c017/probes');
   await expect(tab(page, 'Probes')).toHaveAttribute('aria-current', 'page');
   await page.reload();
@@ -135,7 +135,7 @@ test('/probes survives a reload, and All 9 opens it', async ({ page }) => {
 
   await page.goto('/hosts/c017');
   await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
-  await page.getByRole('link', { name: 'All 9' }).click();
+  await page.getByRole('link', { name: 'All 10' }).click();
   await expect(page).toHaveURL(/\/hosts\/c017\/probes$/);
   await expect(tab(page, 'Probes')).toHaveAttribute('aria-current', 'page');
   // A change of section within the host leaves the focus on the row's link, and the page at the top.
@@ -144,6 +144,54 @@ test('/probes survives a reload, and All 9 opens it', async ({ page }) => {
   await page.goBack();
   await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
   await expect(tab(page, 'Overview')).toBeFocused();
+});
+
+test('a group of the probe sources lights the checks it gives, by pointer and keyboard', async ({
+  page,
+}) => {
+  await page.goto('/hosts/g042/probes');
+  const card = page.getByRole('region', { name: 'Where the probes come from' });
+  await expect(card.getByText('rack_g03 wins')).toBeVisible();
+  const lit = page.getByRole('group', { name: 'Probes', exact: true }).locator('li[data-lit]');
+  await expect(lit).toHaveCount(0);
+
+  await card.getByText('rack_g03', { exact: true }).hover();
+  await expect(lit).toHaveCount(1);
+  await expect(lit).toContainText('Filesystem usage');
+  await page.getByRole('heading', { level: 1 }).hover();
+  await expect(lit).toHaveCount(0);
+
+  // From the last group's link, Shift+Tab goes up to the one before, os_rocky9, which gives no check.
+  // The focus scrolls the page under a pointer at rest: the group it brings there lights nothing.
+  await card.getByRole('link', { name: '16 hosts of rack_g03' }).focus();
+  await expect(lit).toContainText('Filesystem usage');
+  await page.keyboard.press('Shift+Tab');
+  await expect(card.getByRole('link', { name: '488 hosts of os_rocky9' })).toBeFocused();
+  await expect(lit).toHaveCount(0);
+});
+
+test('the probe sources are 34 rem wide beside the list, and as wide as the list under it', async ({
+  page,
+}) => {
+  const list = page.getByRole('region', { name: 'Probes', exact: true });
+  const card = page.getByRole('region', { name: 'Where the probes come from' });
+  const boxes = async () => {
+    await expect(card).toBeVisible();
+    return { list: (await list.boundingBox())!, card: (await card.boundingBox())! };
+  };
+
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/hosts/g042/probes');
+  const wide = await boxes();
+  expect(wide.card.y).toBe(wide.list.y);
+  expect(wide.card.width).toBe(34 * 16);
+
+  await page.setViewportSize({ width: 1280, height: 1080 });
+  await page.reload();
+  const narrow = await boxes();
+  expect(narrow.card.y).toBeGreaterThan(narrow.list.y + narrow.list.height);
+  expect(narrow.card.x).toBe(narrow.list.x);
+  expect(narrow.card.width).toBe(narrow.list.width);
 });
 
 test('a ctrl-click on Logs opens a new page, and this one stays on the Overview', async ({
@@ -1092,7 +1140,7 @@ const baselineOf = (l: Locator) =>
     probe.style.display = 'inline-block';
     probe.style.width = '0';
     probe.style.height = '0';
-    el.appendChild(probe);
+    el.prepend(probe);
     const top = probe.getBoundingClientRect().top;
     probe.remove();
     return top;

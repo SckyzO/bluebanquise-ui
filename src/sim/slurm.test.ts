@@ -267,7 +267,7 @@ describe('resume', () => {
     const w = createWorld(NOW);
     resume(w, ['c145'], 'jdoe');
     advance(w, NOW + 160);
-    delete host(w, 'c145').faults.services;
+    delete host(w, 'c145').faults.ssh_check_services;
     advance(w, NOW + 160 + SLURMD_TIMEOUT);
     expect(host(w, 'c145').slurm).toMatchObject({ down: false, reason: '' });
     expect(slurmHost(w, 'c145')).toMatchObject({ slurm_state: 'idle', state: 'ok' });
@@ -402,7 +402,7 @@ describe('the scheduler', () => {
     expect(seen.jobs.running).toHaveLength(w.running.size);
     expect(seen.jobs.running.find((j) => j.id === 48107)).toMatchObject({ nodes: 'g042' });
     expect(seen.jobs.pending.length).toBeGreaterThan(20);
-    expect(slurmText(w, 'c017')).toBe('drained: [supervision] dmesg');
+    expect(slurmText(w, 'c017')).toBe('drained: [supervision] ssh_check_dmesg_errors');
   });
 
   it('allocation stays within 0.70–0.85 over 600 ticks, and matches the running jobs', () => {
@@ -553,13 +553,13 @@ describe('an on_fail drain', () => {
     const ids = [...h.slurm!.jobs];
     const others = w.pending.map((p) => p.id);
     const running = w.running.size;
-    h.faults = { services: 'slurmd inactive (failed)' };
+    h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
     probePass(w, h, NOW);
     advance(w, NOW + 1600);
 
     expect(h.slurm).toMatchObject({
       drain: true,
-      reason: '[supervision] services',
+      reason: '[supervision] ssh_check_services',
       alloc: 0,
       jobs: [],
     });
@@ -572,7 +572,7 @@ describe('an on_fail drain', () => {
     expect(w.pending.slice(ids.length).map((p) => p.id)).toEqual(others);
     expect(w.pending.slice(0, ids.length).every((p) => p.reason === 'Requeued')).toBe(true);
     expect(w.running.size).toBe(running - ids.length);
-    expect(slurmText(w, name)).toBe('drained: [supervision] services');
+    expect(slurmText(w, name)).toBe('drained: [supervision] ssh_check_services');
     // Every node of a requeued job is free again: the allocation still matches the running jobs.
     expect([...w.running.values()].reduce((a, j) => a + j.cpus, 0)).toBe(
       slurmNodes(w).reduce((a, n) => a + n.slurm!.alloc, 0)
@@ -587,7 +587,7 @@ describe('an on_fail drain', () => {
   it('keeps the pinned job pinned when it is requeued, and starts it again elsewhere', () => {
     const w = createWorld(NOW);
     const h = host(w, 'g042');
-    h.faults = { services: 'slurmd inactive (failed)' };
+    h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
     probePass(w, h, NOW);
     advance(w, NOW + 1600);
     expect(w.pending[0]).toMatchObject({ id: 48107, reason: 'Requeued', pinned: true });
@@ -629,10 +629,10 @@ describe('the time of the reason', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c098');
     const before = reasonAt(w, 'c098');
-    h.faults = { services: 'slurmd inactive (failed)' };
+    h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
     probePass(w, h, NOW);
     advance(w, NOW + 1600);
-    expect(h.slurm!.reason).toBe('[supervision] services');
+    expect(h.slurm!.reason).toBe('[supervision] ssh_check_services');
     expect(reasonAt(w, 'c098')).toBeGreaterThan(before!);
     expect(reasonAt(w, 'c098')).toBe(sec(h.slurm!.reasonAt!));
   });

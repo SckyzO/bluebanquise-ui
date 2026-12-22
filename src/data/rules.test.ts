@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fedState, hasHiddenError, isStale, powerPackState, slurmPackState } from './rules';
+import {
+  drainsNode,
+  fedState,
+  hasHiddenError,
+  isStale,
+  powerPackState,
+  runsOverSsh,
+  slurmPackState,
+} from './rules';
 
 describe('federated state', () => {
   it('maintenance beats error', () => {
@@ -78,5 +86,26 @@ describe('error hidden under maintenance', () => {
 
   it('a visible error is not a hidden one', () => {
     expect(hasHiddenError('error', ['error', 'ok'], true)).toBe(false);
+  });
+});
+
+describe('on-fail command', () => {
+  it('drains a node when it is an scontrol update to a drain state, quoted or not', () => {
+    expect(drainsNode('sudo /usr/bin/scontrol update nodename=c001 state=drain reason="x"')).toBe(
+      true
+    );
+    expect(drainsNode('SCONTROL update NodeName=c001 State=DRAIN')).toBe(true);
+    expect(drainsNode('scontrol update nodename=c001 state="drain"')).toBe(true);
+    expect(drainsNode("scontrol update nodename=c001 state='drain'")).toBe(true);
+    expect(drainsNode('scontrol update nodename=c001 state=resume')).toBe(false);
+    expect(drainsNode('/bin/notify state=drain')).toBe(false);
+  });
+});
+
+describe('where a probe runs', () => {
+  it('is the host itself, over SSH, for the ssh_ probes only', () => {
+    expect(runsOverSsh('ssh_check_disk_smart')).toBe(true);
+    expect(runsOverSsh('check_bmc')).toBe(false);
+    expect(runsOverSsh('check_ssh_port')).toBe(false);
   });
 });

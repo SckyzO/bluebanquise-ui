@@ -130,7 +130,9 @@ export function makeAlert(over: Partial<Alert> & Pick<Alert, 'name'>): Alert {
   };
 }
 
-/** The Error event Supervision writes when a host latches: "Failed: dmesg, drift". */
+/**
+ * The Error event Supervision writes when a host latches: "Failed: ssh_check_dmesg_errors, drift".
+ */
 export function errorEvent(host: string, ts: number, checks: string[]): ClusterEvent {
   return {
     id: `supervision/${host}/${ts}`,
@@ -159,9 +161,20 @@ export function maintenanceDetail(
       ip: '10.0.0.1',
       ibIp: null,
       bmcIp: '10.1.0.1',
-      probes: [],
     },
-    supervision: { lastProbe: maintenance.since, probes: [], maintenance },
+    supervision: {
+      lastProbe: maintenance.since,
+      probes: [],
+      config: {
+        groups: [],
+        probes: [],
+        gate: false,
+        driftCheck: { value: false, group: null, overrides: [] },
+        onFail: null,
+        sshUser: { value: 'bluebanquise', group: null, overrides: [] },
+      },
+      maintenance,
+    },
     console: [],
     store: { notes: [], claim: null, logbook: [] },
   };
@@ -245,7 +258,7 @@ export function makeBoard(parts: BoardParts = {}): Board {
  */
 export function makeItem(over: Partial<Item> = {}): Item {
   const hosts = over.hosts ?? ['c001'];
-  const cause = over.cause ?? 'check:dmesg';
+  const cause = over.cause ?? 'check:ssh_check_dmesg_errors';
   const start = over.start ?? NOW - HOUR;
   const startIsFallback = over.startIsFallback ?? false;
   const signal = (host: string): Signal => ({

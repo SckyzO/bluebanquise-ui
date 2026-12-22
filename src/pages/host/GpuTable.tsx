@@ -78,7 +78,7 @@ export function GpuTable({
   bmcW,
 }: {
   gpus: HostGpu[];
-  /** The `gpu_nvidia` probe's threshold, in °C: null for none. */
+  /** The `ssh_check_gpu_nvidia` probe's threshold, in °C: null for none. */
   threshold: number | null;
   /** The node's power from its BMC, in W: undefined when the BMC does not answer. */
   bmcW: number | undefined;

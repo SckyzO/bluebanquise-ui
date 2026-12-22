@@ -124,7 +124,7 @@ describe('power reset and on', () => {
     '%j leaves a node whose slurmd fails down "Not responding" after its boot',
     (actions) => {
       const w = createWorld(NOW);
-      expect(host(w, 'c145').faults.services).toContain('slurmd inactive (failed)');
+      expect(host(w, 'c145').faults.ssh_check_services).toContain('slurmd inactive (failed)');
       for (const action of actions) {
         power(w, ['c145'], action, 'jdoe');
         run(w);
@@ -153,7 +153,7 @@ describe('power reset and on', () => {
 
   it('brings a node back after its boot once its slurmd works again', () => {
     const w = createWorld(NOW);
-    delete host(w, 'c145').faults.services;
+    delete host(w, 'c145').faults.ssh_check_services;
     power(w, ['c145'], 'reset', 'jdoe');
     run(w);
     run(w, 10_000);

@@ -23,11 +23,11 @@ afterEach(() => vi.useRealTimers());
 
 /** The card of `name` under its host's route, as the Overview mounts it; `pause` presses Pause. */
 function mount(source: DataSource, name = 'g042') {
-  const inventory = source.hostDetail(name)!.inventory;
+  const { inventory, supervision } = source.hostDetail(name)!;
   const card = (paused: boolean) => (
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[`/hosts/${name}?range=6h`]}>
-        <GpusCard host={name} inventory={inventory} paused={paused} />
+        <GpusCard host={name} inventory={inventory} config={supervision.config} paused={paused} />
       </MemoryRouter>
     </DataSourceProvider>
   );

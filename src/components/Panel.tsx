@@ -1,12 +1,14 @@
 import { Card } from '@sckyzo/cosmos-react';
+import type { LucideIcon } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 
 /**
- * A titled card, a region named by its title. `help`: a help mark drawn right after the title.
- * `flush`: no padding for the body. `fill`: as tall as its cell.
+ * A titled card, a region named by its title. `icon`: drawn before the title. `help`: a help mark
+ * drawn right after it. `flush`: no padding for the body. `fill`: as tall as its cell.
  */
 export function Panel({
   title,
+  icon: Icon,
   sub,
   help,
   action,
@@ -15,6 +17,7 @@ export function Panel({
   children,
 }: {
   title: string;
+  icon?: LucideIcon;
   sub?: ReactNode;
   help?: ReactNode;
   action?: ReactNode;
@@ -30,6 +33,7 @@ export function Panel({
           <div className="flex w-full items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
+                {Icon !== undefined && <Icon aria-hidden className="size-4 shrink-0" />}
                 <h2 id={id} className="text-base font-semibold">
                   {title}
                 </h2>

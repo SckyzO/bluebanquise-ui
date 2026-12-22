@@ -42,12 +42,12 @@ describe('fromSlurmHosts', () => {
     const nodes = fromSlurmHosts(
       answer([
         node('c001', '', ''),
-        node('c017', '[supervision] dmesg', '2026-12-11T10:00:00'),
+        node('c017', '[supervision] ssh_check_dmesg_errors', '2026-12-11T10:00:00'),
         node('c145', 'Not responding', ''),
       ])
     );
     expect(nodes.get('c017')).toMatchObject({
-      reason: '[supervision] dmesg',
+      reason: '[supervision] ssh_check_dmesg_errors',
       reasonAt: new Date(2026, 11, 11, 10).getTime(),
     });
     expect(nodes.get('c001')).toMatchObject({ reason: '', reasonAt: null });

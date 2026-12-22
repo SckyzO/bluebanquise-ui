@@ -1,7 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import type { ProbeDef } from '../model';
-import type { SupervisionEvents, SupervisionHostDetail } from '../wire';
-import { fromSupervisionEvents, fromSupervisionHost } from './supervision';
+import type {
+  SupervisionEvents,
+  SupervisionHostConfig,
+  SupervisionHostDetail,
+  SupervisionSetting,
+  SupervisionGroups,
+} from '../wire';
+import {
+  fromSupervisionConfig,
+  fromSupervisionEvents,
+  fromSupervisionGroups,
+  fromSupervisionHost,
+  groupKind,
+} from './supervision';
+
+// A setting as the pack answers it when one group only sets it.
+const set = <T>(value: T, group = 'fn_compute'): SupervisionSetting<T> => ({
+  value,
+  group,
+  overrides: [],
+});
+const wireConfig = (over: Partial<SupervisionHostConfig> = {}): SupervisionHostConfig => ({
+  host: 'c001',
+  groups: [{ name: 'fn_compute', hosts: 384 }],
+  probes: {},
+  drift_check: { value: false, group: null, overrides: [] },
+  actions: {},
+  ssh_username: { value: 'bluebanquise', group: null, overrides: [] },
+  ...over,
+});
 
 // Shapes from bluebanquise_supervision (lib/common.py read_events, README "Probe jobs") and
 // bluebanquise_operation (lib/common.py request_job).
@@ -68,12 +95,101 @@ describe('fromSupervisionEvents', () => {
   });
 });
 
+describe('groupKind', () => {
+  it('reads the kind from the prefix of the name', () => {
+    expect(['fn_gpu', 'hw_dell_r660', 'os_rocky9'].map(groupKind)).toEqual([
+      'function',
+      'hardware',
+      'os',
+    ]);
+  });
+
+  it('a name with no known prefix is custom', () => {
+    expect(['rack_g03', 'all', 'fnx', 'my_fn_gpu'].map(groupKind)).toEqual([
+      'custom',
+      'custom',
+      'custom',
+      'custom',
+    ]);
+  });
+});
+
+describe('fromSupervisionConfig', () => {
+  it('keeps the groups in the order given, each with its kind and hosts', () => {
+    const groups = [
+      { name: 'os_rocky9', hosts: 488 },
+      { name: 'fn_gpu', hosts: 64 },
+      { name: 'rack_g03', hosts: 16 },
+    ];
+    expect(fromSupervisionConfig(wireConfig({ groups })).groups).toEqual([
+      { name: 'os_rocky9', kind: 'os', hosts: 488 },
+      { name: 'fn_gpu', kind: 'function', hosts: 64 },
+      { name: 'rack_g03', kind: 'custom', hosts: 16 },
+    ]);
+  });
+
+  it('null and number arguments become text, the lost ones too, in merge order', () => {
+    const { probes } = fromSupervisionConfig(
+      wireConfig({
+        probes: {
+          check_bmc: {
+            value: 24,
+            group: 'rack_g03',
+            overrides: [
+              { group: 'fn_gpu', value: null },
+              { group: 'hw_x', value: 12 },
+            ],
+          },
+          ssh_check_ib_errors: set(null),
+        },
+      })
+    );
+    expect(probes).toEqual([
+      {
+        id: 'check_bmc',
+        args: {
+          value: '24',
+          group: 'rack_g03',
+          overrides: [
+            { group: 'fn_gpu', value: '' },
+            { group: 'hw_x', value: '12' },
+          ],
+        },
+      },
+      { id: 'ssh_check_ib_errors', args: { value: '', group: 'fn_compute', overrides: [] } },
+    ]);
+  });
+
+  it('gives the drift check, the on-fail action and the SSH user, each with its group', () => {
+    const config = fromSupervisionConfig(
+      wireConfig({
+        drift_check: set(true, 'fn_gpu'),
+        actions: { on_recover: set('true'), on_fail: set('drain', 'fn_gpu') },
+        ssh_username: set('root', 'os_rocky9'),
+      })
+    );
+    expect(config.driftCheck).toEqual({ value: true, group: 'fn_gpu', overrides: [] });
+    expect(config.onFail).toEqual({ value: 'drain', group: 'fn_gpu', overrides: [] });
+    expect(config.sshUser).toEqual({ value: 'root', group: 'os_rocky9', overrides: [] });
+  });
+
+  it('has no on-fail action when no group sets one', () => {
+    expect(fromSupervisionConfig(wireConfig()).onFail).toBeNull();
+  });
+
+  it('runs the SSH gate for an SSH probe or the drift check, not for check_bmc alone', () => {
+    const gate = (over: Partial<SupervisionHostConfig>) =>
+      fromSupervisionConfig(wireConfig(over)).gate;
+    expect(gate({ probes: { check_bmc: set(null) } })).toBe(false);
+    expect(gate({ probes: { check_bmc: set(null), ssh_check_ib_errors: set(null) } })).toBe(true);
+    expect(gate({ probes: { check_bmc: set(null) }, drift_check: set(true) })).toBe(true);
+  });
+});
+
 describe('fromSupervisionHost', () => {
-  const probes: ProbeDef[] = [
-    { id: 'ssh', args: '', viaSsh: false },
-    { id: 'services', args: 'sshd', viaSsh: true },
-    { id: 'drift', args: '', viaSsh: true },
-  ];
+  const config = fromSupervisionConfig(
+    wireConfig({ probes: { ssh_check_services: set('sshd') }, drift_check: set(true) })
+  );
   const ok = { args: '', exit_code: 0, error: false, duration: 1, stdout: '', stderr: '' };
   const detail = (over: Partial<SupervisionHostDetail> = {}): SupervisionHostDetail => ({
     summary: {
@@ -83,7 +199,7 @@ describe('fromSupervisionHost', () => {
       latched: true,
       maintenance: false,
       last_probe: '2026-11-05T10:15:00+01:00',
-      failed: ['services', 'drift'],
+      failed: ['ssh_check_services', 'drift'],
     },
     maintenance: { active: false, since: null, by: null, reason: null },
     probes: {
@@ -92,23 +208,23 @@ describe('fromSupervisionHost', () => {
       finished: '2026-11-05T10:15:00+01:00',
       request_id: null,
       ssh: true,
-      failed: ['services', 'drift'],
+      failed: ['ssh_check_services', 'drift'],
       probes: {
         ssh: ok,
-        services: { ...ok, error: true, exit_code: 2, stderr: 'sshd inactive' },
+        ssh_check_services: { ...ok, error: true, exit_code: 2, stderr: 'sshd inactive' },
       },
       drift: { error: true, duration: 1, findings: ['kernel differs'], stderr: '' },
     },
     ...over,
   });
 
-  it('gives each probe of the group in its order, with the output of the failed ones', () => {
-    const { probes: list, lastProbe } = fromSupervisionHost(detail(), probes);
+  it('gives each check of the configuration, with the output of the failed ones', () => {
+    const { probes: list, lastProbe } = fromSupervisionHost(detail(), config);
     expect(lastProbe).toBe(Date.UTC(2026, 10, 5, 9, 15, 0));
     expect(list).toEqual([
       { id: 'ssh', label: 'SSH reachable', args: '', ok: true, output: '' },
       {
-        id: 'services',
+        id: 'ssh_check_services',
         label: 'Services running',
         args: 'sshd',
         ok: false,
@@ -124,16 +240,57 @@ describe('fromSupervisionHost', () => {
     ]);
   });
 
+  it('lists the gate, the probes by name, then the drift check', () => {
+    // Written out of order: the pack answers them as the groups wrote them.
+    const unsorted = fromSupervisionConfig(
+      wireConfig({
+        probes: {
+          ssh_check_services: set('sshd'),
+          check_bmc: set(null),
+          ssh_check_fs_usage: set('/ 90'),
+        },
+        drift_check: set(true),
+      })
+    );
+    const { probes } = fromSupervisionHost(detail(), unsorted);
+    expect(probes.map((p) => p.id)).toEqual([
+      'ssh',
+      'check_bmc',
+      'ssh_check_fs_usage',
+      'ssh_check_services',
+      'drift',
+    ]);
+    expect(probes[2]?.args).toBe('/ 90');
+  });
+
+  it('gives no gate to a host with check_bmc only', () => {
+    const bmc = fromSupervisionConfig(wireConfig({ probes: { check_bmc: set(null) } }));
+    expect(fromSupervisionHost(detail(), bmc).probes.map((p) => p.id)).toEqual(['check_bmc']);
+  });
+
+  it('a probe the last pass did not run is unknown', () => {
+    const more = fromSupervisionConfig(wireConfig({ probes: { ssh_check_mce_errors: set(null) } }));
+    expect(fromSupervisionHost(detail(), more).probes[1]).toMatchObject({
+      id: 'ssh_check_mce_errors',
+      ok: null,
+      output: '',
+    });
+  });
+
+  it('gives the configuration it read', () => {
+    expect(fromSupervisionHost(detail(), config).config).toBe(config);
+  });
+
   it('does not know the result of a host that was never probed', () => {
     const never = detail({ probes: null });
     never.summary.last_probe = null;
-    const result = fromSupervisionHost(never, probes);
+    const result = fromSupervisionHost(never, config);
     expect(result.lastProbe).toBeNull();
     expect(result.probes.map((p) => p.ok)).toEqual([null, null, null]);
   });
 
   it('gives the maintenance of a host, null when it is not in maintenance', () => {
-    expect(fromSupervisionHost(detail(), probes).maintenance).toBeNull();
+    expect(fromSupervisionHost(detail(), config).maintenance).toBeNull();
     const maint = detail({
       maintenance: {
         active: true,
@@ -142,10 +299,65 @@ describe('fromSupervisionHost', () => {
         reason: 'disk swap',
       },
     });
-    expect(fromSupervisionHost(maint, probes).maintenance).toEqual({
+    expect(fromSupervisionHost(maint, config).maintenance).toEqual({
       since: Date.UTC(2026, 10, 5, 10, 0, 0),
       by: 'jdoe',
       reason: 'disk swap',
     });
+  });
+});
+
+describe('fromSupervisionGroups', () => {
+  const block = (
+    over: Partial<SupervisionGroups['groups'][number]> & { name: string }
+  ): SupervisionGroups['groups'][number] => ({
+    hosts: [],
+    probes: {},
+    drift_check: null,
+    actions: {},
+    ssh_username: null,
+    ...over,
+  });
+
+  it('keeps the groups, their hosts and their probes in the order written', () => {
+    const groups = fromSupervisionGroups({
+      groups: [
+        block({
+          name: 'os_rocky9',
+          hosts: ['g002', 'c001'],
+          probes: { ssh_check_ib_errors: null, check_bmc: 24, ssh_check_fs_usage: '/ 95' },
+        }),
+        block({ name: 'fn_gpu' }),
+        block({ name: 'all' }),
+      ],
+    });
+    expect(groups.map(({ name, kind }) => [name, kind])).toEqual([
+      ['os_rocky9', 'os'],
+      ['fn_gpu', 'function'],
+      ['all', 'custom'],
+    ]);
+    expect(groups[0].hosts).toEqual(['g002', 'c001']);
+    // No argument is null on the wire, a number may be a number: the model has text for both.
+    expect(groups[0].probes).toEqual([
+      { id: 'ssh_check_ib_errors', args: '' },
+      { id: 'check_bmc', args: '24' },
+      { id: 'ssh_check_fs_usage', args: '/ 95' },
+    ]);
+  });
+
+  it('gives what a group sets besides its probes, and null for what it does not', () => {
+    const [set, unset] = fromSupervisionGroups({
+      groups: [
+        block({
+          name: 'fn_gpu',
+          drift_check: false,
+          actions: { on_recover: 'true', on_fail: 'drain' },
+          ssh_username: 'root',
+        }),
+        block({ name: 'fn_login', actions: { on_recover: 'true' } }),
+      ],
+    });
+    expect(set).toMatchObject({ driftCheck: false, onFail: 'drain', sshUser: 'root' });
+    expect(unset).toMatchObject({ driftCheck: null, onFail: null, sshUser: null });
   });
 });

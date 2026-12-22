@@ -249,14 +249,14 @@ describe('the host page', () => {
     expect(band()).toHaveClass(bandLook('warning'), { exact: true });
   });
 
-  it('the row has the sections in order, Probes with "1/9" when a check fails, Jobs with the running jobs, Journal with the lines of 24 h', () => {
+  it('the row has the sections in order, Probes with "1/10" when a check fails, Jobs with the running jobs, Journal with the lines of 24 h', () => {
     const source = createSimulatorSource();
     mount('/hosts/c017', { source });
     const links = sections().getAllByRole('link');
     expect(links.map((l) => l.textContent?.replace(/\d.*$/, ''))).toEqual(TABS);
-    // The count is read out as a sentence, not as "1/9".
-    expect(within(tab(/^Probes/)).getByText('1/9')).toBeInTheDocument();
-    expect(tab(/^Probes/)).toHaveAccessibleName('Probes: 1 of 9 failed');
+    // The count is read out as a sentence, not as "1/10".
+    expect(within(tab(/^Probes/)).getByText('1/10')).toBeInTheDocument();
+    expect(tab(/^Probes/)).toHaveAccessibleName('Probes: 1 of 10 failed');
     // The simulator is deterministic: c017 has 2 lines in the last 24 h, c001 none.
     expect(tab(/^Journal/)).toHaveAccessibleName('Journal: 2 in 24 h');
     for (const other of ['Overview', 'Metrics', 'Logs', 'Console', 'Inventory']) {
@@ -362,9 +362,9 @@ describe('the host page', () => {
     expect(at()).toBe('/hosts/c017?range=6h');
   });
 
-  it('All 9, Metrics, Jobs, Logs, All journal lines and the drift row open their section and focus its link in the row', () => {
+  it('All 10, Metrics, Jobs, Logs, All journal lines and the drift row open their section and focus its link in the row', () => {
     const links = [
-      ['All 9', /^Probes/, '/probes'],
+      ['All 10', /^Probes/, '/probes'],
       ['Metrics', 'Metrics', '/metrics'],
       ['Jobs', /^Jobs/, '/jobs'],
       ['Logs', 'Logs', '/logs'],
@@ -401,7 +401,7 @@ describe('the host page', () => {
     probePass(world, c001, world.now);
     mount('/hosts/c001?range=6h', { source: createSimulatorSource(world) });
     openIdentity();
-    const hrefs = ['All 9', 'Metrics', 'Jobs', 'Logs', 'All journal lines', /^Differs/].map(
+    const hrefs = ['All 10', 'Metrics', 'Jobs', 'Logs', 'All journal lines', /^Differs/].map(
       (name) => cardLink(name).getAttribute('href')
     );
     expect(hrefs).toEqual(
@@ -800,7 +800,7 @@ describe('the host page', () => {
     it('a card link puts the focus on the row link, and scrolls to the top', async () => {
       mount('/hosts/c017', { routeFocus: true });
       const top = scrolled();
-      fireEvent.click(screen.getByRole('link', { name: 'All 9' }));
+      fireEvent.click(screen.getByRole('link', { name: 'All 10' }));
       await frames();
       expect(tab(/^Probes/)).toHaveFocus();
       expect(top()).toBe(0);
