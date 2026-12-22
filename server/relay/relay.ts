@@ -1,0 +1,186 @@
+import type { ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
+import { SECURITY_HEADERS } from '../http/headers';
+import type { ToolSettings } from '../settings';
+import { TOOL_NAMES, type Tool } from './paths';
+
+export type RelayAnswer = {
+  status: number;
+  type: string;
+  body: ReadableStream<Uint8Array> | Buffer;
+};
+
+/** How long a tool has for its whole answer, body included. */
+export const RELAY_TIMEOUT_MS = 30_000;
+const TOO_SLOW = 'took more than 30 seconds';
+
+/** An answer that stopped after its headers. The message is the log line. */
+class BrokenAnswer extends Error {}
+
+/** An answer of the relay's own. `what` follows the tool's name. */
+export function failed(tool: Tool, status: 502 | 504 | 404, what: string): RelayAnswer {
+  const body = Buffer.from(JSON.stringify({ error: `${TOOL_NAMES[tool]} ${what}` }));
+  return { status, type: 'application/json', body };
+}
+
+/** The code of a failed fetch, never its message: a message may quote the tool's address. */
+function errorCode(error: unknown): string {
+  const cause = error instanceof Error ? (error.cause ?? error) : error;
+  if (!(cause instanceof Error)) return 'unknown error';
+  return (cause as NodeJS.ErrnoException).code ?? cause.name;
+}
+
+const passes = (status: number) =>
+  (status >= 200 && status < 300) ||
+  [400, 404, 422, 429].includes(status) ||
+  (status >= 500 && status < 600);
+
+/**
+ * One request to a tool. It stops when the reader leaves or when its time is up, and `end` must be
+ * called once nothing is left to stop.
+ */
+function createDeadline(timeoutMs: number, reader: AbortSignal) {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  let late = false;
+  const timer = setTimeout(() => {
+    late = true;
+    stop();
+  }, timeoutMs);
+  if (reader.aborted) stop();
+  else reader.addEventListener('abort', stop, { once: true });
+  return {
+    signal: controller.signal,
+    late: () => late,
+    end() {
+      clearTimeout(timer);
+      reader.removeEventListener('abort', stop);
+    },
+  };
+}
+type Deadline = ReturnType<typeof createDeadline>;
+
+/** The tool's body, which ends its deadline with itself and says why it broke off. */
+function watchBody(
+  name: string,
+  source: ReadableStream<Uint8Array>,
+  deadline: Deadline
+): ReadableStream<Uint8Array> {
+  const reader = source.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(out) {
+      try {
+        const chunk = await reader.read();
+        if (!chunk.done) {
+          out.enqueue(chunk.value);
+          return;
+        }
+      } catch (error) {
+        deadline.end();
+        if (deadline.late()) throw new BrokenAnswer(`${name} ${TOO_SLOW}: its answer was cut`);
+        if (deadline.signal.aborted) throw error; // the reader left: nothing to report
+        throw new BrokenAnswer(`${name} broke off its answer: ${errorCode(error)}`);
+      }
+      deadline.end();
+      out.close();
+    },
+    cancel(reason) {
+      deadline.end();
+      return reader.cancel(reason);
+    },
+  });
+}
+
+/**
+ * Asks a tool for a path of the list (`relayRoute`). `query` is the request's, without its question
+ * mark. Nothing else of the reader's request comes in here, so its login cannot reach a tool.
+ */
+export function createRelay(deps: {
+  tools: ToolSettings;
+  /** null when slurmrestd is not configured. */
+  slurmJobs: (() => Promise<RelayAnswer>) | null;
+  fetch: typeof fetch;
+  timeoutMs: number;
+  log(line: string): void;
+}): (
+  route: { tool: Tool; path: string },
+  query: string,
+  signal: AbortSignal
+) => Promise<RelayAnswer> {
+  const { tools, slurmJobs, timeoutMs, log } = deps;
+
+  return async ({ tool, path }, query, signal) => {
+    const name = TOOL_NAMES[tool];
+    if (tool === 'slurmrestd') {
+      // The answer is shared: a reader who leaves does not stop it for the others.
+      return slurmJobs ? slurmJobs() : failed(tool, 404, 'is not configured');
+    }
+    const base = tools[tool];
+    if (base === null) return failed(tool, 404, 'is not configured');
+
+    const deadline = createDeadline(timeoutMs, signal);
+    let response: Response;
+    try {
+      response = await deps.fetch(`${base}/${path}${query && `?${query}`}`, {
+        // Followed, a redirect would take the request to an address nobody configured.
+        redirect: 'manual',
+        headers: { Accept: 'application/json' },
+        signal: deadline.signal,
+      });
+    } catch (error) {
+      deadline.end();
+      if (deadline.late()) {
+        log(`${name} ${TOO_SLOW}`);
+        return failed(tool, 504, TOO_SLOW);
+      }
+      // When the reader left, this answer goes nowhere.
+      if (!signal.aborted) log(`${name} does not answer: ${errorCode(error)}`);
+      return failed(tool, 502, 'does not answer');
+    }
+
+    const { status, body } = response;
+    if (!passes(status)) {
+      deadline.end();
+      // Left unread, the body would hold its connection. One that is already broken holds nothing.
+      body?.cancel().catch(() => {});
+      const refused = status === 401 || status === 403;
+      const what = refused ? "refused BBUI's request" : `gave an unexpected answer (${status})`;
+      log(`${name} ${what}${refused ? ` (${status})` : ''}`);
+      return failed(tool, 502, what);
+    }
+    const type = response.headers.get('content-type') || 'application/json';
+    if (body === null) {
+      deadline.end();
+      return { status, type, body: Buffer.alloc(0) };
+    }
+    return { status, type, body: watchBody(name, body, deadline) };
+  };
+}
+
+/** Sends the answer with the server's headers. A body that breaks off cuts the connection. */
+export async function sendRelay(
+  res: ServerResponse,
+  answer: RelayAnswer,
+  log: (line: string) => void
+): Promise<void> {
+  const { status, type, body } = answer;
+  res.statusCode = status;
+  // Not the tool's length: fetch has decompressed the body.
+  const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'no-store', 'Content-Type': type };
+  for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+  if (Buffer.isBuffer(body)) {
+    res.end(body);
+    return;
+  }
+  const source = Readable.fromWeb(body as NodeReadableStream<Uint8Array>);
+  try {
+    await pipeline(source, res);
+  } catch (error) {
+    // A reader who left before the first byte: pipeline refuses to start, and leaves the body open.
+    source.destroy();
+    // The pipeline has cut the connection. Any other error is the reader's side closing.
+    if (error instanceof BrokenAnswer) log(error.message);
+  }
+}
