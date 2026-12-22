@@ -41,7 +41,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 ## The proposals
 
-Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer.
+Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`, and its section says what a site does about it.
 
 ### 1. Inventory labels on every target (the labels and file_sd PR)
 
@@ -151,7 +151,7 @@ The query prints one line per GPU, and `head -n1` keeps the first. On a node wit
 
 **What the pack does today.** `templates/hosts.yml.j2` merges `bluebanquise_supervision_checks` for each host, going through the groups in the order they are written in the variable. For one probe or action name the later group wins, and `drift_check` and `ssh.username` come from the last group that sets them. `hosts.yml` keeps the result and not where it came from. `GET /api/hosts/<host>` answers the last probe pass, with each probe's name and arguments, and no route answers the configuration. An operator who wants to change a probe has to work out from the inventory which group set it.
 
-**The change to `templates/hosts.yml.j2`.** The template notes the source while it merges, so the merge rule stays written in one place. Nothing it writes today changes.
+**The change to `templates/hosts.yml.j2`.** The template notes the source while it merges, in the same loop as the merge. Nothing it writes today changes.
 
 - Before `hosts:`, a namespace for the members of each group:
 
@@ -228,7 +228,9 @@ The query prints one line per GPU, and `head -n1` keeps the first. On a node wit
 
 I rendered the template with these additions (ansible-core 2.21) from the simulator's inventory and groups. For its 488 hosts and 12 groups, `sources` and `groups` hold what the simulator answers, with each group's hosts sorted by name, and every key the daemons read today is as before.
 
-**The two routes.** The API daemon reads both from `hosts.yml`, at startup like the rest. Both need the `operator` level, so both go in `ROUTE_LEVELS`.
+**The change to `files/probes/check_bmc`,** in the same pull request. The probe reads the whole of `hosts.yml` with `yaml.safe_load`, the pure Python loader. It would choose its loader as `files/lib/common.py` does: `yaml.CSafeLoader` when PyYAML has libyaml.
+
+**The two routes.** The API daemon reads both from `hosts.yml`, at startup like the rest. Both need the `operator` level, so both go in `ROUTE_LEVELS`. `load_hosts` (`files/lib/common.py`) returns the `hosts` key only, and the CLI, the probe daemon and the exporter share it: it stays as it is, and the API reads `groups` itself.
 
 `GET /api/hosts/<host>/config` gives the merged configuration of a host, with a 404 (`<host> is not a supervised host`) for a host that is not supervised. For g042 of the simulated site:
 
@@ -273,6 +275,7 @@ I rendered the template with these additions (ansible-core 2.21) from the simula
 
 - Every setting has one shape: its value, the group that gives it, and the values that lost, in merge order. `group` is null for a role default (no drift check, or `bluebanquise_supervision_ssh_username`).
 - `groups` lists the host's groups that have a block in the variable, `all` included, in merge order, each with its number of supervised hosts.
+- The pack's answer gives the probes by name, not in the order of this example, since `to_nice_yaml` sorts the keys of a mapping.
 
 `GET /api/groups` gives each group's own block, before any merge, in the order written, as `{"groups": [...]}`. One of the 12 entries of the simulated site:
 
@@ -309,11 +312,11 @@ I rendered the template with these additions (ansible-core 2.21) from the simula
 
 **What the routes never return.** The `bmc` entry of a host, with its address and its credentials, and the `expected` values of the drift check: neither route reads them.
 
-**Secrets.** Both routes show `on_fail` and the probe arguments to every operator, as the role writes them into `hosts.yml`. `$SUPERVISION_HOST` and `$SUPERVISION_PROBES` stay as names, but an Ansible variable in a command is replaced by its value, from a vault too. A site must not put a secret in either.
+**Secrets.** Showing `on_fail` is new. No route returns the command today: it is in `hosts.yml`, which root and the daemons' group read, and in the probe daemon's journal when it runs. After the upgrade every operator can read it, whether or not the site uses the routes, so a site with a secret in `on_fail` moves it out before it upgrades. The routes show it, and the probe arguments, as the role writes them into `hosts.yml`: `$SUPERVISION_HOST` and `$SUPERVISION_PROBES` stay as names, but an Ansible variable is replaced by its value, from a vault too.
 
 **The simulator and the lab already do it.** `supervisionConfig` and `supervisionGroups` in `src/sim/serialize/supervision.ts` answer both routes, with `mergeChecks` (`src/sim/checks.ts`) as the role's merge, and the lab serves them behind Apache (`lab/tests/config.test.ts`).
 
-**What changes for a site.** Nothing for one that does not call the routes: the CLI, the daemons and the exporter read the same keys of `hosts.yml` as before. The first run of the new role rewrites the file and restarts the services, as any change to it does. The file grows, since every host repeats where its settings come from: from 243 kB to 899 kB for the 488 hosts of the simulated site.
+**What changes for a site,** even one that never calls the routes: operators can read `on_fail` (above), and `hosts.yml` grows, from 243 kB to 899 kB for the 488 hosts of the simulated site, since every host repeats where its settings come from. `check_bmc` reads that file each time it runs: on my machine one read goes from 0.21 s to 0.92 s with `safe_load`, and takes 0.13 s with the loader change, less than today. The daemons and the CLI, which already load it that way, go from 0.03 s to 0.13 s. The keys they read are the same. The first run of the new role rewrites the file and restarts the services, as any change to it does.
 
 ## What only the lab uses
 

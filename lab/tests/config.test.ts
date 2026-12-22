@@ -6,6 +6,7 @@ import { call, HTTP, PASSWORDS } from './lab';
 // lab/reference/README.md), through Apache.
 
 const SUPERVISION = `${HTTP}/webui/supervision`;
+const akim = { user: 'akim', password: PASSWORDS.akim };
 const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
 
 describe('the probe configuration behind Apache', () => {
@@ -27,6 +28,10 @@ describe('the probe configuration behind Apache', () => {
     const { groups } = (await res.json()) as SupervisionGroups;
     expect(groups).toHaveLength(12);
     expect(groups.find((g) => g.name === 'rack_g03')?.hosts).toHaveLength(16);
+  });
+
+  it.each(['api/hosts/g042/config', 'api/groups'])('refuses a viewer %s with 403', async (path) => {
+    expect((await call(`${SUPERVISION}/${path}`, akim)).status).toBe(403);
   });
 
   it.each(['api/hosts/g042/config', 'api/groups'])(
