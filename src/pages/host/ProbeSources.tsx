@@ -5,7 +5,7 @@ import type { ProbeConfig } from '../../data/model';
 import { Command } from '../../components/Command';
 import { KIND_LABELS, KIND_SWATCHES } from '../../components/groupKinds';
 import { Panel } from '../../components/Panel';
-import { drainsNode } from '../../data/rules';
+import { drainsNode, runsOverSsh } from '../../data/rules';
 import { ON_FAIL_KEY, groupBlocks, isProbe, type Line } from './probeSources';
 
 /** The round mark at the start of a block: its place in the merge order. */
@@ -79,8 +79,9 @@ function SettingLine({ line }: { line: Line }) {
         </>
       )}
       {overrides.length > 0 && <span>overrides {overrides.join(', ')}</span>}
-      {/* The other probes go over SSH, to the host itself. */}
-      {line.key === 'probes.check_bmc' && wonBy === null && <span>on the management host</span>}
+      {isProbe(line) && !runsOverSsh(line.name) && wonBy === null && (
+        <span>on the management host</span>
+      )}
     </li>
   );
 }

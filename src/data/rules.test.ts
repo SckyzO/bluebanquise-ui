@@ -5,6 +5,7 @@ import {
   hasHiddenError,
   isStale,
   powerPackState,
+  runsOverSsh,
   slurmPackState,
 } from './rules';
 
@@ -98,5 +99,13 @@ describe('on-fail command', () => {
     expect(drainsNode("scontrol update nodename=c001 state='drain'")).toBe(true);
     expect(drainsNode('scontrol update nodename=c001 state=resume')).toBe(false);
     expect(drainsNode('/bin/notify state=drain')).toBe(false);
+  });
+});
+
+describe('where a probe runs', () => {
+  it('is the host itself, over SSH, for the ssh_ probes only', () => {
+    expect(runsOverSsh('ssh_check_disk_smart')).toBe(true);
+    expect(runsOverSsh('check_bmc')).toBe(false);
+    expect(runsOverSsh('check_ssh_port')).toBe(false);
   });
 });

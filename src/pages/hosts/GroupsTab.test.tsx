@@ -68,6 +68,7 @@ describe('the rows', () => {
   it('are the 12 groups, in the order written, which is the merge order', () => {
     renderTab();
     expect(names()).toEqual(IN_MERGE_ORDER);
+    expect(screen.getByRole('table', { name: 'Groups' })).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Group',
       'Kind',
@@ -109,15 +110,21 @@ describe('the rows', () => {
     expect(cell('site_custom', 'Drift check')).toHaveTextContent(/^Off$/);
   });
 
-  it('tell a probe that runs on the management host by a dash and in words', () => {
+  it('tell a probe that runs on the management host by a dash and in words, once', () => {
     renderTab();
-    const bmc = within(cell('hw_dell_r760xd2', 'Probes and arguments')).getByText(/^check_bmc/);
+    const [bmc, disk] = within(cell('hw_dell_r760xd2', 'Probes and arguments')).getAllByText(
+      /^(ssh_)?check_/
+    );
     expect(bmc).toHaveClass('border-dashed');
     expect(bmc).toHaveAttribute('tabindex', '0');
-    expect(tooltipOf(bmc)).toHaveTextContent(/^Runs on the management host$/);
-    const overSsh = within(cell('hw_dell_r760xd2', 'Probes and arguments')).getByText(/^ssh_check/);
-    expect(overSsh).not.toHaveClass('border-dashed');
-    expect(overSsh).not.toHaveAttribute('aria-describedby');
+    expect(bmc).toHaveTextContent(/^check_bmc 24, runs on the management host$/);
+    expect(within(bmc!).getByText(', runs on the management host')).toHaveClass('sr-only');
+    // The tooltip says it to the eye only: as a description it would be read a second time.
+    expect(tooltipOf(bmc!)).toHaveTextContent(/^Runs on the management host$/);
+    expect(bmc).not.toHaveAccessibleDescription();
+    expect(disk).toHaveTextContent(/^ssh_check_disk_smart$/);
+    expect(disk).not.toHaveClass('border-dashed');
+    expect(disk).not.toHaveAttribute('aria-describedby');
   });
 });
 
@@ -229,6 +236,26 @@ describe('the search', () => {
   });
 });
 
+describe('Clear filters', () => {
+  it('empties the search and lets go of the kind', () => {
+    renderTab();
+    fireEvent.click(chip('OS (1)'));
+    search('pcie');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(chip('All (12)')).toHaveAttribute('aria-pressed', 'true');
+    expect(names()).toEqual(IN_MERGE_ORDER);
+  });
+
+  it('is not what emptying the search by hand does: the kind stays', () => {
+    renderTab();
+    fireEvent.click(chip('OS (1)'));
+    search('pcie');
+    search('');
+    expect(names()).toEqual(['os_rocky9']);
+  });
+});
+
 describe('the sort', () => {
   it('orders the groups by name, kind or number of hosts, and leaves the data alone', () => {
     const given = [...simulated];
@@ -239,11 +266,24 @@ describe('the sort', () => {
     expect(names()[0]).toBe('fn_management');
     expect(names().at(-1)).toBe('os_rocky9');
     sortOn('Kind');
+    // In the order of the chips, which is not the order of the labels.
+    expect(names()[0]).toBe('fn_compute');
+    expect(names().at(-1)).toBe('rack_g03');
+    sortOn('Kind');
     expect(names()[0]).toBe('rack_g03');
-    expect(names().at(-1)).toBe('os_rocky9');
+    expect(names()[1]).toBe('os_rocky9');
     expect(simulated).toEqual(given);
     // Only these three sort.
     expect(within(screen.getAllByRole('columnheader')[3]!).queryByRole('button')).toBeNull();
+  });
+
+  it('gives the merge order back on the third click', () => {
+    renderTab();
+    sortOn('Group');
+    sortOn('Group');
+    expect(names()).toEqual([...IN_MERGE_ORDER].sort().reverse());
+    sortOn('Group');
+    expect(names()).toEqual(IN_MERGE_ORDER);
   });
 });
 

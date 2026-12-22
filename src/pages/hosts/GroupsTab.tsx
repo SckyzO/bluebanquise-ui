@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { KIND_LABELS, KIND_SWATCHES } from '../../components/groupKinds';
 import { ToggleChip } from '../../components/ToggleChip';
 import type { GroupKind, ProbeGroup } from '../../data/model';
-import { drainsNode } from '../../data/rules';
+import { drainsNode, runsOverSsh } from '../../data/rules';
 
 const KINDS = Object.keys(KIND_LABELS) as GroupKind[];
 
@@ -40,7 +40,7 @@ const ABOVE_ROW_LINK = 'focus-visible:focus-indicator relative z-1 cursor-help';
 const PROBE_CHIP =
   'inline-block max-w-full rounded-md border bg-gray-50 px-2 py-0.5 font-mono text-xs wrap-anywhere dark:bg-black/20';
 
-/** A probe and its arguments; a dashed one, which its tooltip explains, runs on the management host. */
+/** A probe and its arguments; a dashed one runs on the management host. */
 function Probe({ id, args }: ProbeGroup['probes'][number]) {
   const text = (
     <>
@@ -53,17 +53,18 @@ function Probe({ id, args }: ProbeGroup['probes'][number]) {
       )}
     </>
   );
-  // The pack runs the ssh_ probes on the host itself.
-  if (id.startsWith('ssh_')) {
+  if (runsOverSsh(id)) {
     return <span className={`${PROBE_CHIP} border-(--color-border)`}>{text}</span>;
   }
+  // The chip says it to a screen reader; hidden from it, the tooltip is not read as well.
   return (
-    <Tooltip content="Runs on the management host">
+    <Tooltip content={<span aria-hidden>Runs on the management host</span>}>
       <span
         tabIndex={0}
         className={`${PROBE_CHIP} ${ABOVE_ROW_LINK} border-dashed border-gray-400 dark:border-gray-500`}
       >
         {text}
+        <span className="sr-only">, runs on the management host</span>
       </span>
     </Tooltip>
   );
@@ -72,17 +73,22 @@ function Probe({ id, args }: ProbeGroup['probes'][number]) {
 /** Whether the group sets an on-fail command, in full in a tooltip, on hover and keyboard focus. */
 function OnFail({ command }: { command: string }) {
   return (
-    <Tooltip
-      maxWidth="max-w-[min(40rem,90vw)]"
-      content={<span className="font-mono wrap-anywhere">{command}</span>}
-    >
-      <span
-        tabIndex={0}
-        className={`${ABOVE_ROW_LINK} rounded-sm underline decoration-dotted underline-offset-3`}
+    // A block of the word's own width, which keeps it on the line of the other cells.
+    <div className="w-fit">
+      <Tooltip
+        block
+        position="bottom"
+        maxWidth="max-w-[min(40rem,90vw)]"
+        content={<span className="font-mono wrap-anywhere">{command}</span>}
       >
-        {drainsNode(command) ? 'Yes, drain' : 'Yes'}
-      </span>
-    </Tooltip>
+        <span
+          tabIndex={0}
+          className={`${ABOVE_ROW_LINK} rounded-sm underline decoration-dotted underline-offset-3`}
+        >
+          {drainsNode(command) ? 'Yes, drain' : 'Yes'}
+        </span>
+      </Tooltip>
+    </div>
   );
 }
 
@@ -107,7 +113,7 @@ const COLUMNS: ColumnDef<ProbeGroup>[] = [
       </span>
     ),
     sortable: true,
-    sortValue: (g) => KIND_LABELS[g.kind],
+    sortValue: (g) => KINDS.indexOf(g.kind),
   },
   {
     key: 'hosts',
@@ -227,6 +233,7 @@ export function GroupsTab({
         <ErrorState title="Could not read the groups" description={error} onRetry={onRetry} />
       ) : (
         <DataTable
+          aria-label="Groups"
           data-shortcut-filter=""
           rows={shown}
           columns={COLUMNS}
@@ -234,6 +241,8 @@ export function GroupsTab({
           rowHref={hostsHref}
           searchValue={search}
           onSearchChange={setSearch}
+          // No column filters: only the table's "Clear filters" calls this, and it empties the search.
+          onFiltersChange={() => setPicked(null)}
           labels={{ searchPlaceholder: 'Search groups and probes…' }}
           pagination={false}
           loading={groups === null}

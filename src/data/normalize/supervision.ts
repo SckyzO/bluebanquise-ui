@@ -1,5 +1,6 @@
 // Supervision events, probe configuration and last pass of a host.
 import { checkLabel } from '../checks';
+import { runsOverSsh } from '../rules';
 import type {
   ClusterEvent,
   GroupKind,
@@ -67,7 +68,7 @@ export function fromSupervisionConfig(wire: SupervisionHostConfig): ProbeConfig 
   return {
     groups: wire.groups.map(({ name, hosts }) => ({ name, kind: groupKind(name), hosts })),
     probes: ids.map((id) => ({ id, args: argsText(wire.probes[id]) })),
-    gate: wire.drift_check.value || ids.some((id) => id.startsWith('ssh_')),
+    gate: wire.drift_check.value || ids.some(runsOverSsh),
     driftCheck: wire.drift_check,
     onFail: wire.actions.on_fail ?? null,
     sshUser: wire.ssh_username,

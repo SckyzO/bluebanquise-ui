@@ -49,6 +49,27 @@ describe('ProbeSources', () => {
     expect(within(card).getAllByText('on the management host')).toHaveLength(1);
   });
 
+  it('says it of any probe that does not run over SSH, once it wins', () => {
+    const { config } = supervisionOf('g042');
+    const { card } = renderCard('g042', {
+      probes: [
+        ...config.probes,
+        {
+          id: 'check_switch_port',
+          args: { value: '', group: 'rack_g03', overrides: [{ group: 'fn_gpu', value: '1' }] },
+        },
+      ],
+    });
+    const [gpu, hw, , rack] = blocks(card);
+    const where = (block: HTMLElement) =>
+      within(block)
+        .queryAllByText('on the management host')
+        .map((e) => e.closest('li')!.textContent);
+    expect(where(gpu)).toEqual([]);
+    expect(where(hw)).toEqual([expect.stringMatching(/^check_bmc/)]);
+    expect(where(rack)).toEqual([expect.stringMatching(/^check_switch_port/)]);
+  });
+
   it('says overridden to a screen reader', () => {
     const { card } = renderCard('g042');
     const line = within(card).getByText('rack_g03 wins').closest('li');
