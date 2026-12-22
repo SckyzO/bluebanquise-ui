@@ -103,6 +103,13 @@ function AlertNotifier() {
   return null;
 }
 
+// Keeps the first-seen times whatever page is open. Only with a Director, as useIdentify: the store
+// of a live site takes no write yet.
+function FirstSeenReporter() {
+  useReportFirstSeen();
+  return null;
+}
+
 export function Shell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -118,8 +125,6 @@ export function Shell() {
   const director = useDirector();
   const openLink = useOpenLink();
   useIdentify();
-  // Here, so the first-seen times are kept whatever page is open.
-  useReportFirstSeen();
   useGlobalShortcuts(() => setHelpOpen(true));
   useRouteFocus();
 
@@ -269,7 +274,12 @@ export function Shell() {
         onShowShortcuts={() => setHelpOpen(true)}
       />
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
-      {director !== null && <DirectorHost director={director} />}
+      {director !== null && (
+        <>
+          <FirstSeenReporter />
+          <DirectorHost director={director} />
+        </>
+      )}
       <Toaster />
     </BatchRunner>
   );

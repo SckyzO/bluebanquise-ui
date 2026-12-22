@@ -79,9 +79,10 @@ test-e2e: ## Playwright e2e against the dev server (compose network, no host por
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
 
-test-build: ## Check dist/: no JavaScript chunk passes 500 kB, the full icon set loads on demand (run after make build)
+test-build: ## Check dist/: no JavaScript chunk passes 500 kB, the full icon set loads on demand, a live site never loads the simulator (run after make build)
 	tests/build/chunk-size.sh
 	tests/build/icon-chunk.sh
+	tests/build/live-chunk.sh
 
 # A merge that changes pnpm-lock.yaml leaves node_modules behind it, and make check would fail on
 # "Cannot find module". pnpm keeps the lockfile it installed in node_modules/.pnpm/lock.yaml: when the
