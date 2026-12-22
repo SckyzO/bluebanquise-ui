@@ -43,8 +43,14 @@ run_id="bbui-screens-$$"
 network="$run_id"
 src=$(mktemp -d)
 
+. tests/teardown.sh
+
+remove() {
+  docker rm -f "$run_id-playwright" "$run_id-base" "$run_id-head" > /dev/null 2>&1 || true
+}
 cleanup() {
-  docker rm -f "$run_id-base" "$run_id-head" > /dev/null 2>&1 || true
+  end_child remove
+  remove
   docker network rm "$network" > /dev/null 2>&1 || true
   docker image rm "$base_image" "$head_image" > /dev/null 2>&1 || true
   rm -rf "$src"
@@ -54,12 +60,12 @@ trap cleanup EXIT
 # The base's own tree, from git (its .dockerignore included), and the working tree as make image
 # builds it, uncommitted changes included.
 git archive "$sha" | tar -x -C "$src"
-docker build -t "$base_image" "$src"
-docker build -t "$head_image" .
+spawn docker build -t "$base_image" "$src"
+spawn docker build -t "$head_image" .
 
 docker network create "$network" > /dev/null
 start() { # name, image
-  docker run -d --name "$1" --network "$network" --read-only --tmpfs /tmp "$2" > /dev/null
+  docker run -d --name "$1" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp "$2" > /dev/null
   for _ in $(seq 1 30); do
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$1")" = healthy ] && return 0
     sleep 1
@@ -74,7 +80,7 @@ start "$run_id-head" "$head_image"
 picture() { # side (base or head), server, playwright test arguments...
   local side="$1" server="$2"
   shift 2
-  docker run --rm --network "$network" \
+  spawn docker run --rm --network "$network" --name "$run_id-playwright" --label "$E2E_LABEL" \
     -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$PWD:/workspace" -v "$PWD/.git:/workspace/.git:ro" -w /workspace \
     -e PLAYWRIGHT_BASE_URL="http://$server:8080" -e SCREENS_SIDE="$side" -e SCREENS_RESULTS="$results" \

@@ -6,6 +6,10 @@ services:
     image: bluebanquise-ui-dev:latest
     user: '${UID:-1000}:${GID:-1000}'
     working_dir: /workspace
+    # The lock file of the make test-e2e that started it (tests/e2e-dev.sh), empty under make dev: the
+    # next run removes what a killed one left (tests/e2e-lock.sh).
+    labels:
+      org.bluebanquise-ui.e2e-lock: '${E2E_RUN_LOCK:-}'
     environment:
       HOME: /home/node
     volumes:
@@ -33,6 +37,8 @@ services:
     image: mcr.microsoft.com/playwright:v1.64.1-noble
     user: '${UID:-1000}:${GID:-1000}'
     working_dir: /workspace
+    labels:
+      org.bluebanquise-ui.e2e-lock: '${E2E_RUN_LOCK:-}'
     volumes:
       - .:/workspace
       - ./.git:/workspace/.git:ro

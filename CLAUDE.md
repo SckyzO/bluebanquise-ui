@@ -21,7 +21,7 @@ Everything runs in containers. The host needs `docker`, `make`, `git` and `flock
 - `src/store/`: the store's rules, plain TypeScript that the simulator calls now and the server from S3: `checks.ts`, `claims.ts`, `plans.ts`, `board.ts`, `roles.ts` and `entries.ts`. `operations.ts` types the store's operations and `contract.ts` drives them, run on the simulated store by `src/sim/store.test.ts`.
 - `src/data/`: `wire.ts` (real API formats), `normalize/` (wire to model, the future phase-2 adapters), `model.ts`, `rules.ts` (BlueBanquise rules), `source.ts` (`DataSource`, `useSnapshot`, `useHostDetail`).
 - `src/app/` (shell, routes, roles, palette, notifications, Director UI), `src/pages/`, `src/components/`.
-- `tests/e2e/` (Playwright), `tests/make/` (shell check of `make run`), `tests/build/` (chunk size check of `dist/`), `tests/screens/` (`make test-screens`: the pages it pictures, its Playwright config and its script), `docker/` (runtime image), `.github/workflows/` (`ci.yml`, `release.yml`).
+- `tests/e2e/` (Playwright), `tests/make/` (shell check of `make run`), `tests/build/` (chunk size check of `dist/`), `tests/screens/` (`make test-screens`: the pages it pictures, its Playwright config and its script), `tests/workers.ts` (how many browsers Playwright starts), `tests/teardown.sh` (sourced by the scripts that start the e2e containers, so that a stopped run removes them), `docker/` (runtime image), `.github/workflows/` (`ci.yml`, `release.yml`).
 
 ## Rules that must keep holding
 

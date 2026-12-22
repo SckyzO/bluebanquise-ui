@@ -16,6 +16,9 @@ if [ -L "$E2E_LOCK" ]; then
   echo "e2e-lock: $E2E_LOCK is a symbolic link, refusing to use it as the lock" >&2
   exit 1
 fi
+# One lock file, one name, whatever way its path was written: the e2e runs label their containers with it.
+E2E_LOCK="$(cd "$(dirname "$E2E_LOCK")" && pwd -P)/$(basename "$E2E_LOCK")"
+export E2E_LOCK
 # This run, its parent or a process further up that has the lock file open holds the lock: an outer
 # flock on it around a make target that takes it (with -o, the lock is not handed down, so the
 # parents are read too), or a locked command that starts another locked one. Taking it here would
@@ -38,5 +41,15 @@ done
 if ! flock -n 9; then
   echo "e2e-lock: another heavy run holds $E2E_LOCK, waiting for it to end" >&2
   flock 9
+fi
+# With the lock held, no e2e run of this lock is alive: a container that carries it was left by one
+# that was killed outright (SIGKILL runs no trap, see tests/teardown.sh), and would run beside this
+# one. Only the e2e scripts set that label. Without docker, or with a daemon that does not answer,
+# there is nothing to remove here: the command says so itself if it needs it.
+leftovers=$(docker ps -aq --filter "label=org.bluebanquise-ui.e2e-lock=$E2E_LOCK" 2> /dev/null || true)
+if [ -n "$leftovers" ]; then
+  echo "e2e-lock: removing the containers a killed e2e run left behind" >&2
+  # shellcheck disable=SC2086 # One id per word.
+  docker rm -f $leftovers > /dev/null || true
 fi
 exec "$@"

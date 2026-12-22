@@ -5,6 +5,8 @@
 # Everything it starts is removed on exit, success or not. Usage: docker/e2e-image.sh <image>
 set -euo pipefail
 
+. "$(dirname "$0")/../tests/teardown.sh"
+
 image="${1:?usage: e2e-image.sh <image>}"
 playwright="mcr.microsoft.com/playwright:v1.64.1-noble"
 run_id="bbui-e2e-$$"
@@ -16,8 +18,12 @@ base="$run_id-base"
 mounted="$run_id-mounted"
 template_dir=$(mktemp -d)
 
+remove() {
+  docker rm -f "$run_id-playwright" "$good" "$bad" "$kpi" "$base" "$mounted" "$run_id-early" > /dev/null 2>&1 || true
+}
 cleanup() {
-  docker rm -f "$good" "$bad" "$kpi" "$base" "$mounted" "$run_id-early" > /dev/null 2>&1 || true
+  end_child remove
+  remove
   rm -rf "$template_dir"
   docker network rm "$network" > /dev/null 2>&1 || true
 }
@@ -26,7 +32,7 @@ trap cleanup EXIT
 start() { # name, extra docker run args...
   local name="$1"
   shift
-  docker run -d --name "$name" --network "$network" --read-only --tmpfs /tmp "$@" "$image" > /dev/null
+  docker run -d --name "$name" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp "$@" "$image" > /dev/null
   for _ in $(seq 1 30); do
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$name")" = healthy ] && return 0
     sleep 1
@@ -95,7 +101,7 @@ case "$served" in
     ;;
 esac
 
-docker run --rm --network "$network" \
+spawn docker run --rm --network "$network" --name "$run_id-playwright" --label "$E2E_LABEL" \
   -u "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD:/workspace" -v "$PWD/.git:/workspace/.git:ro" -w /workspace \
   -e PLAYWRIGHT_BASE_URL="http://$good:8080" \
@@ -122,7 +128,7 @@ check_stop "$good" "a running server"
 
 # A SIGTERM right after `docker run`, before the server listens, must stop it too.
 early="$run_id-early"
-docker run -d --name "$early" --network "$network" --read-only --tmpfs /tmp "$image" > /dev/null
+docker run -d --name "$early" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp "$image" > /dev/null
 # Wait for Node's SIGTERM handler (bit 0x4000 of SigCgt): PID 1 drops a signal that comes before it.
 caught=0
 for _ in $(seq 1 100); do

@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { WORKERS } from '../workers';
 import { RESULTS } from './results';
 
 // `make test-screens` runs this twice in the Playwright container (tests/screens/screens.sh): first
@@ -22,6 +23,7 @@ export default defineConfig({
     toHaveScreenshot: { threshold: 0, maxDiffPixels: 0 },
   },
   fullyParallel: true,
+  workers: WORKERS,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   // The charts draw their lines for 500 ms with requestAnimationFrame, which neither a frozen clock

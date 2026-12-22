@@ -64,19 +64,17 @@ typecheck: ## tsc --noEmit
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test tears its lab down, that each worktree's e2e image has its own tag, that the compose services never run as root, and that make help lists every documented target (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test tears its lab down, that a stopped e2e run leaves no container behind, that each worktree's e2e image has its own tag, that the compose services never run as root, and that make help lists every documented target (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
 	tests/make/lab.sh
+	tests/make/e2e-teardown.sh
 	tests/make/image-tags.sh
 	tests/make/compose-user.sh
 	tests/make/help-targets.sh
 
-# The dev server is started by compose for the run; its host port is left to Docker (DEV_PORT=0),
-# so a port 5173 taken by another project does not matter: Playwright reaches it as http://bluebanquise-ui:5173.
 test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed)
-	tests/e2e-lock.sh sh -c 'DEV_PORT=0 docker compose run --rm playwright node_modules/.bin/playwright test; \
-		status=$$?; docker compose --profile e2e down; exit $$status'
+	tests/e2e-lock.sh tests/e2e-dev.sh
 
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
