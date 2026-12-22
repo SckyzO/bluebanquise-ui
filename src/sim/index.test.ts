@@ -186,7 +186,9 @@ describe('createSimulatorSource', () => {
       checks.map(({ id, args }) => ({ id, args }));
     for (const h of hosts) {
       const name = h.inv.name;
-      expect(list(source.hostDetail(name)!.supervision.probes), name).toEqual(list(h.checks.probes));
+      expect(list(source.hostDetail(name)!.supervision.probes), name).toEqual(
+        list(h.checks.probes)
+      );
     }
   });
 
