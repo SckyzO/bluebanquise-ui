@@ -17,7 +17,8 @@ const TABS = defineTabs(['hosts', 'groups']);
 const selectHosts = (s: Snapshot) => s.hosts;
 
 /**
- * Every host of the cluster and, in a second tab, the inventory groups that give them their probes.
+ * Every host of the cluster and, in a second tab, the inventory groups that have a
+ * block in `bluebanquise_supervision_checks`.
  * The `state` parameter holds the picked federated states (the watch list links here with the
  * states that need a look), `group` the inventory group whose hosts are listed. A viewer gets the
  * list, which says no more than the map, but may not read the groups: no tabs, and `tab` and

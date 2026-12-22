@@ -35,10 +35,10 @@ describe('ProbeSources', () => {
     );
     const [gpu, hw, os, rack, ...rest] = blocks(card);
     expect(rest).toEqual([]);
-    expect(gpu).toHaveTextContent(/^1fn_gpuFunction64 hosts/);
-    expect(hw).toHaveTextContent(/^2hw_dell_xe8640Hardware64 hosts/);
-    expect(os).toHaveTextContent(/^3os_rocky9OS488 hosts/);
-    expect(rack).toHaveTextContent(/^4rack_g03Custom16 hosts/);
+    expect(gpu).toHaveTextContent(/^1fn_gpuFunction64 hosts of fn_gpu/);
+    expect(hw).toHaveTextContent(/^2hw_dell_xe8640Hardware64 hosts of hw_dell_xe8640/);
+    expect(os).toHaveTextContent(/^3os_rocky9OS488 hosts of os_rocky9/);
+    expect(rack).toHaveTextContent(/^4rack_g03Custom16 hosts of rack_g03/);
   });
 
   it('links each host count to the hosts of the group, the first focus stop of its block', () => {
@@ -52,13 +52,13 @@ describe('ProbeSources', () => {
     const { value } = supervisionOf('g042').config.onFail!;
     expect(stops).toEqual([
       [
-        ['64 hosts', '/hosts?group=fn_gpu'],
+        ['64 hosts of fn_gpu', '/hosts?group=fn_gpu'],
         // The on-fail command, whose tooltip opens on focus.
         [value, null],
       ],
-      [['64 hosts', '/hosts?group=hw_dell_xe8640']],
-      [['488 hosts', '/hosts?group=os_rocky9']],
-      [['16 hosts', '/hosts?group=rack_g03']],
+      [['64 hosts of hw_dell_xe8640', '/hosts?group=hw_dell_xe8640']],
+      [['488 hosts of os_rocky9', '/hosts?group=os_rocky9']],
+      [['16 hosts of rack_g03', '/hosts?group=rack_g03']],
     ]);
   });
 
@@ -218,7 +218,7 @@ describe('ProbeSources', () => {
       groups: [...config.groups, { name: 'rack_empty', kind: 'custom', hosts: 1 }],
     });
     const last = blocks(card).at(-1)!;
-    expect(last).toHaveTextContent(/^5rack_emptyCustom1 host$/);
+    expect(last).toHaveTextContent(/^5rack_emptyCustom1 host of rack_empty$/);
     expect(within(last).queryByRole('list')).toBeNull();
   });
 });

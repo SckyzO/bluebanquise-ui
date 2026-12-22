@@ -175,7 +175,7 @@ export function HostsTab({
     setParams((current) => withParams(current, [param], new URLSearchParams()), {});
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="State" className="flex flex-wrap gap-2">
           {WORST_FIRST.map((state) => (

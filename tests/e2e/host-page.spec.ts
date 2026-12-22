@@ -163,10 +163,10 @@ test('a group of the probe sources lights the checks it gives, by pointer and ke
 
   // From the last group's link, Shift+Tab goes up to the one before, os_rocky9, which gives no check.
   // The focus scrolls the page under a pointer at rest: the group it brings there lights nothing.
-  await card.getByRole('link', { name: '16 hosts' }).focus();
+  await card.getByRole('link', { name: '16 hosts of rack_g03' }).focus();
   await expect(lit).toContainText('Filesystem usage');
   await page.keyboard.press('Shift+Tab');
-  await expect(card.getByRole('link', { name: '488 hosts' })).toBeFocused();
+  await expect(card.getByRole('link', { name: '488 hosts of os_rocky9' })).toBeFocused();
   await expect(lit).toHaveCount(0);
 });
 

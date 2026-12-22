@@ -2,10 +2,10 @@ import { Badge, Link } from '@sckyzo/cosmos-react';
 import { Layers } from 'lucide-react';
 import { useMemo, useRef, type ReactNode } from 'react';
 import type { ProbeConfig } from '../../data/model';
-import { Command } from '../../components/Command';
 import { KIND_LABELS, KIND_SWATCHES } from '../../components/groupKinds';
 import { Panel } from '../../components/Panel';
 import { drainsNode, runsOverSsh } from '../../data/rules';
+import { Command } from './Command';
 import { ON_FAIL_KEY, groupBlocks, isProbe, type Line } from './probeSources';
 
 /** The round mark at the start of a block: its place in the merge order. */
@@ -178,7 +178,8 @@ export function ProbeSources({
                     href={`/hosts?${new URLSearchParams({ group: name })}`}
                     className="ms-auto whitespace-nowrap"
                   >
-                    {hosts} {hosts === 1 ? 'host' : 'hosts'}
+                    {hosts} {hosts === 1 ? 'host' : 'hosts'}{' '}
+                    <span className="sr-only">of {name}</span>
                   </Link>
                 </div>
                 {lines.length > 0 && (

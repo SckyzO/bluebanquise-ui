@@ -113,7 +113,7 @@ describe('Probes', () => {
 
   it('lights them on keyboard focus too', () => {
     const probes = renderProbes('g042');
-    const link = within(block('rack_g03')).getByRole('link', { name: '16 hosts' });
+    const link = within(block('rack_g03')).getByRole('link', { name: '16 hosts of rack_g03' });
     fireEvent.focus(link);
     expect(lit(probes)).toEqual(['Filesystem usage']);
     fireEvent.blur(link);
