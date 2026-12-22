@@ -178,6 +178,16 @@ describe('the Shell of a live site', () => {
     expect(screen.getByRole('button', { name: /jdoe/ })).toBeInTheDocument();
   });
 
+  it('does not say that all is well in the bell while Alertmanager is missing', () => {
+    live(JDOE);
+    fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
+    const panel = screen.getByRole('dialog', { name: 'Notifications' });
+    expect(panel).toHaveTextContent(
+      'Not connected yetAlerts need Alertmanager. They come with a next version.'
+    );
+    expect(panel).not.toHaveTextContent('No notification');
+  });
+
   it('ignores what a demo saved in the browser over the configuration', () => {
     saveOverrides({ clusterName: 'atlas', links: { grafana: 'http://mg1:3000/d/bb-node/node' } });
     live(JDOE);

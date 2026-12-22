@@ -213,5 +213,6 @@ describe('the notifications bell', () => {
     bell([]);
     fireEvent.click(trigger());
     expect(screen.getByText('No notification')).toBeInTheDocument();
+    expect(screen.getByText('Alerts and finished jobs show up here.')).toBeInTheDocument();
   });
 });
