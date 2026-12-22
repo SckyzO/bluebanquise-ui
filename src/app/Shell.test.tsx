@@ -134,7 +134,7 @@ describe('the Shell of a live site', () => {
     live(AKIM);
     const menu = openMenu('akim');
     expect(menu).toHaveTextContent(
-      /akimviewerSigned in as akimTo sign out, close the browser\.Profile$/
+      /akimviewerSigned in as akim \(viewer\)To sign out, close the browser\.Profile$/
     );
     expect(within(menu).getByText('viewer')).toBeInTheDocument();
     expect(within(menu).getAllByRole('menuitem')).toHaveLength(1);

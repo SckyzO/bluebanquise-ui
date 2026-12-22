@@ -24,7 +24,7 @@ test.describe('an operator', () => {
     await expect(page.getByText('Not connected yet').first()).toBeVisible();
     expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
     await page.getByRole('button', { name: 'jdoe' }).click();
-    await expect(page.getByText('Signed in as jdoe')).toBeVisible();
+    await expect(page.getByText('Signed in as jdoe (operator)')).toBeVisible();
     await page.keyboard.press('Escape');
 
     // Every page of the sidebar: a page may load a module of its own.
