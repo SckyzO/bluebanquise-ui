@@ -1,6 +1,6 @@
 # The BBUI store and its server (phase 2)
 
-Status: approved by the maintainer (2026-12-15). Corrected on 2026-12-21 where the code differs, while planning S2: what the board is built from and where (section 14), the catch-up rule and the preferences and configuration validation, which nothing outside the UI calls before S5 and S6 (sections 9 and 14, "Tests", "Files", "Delivery").
+Status: approved by the maintainer (2026-12-15). Corrected on 2026-12-21 where the code differs, while planning S2: what the board is built from and where (section 14), the catch-up rule and the preferences and configuration validation, which nothing outside the UI calls before S5 and S6 (sections 9 and 14, "Tests", "Files", "Delivery"). Corrected on 2026-12-22 by the sources spec, `2026-12-22-real-sources-design.md`: where the UI reads the mode (section 2), the relay's paths (section 6), and what is left to S3 ("Delivery").
 
 This spec designs the backend BBUI gets in phase 2: a small server with its own database, next to the BlueBanquise packs. It is designed now and coded in phase 2. Nothing here is built before its consumer exists.
 
@@ -192,8 +192,8 @@ users: /etc/bluebanquise/webui/users.yml + users.d/*.yml, mounted read-only into
 **The image.** A single runtime stage on Node, pinned by digest like the build stage. It runs as an unprivileged user with a read-only root filesystem, `/tmp` writable, and `/var/lib/bluebanquise-ui` as the data volume in live mode. The server:
 
 - serves `dist/` with today's rules: hashed assets `immutable` for a year, `index.html` `no-cache`, the SPA fallback, and on every answer the headers of `docker/security-headers.conf` (CSP, `nosniff`, `no-referrer`, `DENY`). nginx leaves the image. The image's end-to-end tests prove the swap changes nothing (section "Tests");
-- renders `config.json` from the `BBUI_*` variables at start, as the nginx template does today, with the same checks and fallbacks. It gains `mode` and `basePath`.
-  - **Templates sites already mount keep working** (two-phase rule, my call). The server reads a template mounted at `/etc/bluebanquise-ui/config.json.template`, or else at today's `/etc/nginx/templates/config.json.template` (the README's way to set `kpis`), or else its built-in one. It substitutes exactly what nginx's start script substitutes: the defined `BBUI_*` variables, nothing else. A test renders the same templates both ways and compares. The old path logs a deprecation line, and goes two releases later.
+- renders `config.json` from the `BBUI_*` variables at start, as the nginx template does today, with the same checks and fallbacks. The mode and the base path are in meta tags of `index.html`, not here: a template that a site mounts would not carry them, and a broken one would show the simulator on a live site.
+  - **Templates sites already mount keep working** (two-phase rule, my call). The server reads a template mounted at `/etc/bluebanquise-ui/config.json.template`, or else at today's `/etc/nginx/templates/config.json.template` (the README's way to set `kpis`), or else its built-in one. It substitutes exactly what nginx's start script substitutes: the defined `BBUI_*` variables, nothing else (in live mode, a known variable that is not set becomes an empty string). A test renders the same templates both ways and compares. The old path logs a deprecation line, and goes two releases later.
 - answers `GET /healthz` (the process is up) and `GET /readyz` (live: the database is open and migrated, and the worker has read the packs once). Both are outside the base path, so Apache never serves them. The image's `HEALTHCHECK` calls `/healthz` through the server's own `healthcheck` command, because the image has no wget;
 - answers `GET /metrics` in Prometheus format, outside the base path, for a Prometheus on the same host. It exposes `bbui_worker_last_tick_timestamp_seconds`, `bbui_worker_leader`, `bbui_store_revision`, `bbui_db_size_bytes`, `bbui_http_requests_total{route,code}`, `bbui_pack_read_errors_total{pack}` and `bbui_history_gaps_total` (my call). A site can alert when the worker stops.
 
@@ -217,7 +217,7 @@ users: /etc/bluebanquise/webui/users.yml + users.d/*.yml, mounted read-only into
 | `BBUI_USERS_DIR` | `/etc/bluebanquise/webui` | Holds `users.yml` and `users.d/` |
 | `BBUI_PACKS_URL` | `http://127.0.0.1/webui` | Where the worker reads the packs, through Apache |
 | `BBUI_SERVICE_USER` | `bbui` | The worker's account |
-| `BBUI_SERVICE_PASSWORD_FILE` | none | Its password, as a secret; live mode does not start without it |
+| `BBUI_SERVICE_PASSWORD_FILE` | none | Its password, as a secret; from S5 on, live mode does not start without it |
 | `BBUI_ALERTMANAGER_API` | `http://127.0.0.1:9093` | For the worker; the relay uses it too later |
 
 The relay adds `BBUI_PROMETHEUS_API` and `BBUI_LOKI_API` with the sources spec. Live mode refuses to start, with one clear line, when one of its required variables is missing or invalid. Demo mode reads none of them.
@@ -365,9 +365,10 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 
 - Paths: `<base>/relay/alertmanager/…`, `<base>/relay/prometheus/…` and `<base>/relay/loki/…`, toward the `BBUI_*_API` addresses.
 - **An allow-list per tool:**
-  - Alertmanager: `GET api/v2/alerts`, `GET api/v2/silences`, `POST api/v2/silences`, `DELETE api/v2/silence/<id>` and `GET api/v2/status`;
-  - Prometheus: `GET` or `POST` on `api/v1/query`, `query_range`, `series` and `labels`;
-  - Loki: `loki/api/v1/query_range` and `query`. Live tail goes through polling, so no WebSocket.
+  - Alertmanager: `GET api/v2/alerts`, `GET api/v2/silences`, `POST api/v2/silences` and `DELETE api/v2/silence/<id>`;
+  - Prometheus: `GET` on `api/v1/query`, `query_range` and `alerts`;
+  - Loki: `GET` on `loki/api/v1/query_range` and `label/<name>/values`. Live tail goes through polling, so no WebSocket;
+  - slurmrestd: `GET` on its jobs, with a token that the server holds.
 
   Anything else gets 404. Prometheus' admin API can never be reached.
 - **Role checks:** a viewer reads alerts and runs Prometheus queries (the Overview), but gets no Loki and no silence writes, as the README says.
@@ -670,7 +671,7 @@ The order of phase 2 (maintainer):
 1. **S1 and S2 of this spec.** They need nothing from the rest of phase 2, and they are the only part to plan now.
 2. **The lab,** with its own spec (see "Out of scope").
 3. **The sources,** with their own spec, built and tested against the lab. Live mode in the UI comes from them.
-4. **S3 to S8 of this spec,** built and tested against the lab.
+4. **S3 to S8 of this spec,** built and tested against the lab. S3 can start after the first pull request of the sources, which brings the live mode and the logins.
 
 Each pull request leaves a working app and adds no code without a user.
 
@@ -678,7 +679,7 @@ Each pull request leaves a working app and adds no code without a user.
 |---|---|---|---|
 | S1 | `feat(server): serve the UI from a Node server` | `server/http/` for static files, headers, `config.json` with today's template paths, health and metrics; the base path; the Node runtime image without nginx; demo mode only | Nothing |
 | S2 | `refactor(store): share the store rules between the simulator and the server` | `src/store/`, the contract suite on the simulated store; no behavior change. The catch-up rule comes with S5, the preferences and configuration validation with S6 | 10.5 (all of the store's simulated rules exist) |
-| S3 | `feat(server): live mode with the packs' logins and the database` | `BBUI_MODE=live`, users files, roles, audit lines, both engines, migrations with the copy, `/me`, `/status`, `hash-password`, `backup`; the user menu in live mode | S1, the lab, the sources' live mode |
+| S3 | `feat(server): the database in live mode` | The database in live mode: both engines, migrations with the copy, `last_visit` in `/me`, `/status`, `hash-password`, `backup`. The live mode, the logins, `/me` and the user menu come with the sources' first pull request | S1, the lab, the sources' first pull request |
 | S4 | `feat(store): notes, claims, logbook, journal and board over HTTP` | The endpoints of #51 and #52; redaction with "Remove text…"; `storeHttp.ts`; the contract suite on SQLite and PostgreSQL | S2, S3 |
 | S5 | `feat(worker): plans, claim ends and silence expiry` | The lock, the tick, the reads, the return of what a plan took out, the catch-up rule, `waiting` and Start now, gaps | S4 |
 | S6 | `feat(store): preferences and site configuration in the store` | The preferences and configuration validation in shared code; preferences with the one-time import, appearance painting, overrides with the deployed values, retention setting | S3 |
