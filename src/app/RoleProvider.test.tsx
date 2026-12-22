@@ -65,6 +65,15 @@ describe('RequireOperator', () => {
     expect(screen.getByText('Switch to the operator role from the user menu.')).toBeInTheDocument();
   });
 
+  it('locks the page of an operator whom a live site makes a viewer', () => {
+    const { session, become } = sessionOf({ user: 'akim', role: 'operator' });
+    render(<RoleProvider session={session}>{page}</RoleProvider>);
+    expect(screen.getByText('the page')).toBeInTheDocument();
+    act(() => become({ user: 'akim', role: 'viewer' }));
+    expect(screen.queryByText('the page')).toBeNull();
+    expect(screen.getByText('Logs need the operator level')).toBeInTheDocument();
+  });
+
   it('tells a viewer of a live site where the role is set', () => {
     const { session } = sessionOf({ user: 'akim', role: 'viewer' });
     render(<RoleProvider session={session}>{page}</RoleProvider>);

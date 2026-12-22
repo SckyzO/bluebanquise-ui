@@ -164,6 +164,16 @@ describe('the Shell of a live site', () => {
     expect(within(openMenu('akim')).getByText('operator')).toBeInTheDocument();
   });
 
+  it('locks the page of an operator whom the site makes a viewer', () => {
+    const { login } = live(JDOE, '/slurm');
+    expect(pages()).toEqual(['Overview', 'Operations', 'Hosts', 'Slurm', 'Alerts', 'Logs']);
+    expect(main()).toHaveTextContent('This page needs the Slurm pack.');
+    login({ user: 'jdoe', role: 'viewer' });
+    expect(pages()).toEqual(['Overview', 'Operations', 'Hosts', 'Alerts']);
+    expect(main()).toHaveTextContent('Slurm pages need the operator level');
+    expect(main()).not.toHaveTextContent('This page needs the Slurm pack.');
+  });
+
   it('says in a banner that the login is refused, and leaves the rest as it was', () => {
     const { refuse } = live(JDOE, '/slurm');
     expect(screen.queryByRole('alert')).toBeNull();
