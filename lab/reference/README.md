@@ -125,7 +125,7 @@ rule {
 - **One group per host.** A unit test (`lab/render/alloy.test.ts`) checks that every host of the simulator falls in exactly one rule, its own group. The render refuses a host name that is not a DNS label, since the regex would need it escaped.
 - **Off by default.** Without the variable, the role renders no rule.
 
-### 5. `gpu_nvidia` checks every GPU's temperature (a Supervision pack PR)
+### 5. `ssh_check_gpu_nvidia` checks every GPU's temperature (a Supervision pack PR)
 
 The Supervision pack's `ssh_check_gpu_nvidia` (`collections/management/roles/bluebanquise_supervision/files/probes/`) compares one temperature with its argument, 85 °C by default:
 
@@ -143,9 +143,9 @@ The query prints one line per GPU, and `head -n1` keeps the first. On a node wit
 
   When several GPUs are above it, they share the parentheses, separated by commas. The "Checks" column of the pack README would then say "temperature of every GPU".
 
-- **The simulator already does it.** Its probe reads each GPU in whole degrees, as nvidia-smi writes them, and writes the same message without `CRITICAL: ` (`hotGpus` in `src/sim/supervision.ts`). The `gpu_nvidia` tests in `src/sim/supervision.test.ts` cover the cases: a GPU at the argument passes, one a degree above fails, several GPUs above are all named, and a host that boots passes, since its GPUs have no reading yet.
+- **The simulator already does it.** Its probe reads each GPU in whole degrees, as nvidia-smi writes them, and writes the same message without `CRITICAL: ` (`hotGpus` in `src/sim/supervision.ts`). The `ssh_check_gpu_nvidia` tests in `src/sim/supervision.test.ts` cover the cases: a GPU at the argument passes, one a degree above fails, several GPUs above are all named, and a host that boots passes, since its GPUs have no reading yet.
 - **Shown by the GPU scenario.** At its first step (`make lab-scenario S=gpu`), GPU 2 of g042 heats toward 92 °C, and the simulated probe fails from its first pass above 85 °C. The script as written would pass until step 2, when an Xid line reaches the kernel log.
-- **What changes for a site.** A node with one GPU sees no change. On a node with several, a GPU other than the first above the argument now fails `gpu_nvidia`. The host goes into error until someone acknowledges it, and the site's `actions.on_fail`, if it has one, runs on that first error (the pack README's example drains the node in Slurm). That is the fix, and the collection's release notes should name it as a behaviour change.
+- **What changes for a site.** A node with one GPU sees no change. On a node with several, a GPU other than the first above the argument now fails `ssh_check_gpu_nvidia`. The host goes into error until someone acknowledges it, and the site's `actions.on_fail`, if it has one, runs on that first error (the pack README's example drains the node in Slurm). That is the fix, and the collection's release notes should name it as a behaviour change.
 
 ## What only the lab uses
 
