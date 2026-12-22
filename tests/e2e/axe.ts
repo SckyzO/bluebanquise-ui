@@ -25,14 +25,18 @@ const belowFold = (page: Page) =>
 /**
  * What axe finds wrong on the page as it is now, one line per element, as
  * "color-contrast (serious) on .hint: #6a7282 on #f3f4f6, 4.39 for 4.5:1"; empty when all is well.
- * A rule that axe could not run is a line too: it would otherwise pass without having looked.
+ * A rule that axe could not run is a line too: it would otherwise pass without having looked. What
+ * axe cannot decide is not: the contrast of a text that a sideways scroll hides, or of one letter.
  */
 export async function axeViolations(page: Page): Promise<string[]> {
   // axe reads no contrast below the fold, and its contrast rule stops with an error on a table that
-  // goes past it: the viewport grows to the whole page first.
-  const { width, height } = page.viewportSize()!;
-  await page.setViewportSize({ width, height: height + (await belowFold(page)) });
-  await expect.poll(() => belowFold(page)).toBe(0);
+  // goes past it: the viewport grows to the whole page first, and again if a line wraps meanwhile.
+  await page.evaluate(async () => void (await document.fonts.ready));
+  await expect(async () => {
+    const { width, height } = page.viewportSize()!;
+    await page.setViewportSize({ width, height: height + (await belowFold(page)) });
+    expect(await belowFold(page)).toBe(0);
+  }).toPass({ timeout: 10_000 });
 
   // Not addScriptTag: the runtime image's CSP refuses an inline script. evaluate goes through the
   // browser's debugger protocol, which the CSP does not stop.

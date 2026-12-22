@@ -37,7 +37,7 @@ Everything runs in containers. The host needs `docker`, `make`, `git` and `flock
 - Vitest's default timeout is 5 s. A test that runs the whole cluster for minutes of simulated time gets an explicit timeout as its third argument (`RACK_PLAY_TIMEOUT` in `src/sim/scenarios.test.ts`, `SOURCE_CHURN_TIMEOUT` in `src/sim/caps.test.ts`).
 - GitHub runners are about 2.2 times slower per core on the simulator tests. To reproduce a CI timeout locally, cap the CPU: `docker run --cpus=0.45 …` on the dev image with `pnpm vitest run <file>`. `--cpus=2` does not reproduce it.
 - End-to-end tests wait on conditions in the page, never on fixed sleeps.
-- `tests/e2e/axe.spec.ts` scans pages with axe-core, dark and light, desktop and phone, and fails on any violation; `tests/e2e/axe.ts` names the Cosmos faults it leaves out.
+- `tests/e2e/axe.spec.ts` scans pages with axe-core, dark and light, desktop and phone, and fails on any violation of axe's default rules; `tests/e2e/axe.ts` names the Cosmos faults it leaves out.
 
 ## Git and GitHub
 

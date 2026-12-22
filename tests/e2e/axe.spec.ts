@@ -37,6 +37,7 @@ for (const viewport of VIEWPORTS) {
           }, theme);
           await page.goto(url);
           await expect(ready(page)).toBeVisible();
+          await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
           expect(await axeViolations(page)).toEqual([]);
         });
       }
