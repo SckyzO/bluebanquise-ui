@@ -1,6 +1,6 @@
 import { Badge, Tooltip } from '@sckyzo/cosmos-react';
 import { Layers } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import type { GroupKind, ProbeConfig } from '../../data/model';
 import { Panel } from '../../components/Panel';
 import {
@@ -9,7 +9,6 @@ import {
   drainsNode,
   groupBlocks,
   isProbe,
-  type GroupBlock,
   type Line,
 } from './probeSources';
 
@@ -35,8 +34,11 @@ function Mark({ on = false, children }: { on?: boolean; children: ReactNode }) {
   );
 }
 
-/** An on-fail command on one line; its full text in a tooltip, on hover and on keyboard focus. */
-function Command({ command }: { command: string }) {
+/**
+ * An on-fail command on one line, struck through when it lost; its full text in a tooltip, on hover
+ * and on keyboard focus.
+ */
+function Command({ command, lost }: { command: string; lost: boolean }) {
   return (
     <span className="max-w-75 min-w-0">
       <Tooltip
@@ -46,7 +48,11 @@ function Command({ command }: { command: string }) {
       >
         <span
           tabIndex={0}
-          className="focus-visible:focus-indicator block cursor-help truncate rounded-md border border-(--color-border) bg-gray-50 px-2 py-0.5 font-mono text-xs text-(--color-text-primary) underline decoration-dotted underline-offset-3 dark:bg-black/20"
+          className={`focus-visible:focus-indicator block cursor-help truncate rounded-md border border-(--color-border) bg-gray-50 px-2 py-0.5 font-mono text-xs dark:bg-black/20 ${
+            lost
+              ? 'line-through'
+              : 'text-(--color-text-primary) underline decoration-dotted underline-offset-3'
+          }`}
         >
           {command}
         </span>
@@ -77,7 +83,7 @@ function SettingText({ line }: { line: Line }) {
     <>
       <span className="shrink-0">{name}</span>{' '}
       {key === ON_FAIL_KEY ? (
-        <Command command={value} />
+        <Command command={value} lost={wonBy !== null} />
       ) : (
         <b className={wonBy === null ? 'font-medium text-(--color-text-primary)' : 'font-medium'}>
           {value}
@@ -128,33 +134,35 @@ function From({ group, children }: { group: string | null; children: ReactNode }
 
 /**
  * The inventory groups that set a host's probes, in merge order: what each gives, what a later one
- * overrides, and the result. `onLight` gets the ids of the checks to mark in the list beside it:
- * those of the group under the pointer, or else of the one with the keyboard focus.
+ * overrides, and the result. `onLight` gets the group whose checks the list beside it marks: the
+ * last one pointed at or focused.
  */
 export function ProbeSources({
   host,
   config,
   checks,
+  lit,
   onLight,
 }: {
   host: string;
   config: ProbeConfig;
   /** How many checks a pass runs on the host. */
   checks: number;
-  onLight: (ids: readonly string[]) => void;
+  /** The group whose checks are marked in the list, null for none. */
+  lit: string | null;
+  onLight: (group: string | null) => void;
 }): ReactNode {
   const blocks = useMemo(() => groupBlocks(config), [config]);
-  const [hovered, setHovered] = useState<GroupBlock['name'] | null>(null);
-  const [focused, setFocused] = useState<GroupBlock['name'] | null>(null);
-  const light = (name: string | null) =>
-    onLight(blocks.find((block) => block.name === name)?.checks ?? []);
-  const hover = (name: string | null) => {
-    setHovered(name);
-    light(name ?? focused);
+  // Where each one is now: the last to move gives the light, and leaves it to the other.
+  const pointed = useRef<string | null>(null);
+  const focused = useRef<string | null>(null);
+  const point = (name: string | null) => {
+    pointed.current = name;
+    onLight(name ?? focused.current);
   };
   const focus = (name: string | null) => {
-    setFocused(name);
-    light(hovered ?? name);
+    focused.current = name;
+    onLight(name ?? pointed.current);
   };
   const { driftCheck, onFail, sshUser } = config;
 
@@ -183,12 +191,12 @@ export function ProbeSources({
             <li
               key={name}
               className="flex gap-3 py-3"
-              onMouseEnter={() => hover(name)}
-              onMouseLeave={() => hover(null)}
+              onMouseEnter={() => point(name)}
+              onMouseLeave={() => point(null)}
               onFocus={() => focus(name)}
               onBlur={() => focus(null)}
             >
-              <Mark on={(hovered ?? focused) === name}>{i + 1}</Mark>
+              <Mark on={lit === name}>{i + 1}</Mark>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                   <span
@@ -211,11 +219,13 @@ export function ProbeSources({
                     {hosts} {hosts === 1 ? 'host' : 'hosts'}
                   </span>
                 </div>
-                <ul className="mt-2 flex flex-col gap-1">
-                  {lines.map((line) => (
-                    <SettingLine key={line.key} line={line} />
-                  ))}
-                </ul>
+                {lines.length > 0 && (
+                  <ul className="mt-2 flex flex-col gap-1">
+                    {lines.map((line) => (
+                      <SettingLine key={line.key} line={line} />
+                    ))}
+                  </ul>
+                )}
               </div>
             </li>
           ))}

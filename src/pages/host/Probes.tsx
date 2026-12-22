@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { HostDetail } from '../../data/model';
 import { Panel } from '../../components/Panel';
 import { ProbeSources } from './ProbeSources';
+import { groupBlocks } from './probeSources';
 
 // Failed, then unknown, then passed: the order of Cosmos's `sort="severity"`.
 const rank = (ok: boolean | null) => (ok === false ? 0 : ok === null ? 1 : 2);
@@ -33,14 +34,15 @@ export function Probes({
         })),
     [probes, lastProbe]
   );
-  const [lit, setLit] = useState<readonly string[]>([]);
+  const [litGroup, setLitGroup] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   // `HealthCheckList` has no way to mark a row: its rows are marked from here, by position, which
   // holds because the list keeps the order it is given.
   useLayoutEffect(() => {
+    const lit = groupBlocks(config).find(({ name }) => name === litGroup)?.checks ?? [];
     const rows = list.current?.querySelector('ul')?.children ?? [];
     checks.forEach(({ id }, i) => rows[i]?.toggleAttribute('data-lit', lit.includes(id)));
-  }, [checks, lit]);
+  }, [checks, config, litGroup]);
   const failed = probes.filter((p) => p.ok === false).length;
   const groups = config.groups.length;
   return (
@@ -54,8 +56,9 @@ export function Probes({
               'Never probed'
             ) : (
               <>
-                Last pass <RelativeTime value={lastProbe} now={now} />, {probes.length} checks from{' '}
-                {groups} {groups === 1 ? 'group' : 'groups'}
+                Last pass <RelativeTime value={lastProbe} now={now} />, {probes.length}{' '}
+                {probes.length === 1 ? 'check' : 'checks'} from {groups}{' '}
+                {groups === 1 ? 'group' : 'groups'}
                 {maintenance !== null && '. Not probed by the loop during maintenance.'}
               </>
             )
@@ -89,7 +92,13 @@ export function Probes({
           </div>
         </Panel>
         <div className="max-w-[34rem]">
-          <ProbeSources host={host} config={config} checks={probes.length} onLight={setLit} />
+          <ProbeSources
+            host={host}
+            config={config}
+            checks={probes.length}
+            lit={litGroup}
+            onLight={setLitGroup}
+          />
         </div>
       </div>
     </div>

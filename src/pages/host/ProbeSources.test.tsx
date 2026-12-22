@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ProbeConfig } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { ProbeSources } from './ProbeSources';
@@ -8,16 +8,16 @@ const supervisionOf = (name: string) => createSimulatorSource().hostDetail(name)
 
 function renderCard(name: string, change: Partial<ProbeConfig> = {}) {
   const { config, probes } = supervisionOf(name);
-  const onLight = vi.fn();
   render(
     <ProbeSources
       host={name}
       config={{ ...config, ...change }}
       checks={probes.length}
-      onLight={onLight}
+      lit={null}
+      onLight={() => {}}
     />
   );
-  return { card: screen.getByRole('region', { name: 'Where the probes come from' }), onLight };
+  return { card: screen.getByRole('region', { name: 'Where the probes come from' }) };
 }
 
 const blocks = (card: HTMLElement) =>
@@ -114,16 +114,69 @@ describe('ProbeSources', () => {
     expect(tooltip).toHaveClass('opacity-100');
   });
 
-  it('lights the checks of the group under the pointer, then those of the focused one', () => {
-    const { card, onLight } = renderCard('g042');
-    const [gpu, , , rack] = blocks(card);
-    fireEvent.focus(within(gpu).getByText('fn_gpu').closest('[tabindex]')!);
-    expect(onLight).toHaveBeenLastCalledWith(expect.arrayContaining(['drift']));
-    fireEvent.mouseEnter(rack);
-    expect(onLight).toHaveBeenLastCalledWith(['ssh_check_fs_usage']);
-    fireEvent.mouseLeave(rack);
-    expect(onLight).toHaveBeenLastCalledWith(expect.arrayContaining(['drift']));
-    fireEvent.blur(within(gpu).getByText('fn_gpu').closest('[tabindex]')!);
-    expect(onLight).toHaveBeenLastCalledWith([]);
+  it('strikes an overridden command, drift check and SSH user as it does a probe', () => {
+    const { card } = renderCard('g042', {
+      driftCheck: {
+        value: false,
+        group: 'rack_g03',
+        overrides: [{ group: 'fn_gpu', value: true }],
+      },
+      onFail: {
+        value: '/bin/new',
+        group: 'rack_g03',
+        overrides: [{ group: 'fn_gpu', value: '/bin/old --all' }],
+      },
+      sshUser: {
+        value: 'root',
+        group: 'rack_g03',
+        overrides: [{ group: 'os_rocky9', value: 'admin' }],
+      },
+    });
+    const [gpu, , os, rack] = blocks(card);
+    const struck = (block: HTMLElement) =>
+      [...block.querySelectorAll('s')].map((s) => s.textContent);
+    expect(struck(gpu)).toEqual([
+      'ssh_check_fs_usage / 90',
+      'drift_check true',
+      'on_fail /bin/old --all',
+    ]);
+    expect(struck(os)).toEqual(['ssh.username admin']);
+    expect(struck(rack)).toEqual([]);
+    expect(within(gpu).getAllByText('rack_g03 wins')).toHaveLength(3);
+    expect(within(os).getByText('rack_g03 wins').closest('li')).toHaveTextContent(
+      'ssh.username admin overridden, rack_g03 wins'
+    );
+
+    // The command that lost has the look of the other struck values, and its tooltip.
+    const lost = within(gpu).getByText('/bin/old --all');
+    expect(lost).toHaveClass('line-through');
+    expect(lost).not.toHaveClass('underline');
+    expect(lost).not.toHaveClass('text-(--color-text-primary)');
+    expect(within(rack).getByText('/bin/new')).toHaveClass(
+      'underline',
+      'text-(--color-text-primary)'
+    );
+    const tooltip = document.getElementById(lost.getAttribute('aria-describedby')!)!;
+    fireEvent.focus(lost);
+    expect(tooltip).toHaveClass('opacity-100');
+    expect(tooltip).toHaveTextContent('/bin/old --all');
+  });
+
+  it('shows no winner and no override on a host without one', () => {
+    const { card } = renderCard('c001');
+    expect(blocks(card)).toHaveLength(3);
+    expect(card.querySelector('s')).toBeNull();
+    expect(within(card).queryByText(/ wins$/)).toBeNull();
+    expect(within(card).queryByText(/^overrides /)).toBeNull();
+  });
+
+  it('draws no list for a group with nothing to show', () => {
+    const { config } = supervisionOf('g042');
+    const { card } = renderCard('g042', {
+      groups: [...config.groups, { name: 'rack_empty', kind: 'custom', hosts: 1 }],
+    });
+    const last = blocks(card).at(-1)!;
+    expect(last).toHaveTextContent(/^5rack_emptyCustom1 host$/);
+    expect(within(last).queryByRole('list')).toBeNull();
   });
 });

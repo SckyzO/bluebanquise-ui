@@ -119,4 +119,101 @@ describe('Probes', () => {
     fireEvent.blur(name);
     expect(lit(probes)).toEqual([]);
   });
+
+  /** The part of a group's block that takes the focus: its name, or its on-fail command. */
+  const stop = (group: string, text: string | RegExp = group) =>
+    within(block(group)).getByText(text).closest('[tabindex="0"]')!;
+
+  /** The number of the marked group. */
+  const marked = () =>
+    [...screen.getByRole('list', { name: 'Groups, in merge order' }).children]
+      .map((li) => li.firstElementChild!)
+      .filter((mark) => mark.classList.contains('bg-brand-500'))
+      .map((mark) => mark.textContent);
+
+  const OF_GPU = [
+    'Kernel errors',
+    'NVIDIA GPUs',
+    'InfiniBand errors',
+    'Services running',
+    'Matches the inventory',
+  ];
+
+  it('lights the group last pointed at or focused, rows and mark', () => {
+    const probes = renderProbes('g042');
+    fireEvent.mouseEnter(block('rack_g03'));
+    expect([lit(probes), marked()]).toEqual([['Filesystem usage'], ['4']]);
+    // The pointer rests there while the keyboard moves to another group.
+    fireEvent.focus(stop('fn_gpu'));
+    expect([lit(probes), marked()]).toEqual([OF_GPU, ['1']]);
+    fireEvent.mouseLeave(block('rack_g03'));
+    expect([lit(probes), marked()]).toEqual([OF_GPU, ['1']]);
+    fireEvent.mouseEnter(block('rack_g03'));
+    expect([lit(probes), marked()]).toEqual([['Filesystem usage'], ['4']]);
+    // Leaving falls back to the focused group.
+    fireEvent.mouseLeave(block('rack_g03'));
+    expect([lit(probes), marked()]).toEqual([OF_GPU, ['1']]);
+    // And losing the focus, to the group under the pointer.
+    fireEvent.mouseEnter(block('rack_g03'));
+    fireEvent.blur(stop('fn_gpu'));
+    expect([lit(probes), marked()]).toEqual([['Filesystem usage'], ['4']]);
+  });
+
+  it("keeps the light from a group's name to its on-fail command", () => {
+    const probes = renderProbes('g042');
+    const name = stop('fn_gpu');
+    const command = stop('fn_gpu', /^sudo /);
+    fireEvent.focus(name);
+    fireEvent.blur(name, { relatedTarget: command });
+    fireEvent.focus(command, { relatedTarget: name });
+    expect(lit(probes)).toEqual(OF_GPU);
+  });
+
+  it('lights a check added while its group is lit', () => {
+    const supervision = supervisionOf('g042');
+    const { rerender } = render(page('g042', supervision));
+    const probes = screen.getByRole('region', { name: 'Probes' });
+    fireEvent.mouseEnter(block('rack_g03'));
+    const { config } = supervision;
+    rerender(
+      page('g042', {
+        ...supervision,
+        config: {
+          ...config,
+          probes: [
+            { id: 'check_new', args: { value: '', group: 'rack_g03', overrides: [] } },
+            ...config.probes,
+          ],
+        },
+        probes: [
+          { id: 'check_new', label: 'check_new', args: '', ok: true, output: '' },
+          ...supervision.probes,
+        ],
+      })
+    );
+    expect(lit(probes)).toEqual(['check_new', 'Filesystem usage']);
+  });
+
+  it('leaves no light when the lit group goes away', () => {
+    const supervision = supervisionOf('g042');
+    const { rerender } = render(page('g042', supervision));
+    const probes = screen.getByRole('region', { name: 'Probes' });
+    fireEvent.mouseEnter(block('rack_g03'));
+    const { config } = supervision;
+    rerender(
+      page('g042', {
+        ...supervision,
+        config: { ...config, groups: config.groups.filter((g) => g.name !== 'rack_g03') },
+      })
+    );
+    expect([lit(probes), marked()]).toEqual([[], []]);
+  });
+
+  it('counts a single check as one', () => {
+    const supervision = supervisionOf('g042');
+    render(page('g042', { ...supervision, probes: supervision.probes.slice(0, 1) }));
+    expect(screen.getByRole('region', { name: 'Probes' })).toHaveTextContent(
+      /, 1 check from 4 groups/
+    );
+  });
 });
