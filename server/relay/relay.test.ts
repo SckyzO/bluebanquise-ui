@@ -1,8 +1,8 @@
 import { once } from 'node:events';
 import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo, type Socket } from 'node:net';
 import { gzipSync } from 'node:zlib';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolSettings } from '../settings';
 import { freePort } from '../testing/port';
 import type { Tool } from './paths';
@@ -12,11 +12,13 @@ let servers: Server[];
 let logs: string[];
 /** What `front` sends: a reader may see its connection cut before the line is logged. */
 let sent: Promise<void>[];
+let responses: ServerResponse[];
 const log = (line: string) => void logs.push(line);
 beforeEach(() => {
   servers = [];
   logs = [];
   sent = [];
+  responses = [];
 });
 afterEach(async () => {
   for (const server of servers) {
@@ -55,12 +57,33 @@ function front(relay: ReturnType<typeof createRelay>) {
   return serve((req, res) => {
     const gone = new AbortController();
     res.once('close', () => gone.abort());
+    responses.push(res);
     sent.push(
       relay(QUERY, (req.url ?? '').split('?')[1] ?? '', gone.signal).then((answer) =>
         sendRelay(res, answer, log)
       )
     );
   });
+}
+
+/** A reader on a bare socket, which shows when it reads and how it leaves. */
+async function rawReader(url: string): Promise<Socket> {
+  const socket = connect(Number(new URL(url).port), '127.0.0.1');
+  // The other side cuts some of them: that is what the tests look at.
+  socket.on('error', () => {});
+  await once(socket, 'connect');
+  socket.write('GET / HTTP/1.1\r\nHost: bbui\r\n\r\n');
+  return socket;
+}
+
+/** Writes to a response as fast as it takes, until it closes. */
+function flood(res: ServerResponse): void {
+  const chunk = Buffer.alloc(1 << 20, ' ');
+  const more = () => {
+    while (!res.destroyed && res.write(chunk));
+  };
+  res.on('drain', more);
+  more();
 }
 
 /** A tool that hands its answers to the test, which decides what they send and when. */
@@ -330,7 +353,75 @@ describe('sendRelay', () => {
     expect(response.status).toBe(200);
     await expect(response.text()).rejects.toThrow();
     await Promise.all(sent);
-    expect(logs).toEqual(['Prometheus took more than 30 seconds: its answer was cut']);
+    expect(logs).toEqual(["Prometheus's answer was cut after 30 seconds"]);
+  });
+
+  it('cuts a reader who does not read past the delay', async () => {
+    const tool = await serve((_req, res) => flood(res));
+    const reader = await rawReader(await front(relayTo(tool, { timeoutMs: 500 })));
+    reader.pause();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    // Settles with the connection cut, though the reader never resumes.
+    await Promise.all(sent);
+    await vi.waitFor(() => expect(responses[0]?.closed).toBe(true));
+    expect(logs).toEqual(["Prometheus's answer was cut after 30 seconds"]);
+    reader.destroy();
+  });
+
+  const LEAVING: Record<string, (reader: Socket) => void> = {
+    'ends its side': (reader) => reader.end(),
+    closes: (reader) => reader.destroy(),
+    resets: (reader) => reader.resetAndDestroy(),
+  };
+  const ways = Object.keys(LEAVING);
+
+  it.each(ways)('logs nothing for a reader who %s before the answer', async (way) => {
+    const tool = await toolInHand();
+    const asked = tool.next();
+    const reader = await rawReader(await front(relayTo(tool.url)));
+    const closed = once(await asked, 'close');
+    LEAVING[way]!(reader);
+    await closed;
+    await Promise.all(sent);
+    expect(logs).toEqual([]);
+  });
+
+  it.each(ways)('logs nothing for a reader who %s during a stalled body', async (way) => {
+    const tool = await serve((_req, res) => void res.write('['));
+    const reader = await rawReader(await front(relayTo(tool)));
+    await once(reader, 'data');
+    LEAVING[way]!(reader);
+    await Promise.all(sent);
+    expect(logs).toEqual([]);
+  });
+
+  it.each(ways)('logs nothing for a reader who %s while the body flows', async (way) => {
+    const tool = await serve((_req, res) => flood(res));
+    const reader = await rawReader(await front(relayTo(tool)));
+    let got = 0;
+    await new Promise<void>((enough) =>
+      reader.on('data', (chunk: Buffer) => {
+        got += chunk.length;
+        if (got > 1 << 22) enough();
+      })
+    );
+    LEAVING[way]!(reader);
+    await Promise.all(sent);
+    expect(logs).toEqual([]);
+  });
+
+  it('logs the code of an error that is neither side leaving, never its message', async () => {
+    const url = await serve((_req, res) => {
+      const body = new ReadableStream<Uint8Array>({
+        pull() {
+          throw new TypeError('http://127.0.0.1/s3cr/et');
+        },
+      });
+      sent.push(sendRelay(res, { status: 200, type: 'application/json', body }, log));
+    });
+    await expect(fetch(url).then((response) => response.text())).rejects.toThrow();
+    await Promise.all(sent);
+    expect(logs).toEqual(['A relayed answer was cut: TypeError']);
   });
 
   it("stops the tool's answer when the reader leaves in the middle", async () => {

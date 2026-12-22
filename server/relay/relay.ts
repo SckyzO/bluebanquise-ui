@@ -29,7 +29,9 @@ export function failed(tool: Tool, status: 502 | 504 | 404, what: string): Relay
 function errorCode(error: unknown): string {
   const cause = error instanceof Error ? (error.cause ?? error) : error;
   if (!(cause instanceof Error)) return 'unknown error';
-  return (cause as NodeJS.ErrnoException).code ?? cause.name;
+  const { code } = cause as NodeJS.ErrnoException;
+  // A DOMException has a number there: an abort's name says more than its 20.
+  return typeof code === 'string' ? code : cause.name;
 }
 
 const passes = (status: number) =>
@@ -69,25 +71,41 @@ function watchBody(
   deadline: Deadline
 ): ReadableStream<Uint8Array> {
   const reader = source.getReader();
+  let cut = () => {};
+  const end = () => {
+    deadline.signal.removeEventListener('abort', cut);
+    deadline.end();
+  };
   return new ReadableStream<Uint8Array>({
+    start(out) {
+      // Not left to `pull`: nothing calls it while the reader does not read.
+      cut = () => {
+        end();
+        const late = new BrokenAnswer(`${name}'s answer was cut after 30 seconds`);
+        out.error(deadline.late() ? late : deadline.signal.reason);
+      };
+      if (deadline.signal.aborted) cut();
+      else deadline.signal.addEventListener('abort', cut);
+    },
     async pull(out) {
+      let chunk;
       try {
-        const chunk = await reader.read();
-        if (!chunk.done) {
-          out.enqueue(chunk.value);
-          return;
-        }
+        chunk = await reader.read();
       } catch (error) {
-        deadline.end();
-        if (deadline.late()) throw new BrokenAnswer(`${name} ${TOO_SLOW}: its answer was cut`);
-        if (deadline.signal.aborted) throw error; // the reader left: nothing to report
+        end();
         throw new BrokenAnswer(`${name} broke off its answer: ${errorCode(error)}`);
       }
-      deadline.end();
-      out.close();
+      // `cut` has failed the stream while this read was pending.
+      if (deadline.signal.aborted) return;
+      if (chunk.done) {
+        end();
+        out.close();
+      } else {
+        out.enqueue(chunk.value);
+      }
     },
     cancel(reason) {
-      deadline.end();
+      end();
       return reader.cancel(reason);
     },
   });
@@ -159,6 +177,9 @@ export function createRelay(deps: {
   };
 }
 
+/** What sending gives when the reader leaves: during the body, before it, and through the signal. */
+const READER_LEFT = ['ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_UNABLE_TO_PIPE', 'AbortError'];
+
 /** Sends the answer with the server's headers. A body that breaks off cuts the connection. */
 export async function sendRelay(
   res: ServerResponse,
@@ -180,7 +201,10 @@ export async function sendRelay(
   } catch (error) {
     // A reader who left before the first byte: pipeline refuses to start, and leaves the body open.
     source.destroy();
-    // The pipeline has cut the connection. Any other error is the reader's side closing.
+    // The pipeline has cut the connection.
     if (error instanceof BrokenAnswer) log(error.message);
+    else if (!READER_LEFT.includes(errorCode(error))) {
+      log(`A relayed answer was cut: ${errorCode(error)}`);
+    }
   }
 }
