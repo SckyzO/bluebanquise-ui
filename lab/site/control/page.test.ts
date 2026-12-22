@@ -243,6 +243,7 @@ describe('the control page', () => {
     await open();
     expect(text('scenario-title')).toBe('GPU failure on g042');
     expect(text('scenario-where')).toBe('Step 2 of 8');
+    expect(shown('baseline')).toBe(false);
     expect(shown('card')).toBe(true);
     expect(text('step-label')).toBe('Xid 79: the GPU falls off the bus');
     const link = el<HTMLAnchorElement>('step-view');
@@ -283,6 +284,10 @@ describe('the control page', () => {
       await open();
       expect(text('scenario-title')).toBe('No scenario');
       expect(text('scenario-where')).toBe('Choose one in the lab settings');
+      expect(shown('baseline')).toBe(true);
+      expect(text('baseline')?.replace(/\s+/g, ' ')).toContain(
+        'some hosts are already in error or in maintenance'
+      );
       expect(shown('card')).toBe(false);
       expect(button('next').disabled).toBe(true);
       expect(shown('then')).toBe(false);
@@ -297,6 +302,7 @@ describe('the control page', () => {
       await open();
       expect(text('scenario-title')).toBe('GPU failure on g042');
       expect(text('scenario-where')).toBe('Not started');
+      expect(shown('baseline')).toBe(true);
       expect(shown('card')).toBe(true);
       expect(text('step-label')).toBe('Not started');
       expect(text('step-expect')).toBe('Next runs step 1, GPU 2 of g042 overheats.');

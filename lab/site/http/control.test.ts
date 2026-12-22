@@ -14,7 +14,8 @@ import type { StepAlert } from '../../../src/sim/scenarios';
 import { createNotifications } from '../notifications';
 import { createWorldRef, type WorldRef } from '../world';
 import { createControlHandler } from './control';
-import { PAGE_CSP, readPage } from './page';
+import { readPage } from './page';
+import { PAGE_CSP } from './page-headers';
 
 const PAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'control');
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);

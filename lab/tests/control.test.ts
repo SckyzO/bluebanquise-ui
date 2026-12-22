@@ -1,5 +1,5 @@
 import { expect, describe, it } from 'vitest';
-import { PAGE_CSP } from '../site/http/page';
+import { PAGE_CSP } from '../site/http/page-headers';
 import { CONTROL, HTTP, call, control, query, resetWorld } from './lab';
 
 // Test 10 of the lab, the control API's reads of Prometheus: the alert of the step last run is

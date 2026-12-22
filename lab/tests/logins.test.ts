@@ -85,6 +85,18 @@ describe('the packs behind Apache', () => {
     expect(Date.parse(after ?? '')).toBeGreaterThan(before === null ? 0 : Date.parse(before));
   });
 
+  it('answer their root with a page, after the login', async () => {
+    for (const pack of ['supervision', 'operation', 'slurm']) {
+      expect((await call(`${HTTP}/webui/${pack}/`)).status, pack).toBe(401);
+      const res = await call(`${HTTP}/webui/${pack}/`, akim);
+      expect(res.status, pack).toBe(200);
+      expect(res.headers.get('content-type'), pack).toBe('text/html; charset=utf-8');
+      expect(await res.text(), pack).toContain('href="/lab/"');
+    }
+    // The page takes its look from the control page's stylesheet, behind the same Apache.
+    expect((await call(`${HTTP}/lab/control.css`)).status).toBe(200);
+  });
+
   it('leave the two refused writes in Loki, as the pack prints them', async () => {
     await expect
       .poll(
