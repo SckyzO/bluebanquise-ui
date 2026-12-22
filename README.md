@@ -214,7 +214,7 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 
 - `--network host` is there for the addresses on `127.0.0.1`: BBUI listens there, out of the network's reach, and finds the tools there. Without it, `127.0.0.1` is the container itself. Listen with `BBUI_LISTEN=0.0.0.0:8099`, publish with `-p 127.0.0.1:8099:8099` and never a bare `-p 8099:8099`, and give every tool an address the container can reach, Alertmanager and Prometheus included.
 - Mount the directories, not the files. A file replaced by a new one is not seen through a mount of the file itself.
-- `users.yml` holds the password hashes and the token file opens slurmrestd, so not everyone on the host may read them. Give them mode 0640 and a dedicated group, and pass its number to `--group-add` (990 here; repeat the option if the two files have different groups).
+- `users.yml` holds the password hashes and the token file opens slurmrestd, so not everyone on the host may read them. Give the token file mode 0640 and a dedicated group, and pass its number to `--group-add` (990 here). The packs read `users.yml` too: leave its owner and mode as they are, and repeat the option with the number of the group that can read it.
 - The container runs as uid 1000, which may be somebody's account on the host. Do not make the files belong to it: that person could read them.
 - A `config.json` template of your own goes in `/etc/bluebanquise-ui` too, as `config.json.template`, since the example mounts the whole directory. Put every `${BBUI_...}` in quotes in it, the numbers too: in live mode a variable that is not set renders as nothing, and without its quotes the whole file is invalid.
 
@@ -240,7 +240,7 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 - `BBUI_SLURMRESTD_API` is set without its user or its token file, or the version does not look like `v0.0.46`;
 - `users.yml` cannot be read or parsed (the line gives the reason);
 - the `config.json` template cannot be read;
-- the port is taken, or the machine does not have the address of `BBUI_LISTEN`.
+- BBUI cannot listen on `BBUI_LISTEN`: the port is taken, or is below 1024 with `--network host`, or the machine does not have the address.
 
 An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
 
