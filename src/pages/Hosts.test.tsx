@@ -328,7 +328,7 @@ describe('the tabs and the group filter', () => {
     // The header stays, and counts no filtered host over a list of groups.
     expect(screen.getByRole('heading', { level: 1, name: 'Hosts' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save filter' })).toBeInTheDocument();
-    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(screen.getByText(/^488 hosts, \d+ need a look$/)).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'State' })).toBeNull();
     fireEvent.click(tab(/^Hosts/));
     expect(location()).toHaveTextContent(/^\/hosts\?state=error$/);
