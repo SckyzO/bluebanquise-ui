@@ -170,6 +170,30 @@ test('a group of the probe sources lights the checks it gives, by pointer and ke
   await expect(lit).toHaveCount(0);
 });
 
+test('the probe sources are 34 rem wide beside the list, and as wide as the list under it', async ({
+  page,
+}) => {
+  const list = page.getByRole('region', { name: 'Probes', exact: true });
+  const card = page.getByRole('region', { name: 'Where the probes come from' });
+  const boxes = async () => {
+    await expect(card).toBeVisible();
+    return { list: (await list.boundingBox())!, card: (await card.boundingBox())! };
+  };
+
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/hosts/g042/probes');
+  const wide = await boxes();
+  expect(wide.card.y).toBe(wide.list.y);
+  expect(wide.card.width).toBe(34 * 16);
+
+  await page.setViewportSize({ width: 1280, height: 1080 });
+  await page.reload();
+  const narrow = await boxes();
+  expect(narrow.card.y).toBeGreaterThan(narrow.list.y + narrow.list.height);
+  expect(narrow.card.x).toBe(narrow.list.x);
+  expect(narrow.card.width).toBe(narrow.list.width);
+});
+
 test('a ctrl-click on Logs opens a new page, and this one stays on the Overview', async ({
   page,
   context,
