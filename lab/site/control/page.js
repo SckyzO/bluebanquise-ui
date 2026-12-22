@@ -206,6 +206,7 @@ function elements(doc) {
     lights: el('lights'),
     title: el('scenario-title'),
     where: el('scenario-where'),
+    baseline: el('baseline'),
     card: el('card'),
     stepLabel: el('step-label'),
     stepShow: el('step-show'),
@@ -298,6 +299,7 @@ function drawAlert(els, alert) {
 function drawNoScenario(els) {
   els.title.textContent = 'No scenario';
   els.where.textContent = 'Choose one in the lab settings';
+  els.baseline.hidden = false;
   els.card.hidden = true;
   drawAlert(els, null);
   els.thenPanel.hidden = true;
@@ -314,6 +316,7 @@ function drawScenario(els, scenario, step, stepAlert) {
   const last = step >= steps.length - 1;
   els.title.textContent = scenario.title;
   els.where.textContent = step < 0 ? 'Not started' : `Step ${step + 1} of ${steps.length}`;
+  els.baseline.hidden = step >= 0;
   els.card.hidden = false;
   if (step < 0) {
     els.stepLabel.textContent = 'Not started';

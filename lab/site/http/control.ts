@@ -12,7 +12,8 @@ import type { Notifications } from '../notifications';
 import type { StepAlertState } from '../step-alert';
 import { parseJson, readBody, send, sendJson } from './body';
 import { guard } from './pack';
-import { PAGE_CSP, type Page } from './page';
+import type { Page } from './page';
+import { PAGE_HEADERS } from './page-headers';
 import type { Reply } from './router';
 
 // The lab's control API, under /lab/api/ on its own port, with no login: the demo publishes on
@@ -190,10 +191,7 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
       200,
       {
         'Content-Type': file.type,
-        'Content-Security-Policy': PAGE_CSP,
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
-        'Cache-Control': 'no-cache',
+        ...PAGE_HEADERS,
       },
       file.body
     );

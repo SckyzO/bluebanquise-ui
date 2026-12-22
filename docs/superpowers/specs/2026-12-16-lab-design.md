@@ -273,6 +273,7 @@ Beyond that predicate, the browser's behavior does not change.
 | Supervision exporter | `mg1:9810` | `GET /metrics`, with no login, as upstream | Section 5 |
 | slurmrestd | `mg1:6820` | `GET /slurm/v0.0.46/jobs` | `slurmrestdJobs` |
 
+- `GET` on a pack's root, after the login, gives a short HTML page of the lab's own: it says that the lab plays the API and not the web pages, lists a few addresses to try and links back to the control page. The real pack serves its web page there. Every other unknown path keeps the JSON 404.
 - `api/summary` is open to viewers; every other route needs `operator`, as the READMEs say.
 - A probe, power, boot, drain or resume answers `202 {"job": "<id>", "url": "api/jobs/<id>", "message": …}`, then the job follows the world's timers. Supervision's acknowledge and maintenance answer at once, `200 {"message": …}` or `409 {"error": …}`, as the pack's code does.
 - How BBUI authenticates to slurmrestd (JWT) is the sources spec's question. Until then the lab checks the header pair slurmrestd's JWT login uses (`X-SLURM-USER-NAME`, `X-SLURM-USER-TOKEN`) against a token in `lab/users/` (my call; the header names are unverified).
@@ -578,7 +579,7 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 **The page** is a demo remote: the presenter keeps it beside BBUI, in a narrow window or a tab, and drives the scenario from it (maintainer, answer 14). It is one static HTML file, `lab/site/control/index.html`, with its style and its script in files of their own next to it, no framework and no inline script or style, so that a strict CSP holds (my call). The site serves those files under `/lab/`, with that CSP. The mockup is `mockup/lab-control-page.html`. Dark only (maintainer, answer 17), one column at most 640 px wide, from the top:
 
 - **The lab's health,** one light per part and a word for the whole, and the world clock with its lag.
-- **The scenario's title and where it is:** "Step 3 of 8".
+- **The scenario's title and where it is:** "Step 3 of 8". Until a first step has run, a line under it says that the cluster is not all green: some hosts are already in error or in maintenance.
 - **The step last run,** in a card: its label; its view as a link into BBUI, which has no Director to follow in live mode (my call), and which answers 404 until BBUI joins the lab (section "Delivery"): until then the alert's state and the tools show the step; what must appear; and, when the step names an alert, that alert's state, read by the site from Prometheus: pending with the rule's `for` and the seconds left, with a bar of the time gone, then firing, and how many of its hosts when it names several.
 - **Next step,** the largest button, then the label of the step that comes after it.
 - **Autoplay** (one step every 45 s) and **Back to the start** (the same scenario selected again).

@@ -6,15 +6,19 @@ import type { StoredUser } from '../../../server/auth/users';
 import { audit } from '../../../src/sim/jobs';
 import type { World } from '../../../src/sim/world';
 import { parseJson, readBody, send, sendJson } from './body';
+import { sendRoot } from './root';
 import { matchRoute, type Reply, type Route } from './router';
 
 // A pack's API on the simulated site, as waitress and the pack's Flask app answer it: a path
 // outside `/webui/<pack>/` is refused before any login, then come the login check of webui_auth
-// (401, 415), the route (404, 405), the level (403), and the route's own answer. Nothing a request
-// does may end the process: whatever throws is a 500 and one log line, and the site keeps serving.
+// (401, 415), the route (404, 405), the level (403), and the route's own answer. The root, where the
+// pack has its web page, answers with a page of the lab's own (root.ts). Nothing a request does may
+// end the process: whatever throws is a 500 and one log line, and the site keeps serving.
+
+export type Pack = 'supervision' | 'operation' | 'slurm';
 
 export type PackDeps = {
-  pack: 'supervision' | 'operation' | 'slurm';
+  pack: Pack;
   routes: readonly Route[];
   /** The world, read once by each request as it starts: a reset may renew it between two. */
   world(): World;
@@ -99,6 +103,10 @@ export function createPackHandler(deps: PackDeps): RequestListener {
         deps.afterWrite();
       }
       send(res, refusal.status, refusal.headers, refusal.body);
+      return;
+    }
+    if (path === '/' && method === 'GET') {
+      sendRoot(res, deps.pack, deps.routes);
       return;
     }
     if (match === null) {
