@@ -306,3 +306,43 @@ describe('GPU allocation ratio', () => {
     }
   });
 });
+
+// The backfill is the costliest part of making a world, so it is written for speed (#232). Each
+// digest is of every bit it writes: a change of speed must leave them as they are, and a change of
+// the numbers themselves brings new ones.
+describe('the numbers of the backfill', () => {
+  // FNV-1a over the bytes of the numbers.
+  function digest(values: Float32Array | Float64Array): string {
+    let h = 0x811c9dc5;
+    for (const byte of new Uint8Array(values.buffer)) h = Math.imul(h ^ byte, 0x01000193);
+    return (h >>> 0).toString(16);
+  }
+
+  it('are the same to the bit', () => {
+    const { metrics } = createWorld(NOW);
+    const scales = [...metrics.scales].sort(([a], [b]) => (a < b ? -1 : 1));
+    expect({
+      hosts: digest(metrics.hosts),
+      gpus: digest(metrics.gpus),
+      clusterPowerW: digest(metrics.cluster.clusterPowerW),
+      cpuAllocRatio: digest(metrics.cluster.cpuAllocRatio),
+      gpuAllocRatio: digest(metrics.cluster.gpuAllocRatio),
+      noScale: scales.filter(([, s]) => s === null).map(([key]) => key),
+      scales: digest(
+        Float64Array.from(scales.flatMap(([, s]) => (s === null ? [] : [s.min, s.max, s.mean])))
+      ),
+    }).toMatchInlineSnapshot(`
+      {
+        "clusterPowerW": "869862f6",
+        "cpuAllocRatio": "2e5d6d6d",
+        "gpuAllocRatio": "fc3f24d9",
+        "gpus": "892ee90a",
+        "hosts": "e5688f76",
+        "noScale": [
+          "powerW/c330",
+        ],
+        "scales": "31a595e9",
+      }
+    `);
+  });
+});

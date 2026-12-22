@@ -207,14 +207,16 @@ export function loadRatio(h: SimHost, shift = 0): number {
 /**
  * The four host series at `t`, in HOST_METRICS order; the power is NaN while the BMC is mute. A
  * host without power (`powered`) has no load and no memory used, and its chassis is at the room's
- * temperature. `wave` is `gpuWave(t)`, which the sample loop computes once for every host.
+ * temperature. `wave` is `gpuWave(t)` and `jobs` is `jobWave(t)`, which the sample loop computes
+ * once for every host.
  */
 export function hostSample(
   h: SimHost,
   i: number,
   t: number,
   shift: number,
-  wave = gpuWave(t)
+  wave = gpuWave(t),
+  jobs = jobWave(t)
 ): [number, number, number, number] {
   const s = Math.floor(t / 1000);
   const u = (m: number) => hash(i, m, s); // [0, 1)
@@ -244,7 +246,7 @@ export function hostSample(
   const boost = Math.max(h.heat, 'gpu_nvidia' in h.faults ? 22 : 0);
   const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2 + boost;
   const base = gpus ? 900 + r * 3700 : h.slurm !== null ? 320 + r * 560 : 420 + u(3) * 60;
-  const swing = gpus ? 1 + 0.1 * wave : h.slurm !== null ? 1 + 0.05 * jobWave(t) : 1;
+  const swing = gpus ? 1 + 0.1 * wave : h.slurm !== null ? 1 + 0.05 * jobs : 1;
   return [load, mem, temp, watts(base * swing + n(4) * 30)];
 }
 
@@ -398,15 +400,16 @@ function sample(
   const s = m.samples++;
   const slot = s % CLUSTER_POINTS;
   const point = s % HOST_POINTS;
-  // The GPU jobs' wave is the same for every host and every GPU at `t`.
+  // The jobs' waves are the same for every host and every GPU at `t`.
   const wave = gpuWave(t);
+  const jobs = jobWave(t);
   let watts = 0;
   let alloc = 0;
   let cpus = 0;
   let gpuAlloc = 0;
   let gpus = 0;
   w.hosts.forEach((h, i) => {
-    const values = hostSample(h, i, t, shift, wave);
+    const values = hostSample(h, i, t, shift, wave, jobs);
     values.forEach((v, k) => {
       m.hosts[(i * HOST_METRICS.length + k) * HOST_POINTS + point] = v;
     });
@@ -466,20 +469,23 @@ export function backfillMetrics(w: World): void {
   for (const metric of ['cpuAllocRatio', 'gpuAllocRatio'] as const) {
     scales.set(seriesKey(metric, undefined), scaleOf(clusterSeries(w, metric).map(([, v]) => v)));
   }
-  for (const h of w.hosts) {
-    for (const metric of HOST_METRICS) {
-      const ring = hostSeries(w, h.inv.name, metric);
+  // The backfill has filled every ring, its oldest sample first: a ring is its window, read in place.
+  w.hosts.forEach((h, i) => {
+    HOST_METRICS.forEach((metric, k) => {
+      const at = (i * HOST_METRICS.length + k) * HOST_POINTS;
+      const ring = w.metrics.hosts.subarray(at, at + HOST_POINTS);
       // A host that ran out of memory inside the ring had room before: its past is drawn on the
       // memory it had then. One that ran out before the ring has a full past.
       const since = metric === 'memory' ? h.outOfMemorySince : null;
-      const before = since === null ? ring : ring.filter(([t]) => t < since);
-      const values = (before.length > 0 ? before : ring).map(([, v]) => v);
-      scales.set(seriesKey(metric, h.inv.name), scaleOf(values));
-    }
-  }
+      const before =
+        since === null
+          ? ring
+          : ring.subarray(0, hostSeries(w, h.inv.name, metric).filter(([t]) => t < since).length);
+      scales.set(seriesKey(metric, h.inv.name), scaleOf(before.length > 0 ? before : ring));
+    });
+  });
   // Each GPU's chart series. The replays have no scale: no range query draws their past, and the
-  // GPUs table counts them from their ring and their counter. The backfill has filled every ring,
-  // so a ring is its window.
+  // GPUs table counts them from their ring and their counter.
   w.hosts.forEach((h, i) => {
     const n = w.metrics.gpuIndex[i];
     if (n < 0) return;
