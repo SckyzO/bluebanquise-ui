@@ -92,7 +92,8 @@ it('a probe the table does not know keeps its name', () => {
 - [ ] **Step 1: Update the docs.** `docs/monitoring-requirements.md` names each probe as the pack does. In proposal 5, `gpu_nvidia` becomes `ssh_check_gpu_nvidia` where it is the probe's name.
 - [ ] **Step 2: Run `make test-e2e`, `make test-e2e-image` and `make lab-test`.** Expected: all pass.
 - [ ] **Step 3: Run `make test-screens`.** Expected: it fails, only where a pack's own text shows (the target of the Probes list, a drain reason, an event). Look at every differing page and list them in the pull request body. A difference of another kind is a bug.
-- [ ] **Step 4: Commit, open the pull request** (`Part of #122`), wait for Base BBUI and CI, merge, rebuild the demo.
+- [ ] **Step 4: Look at the longest drain reason at 390 px.** A rack without power fails every check of its nodes, so the reason goes from about 80 to about 200 characters. After the rack scenario, look at one of those nodes on the Slurm page, its host page and Operations: no sideways scroll, no text cut without a way to read it.
+- [ ] **Step 5: Commit, open the pull request** (`Part of #122`), wait for Base BBUI and CI, merge, rebuild the demo.
 
 ---
 
@@ -167,6 +168,8 @@ export function supervisionGroups(w: World): SupervisionGroups;
   - "keeps every value that lost, in merge order": groups a, b, c set one probe to 1, 2, 3; `overrides` is a then b.
   - "a later drift_check: false turns it off": `{ value: false, group: 'b', overrides: [{ group: 'a', value: true }] }`.
   - "with no group that sets it, the SSH user is the role's default": `{ value: 'bluebanquise', group: null, overrides: [] }`.
+  - "`all` applies to every host, at its place in the order": the role takes a block when the host is in the group or the group is named `all`. The simulated site has no such block, so only this test covers it.
+  - "a host in no group with checks gets nothing": no group, no probe, drift off, the default SSH user, and an empty pass.
   - "the gate runs for the drift check alone, and not for check_bmc alone".
   - "every group has the hosts of the spec": 384, 64, 26, 4, 8, 2, 384, 64, 26, 14, 488, 16, in order.
   - "compute and GPU nodes have 10 checks, a storage host 7, a login host 6, a management or service host 5".
@@ -209,6 +212,8 @@ export function fromSupervisionHost(detail: SupervisionHostDetail, config: Probe
 // src/pages/host/gpus.ts
 export function gpuTempThreshold(config: ProbeConfig): number | null;
 ```
+
+**A pack without the `/config` route** (every site until proposal 6 is accepted) is not built here: the simulator always answers it, so the case would be dead code. It belongs to #131, the live sources: the list is then drawn from the last pass, which has the names, the arguments and the results, and the card is left out. #131 makes `config` nullable for it.
 
 - [ ] **Step 1: Write the failing tests.** "null and number arguments become text" (`null` gives `''`, `24` gives `'24'`); "a name with no known prefix is custom" (`rack_g03`, `all`); "lists the gate, the probes by name, then the drift check"; "no gate for a host with check_bmc only"; "a probe the last pass did not run is unknown" (kept); `gpuTempThreshold` gives the merged value when a later group overrides 85 with 80.
 - [ ] **Step 2: Run them.** Expected: FAIL.
