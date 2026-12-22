@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createUsersReader } from '../../server/auth/users';
 import { createWorld } from '../../src/sim/world';
+import { createProposed } from './proposed';
 import { SiteError, siteAnswers, startSite, type Site, type SitePorts } from './site';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const HOST = '127.0.0.1';
 const ANY_PORTS: SitePorts = {
+  federator: 0,
   supervision: 0,
   operation: 0,
   slurm: 0,
@@ -20,7 +22,7 @@ const ANY_PORTS: SitePorts = {
   supervisionExporter: 0,
   control: 0,
 };
-const LOGIN = { user: 'slurm', token: 'site-test-token' };
+const LOGIN = { user: 'bbui-reader', token: 'site-test-token' };
 const users = createUsersReader(join(__dirname, '../../server/auth/fixtures/users'), () => {});
 
 // The HTTP servers the site makes, for a test that needs to reach one.
@@ -35,6 +37,7 @@ vi.mock('node:http', async (importOriginal) => {
   return { ...http, createServer };
 });
 
+const proposed = createProposed(true);
 let running: Site | undefined;
 let afterWrite: ReturnType<typeof vi.fn<() => void>>;
 let logged: string[];
@@ -43,11 +46,13 @@ async function start(ports: SitePorts = ANY_PORTS): Promise<Site> {
   afterWrite = vi.fn();
   logged = [];
   made.length = 0;
+  proposed.set(true);
   const w = createWorld(NOW);
   running = await startSite({
     world: () => w,
     users,
     slurmrestd: LOGIN,
+    proposed,
     control: (_req, res) => res.end('control'),
     host: HOST,
     ports,
@@ -97,6 +102,20 @@ describe('the site', () => {
     }
   );
 
+  it('switches what BBUI proposes upstream, on the federator and on Supervision', async () => {
+    const { ports } = await start();
+    const hosts = `http://${HOST}:${ports.federator}/webui/cluster/api/hosts`;
+    const groups = `http://${HOST}:${ports.supervision}/webui/supervision/api/groups`;
+    const headers = { Authorization: basic('jdoe', 'jdoe-pw') };
+    for (const on of [true, false, true]) {
+      proposed.set(on);
+      const list = await fetch(hosts, { headers });
+      expect(list.status).toBe(200);
+      expect((await list.text()).includes('"groups"')).toBe(on);
+      expect((await fetch(groups, { headers })).status).toBe(on ? 200 : 404);
+    }
+  });
+
   it('serves slurmrestd to its login', async () => {
     const { ports } = await start();
     const res = await fetch(`http://${HOST}:${ports.slurmrestd}/slurm/v0.0.46/jobs`, {
@@ -105,11 +124,11 @@ describe('the site', () => {
     expect(res.status).toBe(200);
   });
 
-  it('opens ten listeners, and answers on them all', async () => {
+  it('opens eleven listeners, and answers on them all', async () => {
     const { ports } = await start();
     const open = Object.values(ports);
-    expect(open).toHaveLength(10);
-    expect(new Set(open).size).toBe(10);
+    expect(open).toHaveLength(11);
+    expect(new Set(open).size).toBe(11);
     expect(open.every((p) => p > 0)).toBe(true);
     expect(await siteAnswers(HOST, ports)).toBe(true);
   });
@@ -173,9 +192,10 @@ describe('the site', () => {
     const holder = createServer();
     const taken = await listen(holder, 0);
     try {
-      const [supervision, operation, slurmrestd, ...exporters] = await freePorts(9);
+      const [federator, supervision, operation, slurmrestd, ...exporters] = await freePorts(10);
       const [node, dcgm, ipmi, slurmExporter, supervisionExporter, control] = exporters;
       const error: unknown = await start({
+        federator,
         supervision,
         operation,
         slurm: taken,
@@ -190,7 +210,7 @@ describe('the site', () => {
       expect(error).toBeInstanceOf(SiteError);
       expect((error as Error).message).toBe(`port ${taken} is already taken`);
       // Listening again on the site's other ports succeeds.
-      for (const port of [supervision, operation, slurmrestd, ...exporters]) {
+      for (const port of [federator, supervision, operation, slurmrestd, ...exporters]) {
         const again = createServer();
         await listen(again, port);
         await close(again);
@@ -207,6 +227,7 @@ describe('the site', () => {
       world: () => w,
       users,
       slurmrestd: LOGIN,
+      proposed,
       control: () => {},
       host: '192.0.2.1',
       ports: ANY_PORTS,

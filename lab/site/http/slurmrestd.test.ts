@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { send } from '../../../server/testing/http';
@@ -7,8 +8,8 @@ import { createSlurmrestdHandler, readSlurmrestdLogin } from './slurmrestd';
 import { createWorldRef } from '../world';
 import { NOW } from './testing';
 
-const LOGIN = { user: 'slurm', token: 'secret-token' };
-const RIGHT = { 'X-SLURM-USER-NAME': 'slurm', 'X-SLURM-USER-TOKEN': 'secret-token' };
+const LOGIN = { user: 'bbui-reader', token: 'secret-token' };
+const RIGHT = { 'X-SLURM-USER-NAME': 'bbui-reader', 'X-SLURM-USER-TOKEN': 'secret-token' };
 const PATH = '/slurm/v0.0.46/jobs';
 
 let w: World;
@@ -54,7 +55,7 @@ describe('the jobs', () => {
     ['a wrong token', { ...RIGHT, 'X-SLURM-USER-TOKEN': 'secret-tokeX' }],
     ['a shorter token', { ...RIGHT, 'X-SLURM-USER-TOKEN': 'secret' }],
     ['a wrong user', { ...RIGHT, 'X-SLURM-USER-NAME': 'root' }],
-    ['only the user', { 'X-SLURM-USER-NAME': 'slurm' }],
+    ['only the user', { 'X-SLURM-USER-NAME': 'bbui-reader' }],
   ])('answers %s with 401 and no body', async (_name, headers) => {
     const res = await send(server, PATH, { headers });
     expect(res.status).toBe(401);
@@ -81,16 +82,30 @@ describe('the jobs', () => {
 
 describe('readSlurmrestdLogin', () => {
   it('reads the two fields', () => {
-    expect(readSlurmrestdLogin('user: slurm\ntoken: t')).toEqual({ user: 'slurm', token: 't' });
+    expect(readSlurmrestdLogin('user: bbui-reader\ntoken: t')).toEqual({
+      user: 'bbui-reader',
+      token: 't',
+    });
   });
 
   it.each([
-    ['user: slurm', 'token'],
+    ['user: bbui-reader', 'token'],
     ['token: t', 'user'],
-    ['user: slurm\ntoken: ""', 'token'],
+    ['user: bbui-reader\ntoken: ""', 'token'],
     ['', 'user'],
     ['- a', 'user'],
   ])('throws for %j, naming %s', (text, field) => {
     expect(() => readSlurmrestdLogin(text)).toThrow(`no ${field}`);
+  });
+});
+
+describe("the lab's login", () => {
+  const read = (name: string) =>
+    readFileSync(new URL(`../../users/${name}`, import.meta.url), 'utf8');
+
+  it('is a reader of its own, and its token is the one BBUI reads from slurmrestd.token', () => {
+    const login = readSlurmrestdLogin(read('slurmrestd.yml'));
+    expect(login.user).toBe('bbui-reader');
+    expect(read('slurmrestd.token').trim()).toBe(login.token);
   });
 });

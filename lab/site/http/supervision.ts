@@ -9,13 +9,14 @@ import {
   supervisionSummary,
 } from '../../../src/sim/serialize/supervision';
 import { ack, maintStart, maintStop, probe } from '../../../src/sim/supervision';
+import type { Proposed } from '../proposed';
 import type { Ctx, Reply, Route } from './router';
 
 // The routes of bluebanquise-supervision-api, under /webui/supervision/. A host in the path that
 // the inventory does not have is a 404, before the body is looked at. Acknowledge and maintenance
 // are done at once and answer 200 or 409 (`result()` in the pack): only the probe has a job to
 // follow. The configuration of a host and of the groups are two routes proposed to the pack
-// (proposal 6 of lab/reference/README.md).
+// (proposal 6 of lab/reference/README.md): with the proposals off, the pack does not have them.
 
 const NO_REASON = 'A reason is needed (one line of text, at most 1000 characters)';
 
@@ -56,7 +57,7 @@ function change(action: typeof ack, done: (host: string) => string): (ctx: Ctx) 
   });
 }
 
-export const SUPERVISION_ROUTES: readonly Route[] = [
+const TODAY: readonly Route[] = [
   {
     method: 'GET',
     path: 'api/summary',
@@ -80,18 +81,6 @@ export const SUPERVISION_ROUTES: readonly Route[] = [
     path: 'api/hosts/:host/events',
     level: 'operator',
     run: onHost(({ world }, host) => ok(supervisionEvents(world)[host] ?? { events: [] })),
-  },
-  {
-    method: 'GET',
-    path: 'api/hosts/:host/config',
-    level: 'operator',
-    run: onHost(({ world }, host) => ok(supervisionConfig(world, host))),
-  },
-  {
-    method: 'GET',
-    path: 'api/groups',
-    level: 'operator',
-    run: ({ world }) => ok(supervisionGroups(world)),
   },
   {
     method: 'GET',
@@ -136,3 +125,22 @@ export const SUPERVISION_ROUTES: readonly Route[] = [
     run: change(maintStop, (host) => `${host} is no longer in maintenance`),
   },
 ];
+
+const WITH_PROPOSED: readonly Route[] = [
+  ...TODAY,
+  {
+    method: 'GET',
+    path: 'api/hosts/:host/config',
+    level: 'operator',
+    run: onHost(({ world }, host) => ok(supervisionConfig(world, host))),
+  },
+  {
+    method: 'GET',
+    path: 'api/groups',
+    level: 'operator',
+    run: ({ world }) => ok(supervisionGroups(world)),
+  },
+];
+
+export const supervisionRoutes = (proposed: Proposed): readonly Route[] =>
+  proposed.on() ? WITH_PROPOSED : TODAY;

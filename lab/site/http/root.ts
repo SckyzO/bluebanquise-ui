@@ -9,6 +9,10 @@ import type { Route } from './router';
 // look is the control page's stylesheet, which Apache serves beside the packs.
 
 const PACKS: Readonly<Record<Pack, { name: string; plays: string }>> = {
+  cluster: {
+    name: 'Cluster',
+    plays: 'the hosts of the inventory, with their groups and network interfaces',
+  },
   supervision: {
     name: 'Supervision',
     plays: 'the state, probes and events of each host, probe now, acknowledge and maintenance',

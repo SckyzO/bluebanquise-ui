@@ -1,4 +1,5 @@
 # The JWT header pair the slurmrestd stand-in of the lab takes (X-SLURM-USER-NAME and
-# X-SLURM-USER-TOKEN), until the sources spec decides how BBUI logs in to slurmrestd. Lab only.
-user: slurm
+# X-SLURM-USER-TOKEN). BBUI's server logs in with it, as a user of its own that only reads, and
+# takes the token from slurmrestd.token beside this file. Lab only.
+user: bbui-reader
 token: lab-slurmrestd-token

@@ -5,16 +5,19 @@ import { oneLine } from '../../server/oneLine';
 import { closeServer, listenOn } from '../../server/serve';
 import type { World } from '../../src/sim/world';
 import { createExporterHandler } from './http/exporters';
+import { FEDERATOR_ROUTES } from './http/federator';
 import { OPERATION_ROUTES } from './http/operation';
 import { createPackHandler } from './http/pack';
 import { SLURM_ROUTES } from './http/slurm';
 import { createSlurmrestdHandler, type SlurmrestdLogin } from './http/slurmrestd';
-import { SUPERVISION_ROUTES } from './http/supervision';
+import { supervisionRoutes } from './http/supervision';
+import type { Proposed } from './proposed';
 
 // The site's listeners: one port per pack, as the packs' waitress servers listen on mg1, one for
 // slurmrestd, one per kind of exporter, and the control API's.
 
 export type SitePorts = {
+  federator: number;
   supervision: number;
   operation: number;
   slurm: number;
@@ -30,6 +33,7 @@ export type SitePorts = {
 
 /** The packs' default ports, slurmrestd's, the exporters' and the control API's. */
 export const SITE_PORTS: SitePorts = {
+  federator: 8090,
   supervision: 8091,
   operation: 8092,
   slurm: 8095,
@@ -48,6 +52,7 @@ type SiteDeps = {
   world(): World;
   users(): ReadonlyMap<string, StoredUser>;
   slurmrestd: SlurmrestdLogin;
+  proposed: Proposed;
   /** The control API's handler: the site only gives it its port. */
   control: RequestListener;
   host: string;
@@ -86,16 +91,23 @@ async function listen(
 }
 
 /**
- * Opens the site's listeners: Supervision, Operation, Slurm, slurmrestd, the exporters, then the control API. A port
- * it cannot listen on closes those already open, then rejects with a SiteError.
+ * Opens the site's listeners: the federator, Supervision, Operation, Slurm, slurmrestd, the
+ * exporters, then the control API. A port it cannot listen on closes those already open, then
+ * rejects with a SiteError.
  */
 export async function startSite(deps: SiteDeps): Promise<Site> {
-  const { world, users, log, afterWrite } = deps;
+  const { world, users, proposed, log, afterWrite } = deps;
   const pack = { world, users, log, afterWrite };
+  const federatorRoutes = FEDERATOR_ROUTES(proposed);
   const handlers: Record<keyof SitePorts, RequestListener> = {
-    supervision: createPackHandler({ ...pack, pack: 'supervision', routes: SUPERVISION_ROUTES }),
-    operation: createPackHandler({ ...pack, pack: 'operation', routes: OPERATION_ROUTES }),
-    slurm: createPackHandler({ ...pack, pack: 'slurm', routes: SLURM_ROUTES }),
+    federator: createPackHandler({ ...pack, pack: 'cluster', routes: () => federatorRoutes }),
+    supervision: createPackHandler({
+      ...pack,
+      pack: 'supervision',
+      routes: () => supervisionRoutes(proposed),
+    }),
+    operation: createPackHandler({ ...pack, pack: 'operation', routes: () => OPERATION_ROUTES }),
+    slurm: createPackHandler({ ...pack, pack: 'slurm', routes: () => SLURM_ROUTES }),
     slurmrestd: createSlurmrestdHandler({ world, login: deps.slurmrestd, log }),
     node: createExporterHandler('node', { world, log }),
     dcgm: createExporterHandler('dcgm', { world, log }),
