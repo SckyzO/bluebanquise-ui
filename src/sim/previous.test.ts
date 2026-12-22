@@ -161,37 +161,45 @@ describe("the Director's previous step", () => {
     REPLAY_TIMEOUT
   );
 
-  it('loses what was done by hand', () => {
-    const { source, director, unsubscribe } = demo();
-    director.select('gpu');
-    director.next();
-    source.store.addNote(['c017'], 'Swapped the DIMM', 'jdoe');
-    source.act.ack(['c017'], 'seen', 'jdoe');
-    vi.advanceTimersByTime(5000);
-    director.next();
-    director.previous();
-    expect(source.hostDetail('c017')?.store.notes).toEqual([]);
-    expect(source.getSnapshot().actions.some((a) => a.hosts.includes('c017'))).toBe(false);
-    unsubscribe();
-  });
+  it(
+    'loses what was done by hand',
+    () => {
+      const { source, director, unsubscribe } = demo();
+      director.select('gpu');
+      director.next();
+      source.store.addNote(['c017'], 'Swapped the DIMM', 'jdoe');
+      source.act.ack(['c017'], 'seen', 'jdoe');
+      vi.advanceTimersByTime(5000);
+      director.next();
+      director.previous();
+      expect(source.hostDetail('c017')?.store.notes).toEqual([]);
+      expect(source.getSnapshot().actions.some((a) => a.hosts.includes('c017'))).toBe(false);
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
 
-  it('keeps a scenario played before the one chosen', () => {
-    const { source, director, unsubscribe } = demo();
-    director.select('gpu');
-    for (let i = 0; i < 4; i++) director.next();
-    vi.advanceTimersByTime(10_000);
-    const g042 = () => source.getSnapshot().hosts.find((h) => h.name === 'g042')!;
-    expect(g042().packs.supervision).toBe('error');
-    director.select('plan');
-    director.next();
-    director.previous();
-    expect(director.getState()).toMatchObject({ scenario: { id: 'plan' }, step: -1 });
-    expect(g042().packs.supervision).toBe('error');
-    expect(source.getSnapshot().board.plans.some((p) => p.reason === 'BIOS 2.19 update')).toBe(
-      false
-    );
-    unsubscribe();
-  });
+  it(
+    'keeps a scenario played before the one chosen',
+    () => {
+      const { source, director, unsubscribe } = demo();
+      director.select('gpu');
+      for (let i = 0; i < 4; i++) director.next();
+      vi.advanceTimersByTime(10_000);
+      const g042 = () => source.getSnapshot().hosts.find((h) => h.name === 'g042')!;
+      expect(g042().packs.supervision).toBe('error');
+      director.select('plan');
+      director.next();
+      director.previous();
+      expect(director.getState()).toMatchObject({ scenario: { id: 'plan' }, step: -1 });
+      expect(g042().packs.supervision).toBe('error');
+      expect(source.getSnapshot().board.plans.some((p) => p.reason === 'BIOS 2.19 update')).toBe(
+        false
+      );
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
 
   it('does nothing before the first step', () => {
     const { source, director, listener, unsubscribe } = demo();
@@ -207,95 +215,111 @@ describe("the Director's previous step", () => {
     unsubscribe();
   });
 
-  it('stops autoplay', () => {
-    const { director, unsubscribe } = demo();
-    director.select('rack');
-    director.autoplay(true);
-    vi.advanceTimersByTime(7000);
-    expect(director.getState()).toMatchObject({ step: 1, auto: true });
-    director.previous();
-    expect(director.getState()).toMatchObject({ step: 0, auto: false });
-    vi.advanceTimersByTime(30_000);
-    expect(director.getState().step).toBe(0);
-    unsubscribe();
-  });
+  it(
+    'stops autoplay',
+    () => {
+      const { director, unsubscribe } = demo();
+      director.select('rack');
+      director.autoplay(true);
+      vi.advanceTimersByTime(7000);
+      expect(director.getState()).toMatchObject({ step: 1, auto: true });
+      director.previous();
+      expect(director.getState()).toMatchObject({ step: 0, auto: false });
+      vi.advanceTimersByTime(30_000);
+      expect(director.getState().step).toBe(0);
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
 
-  it('keeps Follow, and the Operation data frozen as they were at that step', () => {
-    const { source, director, unsubscribe } = demo();
-    const operation = () => {
-      const { now, sources } = source.getSnapshot();
-      return { age: now - sources.operation.asOf, frozen: director.getState().frozen };
-    };
-    director.select('rack');
-    director.next();
-    const before = operation();
-    director.setFollow(false);
-    director.freezeOperation(true);
-    vi.advanceTimersByTime(10 * MINUTE);
-    director.next();
-    const stale = operation();
-    expect(stale).toMatchObject({ frozen: true });
-    expect(stale.age).toBeGreaterThan(10 * MINUTE);
-    vi.advanceTimersByTime(5000);
-    director.freezeOperation(false);
-    director.next();
-    director.previous();
-    expect(operation()).toEqual(stale);
-    // The freeze came after the first step: it is undone with what followed.
-    director.previous();
-    expect(operation()).toEqual(before);
-    expect(director.getState().follow).toBe(false);
-    unsubscribe();
-  });
-
-  it('skips a step of an older scenario that a pack now refuses, and stays in the current one', () => {
-    const { source, director, unsubscribe } = demo();
-    const planOf = () =>
-      source.getSnapshot().board.plans.find((p) => p.reason === 'BIOS 2.19 update')!;
-    director.select('plan');
-    director.next();
-    // Cancelled by hand, so the scenario can plan it again. The replay has no such cancel.
-    source.store.cancelPlan(planOf().id, 'again', 'jdoe');
-    director.select('plan');
-    director.next();
-    expect(director.getState()).toMatchObject({ step: 0, error: null });
-    director.select('rack');
-    for (let i = 0; i < 3; i++) director.next();
-    director.previous();
-    expect(director.getState()).toMatchObject({
-      scenario: { id: 'rack' },
-      step: 1,
-      error: null,
-    });
-    unsubscribe();
-  });
-
-  it('publishes once, the replay over, and sends no old line to a log tail', () => {
-    const { source, director, listener, unsubscribe } = demo();
-    const lines = vi.fn();
-    const query = {
-      host: '',
-      group: '',
-      unit: '',
-      levels: [],
-      contains: '',
-      windowMs: 15 * MINUTE,
-      limit: 1000,
-    };
-    const stop = source.tailLogs(query, lines);
-    director.select('gpu');
-    for (let i = 0; i < 5; i++) {
+  it(
+    'keeps Follow, and the Operation data frozen as they were at that step',
+    () => {
+      const { source, director, unsubscribe } = demo();
+      const operation = () => {
+        const { now, sources } = source.getSnapshot();
+        return { age: now - sources.operation.asOf, frozen: director.getState().frozen };
+      };
+      director.select('rack');
       director.next();
-      vi.advanceTimersByTime(20_000);
-    }
-    listener.mockClear();
-    lines.mockClear();
-    director.previous();
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(lines).not.toHaveBeenCalled();
-    stop();
-    unsubscribe();
-  });
+      const before = operation();
+      director.setFollow(false);
+      director.freezeOperation(true);
+      vi.advanceTimersByTime(10 * MINUTE);
+      director.next();
+      const stale = operation();
+      expect(stale).toMatchObject({ frozen: true });
+      expect(stale.age).toBeGreaterThan(10 * MINUTE);
+      vi.advanceTimersByTime(5000);
+      director.freezeOperation(false);
+      director.next();
+      director.previous();
+      expect(operation()).toEqual(stale);
+      // The freeze came after the first step: it is undone with what followed.
+      director.previous();
+      expect(operation()).toEqual(before);
+      expect(director.getState().follow).toBe(false);
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
+
+  it(
+    'skips a step of an older scenario that a pack now refuses, and stays in the current one',
+    () => {
+      const { source, director, unsubscribe } = demo();
+      const planOf = () =>
+        source.getSnapshot().board.plans.find((p) => p.reason === 'BIOS 2.19 update')!;
+      director.select('plan');
+      director.next();
+      // Cancelled by hand, so the scenario can plan it again. The replay has no such cancel.
+      source.store.cancelPlan(planOf().id, 'again', 'jdoe');
+      director.select('plan');
+      director.next();
+      expect(director.getState()).toMatchObject({ step: 0, error: null });
+      director.select('rack');
+      for (let i = 0; i < 3; i++) director.next();
+      director.previous();
+      expect(director.getState()).toMatchObject({
+        scenario: { id: 'rack' },
+        step: 1,
+        error: null,
+      });
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
+
+  it(
+    'publishes once, the replay over, and sends no old line to a log tail',
+    () => {
+      const { source, director, listener, unsubscribe } = demo();
+      const lines = vi.fn();
+      const query = {
+        host: '',
+        group: '',
+        unit: '',
+        levels: [],
+        contains: '',
+        windowMs: 15 * MINUTE,
+        limit: 1000,
+      };
+      const stop = source.tailLogs(query, lines);
+      director.select('gpu');
+      for (let i = 0; i < 5; i++) {
+        director.next();
+        vi.advanceTimersByTime(20_000);
+      }
+      listener.mockClear();
+      lines.mockClear();
+      director.previous();
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(lines).not.toHaveBeenCalled();
+      stop();
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
 });
 
 describe('previous on a bare environment', () => {
