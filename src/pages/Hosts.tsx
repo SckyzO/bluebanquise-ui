@@ -60,10 +60,11 @@ export function Hosts() {
 
   const total = hosts.length;
   const attention = hosts.filter((h) => h.fed !== 'ok').length;
-  const filtered = states.size > 0 || nodes !== null || group !== null;
-  // The filters are the Hosts tab's: over the groups, the header counts the whole cluster.
+  const filtered = states.size > 0 || nodes !== null;
+  // The filters are the Hosts tab's: over the groups, the header counts the whole cluster. With a
+  // group, the tab writes the count beside the group's tag.
   const count =
-    tab === 'hosts' && filtered && shown !== null
+    tab === 'hosts' && filtered && group === null && shown !== null
       ? `${shown.length} of ${total} hosts`
       : `${total} hosts`;
   const description = `${count}, ${attention} need a look${

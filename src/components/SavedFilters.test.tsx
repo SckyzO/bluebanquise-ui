@@ -277,7 +277,18 @@ describe('the Save dialog and the focus', () => {
     expect(within(openDialog()).getByLabelText('Name')).toHaveValue('Ok, group fn_gpu');
     first.unmount();
     show('/hosts?group=fn_gpu&state=ok', 'viewer');
-    expect(within(openDialog()).getByLabelText('Name')).toHaveValue('Ok');
+    const dialog = within(openDialog());
+    expect(dialog.getByLabelText('Name')).toHaveValue('Ok');
+    expect(dialog.getByText(/^Keeps the states, the node set and the search now/)).toBeVisible();
+  });
+
+  it('opens a filter saved with a group from the menu', async () => {
+    seed({ page: 'hosts', name: 'Rack g03', search: 'state=ok&group=rack_g03' });
+    show('/hosts');
+    openSaved();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rack g03' }));
+    expect(where()).toBe('/hosts?state=ok&group=rack_g03');
+    expect(await screen.findByText('16 of 488 hosts')).toBeInTheDocument();
   });
 
   it('describes what each page saves', () => {

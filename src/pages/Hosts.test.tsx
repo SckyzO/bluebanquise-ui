@@ -208,20 +208,22 @@ describe('the tabs and the group filter', () => {
 
   it('?group=rack_g03 lists its 16 hosts, and its tag brings every host back', async () => {
     await renderReady('/hosts?group=rack_g03&range=1h');
-    expect(screen.getByText(/^16 of 488 hosts, \d+ need a look$/)).toBeInTheDocument();
+    // The count of the group is beside its tag: the header's "need a look" is the cluster's.
+    expect(screen.getByText('16 of 488 hosts')).toBeInTheDocument();
+    expect(screen.getByText(/^488 hosts, \d+ need a look$/)).toBeInTheDocument();
     expect(names().sort()).toEqual(Array.from({ length: 16 }, (_, i) => `g0${String(i + 33)}`));
     expect(groupTag()).toHaveAccessibleName('Remove Group rack_g03');
     expect(screen.getByRole('group', { name: 'State' })).not.toContainElement(groupTag());
     fireEvent.click(groupTag()!);
     expect(location()).toHaveTextContent(/^\/hosts\?range=1h$/);
-    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(screen.queryByText(/ of 488 hosts/)).toBeNull();
     expect(groupTag()).toBeNull();
   });
 
   it('applies the group with the states, the node set and the search', async () => {
     await renderReady('/hosts?group=rack_g03&nodes=g[030-040]&state=ok&q=g034');
     // g033 to g040 are in both.
-    expect(screen.getByText(/^8 of 488 hosts/)).toBeInTheDocument();
+    expect(screen.getByText('8 of 488 hosts')).toBeInTheDocument();
     expect(names()).toEqual(['g034']);
     fireEvent.click(chip('OK'));
     fireEvent.click(chip('Error'));
@@ -232,6 +234,8 @@ describe('the tabs and the group filter', () => {
     expect(params()).toEqual({ group: 'rack_g03', ...others });
     fireEvent.click(groupTag()!);
     expect(params()).toEqual(others);
+    // With no group, the header counts the filtered hosts.
+    expect(screen.getByText(/^0 of 488 hosts, \d+ need a look$/)).toBeInTheDocument();
   });
 
   it('waits for the members of the group: no host, and no word that none matches', async () => {
@@ -241,11 +245,31 @@ describe('the tabs and the group filter', () => {
     expect(screen.queryByRole('link', { name: /^[a-z]+\d+$/ })).toBeNull();
     expect(screen.queryByText('No host matches these filters')).toBeNull();
     // Nor a count it does not know.
-    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(screen.queryByText(/ of 488 hosts/)).toBeNull();
     expect(groupTag()).toBeInTheDocument();
     await held.answer();
     expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy');
     expect(bodyRows()).toHaveLength(16);
+  });
+
+  it('its tag, removed while the groups load, gives every host at once', async () => {
+    const held = heldGroups();
+    renderHosts('/hosts?group=rack_g03', 'operator', held.source);
+    fireEvent.click(groupTag()!);
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+    expect(bodyRows()).toHaveLength(50);
+    expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy');
+    await held.answer();
+    expect(bodyRows()).toHaveLength(50);
+  });
+
+  it('its tag, removed after an error, gives every host and no error', async () => {
+    const held = heldGroups();
+    renderHosts('/hosts?group=rack_g03', 'operator', held.source);
+    await held.refuse();
+    fireEvent.click(groupTag()!);
+    expect(screen.queryByText('The groups are away.')).toBeNull();
+    expect(bodyRows()).toHaveLength(50);
   });
 
   it('says that the groups could not be read, and asks again on Retry', async () => {
@@ -253,7 +277,9 @@ describe('the tabs and the group filter', () => {
     renderHosts('/hosts?group=rack_g03', 'operator', held.source);
     await held.refuse();
     expect(screen.getByText('The groups are away.')).toBeInTheDocument();
-    expect(screen.queryByText('No host matches these filters')).toBeNull();
+    // In place of the table, whose width would center the error off a phone's screen.
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByText(/ of 488 hosts/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(screen.queryByText('The groups are away.')).toBeNull();
     expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
@@ -276,7 +302,7 @@ describe('the tabs and the group filter', () => {
   it('an unknown group keeps its tag and matches no host', async () => {
     await renderReady('/hosts?group=nope');
     expect(groupTag()).toHaveAccessibleName('Remove Group nope');
-    expect(screen.getByText(/^0 of 488 hosts/)).toBeInTheDocument();
+    expect(screen.getByText('0 of 488 hosts')).toBeInTheDocument();
     expect(screen.getByText('No host matches these filters')).toBeInTheDocument();
     expect(
       screen.getByText(

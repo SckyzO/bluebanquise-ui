@@ -1,4 +1,4 @@
-import { DataTable, Tag, type ColumnDef } from '@sckyzo/cosmos-react';
+import { DataTable, ErrorState, Tag, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleHelp, CircleX, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
@@ -65,7 +65,6 @@ export function HostsTab({
 }) {
   const { canAct } = useRole();
   const [params, setParams] = useSearchParams();
-  const waiting = shown === null && error === null;
 
   const counts = useMemo(() => {
     const byState = { error: 0, unknown: 0, maintenance: 0, ok: 0 } satisfies Record<
@@ -190,27 +189,35 @@ export function HostsTab({
           ))}
         </div>
         {group !== null && (
-          <Tag onRemove={() => drop('group')}>
+          <Tag intent="brand" onRemove={() => drop('group')}>
             Group <span className="font-mono">{group}</span>
           </Tag>
         )}
         {nodes !== null && <Tag onRemove={() => drop('nodes')}>Nodes {fold(nodes)}</Tag>}
+        {group !== null && shown !== null && (
+          <span className="text-sm text-(--color-text-secondary)">
+            {shown.length} of {hosts.length} hosts
+          </span>
+        )}
       </div>
-      <DataTable
-        data-shortcut-filter=""
-        rows={shown ?? []}
-        columns={columns}
-        rowKey={(h) => h.name}
-        rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
-        searchValue={search}
-        onSearchChange={setSearch}
-        pageSize={50}
-        loading={waiting}
-        error={error}
-        onRetry={onRetry}
-        emptyTitle="No host matches these filters"
-        emptyDescription={`Clear the search, ${group === null ? '' : 'the group, '}the node set, the state chips or the column filters to see more.`}
-      />
+      {error !== null ? (
+        // Not the table's own error state: it centers it on the table's width, off a phone's screen.
+        <ErrorState title="Could not read the groups" description={error} onRetry={onRetry} />
+      ) : (
+        <DataTable
+          data-shortcut-filter=""
+          rows={shown ?? []}
+          columns={columns}
+          rowKey={(h) => h.name}
+          rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
+          searchValue={search}
+          onSearchChange={setSearch}
+          pageSize={50}
+          loading={shown === null}
+          emptyTitle="No host matches these filters"
+          emptyDescription={`Clear the search, ${group === null ? '' : 'the group, '}the node set, the state chips or the column filters to see more.`}
+        />
+      )}
     </div>
   );
 }
