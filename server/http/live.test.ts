@@ -1,0 +1,545 @@
+import { once } from 'node:events';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { connect, type AddressInfo, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { verifyPassword } from '../auth/hash';
+import { createLoginCache } from '../auth/login';
+import { createUsersSource } from '../auth/users';
+import type { RelayAnswer } from '../relay/relay';
+import { send, type RawResponse } from '../testing/http';
+import { writeFixtureDist } from '../testing/site';
+import { SECURITY_HEADERS } from './headers';
+import { createLiveHandler } from './live';
+import { createMetrics } from './metrics';
+import { loadSite, makeAsset } from './site';
+
+const FIXTURES = join(import.meta.dirname, '..', 'auth', 'fixtures', 'users', 'users.yml');
+const NOT_JSON =
+  'POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)';
+const JSON_TYPE = { 'Content-Type': 'application/json' };
+const FORM_TYPE = { 'Content-Type': 'application/x-www-form-urlencoded' };
+
+type Deps = Parameters<typeof createLiveHandler>[0];
+
+let dir: string;
+let usersFile: string;
+let server: Server;
+let audits: string[];
+let logs: string[];
+/** What the relay was asked, and the signal it was given. */
+let asked: { tool: string; path: string; query: string; signal: AbortSignal }[];
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'bbui-live-'));
+  writeFixtureDist(dir);
+  usersFile = join(dir, 'users.yml');
+  copyFileSync(FIXTURES, usersFile);
+  audits = [];
+  logs = [];
+  asked = [];
+});
+afterEach(async () => {
+  server.closeAllConnections();
+  await new Promise((done) => server.close(done));
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const answerOf = (body: string, status = 200): RelayAnswer => ({
+  status,
+  type: 'application/json',
+  body: Buffer.from(body),
+});
+
+/** The handler as the server builds it, over a relay that answers `{"status":"success"}`. */
+async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> {
+  const log = (line: string) => void logs.push(line);
+  const users = createUsersSource(dir, log);
+  const cache = createLoginCache({
+    verify: (hash, password) => verifyPassword(hash, password, log),
+    now: () => performance.now(),
+    version: () => users.version(),
+  });
+  const deps: Deps = {
+    site: loadSite(dir, basePath),
+    config: makeAsset(Buffer.from('{"clusterName":"zephyr"}'), 'application/json'),
+    basePath,
+    metrics: createMetrics(),
+    users,
+    verify: (hash, password, user) => cache.verify(hash, password, user),
+    relay: async () => answerOf('{"status":"success"}'),
+    audit: (line) => void audits.push(line),
+    log,
+    ...more,
+  };
+  const { relay } = deps;
+  deps.relay = (route, query, signal) => {
+    asked.push({ tool: route.tool, path: route.path, query, signal });
+    return relay(route, query, signal);
+  };
+  server = createServer(createLiveHandler(deps));
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+}
+
+const login = (user: string, password = `${user}-pw`) => ({
+  Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`,
+});
+
+type Options = { method?: string; headers?: Record<string, string>; body?: string };
+const as = (user: string, path: string, { headers, ...options }: Options = {}) =>
+  send(server, path, { ...options, headers: { ...login(user), ...headers } });
+
+const textOf = (res: RawResponse) => res.body.toString();
+const metricsText = async () => textOf(await send(server, '/metrics'));
+
+function expectOwnHeaders(res: RawResponse): void {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    expect(res.headers[name.toLowerCase()]).toBe(value);
+  }
+  expect(res.headers['cache-control']).toBe('no-store');
+}
+
+/** One request on a bare socket, for what `http.request` cannot send or do. */
+async function raw(head: string): Promise<Socket> {
+  const socket = connect((server.address() as AddressInfo).port, '127.0.0.1');
+  socket.on('error', () => {});
+  await once(socket, 'connect');
+  socket.write(`${head}\r\nHost: bbui\r\n\r\n`);
+  return socket;
+}
+
+describe('under /webui/bbui/', () => {
+  const QUERY = '/webui/bbui/relay/prometheus/api/v1/query';
+  const LOKI = '/webui/bbui/relay/loki/loki/api/v1/query_range';
+
+  describe('the login', () => {
+    beforeEach(() => start('/webui/bbui/'));
+
+    it.each([
+      '/webui/bbui/',
+      '/webui/bbui/hosts/c017',
+      '/webui/bbui/config.json',
+      '/webui/bbui/assets/index-abc.js',
+      '/webui/bbui/assets/gone.js',
+      '/webui/bbui/api/v1/me',
+      '/webui/bbui/api/v1/nope',
+      '/webui/bbui/metrics',
+      QUERY,
+      '/webui/bbui/relay/nope',
+    ])('is asked for on %s', async (path) => {
+      const res = await send(server, path);
+      expect(res.status).toBe(401);
+      expect(res.headers['www-authenticate']).toBe('Basic realm="BlueBanquise"');
+      expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
+      expectOwnHeaders(res);
+      expect(textOf(res)).toBe('Authentication required\n');
+      expect(asked).toEqual([]);
+    });
+
+    it.each([
+      ['a wrong password', login('alice', 'jdoe-pw')],
+      ['an unknown user', login('nobody', 'unknown user')],
+    ])('refuses %s', async (_name, headers) => {
+      expect((await send(server, '/webui/bbui/', { headers })).status).toBe(401);
+      expect((await send(server, QUERY, { headers })).status).toBe(401);
+      expect(asked).toEqual([]);
+    });
+
+    it('comes before the method, whatever the path', async () => {
+      for (const path of ['/webui/bbui/', '/webui/bbui/api/v1/me', QUERY]) {
+        for (const method of ['POST', 'DELETE', 'HEAD', 'OPTIONS']) {
+          expect((await send(server, path, { method, headers: JSON_TYPE })).status).toBe(401);
+        }
+      }
+      expect(audits).toEqual([]);
+    });
+  });
+
+  describe('the pages', () => {
+    beforeEach(() => start('/webui/bbui/'));
+
+    it('serves the app to a viewer, its assets for their own cache only', async () => {
+      const page = await as('akim', '/webui/bbui/hosts/c017');
+      expect(page.status).toBe(200);
+      expect(page.headers['cache-control']).toBe('no-cache');
+      expect(textOf(page)).toContain('src="/webui/bbui/assets/index-abc.js"');
+      const asset = await as('akim', '/webui/bbui/assets/index-abc.js');
+      expect(asset.status).toBe(200);
+      expect(asset.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+      const config = await as('akim', '/webui/bbui/config.json');
+      expect(textOf(config)).toBe('{"clusterName":"zephyr"}');
+    });
+
+    it("gives the app's page for its own /metrics, /healthz and /readyz", async () => {
+      const page = (await as('akim', '/webui/bbui/')).body;
+      for (const name of ['metrics', 'healthz', 'readyz']) {
+        expect((await as('akim', `/webui/bbui/${name}`)).body).toEqual(page);
+      }
+    });
+
+    it('refuses a write with a 405 and no audit line', async () => {
+      const res = await as('alice', '/webui/bbui/', { method: 'POST', headers: JSON_TYPE });
+      expect(res.status).toBe(405);
+      expect(res.headers.allow).toBe('GET, HEAD');
+      expectOwnHeaders(res);
+      expect(textOf(res)).toBe('Method not allowed\n');
+      expect(audits).toEqual([]);
+    });
+  });
+
+  describe('the API', () => {
+    beforeEach(() => start('/webui/bbui/'));
+
+    it('says who is logged in', async () => {
+      const res = await as('akim', '/webui/bbui/api/v1/me?x=1');
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('application/json');
+      expectOwnHeaders(res);
+      expect(textOf(res)).toBe('{"user":"akim","role":"viewer"}');
+      const head = await as('akim', '/webui/bbui/api/v1/me', { method: 'HEAD' });
+      expect(head.status).toBe(200);
+      expect(head.headers['content-length']).toBe(`${res.body.length}`);
+      expect(head.body.length).toBe(0);
+    });
+
+    it('takes no write', async () => {
+      const options = { method: 'POST', headers: JSON_TYPE };
+      const res = await as('alice', '/webui/bbui/api/v1/me', options);
+      expect(res.status).toBe(405);
+      expect(res.headers.allow).toBe('GET, HEAD');
+      expectOwnHeaders(res);
+      expect(textOf(res)).toBe('{"error":"Method not allowed"}');
+      expect(audits).toEqual([]);
+    });
+
+    it.each(['api/v1/nope', 'api/', 'api/v1/me/'])('404s %s in JSON', async (path) => {
+      const res = await as('alice', `/webui/bbui/${path}`);
+      expect(res.status).toBe(404);
+      expect(res.headers['content-type']).toBe('application/json');
+      expectOwnHeaders(res);
+      expect(textOf(res)).toBe('{"error":"Not found"}');
+    });
+  });
+
+  describe('the relay', () => {
+    it('forwards a path of the list, with its query as it came', async () => {
+      await start('/webui/bbui/');
+      const res = await as('akim', `${QUERY}?query=up%7Bhost%3D%22c017%22%7D&x=a+b?`);
+      expect(res.status).toBe(200);
+      expectOwnHeaders(res);
+      expect(textOf(res)).toBe('{"status":"success"}');
+      await as('akim', QUERY);
+      expect(asked).toMatchObject([
+        {
+          tool: 'prometheus',
+          path: 'api/v1/query',
+          query: 'query=up%7Bhost%3D%22c017%22%7D&x=a+b?',
+        },
+        { tool: 'prometheus', path: 'api/v1/query', query: '' },
+      ]);
+      const text = await metricsText();
+      expect(text).toContain('bbui_relay_requests_total{tool="prometheus",code="200"} 2\n');
+      expect(text).toContain('bbui_http_requests_total{route="relay",code="200"} 2\n');
+    });
+
+    it('drops a fragment', async () => {
+      await start('/webui/bbui/');
+      const socket = await raw(
+        `GET ${QUERY}?query=up#x?y HTTP/1.1\r\nAuthorization: ${login('akim').Authorization}`
+      );
+      await once(socket, 'data');
+      expect(asked).toMatchObject([{ path: 'api/v1/query', query: 'query=up' }]);
+      socket.destroy();
+    });
+
+    it("sends the tool's failure and counts it", async () => {
+      await start('/webui/bbui/', {
+        relay: async () => answerOf('{"error":"Prometheus does not answer"}', 502),
+      });
+      const res = await as('akim', QUERY);
+      expect(res.status).toBe(502);
+      expect(textOf(res)).toBe('{"error":"Prometheus does not answer"}');
+      expect(await metricsText()).toContain(
+        'bbui_relay_requests_total{tool="prometheus",code="502"} 1\n'
+      );
+    });
+
+    it('asks for the level of the path', async () => {
+      await start('/webui/bbui/');
+      const refused = await as('akim', LOKI);
+      expect(refused.status).toBe(403);
+      expect(refused.headers['content-type']).toBe('application/json');
+      expectOwnHeaders(refused);
+      expect(textOf(refused)).toBe('{"error":"operator level needed, akim is viewer"}');
+      // A refused read is logged, not audited, as in the packs.
+      expect(audits).toEqual([]);
+      expect(logs).toEqual([
+        'GET /relay/loki/loki/api/v1/query_range refused to akim: operator level needed, user is viewer',
+      ]);
+      expect(asked).toEqual([]);
+      expect((await as('jdoe', LOKI)).status).toBe(200);
+      expect(asked).toMatchObject([{ tool: 'loki' }]);
+    });
+
+    it.each(['loki/loki/api/v1/query', 'prometheus/api/v1/%71uery', 'nope/api/v1/query', ''])(
+      '404s "%s", off the list, for every level and method',
+      async (path) => {
+        await start('/webui/bbui/');
+        for (const user of ['akim', 'jdoe']) {
+          for (const method of ['GET', 'POST']) {
+            const options = { method, headers: JSON_TYPE };
+            const res = await as(user, `/webui/bbui/relay/${path}`, options);
+            expect(res.status).toBe(404);
+            expectOwnHeaders(res);
+            expect(textOf(res)).toBe('{"error":"Not found"}');
+          }
+        }
+        expect(asked).toEqual([]);
+      }
+    );
+
+    it('takes GET only', async () => {
+      await start('/webui/bbui/');
+      for (const method of ['POST', 'PUT', 'DELETE', 'HEAD', 'OPTIONS']) {
+        const res = await as('jdoe', QUERY, { method, headers: JSON_TYPE });
+        expect(res.status).toBe(405);
+        expect(res.headers.allow).toBe('GET');
+        expectOwnHeaders(res);
+        expect(textOf(res)).toBe(method === 'HEAD' ? '' : '{"error":"Method not allowed"}');
+      }
+      expect(asked).toEqual([]);
+      expect(audits).toEqual([]);
+    });
+
+    it('stops the request of a reader who leaves, and counts nothing', async () => {
+      let give = (_answer: RelayAnswer) => {};
+      const answer = new Promise<RelayAnswer>((resolve) => (give = resolve));
+      await start('/webui/bbui/', { relay: () => answer });
+      const socket = await raw(
+        `GET ${QUERY} HTTP/1.1\r\nAuthorization: ${login('akim').Authorization}`
+      );
+      await vi.waitFor(() => expect(asked).toHaveLength(1));
+      const { signal } = asked[0]!;
+      expect(signal.aborted).toBe(false);
+      socket.destroy();
+      await vi.waitFor(() => expect(signal.aborted).toBe(true));
+      give(answerOf('{"error":"Prometheus does not answer"}', 502));
+      const text = await metricsText();
+      expect(text).not.toContain('bbui_relay_requests_total');
+      expect(text).not.toContain('route="relay"');
+      expect(logs).toEqual([]);
+    });
+
+    it('asks nothing for a reader who left during the login', async () => {
+      let pass = (_ok: boolean) => {};
+      let checks = 0;
+      await start('/webui/bbui/', {
+        verify: () => {
+          checks += 1;
+          return new Promise((resolve) => (pass = resolve));
+        },
+      });
+      const closed = new Promise<void>((resolve) =>
+        server.once('request', (_req, res) => res.once('close', resolve))
+      );
+      const socket = await raw(
+        `GET ${QUERY} HTTP/1.1\r\nAuthorization: ${login('akim').Authorization}`
+      );
+      await vi.waitFor(() => expect(checks).toBe(1));
+      socket.destroy();
+      await closed;
+      pass(true);
+      await metricsText();
+      expect(asked).toEqual([]);
+    });
+
+    it('leaves the signal alone once the answer has ended', async () => {
+      await start('/webui/bbui/');
+      const closed = new Promise<void>((resolve) =>
+        server.once('request', (_req, res) => res.once('close', resolve))
+      );
+      await as('akim', QUERY);
+      await closed;
+      expect(asked[0]!.signal.aborted).toBe(false);
+    });
+  });
+
+  describe('a refused write', () => {
+    beforeEach(() => start('/webui/bbui/'));
+
+    it('is audited when it is not JSON', async () => {
+      const res = await as('jdoe', `${QUERY}?query=s3cret`, {
+        method: 'POST',
+        headers: FORM_TYPE,
+        body: 'query=up',
+      });
+      expect(res.status).toBe(415);
+      expect(res.headers['content-type']).toBe('application/json');
+      expectOwnHeaders(res);
+      expect(textOf(res)).toBe(JSON.stringify({ error: NOT_JSON }));
+      expect(audits).toEqual([
+        `AUDIT user="jdoe" pack="bbui" action="POST /relay/prometheus/api/v1/query" hosts="" result="refused" job="" message="${NOT_JSON}"`,
+      ]);
+      expect(asked).toEqual([]);
+    });
+
+    it('is audited when the level is too low', async () => {
+      const res = await as('akim', LOKI, { method: 'POST', headers: JSON_TYPE });
+      expect(res.status).toBe(403);
+      expect(audits).toEqual([
+        'AUDIT user="akim" pack="bbui" action="POST /relay/loki/loki/api/v1/query_range" hosts="" result="refused" job="" message="operator level needed, akim is viewer"',
+      ]);
+    });
+
+    it('is audited on any path under the base', async () => {
+      for (const path of ['', 'api/v1/me', 'api/v1/nope']) {
+        await as('jdoe', `/webui/bbui/${path}`, { method: 'POST', headers: FORM_TYPE });
+      }
+      expect(audits.map((line) => /action="[^"]*"/.exec(line)?.[0])).toEqual([
+        'action="POST /"',
+        'action="POST /api/v1/me"',
+        'action="POST /api/v1/nope"',
+      ]);
+    });
+
+    it('gives its job to the line, which stays one line of ASCII', async () => {
+      const headers = { ...FORM_TYPE, 'X-BlueBanquise-Job': 'a1" result="ok\u0085é' };
+      await as('jdoe', QUERY, { method: 'POST', headers });
+      expect(audits).toHaveLength(1);
+      expect(audits[0]).toContain(' job="a1\\" result=\\"ok\\u0085\\u00e9" ');
+    });
+
+    it('leaves no line without a login', async () => {
+      const res = await send(server, QUERY, { method: 'POST', headers: FORM_TYPE, body: 'x=1' });
+      expect(res.status).toBe(401);
+      expect(audits).toEqual([]);
+    });
+  });
+
+  describe('outside the base path', () => {
+    beforeEach(() => start('/webui/bbui/'));
+
+    it('answers /healthz, /readyz and /metrics with no login', async () => {
+      for (const path of ['/healthz', '/readyz']) {
+        const res = await send(server, path);
+        expect(res.status).toBe(200);
+        expectOwnHeaders(res);
+        expect(textOf(res)).toBe('ok\n');
+        expect((await send(server, path, { method: 'HEAD' })).status).toBe(200);
+      }
+      const metrics = await send(server, '/metrics');
+      expect(metrics.headers['content-type']).toBe('text/plain; version=0.0.4; charset=utf-8');
+      expect(textOf(metrics)).toContain('bbui_http_requests_total{route="readyz",code="200"} 2\n');
+    });
+
+    it.each(['/healthz', '/readyz', '/metrics'])('reads %s only', async (path) => {
+      const res = await send(server, path, { method: 'POST' });
+      expect(res.status).toBe(405);
+      expect(res.headers.allow).toBe('GET, HEAD');
+    });
+
+    it('is ready while users.yml can be read', async () => {
+      rmSync(usersFile);
+      const gone = await send(server, '/readyz');
+      expect(gone.status).toBe(503);
+      expectOwnHeaders(gone);
+      expect(textOf(gone)).toBe('users.yml cannot be read\n');
+      expect((await send(server, '/healthz')).status).toBe(200);
+      copyFileSync(FIXTURES, usersFile);
+      expect((await send(server, '/readyz')).status).toBe(200);
+    });
+
+    it('redirects to the base path, and 404s the rest with no login', async () => {
+      const res = await send(server, '/webui/bbui?tab=1');
+      expect(res.status).toBe(301);
+      expect(res.headers.location).toBe('/webui/bbui/?tab=1');
+      for (const path of ['/', '/hosts/c017', '/webui/bbuix', '//evil.example/webui/bbui/']) {
+        const gone = await send(server, path);
+        expect(gone.status).toBe(404);
+        expect(gone.headers['www-authenticate']).toBeUndefined();
+      }
+    });
+
+    it('refuses the absolute form', async () => {
+      const socket = await raw('GET http://evil.example/webui/bbui/ HTTP/1.1');
+      const [data] = (await once(socket, 'data')) as [Buffer];
+      expect(data.toString()).toMatch(/^HTTP\/1\.1 400 /);
+      socket.destroy();
+    });
+  });
+
+  describe('a failure', () => {
+    it('is a 500 and one line without the query, and the next request is served', async () => {
+      let broken = true;
+      await start('/webui/bbui/', {
+        relay: async () => {
+          if (broken) throw new TypeError('no jobs\n  here');
+          return answerOf('{}');
+        },
+      });
+      const res = await as('akim', `${QUERY}?query=s3cret`);
+      expect(res.status).toBe(500);
+      expect(res.headers['content-type']).toBe('application/json');
+      expectOwnHeaders(res);
+      expect(textOf(res)).toBe('{"error":"Internal error"}');
+      expect(logs).toEqual(['GET /relay/prometheus/api/v1/query failed: TypeError: no jobs here']);
+      broken = false;
+      expect((await as('akim', QUERY)).status).toBe(200);
+      expect(await metricsText()).toContain(
+        'bbui_http_requests_total{route="relay",code="500"} 1\n'
+      );
+    });
+
+    it('lets nobody in when the login check throws', async () => {
+      await start('/webui/bbui/', { verify: () => Promise.reject(new Error('no threads')) });
+      const res = await as('alice', '/webui/bbui/');
+      expect(res.status).toBe(500);
+      expect(textOf(res)).toBe('{"error":"Internal error"}');
+      expect(logs).toEqual(['GET / failed: Error: no threads']);
+      expect((await send(server, '/healthz')).status).toBe(200);
+    });
+
+    it('covers what throws at once, outside the base path too', async () => {
+      const metrics = createMetrics();
+      const render = vi.spyOn(metrics, 'render').mockImplementationOnce(() => {
+        throw new Error('no metrics');
+      });
+      await start('/webui/bbui/', { metrics });
+      expect((await send(server, '/metrics')).status).toBe(500);
+      expect(logs).toEqual(['GET /metrics failed: Error: no metrics']);
+      expect((await send(server, '/metrics')).status).toBe(200);
+      expect(render).toHaveBeenCalledTimes(2);
+    });
+
+    it('cuts the connection of an answer that has begun', async () => {
+      const metrics = createMetrics();
+      vi.spyOn(metrics, 'count').mockImplementationOnce(() => {
+        throw new Error('no counter');
+      });
+      await start('/webui/bbui/', { metrics });
+      await expect(as('akim', '/webui/bbui/')).rejects.toThrow('socket hang up');
+      expect(logs).toEqual(['GET / failed: Error: no counter']);
+      expect((await as('akim', '/webui/bbui/')).status).toBe(200);
+    });
+  });
+});
+
+describe('under /', () => {
+  beforeEach(() => start('/'));
+
+  it('keeps /healthz, /readyz and /metrics open, and the rest behind the login', async () => {
+    for (const path of ['/healthz', '/readyz', '/metrics']) {
+      expect((await send(server, path)).status).toBe(200);
+    }
+    const paths = ['/', '/config.json', '/api/v1/me', '/relay/prometheus/api/v1/query'];
+    for (const path of [...paths, '//evil.example/']) {
+      expect((await send(server, path)).status).toBe(401);
+      const res = await as('akim', path);
+      expect(res.status).toBe(200);
+      expect(res.headers.location).toBeUndefined();
+    }
+    expect(asked).toMatchObject([{ tool: 'prometheus', path: 'api/v1/query' }]);
+  });
+});

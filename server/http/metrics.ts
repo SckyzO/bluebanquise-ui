@@ -1,6 +1,7 @@
 import type { Tool } from '../relay/paths';
 
-export type Route = 'page' | 'asset' | 'config' | 'healthz' | 'metrics' | 'other';
+export type Route =
+  'page' | 'asset' | 'config' | 'api' | 'relay' | 'healthz' | 'readyz' | 'metrics' | 'other';
 
 export type Metrics = {
   count(route: Route, code: number): void;

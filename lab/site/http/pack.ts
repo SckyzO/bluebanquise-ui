@@ -1,8 +1,8 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
-import { inspect } from 'node:util';
 import { checkRequest, WRITE_METHODS, type AuthDeps } from '../../../server/auth/check';
 import { verifyPassword } from '../../../server/auth/hash';
 import type { StoredUser } from '../../../server/auth/users';
+import { oneLine } from '../../../server/oneLine';
 import { audit } from '../../../src/sim/jobs';
 import type { World } from '../../../src/sim/world';
 import { parseJson, readBody, send, sendJson } from './body';
@@ -31,12 +31,6 @@ export type PackDeps = {
 /** The longest body a write may send: the packs' writes are a few hundred bytes. */
 const MAX_BODY = 64 * 1024;
 const TEXT_TYPE = { 'Content-Type': 'text/plain; charset=utf-8' };
-
-/** What was thrown, on one line. */
-export function oneLine(error: unknown): string {
-  const text = error instanceof Error ? `${error.name}: ${error.message}` : inspect(error);
-  return text.replace(/\s*[\r\n]\s*/g, ' ');
-}
 
 /**
  * Turns a rejection of `work`, an answer in the making, into a 500 (unless one was sent) and one

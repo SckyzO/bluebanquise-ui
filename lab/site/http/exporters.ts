@@ -1,4 +1,5 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import { oneLine } from '../../../server/oneLine';
 import { GROUPS } from '../../../src/sim/inventory';
 import {
   dcgmMetrics,
@@ -9,7 +10,6 @@ import {
   TEXT_FORMAT,
 } from '../../../src/sim/serialize/exporters';
 import type { World } from '../../../src/sim/world';
-import { oneLine } from './pack';
 
 // The exporters of the site, as Prometheus scrapes them: one listener per kind. node_exporter and
 // dcgm-exporter run on each host, so the host is told by the Host header, as a scrape of
