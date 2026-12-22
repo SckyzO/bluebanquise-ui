@@ -95,7 +95,7 @@ describe('Probes', () => {
     const { rerender } = render(page('g042', supervision));
     const probes = screen.getByRole('region', { name: 'Probes' });
     expect(lit(probes)).toEqual([]);
-    fireEvent.mouseEnter(block('rack_g03'));
+    fireEvent.mouseMove(block('rack_g03'));
     expect(lit(probes)).toEqual(['Filesystem usage']);
     rerender(
       page('g042', {
@@ -141,21 +141,28 @@ describe('Probes', () => {
 
   it('lights the group last pointed at or focused, rows and mark', () => {
     const probes = renderProbes('g042');
-    fireEvent.mouseEnter(block('rack_g03'));
+    fireEvent.mouseMove(block('rack_g03'));
     expect([lit(probes), marked()]).toEqual([['Filesystem usage'], ['4']]);
     // The pointer rests there while the keyboard moves to another group.
     fireEvent.focus(stop('fn_gpu'));
     expect([lit(probes), marked()]).toEqual([OF_GPU, ['1']]);
     fireEvent.mouseLeave(block('rack_g03'));
     expect([lit(probes), marked()]).toEqual([OF_GPU, ['1']]);
-    fireEvent.mouseEnter(block('rack_g03'));
+    fireEvent.mouseMove(block('rack_g03'));
     expect([lit(probes), marked()]).toEqual([['Filesystem usage'], ['4']]);
     // Leaving falls back to the focused group.
     fireEvent.mouseLeave(block('rack_g03'));
     expect([lit(probes), marked()]).toEqual([OF_GPU, ['1']]);
     // And losing the focus, to the group under the pointer.
-    fireEvent.mouseEnter(block('rack_g03'));
+    fireEvent.mouseMove(block('rack_g03'));
     fireEvent.blur(stop('fn_gpu'));
+    expect([lit(probes), marked()]).toEqual([['Filesystem usage'], ['4']]);
+  });
+
+  it('leaves the light to the focused group when a scroll brings another under the pointer', () => {
+    const probes = renderProbes('g042');
+    fireEvent.focus(stop('rack_g03'));
+    fireEvent.mouseEnter(block('fn_gpu'));
     expect([lit(probes), marked()]).toEqual([['Filesystem usage'], ['4']]);
   });
 
@@ -173,7 +180,7 @@ describe('Probes', () => {
     const supervision = supervisionOf('g042');
     const { rerender } = render(page('g042', supervision));
     const probes = screen.getByRole('region', { name: 'Probes' });
-    fireEvent.mouseEnter(block('rack_g03'));
+    fireEvent.mouseMove(block('rack_g03'));
     const { config } = supervision;
     rerender(
       page('g042', {
@@ -198,7 +205,7 @@ describe('Probes', () => {
     const supervision = supervisionOf('g042');
     const { rerender } = render(page('g042', supervision));
     const probes = screen.getByRole('region', { name: 'Probes' });
-    fireEvent.mouseEnter(block('rack_g03'));
+    fireEvent.mouseMove(block('rack_g03'));
     const { config } = supervision;
     rerender(
       page('g042', {

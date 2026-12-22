@@ -191,7 +191,8 @@ export function ProbeSources({
             <li
               key={name}
               className="flex gap-3 py-3"
-              onMouseEnter={() => point(name)}
+              // Not onMouseEnter: a scroll fires it too, as the focus moves, under a pointer at rest.
+              onMouseMove={() => point(name)}
               onMouseLeave={() => point(null)}
               onFocus={() => focus(name)}
               onBlur={() => focus(null)}
