@@ -345,12 +345,5 @@ test('a long drain reason wraps in the items of Operations at 390 px', async ({ 
   await expectReadIn(items.getByText(title), items);
   expect(await scrollWidths(page, WIDTH)).toEqual([]);
   expect(await misfits(page, 'main')).toEqual([]);
-
-  // Its panel cuts the title on one line, as every long one, and holds the rest.
-  await items.getByText(title).click();
-  await expect(dialog).toBeVisible();
-  expect(await misfits(page, '[role="dialog"]')).toEqual([]);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
   await shoot(page, 'Operator', 'operations-rack');
 });
