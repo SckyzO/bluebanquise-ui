@@ -164,9 +164,30 @@ describe('createSimulatorSource', () => {
       'rack_g03',
     ]);
     expect(config()).toBe(first);
+    // Each host has its own.
+    expect(source.hostDetail('c001')!.supervision.config.groups.map((g) => g.name)).toEqual([
+      'fn_compute',
+      'hw_supermicro_as2125',
+      'os_rocky9',
+    ]);
     source.director.reset();
     expect(config()).not.toBe(first);
     expect(config()).toEqual(first);
+  });
+
+  // The rule that makes the list of a pass is written twice: passOf in the simulator, the
+  // normalizer of the host page from the configuration.
+  it('lists on a host the checks a pass runs, with their arguments, in every function group', () => {
+    const source = createSimulatorSource();
+    const world = createWorld(NOW);
+    const hosts = [...new Map(world.hosts.map((h) => [h.inv.group, h])).values()];
+    expect(hosts).toHaveLength(6);
+    const list = (checks: { id: string; args: string }[]) =>
+      checks.map(({ id, args }) => ({ id, args }));
+    for (const h of hosts) {
+      const name = h.inv.name;
+      expect(list(source.hostDetail(name)!.supervision.probes), name).toEqual(list(h.checks.probes));
+    }
   });
 
   it('gives the console of a host with its detail', () => {
