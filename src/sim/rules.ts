@@ -6,7 +6,7 @@ import { stepFor } from '../data/range';
 import type { DataSource } from '../data/source';
 import type { PromAlertingRule, PromRulesResponse } from '../data/wire';
 import { rangeSeries } from './history';
-import { host as simHost, type World } from './world';
+import { host as simHost, type SimAlert, type World } from './world';
 
 const MINUTE = 60;
 
@@ -76,6 +76,15 @@ export const RULES: PromAlertingRule[] = [
   rule('HostSwapUsageHigh', 'warning', `${SWAP} > 90`, 5 * MINUTE),
   rule('HostSwapUsageHigh', 'critical', `${SWAP} > 98`, 5 * MINUTE),
 ];
+
+/**
+ * How long the condition of an alert holds before it fires: its rule's `for`, in ms. 0 for an alert
+ * no rule raises, which only a test makes up.
+ */
+export function forMs({ name, severity }: Pick<SimAlert, 'name' | 'severity'>): number {
+  const raises = RULES.find((r) => r.name === name && r.labels.severity === severity);
+  return (raises?.duration ?? 0) * 1000;
+}
 
 /** `GET /api/v1/rules?type=alert&exclude_alerts=true`. */
 export const rulesAnswer = (): PromRulesResponse => ({

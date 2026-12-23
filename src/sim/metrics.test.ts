@@ -197,16 +197,18 @@ describe('host series', () => {
     expect(hot).toBeGreaterThan(ok + 10);
   });
 
-  it("read c288's memory above 95 % from the time its baseline memory alert went pending", () => {
+  it("read mg1's memory between its two thresholds from the time its baseline alert went pending", () => {
     const w = createWorld(NOW);
-    const alert = w.alerts.find((a) => a.name === 'NodeMemoryPressure' && a.host === 'c288');
-    expect(alert).toMatchObject({ state: 'pending', summary: 'Memory available below 5% on c288' });
+    const alert = w.alerts.find((a) => a.name === 'HostOutOfMemory' && a.host === 'mg1');
+    expect(alert).toMatchObject({ state: 'pending', summary: 'Memory available below 10% on mg1' });
     const since = alert!.since;
-    const memory = () => detailOf(w, 'c288').memory.points;
+    const memory = () => detailOf(w, 'mg1').memory.points;
+    // The warning fires above 90 % used, the critical above 95 %.
+    const low = ({ v }: { v: number }) => v > 90 && v < 95;
     const from = (points: { t: number; v: number }[]) => points.filter((p) => p.t >= since);
     // The backfill: room before, full from then on.
-    expect(from(memory()).length).toBeGreaterThanOrEqual(8);
-    expect(from(memory()).every((p) => p.v > 95)).toBe(true);
+    expect(from(memory()).length).toBeGreaterThanOrEqual(41);
+    expect(from(memory()).every(low)).toBe(true);
     expect(
       memory()
         .filter((p) => p.t < since)
@@ -215,20 +217,28 @@ describe('host series', () => {
     // And while the fault lasts: the alert fires, the memory stays full.
     run(w, 600);
     expect(alert!.state).toBe('firing');
-    expect(from(memory()).length).toBeGreaterThanOrEqual(128);
-    expect(from(memory()).every((p) => p.v > 95 && p.v < 100)).toBe(true);
+    expect(from(memory()).length).toBeGreaterThanOrEqual(161);
+    expect(from(memory()).every(low)).toBe(true);
   });
 
-  it("draw c288's memory before the ring as it was before c288 ran out", () => {
+  it("keep c288's memory under 75 %, as any compute node", () => {
     const w = createWorld(NOW);
-    const since = w.alerts.find((a) => a.name === 'NodeMemoryPressure' && a.host === 'c288')!.since;
-    const ring = hostSeries(w, 'c288', 'memory');
+    run(w, 600);
+    const memory = detailOf(w, 'c288').memory.points;
+    expect(memory).toHaveLength(180);
+    expect(memory.every((p) => p.v < 75)).toBe(true);
+  });
+
+  it("draw mg1's memory before the ring as it was before mg1 ran out", () => {
+    const w = createWorld(NOW);
+    const since = w.alerts.find((a) => a.name === 'HostOutOfMemory' && a.host === 'mg1')!.since;
+    const ring = hostSeries(w, 'mg1', 'memory');
     const before = ring.filter(([t]) => t < since).map(([, v]) => v);
     const [low, high] = [Math.min(...before), Math.max(...before)];
     // A day of generated past, short of the 10 minutes that slide to the ring.
     const past = rangeSeries(w, {
       metric: 'memory',
-      host: 'c288',
+      host: 'mg1',
       start: NOW - 24 * 3_600_000,
       end: ring[0][0] - 10 * 60_000,
       stepMs: 300_000,
@@ -336,11 +346,11 @@ describe('the numbers of the backfill', () => {
         "cpuAllocRatio": "2e5d6d6d",
         "gpuAllocRatio": "fc3f24d9",
         "gpus": "892ee90a",
-        "hosts": "e5688f76",
+        "hosts": "dc18a8dd",
         "noScale": [
           "powerW/c330",
         ],
-        "scales": "31a595e9",
+        "scales": "8e9fda5e",
       }
     `);
   });

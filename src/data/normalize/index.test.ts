@@ -365,8 +365,8 @@ describe('fromWire', () => {
       // Without the inventory, which has neither host, the labels say which.
       const { ruleAlerts } = snap({ inventory: NO_PART });
       expect(ruleAlerts.map((a) => [a.name, a.host, a.state])).toEqual([
+        ['HostOutOfMemory', 'mg1', 'pending'],
         ['NodeDown', 'c129', 'firing'],
-        ['NodeMemoryPressure', 'c288', 'pending'],
       ]);
     });
 

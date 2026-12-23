@@ -1285,8 +1285,8 @@ describe('the host page', () => {
     expect(claimButton()).toHaveAccessibleName("I'm on it");
     cleanup();
 
-    // c288's alert is pending, c001 has none: nothing to be on.
-    for (const name of ['c288', 'c001']) {
+    // mg1's alert is pending, c001 has none: nothing to be on.
+    for (const name of ['mg1', 'c001']) {
       mount(`/hosts/${name}`, { source });
       expect(screen.getByRole('heading', { name, level: 1 })).toBeInTheDocument();
       expect(claimButton(), name).toBeNull();

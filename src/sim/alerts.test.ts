@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
 import { createSimulatorSource } from './index';
 import { expireSilence, silence } from './alerts';
+import { RULES } from './rules';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
 import { createWorld, host, tick, type World } from './world';
@@ -55,19 +56,32 @@ describe('computeAlerts', () => {
         'NodeHighLoad/login3/firing',
         'SlurmNodesDrainedLong/null/firing',
         'NodeClockSkew/svc4/silenced',
-        'NodeMemoryPressure/c288/pending',
+        'HostOutOfMemory/mg1/pending',
       ])
     );
   });
 
-  it('fires a pending alert at its fireAt', () => {
+  it('opens with 11 alerts in 8 groups, none on c288', () => {
+    const alerts = alertsOf(createWorld(NOW));
+    expect(alerts).toHaveLength(11);
+    expect(new Set(alerts.map((a) => a.name)).size).toBe(8);
+    expect(alerts.filter((a) => a.host === 'c288')).toEqual([]);
+  });
+
+  it("fires the memory alert its rule's `for` after it started, 95 s after the demo opens", () => {
     const w = createWorld(NOW);
-    run(w, 90);
-    expect(find(w, 'NodeMemoryPressure', 'c288')?.state).toBe('pending');
-    run(w, 10);
-    expect(find(w, 'NodeMemoryPressure', 'c288')).toMatchObject({
+    const rule = RULES.find((r) => r.name === 'HostOutOfMemory' && r.labels.severity === 'warning');
+    const started = find(w, 'HostOutOfMemory', 'mg1')!.since;
+    expect(started).toBe(NOW - 205e3);
+    expect(started + rule!.duration * 1000).toBe(NOW + 95e3);
+    run(w, 94);
+    expect(find(w, 'HostOutOfMemory', 'mg1')?.state).toBe('pending');
+    run(w, 1);
+    expect(find(w, 'HostOutOfMemory', 'mg1')).toMatchObject({
       state: 'firing',
-      since: expect.any(Number),
+      severity: 'warning',
+      summary: 'Memory available below 10% on mg1',
+      since: NOW + 95e3,
     });
   });
 
@@ -180,12 +194,12 @@ describe('silence', () => {
     const w = createWorld(NOW);
     silence(
       w,
-      { alertname: 'NodeMemoryPressure', hosts: ['c288'], endsAt: until(w, 1), comment: COMMENT },
+      { alertname: 'HostOutOfMemory', hosts: ['mg1'], endsAt: until(w, 1), comment: COMMENT },
       'jdoe'
     );
-    expect(find(w, 'NodeMemoryPressure', 'c288')?.state).toBe('pending');
+    expect(find(w, 'HostOutOfMemory', 'mg1')?.state).toBe('pending');
     run(w, 100);
-    expect(find(w, 'NodeMemoryPressure', 'c288')?.state).toBe('silenced');
+    expect(find(w, 'HostOutOfMemory', 'mg1')?.state).toBe('silenced');
   });
 
   it('silences every alert of a host with a host matcher, and no other host', () => {
@@ -405,7 +419,7 @@ describe('alerts through the source', () => {
     const source = start();
     vi.advanceTimersByTime(110_000);
     expect(source.getSnapshot().notifications.map((n) => n.title)).toContain(
-      'NodeMemoryPressure firing'
+      'HostOutOfMemory firing'
     );
     const svc4 = source.getSnapshot().alerts.find((a) => a.name === 'NodeClockSkew')!;
     expect(svc4.state).toBe('silenced');

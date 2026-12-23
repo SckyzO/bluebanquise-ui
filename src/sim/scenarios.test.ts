@@ -5,6 +5,7 @@ import { runAction, type ActionRecord } from '../data/runAction';
 import { createSimulatorSource } from './index';
 import { createDirector } from './director';
 import { INVENTORY } from './inventory';
+import { RULES } from './rules';
 import { SCENARIOS } from './scenarios';
 import { dcgmMetrics, nodeExporterMetrics } from './serialize/exporters';
 import { resume } from './slurm-actions';
@@ -70,7 +71,50 @@ async function actionsOf(source: ReturnType<typeof createSimulatorSource>, host:
     .reverse();
 }
 
+describe('the alerts of the scenarios', () => {
+  it.each(SCENARIOS.map((s) => [s.id, s.steps.length] as const))(
+    'have a rule of their name and severity, along the whole %s scenario',
+    (id, steps) => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select(id);
+      const raised = new Set<string>();
+      const read = () => {
+        for (const a of world.alerts) raised.add(`${a.name} ${a.severity}`);
+      };
+      read();
+      for (let s = 0; s < steps; s++) {
+        source.director.next();
+        for (let i = 0; i < 20; i++) {
+          vi.advanceTimersByTime(1000);
+          read();
+        }
+      }
+      expect(source.director.getState()).toMatchObject({ step: steps - 1, error: null });
+      const rules = new Set(RULES.map((r) => `${r.name} ${r.labels.severity}`));
+      expect([...raised].filter((alert) => !rules.has(alert))).toEqual([]);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+});
+
 describe('the GPU scenario', () => {
+  it("fires each alert its rule's `for` after it started, when the presenter waits", () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    const state = (name: string) =>
+      source.getSnapshot().alerts.find((a) => a.name === name && a.host === 'g042')?.state;
+    for (const name of ['GPUThermalThrottling', 'GPUXidError']) {
+      const { duration } = RULES.find((r) => r.name === name)!;
+      step(1, duration - 1);
+      expect(state(name)).toBe('pending');
+      vi.advanceTimersByTime(1000);
+      expect(state(name)).toBe('firing');
+    }
+    unsubscribe();
+  });
+
   it(
     'leaves its actions in the journal, by jdoe',
     async () => {

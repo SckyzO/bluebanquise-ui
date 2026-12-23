@@ -103,11 +103,11 @@ describe('systemStates', () => {
     });
   });
 
-  it('c288: a pending alert', () => {
-    expect(states('c288').s.alerts).toMatchObject({
+  it('mg1: a pending alert', () => {
+    expect(states('mg1').s.alerts).toMatchObject({
       value: '1 pending',
       intent: 'neutral',
-      reason: 'Pending: NodeMemoryPressure',
+      reason: 'Pending: HostOutOfMemory',
     });
   });
 

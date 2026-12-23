@@ -6,6 +6,7 @@ import { liveSite } from '../live/fixtures/site';
 import { lineOf, type LineMetric } from '../data/thresholds';
 import { createSimulatorSource } from './index';
 import { GROUPS, INVENTORY } from './inventory';
+import { OUT_OF_MEMORY_USED } from './metrics';
 import { targetLabels } from './rules';
 import { nodeExporterMetrics } from './serialize/exporters';
 import { createWorld } from './world';
@@ -81,6 +82,16 @@ describe("the demo's rules", () => {
       ['temperature', 'warning', 75],
       ['temperature', 'critical', 85],
     ]);
+  });
+
+  it("have the demo's memory alert past the warning line, whose number it says, and not the critical", () => {
+    const { source, rules, lines } = site();
+    const [warning, critical] = lines.filter((l) => l.metric === 'memory').map((l) => l.at);
+    expect(OUT_OF_MEMORY_USED).toBeGreaterThan(warning);
+    expect(OUT_OF_MEMORY_USED).toBeLessThan(critical);
+    const { value } = rules.find((r) => r.name === 'HostOutOfMemory')!.condition!;
+    const alert = source.getSnapshot().alerts.find((a) => a.name === 'HostOutOfMemory')!;
+    expect(alert.summary).toBe(`Memory available below ${value}% on mg1`);
   });
 
   it('are read as those of a live site', async () => {

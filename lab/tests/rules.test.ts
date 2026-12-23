@@ -100,7 +100,7 @@ describe('the recording rules', () => {
 
 describe('the memory rules at rest', () => {
   it(
-    'HostOutOfMemory holds on c288 alone, warning and critical, pending or firing',
+    'HostOutOfMemory holds on mg1 alone, the warning only, pending or firing',
     async () => {
       await expect
         .poll(
@@ -110,7 +110,7 @@ describe('the memory rules at rest', () => {
               .sort(),
           { timeout: 60_000, interval: 2_000 }
         )
-        .toEqual(['c288 critical', 'c288 warning']);
+        .toEqual(['mg1 warning']);
     },
     POLL_TIMEOUT
   );

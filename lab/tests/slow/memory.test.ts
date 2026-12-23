@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { query, resetWorld } from '../lab';
 
-// Test 11 of the lab: the baseline's host out of memory. c288 keeps 3 % of its memory available,
-// and both HostOutOfMemory rules fire on it, on no other host, once their 5 minutes have passed.
+// Test 11 of the lab: the baseline's host out of memory. mg1 keeps 7 % of its memory available:
+// HostOutOfMemory's warning fires on it, on no other host, once its 5 minutes have passed, and its
+// critical, under 5 %, on none.
 
 beforeAll(resetWorld);
 
@@ -12,7 +13,7 @@ const FIRING_TIMEOUT = FIRING_POLL + 30_000;
 
 describe('the host out of memory', () => {
   it(
-    'fires HostOutOfMemory, warning and critical, on c288 alone',
+    'fires HostOutOfMemory, the warning only, on mg1 alone',
     async () => {
       await expect
         .poll(
@@ -22,7 +23,7 @@ describe('the host out of memory', () => {
               .sort(),
           { timeout: FIRING_POLL, interval: 5_000 }
         )
-        .toEqual(['c288 critical', 'c288 warning']);
+        .toEqual(['mg1 warning']);
     },
     FIRING_TIMEOUT
   );

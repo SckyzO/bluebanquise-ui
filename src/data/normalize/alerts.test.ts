@@ -112,16 +112,16 @@ describe('fromPromAlerts', () => {
     const pending = fromPromAlerts(prometheus, DEFAULT_ALERT_RULES, null);
     expect(pending).toHaveLength(1);
     expect(pending[0]).toEqual({
-      fp: 'alertname=NodeMemoryPressure,host=c288,severity=warning',
-      name: 'NodeMemoryPressure',
+      fp: 'alertname=HostOutOfMemory,host=mg1,severity=warning',
+      name: 'HostOutOfMemory',
       severity: 'warning',
-      host: 'c288',
-      summary: 'Memory available below 5% on c288',
+      host: 'mg1',
+      summary: 'Memory available below 10% on mg1',
       since: Date.parse('2026-11-15T12:29:20.123Z'),
       state: 'pending',
       // No silence holds an alert Alertmanager does not have yet.
       silencedBy: [],
-      labels: { alertname: 'NodeMemoryPressure', host: 'c288', severity: 'warning' },
+      labels: { alertname: 'HostOutOfMemory', host: 'mg1', severity: 'warning' },
     });
   });
 });
