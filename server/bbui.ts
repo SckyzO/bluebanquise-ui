@@ -21,18 +21,20 @@ const stopped = new Promise<void>((resolve) => {
   process.once('SIGINT', () => resolve());
 });
 
+// The listeners above would swallow the signal that ends a command waiting for its input.
+function endsOnSignal<T>(reading: Promise<T>): Promise<T> {
+  void stopped.then(() => process.exit(130));
+  return reading;
+}
+
 const io: Io = {
   out: (line) => console.log(line),
   err: (line) => console.error(line),
   waitForStop: () => stopped,
   input: {
     terminal: process.stdin.isTTY === true,
-    ask: askHidden,
-    all: () => {
-      // The listeners above would swallow a Ctrl-C while the pipe stays open.
-      void stopped.then(() => process.exit(130));
-      return text(process.stdin);
-    },
+    ask: (prompt) => endsOnSignal(askHidden(prompt)),
+    all: () => endsOnSignal(text(process.stdin)),
   },
 };
 

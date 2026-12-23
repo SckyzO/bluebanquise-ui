@@ -11,6 +11,9 @@ export async function askHidden(prompt: string): Promise<string | null> {
   const reader = createInterface({ input: process.stdin, output: silent, terminal: true });
   const gaveUp = new AbortController();
   reader.on('SIGINT', () => gaveUp.abort());
+  // Ctrl-Z does nothing at the prompt. Without a listener readline leaves raw mode to stop the
+  // process, which PID 1 ignores: the prompt would go on with the echo on.
+  reader.on('SIGTSTP', () => {});
   reader.on('close', () => gaveUp.abort());
   process.stderr.write(prompt);
   try {
