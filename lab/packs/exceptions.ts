@@ -12,15 +12,13 @@ export interface Exception {
   real: string;
   lab: string;
   reason: string;
-  /** The issue of the planned fix. */
-  issue?: number;
 }
 
-type Covered = Omit<Exception, 'reason' | 'issue'>;
+type Covered = Omit<Exception, 'reason'>;
 
 /** One reason, and the differences it covers. */
-const because = (reason: string, differences: Covered[], issue?: number): Exception[] =>
-  differences.map((difference) => ({ ...difference, reason, ...(issue && { issue }) }));
+const because = (reason: string, differences: Covered[]): Exception[] =>
+  differences.map((difference) => ({ ...difference, reason }));
 const on = (part: Part, cases: string[], path: string, real: string, lab: string): Covered => ({
   cases,
   part,
@@ -52,44 +50,6 @@ const gpuSeries = (name: string, label = '') =>
   `body.bluebanquise_supervision_${name}{host="<host>",group="fn_gpu"${label}}`;
 
 export const SUPERVISION: Exception[] = [
-  // To fix: BBUI reads these.
-  ...because(
-    'On a hot GPU with an Xid, the real probe names the Xid and the lab names the heat',
-    [on('answer', ['gpu-xid/host'], `${HOT_GPU}.output`, 'names /Xid/', 'does not name /Xid/')],
-    279
-  ),
-  ...because(
-    'The real pack gives the result of SSH in probes.ssh alone. The normalizer reads the entry',
-    [on('answer', ['*/host'], 'body.probes.probes.ssh', 'missing', 'object')],
-    279
-  ),
-  ...because(
-    'The host page shows this text: the lab writes the drift finding its own way',
-    [
-      on(
-        'answer',
-        ['gpu-lost/host'],
-        'body.probes.drift.findings.0',
-        '"gpu: expected 4 (NVIDIA H100 80GB HBM3, NVIDIA H100 80GB HBM3, NVIDIA H100 80GB HBM3, NVIDIA H100 80GB HBM3), found 3 (NVIDIA H100 80GB HBM3, NVIDIA H100 80GB HBM3, NVIDIA H100 80GB HBM3)"',
-        '"gpu: expected 4 × NVIDIA H100 80GB HBM3, found 3"'
-      ),
-    ],
-    279
-  ),
-  ...because(
-    'The events the world starts with are not written as those of a probe',
-    [
-      on(
-        'events',
-        ['starting-events/events'],
-        'body.0.message',
-        '"Failed: ssh_check_dmesg_errors"',
-        '"failed: ssh_check_dmesg_errors"'
-      ),
-    ],
-    279
-  ),
-
   // Until the next packs of #272.
   ...because('The real nodes have no BMC, and no check_bmc, before Operation joins', [
     on('answer', ['*/host'], 'body.probes.probes.check_bmc', 'missing', 'object'),

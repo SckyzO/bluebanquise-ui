@@ -36,22 +36,21 @@ export type JournalFilter = 'all' | 'notes' | 'logbook' | 'events';
 export const JOURNAL_DAY_MS = 24 * 3600 * 1000;
 export const JOURNAL_CARD_MAX = 8;
 
-// Supervision's on_fail drain that worked: the live text ends in "code 0", the seeded one in "exit 0".
-const ON_FAIL_DRAINED = /^on_fail\b.*\b(?:exit|code) 0$/;
+// Supervision's on_fail drain that worked.
+const ON_FAIL_DRAINED = 'on_fail exited with code 0';
 
 function eventText(
   event: ClusterEvent,
   { name, slurmReason, slurmReasonAt }: Pick<Host, 'name' | 'slurmReason' | 'slurmReasonAt'>
 ): string {
-  if (event.src !== 'supervision' || event.kind !== 'Action' || !ON_FAIL_DRAINED.test(event.text)) {
+  if (event.src !== 'supervision' || event.kind !== 'Action' || event.text !== ON_FAIL_DRAINED) {
     return `${kindLabel(event.kind)}: ${event.text}`;
   }
-  // The reason the drain wrote, else Slurm's own when it was written by then and is still Supervision's.
-  const slurmOwn =
+  // Slurm's reason, when it was written by then and is still Supervision's.
+  const reason =
     slurmReasonAt !== null && slurmReasonAt <= event.ts && slurmReason.startsWith('[supervision]')
       ? slurmReason
       : null;
-  const reason = /reason="([^"]*)"/.exec(event.text)?.[1] ?? slurmOwn;
   return reason === null ? `drained ${name} in Slurm` : `drained ${name} in Slurm: ${reason}`;
 }
 

@@ -5,6 +5,7 @@ import { required } from '../data/inventoryFacts';
 import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
 import { validateReason } from '../data/validate';
+import { xidLine } from './gpus';
 import { audit, startJob } from './jobs';
 import { gpuSample } from './metrics';
 import { powered } from './power';
@@ -15,6 +16,7 @@ import { after, host, pushEvent, type SimHost, type World } from './world';
 const MAX_TEXT = 1000;
 // The time between the first Error and the on_fail command (the simulation of the worker).
 const ON_FAIL_DELAY = 1600;
+const SSH_FAILED = 'SSH connection to the host failed';
 
 /**
  * The state of a host in the pack (lib/common.py host_summary): maintenance wins, then an error
@@ -27,6 +29,15 @@ export function supervisionState(h: SimHost): PackState {
 }
 
 // ─── The probe pass ──────────────────────────────────────────────────────────────
+
+// The output of ssh_check_gpu_nvidia when the kernel log of `h` holds an Xid; null when it does not.
+// The log is new while the host boots; once it is up, the kernel reports a GPU still lost again.
+function xidErrors(h: SimHost, now: number): string | null {
+  const lines = h.xid.flatMap((xid, g) => (xid === 0 ? [] : [xidLine(g, xid)]));
+  return lines.length === 0 || now < h.upAt
+    ? null
+    : ['Xid GPU errors detected in dmesg', ...lines].join('\n');
+}
 
 // The output of ssh_check_gpu_nvidia when a GPU of `h` is above the probe's argument, in °C; null
 // when none is. In whole degrees, as nvidia-smi writes them; a GPU with no reading (the host boots)
@@ -47,8 +58,8 @@ function hotGpus(w: World, h: SimHost, now: number): string | null {
 // What fails in a pass, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
 // id, then the drift check. The gate fails when the host has no power (`powered`: off, or lost
 // with its rack), and every via-SSH probe, the drift check included, behind it; check_bmc fails
-// when the BMC does not answer; then the faults of the host. ssh_check_gpu_nvidia fails on a GPU
-// too hot as well, which its script reads after the faults it looks for. A host that boots passes
+// when the BMC does not answer; then the faults of the host. ssh_check_gpu_nvidia fails on an Xid,
+// and stops there, or on a GPU too hot, which its script reads after. A host that boots passes
 // the gate: otherwise a probe during a reset outside maintenance would latch an error and drain the
 // node, and the rack scenario's probe right after its power returns would fail, leaving the rack in
 // error after its acknowledge.
@@ -65,18 +76,17 @@ function failures(w: World, h: SimHost, now: number): Record<string, string> {
   const failed: Record<string, string> = {};
   for (const probe of ordered) {
     if (probe === 'ssh' && sshDown) {
-      const why = h.power.lost === true ? 'power lost' : 'powered off';
-      failed[probe] = `ssh: connect to host ${name} port 22: No route to host (${why})`;
+      failed[probe] = SSH_FAILED;
     } else if (viaSsh.has(probe) && sshDown) {
-      failed[probe] = 'Skipped: SSH connection to the host failed';
+      failed[probe] = `Skipped: ${SSH_FAILED}`;
     } else if (probe === 'check_bmc' && h.power.state === 'bmc') {
       const address = required(h.inv.bmcIp, `the BMC address of ${name}`);
       failed[probe] = `Redfish: no answer from ${name}-bmc (${address}) after 10 s`;
     } else if (h.faults[probe] !== undefined) {
       failed[probe] = h.faults[probe];
     } else if (probe === 'ssh_check_gpu_nvidia') {
-      const hot = hotGpus(w, h, now);
-      if (hot !== null) failed[probe] = hot;
+      const output = xidErrors(h, now) ?? hotGpus(w, h, now);
+      if (output !== null) failed[probe] = output;
     }
   }
   return failed;

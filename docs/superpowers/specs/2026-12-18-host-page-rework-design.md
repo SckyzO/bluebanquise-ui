@@ -277,7 +277,7 @@ The to-do card shows on the Overview only, when `productionOf(input).state` is `
 
 **Each line**
 - **The source label**, in small capitals: `NOTE`, `LOGBOOK`, `SUPERVISION`, `SLURM`, `ALERTS`, `OPERATION`, `PROMETHEUS` or `LOKI`. Each source has its colour, and the word is always there.
-- **The text.** An event keeps the pack's words, with one exception: Supervision's on_fail drain reads `drained <host> in Slurm: <reason>`, for example `drained c017 in Slurm: [supervision] dmesg`.
+- **The text.** An event keeps the pack's words, with one exception: Supervision's on_fail drain reads `drained <host> in Slurm: <reason>`, for example `drained c017 in Slurm: [supervision] dmesg`. The pack's event does not give the reason, so the line has it only while Slurm still holds it.
 - **The author** (`by`, `user`), when there is one.
 - **The time** (`RelativeTime`).
 - **A logbook line** adds `part <part> · serial <serial> · ticket <ticket>`, keeping only the fields that are set.

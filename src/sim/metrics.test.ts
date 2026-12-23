@@ -188,9 +188,9 @@ describe('host series', () => {
     expect(last(cpu.points).t).toBe(w.now);
   });
 
-  it('run hotter on a GPU node with a failing GPU probe', () => {
+  it('run hotter on a node that a scenario heats', () => {
     const w = createWorld(NOW);
-    host(w, 'g001').faults = { ssh_check_gpu_nvidia: 'GPU 2: 91 C' };
+    host(w, 'g001').heat = 24;
     run(w, 10);
     const hot = last(detailOf(w, 'g001').temperature.points).v;
     const ok = last(detailOf(w, 'g002').temperature.points).v;

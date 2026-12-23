@@ -31,7 +31,7 @@ function latch(w: World, name: string, failed: Record<string, string>, since: nu
   h.faults = Object.fromEntries(Object.entries(failed).filter(([n]) => n !== 'check_bmc'));
   h.sup.failed = failed;
   h.sup.latched = true;
-  const text = `failed: ${Object.keys(failed).join(', ')}`;
+  const text = `Failed: ${Object.keys(failed).join(', ')}`;
   pushEvent(w, supervisionEvent(name, 'Error', text, 'supervision', since));
 }
 
@@ -293,7 +293,7 @@ export function baseline(w: World, now: number): void {
     supervisionEvent(
       'c017',
       'Action',
-      `on_fail: scontrol update nodename=c017 state=drain reason="[supervision] ${dmesg}" → exit 0`,
+      'on_fail exited with code 0',
       'supervision',
       now - 3 * HOUR + 2000
     )
