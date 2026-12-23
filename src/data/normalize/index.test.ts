@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import amAlerts from '../fixtures/am-alerts.json';
 import lokiQueryRange from '../fixtures/loki-query-range.json';
 import promAlerts from '../fixtures/prom-alerts.json';
-import type { InventoryHost } from '../model';
+import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
+import type { InventoryHost, Snapshot } from '../model';
 import type {
   AmAlertV2,
   LokiQueryResponse,
   PromAlertsResponse,
   PromQueryRangeResponse,
+  SlurmrestdJobs,
   SummaryV1,
   WireBundle,
 } from '../wire';
@@ -224,7 +226,9 @@ describe('fromWire', () => {
   });
 
   describe('when a read is missing, late or failed', () => {
-    // Every tool with something to show: 2 firing alerts, 1 silenced, 1 pending, 4 lines.
+    const AUDIT =
+      'AUDIT user="jdoe" pack="operation" action="power" hosts="b" result="ok" job="" message="off"';
+    // Every read with something to show. The tools: 2 firing alerts, 1 silenced, 1 pending, 4 lines.
     const whole = (): WireParts =>
       partsOf(
         {
@@ -245,6 +249,42 @@ describe('fromWire', () => {
           ],
           pending: promAlerts as PromAlertsResponse,
           logs: lokiQueryRange as unknown as LokiQueryResponse,
+          audit: {
+            status: 'success',
+            data: {
+              resultType: 'streams',
+              result: [
+                {
+                  stream: { unit: 'bluebanquise-operation-api' },
+                  values: [[`${T}000000000`, AUDIT]],
+                },
+              ],
+            },
+          },
+          supervisionEvents: {
+            a: {
+              events: [
+                { number: 7, kind: 'Error', time: '2026-11-15T09:26:00Z', message: 'failed: ssh' },
+              ],
+            },
+          },
+          packJobs: {
+            supervision: [
+              {
+                job: 'p-1',
+                action: 'probe',
+                host: 'a',
+                by: 'jdoe',
+                state: 'running',
+                message: 'Probe running',
+                started: T,
+                ended: null,
+              },
+            ],
+            operation: [],
+            slurm: [],
+          },
+          jobs: slurmrestdJobs as SlurmrestdJobs,
         },
         inventory,
         NOW
@@ -281,6 +321,33 @@ describe('fromWire', () => {
     ] as const)('gives a snapshot without %s', (key) => {
       expect(() => snap({ [key]: NO_PART })).not.toThrow();
     });
+
+    // The reads with no tile, each with what the snapshot holds of it.
+    const UNTILED = {
+      audit: (s) => s.events.filter((e) => e.kind === 'AUDIT').map((e) => e.text),
+      supervisionEvents: (s) => s.events.filter((e) => e.kind !== 'AUDIT').map((e) => e.text),
+      packJobs: (s) => s.actions.map((a) => a.id),
+      jobs: (s) => [...s.jobs.running, ...s.jobs.pending].map((j) => j.id),
+    } satisfies Record<string, (s: Omit<Snapshot, 'board'>) => unknown[]>;
+    const GIVEN = {
+      audit: ['power: off'],
+      supervisionEvents: ['failed: ssh'],
+      packJobs: ['p-1'],
+      jobs: [48107, 48121, 48055],
+    };
+    const untiled = (s: Omit<Snapshot, 'board'>) =>
+      Object.fromEntries(Object.entries(UNTILED).map(([key, held]) => [key, held(s)]));
+
+    it('holds what the audit, the events and the jobs answered', () => {
+      expect(untiled(snap({}))).toEqual(GIVEN);
+    });
+
+    it.each(['audit', 'supervisionEvents', 'packJobs', 'jobs'] as const)(
+      'loses what %s would give when it never answered, and nothing else',
+      (key) => {
+        expect(untiled(snap({ [key]: NO_PART }))).toEqual({ ...GIVEN, [key]: [] });
+      }
+    );
 
     it('gives empty lists before the first answer of any source', () => {
       const nothing: WireParts = {

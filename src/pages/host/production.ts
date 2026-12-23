@@ -22,7 +22,6 @@ export {
   toHandle,
   type HostDetailInput as PackInput,
   type HostInput,
-  type Pack,
   type Production,
   type ProductionRecord,
   type ProductionStep,

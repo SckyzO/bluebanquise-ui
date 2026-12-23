@@ -62,7 +62,10 @@ function toolTile(reads: Part<unknown>[], text: string, refresh: number): Source
 /**
  * Everything the screens read, from the last answer of every read, but the board: the source reads
  * it apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change. A
- * read that never answered gives an empty list and an unknown tile with no age, never a zero.
+ * read that never answered gives an empty list. A pack or a tool then has an unknown tile with no
+ * age and no count. The inventory, the packs' lists of hosts, events and jobs, the audit, the Slurm
+ * jobs and the series have no tile: nothing here tells their silence from an answer with nothing in
+ * it.
  */
 export function fromWire(parts: WireParts, now: number, refresh: Refresh): Omit<Snapshot, 'board'> {
   const { supervision, operation, slurm } = parts.summaries;
