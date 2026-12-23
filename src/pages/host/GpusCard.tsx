@@ -1,4 +1,5 @@
 import { Badge, ErrorState, ProgressBar } from '@sckyzo/cosmos-react';
+import { RefreshError } from '../../components/RefreshError';
 import type { HostGpu, InventoryHost, ProbeConfig } from '../../data/model';
 import { useGpuNow } from '../../data/useGpuQuery';
 import { CURRENT_RANGE_MS } from '../../data/useRangeQuery';
@@ -134,9 +135,12 @@ export function GpusCard({
       action={<SectionLink section="gpus">GPUs</SectionLink>}
     >
       {/* What failed, nothing before the first answer, the exporter's silence, or the GPUs. */}
-      {now.error !== null ? (
-        <ErrorState compact title="Could not read the GPUs" description={now.error} />
-      ) : now.value === null ? null : gpus.length === 0 ? (
+      {now.value !== null && <RefreshError error={now.error} className="mb-1" />}
+      {now.value === null ? (
+        now.error !== null && (
+          <ErrorState compact title="Could not read the GPUs" description={now.error} />
+        )
+      ) : gpus.length === 0 ? (
         <p className="text-sm text-(--color-text-secondary)">
           {`No answer from dcgm-exporter on ${host}: the GPUs have no numbers now.`}
         </p>

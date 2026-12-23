@@ -1,6 +1,7 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { ErrorState } from '@sckyzo/cosmos-react';
 import { useCallback, useMemo } from 'react';
+import { refreshErrorOf } from '../../data/refreshError';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
@@ -10,6 +11,7 @@ import { useConfig } from '../../config';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
+import { RefreshError } from '../../components/RefreshError';
 import { AboveThreshold } from './AboveThreshold';
 import {
   axisCategories,
@@ -71,15 +73,18 @@ function MetricCard({
   );
   const last = current.series?.points.at(-1)?.v;
   const over = overThreshold(metric, last);
-  const stats = chart.error === null && last !== undefined ? rangeStats(data) : null;
+  const stats = last !== undefined ? rangeStats(data) : null;
   const band = warnBand(metric, data);
   // Paused, the time the chart ends at, which the value is read up to; nothing before the chart's
-  // first answer, as there is no such time yet.
-  const readAt = !paused
-    ? 'now'
-    : chart.end === null
-      ? null
-      : `${formatAxis(chart.end, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`;
+  // first answer, as there is no such time yet. A value that could not be refreshed has its own.
+  const old = refreshErrorOf(current) !== null;
+  const end = old ? current.end : chart.end;
+  const readAt =
+    !paused && !old
+      ? 'now'
+      : end === null
+        ? null
+        : `${formatAxis(end, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`;
   const f = metric.format;
   return (
     <div
@@ -114,7 +119,8 @@ function MetricCard({
           {`min ${f(stats.min)} · avg ${f(stats.avg)} · max ${f(stats.max)}`}
         </p>
       )}
-      {chart.error !== null ? (
+      <RefreshError error={refreshErrorOf(chart, current)} className="mt-1" />
+      {chart.error !== null && chart.series === null ? (
         <ErrorState compact title="Could not read this series" description={chart.error} />
       ) : last === undefined ? (
         // No answer yet: say nothing, rather than that the series is empty.

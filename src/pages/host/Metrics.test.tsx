@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -253,6 +253,65 @@ describe('the host metrics', () => {
     mount(failing as DataSource, 'c001', '/?range=30m');
     expect((await screen.findAllByText('Prometheus is down')).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['chart', (rangeMs: number) => rangeMs > 30_000],
+    ['value', (rangeMs: number) => rangeMs === 30_000],
+  ])(
+    'keeps the curve, its numbers and the value when a refresh of the %s fails',
+    async (_, fails) => {
+      vi.useFakeTimers({ now: NOW });
+      try {
+        const source = createSimulatorSource(createWorld(NOW));
+        let broken = false;
+        const queryRange: DataSource['queryRange'] = (q) =>
+          broken && fails(q.end - q.start)
+            ? Promise.reject(new Error('Prometheus does not answer.'))
+            : source.queryRange(q);
+        mount({ ...source, queryRange }, 'c001', '/?range=30m');
+        await act(async () => {});
+        const shown = () => TITLES.map((title) => chartOf(title).series[0]!.data);
+        const values = () => TITLES.map((title) => card(title).querySelector('b')!.textContent);
+        const before = { shown: shown(), values: values() };
+        broken = true;
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5000);
+        });
+        for (const title of TITLES) {
+          const own = within(card(title));
+          expect(own.getByText('Could not refresh: Prometheus does not answer.')).toBeVisible();
+          expect(own.getByText(/^min .* avg .* max /)).toBeInTheDocument();
+          expect(own.queryByText('Could not read this series')).toBeNull();
+        }
+        if (fails(30_000)) expect(values()).toEqual(before.values);
+        else expect(shown()).toEqual(before.shown);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('gives the time of a value that could not be refreshed rather than "now"', async () => {
+    vi.useFakeTimers({ now: NOW });
+    zone.forced = 'UTC';
+    try {
+      const source = createSimulatorSource(createWorld(NOW));
+      let broken = false;
+      const queryRange: DataSource['queryRange'] = (q) =>
+        broken ? Promise.reject(new Error('down')) : source.queryRange(q);
+      mount({ ...source, queryRange }, 'c001', '/?range=30m');
+      await act(async () => {});
+      expect(screen.getAllByText('now')).toHaveLength(4);
+      broken = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
+      expect(screen.queryByText('now')).toBeNull();
+      expect(screen.getAllByText('09:00 UTC')).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('the generated-history note sits right after the Metrics title, as an info mark', async () => {

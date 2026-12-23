@@ -3,6 +3,8 @@ import { ErrorState, KpiCard } from '@sckyzo/cosmos-react';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
+import { RefreshError } from '../../components/RefreshError';
+import { refreshErrorOf } from '../../data/refreshError';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { AboveThreshold } from './AboveThreshold';
 import { METRICS, overThreshold, smooth, tileScaleOf, type Metric } from './metrics';
@@ -33,6 +35,7 @@ function Tile({
   const empty = last === undefined && current.series !== null ? metric.empty : undefined;
   const sub =
     metric.warnAbove === undefined ? empty : `warn above ${metric.format(metric.warnAbove)}`;
+  const refreshError = refreshErrorOf(chart, current);
   return (
     <KpiCard
       label={metric.title}
@@ -47,10 +50,19 @@ function Tile({
         )
       }
       // No answer yet: say nothing, rather than that the series is empty.
-      sub={sub}
+      sub={
+        refreshError === null ? (
+          sub
+        ) : (
+          <>
+            {sub}
+            <RefreshError error={refreshError} />
+          </>
+        )
+      }
       intent={over ? 'warning' : 'neutral'}
       chart={
-        chart.error !== null ? (
+        chart.error !== null && chart.series === null ? (
           <ErrorState compact title="Could not read this series" description={chart.error} />
         ) : (
           last !== undefined &&

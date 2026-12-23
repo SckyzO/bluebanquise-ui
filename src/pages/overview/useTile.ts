@@ -3,6 +3,7 @@ import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import type { KpiKey } from '../../config';
 import { KPI_METRIC } from '../../data/kpiMetric';
+import { refreshErrorOf } from '../../data/refreshError';
 import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
 
 export type Tile = ReturnType<typeof useTile>;
@@ -22,18 +23,23 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     return { points: kept, data: kept.map((p) => p.v * scale) };
   }, [series, scale]);
   const last = current.series?.points.at(-1)?.v;
-  const failed = chart.error !== null || current.error !== null;
+  const failed =
+    (chart.error !== null && chart.series === null) ||
+    (current.error !== null && current.series === null);
   return {
     phrase: rangePhrase(range),
     points,
     data,
-    pausedAt: paused ? chart.end : null,
+    // Where the sparkline ends when that is not now: it is paused, or its refresh failed.
+    pausedAt: paused || chart.error !== null ? chart.end : null,
     start: chart.start,
     since: chart.since,
-    // The query that failed: the sparkline's, or the headline's.
+    // A query failed and has nothing to show: the sparkline's, or the headline's.
     failed,
     // The message of the sparkline's query: the chart is unreadable without its series.
-    error: chart.error,
+    error: chart.series === null ? chart.error : null,
+    // What the sparkline or the headline shows is its last answer: the refresh after it failed.
+    refreshError: refreshErrorOf(chart, current),
     // Neither the sparkline nor the headline has answered yet.
     pending: chart.series === null && current.series === null && !failed,
     // The headline answered, and there is no point: the series does not exist (no GPU).

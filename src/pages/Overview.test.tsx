@@ -622,6 +622,37 @@ describe('Overview', () => {
     });
   });
 
+  it('keeps the value and the sparkline of a tile whose refresh fails, and says when it ends', async () => {
+    vi.useFakeTimers();
+    try {
+      const real = createSimulatorSource();
+      let broken = false;
+      const source = withRangeAnswer('cpuAllocRatio', (q) =>
+        broken
+          ? Promise.reject(new Error('Prometheus does not answer.'))
+          : real.queryRange({ ...q, metric: 'cpuAllocRatio' })
+      );
+      renderTiles({ source });
+      await act(async () => {});
+      const cpu = () => within(tile('CPU allocated'));
+      const value = cpu().getByText(/^[\d.]+ %$/).textContent!;
+      expect(cpu().getByText('now')).toBeInTheDocument();
+      broken = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(cpu().getByText('Could not refresh: Prometheus does not answer.')).toBeInTheDocument();
+      expect(cpu().getByText(value)).toBeInTheDocument();
+      // The jobs are not Prometheus': what is said of them stays.
+      expect(tile('CPU allocated')).toHaveTextContent(/\d+ running, \d+ pending jobs/);
+      expect(cpu().getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
+      expect(cpu().queryByText('now')).toBeNull();
+      expect(within(tile('GPU allocated')).queryByText(/Could not refresh/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('badges a tile whose expression is not the default, with the expression in its tooltip', async () => {
     const expr = 'sum(gpu_alloc) / sum(gpu_total)';
     renderTiles({ source: withLateGpuAnswers(), kpis: { gpuAllocated: expr } });

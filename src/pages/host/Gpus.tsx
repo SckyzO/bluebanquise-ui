@@ -5,9 +5,11 @@ import { useTimeRange } from '../../app/timeRangeContext';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { HistoryNote } from '../../components/HistoryNote';
 import { Panel } from '../../components/Panel';
+import { RefreshError } from '../../components/RefreshError';
 import { useConfig } from '../../config';
 import type { GpuSeries, InventoryHost, ProbeConfig } from '../../data/model';
 import type { GpuMetric } from '../../data/range';
+import { refreshErrorOf } from '../../data/refreshError';
 import { useGpuNow, useGpuRange } from '../../data/useGpuQuery';
 import type { PolledAnswer } from '../../data/usePolledQuery';
 import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
@@ -71,7 +73,7 @@ export function Gpus({
     .join(' · ');
   // The panel's body: what failed, nothing before the first answer, the exporter's silence, or the
   // GPUs.
-  const drawn = now.error === null && gpus.length > 0;
+  const drawn = gpus.length > 0;
   return (
     <Panel
       title="GPUs"
@@ -89,14 +91,20 @@ export function Gpus({
       action={<ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />}
       flush={drawn || (now.error === null && now.value === null)}
     >
-      {now.error !== null ? (
-        <ErrorState compact title="Could not read the GPUs" description={now.error} />
-      ) : now.value === null ? null : gpus.length === 0 ? (
-        <p className="text-sm text-(--color-text-secondary)">
-          {`No answer from dcgm-exporter on ${host}: the GPUs have no numbers now.`}
-        </p>
+      {now.value === null ? (
+        now.error !== null && (
+          <ErrorState compact title="Could not read the GPUs" description={now.error} />
+        )
+      ) : gpus.length === 0 ? (
+        <>
+          <p className="text-sm text-(--color-text-secondary)">
+            {`No answer from dcgm-exporter on ${host}: the GPUs have no numbers now.`}
+          </p>
+          <RefreshError error={now.error} className="mt-1" />
+        </>
       ) : (
         <>
+          <RefreshError error={now.error ?? refreshErrorOf(bmc)} className="px-4 pt-3" />
           <GpuTable gpus={gpus} threshold={threshold} bmcW={bmc.series?.points.at(-1)?.v} />
           {/* Three charts a row from 117.5 rem of the section's width (the mockup's 1880 px of
               content), two from 56 rem, where a chart has room for its axis, one under it. */}

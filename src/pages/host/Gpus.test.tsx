@@ -585,6 +585,53 @@ describe('the GPUs section', () => {
     expect(clock.getByText('Prometheus is down')).toBeInTheDocument();
   });
 
+  it('keeps the table and the charts when their refresh fails, and says so on each', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const source = bent();
+    let broken = false;
+    const down = () => Promise.reject(new Error('Prometheus does not answer.'));
+    mount({
+      ...source,
+      queryGpus: (q) => (broken ? down() : source.queryGpus(q)),
+      queryGpuRange: (q) => (broken ? down() : source.queryGpuRange(q)),
+    });
+    await act(async () => {});
+    const lines = GPU_CHARTS.map((c) => chartOf(c.title).series);
+    broken = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    const SAID = 'Could not refresh: Prometheus does not answer.';
+    // One for the table, one per chart.
+    expect(screen.getAllByText(SAID)).toHaveLength(7);
+    expect(within(table()).getByText('GPU 3')).toBeInTheDocument();
+    for (const { key } of GPU_CHARTS) {
+      expect(within(card(key)).getByText(SAID)).toBeInTheDocument();
+      expect(card(key)).toHaveTextContent(/min .* max /);
+    }
+    expect(GPU_CHARTS.map((c) => chartOf(c.title).series)).toEqual(lines);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it("keeps the BMC's power in the total when its refresh alone fails, and says so", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const source = bent(NO_LINES);
+    let broken = false;
+    mount({
+      ...source,
+      queryRange: (q) =>
+        broken ? Promise.reject(new Error('Prometheus does not answer.')) : source.queryRange(q),
+    });
+    await act(async () => {});
+    expect(footRow()).toHaveTextContent('BMC');
+    broken = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(footRow()).toHaveTextContent('BMC');
+    expect(screen.getByText('Could not refresh: Prometheus does not answer.')).toBeVisible();
+  });
+
   it('shows the target of Open in Grafana in a toast', async () => {
     mount(bent(), undefined, undefined, undefined, createSimulatorSource().director);
     await drawn();

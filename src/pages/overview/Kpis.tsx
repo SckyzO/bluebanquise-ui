@@ -5,6 +5,7 @@ import { memo, type ElementType, type ReactNode } from 'react';
 import type { KpiKey } from '../../config';
 import { useSnapshot } from '../../data/source';
 import { ExpressionNote } from '../../components/ExpressionNote';
+import { RefreshError } from '../../components/RefreshError';
 import type { Snapshot } from '../../data/model';
 import { freshness } from '../../components/freshness';
 import { SparkAxis } from '../../components/SparkAxis';
@@ -141,7 +142,12 @@ function AllocKpi({
       icon={icon}
       loading={tile.pending}
       value={tile.failed ? 'No data' : tile.last === undefined ? '—' : `${tile.last.toFixed(1)} %`}
-      sub={tile.failed ? 'The query failed' : sub}
+      sub={
+        <>
+          {tile.failed ? 'The query failed' : sub}
+          <RefreshError error={tile.refreshError} />
+        </>
+      }
       chart={
         <TileVisual
           data={tile.data}
@@ -192,13 +198,16 @@ function PowerKpi({ tile }: { tile: Tile }) {
       // No data reads neutral, not amber; amber is for a source that answered and went quiet.
       intent={!none && (stale || bmc > 0) ? 'warning' : 'neutral'}
       sub={
-        none
-          ? 'Operation has not answered'
-          : stale
-            ? 'Operation data is stale'
-            : tile.failed
-              ? 'The power query failed'
-              : `${off} off, ${bmc} BMC not answering`
+        <>
+          {none
+            ? 'Operation has not answered'
+            : stale
+              ? 'Operation data is stale'
+              : tile.failed
+                ? 'The power query failed'
+                : `${off} off, ${bmc} BMC not answering`}
+          <RefreshError error={tile.refreshError} />
+        </>
       }
       chart={
         <TileVisual
