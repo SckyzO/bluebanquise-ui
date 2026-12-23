@@ -75,6 +75,8 @@ describe('readConnection', () => {
     ['?', '?'],
     ['?application_name=a%20b&options=50%', '?application_name=a%20b&options=50%'],
     ['?a=%7E+x&sslmode=disable&b=50%&&c', '?a=%7E+x&b=50%&&c'],
+    // Left there, "ssl" or "sslnegotiation" would replace the settings, the certificate with them.
+    ['?ssl=1&sslnegotiation=postgres&uselibpqcompat=true&sslmode=disable&a=1', '?a=1'],
     ['?ssl%6Dode=disable&a=1', '?a=1'],
     // A URL cut in two lines: its parser drops the line break.
     ['?a=1&\nsslmode=disable', '?a=1'],
