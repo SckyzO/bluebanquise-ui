@@ -168,11 +168,33 @@ describe('config overrides', () => {
     const config = applyOverrides(deployed, { clusterName: 'orion' });
     expect(config.alerts).toEqual(deployed.alerts);
     const written = JSON.parse(configFile(config));
-    expect(written.alerts).toEqual({ hostDown });
+    expect(written.alerts).toEqual({ hostDown, clusterWide: [] });
     expect(validateConfig(written)).toEqual({ config, warning: null });
     expect(JSON.parse(configFile(DEFAULT_CONFIG)).alerts).toEqual({
       hostDown: 'alertname="NodeDown"',
+      clusterWide: [],
     });
+  });
+
+  it('leaves the host and alert rules of the deployment alone, and writes them back', () => {
+    const rules = {
+      hosts: { verdictColor: 'risk', labels: ['nodename'], bmcName: 'bmc-{host}' },
+      alerts: {
+        hostDown: 'alertname="HostGone"',
+        ignore: String.raw`alertname=~"Watch\\.dog|\"x\""`,
+        clusterWide: ['SlurmJobsPendingHigh'],
+      },
+    };
+    const { config: deployed } = validateConfig(rules);
+    // Settings has no field for them: a stored value is not one it wrote.
+    const stored = { verdictColor: 'worst', labels: ['x'], bmcName: 'x-{host}' } as const;
+    const config = applyOverrides(deployed, { hosts: stored } as never);
+    expect(config.hosts).toEqual({ ...deployed.hosts, verdictColor: 'worst' });
+    expect(config.alerts).toEqual(deployed.alerts);
+    const written = JSON.parse(configFile(config));
+    expect(written.hosts).toEqual({ ...rules.hosts, verdictColor: 'worst' });
+    expect(written.alerts).toEqual(rules.alerts);
+    expect(validateConfig(written)).toEqual({ config, warning: null });
   });
 
   it('a stored operations value overrides the deployed one, and the others stay', () => {
@@ -371,11 +393,14 @@ describe('config overrides', () => {
   describe('hosts.verdictColor', () => {
     it('an override applies', () => {
       const merged = applyOverrides(DEFAULT_CONFIG, { hosts: { verdictColor: 'worst' } });
-      expect(merged.hosts).toEqual({ verdictColor: 'worst' });
+      expect(merged.hosts).toEqual({ ...DEFAULT_CONFIG.hosts, verdictColor: 'worst' });
     });
 
     it('an invalid override keeps the deployed value', () => {
-      const deployed = { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' as const } };
+      const deployed = {
+        ...DEFAULT_CONFIG,
+        hosts: { ...DEFAULT_CONFIG.hosts, verdictColor: 'amber' as const },
+      };
       const merged = applyOverrides(deployed, { hosts: { verdictColor: 'red' as never } });
       expect(merged.hosts.verdictColor).toBe('amber');
     });
@@ -383,7 +408,7 @@ describe('config overrides', () => {
     it('configFile writes it, and round-trips with no warning', () => {
       const config = applyOverrides(DEFAULT_CONFIG, { hosts: { verdictColor: 'worst' } });
       const text = configFile(config);
-      expect(JSON.parse(text).hosts).toEqual({ verdictColor: 'worst' });
+      expect(JSON.parse(text).hosts).toEqual({ ...DEFAULT_CONFIG.hosts, verdictColor: 'worst' });
       expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
     });
 

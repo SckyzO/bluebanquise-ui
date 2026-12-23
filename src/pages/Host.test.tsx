@@ -122,6 +122,12 @@ function HostRoutes() {
   return useRoutes([{ path: '/hosts', element: <p>Hosts list</p> }, hostRoute]);
 }
 
+/** The verdict always amber, whatever the risk. */
+const AMBER: Config = {
+  ...DEFAULT_CONFIG,
+  hosts: { ...DEFAULT_CONFIG.hosts, verdictColor: 'amber' },
+};
+
 /** The page at `url`, behind the operator lock as the app routes it, with a role switch. */
 function mount(
   url: string,
@@ -232,7 +238,7 @@ describe('the host page', () => {
     mount('/hosts/c330');
     expect(badge()).toHaveClass(badgeLook('danger'), { exact: true });
     cleanup();
-    mount('/hosts/c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
+    mount('/hosts/c330', { config: AMBER });
     expect(badge()).toHaveClass(badgeLook('warning'), { exact: true });
   });
 
@@ -245,7 +251,7 @@ describe('the host page', () => {
     mount('/hosts/c017');
     expect(band()).toHaveClass(bandLook('warning'), { exact: true });
     cleanup();
-    mount('/hosts/c330', { config: { ...DEFAULT_CONFIG, hosts: { verdictColor: 'amber' } } });
+    mount('/hosts/c330', { config: AMBER });
     expect(band()).toHaveClass(bandLook('warning'), { exact: true });
   });
 

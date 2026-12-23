@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { FederatorHosts } from '../../../src/data/wire';
 import { groupsOf } from '../../../src/sim/checks';
 import { createProposed } from '../proposed';
-import { FEDERATOR_ROUTES, type FederatorHost, type FederatorHosts } from './federator';
+import { FEDERATOR_ROUTES, type FederatorHost } from './federator';
 import { packServer } from './testing';
 
 const proposed = createProposed(true);

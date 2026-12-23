@@ -2,6 +2,7 @@
 // wire formats and normalizers.
 import { startOfDay } from '../data/day';
 import { createFeed } from '../data/feed';
+import { DEFAULT_ALERT_RULES } from '../data/hostOf';
 import { compileLogQuery } from '../data/logQuery';
 import type { Board, LogLine, ProbeConfig, ReadState, Snapshot } from '../data/model';
 import {
@@ -50,6 +51,7 @@ const REFRESH: Refresh = {
   loki: TICK_MS / 1000,
 };
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
+const NAMES = new Set(BY_NAME.keys());
 const GROUPS_FOR_OPERATORS = 'The groups hold the on-fail commands: operators only.';
 
 /** The simulator: a DataSource, and the Director that scripts its world (the DataSource has none). */
@@ -158,7 +160,11 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       feed.note({
         now: world.now,
         reads: { alerts: read, packJobs: read },
-        alerts: [...fromAmAlerts(amAlerts(world, world.now)), ...fromPromAlerts(promAlerts(world))],
+        alerts: [
+          // The rules and the names of `fromWire`: a replay reads the hosts as the run did.
+          ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, NAMES),
+          ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, NAMES),
+        ],
         actions: fromPackJobs(packJobs(world)),
       });
     }

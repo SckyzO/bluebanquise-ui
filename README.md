@@ -134,7 +134,7 @@ Your template replaces the whole file, so copy the other keys from `docker/confi
 
 ### The alert that says a host is down
 
-`config.json` also takes an `alerts` object with one key, `hostDown`: the Prometheus matchers of the alert that means "this host is down". On the Operations page, that alert names the issue of its node before a failed check does, as "Node down", or "Rack r05 is down" for most of a rack, and the Silence dialog says whether it still notifies. Set it when your rules name that alert otherwise.
+`config.json` also takes an `alerts` object. Its `hostDown` key holds the Prometheus matchers of the alert that means "this host is down". On the Operations page, that alert names the issue of its node before a failed check does, as "Node down", or "Rack r05 is down" for most of a rack, and the Silence dialog says whether it still notifies. Set it when your rules name that alert otherwise.
 
 | Key        | Default                |
 | ---------- | ---------------------- |
@@ -152,6 +152,29 @@ There is no `BBUI_*` variable for it: a deployment sets `alerts` in its own temp
   "clusterName": "${BBUI_CLUSTER_NAME}",
   // The other keys of docker/config.json.template stay, as they are.
   "alerts": { "hostDown": "alertname=~\"HostInstanceDown|DemoHostDown\", job=~\".+_node_exporter\"" }
+}
+```
+
+### Which host an alert is about
+
+BBUI looks for the host of an alert in its labels: `host`, then `node`, then `instance` without its port. When `instance` is the name of a BMC, the host is the one the BMC belongs to. A name that is not in the inventory is no host, and the alert then counts for the whole cluster. Four keys of `config.json` change this for a site that labels its alerts otherwise:
+
+| Key                  | Default            | What it sets                                                                                                                |
+| -------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `hosts.labels`       | `["host", "node"]` | The labels that name the host, in order: the first one the alert has decides. `instance` comes after them                   |
+| `hosts.bmcName`      | `{host}-bmc`       | How `instance` names a BMC, with `{host}` once, where the host's name goes                                                  |
+| `alerts.ignore`      | none               | The alerts BBUI leaves out everywhere, lists, counts and notifications: Prometheus matchers, written as `hostDown` is above |
+| `alerts.clusterWide` | `[]`               | The names of the alerts that are about no host, though a label names the machine that measures                              |
+
+A wrong value shows the warning banner, and the default applies. The demo reads its simulated alerts with the defaults, whatever these keys say. There is no `BBUI_*` variable for them, and no field in Settings: a deployment sets them in its own template, mounted as for `kpis` above, and "Download config.json" writes the values in use.
+
+<!-- prettier-ignore -->
+```jsonc
+{
+  "clusterName": "${BBUI_CLUSTER_NAME}",
+  // The other keys of docker/config.json.template stay, as they are.
+  "hosts": { "verdictColor": "${BBUI_HOST_VERDICT_COLOR}", "labels": ["nodename"], "bmcName": "bmc-{host}" },
+  "alerts": { "ignore": "alertname=\"Watchdog\"", "clusterWide": ["SlurmJobsPendingHigh"] }
 }
 ```
 

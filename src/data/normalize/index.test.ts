@@ -3,6 +3,7 @@ import amAlerts from '../fixtures/am-alerts.json';
 import lokiQueryRange from '../fixtures/loki-query-range.json';
 import promAlerts from '../fixtures/prom-alerts.json';
 import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
+import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import type { InventoryHost, ReadFailure, Snapshot } from '../model';
 import type {
   AmAlertV2,
@@ -306,6 +307,47 @@ describe('fromWire', () => {
     /** The same answer, read at another time or with a failure since. */
     const but = <T>(part: Part<T>, over: { at?: number; failure?: ReadFailure }): Part<T> =>
       part.at === null ? part : { ...part, ...over };
+
+    describe('the hosts of the alerts', () => {
+      const labelled = (labels: Record<string, string>): AmAlertV2 => ({
+        ...(amAlerts as AmAlertV2[])[1],
+        labels,
+      });
+      const alerts: Part<AmAlertV2[]> = {
+        data: [
+          labelled({ alertname: 'NodeDown', instance: 'a-bmc:9290' }),
+          labelled({ alertname: 'Watchdog', instance: 'prometheus:9090' }),
+        ],
+        at: NOW,
+        failure: null,
+      };
+      const hostsOf = (parts: Partial<WireParts>) =>
+        snap({ alerts, pending: NO_PART, ...parts }).alerts.map((x) => x.host);
+
+      it('are those of the inventory, once it answered', () => {
+        expect(hostsOf({})).toEqual(['a', null]);
+      });
+
+      it('are those of its last answer when it fails since', () => {
+        expect(hostsOf({ inventory: but(whole().inventory, { failure }) })).toEqual(['a', null]);
+      });
+
+      it('are those the labels give while it has not answered', () => {
+        expect(hostsOf({ inventory: NO_PART })).toEqual(['a', 'prometheus']);
+      });
+
+      it('follow the rules of the site, and an ignored alert is not counted', () => {
+        const rules: AlertRules = {
+          ...DEFAULT_ALERT_RULES,
+          bmcName: '{host}-ipmi',
+          ignore: [{ name: 'alertname', op: '=', value: 'Watchdog' }],
+        };
+        const parts = { ...whole(), alerts, pending: NO_PART };
+        const { alerts: read, sources } = fromWire(parts, NOW, REFRESH, rules);
+        expect(read.map((x) => [x.name, x.host])).toEqual([['NodeDown', null]]);
+        expect(sources.alertmanager.text).toBe('1 firing');
+      });
+    });
 
     it('says how much each tool gave, when it was read and how often it is', () => {
       const { sources } = fromWire(whole(), NOW + 500, {

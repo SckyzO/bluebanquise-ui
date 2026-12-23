@@ -1,5 +1,6 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
+import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import type { ReadState, SourceTile, Snapshot } from '../model';
 import { fedState, hasHiddenError } from '../rules';
 import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
@@ -71,8 +72,14 @@ const stateOf = ({ at, failure }: Part<unknown>): ReadState => ({ asOf: at, fail
  * read that never answered gives an empty list. A pack or a tool then has an unknown tile with no
  * age and no count. `reads` tells the silence of the six reads it holds from an answer with nothing
  * in it. Nothing here does so for the packs' lists of hosts and events, the audit and the series.
+ * `rules` are the site's: which host an alert is about, and which alerts it leaves out.
  */
-export function fromWire(parts: WireParts, now: number, refresh: Refresh): Omit<Snapshot, 'board'> {
+export function fromWire(
+  parts: WireParts,
+  now: number,
+  refresh: Refresh,
+  rules: AlertRules = DEFAULT_ALERT_RULES
+): Omit<Snapshot, 'board'> {
   const { supervision, operation, slurm } = parts.summaries;
   const states = fromSummaries(parts.summaries, now);
   const slurmNodes = read(parts.slurmHosts, fromSlurmHosts, new Map());
@@ -80,7 +87,8 @@ export function fromWire(parts: WireParts, now: number, refresh: Refresh): Omit<
   const latched = new Set(probed.filter((h) => h.latched).map((h) => h.host));
   const failed = new Map(probed.map((h) => [h.host, h.failed]));
 
-  const hosts = (parts.inventory.data ?? []).map((h) => {
+  const inventory = parts.inventory.data;
+  const hosts = (inventory ?? []).map((h) => {
     const packs = states.get(h.name) ?? {};
     const values = Object.values(packs);
     const fed = fedState(values);
@@ -104,8 +112,9 @@ export function fromWire(parts: WireParts, now: number, refresh: Refresh): Omit<
     };
   });
 
-  const am = read(parts.alerts, fromAmAlerts, []);
-  const pending = read(parts.pending, fromPromAlerts, []);
+  const known = inventory === null ? null : new Set(inventory.map((h) => h.name));
+  const am = read(parts.alerts, (a) => fromAmAlerts(a, rules, known), []);
+  const pending = read(parts.pending, (r) => fromPromAlerts(r, rules, known), []);
   const logs = read(parts.logs, fromLoki, []);
   // A tool that never answered has no count: zero would read as an answer.
   const count = (part: Part<unknown>, text: string) => (part.data === null ? '' : text);

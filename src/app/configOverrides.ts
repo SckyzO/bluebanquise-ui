@@ -16,7 +16,7 @@ export type ConfigOverrides = {
   links?: Partial<Config['links']>;
   customLinks?: CustomLink[];
   slurm?: Partial<Config['slurm']>;
-  hosts?: Partial<Config['hosts']>;
+  hosts?: Partial<Pick<Config['hosts'], 'verdictColor'>>;
   kpis?: Partial<Record<KpiKey, string>>;
   operations?: Partial<OperationsConfig>;
   // The whole style the admin saved, preset and edits: it replaces the deployed one.
@@ -124,9 +124,11 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
         merged.hosts.verdictColor === valid.hosts.verdictColor
           ? valid.hosts.verdictColor
           : config.hosts.verdictColor,
+      // Settings has no field for these two, nor for the alerts.
+      labels: config.hosts.labels,
+      bmcName: config.hosts.bmcName,
     },
     kpis,
-    // Settings has no field for it.
     alerts: config.alerts,
     operations,
     // Not merged state by state: what the admin saved is what everyone sees. A part that is
@@ -138,8 +140,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
 }
 
 // The shape of docker/config.json.template, plus the keys it leaves out (`customLinks`, `kpis`,
-// `alerts`, `operations`): the file drops into a deployment as is. A link that is not set is empty
-// there, as the template writes it.
+// `alerts`, `operations`, and two of `hosts`): the file drops into a deployment as is. A link that
+// is not set is empty there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(
     {
@@ -150,9 +152,14 @@ export function configFile(config: Config): string {
         partitionsLayout: config.slurm.partitionsLayout,
         partitionsCardsMax: String(config.slurm.partitionsCardsMax),
       },
-      hosts: { verdictColor: config.hosts.verdictColor },
+      hosts: config.hosts,
       kpis: config.kpis,
-      alerts: { hostDown: formatMatchers(config.alerts.hostDown) },
+      alerts: {
+        hostDown: formatMatchers(config.alerts.hostDown),
+        // Matchers cannot say "none": the key is left out.
+        ...(config.alerts.ignore !== null && { ignore: formatMatchers(config.alerts.ignore) }),
+        clusterWide: config.alerts.clusterWide,
+      },
       operations: config.operations,
       nodeMapStyle: config.nodeMapStyle,
     },

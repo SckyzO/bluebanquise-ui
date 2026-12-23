@@ -193,6 +193,14 @@ export interface OperationConsole {
   text: string;
 }
 
+/**
+ * `GET /webui/cluster/api/hosts` of the federator, for a viewer too. `groups` is a field proposed
+ * upstream (proposal 7 of lab/reference/README.md): absent on today's sites.
+ */
+export interface FederatorHosts {
+  hosts: { host: string; group: string; groups?: string[] }[];
+}
+
 // ─── Alertmanager API v2 ─────────────────────────────────────────────────────────
 // prometheus/alertmanager v0.35.1, api/v2/openapi.yaml: gettableAlert, gettableSilence.
 
