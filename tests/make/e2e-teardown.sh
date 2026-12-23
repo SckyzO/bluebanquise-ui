@@ -13,6 +13,8 @@ cd "$(dirname "$0")/../.."
 . tests/make/wait-for.sh
 
 dir=$(mktemp -d)
+# The scripts killed below cannot remove their own temporary directories: this test's cleanup does.
+export TMPDIR="$dir"
 pids=()
 cleanup() {
   for p in "${pids[@]}"; do kill "$p" 2> /dev/null || true; done
