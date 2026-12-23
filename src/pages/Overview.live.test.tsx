@@ -184,6 +184,37 @@ describe('the overview of a live site', () => {
     expect(tile('Firing alerts')).toHaveTextContent('0 pending, 0 silenced');
   });
 
+  describe('when slurm_exporter gives nothing', () => {
+    const nothing = () => json({ status: 'success', data: { resultType: 'matrix', result: [] } });
+    /** The series of Slurm have no point over the windows that `none` picks. */
+    const stopped =
+      (none: (seconds: number) => boolean): Answer =>
+      (query, signal) =>
+        /slurm/.test(query.get('query')!) &&
+        none(Number(query.get('end')) - Number(query.get('start')))
+          ? nothing()
+          : flat(0.5)(query, signal);
+
+    it('now, keeps the CPU and the GPU tiles with their past, and says so', async () => {
+      await openLive('/', { [RANGE]: stopped((seconds) => seconds <= 30) });
+      for (const label of ['CPU allocated', 'GPU allocated']) {
+        expect(tile(label)).toHaveTextContent(/—No sample now/);
+        expect(within(tile(label)).getByRole('img', { name: /^.PU allocated, / })).toBeVisible();
+      }
+      expect(tile('Cluster power')).not.toHaveTextContent('No sample');
+      // On hold, "now" is not the instant the tiles show.
+      fireEvent.click(screen.getByRole('button', { name: /pause/i }));
+      await pass(SECOND);
+      expect(tile('CPU allocated')).toHaveTextContent(/—No sample(?! now)/);
+    });
+
+    it('over the whole range either, takes the site for one with no GPU', async () => {
+      await openLive('/', { [RANGE]: stopped(() => true) });
+      expect(tile('CPU allocated')).toHaveTextContent(/—No sample now/);
+      expect(screen.queryByText('GPU allocated')).toBeNull();
+    });
+  });
+
   describe('once the login is refused', () => {
     const LOGIN = 'Your login is no longer accepted.';
     /** The banner says it, and nothing else does. */

@@ -582,6 +582,24 @@ describe('Overview', () => {
     expect(screen.getByText('GPU allocated')).toBeInTheDocument();
   });
 
+  it('does not bring a GPU tile back while a new range loads on a cluster with no GPU', async () => {
+    let asked = 0;
+    const source = withRangeAnswer('gpuAllocRatio', (q) => {
+      if (q.end - q.start !== 6 * 3_600_000) return empty();
+      asked += 1;
+      return new Promise<Series>(() => {});
+    });
+    renderTiles({ source });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument());
+    expect(screen.queryByText('GPU allocated')).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
+      target: { value: '6h' },
+    });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('6 h ago')).toBeVisible());
+    expect(asked).toBe(1);
+    expect(screen.queryByText('GPU allocated')).toBeNull();
+  });
+
   it('shows the GPU tile while its first answer is pending', () => {
     renderTiles({ source: withRangeAnswer('gpuAllocRatio', () => new Promise<Series>(() => {})) });
     expect(screen.getByText('GPU allocated')).toBeInTheDocument();

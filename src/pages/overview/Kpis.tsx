@@ -189,10 +189,14 @@ function MetricKpi({
       }
       sub={
         <>
-          {tile.failure === null ? (
-            sub
-          ) : (
+          {tile.failure !== null ? (
             <Failure title="The query failed" message={tile.failure} />
+          ) : !tile.silent ? (
+            sub
+          ) : tile.pausedAt === null ? (
+            'No sample now'
+          ) : (
+            'No sample'
           )}
           <RefreshError error={tile.refreshError} />
         </>
@@ -281,9 +285,9 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
 }
 
 export function Kpis({ paused, power }: { paused: boolean; power: Tile }) {
-  // Hidden once the headline of the GPU tile has answered with no point: a cluster with no GPU
-  // has no series. Shown while that first answer is pending and after a failure, so the row does
-  // not shift on load, and a range change does not touch it: the headline's question is the same.
+  // Hidden once neither the headline of the GPU tile nor its range has a point: a cluster with no
+  // GPU has no series. Shown while the first answers are pending and after a failure, so the row
+  // does not shift on load, and a range change does not touch it.
   const gpu = useTile('gpuAllocated', paused, 100);
   // Without the Operation pack there is no state to count: the tile gives the power alone.
   const noPowerState = useContext(MissingContext).includes('operation');
