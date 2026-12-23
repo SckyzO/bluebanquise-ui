@@ -8,6 +8,7 @@ import { createPoller, RETRY_MS, type Poller } from './poller';
 const START = Date.parse('2026-12-23T10:00:00Z');
 const PERIOD = 10_000;
 const LONG = 600_000;
+const HOUR = 3_600_000;
 
 /** The site's time: the browser's, unless a test sets them apart. */
 let siteNow = Date.now;
@@ -148,6 +149,64 @@ describe('createPoller', () => {
     read.mockImplementation(late);
     await pass(LONG + 30_000);
     expect(poller.part().failure).toMatchObject({ since: START + 30_000 + RETRY_MS + LONG });
+  });
+
+  it('starts a new row after a time when nobody asked', async () => {
+    const { poller, read } = setup(() => Promise.resolve('a'));
+    poller.start();
+    await pass(0);
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    poller.stop();
+    await pass(2 * HOUR);
+    poller.start();
+    await pass(0);
+    const back = START + PERIOD + 2 * HOUR;
+    expect(poller.part().failure).toMatchObject({ since: back, count: 1 });
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ since: back, count: 2 });
+  });
+
+  it.each([
+    ['after an answer', 1],
+    ['in a row of failures', 2],
+  ])('dates a silence from its end when the machine slept on the question, %s', async (_, nth) => {
+    const { poller, read } = setup(() => Promise.resolve('a'));
+    poller.start();
+    await pass(0);
+    read.mockImplementation(() => down());
+    await pass((nth - 1) * PERIOD);
+    let fail = () => {};
+    read.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new ReadError('down', 'late'));
+        })
+    );
+    await pass(PERIOD);
+    vi.setSystemTime(Date.now() + 2 * HOUR);
+    fail();
+    await pass(0);
+    expect(poller.part().failure).toMatchObject({
+      since: START + nth * PERIOD + 2 * HOUR,
+      count: 1,
+    });
+  });
+
+  it('goes on with a row when a hidden tab slows its timers to one a minute', async () => {
+    const { poller, read } = setup(() => down());
+    poller.start();
+    await pass(0);
+    // The next read is due 10 s later, leaves at the minute, and its time limit ends at another.
+    read.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new ReadError('down', 'late')), 60_000);
+        })
+    );
+    vi.setSystemTime(START + 50_000);
+    await pass(PERIOD + 60_000);
+    expect(poller.part().failure).toMatchObject({ since: START, count: 2 });
   });
 
   it('dates a silence right when a clock is corrected while the question is out', async () => {
