@@ -264,6 +264,15 @@ describe('the questions of a page, all at once', () => {
     expect(asked.filter((url) => url === ALERTS)).toHaveLength(3);
   });
 
+  const LATE = 'Prometheus took more than 35 seconds.';
+
+  it('end together at the first time limit when Prometheus hangs', async () => {
+    const { queries, ended } = await sixCharts(hang);
+    await pass(READ_TIMEOUT_MS);
+    expect(ended).toEqual(Array(6).fill(LATE));
+    expect(queries).toHaveLength(3);
+  });
+
   it('take their turn, each with its own time limit', async () => {
     const answers: (() => void)[] = [];
     const { queries, ended } = await sixCharts((query, signal) =>
@@ -276,13 +285,12 @@ describe('the questions of a page, all at once', () => {
     await pass(500);
     expect(ended).toEqual(['answered']);
     expect(queries).toHaveLength(4);
-    // The fourth is still out when the two before it have used their time up, and the last two,
-    // which waited, end with them.
+    // Two have used their time up, but Prometheus has answered meanwhile: the last two go out.
     await pass(1_000);
-    const late = 'Prometheus took more than 35 seconds.';
-    expect(ended).toEqual(['answered', ...Array<string>(4).fill(late)]);
-    await pass(READ_TIMEOUT_MS - 1_000);
-    expect(ended).toHaveLength(6);
+    expect(ended).toEqual(['answered', LATE, LATE]);
+    expect(queries).toHaveLength(6);
+    await pass(READ_TIMEOUT_MS);
+    expect(ended).toEqual(['answered', ...Array<string>(5).fill(LATE)]);
   });
 
   it('leave with their page, and those of the next one go at once', async () => {
