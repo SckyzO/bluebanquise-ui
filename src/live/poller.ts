@@ -1,6 +1,6 @@
 // One read of the live source, repeated: its last answer, the time of it, its failure.
 import { LoginRefused } from '../app/session';
-import { isSilence, NO_PART, type Part } from '../data/normalize/parts';
+import { holds, isSilence, NO_PART, type Part } from '../data/normalize/parts';
 import type { Clock } from './clock';
 import { ReadError } from './http';
 
@@ -88,14 +88,17 @@ export function createPoller<T>({
       error instanceof ReadError
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
-    // A tool that refused for an hour and goes silent has been silent for one read. And a row does
-    // not go on over a time when nobody asked.
-    const { since, count } =
-      part.failure !== null &&
-      isSilence(part.failure.kind) === isSilence(kind) &&
-      clock.now() - dueAt <= GAP_MS
+    // A tool that refused for an hour and goes silent has been silent for one read.
+    const row =
+      part.failure !== null && isSilence(part.failure.kind) === isSilence(kind)
         ? part.failure
-        : { since: silentSince(leftAt), count: 0 };
+        : null;
+    // After a time when nobody asked, a row is dated anew. One that held still does: the banner of
+    // an outage must not go away when the reader comes back to the tab.
+    const { since, count } =
+      row !== null && clock.now() - dueAt <= GAP_MS
+        ? row
+        : { since: silentSince(leftAt), count: holds(row) ? row.count : 0 };
     // One that no second try will confirm soon counts for two: it shows at once (`holds`).
     const tries = waitMs === undefined ? 1 : 2;
     part = { ...part, failure: { kind, message, since, count: count + tries } };

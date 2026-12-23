@@ -167,6 +167,19 @@ describe('createPoller', () => {
     expect(poller.part().failure).toMatchObject({ since: back, count: 2 });
   });
 
+  it('dates a row that held anew after such a time, and it still holds', async () => {
+    const { poller } = setup(() => down());
+    poller.start();
+    await pass(PERIOD);
+    expect(holds(poller.part().failure)).toBe(true);
+    poller.stop();
+    await pass(2 * HOUR);
+    poller.start();
+    await pass(0);
+    expect(poller.part().failure).toMatchObject({ since: START + PERIOD + 2 * HOUR });
+    expect(holds(poller.part().failure)).toBe(true);
+  });
+
   it.each([
     ['after an answer', 1],
     ['in a row of failures', 2],
