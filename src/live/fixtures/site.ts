@@ -1,7 +1,7 @@
 // Test helpers: a live site whose answers a test changes as it goes, and the source that reads it.
 // The answers were taken from the lab once.
 import { vi } from 'vitest';
-import type { Session } from '../../app/session';
+import type { Me, Session } from '../../app/session';
 import { LIVE_DEFAULTS } from '../../config';
 import type { AmAlertV2, PromAlertsResponse } from '../../data/wire';
 import { browserClock, createServerClock, type Clock } from '../clock';
@@ -82,11 +82,12 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
     return Promise.resolve(answers[path]!(new URLSearchParams(query), init.signal!));
   });
 
+  const me: Me = { user: 'akim', role: 'viewer' };
   let refused = false;
   const sessionListeners = new Set<() => void>();
   let login: () => Promise<LoginState> = () => Promise.resolve('accepted');
   const session: Session = {
-    get: () => ({ user: 'akim', role: 'viewer' }),
+    get: () => me,
     refused: () => refused,
     subscribe(listener) {
       sessionListeners.add(listener);

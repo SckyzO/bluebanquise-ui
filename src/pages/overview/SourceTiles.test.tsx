@@ -2,19 +2,22 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
+import { MissingContext, type SitePart } from '../../app/site';
 import { CAN_ALL } from '../../data/fixtures/can';
-import type { Snapshot, SourceTile } from '../../data/model';
+import type { ReadFailure, Snapshot, SourceTile } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { SourceTiles } from './SourceTiles';
 
-function mount(source: DataSource = createSimulatorSource()) {
+function mount(source: DataSource = createSimulatorSource(), missing: readonly SitePart[] = []) {
   return render(
     <DataSourceProvider source={source}>
       <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
-        <MemoryRouter>
-          <SourceTiles />
-        </MemoryRouter>
+        <MissingContext value={missing}>
+          <MemoryRouter>
+            <SourceTiles />
+          </MemoryRouter>
+        </MissingContext>
       </RoleContext>
     </DataSourceProvider>
   );
@@ -107,6 +110,61 @@ describe('the source tiles', () => {
     expect(within(li).getByText('No data yet')).toBeInTheDocument();
     expect(li.textContent).not.toMatch(/1970|ago|Stale/);
     expect(within(li).queryByText('UNKNOWN')).toBeNull();
+  });
+
+  it('says "Not connected yet" for a source that BBUI has no code for, and nothing of its state', () => {
+    mount(
+      withTiles(() => ({ loki: NEVER })),
+      ['loki', 'slurmrestd']
+    );
+    const li = tile('Loki');
+    expect(within(li).getByText('Not connected yet')).toBeInTheDocument();
+    expect(li).not.toHaveTextContent(/No data yet|Unknown|OK/);
+    expect(screen.getAllByText('Not connected yet')).toHaveLength(1);
+  });
+
+  describe('when a read has failed', () => {
+    const failure = (kind: ReadFailure['kind']): ReadFailure => ({
+      kind,
+      message: 'invalid parameter "query": parse error',
+      since: 0,
+      count: 2,
+    });
+    const failed = (kind: ReadFailure['kind'], over: Partial<SourceTile> = {}) =>
+      mount(
+        withTiles((from) => ({
+          prometheus: {
+            ...from.sources.prometheus,
+            state: 'unknown',
+            text: '3 pending',
+            failure: failure(kind),
+            ...over,
+          },
+        }))
+      );
+    const text = () => tile('Prometheus').querySelector('p')!;
+
+    it('says that the account cannot read a source that refuses it', () => {
+      failed('refused');
+      expect(text()).toHaveTextContent(/^Your account cannot read Prometheus\.$/);
+      expect(text()).toHaveAttribute('title', 'Your account cannot read Prometheus.');
+    });
+
+    it('says so of a source that has refused it from the start', () => {
+      failed('refused', { asOf: 0, text: '' });
+      expect(within(tile('Prometheus')).getByText('No data yet')).toBeInTheDocument();
+      expect(text()).toHaveTextContent(/^Your account cannot read Prometheus\.$/);
+    });
+
+    it('gives the sentence of the tool for a question it rejects', () => {
+      failed('rejected');
+      expect(text()).toHaveTextContent('invalid parameter "query": parse error');
+    });
+
+    it.each(['down', 'unreadable'] as const)('keeps the last text of one that is %s', (kind) => {
+      failed(kind);
+      expect(text()).toHaveTextContent(/^3 pending$/);
+    });
   });
 
   it("puts a pack's refresh period and version in the info mark after its title", () => {

@@ -9,15 +9,17 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
+import { useContext } from 'react';
 import { useNavigate } from 'react-router';
 import { useTimeZone } from '../../app/time';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { useRole } from '../../app/role';
+import { MissingContext } from '../../app/site';
 import { NEEDS_A_LOOK, statesParam } from '../../app/watchList';
 import { STALE_LABELS } from '../../components/staleLabels';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
-import type { Snapshot, SourceId } from '../../data/model';
+import type { Snapshot, SourceId, SourceTile } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { useConfig } from '../../config';
 import { toLogQL } from '../logql';
@@ -33,6 +35,15 @@ const SOURCES: { id: SourceId; label: string; icon: LucideIcon; pack?: true }[] 
   { id: 'loki', label: 'Loki', icon: ScrollText },
 ];
 
+const NOT_CONNECTED = { never: 'Not connected yet' };
+
+/** What a source says, or why it says nothing. One that is down keeps its last text. */
+function textOf({ text, failure }: SourceTile, label: string): string {
+  if (failure?.kind === 'refused') return `Your account cannot read ${label}.`;
+  if (failure?.kind === 'rejected') return failure.message;
+  return text;
+}
+
 const selectSources = (s: Snapshot) => s.sources;
 const selectNow = (s: Snapshot) => s.now;
 
@@ -42,6 +53,7 @@ export function SourceTiles() {
   const timeZone = useTimeZone();
   const { links } = useConfig();
   const { canRead } = useRole();
+  const missing = useContext(MissingContext);
   const navigate = useNavigate();
   // Every tile ends on one way further: a page of the UI for the packs, the tool for the others.
   // Slurm is an operator page: a viewer gets no button there, the footer stays empty. The
@@ -65,7 +77,9 @@ export function SourceTiles() {
     >
       {SOURCES.map(({ id, label, icon: Icon, pack }) => {
         const source = sources[id];
-        const fresh = freshness(source, now);
+        const connected = !missing.includes(id);
+        const fresh = connected ? freshness(source, now) : 'none';
+        const text = connected ? textOf(source, label) : '';
         const tool = tools[id];
         const page = pages[id];
         const note = pack ? refreshNote(source, label) : null;
@@ -91,16 +105,16 @@ export function SourceTiles() {
               </div>
               <div className="mt-1">
                 <StaleBadge
-                  since={source.asOf === 0 ? null : source.asOf}
+                  since={!connected || source.asOf === 0 ? null : source.asOf}
                   staleAfter={3 * (source.refresh ?? 0) * 1000}
                   now={now}
                   timeZone={timeZone}
                   tooltip
-                  labels={STALE_LABELS}
+                  labels={connected ? STALE_LABELS : NOT_CONNECTED}
                 />
               </div>
-              <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={source.text}>
-                {source.text}
+              <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={text}>
+                {text}
               </p>
               {/* The footer keeps the height of a small button even when empty, so the row stays
                   aligned: `box-content` puts the padding on top of Cosmos's control height. */}

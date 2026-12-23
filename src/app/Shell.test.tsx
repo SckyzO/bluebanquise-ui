@@ -46,7 +46,12 @@ const PARTS: SitePart[] = [
  * The app as a live site starts it: nothing connected yet. `login` changes who is logged in, and
  * `refuse` has the site refuse the login.
  */
-function live(me: Me, path = '/', tools: OptionalTool[] = ['loki', 'slurmrestd']) {
+function live(
+  me: Me,
+  path = '/',
+  tools: OptionalTool[] = ['loki', 'slurmrestd'],
+  warning: string | null = null
+) {
   let current = me;
   let refused = false;
   const listeners = new Set<() => void>();
@@ -76,11 +81,7 @@ function live(me: Me, path = '/', tools: OptionalTool[] = ['loki', 'slurmrestd']
       <DirectorProvider director={null}>
         <MissingContext value={PARTS}>
           <ToolsContext value={new Set(tools)}>
-            <App
-              router={opened}
-              loaded={{ config: LIVE_DEFAULTS, warning: null }}
-              session={session}
-            />
+            <App router={opened} loaded={{ config: LIVE_DEFAULTS, warning }} session={session} />
           </ToolsContext>
         </MissingContext>
       </DirectorProvider>
@@ -234,6 +235,19 @@ describe('the Shell of a live site', () => {
     expect(pages()).toEqual(before.pages);
     expect(main()).toHaveTextContent(`${banner.textContent}${before.main}`);
     expect(screen.getByRole('button', { name: /jdoe/ })).toBeInTheDocument();
+  });
+
+  it('puts the banner of the sources under the one of the configuration', () => {
+    const { refuse } = live(JDOE, '/', undefined, 'config.json could not be read');
+    refuse();
+    expect(
+      within(main())
+        .getAllByRole('alert')
+        .map((banner) => banner.textContent)
+    ).toEqual([
+      'config.json could not be read',
+      'Your login is no longer accepted. Reload the page to sign in again.',
+    ]);
   });
 
   it('does not say that all is well in the bell while Alertmanager is missing', () => {

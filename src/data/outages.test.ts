@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+import { readsAt } from './fixtures/snapshot';
+import type { FailureKind, ReadFailure, ReadState, Snapshot, SourceId, SourceTile } from './model';
+import { outagesOf, outageText } from './outages';
+
+const NOW = Date.UTC(2026, 11, 23, 10);
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+
+const failure = (over: Partial<ReadFailure> = {}): ReadFailure => ({
+  kind: 'down',
+  message: 'It does not answer.',
+  since: NOW - 40 * SECOND,
+  count: 2,
+  ...over,
+});
+
+/** A site whose sources all answered, but for the tiles and the reads given. */
+function site(
+  tiles: Partial<Record<SourceId, Partial<SourceTile>>> = {},
+  reads: Partial<Record<keyof Snapshot['reads'], ReadState>> = {}
+): Pick<Snapshot, 'sources' | 'reads'> {
+  const tile = (id: SourceId): SourceTile => ({
+    state: 'ok',
+    text: '',
+    version: null,
+    asOf: NOW,
+    refresh: 10,
+    failure: null,
+    ...tiles[id],
+  });
+  return {
+    sources: {
+      supervision: tile('supervision'),
+      operation: tile('operation'),
+      slurm: tile('slurm'),
+      alertmanager: tile('alertmanager'),
+      prometheus: tile('prometheus'),
+      loki: tile('loki'),
+    },
+    reads: { ...readsAt(NOW), ...reads },
+  };
+}
+
+describe('outagesOf', () => {
+  it('is null while every source answers', () => {
+    expect(outagesOf(site())).toBeNull();
+  });
+
+  it.each<FailureKind>(['down', 'unreadable'])('names a source that is %s', (kind) => {
+    expect(outagesOf(site({ prometheus: { failure: failure({ kind }) } }))).toEqual({
+      names: ['Prometheus'],
+      since: NOW - 40 * SECOND,
+      allAnswered: true,
+    });
+  });
+
+  it.each<FailureKind>(['rejected', 'refused', 'absent'])('is null for one that is %s', (kind) => {
+    const failed = failure({ kind });
+    expect(
+      outagesOf(
+        site({ prometheus: { failure: failed } }, { inventory: { asOf: NOW, failure: failed } })
+      )
+    ).toBeNull();
+  });
+
+  it('names the host list, which has no tile, from its second failure', () => {
+    const at = (count: number) =>
+      outagesOf(site({}, { inventory: { asOf: NOW, failure: failure({ count }) } }));
+    expect(at(1)).toBeNull();
+    expect(at(2)).toMatchObject({ names: ["The cluster's host list"] });
+  });
+
+  it('does not count one failure of a tile', () => {
+    expect(outagesOf(site({ loki: { failure: failure({ count: 1 }) } }))).toBeNull();
+  });
+
+  it('names them all in one order, since the first of them failed', () => {
+    const down = (since: number) => ({ failure: failure({ since }) });
+    const all = site(
+      {
+        loki: down(NOW - 3),
+        prometheus: down(NOW - 9),
+        alertmanager: down(NOW - 4),
+        slurm: down(NOW - 5),
+        operation: down(NOW - 6),
+        supervision: down(NOW - 7),
+      },
+      { inventory: { asOf: NOW, ...down(NOW - 8) } }
+    );
+    expect(outagesOf(all)).toMatchObject({
+      names: [
+        "The cluster's host list",
+        'Supervision',
+        'Operation',
+        'Slurm',
+        'Alertmanager',
+        'Prometheus',
+        'Loki',
+      ],
+      since: NOW - 9,
+    });
+  });
+
+  it('says when one of them never answered', () => {
+    const failed = { failure: failure() };
+    const never: ReadState = { asOf: null, ...failed };
+    expect(outagesOf(site({ prometheus: { ...failed, asOf: 0 } }))?.allAnswered).toBe(false);
+    expect(outagesOf(site({}, { inventory: never }))?.allAnswered).toBe(false);
+    expect(outagesOf(site({ prometheus: { ...failed, asOf: 0 }, loki: failed }))?.allAnswered).toBe(
+      false
+    );
+    // One that works says nothing of the others.
+    expect(outagesOf(site({ slurm: { asOf: 0 }, loki: failed }))?.allAnswered).toBe(true);
+  });
+
+  it.each(['alerts', 'silences'] as const)(
+    'says that Alertmanager has not answered whole when its %s never came',
+    (read) => {
+      // Its tile has the time of the read that answered.
+      const half = site(
+        { alertmanager: { failure: failure() } },
+        { [read]: { asOf: null, failure: failure() } }
+      );
+      expect(outagesOf(half)).toMatchObject({ names: ['Alertmanager'], allAnswered: false });
+    }
+  );
+});
+
+describe('outageText', () => {
+  const text = (names: string[], ms: number, allAnswered = true) => {
+    const { what, detail } = outageText({ names, since: NOW - ms, allAnswered }, NOW);
+    return `${what} ${detail}`;
+  };
+
+  it.each([
+    [0, '1 second'],
+    [SECOND, '1 second'],
+    [40 * SECOND, '40 seconds'],
+    [MINUTE - 1, '59 seconds'],
+    [MINUTE, '1 minute'],
+    [2 * MINUTE + 59 * SECOND, '2 minutes'],
+    [HOUR, '1 hour'],
+    [47 * HOUR, '47 hours'],
+    [48 * HOUR, '2 days'],
+  ])('after %i ms says %s', (ms, words) => {
+    expect(text(['Prometheus'], ms)).toBe(
+      `Prometheus has not answered for ${words}. Showing its last data.`
+    );
+  });
+
+  it('names one, two and three sources', () => {
+    expect(text(['Prometheus'], 40 * SECOND)).toBe(
+      'Prometheus has not answered for 40 seconds. Showing its last data.'
+    );
+    expect(text(['Supervision', 'Loki'], 2 * MINUTE)).toBe(
+      'Supervision and Loki have not answered for 2 minutes. Showing their last data.'
+    );
+    expect(text(["The cluster's host list", 'Slurm', 'Loki'], HOUR)).toBe(
+      "The cluster's host list, Slurm and Loki have not answered for 1 hour. Showing their last data."
+    );
+  });
+
+  it('promises no last data when one of them never answered', () => {
+    expect(text(['Prometheus'], 40 * SECOND, false)).toBe(
+      'Prometheus has not answered for 40 seconds.'
+    );
+    expect(text(['Supervision', 'Loki'], MINUTE, false)).toBe(
+      'Supervision and Loki have not answered for 1 minute.'
+    );
+  });
+});
