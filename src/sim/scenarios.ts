@@ -7,6 +7,7 @@ import { actionName } from '../data/actionNames';
 import type { ActionRequest } from '../data/runAction';
 import type { StoreActions } from '../data/source';
 import { bootSequence, consolePush } from './operation';
+import { GPU_MODEL, xidLine } from './gpus';
 import { endPlanNow, startPlanNow } from './planner';
 import { loseNode, restoreNode } from './slurm';
 import { probePass } from './supervision';
@@ -93,12 +94,11 @@ const log = (w: World, level: 'warning' | 'error', text: string) =>
 const gpuAlerts = (w: World) =>
   w.alerts.filter((a) => a.host === GPU_HOST && a.name.startsWith('GPU'));
 
-const GPU_FAULTS = {
-  ssh_check_gpu_nvidia: 'GPU count 3/4: 0000:c1:00.0 missing, Xid 79 in the kernel log',
-  drift: 'gpu: expected 4 × NVIDIA H100 80GB HBM3, found 3',
-};
+// `count` GPUs, as the drift check of the pack writes them (lib/drift.py): each one by its name.
+const gpuList = (count: number) => `${count} (${Array(count).fill(GPU_MODEL).join(', ')})`;
+const LOST_GPU = `gpu: expected ${gpuList(4)}, found ${gpuList(3)}`;
 
-const XID = 'NVRM: Xid (PCI:0000:c1:00): 79, pid=0, name=, GPU has fallen off the bus.';
+const XID = xidLine(GPU, 79);
 
 const gpu: Scenario = {
   id: 'gpu',
@@ -184,7 +184,8 @@ const gpu: Scenario = {
       },
       run: ({ w, later }) => {
         const h = host(w, GPU_HOST);
-        Object.assign(h.faults, GPU_FAULTS);
+        // ssh_check_gpu_nvidia fails too, on the Xid of step 2.
+        h.faults.drift = LOST_GPU;
         probePass(w, h, w.now, later);
       },
     },
@@ -227,7 +228,7 @@ const gpu: Scenario = {
       },
       run: ({ w, run, store }) => {
         const h = host(w, GPU_HOST);
-        for (const probe of Object.keys(GPU_FAULTS)) delete h.faults[probe];
+        delete h.faults.drift;
         h.heat = 0;
         h.xid[GPU] = 0;
         run(

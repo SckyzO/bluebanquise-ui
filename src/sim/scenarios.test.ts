@@ -217,6 +217,32 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
+  it('the probe names the Xid from step 2, and the drift check the lost GPU at step 4', () => {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const unsubscribe = source.subscribe(() => {});
+    source.director.select('gpu');
+    const next = () => {
+      source.director.next();
+      vi.advanceTimersByTime(20_000);
+      source.act.probe(['g042'], 'jdoe');
+      vi.advanceTimersByTime(5000);
+      return simHost(world, 'g042').sup.failed;
+    };
+    expect(next().ssh_check_gpu_nvidia).toMatch(/^GPU temperature too high/);
+    const xid =
+      'Xid GPU errors detected in dmesg\n' +
+      'NVRM: Xid (PCI:0000:c1:00): 79, pid=0, name=, GPU has fallen off the bus.';
+    expect(next()).toEqual({ ssh_check_gpu_nvidia: xid });
+    next();
+    const h100 = 'NVIDIA H100 80GB HBM3';
+    expect(next()).toEqual({
+      ssh_check_gpu_nvidia: xid,
+      drift: `gpu: expected 4 (${h100}, ${h100}, ${h100}, ${h100}), found 3 (${h100}, ${h100}, ${h100})`,
+    });
+    unsubscribe();
+  });
+
   it('Probe now once GPU 2 overheats fails ssh_check_gpu_nvidia, and on_fail drains g042 before the Xid', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
     step(1);
