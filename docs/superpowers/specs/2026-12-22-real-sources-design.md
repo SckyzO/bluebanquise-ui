@@ -112,14 +112,14 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 | `BBUI_SLURMRESTD_TOKEN_FILE` | none | Its token, as a file |
 
 - Live mode refuses to start, with one line, when `users.yml` cannot be read or parsed, a URL is not `http` or `https`, or slurmrestd has an address and no user or token file.
-- `BBUI_DATABASE_URL` and `BBUI_SERVICE_PASSWORD_FILE` are not read yet. They become required with S3 and S5, and the release notes of those versions say so.
+- `BBUI_DATABASE_URL` and `BBUI_SERVICE_PASSWORD_FILE` are not read yet. From S3 on, live mode needs a database: the variable keeps the store spec's SQLite default, and BBUI does not start when it cannot open it (corrected on 2026-12-23). The password file becomes required with S5. The release notes of those versions say so.
 - `GET /readyz` answers 200 while `users.yml` is readable. Today's reader (`server/auth/users.ts`) logs a file it cannot read and goes on with no user, so it has to report the failure too. S3 adds the database to it. `/healthz`, `/readyz` and `/metrics` stay outside the base path and need no login. `bbui healthcheck` reads the address only, not the live settings.
 
 **Logins.** Every path under the base path asks for the packs' Basic login (`server/auth/`), pages included.
 
 - A checked login is remembered for 5 minutes, keyed as the store spec says, and forgotten when a users file changes. Requests that arrive together with the same login share one check: a page load sends a dozen at once, and each check takes about 80 ms and 32 MiB.
 - **While `users.yml` cannot be read, a login that fails is a 503, not a 401** (added while building live mode). It may be a good one, and a 401 would tell every open page that its login is refused, and stop its reads until a reload. The answer is the same whether the name exists or not. A request with no login keeps its 401, so the accounts of `users.d` still get in. The packs answer 401 in both cases.
-- `GET <base>/api/v1/me` answers `{ user, role }`. S3 adds `last_visit`.
+- `GET <base>/api/v1/me` answers `{ user, role }`. S3 adds `last_visit`, null until S4 writes it.
 - Anything else under `<base>/api/` is a JSON 404 in live mode.
 - **A refused write** (403, 415) prints an audit line with `pack="bbui"`, from PR 1, as the packs do. A method that a path does not take gets its 405 after the login, not before.
 - Hashed assets go out `private` in live mode, not `public`: they are behind a login, and a shared cache must not keep them.
