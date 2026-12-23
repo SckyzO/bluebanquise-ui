@@ -462,12 +462,28 @@ describe('the GPUs section', () => {
     expect(row.getByText('37')).toHaveTextContent(/^37$/);
   });
 
-  it('says the exporter does not answer when now has no GPU', async () => {
+  it('says the exporter does not answer when now has no GPU, and keeps the charts of the range', async () => {
     mount(bent({ now: () => [] }));
     expect(
       await screen.findByText('No answer from dcgm-exporter on g042: the GPUs have no numbers now.')
     ).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
+    await waitFor(() => expect(charts.size).toBe(6));
+    for (const { key, title } of GPU_CHARTS) {
+      expect(chartOf(title).series.map((s) => s.name)).toEqual([
+        'GPU 0',
+        'GPU 1',
+        'GPU 2',
+        'GPU 3',
+      ]);
+      expect(within(card(key)).getAllByText('no sample')).toHaveLength(4);
+      expect(card(key)).toHaveTextContent(/min .* max /);
+    }
+  });
+
+  it('draws no chart when neither now nor the range has a GPU', async () => {
+    mount(bent({ now: () => [], ...NO_LINES }));
+    await screen.findByText(/^No answer from dcgm-exporter on g042/);
     expect(document.querySelectorAll('[data-gpu-metric]')).toHaveLength(0);
     expect(screen.getByRole('region', { name: 'GPUs' })).toBeInTheDocument();
   });
