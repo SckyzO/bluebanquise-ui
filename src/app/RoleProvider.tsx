@@ -23,8 +23,8 @@ import type { Session } from './session';
 const DEMO_USER = 'jdoe';
 
 /**
- * Who is logged in, their role, the session's on a live site, the demo's own without one, and what
- * both allow on the source.
+ * Who is logged in and their role: from the session on a live site, the demo's own without one. Then
+ * what the role and the source allow together.
  */
 export function RoleProvider({
   session = null,

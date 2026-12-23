@@ -114,6 +114,7 @@ describe('ClaimLine', () => {
     expect(screen.queryByText(/is on it/)).toBeNull();
     expect(screen.queryByText('Demo')).toBeNull();
   });
+
   it('shows nothing on a source without a store, which has no claim', () => {
     renderLine(null, { can: CAN_NOTHING });
     expect(screen.queryByRole('button')).toBeNull();

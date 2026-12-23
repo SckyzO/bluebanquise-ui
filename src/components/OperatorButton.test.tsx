@@ -51,6 +51,7 @@ describe('OperatorButton', () => {
     expect(button).toBeDisabled();
     expect(button.parentElement).toHaveAttribute('tabindex', '0');
   });
+
   it('a viewer gets it disabled, with why in its tooltip', () => {
     as('viewer', <OperatorButton needs="store">Take it</OperatorButton>);
     const button = screen.getByRole('button', { name: 'Take it' });

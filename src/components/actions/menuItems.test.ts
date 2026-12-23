@@ -525,6 +525,7 @@ describe('menuItems', () => {
     // The other items are not the run's.
     expect(items([node('c001')], 'operator', { running }).get('drain')!.disabled).toBeNull();
   });
+
   it('gives no item a source cannot serve, on one node or many, for any role', () => {
     for (const role of ['viewer', 'operator', 'admin'] as const) {
       for (const hosts of [[node('c001')], MIXED]) {

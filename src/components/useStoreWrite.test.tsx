@@ -109,6 +109,7 @@ describe('useStoreWrite', () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });
+
   it('writes where the source has a store, whatever else it cannot do, and nowhere else', () => {
     const wrote = (can: Can) => {
       const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator', can) });

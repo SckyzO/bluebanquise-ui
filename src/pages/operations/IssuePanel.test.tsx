@@ -587,8 +587,9 @@ describe('IssuePanel', () => {
     const dialog = panel('Slurm: drained, IB link flapping, investigating');
     expect(within(nodesTable(dialog)).getByRole('link', { name: 'c098' })).toBeInTheDocument();
     expect(await within(dialog).findByRole('list', { name: 'Thread' })).toBeInTheDocument();
-    // No composer, no claim, no menu: Close alone is left.
+    // No composer, no box to check, no claim, no menu: Close alone is left.
     expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
     expect(within(dialog).getAllByRole('button')).toEqual([
       within(dialog).getByRole('button', { name: 'Close drawer' }),
     ]);
