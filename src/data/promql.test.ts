@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ALERT_RULES, type HostRules } from './hostOf';
+import { DEFAULT_ALERT_RULES, hostOf, type HostRules } from './hostOf';
+import { matches, parseMatchers } from './matchers';
 import { gpuNowQuery, gpuQuery, hostQuery, hostSeriesQuery } from './promql';
 import type { GpuMetric, HostMetric } from './range';
 import type { GpuNowQuery } from './wire';
@@ -11,7 +12,7 @@ const noLabel: HostRules = { labels: [], bmcName: '{host}-bmc' };
 describe('hostQuery', () => {
   it('asks for the host by each label that can name it, and gives one series', () => {
     expect(hostQuery('cpu', 'c017', DEFAULT_ALERT_RULES)).toBe(
-      'max(node_load1{host="c017"} or node_load1{node="c017"} or node_load1{instance=~"c017(-bmc)?(:[0-9]+)?"})'
+      'max(node_load1{host="c017"} or node_load1{host="",node="c017"} or node_load1{host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"})'
     );
   });
 
@@ -26,20 +27,20 @@ describe('hostQuery', () => {
 
   it('escapes a dot in the regex, then the backslash in the string, and in the regex only', () => {
     expect(hostQuery('cpu', 'login.a', DEFAULT_ALERT_RULES)).toBe(
-      'max(node_load1{host="login.a"} or node_load1{node="login.a"} or node_load1{instance=~"login\\\\.a(-bmc)?(:[0-9]+)?"})'
+      'max(node_load1{host="login.a"} or node_load1{host="",node="login.a"} or node_load1{host="",node="",instance=~"login\\\\.a(-bmc)?(:[0-9]+)?"})'
     );
   });
 
   it('keeps a quote and a backslash inside the string', () => {
     expect(hostQuery('cpu', String.raw`a"b\c`, hostOnly)).toBe(
-      String.raw`max(node_load1{host="a\"b\\c"} or node_load1{instance=~"a\"b\\\\c(-bmc)?(:[0-9]+)?"})`
+      String.raw`max(node_load1{host="a\"b\\c"} or node_load1{host="",instance=~"a\"b\\\\c(-bmc)?(:[0-9]+)?"})`
     );
   });
 
   it('reads instance once, as a regex, when the site lists it among its labels', () => {
     const rules: HostRules = { labels: ['instance', 'host'], bmcName: '{host}-bmc' };
     expect(hostQuery('cpu', 'c017', rules)).toBe(
-      'max(node_load1{instance=~"c017(-bmc)?(:[0-9]+)?"} or node_load1{host="c017"})'
+      'max(node_load1{instance=~"c017(-bmc)?(:[0-9]+)?"} or node_load1{instance="",host="c017"})'
     );
   });
 });
@@ -47,7 +48,7 @@ describe('hostQuery', () => {
 describe('gpuQuery', () => {
   it('gives one series per GPU, scaled outside the union', () => {
     expect(gpuQuery('gpuUtilization', 'g042', { labels: ['host'], bmcName: 'bmc-{host}' })).toBe(
-      'max by (gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{host="g042"} or DCGM_FI_DEV_GPU_UTIL_RATIO{instance=~"(g042|bmc-g042)(:[0-9]+)?"}) * 100'
+      'max by (gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{host="g042"} or DCGM_FI_DEV_GPU_UTIL_RATIO{host="",instance=~"(g042|bmc-g042)(:[0-9]+)?"}) * 100'
     );
   });
 
@@ -68,7 +69,7 @@ describe('gpuQuery', () => {
 describe('gpuNowQuery', () => {
   it('takes the increase of a counter in each branch, over the range', () => {
     expect(gpuNowQuery('energy', 'g042', hostOnly, 1_800_000)).toBe(
-      'max by (gpu, modelName, pci_bus_id) (increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"}[1800s]) or increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{instance=~"g042(-bmc)?(:[0-9]+)?"}[1800s])) / 3.6e6'
+      'max by (gpu, modelName, pci_bus_id) (increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"}[1800s]) or increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="",instance=~"g042(-bmc)?(:[0-9]+)?"}[1800s])) / 3.6e6'
     );
   });
 
@@ -94,10 +95,60 @@ describe('gpuNowQuery', () => {
 describe('hostSeriesQuery', () => {
   it('is the same union, without the name of a metric', () => {
     expect(hostSeriesQuery('c017', DEFAULT_ALERT_RULES)).toBe(
-      '{host="c017"} or {node="c017"} or {instance=~"c017(-bmc)?(:[0-9]+)?"}'
+      '{host="c017"} or {host="",node="c017"} or {host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"}'
     );
     expect(hostSeriesQuery('login.a', noLabel)).toBe(
       String.raw`{instance=~"login\\.a(-bmc)?(:[0-9]+)?"}`
     );
+  });
+});
+
+describe('the series a query picks', () => {
+  // The query itself, evaluated: how many of its selectors match the labels.
+  const branchesOn = (host: string, rules: HostRules, labels: Record<string, string>) =>
+    hostSeriesQuery(host, rules)
+      .split(' or ')
+      .filter((selector) => matches(parseMatchers(selector.slice(1, -1))!, labels)).length;
+
+  it('are not of the machine that measures another host', () => {
+    // The ipmi exporter on mg1, which names the host it reads. A chart of mg1 would show its power.
+    const labels = { host: 'c017', instance: 'mg1:9290' };
+    expect(branchesOn('c017', DEFAULT_ALERT_RULES, labels)).toBe(1);
+    expect(branchesOn('mg1', DEFAULT_ALERT_RULES, labels)).toBe(0);
+  });
+
+  it('are the ones hostOf reads as the host, each by one branch', () => {
+    const hosts = ['c017', 'c018', 'mg1', 'login.a'];
+    const values = [undefined, '', ...hosts];
+    const instances = [
+      undefined,
+      'mg1:9290',
+      'c017-bmc',
+      'bmc-c018:9290',
+      'login.a:9100',
+      'loginxa',
+    ];
+    const sites: HostRules[] = [
+      DEFAULT_ALERT_RULES,
+      noLabel,
+      { labels: ['node', 'host'], bmcName: 'bmc-{host}' },
+      { labels: ['instance', 'host'], bmcName: '{host}-bmc' },
+    ];
+    for (const rules of sites) {
+      for (const host of values) {
+        for (const node of values) {
+          for (const instance of instances) {
+            const labels = Object.fromEntries(
+              Object.entries({ host, node, instance }).filter(([, value]) => value !== undefined)
+            ) as Record<string, string>;
+            const about = hostOf(labels, rules, new Set(hosts));
+            for (const name of hosts) {
+              const said = `${name} with ${rules.labels.join()} on ${JSON.stringify(labels)}`;
+              expect(branchesOn(name, rules, labels), said).toBe(name === about ? 1 : 0);
+            }
+          }
+        }
+      }
+    }
   });
 });

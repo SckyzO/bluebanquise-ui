@@ -465,7 +465,7 @@ export function alertmanagerHostUrl(links: Config['links'], host: string, alerts
 export function alertmanagerAlertUrl(links: Config['links'], alert: Pick<Alert, 'name' | 'labels' | 'host'>, rules: HostRules): string | null;
 ```
 
-- `hostSeriesQuery` is the union of section 5 without a metric's name: `{host="c017"} or {node="c017"} or {instance=~"c017(-bmc)?(:[0-9]+)?"}`.
+- `hostSeriesQuery` is the union of section 5 without a metric's name: `{host="c017"} or {host="",node="c017"} or {host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"}`.
 - **Alertmanager's filter has no "or".** The link of one alert filters on its name and on the very label that names its host, with its value as it is. The link of a host filters on the label its alerts are named by, with `=` for a label of `hosts.labels` and `=~` with `instancePattern` for `instance`. With no alert, it is the first of `hosts.labels`. When its alerts do not all use the same one, the link opens the whole list: a filter would hide some of them without a word.
 - An alert with no host links on its name alone.
 
@@ -473,15 +473,15 @@ export function alertmanagerAlertUrl(links: Config['links'], alert: Pick<Alert, 
 
 ```ts
 expect(hostQuery('cpu', 'c017', DEFAULT_ALERT_RULES)).toBe(
-  'max(node_load1{host="c017"} or node_load1{node="c017"} or node_load1{instance=~"c017(-bmc)?(:[0-9]+)?"})'
+  'max(node_load1{host="c017"} or node_load1{host="",node="c017"} or node_load1{host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"})'
 );
 expect(hostQuery('cpu', 'login.a', DEFAULT_ALERT_RULES)).toContain('{host="login.a"}');
 expect(hostQuery('cpu', 'login.a', DEFAULT_ALERT_RULES)).toContain('instance=~"login\\\\.a(-bmc)?(:[0-9]+)?"');
 expect(gpuQuery('gpuUtilization', 'g042', { labels: ['host'], bmcName: 'bmc-{host}' })).toBe(
-  'max by (gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{host="g042"} or DCGM_FI_DEV_GPU_UTIL_RATIO{instance=~"(g042|bmc-g042)(:[0-9]+)?"}) * 100'
+  'max by (gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{host="g042"} or DCGM_FI_DEV_GPU_UTIL_RATIO{host="",instance=~"(g042|bmc-g042)(:[0-9]+)?"}) * 100'
 );
 expect(gpuNowQuery('energy', 'g042', { labels: ['host'], bmcName: '{host}-bmc' }, 1_800_000)).toBe(
-  'max by (gpu, modelName, pci_bus_id) (increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"}[1800s]) or increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{instance=~"g042(-bmc)?(:[0-9]+)?"}[1800s])) / 3.6e6'
+  'max by (gpu, modelName, pci_bus_id) (increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"}[1800s]) or increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="",instance=~"g042(-bmc)?(:[0-9]+)?"}[1800s])) / 3.6e6'
 );
 ```
 

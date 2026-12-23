@@ -222,11 +222,11 @@ BBUI asks BlueBanquise for one optional field on `GET /webui/cluster/api/hosts` 
 - **Alerts and instant answers** go through one function, `hostOf(labels)`.
 - **A BMC's name.** Today the ipmi exporter's `instance` is the BMC's name, and nothing else names the host. `hosts.bmcName`, default `{host}-bmc`, says how it is built, so `c017-bmc` is c017 (my call). A site with other names sets it, or adds the `host` label the lab proposes.
 - **A name the inventory does not have**, such as `prometheus` or `mg1:9341` on a site that does not list mg1, is no host: the alert goes with the cluster-wide ones, and its labels still show it.
-- **A query for one host** has to match either rule, so it is a union. For load:
+- **A query for one host** has to match either rule, so it is a union. Each branch leaves out what a label before its own names, as the silences of section 11 do, so that the query and `hostOf` agree. For load:
 
 ```
 max(
-  node_load1{host="c017"} or node_load1{node="c017"} or node_load1{instance=~"c017(-bmc)?(:[0-9]+)?"}
+  node_load1{host="c017"} or node_load1{host="",node="c017"} or node_load1{host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"}
 )
 ```
 

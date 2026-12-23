@@ -1,7 +1,7 @@
 // Where every deep link leads, built from the links of config.json: null for a link that is not
 // set, and the page leaves out what would lead there.
 import type { Config } from '../config';
-import { hostLabelOf, hostMatchers, type HostRules } from '../data/hostOf';
+import { hostBranches, hostLabelOf, type HostRules } from '../data/hostOf';
 import { formatMatchers, type AlertMatcher } from '../data/matchers';
 import type { Alert } from '../data/model';
 import { hostSeriesQuery } from '../data/promql';
@@ -63,10 +63,12 @@ export function alertmanagerHostUrl(
 ): string | null {
   const labels = new Set(alerts.map((a) => hostLabelOf(a.labels, rules)));
   if (labels.size > 1) return alertmanagerUrl(links);
-  const matchers = hostMatchers(host, rules);
-  const [label = matchers[0].name] = labels;
-  const matcher = matchers.find((m) => m.name === label);
-  return matcher === undefined ? alertmanagerUrl(links) : alertmanagerFilterUrl(links, [matcher]);
+  const branches = hostBranches(host, rules);
+  const [label = branches[0].label] = labels;
+  const branch = branches.find((b) => b.label === label);
+  return branch === undefined
+    ? alertmanagerUrl(links)
+    : alertmanagerFilterUrl(links, branch.matchers);
 }
 
 /** The Alertmanager alert list, filtered on one alert: its name, and the label that names its host. */

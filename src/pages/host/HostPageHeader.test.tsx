@@ -301,7 +301,7 @@ describe('HostPageHeader', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Open in Prometheus' }));
     expect(toast).toHaveBeenLastCalledWith('Prometheus', {
-      description: `Would open http://mg1:9090/query?g0.expr=${encodeURIComponent('{host="c017"} or {node="c017"} or {instance=~"c017(-bmc)?(:[0-9]+)?"}')}`,
+      description: `Would open http://mg1:9090/query?g0.expr=${encodeURIComponent('{host="c017"} or {host="",node="c017"} or {host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"}')}`,
     });
     fireEvent.click(screen.getByRole('button', { name: 'Open in Loki' }));
     expect(toast).toHaveBeenLastCalledWith('Loki', {
@@ -321,7 +321,7 @@ describe('HostPageHeader', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Open in Prometheus' }));
     expect(toast).toHaveBeenLastCalledWith('Prometheus', {
-      description: `Would open http://mg1:9090/query?g0.expr=${encodeURIComponent('{nodename="c001"} or {instance=~"(c001|bmc-c001)(:[0-9]+)?"}')}`,
+      description: `Would open http://mg1:9090/query?g0.expr=${encodeURIComponent('{nodename="c001"} or {nodename="",instance=~"(c001|bmc-c001)(:[0-9]+)?"}')}`,
     });
   });
 

@@ -1,6 +1,6 @@
 // The one place that writes PromQL. A site names a host in one of several labels, so a query for one
 // host is a union with a branch for each of them.
-import { hostMatchers, type HostRules } from './hostOf';
+import { hostBranches, type HostRules } from './hostOf';
 import { formatMatchers } from './matchers';
 import type { GpuMetric, HostMetric } from './range';
 import type { GpuNowQuery } from './wire';
@@ -44,8 +44,9 @@ const union = (
   rules: HostRules,
   wrap: (selector: string) => string = (selector) => selector
 ) =>
-  hostMatchers(host, rules)
-    .map((matcher) => wrap(`${name}{${formatMatchers([matcher])}}`))
+  hostBranches(host, rules)
+    .map(({ matchers }) => matchers.map((matcher) => formatMatchers([matcher])).join(','))
+    .map((selector) => wrap(`${name}{${selector}}`))
     .join(' or ');
 
 /** One series whatever the labels: the highest, so a host with several sensors shows its hottest. */

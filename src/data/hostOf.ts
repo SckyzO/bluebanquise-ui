@@ -72,14 +72,26 @@ export function instancePattern(host: string, rules: HostRules): string {
   return `${name}${after === '' ? '' : `(${after})?`}${port}`;
 }
 
+/** What picks the series and the alerts that name a host in `label`. Every matcher holds. */
+export interface HostBranch {
+  label: string;
+  matchers: AlertMatcher[];
+}
+
 /**
- * What picks a host, one matcher for each label that can name it, in the order `hostOf` reads them.
- * A series or an alert of the host has at least one of them.
+ * What picks a host: a branch for each label that can name it, in the order `hostOf` reads them.
+ * Each one leaves out what a label before its own names, as `hostOf` does: `host="c017"` with
+ * `instance="mg1:9290"` is c017's, not mg1's. An empty matcher holds for an absent label.
  */
-export function hostMatchers(host: string, rules: HostRules): AlertMatcher[] {
-  return [...new Set([...rules.labels, INSTANCE])].map((name) =>
-    name === INSTANCE
-      ? { name, op: '=~', value: instancePattern(host, rules) }
-      : { name, op: '=', value: host }
-  );
+export function hostBranches(host: string, rules: HostRules): HostBranch[] {
+  const labels = [...new Set([...rules.labels, INSTANCE])];
+  return labels.map((label, i) => ({
+    label,
+    matchers: [
+      ...labels.slice(0, i).map((name): AlertMatcher => ({ name, op: '=', value: '' })),
+      label === INSTANCE
+        ? { name: label, op: '=~', value: instancePattern(host, rules) }
+        : { name: label, op: '=', value: host },
+    ],
+  }));
 }

@@ -68,13 +68,15 @@ describe('alertmanagerHostUrl', () => {
 
   it('filters on the label the alerts of the host are named by', () => {
     expect(url('c017', [byHost, byHost])).toBe(filtered('{host="c017"}'));
-    expect(url('c017', [byNode])).toBe(filtered('{node="c017"}'));
+    expect(url('c017', [byNode])).toBe(filtered('{host="", node="c017"}'));
   });
 
   it('filters on every instance of the host when they come from instance', () => {
-    expect(url('c017', [byInstance, byBmc])).toBe(filtered('{instance=~"c017(-bmc)?(:[0-9]+)?"}'));
+    expect(url('c017', [byInstance, byBmc])).toBe(
+      filtered('{host="", node="", instance=~"c017(-bmc)?(:[0-9]+)?"}')
+    );
     expect(url('login.a', [alertOf('login.a', { instance: 'login.a:9100' })])).toBe(
-      filtered(String.raw`{instance=~"login\\.a(-bmc)?(:[0-9]+)?"}`)
+      filtered(String.raw`{host="", node="", instance=~"login\\.a(-bmc)?(:[0-9]+)?"}`)
     );
   });
 
@@ -131,7 +133,7 @@ describe('alertmanagerAlertUrl', () => {
 
 describe('prometheusUrl', () => {
   const expected = `http://mg1:9090/query?g0.expr=${encodeURIComponent(
-    '{host="c017"} or {node="c017"} or {instance=~"c017(-bmc)?(:[0-9]+)?"}'
+    '{host="c017"} or {host="",node="c017"} or {host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"}'
   )}`;
 
   it('queries every series of the host', () => {

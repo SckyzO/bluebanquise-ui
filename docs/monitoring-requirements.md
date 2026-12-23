@@ -13,9 +13,10 @@ The Slurm page, the Operation power state, the host console and the pack events 
 - A query for one host asks for each of these labels, joined by `or` (`hostQuery` in `src/data/promql.ts`, which writes every query for a host):
 
 ```promql
-max(node_load1{host="c017"} or node_load1{node="c017"} or node_load1{instance=~"c017(-bmc)?(:[0-9]+)?"})
+max(node_load1{host="c017"} or node_load1{host="",node="c017"} or node_load1{host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"})
 ```
 
+- Each part leaves out what a label before its own names, since `host=""` means that the label is absent. An exporter on mg1 that names the host it reads, `host="c017"` with `instance="mg1:9290"`, is on c017's charts and not on mg1's.
 - `max` gives one series whatever the labels. The GPU charts take `max by (gpu)`.
 - Alerts carry `alertname`, `severity` (`critical`, `warning`, `info`) and a label that names the host, `host` in the demo; `NodeDown` also carries `rack` (`labelsOf` in `src/sim/alerts.ts`). A cluster-wide alert, such as `SlurmNodesDrainedLong`, names no host.
 - An alert about the whole cluster can carry a machine's name all the same: when one machine measures Slurm for everyone, its alerts have only `instance="mg1:9341"` and would count as mg1's. Such a site lists their names in `alerts.clusterWide`.
