@@ -28,6 +28,7 @@ expected=$(tag_for "$here")
 out=$(mk test-e2e-image)
 grep -q "docker build -t $expected " <<< "$out" || fail "test-e2e-image does not build $expected" "$out"
 grep -q "e2e-image.sh $expected\$" <<< "$out" || fail "test-e2e-image does not pass $expected to docker/e2e-image.sh" "$out"
+grep -q "db-image.sh $expected\$" <<< "$out" || fail "test-e2e-image does not pass $expected to docker/db-image.sh" "$out"
 grep -q 'bluebanquise-ui:latest' <<< "$out" && fail "test-e2e-image touches bluebanquise-ui:latest" "$out"
 [ "$(grep -c 'docker build' <<< "$out")" -eq 1 ] || fail "test-e2e-image builds more than one image" "$out"
 

@@ -4,6 +4,10 @@ import { LEGACY_TEMPLATE_PATH, TEMPLATE_PATH } from './http/configJson';
 import { main, type Io, type Paths } from './main';
 import { askHidden } from './terminal';
 
+// Before any command: the database, its copies and its backups hold people's notes, and so do the
+// unfinished ones, whose mode is only set at the end. The server writes no other file.
+process.umask(0o077);
+
 // The bundle sits in <appDir>/dist-server, next to dist/ and docker/.
 const appDir = fileURLToPath(new URL('..', import.meta.url));
 

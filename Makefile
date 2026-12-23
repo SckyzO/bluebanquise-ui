@@ -114,10 +114,12 @@ BBUI_ENV = $(foreach v,$(BBUI_VARS),$(if $(filter-out undefined,$(origin $(v))),
 run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables passed through)
 	docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 $(BBUI_ENV) $(IMAGE)
 
-# The build, then the tests: the lock taken twice in a row, never one inside the other.
-test-e2e-image: ## Playwright e2e against this worktree's own image tag (private docker network, no host port)
+# The build, the tests, then the checks with a database: the lock taken three times in a row, never
+# one inside the other.
+test-e2e-image: ## Playwright e2e against this worktree's own image tag, then the image with a database (private docker network, no host port)
 	tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
 	tests/e2e-lock.sh docker/e2e-image.sh $(E2E_IMAGE)
+	tests/e2e-lock.sh docker/db-image.sh $(E2E_IMAGE)
 
 clean-e2e-image: ## Remove this worktree's e2e image (no error when it does not exist)
 	-docker image rm $(E2E_IMAGE)
