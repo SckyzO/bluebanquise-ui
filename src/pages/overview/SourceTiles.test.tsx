@@ -191,6 +191,49 @@ describe('the source tiles', () => {
       expect(text().textContent).toBe(said);
     });
 
+    /** The badge of these words in a tile, which has no other state then. */
+    const expectBadge = (name: string, label: string) => {
+      const badge = within(tile(name)).getByText(label);
+      const icon = badge.previousElementSibling;
+      expect(icon).toHaveClass('lucide-triangle-alert');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      const others = ['OK', 'Unknown', 'No answer', 'Error'].filter((other) => other !== label);
+      for (const other of others) expect(within(tile(name)).queryByText(other)).toBeNull();
+    };
+
+    it.each([
+      ['down', 'No answer'],
+      ['unreadable', 'Error'],
+      ['absent', 'Error'],
+      ['refused', 'Error'],
+      ['rejected', 'Error'],
+    ] as const)('has a badge on one that is %s: %s', (kind, label) => {
+      failed(kind);
+      expectBadge('Prometheus', label);
+      cleanup();
+      failed(kind, { asOf: NOW - 10 * 60_000 });
+      expectBadge('Prometheus', label);
+      expect(within(tile('Prometheus')).getByText(/^Stale/)).toBeInTheDocument();
+      cleanup();
+      failed(kind, { asOf: 0, text: '' });
+      expectBadge('Prometheus', label);
+    });
+
+    it('has no such badge on a tool that BBUI has no code for', () => {
+      mount(
+        withTiles(() => ({ loki: { ...NEVER, failure: failure('down') } })),
+        ['loki']
+      );
+      expect(within(tile('Loki')).queryByText('No answer')).toBeNull();
+    });
+
+    it('has no such badge before the failure counts', () => {
+      const once: ReadState = { asOf: NOW, failure: { ...failure('down'), count: 1 } };
+      mount(withTiles(() => ({}), { alerts: once }));
+      expect(within(tile('Alertmanager')).queryByText('No answer')).toBeNull();
+      expect(within(tile('Alertmanager')).getByText('OK')).toBeInTheDocument();
+    });
+
     describe('of Alertmanager', () => {
       /** Its tile, with the failure and the age of the read that is the worst off. */
       const reads = (alerts: Partial<ReadState>, silences: Partial<ReadState>) => {
@@ -261,6 +304,16 @@ describe('the source tiles', () => {
         // The silences have failed for longer, so the tile holds their failure.
         const older = { ...old('down'), failure: { ...failure('down'), since: -1 } };
         expect(reads(old('refused'), older)).toBe(REFUSED);
+        expectBadge('Alertmanager', 'Error');
+      });
+
+      it('has the badge of the failure its text tells of', () => {
+        const silences = { ...old('unreadable'), failure: { ...failure('unreadable'), since: -1 } };
+        expect(reads(old('down'), silences)).toMatch(/^Does not answer\./);
+        expectBadge('Alertmanager', 'No answer');
+        cleanup();
+        reads({}, old('down'));
+        expectBadge('Alertmanager', 'No answer');
       });
     });
   });

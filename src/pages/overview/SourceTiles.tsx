@@ -1,4 +1,4 @@
-import { Button, Card, StaleBadge, TooltipHelp } from '@sckyzo/cosmos-react';
+import { Badge, Button, Card, StaleBadge, TooltipHelp } from '@sckyzo/cosmos-react';
 import {
   Bell,
   ChevronRight,
@@ -7,6 +7,7 @@ import {
   Power,
   ScrollText,
   ShieldCheck,
+  TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
 import { useContext } from 'react';
@@ -20,7 +21,7 @@ import { STALE_LABELS } from '../../components/staleLabels';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
 import { durationWords } from '../../data/age';
-import type { ReadState, Snapshot, SourceId, SourceTile } from '../../data/model';
+import type { ReadFailure, ReadState, Snapshot, SourceId, SourceTile } from '../../data/model';
 import { refusalText } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
 import { useSnapshot } from '../../data/source';
@@ -59,6 +60,13 @@ function textOf(tile: SourceTile, counted: ReadState, label: string, now: number
   const last = `${text}, ${durationWords(asOf, now)} ago`;
   // The tile cuts its text after two lines: a long sentence comes last.
   return failure.kind === 'down' ? `Does not answer. ${last}` : `${last}. ${failure.message}`;
+}
+
+/** The failure that `textOf` tells of: a refusal first, then that of the read the text comes from. */
+function failureOf(tile: SourceTile, counted: ReadState): ReadFailure | null {
+  const failures = [counted.failure, tile.failure].filter(holds);
+  const refusal = failures.find((f) => f.kind === 'refused' || f.kind === 'rejected');
+  return refusal ?? failures[0] ?? null;
 }
 
 const selectSources = (s: Snapshot) => s.sources;
@@ -101,6 +109,7 @@ export function SourceTiles() {
         const fresh = connected ? freshness(source, now) : 'none';
         // The text of Alertmanager counts its alerts, not its silences.
         const counted = id === 'alertmanager' ? alertsRead : source;
+        const failure = connected ? failureOf(source, counted) : null;
         const text = connected ? textOf(source, counted, label, now) : '';
         const tool = tools[id];
         const page = pages[id];
@@ -108,7 +117,11 @@ export function SourceTiles() {
         return (
           <li key={id}>
             <Card padding="sm" className="flex h-full flex-col">
-              <div data-source-title="" className="flex items-center gap-2 text-sm font-semibold">
+              {/* "No answer" is longer than "OK": in a narrow tile it goes under the name, whole. */}
+              <div
+                data-source-title=""
+                className={`flex items-center gap-2 text-sm font-semibold ${failure !== null ? 'flex-wrap' : ''}`}
+              >
                 <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
                 {label}
                 {note !== null && (
@@ -118,10 +131,17 @@ export function SourceTiles() {
                     labels={{ info: `About ${label} refresh` }}
                   />
                 )}
-                {/* Data that stopped coming in, or never did, is no state of the source: no badge. */}
-                {fresh === 'ok' && (
+                {/* Data that stopped coming in, or never did, is no state of the source: no badge,
+                    unless its reads fail. */}
+                {(failure !== null || fresh === 'ok') && (
                   <span className="ms-auto">
-                    <StateBadge state={source.state} />
+                    {failure !== null ? (
+                      <Badge intent="warning" icon={TriangleAlert}>
+                        {failure.kind === 'down' ? 'No answer' : 'Error'}
+                      </Badge>
+                    ) : (
+                      <StateBadge state={source.state} />
+                    )}
                   </span>
                 )}
               </div>
