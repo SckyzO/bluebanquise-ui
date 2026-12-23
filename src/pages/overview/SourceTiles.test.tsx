@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
-import type { Snapshot } from '../../data/model';
+import type { Snapshot, SourceTile } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { SourceTiles } from './SourceTiles';
@@ -35,6 +35,15 @@ function withTiles(change: (from: Snapshot) => Partial<Snapshot['sources']>): Da
     },
   };
 }
+
+const NEVER: SourceTile = {
+  state: 'unknown',
+  text: '',
+  version: null,
+  asOf: 0,
+  refresh: null,
+  failure: null,
+};
 
 const tile = (name: string) =>
   within(screen.getByRole('list', { name: 'Data sources' }))
@@ -91,7 +100,7 @@ describe('the source tiles', () => {
   it('says "No data yet", never a date, for a source that never answered', () => {
     mount(
       withTiles(() => ({
-        operation: { state: 'unknown', text: 'no answer', version: null, asOf: 0, refresh: 0 },
+        operation: NEVER,
       }))
     );
     const li = tile('Operation');
@@ -107,6 +116,14 @@ describe('the source tiles', () => {
       /^Refreshes every 30 s\. Slurm pack \d+\.\d+\.\d+\.$/
     );
     expect(within(tile('Loki')).queryByRole('button', { name: /^About .* refresh$/ })).toBeNull();
+  });
+
+  it('has no info mark on a pack that never answered: its refresh period is not known', () => {
+    mount(withTiles(() => ({ operation: NEVER })));
+    const mark = (pack: string) =>
+      within(tile(pack)).queryByRole('button', { name: `About ${pack} refresh` });
+    expect(mark('Operation')).toBeNull();
+    expect(mark('Slurm')).toBeInTheDocument();
   });
 
   it("names each pack tile's info mark after its tile", () => {

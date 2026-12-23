@@ -12,6 +12,11 @@ describe('createLiveSource', () => {
     const tiles = Object.values(snapshot.sources);
     expect(tiles).toHaveLength(6);
     for (const tile of tiles) expect(tile).toMatchObject({ state: 'unknown', asOf: 0 });
+    const { supervision, operation, slurm } = snapshot.sources;
+    for (const pack of [supervision, operation, slurm]) expect(pack.refresh).toBeNull();
+    const reads = Object.values(snapshot.reads);
+    expect(reads).toHaveLength(6);
+    for (const read of reads) expect(read).toEqual({ asOf: null, failure: null });
   });
 
   it('never changes: the same snapshot, and no listener called', () => {

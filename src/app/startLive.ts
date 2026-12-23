@@ -1,11 +1,11 @@
 import { createLiveSource } from '../live';
 import { readTools } from './mode';
 import { openSession } from './session';
-import type { Part } from './site';
+import type { SitePart } from './site';
 import type { Started } from './started';
 
 // A part leaves the list with the code that reads it.
-const MISSING: readonly Part[] = [
+const MISSING: readonly SitePart[] = [
   'alertmanager',
   'prometheus',
   'supervision',

@@ -1,10 +1,10 @@
 import { EmptyState } from '@sckyzo/cosmos-react';
 import { Unplug } from 'lucide-react';
 import { useContext, type ReactNode } from 'react';
-import { MissingContext, type Part } from './site';
+import { MissingContext, type SitePart } from './site';
 
 /** A part that data comes from. Settings is not one. */
-type SourcePart = Exclude<Part, 'settings'>;
+type SourcePart = Exclude<SitePart, 'settings'>;
 
 const NAMES: Record<SourcePart, string> = {
   alertmanager: 'Alertmanager',

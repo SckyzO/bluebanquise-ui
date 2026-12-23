@@ -2,6 +2,7 @@
 // through the source, as the screens get it; `playScenario` plays a Director scenario on it; the
 // builders make a snapshot, a board or an item by hand, for the cases the seeds do not hold.
 import { vi } from 'vitest';
+import { readsAt } from '../../../data/fixtures/snapshot';
 import { expand } from '../../../data/nodeset';
 import type {
   Alert,
@@ -198,6 +199,7 @@ const freshTile = (asOf: number): SourceTile => ({
   version: null,
   asOf,
   refresh: 30,
+  failure: null,
 });
 
 /** A snapshot at NOW of the hosts `over` gives, every source fresh, nothing else in it. */
@@ -210,6 +212,7 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
       SourceId,
       SourceTile
     >,
+    reads: readsAt(now),
     alerts: [],
     silences: [],
     logs: [],

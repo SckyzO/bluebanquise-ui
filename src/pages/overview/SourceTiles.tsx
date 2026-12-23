@@ -68,16 +68,17 @@ export function SourceTiles() {
         const fresh = freshness(source, now);
         const tool = tools[id];
         const page = pages[id];
+        const note = pack ? refreshNote(source, label) : null;
         return (
           <li key={id}>
             <Card padding="sm" className="flex h-full flex-col">
               <div data-source-title="" className="flex items-center gap-2 text-sm font-semibold">
                 <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
                 {label}
-                {pack && (
+                {note !== null && (
                   <TooltipHelp
                     icon="info"
-                    text={refreshNote(source, label)}
+                    text={note}
                     labels={{ info: `About ${label} refresh` }}
                   />
                 )}
@@ -91,7 +92,7 @@ export function SourceTiles() {
               <div className="mt-1">
                 <StaleBadge
                   since={source.asOf === 0 ? null : source.asOf}
-                  staleAfter={3 * source.refresh * 1000}
+                  staleAfter={3 * (source.refresh ?? 0) * 1000}
                   now={now}
                   timeZone={timeZone}
                   tooltip

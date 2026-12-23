@@ -1,5 +1,7 @@
 // The DataSource of a live site. Nothing is read yet: the pages say which source they wait for.
-import type { Snapshot, SourceTile } from '../data/model';
+import type { Board, Snapshot } from '../data/model';
+import { fromWire, type Refresh } from '../data/normalize';
+import { NO_PARTS } from '../data/normalize/parts';
 import type { Actions, DataSource, StoreActions } from '../data/source';
 
 const refuse = (): never => {
@@ -34,43 +36,24 @@ const STORE: StoreActions = {
 
 const notConnected = () => Promise.reject(new Error('Not connected yet'));
 
-const TILE: SourceTile = { state: 'unknown', text: '', version: null, asOf: 0, refresh: 30 };
+// How often each tool will be read, in seconds.
+const REFRESH: Refresh = { alertmanager: 10, prometheus: 15, loki: 30 };
 
-const emptySnapshot = (now: number): Snapshot => ({
-  now,
-  hosts: [],
-  sources: {
-    supervision: TILE,
-    operation: TILE,
-    slurm: TILE,
-    alertmanager: TILE,
-    prometheus: TILE,
-    loki: TILE,
-  },
-  alerts: [],
-  silences: [],
-  logs: [],
-  jobs: { running: [], pending: [] },
-  events: [],
-  actions: [],
-  notifications: [],
-  metrics: { cpuAllocRatio: { name: '', points: [] }, gpuAllocRatio: { name: '', points: [] } },
-  board: {
-    revision: 0,
-    claims: [],
-    claimByHost: new Map(),
-    plans: [],
-    me: { user: '', lastVisit: null },
-    lastUpdates: new Map(),
-    back: [],
-    sinceLastVisit: { notes: 0, maintenances: 0 },
-    firstSeen: new Map(),
-  },
-});
+const NO_BOARD: Board = {
+  revision: 0,
+  claims: [],
+  claimByHost: new Map(),
+  plans: [],
+  me: { user: '', lastVisit: null },
+  lastUpdates: new Map(),
+  back: [],
+  sinceLastVisit: { notes: 0, maintenances: 0 },
+  firstSeen: new Map(),
+};
 
 /** The live site as a DataSource: an empty snapshot that never changes, and queries that fail. */
 export function createLiveSource(): DataSource {
-  const snapshot = emptySnapshot(Date.now());
+  const snapshot: Snapshot = { ...fromWire(NO_PARTS, Date.now(), REFRESH), board: NO_BOARD };
   return {
     can: { actions: false, silences: false, store: false },
     subscribe: () => () => {},

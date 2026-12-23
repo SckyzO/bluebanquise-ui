@@ -1,37 +1,24 @@
 // One part per read of a source: its last answer, the time of that answer, and the failure since.
 // The reads of a site answer, fail and come late each on their own.
-import type { InventoryHost } from '../model';
+import type { InventoryHost, PackId, ReadFailure } from '../model';
 import type { ClusterMetricsWire, SummaryV1, WireBundle } from '../wire';
-
-export type FailureKind =
-  /** No connection, a 5xx, a timeout. */
-  | 'down'
-  /** 400 or 422: the question is wrong, not the tool. */
-  | 'rejected'
-  /** 403. */
-  | 'refused'
-  /** 401. */
-  | 'signed-out'
-  /** 404. */
-  | 'absent'
-  /** Not JSON, or not the shape expected. */
-  | 'unreadable';
-
-export type ReadFailure = {
-  kind: FailureKind;
-  message: string;
-  /** The first of the failures in a row, in ms, and how many. */
-  since: number;
-  count: number;
-};
 
 /**
  * `data` is the last answer and `at` its time in ms, both null until the first one. `failure` is
  * null when the last read answered: a read that fails keeps the data and the time it had.
  */
-export type Part<T> = { data: T | null; at: number | null; failure: ReadFailure | null };
+export type Part<T> =
+  | { data: T; at: number; failure: ReadFailure | null }
+  | { data: null; at: null; failure: ReadFailure | null };
 
-export type PackId = 'supervision' | 'operation' | 'slurm';
+/**
+ * Whether a failure counts. One read that gets no answer, or one that makes no sense, may be an
+ * accident: `down` and `unreadable` count from the second in a row, the other kinds at once.
+ */
+export function holds(failure: ReadFailure | null): failure is ReadFailure {
+  if (failure === null) return false;
+  return failure.count > 1 || (failure.kind !== 'down' && failure.kind !== 'unreadable');
+}
 
 /** What `fromWire` reads. The summaries are one read per pack, the cluster series one per query. */
 export type WireParts = Omit<
@@ -45,6 +32,23 @@ export type WireParts = Omit<
 
 /** A read with no answer yet. */
 export const NO_PART: Part<never> = { data: null, at: null, failure: null };
+
+/** Every read before its first answer. */
+export const NO_PARTS: WireParts = {
+  inventory: NO_PART,
+  summaries: { supervision: NO_PART, operation: NO_PART, slurm: NO_PART },
+  supervisionHosts: NO_PART,
+  slurmHosts: NO_PART,
+  alerts: NO_PART,
+  silences: NO_PART,
+  pending: NO_PART,
+  logs: NO_PART,
+  metrics: { cpuAllocRatio: NO_PART, gpuAllocRatio: NO_PART },
+  audit: NO_PART,
+  supervisionEvents: NO_PART,
+  packJobs: NO_PART,
+  jobs: NO_PART,
+};
 
 /** A bundle that has everything, read at `now`: what the simulator gives. */
 export function partsOf(

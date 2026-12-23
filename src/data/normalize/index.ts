@@ -1,6 +1,6 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
-import type { SourceTile, Snapshot } from '../model';
+import type { ReadState, SourceTile, Snapshot } from '../model';
 import { fedState, hasHiddenError } from '../rules';
 import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
 import { fromAudit } from './audit';
@@ -9,7 +9,7 @@ import { fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromClusterMetrics, fromPromRange } from './metrics';
-import type { Part, WireParts } from './parts';
+import { holds, type Part, type WireParts } from './parts';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts } from './slurmNodes';
 import { fromSummaries, packTile, powerOf, slurmOf } from './summaries';
@@ -46,33 +46,35 @@ function read<T, R>({ data }: Part<T>, normalize: (data: T) => R, missing: NoInf
 }
 
 /**
- * The tile of a tool, from the reads it answers: as old as the oldest of them, and unknown as soon
- * as one failed or never answered.
+ * The tile of a tool, from its reads: as old as the oldest that answered, and unknown when one
+ * never answered or has a failure that holds. The failure is the one that began first.
  */
 function toolTile(reads: Part<unknown>[], text: string, refresh: number): SourceTile {
+  const answered = reads.flatMap((r) => r.at ?? []);
+  const failures = reads.map((r) => r.failure).filter(holds);
+  const [failure = null] = failures.sort((a, b) => a.since - b.since);
   return {
-    state: reads.every((r) => r.data !== null && r.failure === null) ? 'ok' : 'unknown',
+    state: failure === null && answered.length === reads.length ? 'ok' : 'unknown',
     text,
     version: null,
-    asOf: Math.min(...reads.map((r) => r.at ?? 0)),
+    asOf: answered.length === 0 ? 0 : Math.min(...answered),
     refresh,
+    failure,
   };
 }
+
+const stateOf = ({ at, failure }: Part<unknown>): ReadState => ({ asOf: at, failure });
 
 /**
  * Everything the screens read, from the last answer of every read, but the board: the source reads
  * it apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change. A
  * read that never answered gives an empty list. A pack or a tool then has an unknown tile with no
- * age and no count. The inventory, the packs' lists of hosts, events and jobs, the audit, the Slurm
- * jobs and the series have no tile: nothing here tells their silence from an answer with nothing in
- * it.
+ * age and no count. `reads` tells the silence of the six reads it holds from an answer with nothing
+ * in it. Nothing here does so for the packs' lists of hosts and events, the audit and the series.
  */
 export function fromWire(parts: WireParts, now: number, refresh: Refresh): Omit<Snapshot, 'board'> {
   const { supervision, operation, slurm } = parts.summaries;
-  const states = fromSummaries(
-    [supervision, operation, slurm].flatMap(({ data }) => data ?? []),
-    now
-  );
+  const states = fromSummaries(parts.summaries, now);
   const slurmNodes = read(parts.slurmHosts, fromSlurmHosts, new Map());
   const probed = parts.supervisionHosts.data?.hosts ?? [];
   const latched = new Set(probed.filter((h) => h.latched).map((h) => h.host));
@@ -126,6 +128,14 @@ export function fromWire(parts: WireParts, now: number, refresh: Refresh): Omit<
         refresh.prometheus
       ),
       loki: toolTile([parts.logs], count(parts.logs, `${logs.length} lines`), refresh.loki),
+    },
+    reads: {
+      inventory: stateOf(parts.inventory),
+      alerts: stateOf(parts.alerts),
+      silences: stateOf(parts.silences),
+      pending: stateOf(parts.pending),
+      jobs: stateOf(parts.jobs),
+      packJobs: stateOf(parts.packJobs),
     },
     alerts: [...am, ...pending],
     silences: read(parts.silences, fromSilences, []),

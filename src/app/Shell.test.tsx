@@ -13,7 +13,7 @@ import type { OptionalTool } from './mode';
 import { DEFAULT_PREFERENCES } from './preferences';
 import { routes } from './routes';
 import type { Me, Session } from './session';
-import { MissingContext, ToolsContext, type Part } from './site';
+import { MissingContext, ToolsContext, type SitePart } from './site';
 
 // jsdom has no scrollIntoView, which the tab list calls: give it one, and take it away after.
 const realScrollIntoView = Element.prototype.scrollIntoView;
@@ -30,7 +30,7 @@ const router = (path: string) => createMemoryRouter(routes, { initialEntries: [p
 const AKIM: Me = { user: 'akim', role: 'viewer' };
 const JDOE: Me = { user: 'jdoe', role: 'operator' };
 const ALICE: Me = { user: 'alice', role: 'admin' };
-const PARTS: Part[] = [
+const PARTS: SitePart[] = [
   'alertmanager',
   'prometheus',
   'supervision',

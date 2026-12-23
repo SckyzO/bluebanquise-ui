@@ -3,7 +3,7 @@ import amAlerts from '../fixtures/am-alerts.json';
 import lokiQueryRange from '../fixtures/loki-query-range.json';
 import promAlerts from '../fixtures/prom-alerts.json';
 import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
-import type { InventoryHost, Snapshot } from '../model';
+import type { InventoryHost, ReadFailure, Snapshot } from '../model';
 import type {
   AmAlertV2,
   LokiQueryResponse,
@@ -14,7 +14,7 @@ import type {
   WireBundle,
 } from '../wire';
 import { fromWire, type Refresh } from './index';
-import { NO_PART, partsOf, type ReadFailure, type WireParts } from './parts';
+import { NO_PART, NO_PARTS, partsOf, type Part, type WireParts } from './parts';
 
 describe('fromWire', () => {
   const T = 1_794_746_790;
@@ -182,6 +182,7 @@ describe('fromWire', () => {
       version: '1.0.0',
       asOf: T * 1000,
       refresh: 30,
+      failure: null,
     });
     expect(snapshot.sources.alertmanager).toEqual({
       state: 'ok',
@@ -189,12 +190,20 @@ describe('fromWire', () => {
       version: null,
       asOf: T * 1000,
       refresh: 1,
+      failure: null,
     });
   });
 
-  it('gives unknown tiles for a pack that did not answer', () => {
+  it('gives a pack that did not answer an unknown tile, with no refresh period', () => {
     const empty = read({ ...wire, summaries: [] });
-    expect(empty.sources.operation).toMatchObject({ state: 'unknown', version: null });
+    expect(empty.sources.operation).toEqual({
+      state: 'unknown',
+      text: '',
+      version: null,
+      asOf: 0,
+      refresh: null,
+      failure: null,
+    });
   });
 
   it('reads the cluster metrics, an empty series for a query that found nothing', () => {
@@ -292,7 +301,11 @@ describe('fromWire', () => {
     const snap = (parts: Partial<WireParts>, now = NOW) =>
       fromWire({ ...whole(), ...parts }, now, REFRESH);
     const failure: ReadFailure = { kind: 'down', message: 'x', since: NOW - 30_000, count: 3 };
+    const once: ReadFailure = { ...failure, count: 1 };
     const LATE = NOW - 40_000;
+    /** The same answer, read at another time or with a failure since. */
+    const but = <T>(part: Part<T>, over: { at?: number; failure?: ReadFailure }): Part<T> =>
+      part.at === null ? part : { ...part, ...over };
 
     it('says how much each tool gave, when it was read and how often it is', () => {
       const { sources } = fromWire(whole(), NOW + 500, {
@@ -300,7 +313,7 @@ describe('fromWire', () => {
         prometheus: 15,
         loki: 30,
       });
-      const tile = { state: 'ok', version: null, asOf: NOW };
+      const tile = { state: 'ok', version: null, asOf: NOW, failure: null };
       expect(sources.alertmanager).toEqual({ ...tile, text: '2 firing', refresh: 10 });
       expect(sources.prometheus).toEqual({ ...tile, text: '1 pending', refresh: 15 });
       expect(sources.loki).toEqual({ ...tile, text: '4 lines', refresh: 30 });
@@ -350,25 +363,19 @@ describe('fromWire', () => {
     );
 
     it('gives empty lists before the first answer of any source', () => {
-      const nothing: WireParts = {
-        inventory: NO_PART,
-        summaries: { supervision: NO_PART, operation: NO_PART, slurm: NO_PART },
-        supervisionHosts: NO_PART,
-        slurmHosts: NO_PART,
-        alerts: NO_PART,
-        silences: NO_PART,
-        pending: NO_PART,
-        logs: NO_PART,
-        metrics: { cpuAllocRatio: NO_PART, gpuAllocRatio: NO_PART },
-        audit: NO_PART,
-        supervisionEvents: NO_PART,
-        packJobs: NO_PART,
-        jobs: NO_PART,
-      };
-      const { sources, ...rest } = fromWire(nothing, NOW, REFRESH);
+      const never = { asOf: null, failure: null };
+      const { sources, ...rest } = fromWire(NO_PARTS, NOW, REFRESH);
       expect(rest).toEqual({
         now: NOW,
         hosts: [],
+        reads: {
+          inventory: never,
+          alerts: never,
+          silences: never,
+          pending: never,
+          jobs: never,
+          packJobs: never,
+        },
         alerts: [],
         silences: [],
         logs: [],
@@ -388,11 +395,11 @@ describe('fromWire', () => {
     });
 
     it.each([
-      ['alertmanager', 'alerts'],
-      ['prometheus', 'pending'],
-      ['loki', 'logs'],
-    ] as const)('%s has no age and no count when it never answered', (tool, key) => {
-      const { sources } = snap({ [key]: NO_PART });
+      ['alertmanager', { alerts: NO_PART, silences: NO_PART }],
+      ['prometheus', { pending: NO_PART }],
+      ['loki', { logs: NO_PART }],
+    ] as const)('%s has no age and no count when it never answered', (tool, parts) => {
+      const { sources } = snap(parts);
       expect(sources[tool]).toMatchObject({ state: 'unknown', asOf: 0, text: '' });
       const others = { ...sources, [tool]: null };
       expect(others).toEqual({ ...snap({}).sources, [tool]: null });
@@ -403,29 +410,78 @@ describe('fromWire', () => {
       ['prometheus', 'pending', '1 pending'],
       ['loki', 'logs', '4 lines'],
     ] as const)('keeps the last data of %s, with its own time', (tool, key, text) => {
-      const late = snap({ [key]: { ...whole()[key], at: LATE, failure } });
+      const late = snap({ [key]: but<unknown>(whole()[key], { at: LATE, failure }) });
       const fresh = snap({});
       expect(late.alerts).toEqual(fresh.alerts);
       expect(late.alerts).toHaveLength(4);
       expect(late.logs).toEqual(fresh.logs);
       expect(late.logs).toHaveLength(4);
-      expect(late.sources[tool]).toMatchObject({ state: 'unknown', asOf: LATE, text });
+      expect(late.sources[tool]).toMatchObject({ state: 'unknown', asOf: LATE, text, failure });
     });
+
+    it('one read without an answer changes nothing on the tile', () => {
+      const { sources } = snap({ pending: but(whole().pending, { failure: once }) });
+      expect(sources).toEqual(snap({}).sources);
+    });
+
+    it('one refusal makes the tile unknown at once', () => {
+      const refused: ReadFailure = { ...once, kind: 'refused' };
+      const { sources } = snap({ pending: but(whole().pending, { failure: refused }) });
+      expect(sources.prometheus).toMatchObject({
+        state: 'unknown',
+        asOf: NOW,
+        text: '1 pending',
+        failure: refused,
+      });
+    });
+
+    it('says the older failure when both reads of Alertmanager fail', () => {
+      const older: ReadFailure = { ...failure, since: failure.since - 5000, message: 'y' };
+      const both = snap({
+        alerts: but(whole().alerts, { failure }),
+        silences: but(whole().silences, { failure: older }),
+      });
+      expect(both.sources.alertmanager.failure).toEqual(older);
+      // One that does not hold yet is not the tile's, however old.
+      const one = snap({
+        alerts: but(whole().alerts, { failure }),
+        silences: but(whole().silences, { failure: { ...older, count: 1 } }),
+      });
+      expect(one.sources.alertmanager.failure).toEqual(failure);
+    });
+
+    it.each(['inventory', 'alerts', 'silences', 'pending', 'jobs', 'packJobs'] as const)(
+      'says of %s when it answered, and its failure from the first',
+      (key) => {
+        const all = snap({}).reads;
+        expect(all[key]).toEqual({ asOf: NOW, failure: null });
+        const late = snap({ [key]: but<unknown>(whole()[key], { at: LATE, failure: once }) });
+        expect(late.reads).toEqual({ ...all, [key]: { asOf: LATE, failure: once } });
+        const never = snap({ [key]: { ...NO_PART, failure } });
+        expect(never.reads).toEqual({ ...all, [key]: { asOf: null, failure } });
+      }
+    );
 
     it.each(['alerts', 'silences'] as const)(
       'Alertmanager is as old as its %s when they are the older read',
       (key) => {
-        const { sources } = snap({ [key]: { ...whole()[key], at: LATE } });
+        const { sources } = snap({ [key]: but<unknown>(whole()[key], { at: LATE }) });
         expect(sources.alertmanager).toMatchObject({ state: 'ok', asOf: LATE, text: '2 firing' });
       }
     );
 
     it('Alertmanager is unknown when its silences fail or never came', () => {
-      const failed = snap({ silences: { ...whole().silences, failure } });
+      const failed = snap({ silences: but(whole().silences, { failure }) });
       expect(failed.sources.alertmanager).toMatchObject({ state: 'unknown', asOf: NOW });
       expect(failed.silences).toHaveLength(1);
       const never = snap({ silences: NO_PART });
-      expect(never.sources.alertmanager).toMatchObject({ state: 'unknown', asOf: 0 });
+      // As old as the read that answered.
+      expect(never.sources.alertmanager).toMatchObject({
+        state: 'unknown',
+        asOf: NOW,
+        text: '2 firing',
+        failure: null,
+      });
       expect(never.alerts).toHaveLength(4);
     });
 
@@ -440,7 +496,7 @@ describe('fromWire', () => {
 
     it('a pack that stopped answering has an unknown tile, as old as its data', () => {
       const { summaries } = whole();
-      const slurm = { ...summaries.slurm, at: NOW + 20_000, failure };
+      const slurm = but(summaries.slurm, { at: NOW + 20_000, failure });
       const s = snap({ summaries: { ...summaries, slurm } }, NOW + 25_000);
       expect(s.sources.slurm).toEqual({
         state: 'unknown',
@@ -448,13 +504,20 @@ describe('fromWire', () => {
         version: '1.0.0',
         asOf: NOW,
         refresh: 30,
+        failure,
       });
       expect(s.sources.operation.state).toBe('ok');
     });
 
+    it('a pack that missed one read keeps its tile', () => {
+      const { summaries } = whole();
+      const slurm = but(summaries.slurm, { failure: once });
+      expect(snap({ summaries: { ...summaries, slurm } }).sources).toEqual(snap({}).sources);
+    });
+
     it('the hosts of a pack that stopped answering turn unknown after 3 refresh periods', () => {
       const { summaries } = whole();
-      const parts = { summaries: { ...summaries, slurm: { ...summaries.slurm, failure } } };
+      const parts = { summaries: { ...summaries, slurm: but(summaries.slurm, { failure }) } };
       expect(snap(parts, NOW + 90_000).hosts[1].packs.slurm).toBe('error');
       expect(snap(parts, NOW + 90_001).hosts[1].packs.slurm).toBe('unknown');
     });
@@ -482,7 +545,10 @@ describe('fromWire', () => {
       const { cpuAllocRatio, gpuAllocRatio } = whole().metrics;
       const first = snap({ metrics: { cpuAllocRatio, gpuAllocRatio: NO_PART } }).metrics;
       const again = snap({
-        metrics: { cpuAllocRatio: { ...cpuAllocRatio, at: LATE, failure }, gpuAllocRatio: NO_PART },
+        metrics: {
+          cpuAllocRatio: but(cpuAllocRatio, { at: LATE, failure }),
+          gpuAllocRatio: NO_PART,
+        },
       }).metrics;
       expect(again).toBe(first);
       const next = snap({ metrics: { cpuAllocRatio, gpuAllocRatio } }).metrics;

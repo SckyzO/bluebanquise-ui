@@ -10,13 +10,47 @@ export type PowerState = 'on' | 'off' | 'bmc' | 'unknown';
 /** Slurm node state; `drain` is drained or draining. */
 export type SlurmState = 'idle' | 'mix' | 'alloc' | 'drain' | 'down';
 
+export type PackId = 'supervision' | 'operation' | 'slurm';
+
+export type FailureKind =
+  /** No connection, a 5xx, a timeout. */
+  | 'down'
+  /** 400 or 422: the question is wrong, not the tool. */
+  | 'rejected'
+  /** 403. */
+  | 'refused'
+  /** 404. */
+  | 'absent'
+  /** Not JSON, or not the shape expected. */
+  | 'unreadable';
+
+export type ReadFailure = {
+  kind: FailureKind;
+  message: string;
+  /** The first of the failures in a row, in ms, and how many. */
+  since: number;
+  count: number;
+};
+
+/** The reads whose silence a screen or the feed has to tell from an empty answer. */
+export type ReadId = 'inventory' | 'alerts' | 'silences' | 'pending' | 'jobs' | 'packJobs';
+
+/**
+ * `asOf` is the time of the last answer, null until the first. `failure` is there from the first
+ * failure in a row: `holds` (normalize/parts.ts) says whether it counts yet.
+ */
+export type ReadState = { asOf: number | null; failure: ReadFailure | null };
+
 /** One source tile: see `Snapshot.sources`. */
 export type SourceTile = {
   state: PackState;
   text: string;
   version: string | null;
   asOf: number;
-  refresh: number;
+  /** null for a pack that never answered: its summary gives it. */
+  refresh: number | null;
+  /** The failure that makes the tile unknown, null when there is none. */
+  failure: ReadFailure | null;
 };
 
 export type SourceId =
@@ -468,10 +502,12 @@ export interface Snapshot {
   now: number;
   hosts: Host[];
   /**
-   * One tile per source: its state, the time of its data, and its refresh period in seconds, as
-   * rules.isStale takes it. `version` is null when the source does not give it.
+   * One tile per source: its state, the time of its data (0 when it never answered), and its
+   * refresh period in seconds, as rules.isStale takes it. `version` is null when the source does
+   * not give it.
    */
   sources: Record<SourceId, SourceTile>;
+  reads: Record<ReadId, ReadState>;
   alerts: Alert[];
   /** Every silence Alertmanager keeps, expired ones included. */
   silences: Silence[];

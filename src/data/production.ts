@@ -2,8 +2,7 @@
 // nothing fresh of it; when the host left production, and from that state its steps back. The host
 // page reads them for its card, Now for its maintenances, the actions for what they record.
 import { PACK_NAMES } from './actionNames';
-import type { Alert, ClusterEvent, Host, HostDetail, ProbeResult, Snapshot } from './model';
-import type { PackId } from './normalize/parts';
+import type { Alert, ClusterEvent, Host, HostDetail, PackId, ProbeResult, Snapshot } from './model';
 
 /** What the host page reads about one host: its own alerts and events only. */
 export interface HostInput {

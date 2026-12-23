@@ -4,7 +4,7 @@ import { createContext } from 'react';
 import { OPTIONAL_TOOLS, type OptionalTool } from './mode';
 
 /** What a page needs before it can show anything on a live site. */
-export type Part =
+export type SitePart =
   | 'alertmanager'
   | 'prometheus'
   | 'supervision'
@@ -15,7 +15,7 @@ export type Part =
   | 'settings';
 
 /** The parts that BBUI has no code for yet on a live site. */
-export const MissingContext = createContext<readonly Part[]>([]);
+export const MissingContext = createContext<readonly SitePart[]>([]);
 
 /** The optional tools that the site has set up. */
 export const ToolsContext = createContext<ReadonlySet<OptionalTool>>(new Set(OPTIONAL_TOOLS));
