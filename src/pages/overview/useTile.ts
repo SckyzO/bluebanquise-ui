@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
+import { LoginRefusedContext } from '../../app/role';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import type { KpiKey } from '../../config';
@@ -15,6 +16,7 @@ export type Tile = ReturnType<typeof useTile>;
 export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
   const metric = KPI_METRIC[kpi];
   const { range, rangeMs } = useTimeRange();
+  const refused = useContext(LoginRefusedContext);
   const chart = useRangeQuery(metric, undefined, rangeMs, paused);
   const current = useRangeQuery(metric, undefined, CURRENT_RANGE_MS, paused, chart.end);
   const series = chart.series;
@@ -31,8 +33,9 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     phrase: rangePhrase(range),
     points,
     data,
-    // Where the sparkline ends when that is not now: it is paused, or its refresh failed.
-    pausedAt: paused || chart.error !== null ? chart.end : null,
+    // Where the sparkline ends when that is not now: it is paused, its refresh failed, or the
+    // login is refused.
+    pausedAt: paused || refused || chart.error !== null ? chart.end : null,
     start: chart.start,
     since: chart.since,
     // Why the tile has no value or no sparkline: the message of the query that failed.
@@ -41,8 +44,8 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     error: chartError,
     // What the sparkline or the headline shows is its last answer: the refresh after it failed.
     refreshError: refreshErrorOf(chart, current),
-    // Neither the sparkline nor the headline has answered yet.
-    pending: chart.series === null && current.series === null && failure === null,
+    // Neither the sparkline nor the headline has answered yet, and they still can.
+    pending: !refused && chart.series === null && current.series === null && failure === null,
     // The headline answered, and there is no point: the series does not exist (no GPU).
     absent: current.series !== null && current.series.points.length === 0,
     last: last === undefined ? undefined : last * scale,

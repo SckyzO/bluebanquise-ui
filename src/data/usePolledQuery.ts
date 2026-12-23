@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRun } from '../app/directorContext';
+import { LoginRefused } from '../app/session';
 import { stepFor } from './range';
 import { useSource } from './source';
 
@@ -8,7 +9,8 @@ export const MIN_REFRESH_MS = 5000;
 
 /**
  * What the hook returns. Times are in ms. An `error` beside a `value` is a refresh that failed: the
- * value is the last answer, and the times are its own.
+ * value is the last answer, and the times are its own. A refused login is no `error`: the banner
+ * over the page says it, once for all the queries.
  */
 export type PolledAnswer<T> = {
   value: T | null;
@@ -104,7 +106,8 @@ export function usePolledQuery<T>(
         (e: unknown) => {
           waiting = false;
           if (!current) return;
-          const error = e instanceof Error ? e.message : String(e);
+          const error =
+            e instanceof LoginRefused ? null : e instanceof Error ? e.message : String(e);
           const last = shown.current;
           show(
             last?.key === question && last.value !== null

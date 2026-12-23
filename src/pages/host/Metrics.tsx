@@ -1,6 +1,7 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { ErrorState } from '@sckyzo/cosmos-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
+import { LoginRefusedContext } from '../../app/role';
 import { refreshErrorOf } from '../../data/refreshError';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { rangePhrase } from '../../app/timeRange';
@@ -47,6 +48,7 @@ function MetricCard({
 }) {
   const { rangeMs } = useTimeRange();
   const timeZone = useTimeZone();
+  const refused = useContext(LoginRefusedContext);
   // The value is the newest sample, whatever the range: a long range steps over the last minutes.
   const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
   const points = useMemo(() => chart.series?.points ?? [], [chart.series]);
@@ -76,8 +78,9 @@ function MetricCard({
   const stats = last !== undefined ? rangeStats(data) : null;
   const band = warnBand(metric, data);
   // Paused, the time the chart ends at, which the value is read up to; nothing before the chart's
-  // first answer, as there is no such time yet. A value that could not be refreshed has its own.
-  const old = refreshErrorOf(current) !== null;
+  // first answer, as there is no such time yet. A value that could not be refreshed, or that stays
+  // after a refused login, has its own.
+  const old = current.series !== null && (refused || current.error !== null);
   const end = old ? current.end : chart.end;
   const readAt =
     !paused && !old

@@ -11,6 +11,7 @@ import {
   PENDING,
   QUERY,
   RANGE,
+  refuse,
   SILENCES,
   type Answer,
 } from '../live/fixtures/site';
@@ -137,6 +138,46 @@ describe('the overview of a live site', () => {
     await openLive('/', { [ALERTS]: () => json([]), [PENDING]: () => json(firing()) });
     expect(main()).toHaveTextContent('No alert is firing');
     expect(tile('Firing alerts')).toHaveTextContent('0 pending, 0 silenced');
+  });
+
+  describe('once the login is refused', () => {
+    const LOGIN = 'Your login is no longer accepted.';
+    /** The banner says it, and nothing else does. */
+    const expectOnlyTheBanner = () => {
+      expect(document.body.textContent.match(/login/g)).toHaveLength(1);
+      expect(screen.getByRole('alert')).toHaveTextContent(LOGIN);
+      expect(document.body).not.toHaveTextContent(/Could not refresh|query failed|Could not read/);
+    };
+
+    it.each([
+      ['a read of Alertmanager', ALERTS],
+      ['a chart', RANGE],
+    ])('by %s, keeps the values and says so in the banner alone', async (_, url) => {
+      const { answers } = await openLive('/');
+      expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument();
+      answers[url] = refuse;
+      for (let s = 0; s < 80; s += 5) {
+        await pass(5 * SECOND);
+        expect(document.body).not.toHaveTextContent(/Could not refresh/);
+      }
+      expectOnlyTheBanner();
+      expect(tile('CPU allocated')).toHaveTextContent('50.0 %');
+      expect(tile('Cluster power')).toHaveTextContent('532.0 kW');
+      // The sparkline has stopped.
+      expect(within(tile('CPU allocated')).queryByText('now')).toBeNull();
+    });
+
+    it('states nothing for a tile that never had an answer', async () => {
+      await openLive('/', { [RANGE]: refuse });
+      for (let s = 0; s < 40; s += 5) {
+        expectOnlyTheBanner();
+        for (const label of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
+          expect(tile(label)).toHaveTextContent('—');
+          expect(tile(label)).not.toHaveTextContent(/\d/);
+        }
+        await pass(5 * SECOND);
+      }
+    });
   });
 
   describe('when Prometheus rejects the first question of a tile', () => {

@@ -1,6 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ALERTS, down, hang, HOSTS, json, QUERY, RANGE } from '../../live/fixtures/site';
+import { ALERTS, down, hang, HOSTS, json, QUERY, RANGE, refuse } from '../../live/fixtures/site';
 import error422 from '../../live/fixtures/error-422.json';
 import hosts from '../../live/fixtures/hosts.json';
 import { openLive, pass, SECOND } from '../fixtures/livePage';
@@ -71,5 +71,34 @@ describe("a host's page while the packs are not read", () => {
       [ALERTS]: hang,
     });
     expect(within(card('Metrics')!).getAllByText(error422.error)).toHaveLength(4);
+  });
+
+  describe('once the login is refused', () => {
+    const SAID = /Could not|BBUI refused|login/;
+    const charts = () => within(card('Metrics')!);
+
+    it.each([
+      ['a read of Alertmanager', ALERTS],
+      ['a chart', RANGE],
+      ['the GPUs', QUERY],
+    ])('by %s, keeps the charts, with the time they stop at', async (_, url) => {
+      const { answers } = await openLive('/hosts/g042');
+      answers[url] = refuse;
+      await pass(60 * SECOND);
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Your login is no longer accepted\./);
+      for (const name of ['Metrics', 'GPUs']) expect(card(name)).not.toHaveTextContent(SAID);
+      expect(charts().queryAllByText('now')).toHaveLength(0);
+      expect(charts().getAllByText(/^min .* avg .* max /)).toHaveLength(4);
+      expect(within(card('GPUs')!).getByRole('table')).toBeVisible();
+    });
+
+    it('says nothing on the charts that never had an answer', async () => {
+      await openLive('/hosts/c017', { [RANGE]: refuse });
+      await pass(20 * SECOND);
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Your login is no longer accepted\./);
+      expect(charts().getAllByText('—')).toHaveLength(4);
+      expect(card('Metrics')).not.toHaveTextContent(SAID);
+      expect(card('Metrics')).not.toHaveTextContent(/min \d/);
+    });
   });
 });
