@@ -3,10 +3,11 @@
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import type { ReadState, SourceTile, Snapshot } from '../model';
 import { fedState, hasHiddenError } from '../rules';
-import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
+import { fromAmAlerts, fromPromAlerts, fromPromFiring, fromSilences } from './alerts';
 import { fromAudit } from './audit';
 import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './bbui';
-import { fromGpuNow, fromGpuRange } from './gpus';
+import { fromFederator } from './federator';
+import { fromGpuInventory, fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromClusterMetrics, fromPromRange } from './metrics';
@@ -23,13 +24,19 @@ import {
 } from './supervision';
 
 export {
+  fromAmAlerts,
   fromBbuiBoard,
   fromBbuiHost,
   fromBbuiJournal,
   fromBbuiThread,
+  fromFederator,
+  fromGpuInventory,
   fromGpuNow,
   fromGpuRange,
+  fromPromAlerts,
+  fromPromFiring,
   fromPromRange,
+  fromSilences,
   fromSupervisionConfig,
   fromSupervisionGroups,
   fromSupervisionHost,
@@ -63,6 +70,10 @@ function toolTile(reads: Part<unknown>[], text: string, refresh: number): Source
     failure,
   };
 }
+
+// Before the inventory answers, and where nobody looks for lost alerts: always these two lists.
+const NO_HOSTS: Snapshot['inventory'] = [];
+const NONE_LOST: Snapshot['unreached'] = [];
 
 const stateOf = ({ at, failure }: Part<unknown>): ReadState => ({ asOf: at, failure });
 
@@ -122,6 +133,7 @@ export function fromWire(
   return {
     now,
     hosts,
+    inventory: inventory ?? NO_HOSTS,
     sources: {
       supervision: packTile(supervision),
       operation: packTile(operation),
@@ -147,6 +159,8 @@ export function fromWire(
       packJobs: stateOf(parts.packJobs),
     },
     alerts: [...am, ...pending],
+    // It takes the time of each sight: the live source finds them (live/unreached.ts).
+    unreached: NONE_LOST,
     silences: read(parts.silences, fromSilences, []),
     logs,
     jobs: read(parts.jobs, fromSlurmrestd, { running: [], pending: [] }),

@@ -30,7 +30,13 @@ const slow =
 function setup(first: Read, periodMs = PERIOD) {
   const read = vi.fn(first);
   const changed = vi.fn();
-  const poller = createPoller({ read, periodMs, clock: browserClock, now: () => siteNow(), changed });
+  const poller = createPoller({
+    read,
+    periodMs,
+    clock: browserClock,
+    now: () => siteNow(),
+    changed,
+  });
   return { read, changed, poller };
 }
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);

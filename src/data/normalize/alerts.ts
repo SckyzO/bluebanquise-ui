@@ -62,23 +62,35 @@ const labelSetId = (labels: Record<string, string>) =>
     .map((label) => `${label}=${labels[label]}`)
     .join(',');
 
-/**
- * The pending alerts of `GET /api/v1/alerts`; firing ones come from Alertmanager. A pending alert
- * has no Alertmanager fingerprint yet: its id is its sorted label set.
- */
-export function fromPromAlerts(r: PromAlertsResponse, rules: AlertRules, known: Known): Alert[] {
+function promAlerts(
+  r: PromAlertsResponse,
+  state: 'pending' | 'firing',
+  rules: AlertRules,
+  known: Known
+): Alert[] {
   return r.data.alerts
-    .filter((alert) => alert.state === 'pending')
+    .filter((alert) => alert.state === state)
     .filter(isKept(rules))
     .map((alert) => ({
       fp: labelSetId(alert.labels),
       ...alertFields(alert.labels, alert.annotations, rules, known),
       since: Date.parse(alert.activeAt),
-      state: 'pending',
-      // Alertmanager does not have it yet: no silence holds it.
+      state,
+      // Prometheus knows no silence.
       silencedBy: [],
     }));
 }
+
+/**
+ * The pending alerts of `GET /api/v1/alerts`; firing ones come from Alertmanager. A pending alert
+ * has no Alertmanager fingerprint yet: its id is its sorted label set.
+ */
+export const fromPromAlerts = (r: PromAlertsResponse, rules: AlertRules, known: Known): Alert[] =>
+  promAlerts(r, 'pending', rules, known);
+
+/** The firing ones, with the same id: what Alertmanager should hold too. */
+export const fromPromFiring = (r: PromAlertsResponse, rules: AlertRules, known: Known): Alert[] =>
+  promAlerts(r, 'firing', rules, known);
 
 /** The silences of `GET /api/v2/silences`. */
 export function fromSilences(s: AmSilenceV2[]): Silence[] {

@@ -3,7 +3,7 @@ import amAlerts from '../fixtures/am-alerts.json';
 import promAlerts from '../fixtures/prom-alerts.json';
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import type { AmAlertV2, PromAlertsResponse } from '../wire';
-import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
+import { fromAmAlerts, fromPromAlerts, fromPromFiring, fromSilences } from './alerts';
 import type { AmSilenceV2 } from '../wire';
 
 const alerts = amAlerts as AmAlertV2[];
@@ -90,6 +90,15 @@ describe('fromAmAlerts', () => {
       fromAmAlerts([noSeverity, oddSeverity], DEFAULT_ALERT_RULES, null).map((a) => a.severity)
     ).toEqual(['warning', 'warning']);
   });
+});
+
+it('fromPromFiring gives the firing alerts only, by the same rules', () => {
+  const read = (rules: AlertRules) =>
+    fromPromFiring(prometheus, rules, null).map((a) => [a.name, a.host, a.state]);
+  expect(read(DEFAULT_ALERT_RULES)).toEqual([['NodeDown', 'c129', 'firing']]);
+  expect(read({ ...DEFAULT_ALERT_RULES, clusterWide: ['NodeDown'] })).toEqual([
+    ['NodeDown', null, 'firing'],
+  ]);
 });
 
 describe('fromPromAlerts', () => {

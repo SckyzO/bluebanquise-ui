@@ -14,5 +14,6 @@ const basePath = readBasePath(document);
 // Each mode is a module of its own, loaded on demand: a live site never asks for the simulator.
 void start(createRoot(document.getElementById('root')!), basePath, readMode(document), {
   demo: () => import('./app/startDemo').then((m) => m.startDemo()),
-  live: (onFailure) => import('./app/startLive').then((m) => m.startLive(basePath, onFailure)),
+  live: (config, onFailure) =>
+    import('./app/startLive').then((m) => m.startLive(basePath, config, onFailure)),
 });

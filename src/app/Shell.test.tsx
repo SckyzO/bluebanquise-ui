@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, LIVE_DEFAULTS } from '../config';
 import { CAN_NOTHING } from '../data/fixtures/can';
 import { DataSourceProvider } from '../data/source';
 import { createLiveSource } from '../live';
+import { browserClock } from '../live/clock';
 import { createSimulatorSource } from '../sim';
 import { App } from './App';
 import { saveOverrides } from './configOverrides';
@@ -60,8 +61,18 @@ function live(me: Me, path = '/', tools: OptionalTool[] = ['loki', 'slurmrestd']
     check: () => Promise.resolve('accepted'),
   };
   const opened = router(path);
+  const source = createLiveSource({
+    basePath: '/',
+    config: LIVE_DEFAULTS,
+    session,
+    // No source has answered yet.
+    http: { json: () => new Promise(() => {}) },
+    clock: browserClock,
+    now: browserClock.now,
+    hidden: { now: () => false, subscribe: () => () => {} },
+  });
   render(
-    <DataSourceProvider source={createLiveSource()}>
+    <DataSourceProvider source={source}>
       <DirectorProvider director={null}>
         <MissingContext value={PARTS}>
           <ToolsContext value={new Set(tools)}>

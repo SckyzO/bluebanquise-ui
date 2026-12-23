@@ -1,60 +1,663 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LoginRefused } from '../app/session';
+import { LIVE_DEFAULTS } from '../config';
+import { GPU_INVENTORY } from '../data/promql';
+import type { Snapshot } from '../data/model';
 import type { DataSource } from '../data/source';
-import { createLiveSource } from './index';
+import alerts from './fixtures/alerts.json';
+import error422 from './fixtures/error-422.json';
+import gpuInventory from './fixtures/gpu-inventory.json';
+import hosts from './fixtures/hosts.json';
+import promAlerts from './fixtures/prom-alerts.json';
+import {
+  ALERTS,
+  amAlert,
+  down,
+  firing,
+  hang,
+  HOSTS,
+  json,
+  liveSite,
+  PENDING,
+  QUERY,
+  RANGE,
+  refuse,
+  SILENCES,
+  type Answer,
+} from './fixtures/site';
 
-const NODES = ['c001'];
+const START = Date.parse('2026-12-23T10:00:00Z');
+const SECOND = 1_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const READS = [HOSTS, ALERTS, SILENCES, PENDING, QUERY];
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: START });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** A site someone looks at, with `first` among its first answers. `snapshots` is each new one. */
+function opened(first: Record<string, Answer> = {}, site = liveSite()) {
+  Object.assign(site.answers, first);
+  const snapshots: Snapshot[] = [];
+  const leave = site.source.subscribe(() => snapshots.push(site.source.getSnapshot()));
+  return { ...site, snapshots, leave, snapshot: site.source.getSnapshot };
+}
+const times = (asked: string[], url: string) => asked.filter((one) => one === url).length;
+const counts = (asked: string[]) => READS.map((url) => times(asked, url));
+/** `ms` later without a timer that ran: what a laptop that slept finds. */
+const sleep = (ms: number) => vi.setSystemTime(Date.now() + ms);
+const FIVE = ['c017', 'c018', 'c212', 'c330', 'g042'].map((host) => amAlert('NodeDown', { host }));
 
 describe('createLiveSource', () => {
-  it('knows nothing yet, and says so of each source', () => {
-    const snapshot = createLiveSource().getSnapshot();
-    expect(snapshot.hosts).toEqual([]);
-    expect(snapshot.alerts).toEqual([]);
+  it('knows nothing before its reads answer, says so of each source, and asks nothing alone', async () => {
+    const { source, asked } = liveSite();
+    const snapshot = source.getSnapshot();
+    expect(snapshot).toMatchObject({ now: START, hosts: [], inventory: [], alerts: [] });
+    expect(snapshot.unreached).toEqual([]);
     const tiles = Object.values(snapshot.sources);
     expect(tiles).toHaveLength(6);
     for (const tile of tiles) expect(tile).toMatchObject({ state: 'unknown', asOf: 0 });
-    const { supervision, operation, slurm } = snapshot.sources;
-    for (const pack of [supervision, operation, slurm]) expect(pack.refresh).toBeNull();
     const reads = Object.values(snapshot.reads);
     expect(reads).toHaveLength(6);
     for (const read of reads) expect(read).toEqual({ asOf: null, failure: null });
+    await pass(HOUR);
+    expect(asked).toEqual([]);
+    expect(source.getSnapshot()).toBe(snapshot);
   });
 
-  it('never changes: the same snapshot, and no listener called', () => {
-    vi.useFakeTimers();
-    const source = createLiveSource();
-    const first = source.getSnapshot();
-    const heard = vi.fn();
-    const leave = source.subscribe(heard);
-    const stop = source.tailLogs({ windowMs: 1, limit: 1 } as never, heard);
-    source.setTimeZone('UTC');
-    vi.advanceTimersByTime(60_000);
-    expect(source.getSnapshot()).toBe(first);
-    expect(heard).not.toHaveBeenCalled();
+  it('reads each source at its own period', async () => {
+    const { asked, urls } = opened();
+    await pass(11 * MINUTE);
+    expect(counts(asked)).toEqual([2, 67, 67, 45, 2]);
+    expect([...new Set(urls())].sort()).toEqual(
+      [
+        HOSTS,
+        ALERTS,
+        SILENCES,
+        PENDING,
+        `${QUERY}?${new URLSearchParams({ query: GPU_INVENTORY })}`,
+      ].sort()
+    );
+  });
+
+  it('gives what they answer, in the model of the pages', async () => {
+    const { snapshot } = opened();
+    await pass(SECOND);
+    const { hosts, inventory, alerts, silences, sources, reads, metrics } = snapshot();
+    expect(hosts.map((h) => h.name)).toEqual(['c017', 'c018', 'c212', 'c330', 'g042', 'mg1']);
+    expect(hosts[0]).toMatchObject({ group: 'fn_compute', rack: 'r01', packs: {}, fed: 'unknown' });
+    expect(alerts.map((a) => [a.name, a.host, a.state])).toEqual([
+      ['DemoHostDown', 'c212', 'firing'],
+      ['PrometheusAlertmanagerE2eDeadManSwitch', null, 'firing'],
+      ['SlurmNodeCritical', 'c018', 'firing'],
+      ['HostSystemLoadHigh', 'c017', 'silenced'],
+      ['IpmiExporterDown', 'c330', 'pending'],
+      ['IpmiExporterDown', 'c330', 'pending'],
+    ]);
+    expect(silences).toHaveLength(1);
+    expect(sources.alertmanager).toMatchObject({ state: 'ok', text: '3 firing', refresh: 10 });
+    expect(sources.prometheus).toMatchObject({ state: 'ok', text: '2 pending', refresh: 15 });
+    expect(sources.supervision.state).toBe('unknown');
+    expect(reads.inventory.asOf).toBe(START);
+    expect(reads.jobs.asOf).toBeNull();
+    expect(metrics.cpuAllocRatio.points).toEqual([]);
+    expect(inventory.find((h) => h.name === 'g042')?.gpus).toEqual(
+      Array(4).fill('NVIDIA H100 80GB HBM3')
+    );
+    expect(inventory.find((h) => h.name === 'c017')?.gpus).toEqual([]);
+  });
+
+  it('says nothing of the GPUs until their read answers', async () => {
+    const { snapshot, answers } = opened({ [QUERY]: down });
+    await pass(SECOND);
+    expect(snapshot().inventory).toHaveLength(6);
+    for (const host of snapshot().inventory) expect(host).not.toHaveProperty('gpus');
+    answers[QUERY] = () => json(gpuInventory);
+    await pass(31 * SECOND);
+    expect(snapshot().inventory.find((h) => h.name === 'g042')?.gpus).toHaveLength(4);
+  });
+
+  it("reads the hosts of the alerts by the site's own settings", async () => {
+    const { snapshot } = opened(
+      {},
+      liveSite({
+        ...LIVE_DEFAULTS,
+        hosts: { ...LIVE_DEFAULTS.hosts, labels: ['host'] },
+        alerts: {
+          ...LIVE_DEFAULTS.alerts,
+          ignore: [{ name: 'severity', op: '=', value: 'warning' }],
+          clusterWide: ['DemoHostDown'],
+        },
+      })
+    );
+    await pass(SECOND);
+    expect(snapshot().alerts.map((a) => [a.name, a.host])).toEqual([
+      ['DemoHostDown', null],
+      ['PrometheusAlertmanagerE2eDeadManSwitch', null],
+      ['SlurmNodeCritical', 'mg1'],
+      ['IpmiExporterDown', 'c330'],
+      ['IpmiExporterDown', 'c330'],
+    ]);
+  });
+
+  it("dates everything by the site's time when the browser is an hour late", async () => {
+    const late = (body: unknown) => () =>
+      new Response(JSON.stringify(body), {
+        headers: { Date: new Date(Date.now() + HOUR).toUTCString() },
+      });
+    const { snapshot, asked } = opened({
+      [ALERTS]: late(alerts),
+      [SILENCES]: late([]),
+      [PENDING]: late(promAlerts),
+      [QUERY]: late(gpuInventory),
+    });
+    await pass(SECOND);
+    expect(snapshot().now).toBe(START + HOUR + SECOND);
+    expect(snapshot().reads.alerts.asOf).toBe(START + HOUR);
+    // The waits are the browser's: nothing is read again for it.
+    expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
+  });
+});
+
+describe('the snapshots', () => {
+  it('come out once for the answers of one second, and every 5 s without any', async () => {
+    const releases: (() => void)[] = [];
+    const held =
+      (body: unknown): Answer =>
+      () =>
+        new Promise((resolve) => releases.push(() => resolve(json(body))));
+    const { snapshots, snapshot, answers } = opened({
+      [HOSTS]: held(hosts),
+      [ALERTS]: held(alerts),
+      [SILENCES]: hang,
+      [PENDING]: held(promAlerts),
+      [QUERY]: hang,
+    });
+    await pass(1_200);
+    expect(snapshots).toHaveLength(0);
+    for (const release of releases) {
+      release();
+      await pass(200);
+    }
+    expect(releases).toHaveLength(3);
+    await pass(200);
+    expect(snapshots).toHaveLength(1);
+    expect(snapshot().hosts).toHaveLength(6);
+    expect(snapshot().alerts).toHaveLength(6);
+    for (const url of READS) answers[url] = hang;
+    await pass(5 * SECOND);
+    expect(snapshots).toHaveLength(2);
+    expect(snapshot()).toBe(snapshots[1]);
+    expect(snapshots[1]!.now).toBe(snapshots[0]!.now + 5 * SECOND);
+  });
+
+  it('are never two in one second', async () => {
+    const { snapshots } = opened();
+    await pass(2 * MINUTE);
+    const gaps = snapshots.slice(1).map((s, i) => s.now - snapshots[i]!.now);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(SECOND);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(5 * SECOND);
+  });
+
+  it('keep the objects that did not change', async () => {
+    const { snapshots, answers } = opened();
+    await pass(SECOND);
+    answers[ALERTS] = () => json([...alerts, amAlert('NodeDown', { host: 'mg1' })]);
+    await pass(11 * SECOND);
+    const [first] = snapshots;
+    const last = snapshots.at(-1)!;
+    expect(last).not.toBe(first);
+    for (const key of [
+      'hosts',
+      'inventory',
+      'silences',
+      'board',
+      'metrics',
+      'unreached',
+    ] as const) {
+      expect(last[key], key).toBe(first![key]);
+    }
+    expect(last.alerts).not.toBe(first!.alerts);
+    expect(last.alerts[0]).toBe(first!.alerts[0]);
+  });
+});
+
+describe('the notifications', () => {
+  it('leave out what fires at the first answer, even when its host changes after', async () => {
+    let release = () => {};
+    const lost = amAlert('PrometheusDown', { instance: 'prometheus:9090' });
+    const { snapshot, snapshots, answers } = opened({
+      [HOSTS]: () => new Promise((resolve) => (release = () => resolve(json(hosts)))),
+      [ALERTS]: () => json([...FIVE.slice(0, 4), lost]),
+    });
+    await pass(8 * SECOND);
+    expect(snapshot().alerts.find((a) => a.name === 'PrometheusDown')?.host).toBe('prometheus');
+    expect(snapshot().notifications).toEqual([]);
+    release();
+    await pass(20 * SECOND);
+    expect(snapshot().alerts.find((a) => a.name === 'PrometheusDown')?.host).toBeNull();
+    for (const s of snapshots) expect(s).toMatchObject({ notifications: [], events: [] });
+
+    answers[ALERTS] = () => json([...FIVE, lost]);
+    await pass(20 * SECOND);
+    expect(snapshot().notifications).toHaveLength(1);
+    expect(snapshot().notifications[0]?.title).toBe('NodeDown firing');
+  });
+});
+
+describe('a hidden tab', () => {
+  it('reads Alertmanager only, and everything once when it shows again', async () => {
+    const { asked, hide } = opened();
+    await pass(SECOND);
+    asked.length = 0;
+    hide(true);
+    await pass(10 * MINUTE);
+    expect(counts(asked)).toEqual([0, 60, 60, 0, 0]);
+    asked.length = 0;
+    hide(false);
+    await pass(0);
+    expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
+    await pass(9 * SECOND);
+    expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it('that opens hidden reads the rest when it shows', async () => {
+    const site = liveSite();
+    site.hide(true);
+    const { asked, hide } = opened({}, site);
+    await pass(SECOND);
+    expect(counts(asked)).toEqual([0, 1, 1, 0, 0]);
+    hide(false);
+    await pass(0);
+    expect(counts(asked)).toEqual([1, 2, 2, 1, 1]);
+  });
+
+  it('reads no more than once each time it shows, however fast it changes', async () => {
+    const { asked, hide, snapshot } = opened();
+    await pass(SECOND);
+    asked.length = 0;
+    hide(true);
+    await pass(300);
+    hide(false);
+    hide(true);
+    await pass(10 * SECOND);
+    expect(times(asked, PENDING)).toBeLessThanOrEqual(1);
+    expect(snapshot().sources.prometheus.failure).toBeNull();
+    expect(snapshot().reads.pending.failure).toBeNull();
+  });
+
+  it('reads once when it shows after its timers ran a minute apart', async () => {
+    const { asked, hide } = opened();
+    await pass(SECOND);
+    hide(true);
+    await pass(SECOND);
+    // A browser slows the timers of a tab hidden for long.
+    sleep(MINUTE);
+    asked.length = 0;
+    hide(false);
+    await pass(5 * SECOND);
+    expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
+  });
+});
+
+describe('a laptop that slept for two hours', () => {
+  it('reads each source once, shows them stale until then, and tells what fired once', async () => {
+    const { asked, answers, snapshot, snapshots } = opened();
+    await pass(SECOND);
+    asked.length = 0;
+    snapshots.length = 0;
+    const releases: (() => void)[] = [];
+    for (const [url, body] of [
+      [ALERTS, [...alerts, ...FIVE]],
+      [PENDING, promAlerts],
+    ] as const) {
+      answers[url] = () => new Promise((resolve) => releases.push(() => resolve(json(body))));
+    }
+    sleep(2 * HOUR);
+    await pass(SECOND);
+    expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
+    const woken = snapshots[0]!;
+    expect(woken.now).toBeGreaterThan(START + 2 * HOUR);
+    for (const id of ['alertmanager', 'prometheus'] as const) {
+      expect(woken.now - woken.sources[id].asOf, id).toBeGreaterThan(HOUR);
+    }
+    for (const release of releases) release();
+    await pass(8 * SECOND);
+    expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
+    expect(snapshot().sources.alertmanager.asOf).toBeGreaterThan(START + 2 * HOUR);
+    expect(snapshot().notifications.map((n) => n.title)).toEqual([
+      'NodeDown: 5 alerts, one notification',
+    ]);
+  });
+});
+
+describe('a source that fails', () => {
+  it('leaves the others alone and keeps its data: Prometheus down for 40 s', async () => {
+    const { answers, snapshot } = opened();
+    await pass(SECOND);
+    const { alerts: before, sources } = snapshot();
+    answers[PENDING] = down;
+    await pass(44 * SECOND);
+    const after = snapshot();
+    expect(after.sources.prometheus).toMatchObject({
+      state: 'unknown',
+      asOf: sources.prometheus.asOf,
+      failure: { kind: 'down', message: 'The tool does not answer', since: START + 15 * SECOND },
+    });
+    expect(after.sources.prometheus.failure!.count).toBeGreaterThanOrEqual(2);
+    expect(after.alerts).toBe(before);
+    expect(after.sources.alertmanager.state).toBe('ok');
+    answers[PENDING] = () => json(promAlerts);
+    await pass(16 * SECOND);
+    expect(snapshot().sources.prometheus).toMatchObject({ state: 'ok', failure: null });
+  });
+
+  it('opens on a page that moves when nothing answers', async () => {
+    const { snapshot, snapshots } = opened(Object.fromEntries(READS.map((url) => [url, down])));
+    await pass(12 * SECOND);
+    expect(snapshots.length).toBeGreaterThanOrEqual(2);
+    expect(snapshot().now).toBeGreaterThan(START + 5 * SECOND);
+    expect(snapshot().alerts).toEqual([]);
+    expect(snapshot().reads.inventory.failure).toMatchObject({ count: 1 });
+    expect(snapshot().sources.alertmanager).toMatchObject({ state: 'unknown', asOf: 0, text: '' });
+  });
+
+  // The top level is what the normalizer reads, and what is under it is not.
+  it.each<[string, string, unknown, 'inventory' | 'alerts' | 'silences' | 'pending']>([
+    ["The cluster's host list", HOSTS, { hosts: [null] }, 'inventory'],
+    ["The cluster's host list", HOSTS, { hosts: 'c017' }, 'inventory'],
+    ['Alertmanager', ALERTS, [{ fingerprint: 'x' }], 'alerts'],
+    ['Alertmanager', ALERTS, { data: [] }, 'alerts'],
+    ['Alertmanager', SILENCES, [{ id: 'x' }], 'silences'],
+    [
+      'Prometheus',
+      PENDING,
+      { status: 'success', data: { alerts: [{ state: 'firing' }] } },
+      'pending',
+    ],
+    ['Prometheus', PENDING, { status: 'success', data: {} }, 'pending'],
+    ['Prometheus', PENDING, { status: 'success', data: null }, 'pending'],
+  ])('says that %s cannot be read, and the page goes on: %s %j', async (name, url, body, read) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { answers, snapshot } = opened();
+    await pass(SECOND);
+    const { [read]: before } = snapshot().reads;
+    answers[url] = () => json(body);
+    await pass(10 * MINUTE + 6 * SECOND);
+    expect(snapshot().reads[read]).toMatchObject({
+      failure: { kind: 'unreadable', message: `${name} answered something BBUI cannot read.` },
+    });
+    expect(snapshot().reads[read].asOf).toBeGreaterThanOrEqual(before.asOf!);
+    expect(snapshot().now).toBeGreaterThan(START + 10 * MINUTE);
+    expect(snapshot().hosts).toHaveLength(6);
+  });
+});
+
+describe('the alerts that did not reach Alertmanager', () => {
+  const LOST = [{ name: 'NodeDown', host: 'c017' }];
+  const NODE_DOWN = firing(['NodeDown', { host: 'c017' }]);
+
+  it('are there after two minutes, and leave when they arrive', async () => {
+    const { answers, snapshot } = opened({ [PENDING]: () => json(NODE_DOWN) });
+    await pass(119 * SECOND);
+    expect(snapshot().unreached).toEqual([]);
+    await pass(2 * SECOND);
+    expect(snapshot().unreached).toEqual(LOST);
+    answers[ALERTS] = () => json([amAlert('NodeDown', { instance: 'c017:9100' })]);
+    await pass(11 * SECOND);
+    expect(snapshot().unreached).toEqual([]);
+  });
+
+  it('are seen while Alertmanager is down, and never the pending ones', async () => {
+    const { snapshot } = opened({ [ALERTS]: down });
+    await pass(121 * SECOND);
+    expect(snapshot().unreached).toEqual([
+      { name: 'DemoHostDown', host: 'c212' },
+      { name: 'PrometheusAlertmanagerE2eDeadManSwitch', host: null },
+    ]);
+  });
+
+  it('are one for a name and a host, reached with one of them, silenced or not', async () => {
+    const two = firing(
+      ['DiskFull', { host: 'c017', mount: '/' }],
+      ['DiskFull', { host: 'c017', mount: '/var' }]
+    );
+    const { answers, snapshot } = opened({ [PENDING]: () => json(two) });
+    await pass(121 * SECOND);
+    expect(snapshot().unreached).toEqual([{ name: 'DiskFull', host: 'c017' }]);
+    const root = amAlert('DiskFull', { host: 'c017', mount: '/' });
+    answers[ALERTS] = () =>
+      json([{ ...root, status: { ...root.status, state: 'suppressed', silencedBy: ['x'] } }]);
+    await pass(11 * SECOND);
+    expect(snapshot().unreached).toEqual([]);
+  });
+
+  it('leave out what the site ignores', async () => {
+    const { snapshot } = opened(
+      { [PENDING]: () => json(NODE_DOWN) },
+      liveSite({
+        ...LIVE_DEFAULTS,
+        alerts: {
+          ...LIVE_DEFAULTS.alerts,
+          ignore: [{ name: 'alertname', op: '=', value: 'NodeDown' }],
+        },
+      })
+    );
+    await pass(3 * MINUTE);
+    expect(snapshot().unreached).toEqual([]);
+  });
+
+  it('keep their time when the inventory changes their host', async () => {
+    const { answers, snapshot } = opened({
+      [HOSTS]: down,
+      [PENDING]: () => json(firing(['PrometheusDown', { instance: 'prometheus:9090' }])),
+    });
+    await pass(100 * SECOND);
+    answers[HOSTS] = () => json(hosts);
+    await pass(21 * SECOND);
+    expect(snapshot().unreached).toEqual([{ name: 'PrometheusDown', host: null }]);
+  });
+
+  it('start over once Prometheus has been silent for three periods', async () => {
+    const { answers, snapshot, snapshots } = opened({ [PENDING]: () => json(NODE_DOWN) });
+    await pass(121 * SECOND);
+    expect(snapshot().unreached).toEqual(LOST);
+    // Its last answer is of 2 min: 44 s later it still counts, 46 s later no more.
+    answers[PENDING] = down;
+    await pass(40 * SECOND);
+    expect(snapshot().unreached).toEqual(LOST);
+    await pass(10 * SECOND);
+    expect(snapshot().unreached).toEqual([]);
+    answers[PENDING] = () => json(NODE_DOWN);
+    snapshots.length = 0;
+    await pass(110 * SECOND);
+    for (const s of snapshots) expect(s.unreached).toEqual([]);
+    await pass(30 * SECOND);
+    expect(snapshot().unreached).toEqual(LOST);
+  });
+
+  it('are none when a tab shows after ten minutes, before and after Prometheus answers', async () => {
+    const { answers, snapshot, snapshots, hide } = opened({
+      [ALERTS]: () => json([amAlert('NodeDown', { host: 'c017' })]),
+      [PENDING]: () => json(NODE_DOWN),
+    });
+    await pass(SECOND);
+    hide(true);
+    snapshots.length = 0;
+    await pass(MINUTE);
+    answers[ALERTS] = () => json([]);
+    await pass(9 * MINUTE);
+    let release = () => {};
+    answers[PENDING] = () => new Promise((resolve) => (release = () => resolve(json(firing()))));
+    hide(false);
+    await pass(3 * SECOND);
+    expect(snapshot().alerts).toEqual([]);
+    release();
+    await pass(3 * SECOND);
+    expect(snapshot().reads.pending.asOf).toBeGreaterThan(START + 10 * MINUTE);
+    for (const s of snapshots) expect(s.unreached).toEqual([]);
+  });
+
+  it('start over after a time with nobody to look', async () => {
+    const { source, snapshot, leave } = opened({ [PENDING]: () => json(NODE_DOWN) });
+    await pass(MINUTE);
     leave();
-    stop();
-    vi.useRealTimers();
+    await pass(10 * MINUTE);
+    source.subscribe(() => {});
+    await pass(10 * SECOND);
+    expect(snapshot().unreached).toEqual([]);
+  });
+});
+
+describe('who listens', () => {
+  it('subscribes, leaves and subscribes again, as StrictMode does: one read each', async () => {
+    const { source, asked } = liveSite();
+    source.subscribe(() => {})();
+    const leave = source.subscribe(() => {});
+    source.subscribe(() => {});
+    leave();
+    await pass(5 * SECOND);
+    expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
   });
 
-  it('has no detail of a host', () => {
-    expect(createLiveSource().hostDetail('c001')).toBeNull();
+  it('stops the reads when nobody is left, and finds the data when someone is back', async () => {
+    const { source, asked, leave, snapshot, watchedTab } = opened();
+    await pass(SECOND);
+    leave();
+    await pass(SECOND);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(watchedTab()).toBe(false);
+    asked.length = 0;
+    await pass(HOUR);
+    expect(asked).toEqual([]);
+    const heard = vi.fn();
+    source.subscribe(heard);
+    expect(snapshot().hosts).toHaveLength(6);
+    await pass(SECOND);
+    expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(snapshot().now).toBe(START + HOUR + 3 * SECOND);
   });
+});
+
+describe('a login that is refused', () => {
+  const range = { metric: 'cpu', host: 'c017', start: 0, end: 60_000, stepMs: 5_000 } as const;
+
+  it.each<[string, (site: ReturnType<typeof opened>) => void]>([
+    ['by the session itself', ({ session }) => session.refuse()],
+    ['on the alerts', ({ answers }) => (answers[ALERTS] = refuse)],
+    ['on the silences', ({ answers }) => (answers[SILENCES] = refuse)],
+    ["on Prometheus' alerts", ({ answers }) => (answers[PENDING] = refuse)],
+    [
+      'by /me, before the host list',
+      ({ login, session, hide }) => {
+        login(() =>
+          Promise.resolve().then(() => {
+            session.refuse();
+            return 'refused';
+          })
+        );
+        hide(true);
+        hide(false);
+      },
+    ],
+    [
+      'on the GPUs',
+      ({ answers, hide }) => {
+        answers[QUERY] = refuse;
+        hide(true);
+        hide(false);
+      },
+    ],
+    [
+      'on a query of a page',
+      ({ answers, source }) => {
+        answers[RANGE] = refuse;
+        source.queryRange(range).catch(() => {});
+      },
+    ],
+  ])('%s stops everything, and the snapshot stays', async (_, happens) => {
+    const site = opened();
+    const { asked, answers, snapshot, source, hide, session, watchedTab } = site;
+    await pass(SECOND);
+    happens(site);
+    await pass(16 * SECOND);
+    expect(session.refused()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(watchedTab()).toBe(false);
+    const kept = snapshot();
+    expect(kept.hosts).toHaveLength(6);
+    expect(kept.sources.alertmanager.failure).toBeNull();
+    asked.length = 0;
+    for (const url of [...READS, RANGE]) answers[url] = () => json([]);
+    hide(true);
+    hide(false);
+    source.subscribe(() => {});
+    await expect(source.queryRange(range)).rejects.toThrow(LoginRefused);
+    await expect(source.queryGpus({ host: 'g042', start: 0, end: 1 })).rejects.toThrow(
+      LoginRefused
+    );
+    await pass(HOUR);
+    expect(asked).toEqual([]);
+    expect(snapshot()).toBe(kept);
+  });
+
+  it('ends the reads and the queries in flight, which are no failure', async () => {
+    const { answers, snapshot, source, session } = opened();
+    await pass(SECOND);
+    const kept = snapshot();
+    answers[ALERTS] = hang;
+    answers[RANGE] = hang;
+    const asking = source.queryRange(range);
+    const ended = expect(asking).rejects.toThrow(LoginRefused);
+    await pass(9 * SECOND + 500);
+    session.refuse();
+    await ended;
+    expect(snapshot().alerts).toBe(kept.alerts);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('what the source cannot do yet', () => {
+  const NODES = ['c001'];
 
   it.each<[string, (source: DataSource) => Promise<unknown>]>([
     ['queryLogs', (s) => s.queryLogs({} as never)],
-    ['queryRange', (s) => s.queryRange({} as never)],
-    ['queryGpuRange', (s) => s.queryGpuRange({} as never)],
-    ['queryGpus', (s) => s.queryGpus({ host: 'c001', start: 0, end: 1 })],
     ['queryJournal', (s) => s.queryJournal({} as never)],
     ['queryThread', (s) => s.queryThread(NODES, 0)],
     ['queryProbeGroups', (s) => s.queryProbeGroups()],
   ])('rejects %s', async (_, query) => {
-    await expect(query(createLiveSource())).rejects.toThrow('Not connected yet');
+    await expect(query(liveSite().source)).rejects.toThrow('Not connected yet');
+  });
+
+  it('has no detail of a host, and no line to follow', () => {
+    const { source } = liveSite();
+    const heard = vi.fn();
+    expect(source.hostDetail('c017')).toBeNull();
+    source.tailLogs({} as never, heard)();
+    source.setTimeZone('UTC');
+    expect(heard).not.toHaveBeenCalled();
   });
 
   it('refuses every action and every write', () => {
-    const { act, store } = createLiveSource();
+    const { act, store, can } = liveSite().source;
+    expect(can).toEqual({ actions: false, silences: false, store: false });
     const calls = [...Object.values(act), ...Object.values(store)] as (() => unknown)[];
     expect(calls).toHaveLength(9 + 11);
     for (const call of calls) expect(call).toThrow('BBUI only reads this site');
   });
+});
+
+it("gives Prometheus' own words for a question it refuses", async () => {
+  const { answers, source } = opened();
+  answers[RANGE] = () => json(error422, 422);
+  await expect(
+    source.queryRange({ metric: 'clusterPowerW', start: 0, end: 60_000, stepMs: 5_000 })
+  ).rejects.toThrow(error422.error);
 });

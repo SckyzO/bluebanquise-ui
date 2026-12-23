@@ -1,0 +1,205 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIVE_DEFAULTS } from '../config';
+import { gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
+import type { GpuNowQuery } from '../data/wire';
+import error422 from './fixtures/error-422.json';
+import gpuNow from './fixtures/gpu-now.json';
+import gpuRange from './fixtures/gpu-range.json';
+import rangeAnswer from './fixtures/range.json';
+import { down, json, liveSite, QUERY, RANGE, type Answer } from './fixtures/site';
+
+const config = {
+  ...LIVE_DEFAULTS,
+  hosts: { ...LIVE_DEFAULTS.hosts, labels: ['node'], bmcName: 'bmc-{host}' },
+  kpis: { cpuAllocated: 'site_cpu', gpuAllocated: 'site_gpu', clusterPower: 'site_power' },
+};
+const rules = config.hosts;
+const window = { start: 1_798_005_872_500, end: 1_798_005_931_000, stepMs: 15_000 };
+const NONE = { status: 'success', data: { resultType: 'matrix', result: [] } };
+const TEN: GpuNowQuery[] = [
+  'temperature',
+  'memoryTemperature',
+  'utilization',
+  'memoryUsed',
+  'memoryCapacity',
+  'power',
+  'smClock',
+  'xid',
+  'pcieReplays',
+  'energy',
+];
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: window.end });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** A site whose inventory has answered; `queries` is each question asked since. */
+async function setup() {
+  const site = liveSite(config);
+  site.source.subscribe(() => {});
+  await vi.advanceTimersByTimeAsync(1_000);
+  const queries: Record<string, string>[] = [];
+  const answering = (url: string, answer: Answer) => {
+    site.answers[url] = (query, signal) => {
+      queries.push(Object.fromEntries(query));
+      return answer(query, signal);
+    };
+  };
+  return { ...site, queries, answering };
+}
+
+describe('queryRange', () => {
+  it('asks the points of the steps after the start, up to the end, by the host rules', async () => {
+    const { source, answering, queries } = await setup();
+    answering(RANGE, () => json(rangeAnswer));
+    const series = await source.queryRange({ metric: 'cpu', host: 'c017', ...window });
+    expect(queries).toEqual([
+      {
+        query: hostQuery('cpu', 'c017', rules),
+        start: '1798005885',
+        end: '1798005930',
+        step: '15',
+      },
+    ]);
+    expect(series).toEqual({
+      name: '',
+      points: [
+        { t: 1_798_005_900_000, v: 335455.2846314445 },
+        { t: 1_798_005_915_000, v: 565562.1935607268 },
+        { t: 1_798_005_930_000, v: 543684.7781999089 },
+      ],
+    });
+  });
+
+  it('leaves out a start that is on a step: the point before the window', async () => {
+    const { source, answering, queries } = await setup();
+    answering(RANGE, () => json(NONE));
+    await source.queryRange({ metric: 'cpu', host: 'c017', start: 0, end: 30_000, stepMs: 5_000 });
+    expect(queries[0]).toMatchObject({ start: '5', end: '30', step: '5' });
+  });
+
+  it.each([
+    ['cpuAllocRatio', 'site_cpu'],
+    ['gpuAllocRatio', 'site_gpu'],
+    ['clusterPowerW', 'site_power'],
+  ] as const)("asks the site's own expression for %s", async (metric, expression) => {
+    const { source, answering, queries } = await setup();
+    answering(RANGE, () => json(rangeAnswer));
+    await source.queryRange({ metric, ...window });
+    expect(queries.map((q) => q.query)).toEqual([expression]);
+  });
+
+  it('rejects a host the inventory does not have, and asks nothing', async () => {
+    const { source, answering, queries } = await setup();
+    answering(RANGE, () => json(NONE));
+    answering(QUERY, () => json(gpuNow));
+    const message = 'Not in the inventory: zz9';
+    await expect(source.queryRange({ metric: 'cpu', host: 'zz9', ...window })).rejects.toThrow(
+      message
+    );
+    await expect(
+      source.queryGpuRange({ metric: 'gpuPowerW', host: 'zz9', ...window })
+    ).rejects.toThrow(message);
+    await expect(source.queryGpus({ host: 'zz9', start: 0, end: 60_000 })).rejects.toThrow(message);
+    expect(queries).toEqual([]);
+  });
+
+  it('asks for any host while the inventory has not answered', async () => {
+    const { source, answers } = liveSite(config);
+    answers[RANGE] = () => json(NONE);
+    await expect(
+      source.queryRange({ metric: 'cpu', host: 'zz9', ...window })
+    ).resolves.toMatchObject({ points: [] });
+  });
+
+  it('gives no point for a host with no series', async () => {
+    const { source, answering } = await setup();
+    answering(RANGE, () => json(NONE));
+    expect(await source.queryRange({ metric: 'powerW', host: 'c017', ...window })).toEqual({
+      name: '',
+      points: [],
+    });
+  });
+
+  it("rejects with the tool's own message", async () => {
+    const { source, answering } = await setup();
+    answering(RANGE, () => json(error422, 422));
+    await expect(source.queryRange({ metric: 'clusterPowerW', ...window })).rejects.toThrow(
+      error422.error
+    );
+  });
+
+  it.each([
+    [{ status: 'success', data: { resultType: 'vector', result: [] } }],
+    [{ status: 'success', data: { resultType: 'matrix', result: [{ metric: {} }] } }],
+    [{ status: 'error', data: { resultType: 'matrix', result: [] } }],
+  ])('says that it cannot read %j', async (body) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { source, answering } = await setup();
+    answering(RANGE, () => json(body));
+    await expect(source.queryRange({ metric: 'clusterPowerW', ...window })).rejects.toThrow(
+      'Prometheus answered something BBUI cannot read.'
+    );
+  });
+});
+
+it('queryGpuRange gives a series for each GPU of the host', async () => {
+  const { source, answering, queries } = await setup();
+  answering(RANGE, () => json(gpuRange));
+  const series = await source.queryGpuRange({ metric: 'gpuTemperature', host: 'g042', ...window });
+  expect(queries).toEqual([
+    {
+      query: gpuQuery('gpuTemperature', 'g042', rules),
+      start: '1798005885',
+      end: '1798005930',
+      step: '15',
+    },
+  ]);
+  expect(series.map((s) => [s.gpu, s.series.points.length])).toEqual([
+    [0, 2],
+    [1, 2],
+    [2, 2],
+    [3, 2],
+  ]);
+});
+
+describe('queryGpus', () => {
+  const question = { host: 'g042', start: window.end - 1_800_000, end: window.end };
+  const textOf = (q: GpuNowQuery) => gpuNowQuery(q, 'g042', rules, 1_800_000);
+
+  it('asks its ten numbers together, at the end of the window', async () => {
+    const { source, answering, queries } = await setup();
+    answering(QUERY, () => json(gpuNow));
+    const gpus = await source.queryGpus(question);
+    expect(queries).toEqual(TEN.map((q) => ({ query: textOf(q), time: '1798005931' })));
+    expect(gpus.map((g) => g.index)).toEqual([0, 1, 2, 3]);
+    expect(gpus[2]).toMatchObject({
+      model: 'NVIDIA H100 80GB HBM3',
+      busId: '00000000:C1:00.0',
+      temperature: 91.2170648323372,
+    });
+  });
+
+  it('leaves empty the column of a query that fails', async () => {
+    const { source, answering } = await setup();
+    answering(QUERY, (query, signal) =>
+      query.get('query') === textOf('energy') ? down(query, signal) : json(gpuNow)
+    );
+    const gpus = await source.queryGpus(question);
+    expect(gpus).toHaveLength(4);
+    for (const gpu of gpus) {
+      expect(gpu.energyKWh).toBeNull();
+      expect(gpu.temperature).not.toBeNull();
+    }
+  });
+
+  it('rejects when they all fail', async () => {
+    const { source, answering } = await setup();
+    answering(QUERY, () => json({ error: 'Prometheus does not answer' }, 502));
+    await expect(source.queryGpus(question)).rejects.toThrow('Prometheus does not answer');
+  });
+});

@@ -100,7 +100,8 @@ export interface InventoryHost {
   ibIp: string | null;
   bmcIp: string | null;
   /**
-   * The GPU names of `hw_specs.gpu`: `[]` for `none`, absent when the inventory does not say.
+   * The GPU names of `hw_specs.gpu`, or on a live site the model of each GPU that Prometheus saw
+   * in 7 days: `[]` for none, absent when the inventory does not say.
    */
   gpus?: string[];
 }
@@ -501,6 +502,8 @@ export interface ActionJob {
 export interface Snapshot {
   now: number;
   hosts: Host[];
+  /** What the inventory says of each of these hosts, in the same order. */
+  inventory: readonly InventoryHost[];
   /**
    * One tile per source: its state, the time of its data (0 when it never answered), and its
    * refresh period in seconds, as rules.isStale takes it. `version` is null when the source does
@@ -509,6 +512,8 @@ export interface Snapshot {
   sources: Record<SourceId, SourceTile>;
   reads: Record<ReadId, ReadState>;
   alerts: Alert[];
+  /** Firing in Prometheus for more than 2 minutes, and unknown to Alertmanager. */
+  unreached: { name: string; host: string | null }[];
   /** Every silence Alertmanager keeps, expired ones included. */
   silences: Silence[];
   logs: LogLine[];

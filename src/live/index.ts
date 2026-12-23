@@ -1,8 +1,21 @@
-// The DataSource of a live site. Nothing is read yet: the pages say which source they wait for.
-import type { Board, Snapshot } from '../data/model';
-import { fromWire, type Refresh } from '../data/normalize';
-import { NO_PARTS } from '../data/normalize/parts';
+// The DataSource of a live site. It reads Alertmanager, Prometheus and the list of hosts; what the
+// other sources give is empty.
+import type { Hidden } from '../app/hidden';
+import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
+import type { Config } from '../config';
+import { createFeed } from '../data/feed';
+import type { AlertRules } from '../data/hostOf';
+import type { Board, InventoryHost, Snapshot } from '../data/model';
+import { fromFederator, fromGpuInventory, fromWire, type Refresh } from '../data/normalize';
+import { NO_PARTS, type Part } from '../data/normalize/parts';
 import type { Actions, DataSource, StoreActions } from '../data/source';
+import type { Clock } from './clock';
+import type { Http } from './http';
+import { createPoller, type Poller } from './poller';
+import { createQueries } from './queries';
+import { ALERTMANAGER_PERIOD_MS, PROMETHEUS_PERIOD_MS, readsOf, type Read } from './reads';
+import { share } from './share';
+import { createUnreached } from './unreached';
 
 const refuse = (): never => {
   throw new Error('BBUI only reads this site');
@@ -36,8 +49,12 @@ const STORE: StoreActions = {
 
 const notConnected = () => Promise.reject(new Error('Not connected yet'));
 
-// How often each tool will be read, in seconds.
-const REFRESH: Refresh = { alertmanager: 10, prometheus: 15, loki: 30 };
+// In seconds. Nothing reads Loki yet, and its tile has no age.
+const REFRESH: Refresh = {
+  alertmanager: ALERTMANAGER_PERIOD_MS / 1000,
+  prometheus: PROMETHEUS_PERIOD_MS / 1000,
+  loki: 30,
+};
 
 const NO_BOARD: Board = {
   revision: 0,
@@ -51,19 +68,184 @@ const NO_BOARD: Board = {
   firstSeen: new Map(),
 };
 
-/** The live site as a DataSource: an empty snapshot that never changes, and queries that fail. */
-export function createLiveSource(): DataSource {
-  const snapshot: Snapshot = { ...fromWire(NO_PARTS, Date.now(), REFRESH), board: NO_BOARD };
+// As many as the demo keeps.
+const FEED_CAPS = { events: 400, notifications: 40 };
+
+/** A snapshot comes out on a tick: at most once a second, and at least every 5 s. */
+const TICK_MS = 1_000;
+const PUBLISH_MS = 5_000;
+/** Ticks further apart than this: the machine slept, or the browser held the page still. */
+const ASLEEP_MS = 30_000;
+
+/**
+ * The live site as a DataSource. It reads while someone listens, and Alertmanager alone while the
+ * tab is hidden: the notifications come from there. A refused login ends everything, until the page
+ * loads anew.
+ */
+export function createLiveSource({
+  basePath,
+  config,
+  session,
+  http,
+  clock,
+  now,
+  hidden,
+}: {
+  basePath: string;
+  /** Read once, here. */
+  config: Config;
+  session: Session;
+  http: Http;
+  /** The browser's own: it holds the waits. */
+  clock: Clock;
+  /** The site's time: it dates the snapshot and the answers. */
+  now(): number;
+  hidden: Hidden;
+}): DataSource {
+  const rules: AlertRules = {
+    labels: config.hosts.labels,
+    bmcName: config.hosts.bmcName,
+    ignore: config.alerts.ignore,
+    clusterWide: config.alerts.clusterWide,
+  };
+  /** Aborted by the refusal of the login, whoever found it. */
+  const over = new AbortController();
+  // An answer came, or a failure, since the last snapshot.
+  let changed = false;
+  const poll = <T>({ name, url, periodMs, check }: Read<T>): Poller<T> =>
+    createPoller({
+      read: (signal) => http.json(name, url, check, signal),
+      periodMs,
+      clock,
+      now,
+      changed: () => (changed = true),
+    });
+  const reads = readsOf(basePath, rules);
+  const hosts = poll(reads.hosts);
+  const alerts = poll(reads.alerts);
+  const silences = poll(reads.silences);
+  const prometheusAlerts = poll(reads.prometheusAlerts);
+  const gpus = poll(reads.gpus);
+  const always = [alerts, silences];
+  const whileShown = [hosts, prometheusAlerts, gpus];
+
+  /** The hosts of the federator, with the GPUs Prometheus has for them once it has answered. */
+  function inventory(): Part<readonly InventoryHost[]> {
+    const part = hosts.part();
+    if (part.data === null) return part;
+    const list = fromFederator(part.data);
+    const { data } = gpus.part();
+    if (data === null) return { ...part, data: list };
+    const models = fromGpuInventory(data, rules, new Set(list.map((h) => h.name)));
+    return { ...part, data: list.map((h) => ({ ...h, gpus: models.get(h.name) ?? [] })) };
+  }
+
+  const feed = createFeed(FEED_CAPS);
+  const unreached = createUnreached(rules);
+  function build(): Snapshot {
+    const at = now();
+    const parts = {
+      ...NO_PARTS,
+      inventory: inventory(),
+      alerts: alerts.part(),
+      silences: silences.part(),
+      pending: prometheusAlerts.part(),
+    };
+    const wire = fromWire(parts, at, REFRESH, rules);
+    const known = parts.inventory.data && new Set(parts.inventory.data.map((h) => h.name));
+    const reached = wire.alerts.filter((a) => a.state !== 'pending');
+    return feed.observe({
+      ...wire,
+      unreached: unreached(parts.pending, reached, known, at),
+      board: NO_BOARD,
+    });
+  }
+
+  let snapshot = build();
+  let published = clock.now();
+  const listeners = new Set<() => void>();
+  function publish() {
+    changed = false;
+    published = clock.now();
+    snapshot = share(snapshot, build());
+    for (const listener of listeners) listener();
+  }
+
+  let lastTick = 0;
+  /** Stops the ticks and the watch of the tab; null while nothing runs. */
+  let halt: (() => void) | null = null;
+
+  function stop() {
+    halt?.();
+    halt = null;
+    for (const poller of [...always, ...whileShown]) poller.stop();
+  }
+
+  function tick() {
+    // Here and not when the last listener leaves: React lets go of a source and takes it again at
+    // once, and the reads would start twice.
+    if (listeners.size === 0) {
+      stop();
+      return;
+    }
+    const at = clock.now();
+    const slept = Math.abs(at - lastTick) > ASLEEP_MS;
+    lastTick = at;
+    if (slept) for (const poller of [...always, ...whileShown]) poller.refresh();
+    // Half a tick less: a timer may come a little early.
+    const due = Math.abs(at - published) >= PUBLISH_MS - TICK_MS / 2;
+    if (changed || due) publish();
+  }
+
+  function tabChanged() {
+    if (hidden.now()) {
+      for (const poller of whileShown) poller.stop();
+      return;
+    }
+    // Everything is read now: the next tick has no sleep to make up for.
+    lastTick = clock.now();
+    for (const poller of whileShown) poller.start();
+    for (const poller of always) poller.refresh();
+  }
+
+  function start() {
+    if (halt !== null || over.signal.aborted) return;
+    lastTick = clock.now();
+    const stopTicks = clock.every(TICK_MS, tick);
+    const unwatch = hidden.subscribe(tabChanged);
+    halt = () => {
+      stopTicks();
+      unwatch();
+    };
+    for (const poller of always) poller.start();
+    if (!hidden.now()) for (const poller of whileShown) poller.start();
+  }
+
+  const refused = () => {
+    if (!session.refused() || over.signal.aborted) return;
+    over.abort(new LoginRefused(LOGIN_REFUSED.title));
+    stop();
+  };
+  session.subscribe(refused);
+  refused();
+
+  const hasHost = (name: string) => {
+    const { data } = hosts.part();
+    return data === null || data.hosts.some(({ host }) => host === name);
+  };
+
   return {
     can: { actions: false, silences: false, store: false },
-    subscribe: () => () => {},
+    subscribe(listener) {
+      listeners.add(listener);
+      start();
+      return () => listeners.delete(listener);
+    },
     getSnapshot: () => snapshot,
     hostDetail: () => null,
     queryLogs: notConnected,
     tailLogs: () => () => {},
-    queryRange: notConnected,
-    queryGpuRange: notConnected,
-    queryGpus: notConnected,
+    ...createQueries({ http, basePath, config, signal: over.signal, hasHost }),
     queryJournal: notConnected,
     queryThread: notConnected,
     queryProbeGroups: notConnected,

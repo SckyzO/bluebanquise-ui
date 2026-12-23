@@ -4,7 +4,7 @@ import type { RangeMetric } from './range';
 import { useSource } from './source';
 import { usePolledQuery } from './usePolledQuery';
 
-/** The window of the headline value of a chart: the newest sample, at the demo's own step. */
+/** The window of the headline value of a chart: the newest sample, at the smallest step. */
 export const CURRENT_RANGE_MS = 30_000;
 
 /** What the hook returns: `usePolledQuery`'s answer, its value named `series`. */

@@ -208,12 +208,14 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
   return {
     now,
     hosts: [],
+    inventory: [],
     sources: Object.fromEntries(SOURCES.map((id) => [id, freshTile(now)])) as Record<
       SourceId,
       SourceTile
     >,
     reads: readsAt(now),
     alerts: [],
+    unreached: [],
     silences: [],
     logs: [],
     jobs: { running: [], pending: [] },

@@ -410,6 +410,7 @@ describe('fromWire', () => {
       expect(rest).toEqual({
         now: NOW,
         hosts: [],
+        inventory: [],
         reads: {
           inventory: never,
           alerts: never,
@@ -419,6 +420,7 @@ describe('fromWire', () => {
           packJobs: never,
         },
         alerts: [],
+        unreached: [],
         silences: [],
         logs: [],
         jobs: { running: [], pending: [] },
